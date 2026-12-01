@@ -229,14 +229,22 @@ fn gen2_bulk_and_single_slot_share_an_opcode_and_are_told_apart_by_the_sentinel(
 }
 
 #[test]
-fn the_vendors_gen2_fn_page_shifts_the_sentinel_to_byte_three() {
+fn the_vendor_gen2_fn_page_puts_fnsys_in_byte_one() {
     use royuan_codec::keymap::encode_gen2_fn_page_vendor;
 
+    // `_setFnKeyConfig` (`base_1ce4de03.pretty.js:1360-1378`):
+    // `s[1] = _解码fnSys(i)` (win = 0), `s[2] = profile`, `s[3] = 0xFF`.
+    // Bytes 1 and 2 are the pair this fixture guards: the Fn header is not the
+    // base header with another opcode, and byte 7 cannot tell them apart because
+    // the checksum is a plain sum (`0x10+0x02+0x00+0xFF+0x03+0x38+0x00` equals
+    // `0x10+0x00+0x02+0xFF+0x03+0x38+0x00`).
     let report = encode_gen2_fn_page_vendor(2, 3, false, &payload_56()).unwrap();
     assert_eq!(
         &report[..8],
-        &[0x10, 0x02, 0x00, 0xFF, 0x03, 0x38, 0x00, 0xB3]
+        &[0x10, 0x00, 0x02, 0xFF, 0x03, 0x38, 0x00, 0xB3]
     );
+    assert_eq!(report[1], 0x00, "byte 1 is fnSys, not the profile");
+    assert_eq!(report[2], 0x02, "byte 2 is the profile");
     assert_eq!(&report[8..64], &payload_56()[..]);
 }
 

@@ -13,6 +13,33 @@
 //! | `0x09` | macro | `[mode, index, 0]` |
 //! | `0x0A` | special | `[Fn 1, power save 12, Caps LED swap 17, 0]` |
 //! | all zero | Fn layer: fall through to base; base layer: the key is dead |
+//!
+//! # The write side, as the vendor builds it
+//!
+//! Every byte below comes from the app's own rongyuan-v1 driver
+//! (`re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js`, the beautified mirror
+//! of `app_v4/.../1ce4de03.js`); the full derivation is in
+//! `re/analysis/keymap-write/REPORT.md`.
+//!
+//! * **Whole page** — `_setKeyConfig` (`:747-757`):
+//!   `[0x0A, profile, 0xFF, page, len, last, os, ck]`, payload from byte 8,
+//!   `ceil(512/56) = 10` pages, `last = 1` only on page 9.
+//! * **One slot** — `setKeyConfigSimple` (`:654-662`): the *same* opcode
+//!   `0x0A`, distinguished by byte 2 holding the slot instead of `0xFF`:
+//!   `[0x0A, profile, slot, 0, 0, last, os, ck]`, value from byte 8.
+//!   There is no `0x13` on this family: `0x13` is the single-slot opcode of the
+//!   *other* variant, `vendor-a-keymapping-v2` (`bundle.pretty.js:44126`), whose
+//!   read opcode is `0x89` — and `0x89` echoes on the HE65 V2.
+//! * **Commit** — there is no commit frame. Byte 5 *is* the commit flag
+//!   (`s[5] = r === n - 1 ? 1 : 0`, `:752`); after the last page the driver
+//!   only sleeps (`vendorSleep()`, 100 ms, `index.e985458e.js` char 1714718).
+//! * **Checksum** — byte 7, `0xFF - (sum of bytes 0..6)`, applied by
+//!   `___encodeCmd` in `Bit7` mode (same slot as every read).
+//! * **No `0xAA` prefix** — `___encodeCmd` prepends `0x55` only on Bluetooth
+//!   (`this.CONNECT === "bt"`), never on USB.
+//! * **Nothing before** — no `0x04` profile set, no session open: the profile
+//!   is byte 1 of the frame. (`bundle.pretty.js:44895`'s profile transaction
+//!   would send `0x84 → 0x04 → 0x84`, but `0x84` echoes on this board.)
 
 use serde::{Deserialize, Serialize};
 
@@ -475,10 +502,24 @@ pub fn encode_layer(
                 let start = page as usize * BULK_PAYLOAD;
                 let end = (start + BULK_PAYLOAD).min(bytes.len());
                 let last = page == GEN2_BULK_PAGES - 1;
-                let mut page_struct =
-                    KeymapPage::gen2(profile, page, os, last, &bytes[start..end]);
-                page_struct.layer = layer;
-                reports.push(page_struct.encode()?);
+                match layer {
+                    LayerKind::Base => {
+                        let mut page_struct =
+                            KeymapPage::gen2(profile, page, os, last, &bytes[start..end]);
+                        page_struct.layer = layer;
+                        reports.push(page_struct.encode()?);
+                    }
+                    // The Fn header is not the base header with another opcode:
+                    // byte 1 is the system and byte 2 the profile
+                    // (`_setFnKeyConfig`, `base_1ce4de03.pretty.js:1360-1378`).
+                    LayerKind::Fn => reports.push(encode_gen2_fn_page(
+                        profile,
+                        os.vendor_byte(),
+                        page,
+                        last,
+                        &bytes[start..end],
+                    )?),
+                }
             }
         }
     }
@@ -526,9 +567,25 @@ pub fn encode_single_slot_yc500(
     Ok(crate::frame::seal(report, crate::frame::ChecksumSlot::Byte7))
 }
 
-/// gen2 single-slot write: `[profile, slot, 0, 0, apply, os]`, value at 8..12.
+/// gen2 single-slot write: `[profile, slot, 0, 0, last, os]`, value at 8..12.
 ///
-/// `apply` is byte 5; the vendor always sets it for a one-shot write.
+/// `apply` is byte 5 and it is the vendor's **commit flag**, not an extra
+/// confirm: `setKeyConfigSimple` (`base_1ce4de03.pretty.js:660`) writes
+/// `a[5] = Number(s ?? !0)`, and the batch callers pass `false` for every
+/// frame except the last (`index.e985458e.js` char 1892513, `setKeyConfigSimple(g[k], a, k, k === g.length-1)`),
+/// so a multi-key edit stages frames and commits on the final one.
+///
+/// Byte 6 is the host layer as the driver passes it (`a[6] = i ?? 0`), which on
+/// a magnetic board is the keymap **sub-layer**: the same byte selects the
+/// `sublayer * 512` block the bulk writer reads back at byte 4 of `0x8A`.
+///
+/// Byte 4 is left at `00` by the app (`Uint8Array(64)` is pre-zeroed and
+/// `a[4]` is never assigned) and by the firmware table
+/// (`[profile, slot, 0, 0, last, sublayer]`, `re/analysis/he65v2/web/_src/PROTOCOL.md:688`).
+/// The hub's generic builder writes the payload length there instead
+/// (`bundle.pretty.js:41081-41084`, `[SET_KEYMATRIX, profile, type, page, len, isEnd, 0, 0]`
+/// reused for 4-byte slot writes); this crate follows the driver, which is the
+/// module whose read frame was verified on the board.
 pub fn encode_single_slot_gen2(
     profile: u8,
     slot: u8,
@@ -545,16 +602,25 @@ pub fn encode_single_slot_gen2(
     Ok(crate::frame::seal(report, crate::frame::ChecksumSlot::Byte7))
 }
 
-/// The gen2 Fn-layer page as the vendor's `vendor-a-fnmapping-v2` module
-/// actually builds it: `[0x10, profile, 0, 0xFF, page, len, last, ck]`.
+/// The gen2 Fn-layer page exactly as the driver builds it: `[0x10, fnSys,
+/// profile, 0xFF, page, len, last, ck]`.
 ///
-/// The published document lists `[profile, 0xFF, page, len, last, os]` for a
-/// gen2 page and [`KeymapPage`] follows that shape for both 0x0A and 0x10. The
-/// vendor's Fn module shifts the sentinel to byte 3 and drops `os`, so both
-/// shapes exist in the wild and this function names the second one instead of
-/// hiding the divergence inside a flag.
-pub fn encode_gen2_fn_page_vendor(
+/// Source: `_setFnKeyConfig` (`base_1ce4de03.pretty.js:1360-1378`), whose header
+/// is `s[1] = this._解码fnSys(i)`, `s[2] = e` (profile), `s[3] = 255`, then
+/// `s[4] = page`, `s[5] = len`, `s[6] = last`. The single-slot twin,
+/// `setFnKeyConfigSimple` (`:1351-1359`), agrees: `n[1] = fnSys`, `n[2] =
+/// profile`, `n[3] = slot`, value at 8..12.
+///
+/// `fnSys` is the **system**, not the profile: `win 0, mac 1, android 3, ios 2`
+/// (`_解码fnSys`, `:1322-1335`) — the same mapping as [`Os::vendor_byte`].
+///
+/// This is the Fn header, and it is *not* the base one with the opcode swapped:
+/// byte 1 is `fnSys` and byte 2 is the profile, so the sentinel `0xFF` sits one
+/// byte later than in `[0x0A, profile, 0xFF, …]`. Any Fn frame that reuses the
+/// base header sends `profile` where the firmware reads `fnSys`.
+pub fn encode_gen2_fn_page(
     profile: u8,
+    fn_sys: u8,
     page: u8,
     last: bool,
     payload: &[u8],
@@ -563,8 +629,8 @@ pub fn encode_gen2_fn_page_vendor(
         return Err(Error::Payload(payload.len()));
     }
     let fields = [
+        fn_sys,
         profile,
-        0x00,
         0xFF,
         page,
         payload.len() as u8,
@@ -574,6 +640,22 @@ pub fn encode_gen2_fn_page_vendor(
     let mut report = frame_with(Family::Gen2.fn_set(), &fields);
     place_payload(&mut report, BULK_OFFSET, payload)?;
     Ok(crate::frame::seal(report, crate::frame::ChecksumSlot::Byte7))
+}
+
+/// [`encode_gen2_fn_page`] for the Windows system (`fnSys = 0`), the Fn layer a
+/// `win` keymap is written to.
+///
+/// Kept under its old name for the callers that already build Fn pages with it;
+/// the old implementation shifted the header one byte left (it put the profile
+/// in byte 1 and `0x00` in byte 2), which is the byte pair this function no
+/// longer emits.
+pub fn encode_gen2_fn_page_vendor(
+    profile: u8,
+    page: u8,
+    last: bool,
+    payload: &[u8],
+) -> Result<Report, Error> {
+    encode_gen2_fn_page(profile, 0, page, last, payload)
 }
 
 /// The slot value carried by a gen2 single-slot write, if the frame is one.
@@ -600,4 +682,133 @@ pub fn decode_single_slot_gen2(report: &[u8]) -> Result<(u8, u8, Os, bool, KeySl
         report[BULK_OFFSET + 3],
     ]);
     Ok((report[1], report[2], os, report[5] != 0, value))
+}
+
+#[cfg(test)]
+mod write_fixtures {
+    //! Byte-exact pins for the vendor's write frames, taken from
+    //! `re/analysis/keymap-write/REPORT.md`. Every literal here is the wire, not
+    //! a round trip: a shape change has to break one of these.
+
+    use super::*;
+    use crate::frame::checksum_bit7;
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// `setKeyConfigSimple` (`base_1ce4de03.pretty.js:654-662`) for slot 12,
+    /// profile 0, base layer, HID usage `0x0A`:
+    /// `a[0]=0x0A a[1]=profile a[2]=slot a[5]=1 a[6]=os a[8..12]=value`,
+    /// checksum `0xFF - sum(0..6) = 0xFF - 0x17 = 0xE8`.
+    const SLOT12: &str = "0a 00 0c 00 00 01 00 e8 00 00 0a 00";
+
+    #[test]
+    fn single_slot_slot_12_profile_0_is_byte_exact() {
+        let frame = encode_single_slot_gen2(0, 12, Os::Win, true, KeySlot::Hid { usage: 0x0A })
+            .expect("slot 12");
+        let mut want = SLOT12.to_string();
+        for _ in 12..64 {
+            want.push_str(" 00");
+        }
+        assert_eq!(hex(&frame), want, "single-slot frame drifted");
+    }
+
+    /// `_setKeyConfig` (`base_1ce4de03.pretty.js:747-757`) page 0, profile 0,
+    /// `os` 0, not the last page: `[0x0A, 0, 0xFF, 0, 56, 0, 0, ck]` with the 56
+    /// payload bytes at offset 8. Checksum `0xFF - (10+255+56) = 0xBE`.
+    #[test]
+    fn page_zero_is_byte_exact() {
+        let payload = [0u8; BULK_PAYLOAD];
+        let frame = KeymapPage::gen2(0, 0, Os::Win, false, &payload)
+            .encode()
+            .expect("page 0");
+        assert_eq!(&hex(&frame[..8]), "0a 00 ff 00 38 00 00 be");
+        assert_eq!(&frame[BULK_OFFSET..], &payload[..]);
+        assert_eq!(frame[7], checksum_bit7(&frame));
+    }
+
+    /// The byte pair that changed against the previous guess.
+    ///
+    /// The old `encode_gen2_fn_page_vendor` emitted
+    ///     `10 02 00 ff 03 38 00 b3`
+    /// i.e. it treated the Fn header as the base header with opcode `0x10`:
+    /// profile in byte 1. `_setFnKeyConfig`
+    /// (`base_1ce4de03.pretty.js:1360-1378`) builds `s[1] = _解码fnSys(i)`,
+    /// `s[2] = profile`, `s[3] = 0xFF` — **byte 1 is the system, byte 2 is the
+    /// profile** — so the frame is
+    ///     `10 00 02 ff 03 38 00 b3`.
+    /// Bytes 1 and 2 differ (`02 00` → `00 02`); byte 7 does **not**, because
+    /// the checksum is a plain sum and a swap preserves it. A decoder that only
+    /// verifies byte 7 cannot tell the two shapes apart, which is why this test
+    /// names byte 1 and byte 2 instead of leaning on the checksum.
+    #[test]
+    fn fn_page_moves_fnsys_to_byte_1_and_profile_to_byte_2() {
+        let payload = [0xAAu8; BULK_PAYLOAD];
+        let frame = encode_gen2_fn_page(2, 0, 3, false, &payload).expect("fn page");
+        assert_eq!(&hex(&frame[..8]), "10 00 02 ff 03 38 00 b3");
+
+        let old_guess = [0x10, 0x02, 0x00, 0xFF, 0x03, 0x38, 0x00, 0xB3];
+        assert_ne!(&frame[..8], &old_guess[..], "fixture must differ from the guess");
+        assert_eq!(frame[1], 0x00, "byte 1 is fnSys (win = 0), not the profile");
+        assert_eq!(frame[2], 0x02, "byte 2 is the profile, not a zero filler");
+        assert_eq!(frame[7], old_guess[7], "the sum checksum hides the swap");
+
+        // The `win` alias must agree with an explicit `fnSys = 0`.
+        let alias = encode_gen2_fn_page_vendor(2, 3, false, &payload).expect("alias");
+        assert_eq!(hex(&alias), hex(&frame));
+    }
+
+    /// `encode_layer` must not send the base header on the Fn layer, and the
+    /// last page must be the only one carrying the commit bit.
+    #[test]
+    fn fn_layer_pages_use_the_fn_header_and_commit_only_on_page_9() {
+        let bytes = vec![0x11u8; LAYER_BYTES];
+        let pages = encode_layer(Family::Gen2, LayerKind::Fn, 2, Os::Win, &bytes).expect("layer");
+        assert_eq!(pages.len(), GEN2_BULK_PAGES as usize);
+        for (page, frame) in pages.iter().enumerate() {
+            assert_eq!(frame[0], 0x10, "page {page} opcode");
+            assert_eq!(frame[1], 0x00, "page {page} fnSys");
+            assert_eq!(frame[2], 0x02, "page {page} profile");
+            assert_eq!(frame[3], 0xFF, "page {page} sentinel");
+            assert_eq!(frame[4] as usize, page, "page {page} index");
+            assert_eq!(u8::from(page == 9), frame[6], "page {page} commit bit");
+        }
+        assert_eq!(pages[9][5], 8, "page 9 carries the 8 tail bytes");
+        assert_eq!(pages[0][5], 56);
+    }
+
+    /// No frame is `0xAA`-prefixed: `___encodeCmd` adds `0x55` only on
+    /// Bluetooth, and the `0xAA` pager belongs to another transport.
+    #[test]
+    fn no_write_frame_is_aa_prefixed() {
+        let slot = encode_single_slot_gen2(0, 12, Os::Win, true, KeySlot::None).expect("slot");
+        let page = KeymapPage::gen2(0, 0, Os::Win, false, &[0u8; BULK_PAYLOAD])
+            .encode()
+            .expect("page");
+        let fn_page = encode_gen2_fn_page(0, 0, 0, false, &[0u8; BULK_PAYLOAD]).expect("fn");
+        for frame in [slot, page, fn_page] {
+            assert_ne!(frame[0], 0xAA, "byte 0 is an opcode, never the 0xAA pager");
+            assert!(
+                frame[0] == 0x0A || frame[0] == 0x10,
+                "byte 0 must be SET_KEYMATRIX/SET_FN, got {:#04x}",
+                frame[0]
+            );
+            assert_eq!(frame[7], checksum_bit7(&frame), "byte 7 is the Bit7 checksum");
+        }
+    }
+
+    /// A slot write is a slot write only when byte 2 is not `0xFF`; the `0x13`
+    /// shape belongs to the v2 variant, whose read opcode `0x89` echoes here.
+    #[test]
+    fn the_v2_single_slot_opcode_0x13_is_not_this_family() {
+        let frame = encode_single_slot_gen2(0, 12, Os::Win, true, KeySlot::None).expect("slot");
+        assert_eq!(frame[0], 0x0A, "byte 0: SET_KEYMATRIX of rongyuan-v1");
+        assert_ne!(frame[0], 0x13, "byte 0: 0x13 is vendor-a-keymapping-v2");
+        assert_eq!(frame[2], 12, "byte 2: the slot, where a page carries 0xFF");
+    }
 }

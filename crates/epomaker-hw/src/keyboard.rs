@@ -164,7 +164,12 @@ impl<T: FeatureTransport> HidKeyboard<T> {
     fn page_request(&self, opcode: u8, at: Page, len: usize) -> [u8; REPORT_LEN] {
         let fields: Vec<u8> = match self.family {
             Family::Yc500 => vec![at.profile, 0xF8, 1, at.page],
-            Family::Gen2 => vec![at.profile, 0xFF, at.page, len as u8, 0, 0],
+            // Medido na HE65 V2: byte 4 é o `son`, não o tamanho; mandar `len`
+            // ali faz a placa parar de responder até replug.
+            Family::Gen2 => {
+                let _ = len;
+                vec![at.profile, 0xFF, at.page, 0, 0, 0]
+            }
         };
         epomaker_hid::packet(opcode, &fields)
     }
@@ -231,13 +236,18 @@ impl<T: FeatureTransport> HidKeyboard<T> {
             (Family::Gen2, LayerKind::Fn) => {
                 // `SET_FN` com o mesmo cabeçalho de slot único; o byte 5 pede
                 // aplicação imediata, como o fluxo do fornecedor.
-                let fields = [at.profile, at.slot, 0, 0, 1, 0, 0];
+                // SET_FN: o cabeçalho do fornecedor é [0x10, fnSys, perfil, slot]
+                // (setFnKeyConfigSimple), e o byte 5 é o commit imediato.
+                let fields = [0, at.profile, at.slot, 0, 1, 0, 0];
                 let mut frame = royuan_codec::frame::frame_with(self.opcodes.set_fn, &fields);
                 place_payload(&mut frame, BULK_OFFSET, &value.encode())
                     .map_err(|e| OpError::Transport(e.to_string()))?;
                 seal(frame, ChecksumSlot::Byte7)
             }
         };
+        // O fornecedor dorme 10 ms antes de cada transferência de escrita e não
+        // espera resposta: sem isso o endpoint recusa o SET_FEATURE.
+        std::thread::sleep(std::time::Duration::from_millis(10));
         self.send(&frame)
     }
 
@@ -451,8 +461,14 @@ mod tests {
         let mut k = keyboard(Family::Gen2);
         k.write_keymap_slot(Slot::new(LayerKind::Fn, 0, 4), hid(0x06))
             .unwrap();
-        assert_eq!(k.transport.sent[0][0], 0x10);
-        assert_eq!(k.transport.sent[0][2], 4);
+        // Cabeçalho do fornecedor para SET_FN: [0x10, fnSys, perfil, slot, 0, commit, os]
+        // (setFnKeyConfigSimple). O perfil vai no byte 2 e o slot no byte 3.
+        let frame = &k.transport.sent[0];
+        assert_eq!(frame[0], 0x10);
+        assert_eq!(frame[1], 0, "fnSys");
+        assert_eq!(frame[2], 0, "perfil");
+        assert_eq!(frame[3], 4, "slot");
+        assert_eq!(frame[5], 1, "commit imediato");
         assert_eq!(slot_write_opcode(Family::Gen2, LayerKind::Fn), 0x10);
     }
 
