@@ -6,10 +6,10 @@ Relatório gerado por `crates/conformance-vectors` a partir do mesmo catálogo q
 |---|---|---|---|---|
 | `royuan-codec` | 40 — SET_KEYMATRIX.yc500, SET_KEYMATRIX.gen2, SET_FN.yc500, SET_FN.gen2-vendor, SET_MACRO.yc500, SET_MACRO.gen2, SET_MACRO.blob, SET_LEDPARAM.… | 45 | app_v4/resources/app/dist/js/1ce4de03.js (setLightSetting); app_v4/resources/app/dist/js/a44a7b2b.js (setLightSetting); docs/RE-MAP.md:137; … | 0 (1 encerrada) |
 | `via-codec` | 21 — 0x01 GET_PROTOCOL_VERSION, 0x02 GET_KEYBOARD_VALUE, 0x03 SET_KEYBOARD_VALUE, 0x04 DYNAMIC_KEYMAP_GET_KEYCODE, 0x05 DYNAMIC_KEYMAP_SET_KEY… | 23 | https://www.caniusevia.com/docs/specification; re/vendor/bundle.pretty.js:28081 (enum XR) | 0 |
-| `sonix-codec` | 17 — LIGHTING.feature(0x13), LIGHTING.web(0x23), PERKEY.bank(0x23), PERKEY.bank-slot0, PERKEY.web-map(36), PERKEY.96-map, PERKEY.custom-mode(0… | 24 | crates/sonix-codec/README.md:127-130 (ordem dos slots de 576 bytes desconhecida); crates/sonix-codec/README.md:149 (2.4 GHz usa 05 10); crates/sonix-codec/README.md:66 (matriz de capacidades); … | 0 (5 encerradas) |
+| `sonix-codec` | 20 — LIGHTING.feature(0x13), LIGHTING.web(0x23), PERKEY.bank(0x23), PERKEY.bank-slot0, PERKEY.web-map(36), PERKEY.96-map, PERKEY.custom-mode(0… | 25 | crates/sonix-codec/src/feature_keymap.rs:752 (ISO_LAYOUT_SUPPORTED = false); crates/sonix-codec/src/lib.rs:91 (PIDS_OBSERVED inclui 0xFEFE); crates/sonix-codec/src/profile.rs:157-177 (Capabilities.device_info só no perfil web); … | 0 (3 encerradas) |
 | `ruilianwei-codec` | 21 — 0x01 initSupport, 0x02 SIDE_LIGHT_LIST, 0x07 LIGHTING_EFFECT, 0x08 SIDE_LIGHT_EFFECT, 0x09 CUSTOM_LIGHTING, 0x0A LIGHTING_LIST, 0x0D init… | 31 | re/vendor/bundle.pretty.js (faixas citadas no módulo); re/vendor/bundle.pretty.js:105783-105798 (travel_test_start/stop); re/vendor/bundle.pretty.js:106531-106584 (bloco 0x21 [4]=0x18); … | 0 |
 | `ch585-codec` | 22 — SET_PROFILE, SET_MACRO, SET_POLLING_RATE, RESET_MOUSE, SET_SENSOR_DPI, SET_LED_PARAM, SET_RECEIVER_LED, RESET_RECEIVER_LED, ENTER_BOOTLOA… | 26 | re/vendor/app_v4/resources/app/dist/js/80abe9f8.js (FEA_CMD_SET_RESERT = 26; reset → sendMsg([26])); re/vendor/app_v4/resources/app/dist/js/index.e985458e.js (___encodeCmd só preenche, não soma); re/vendor/bundle.pretty.js:22398-22409 (dispatch mouseEnterPair/mouseGetPairState); … | 0 (3 encerradas) |
-| `oemsdk-codec` | 28 — EncryptionData, DeviceOnLine, BatteryLevel, DongleEnterPair, GetPairState, WriteFlashData, ReadFlashData, ClearSetting, StatusChanged, Ge… | 42 | crates/oemsdk-codec/fixtures/nex_lite_led_sweep.json (captura do SDK); crates/oemsdk-codec/fixtures/nex_lite_macro_capture.mjs (captura do SDK); crates/oemsdk-codec/fixtures/nex_lite_macro_codes.json (código de cada ação); … | 0 (5 encerradas) |
+| `oemsdk-codec` | 31 — EncryptionData, DeviceOnLine, BatteryLevel, DongleEnterPair, GetPairState, WriteFlashData, ReadFlashData, ClearSetting, StatusChanged, Ge… | 41 | Brunovncs/compx-tray docs/protocol.md:28; Brunovncs/compx-tray docs/protocol.md:55,72-75; azaek/hrtz docs/PROTOCOL.md:159; … | 0 (2 encerradas) |
 
 ## Vetores por família
 
@@ -103,7 +103,7 @@ Lacunas encerradas — impossíveis com a evidência disponível:
 
 ### `sonix-codec`
 
-24 vetores, 17 comandos implementados, 5 lacunas declaradas.
+25 vetores, 20 comandos implementados, 3 lacunas declaradas.
 
 | comando | fio | semântica | proveniência |
 |---|---|---|---|
@@ -126,11 +126,12 @@ Lacunas encerradas — impossíveis com a evidência disponível:
 | `LCD.web-chunk-header` | ok | ok | wsclx/ak820pro-modder docs/PROTOCOL.md:187-200 |
 | `LCD.animation` | ok | ok | wsclx/ak820pro-modder docs/MACOS-800A.md:109-110 (cabeçalho de 256, atraso /2); wsclx/ak820pro-modder docs/PROTOCOL.md:170-182 (atraso /5, terminador 00) |
 | `LCD.image-header(0x04 0x72)` | ok | ok | wsclx/ak820pro-modder docs/MACOS-800A.md:124-127 (slot 1..3) |
+| `2.4 GHz lighting(0x05)` | ok | ok | parsiya/f108-pro ai-docs/hid-protocol.md:399-419; gha-projects/ak820-mac docs/receptor-24g.md:29-40 |
+| `2.4 GHz macro(0x09)` | ok | ok | parsiya/f108-pro ai-docs/macro-protocol.md:165-188; gha-projects/ak820-mac docs/receptor-24g.md:29-40 |
+| `FeatureFf13 keymap(ANSI)` | ok | ok | gha-projects/ak820-mac docs/PROTOCOL.md:78-113; parsiya/f108-pro ai-docs/key-map.md:5-16,20-160; wsclx/ak820pro-modder docs/MACOS-800A.md:139 (tabela ANSI; ISO sem índice) |
 | `ISO keymap` | ok | ok | wsclx/ak820pro-modder docs/MACOS-800A.md:139 (tabela ANSI; slot 98 sem índice); parsiya/f108-pro ai-docs/key-map.md:159 (só o layout 108 ANSI); crates/sonix-codec/src/feature_keymap.rs:752 (ISO_LAYOUT_SUPPORTED = false) |
 | `BLE 0xFEFE` | ok | ok | wsclx/ak820pro-modder docs/PROTOCOL.md:19-23 (0xFEFE = Bluetooth); crates/sonix-codec/src/lib.rs:91 (PIDS_OBSERVED inclui 0xFEFE); crates/sonix-codec/src/profile.rs:222 (resolve classifica por usage page, não por PID) |
 | `family-B device-info query` | ok | ok | parsiya/f108-pro ai-docs/hid-protocol.md:142-155 (só 0x20/0x01 é legível); crates/sonix-codec/src/profile.rs:157-177 (Capabilities.device_info só no perfil web) |
-| `2.4 GHz macro/lighting` | ok | ok | crates/sonix-codec/README.md:149 (2.4 GHz usa 05 10); crates/sonix-codec/REPORT.md:263 (caminhos wireless não implementados) |
-| `FeatureFf13 capabilities` | ok | ok | crates/sonix-codec/README.md:66 (matriz de capacidades); crates/sonix-codec/README.md:127-130 (ordem dos slots de 576 bytes desconhecida) |
 
 Lacunas encerradas — impossíveis com a evidência disponível:
 
@@ -139,8 +140,6 @@ Lacunas encerradas — impossíveis com a evidência disponível:
 | `BLE 0xFEFE` | a pilha Bluetooth tem descritor e comandos próprios: nenhuma usage page de controle 0xFF13/0xFF67 e nenhum frame BLE em artefato algum, então não há o que modelar |
 | `ISO keymap` | nenhuma fonte publica light_index/key_index para ISO: a tabela do upstream é ANSI e o slot 98 aparece explicitamente sem índice de LED |
 | `family-B device-info query` | a família 0xFF13 é write-only fora da bateria: nenhum comando de consulta de device info aparece no documento do upstream |
-| `2.4 GHz macro/lighting` | o caminho sem fio é um protocolo de pacote único (05 10), diferente dos dois modelados; nem macro nem lighting wireless têm captura ou documento de leiaute |
-| `FeatureFf13 capabilities` | não é lacuna de comando: keymap/macros/device_info são falsos porque o upstream não estabeleceu a ordem dos slots da tabela de 576 bytes; o módulo existe e a flag só espelha o upstream |
 
 ### `ruilianwei-codec`
 
@@ -223,14 +222,13 @@ Lacunas encerradas — impossíveis com a evidência disponível:
 
 ### `oemsdk-codec`
 
-42 vetores, 28 comandos implementados, 5 lacunas declaradas.
+41 vetores, 31 comandos implementados, 2 lacunas declaradas.
 
 | comando | fio | semântica | proveniência |
 |---|---|---|---|
 | `EncryptionData` | ok | ok | re/vendor/bundle.pretty.js:76682 (enum XA) |
 | `DeviceOnLine` | ok | ok | re/vendor/bundle.pretty.js:76682 (enum XA) |
 | `BatteryLevel` | ok | ok | re/vendor/bundle.pretty.js:76682 (enum XA) |
-| `DongleEnterPair` | ok | ok | re/vendor/bundle.pretty.js:76682 (enum XA) |
 | `GetPairState` | ok | ok | re/vendor/bundle.pretty.js:76682 (enum XA) |
 | `WriteFlashData` | ok | ok | re/vendor/bundle.pretty.js:76682 (enum XA) |
 | `ReadFlashData` | ok | ok | re/vendor/bundle.pretty.js:76682 (enum XA) |
@@ -259,24 +257,21 @@ Lacunas encerradas — impossíveis com a evidência disponível:
 | `BUTTON` | ok | ok | re/vendor/bundle.pretty.js:77645 (writeByteMirrored) |
 | `DPI.SLOT` | ok | ok | re/vendor/bundle.pretty.js:76688 (mapa QA) |
 | `DPI.COLOR` | ok | ok | re/vendor/bundle.pretty.js:76682 (enum XA) |
-| `PCDriverStatus` | ok | ok | re/vendor/bundle.pretty.js:76682 (enum XA) |
+| `DongleEnterPair` | ok | ok | azaek/hrtz docs/PROTOCOL.md:49-50; re/vendor/bundle.pretty.js:78712-78747 (enterPair: n[4]=2, n[7]=cid, n[15]=crc) |
+| `PCDriverStatus` | ok | ok | azaek/hrtz docs/PROTOCOL.md:46; zzy6-a/ScyroxTray README.md:138 |
+| `PAW3955 6-byte stage` | ok | ok | Brunovncs/compx-tray docs/protocol.md:55,72-75; azaek/hrtz docs/PROTOCOL.md:159 |
+| `battery voltage (mV)` | ok | ok | Brunovncs/compx-tray docs/protocol.md:28; zzy6-a/ScyroxTray README.md:140,147-149 |
 | `SetDongleRGBBar` | ok | ok | re/vendor/bundle.pretty.js:76682 (enum XA) |
 | `GetDongleRGBBar` | ok | ok | re/vendor/bundle.pretty.js:76682 (enum XA) |
 | `SetDongle3RGB` | ok | ok | re/vendor/bundle.pretty.js:76682 (enum XA) |
 | `GetDongle3RGB` | ok | ok | re/vendor/bundle.pretty.js:76682 (enum XA) |
-| `PCDriverStatus` | ok | ok | re/vendor/bundle.pretty.js:76682 (XA.PCDriverStatus = 2); re/vendor/index-DOA6YhL7.js (enumeração idêntica, sem uso) |
 | `SetDongleRGBBar / GetDongleRGBBar` | ok | ok | re/vendor/bundle.pretty.js:76682 (SetDongleRGBBar = 24, GetDongleRGBBar = 25); re/vendor/bundle.pretty.js:78814-78850 (payload do par sem bar, 10 bytes) |
 | `SetDongle3RGB / GetDongle3RGB` | ok | ok | re/vendor/bundle.pretty.js:76682 (SetDongle3RGB = 44, GetDongle3RGB = 45) |
-| `Nex LITE sensor 3955` | ok | ok | re/vendor/bundle.pretty.js:77857 (3955: { use6ByteSlot: true }); re/vendor/bundle.pretty.js:77867 (decodeSlot devolve null); re/vendor/bundle.pretty.js:77889 (encodeSlotXY devolve null) |
-| `battery voltage unit` | ok | ok | re/vendor/bundle.pretty.js:78692 (bytes 7..8 exibidos sem escala) |
 
 Lacunas encerradas — impossíveis com a evidência disponível:
 
 | comando | por que não dá para implementar |
 |---|---|
-| `PCDriverStatus` | existe só na enumeração XA (byte 2); nenhum leitor, escritor ou matcher no bundle |
 | `SetDongleRGBBar / GetDongleRGBBar` | existem só na enumeração (bytes 24/25); o par sem bar tem 10 bytes de payload, mas nada liga os dois formatos e o número de LEDs da barra não aparece no bundle |
 | `SetDongle3RGB / GetDongle3RGB` | existem só na enumeração (bytes 44/45); nenhum frame, nenhum leitor, nenhuma captura |
-| `Nex LITE sensor 3955` | o vendor marca use6ByteSlot: true e o próprio encoder/decoder devolve null para esses sensores; não existe leiaute de 6 bytes no bundle para transcrever |
-| `battery voltage unit` | o vendor exibe o número cru dos bytes 7..8; nenhuma conversão (mV, 10 mV, 0.1 V) aparece no bundle, então qualquer fator seria invenção |
 

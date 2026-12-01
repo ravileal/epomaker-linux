@@ -134,12 +134,17 @@ impl Profile {
             Profile::FeatureFf13 => Capabilities {
                 lighting: true,
                 per_key_color: true,
-                // `capabilities.rs:27` sets keymap/fn_keymap/macros/game_mode
-                // false for the legacy profile: `04 11` / `04 27` exist in the
-                // vendor driver but its logical index packing is not
-                // established (`docs/MACOS-800A.md:233-238`).
-                keymap: false,
-                fn_keymap: false,
+                // `docs/MACOS-800A.md:233-238` refused the table because the
+                // GUI's logical order was not reconstructed. Two upstream
+                // projects publish it: `gha-projects/ak820-mac
+                // docs/PROTOCOL.md:78-96` (the full ANSI `key_index` list) and
+                // `parsiya/f108-pro ai-docs/key-map.md:5-16,20-160` (same
+                // numbering, "Light index matches key index 1:1"). The order
+                // is therefore ANSI-established and the flag says so. ISO has
+                // no table: `encode_ansi_keymap` refuses ISO-only keys with
+                // `Error::AnsiOnly` and `ISO_LAYOUT_SUPPORTED` stays false.
+                keymap: true,
+                fn_keymap: true,
                 macros: false,
                 device_info: false,
                 clock_sync: true,
@@ -380,7 +385,11 @@ mod tests {
     fn capability_matrix_matches_upstream() {
         let feature = Profile::FeatureFf13.capabilities();
         assert!(feature.lighting && feature.per_key_color && feature.lcd_upload);
-        assert!(!feature.keymap && !feature.macros && !feature.device_info);
+        assert!(
+            feature.keymap && feature.fn_keymap,
+            "ANSI key table order is published (gha PROTOCOL.md:78-96)"
+        );
+        assert!(!feature.macros && !feature.device_info);
 
         let web = Profile::WebAa55.capabilities();
         assert!(web.keymap && web.macros && web.device_info && web.lcd_upload);

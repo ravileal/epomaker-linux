@@ -216,8 +216,8 @@ fn frame_address_is_big_endian() {
 #[test]
 fn command_table_is_complete_and_disjoint() {
     assert_eq!(Cmd::ALL.len(), 22);
-    assert_eq!(Cmd::IMPLEMENTED.len(), 17);
-    assert_eq!(Cmd::DOCUMENTED_ONLY.len(), 5);
+    assert_eq!(Cmd::IMPLEMENTED.len(), 18);
+    assert_eq!(Cmd::DOCUMENTED_ONLY.len(), 4);
     for cmd in Cmd::DOCUMENTED_ONLY {
         assert!(!Cmd::IMPLEMENTED.contains(&cmd));
     }

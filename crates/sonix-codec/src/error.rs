@@ -66,6 +66,27 @@ pub enum Error {
     #[error("not established by any wire source: {0}")]
     Unsupported(&'static str),
 
+    /// The key has no published `key_index` because the only table upstream
+    /// publishes is ANSI. Refused instead of shifting the ANSI indices, which
+    /// would name a different key after the ISO key left of Z.
+    #[error("no published key_index for {0}: the FeatureFf13 table is ANSI-only")]
+    AnsiOnly(String),
+
+    /// A 2.4 GHz receiver packet violates its documented framing (report ID,
+    /// order, length, chunk index or buffer size).
+    #[error("2.4 GHz receiver frame: {0}")]
+    Wireless(&'static str),
+
+    /// The 32-byte receiver's checksum at byte 31 does not match the sum of
+    /// bytes 0..31.
+    #[error("2.4 GHz receiver checksum 0x{found:02X}, expected 0x{expected:02X}")]
+    WirelessChecksum {
+        /// Sum of bytes 0..31, mod 256.
+        expected: u8,
+        /// Byte 31 as received.
+        found: u8,
+    },
+
     /// A frame was too long for the 64-byte feature report it must fit in.
     #[error("payload of {len} bytes does not fit {max}")]
     FrameTooLong {

@@ -54,10 +54,10 @@
 //! ## O que **não** está estabelecido
 //!
 //! Em [`UNKNOWNS`] e, com prova e recusa tipada, em [`unsupported`]: o
-//! significado dos bytes de status além do 1, o payload dos cinco comandos que
-//! só existem na enumeração, a semântica de cinco registradores declarados e
-//! não usados, o layout dos blocos de atalho, o sensor de slot de 6 bytes e a
-//! unidade da tensão de bateria.
+//! significado dos bytes de status além do 1, o payload dos quatro comandos
+//! `RGBBar`/`3RGB` que só existem na enumeração, a semântica de cinco
+//! registradores declarados e não usados, o layout dos blocos de atalho e os
+//! sensores com tabela `values`.
 
 #![forbid(unsafe_code)]
 
@@ -68,6 +68,7 @@ pub mod frame;
 pub mod lighting;
 pub mod nex_lite;
 pub mod opcodes;
+pub mod pairing;
 pub mod rate;
 pub mod regs;
 pub mod status;
@@ -87,8 +88,11 @@ pub use nex_lite::{
     Frame as LiteFrame, LedColors, Macro, MacroBinding, MacroEvent, Rgb as LiteRgb,
 };
 pub use opcodes::{status_flags, Cmd};
+pub use pairing::{decode_pair_state, enter_pair, enter_pair_any, pair_state_request};
 pub use rate::Rate;
-pub use status::{Battery, Identity, Online, Pairing, Profile, StatusPush, Version};
+pub use status::{
+    Battery, DriverStatus, Identity, Online, Pairing, Profile, StatusPush, Version,
+};
 pub use transport::{Device, Transport};
 pub use tuning::SensorMode;
 pub use unsupported::{
@@ -106,15 +110,13 @@ pub const UNKNOWNS: &[&str] = &[
      de desligada, só `(estado & 0xc0) | 1`",
     "byte 1 da resposta: o vendor só interpreta o valor 1 (\"não suportado\"); os outros valores \
      não aparecem em nenhum caminho do bundle",
-    "payload e semântica de PCDriverStatus (2), SetDongleRGBBar (24), GetDongleRGBBar (25), \
-     SetDongle3RGB (44) e GetDongle3RGB (45): só existem na enumeração XA",
+    "payload e semântica de SetDongleRGBBar (24), GetDongleRGBBar (25), SetDongle3RGB (44) e \
+     GetDongle3RGB (45): só existem na enumeração XA",
     "registradores declarados e nunca lidos/escritos pelo bundle: DecorLightBase (160), \
      DecorLightSwitch (167), MovingOff (179), WheelDebounceTime (227), DebounceReleaseTime (229)",
     "layout interno dos blocos de atalho (256 + tecla * 32, 32 bytes) além do fato de existirem",
-    "unidade da tensão de bateria (bytes 7 e 8, big-endian): o vendor exibe o número cru",
     "se o dongle valida o checksum dos frames que encaminha",
     "por que a UI oferece 6 estágios de DPI (dpiConfig.maxStages) e o protocolo tem 8 slots",
-    "sensor 3955 usa slot de 6 bytes (use6ByteSlot: true) — formato não implementado",
     "sensores com tabela `values` (3311 e 3335): a codificação não é linear e não foi transcrita",
 ];
 
@@ -127,7 +129,7 @@ pub const RECORDS: &[&str] = &[
 ];
 
 /// Comandos implementados, pelos nomes do vendor.
-pub const COMMANDS_IMPLEMENTED: [Cmd; 17] = Cmd::IMPLEMENTED;
+pub const COMMANDS_IMPLEMENTED: [Cmd; 18] = Cmd::IMPLEMENTED;
 
 /// Comandos que existem só na enumeração do vendor.
-pub const COMMANDS_DOCUMENTED_ONLY: [Cmd; 5] = Cmd::DOCUMENTED_ONLY;
+pub const COMMANDS_DOCUMENTED_ONLY: [Cmd; 4] = Cmd::DOCUMENTED_ONLY;

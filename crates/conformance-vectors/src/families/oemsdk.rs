@@ -45,6 +45,9 @@ const IMPLEMENTED: &[&str] = &[
     "Nex LITE macro block",
     "BUTTON",
     "DPI.SLOT",
+    "PCDriverStatus",
+    "PAW3955 6-byte stage",
+    "battery voltage (mV)",
 ];
 
 pub fn run() -> FamilyReport {
@@ -54,12 +57,114 @@ pub fn run() -> FamilyReport {
     nex_lite_frames(&mut h);
     macro_block(&mut h);
     values(&mut h);
+    documented_commands(&mut h);
     closed_paths(&mut h);
 
     h.finish()
 }
 
-/// Os cinco comandos que só existem na enumeração `XA` recusam; as seis
+/// The three commands that upstream documentation closed, byte-exact.
+///
+/// `PCDriverStatus`: `azaek/hrtz docs/PROTOCOL.md:46`,
+/// `zzy6-a/ScyroxTray README.md:138`. PAW3955 6-byte stage:
+/// `Brunovncs/compx-tray docs/protocol.md:55,72-75`,
+/// `azaek/hrtz docs/PROTOCOL.md:159`. Battery mV:
+/// `Brunovncs/compx-tray docs/protocol.md:28`,
+/// `zzy6-a/ScyroxTray README.md:140,147-149`.
+fn documented_commands(h: &mut Harness) {
+    // Command 5: the literal vendor frame — len = 2 but three bytes written,
+    // CID at byte 7 outside the declared length.
+    let pair = oemsdk_codec::pairing::enter_pair(0x3E);
+    let mut expected_pair = [0u8; 16];
+    expected_pair[..8].copy_from_slice(&[0x05, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x3E]);
+    expected_pair[15] = 0x08; // (0x55 - sum(0..15) - 0x08) & 0xFF
+    // The generic builder would declare len = 3; the vendor does not, so the
+    // literal encoder is the one under test.
+    let generic = Request::with_payload(Cmd::DongleEnterPair, 0, vec![0, 0, 0x3E])
+        .encode()
+        .expect("generic pair");
+    let reply = sealed(Cmd::GetPairState, 0, &[3, 5]);
+    let state = oemsdk_codec::pairing::decode_pair_state(&reply).expect("pair state");
+    h.record(
+        "DongleEnterPair",
+        &[
+            "azaek/hrtz docs/PROTOCOL.md:49-50",
+            "re/vendor/bundle.pretty.js:78712-78747 (enterPair: n[4]=2, n[7]=cid, n[15]=crc)",
+        ],
+        pair == expected_pair
+            && pair[4] == 2
+            && pair[7] == 0x3E
+            && generic[4] == 3
+            && state.state == oemsdk_codec::status::PairState::Success
+            && state.remaining_seconds == 5,
+        true,
+        "05 00 0000 02 00 00 3E + crc 08: len 2 declarado, CID em 7; estado 3 = pareado",
+    );
+
+    // Command 2: len 1, 01 connected / 00 disconnected, echoed.
+    let connected = status::encode_driver_status(true).expect("driver status");
+    let disconnected = status::encode_driver_status(false).expect("driver status");
+    let mut expected = [0u8; 16];
+    expected[..6].copy_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x01, 0x01]);
+    expected[15] = 0x49;
+    let echoed = status::DriverStatus::parse(
+        &Response::parse_echo(&connected, Cmd::PcDriverStatus).expect("echo"),
+    )
+    .expect("decode");
+    h.record(
+        "PCDriverStatus",
+        &[
+            "azaek/hrtz docs/PROTOCOL.md:46",
+            "zzy6-a/ScyroxTray README.md:138",
+        ],
+        connected == expected
+            && disconnected[5] == 0x00
+            && disconnected[15] == 0x4A
+            && echoed.connected,
+        true,
+        "02 00 0000 01 01 + crc 49; desconectado troca o payload por 00 (crc 4A)",
+    );
+
+    // PAW3955: [x_lo, x_hi, y_lo, y_hi, flags, crc] at 0x1B00 + 6i.
+    let stage = dpi::encode_paw3955_stage(40_000, 40_000).expect("stage");
+    let decoded = dpi::decode_paw3955_stage(&stage).expect("decode stage");
+    h.record(
+        "PAW3955 6-byte stage",
+        &[
+            "Brunovncs/compx-tray docs/protocol.md:55,72-75",
+            "azaek/hrtz docs/PROTOCOL.md:159",
+        ],
+        dpi::paw3955_stage_addr(0) == Ok(0x1B00)
+            && dpi::paw3955_stage_addr(7) == Ok(0x1B2A)
+            && stage == [0x1F, 0x4E, 0x1F, 0x4E, 0x11, 0x6A]
+            && decoded == dpi::Slot { x: 40_000, y: 40_000 }
+            && dpi::decode_paw3955_stage(&dpi::encode_paw3955_stage(800, 1_600).unwrap())
+                == Ok(dpi::Slot { x: 800, y: 1_600 }),
+        // An odd DPI above the threshold has no exact doubled encoding.
+        dpi::encode_paw3955_stage(40_001, 1_600).is_err(),
+        "40 000 → v=19999 (1F 4E), flags 11; 800 → F=0x031F sem flag; soma fecha em 55",
+    );
+
+    // Battery voltage: payload[2..3] = bytes 7..8, big-endian millivolts.
+    let reply = sealed(Cmd::BatteryLevel, 0, &[0x41, 0x00, 0x0F, 0x6E]);
+    let battery = status::Battery::parse(&Response::parse_echo(&reply, Cmd::BatteryLevel).unwrap())
+        .expect("battery");
+    h.record(
+        "battery voltage (mV)",
+        &[
+            "Brunovncs/compx-tray docs/protocol.md:28",
+            "zzy6-a/ScyroxTray README.md:140,147-149",
+        ],
+        battery.percent == 65
+            && !battery.charging
+            && battery.voltage == 0x0F6E
+            && battery.voltage_millivolts() == 3950,
+        true,
+        "captura 08 04 00 00 00 02 41 00 0F 6E → 65 %, 3950 mV em 7..8 (BE)",
+    );
+}
+
+/// Os quatro comandos que só existem na enumeração `XA` recusam; as duas
 /// lacunas de formato fecham com a prova.
 ///
 /// A tabela é `oemsdk_codec::UNSUPPORTED`, a mesma que a crate usa para
@@ -118,12 +223,6 @@ fn nex_pro(h: &mut Harness) {
         ),
         ("DeviceOnLine", Request::new(Cmd::DeviceOnLine), &[], 0),
         ("BatteryLevel", Request::new(Cmd::BatteryLevel), &[], 0),
-        (
-            "DongleEnterPair",
-            Request::with_payload(Cmd::DongleEnterPair, 0, vec![0, 0x34]),
-            &[0, 0x34],
-            0,
-        ),
         ("GetPairState", Request::new(Cmd::GetPairState), &[], 0),
         (
             "WriteFlashData",

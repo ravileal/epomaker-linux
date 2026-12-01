@@ -87,7 +87,7 @@ Os 22 nomes são a enumeração `XA` (`bundle.pretty.js:76682`), um a um.
 | # | comando | status | evidência |
 |---|---|---|---|
 | 1 | `EncryptionData` | implementado | `:79819`, `cid/mid/type` nos bytes 9/10/11 |
-| 2 | `PCDriverStatus` | só documentado | só na enumeração |
+| 2 | `PCDriverStatus` | implementado | `azaek/hrtz PROTOCOL.md:46`, cmd 2, len 1, `01`/`00` |
 | 3 | `DeviceOnLine` | implementado | `:79883`, byte 5 = acordado, 6..8 = RF |
 | 4 | `BatteryLevel` | implementado | `:78691`, byte 5 = %, 6 = carregando, 7..8 = tensão |
 | 5 | `DongleEnterPair` | implementado | `:78712`, frame montado à mão (`len=2`, `cid` no byte 7) |
@@ -192,21 +192,26 @@ Lista viva em `UNKNOWNS` (`src/lib.rs`):
    as tabelas de `light_mode` > 0 (o SDK só escreve na de endereço 25) e como
    desligar a luz — o vendor nunca grava um byte de desligada.
 2. Byte 1 da resposta: só o valor 1 é interpretado ("não suportado").
-3. Payload de `PCDriverStatus` (2), `SetDongleRGBBar` (24), `GetDongleRGBBar`
-   (25), `SetDongle3RGB` (44), `GetDongle3RGB` (45).
+3. Payload de `SetDongleRGBBar` (24), `GetDongleRGBBar` (25), `SetDongle3RGB`
+   (44) e `GetDongle3RGB` (45).
 4. Registradores declarados e nunca usados: `DecorLightBase` (160),
    `DecorLightSwitch` (167), `MovingOff` (179), `WheelDebounceTime` (227),
    `DebounceReleaseTime` (229).
 5. Layout interno dos blocos de atalho (256 + tecla·32, 32 bytes).
-6. Unidade da tensão de bateria (bytes 7 e 8, big-endian): o vendor exibe o
-   número cru.
-7. Se o dongle valida o checksum dos frames que encaminha.
-8. Por que a UI oferece 6 estágios de DPI (`dpiConfig.maxStages`, `:77482`) e o
+6. Se o dongle valida o checksum dos frames que encaminha.
+7. Por que a UI oferece 6 estágios de DPI (`dpiConfig.maxStages`, `:77482`) e o
    protocolo tem 8 slots (`Rj = 8`, `:77987`).
-9. Sensor 3955 usa slot de 6 bytes (`use6ByteSlot: true`, `:77857`) — formato
-   não implementado.
-10. Sensores com tabela `values` (3311 e 3335) não são lineares e não foram
-    transcritos; usá-los devolve `NotSupported`/`DpiOutOfRange`.
+8. Sensores com tabela `values` (3311 e 3335) não são lineares e não foram
+   transcritos; usá-los devolve `NotSupported`/`DpiOutOfRange`.
+
+Fechados por documento: `PCDriverStatus` (`status::encode_driver_status`, cmd 2,
+len 1, `01`/`00` — `azaek/hrtz docs/PROTOCOL.md:46`), o estágio de 6 bytes do
+PAW3955 (`dpi::encode_paw3955_stage`, `[x_lo, x_hi, y_lo, y_hi, flags, crc]` em
+`0x1B00 + 6i` — `compx-tray docs/protocol.md:55,72-75`) e a unidade da tensão
+(`Battery::voltage_millivolts`, mV em `payload[2..3]` big-endian —
+`compx-tray docs/protocol.md:28`). O pareamento ganhou o frame literal do vendor
+(`pairing::enter_pair`: `len = 2` declarado, CID no byte 7 fora do comprimento —
+`re/vendor/bundle.pretty.js:78712-78747`).
 
 O bloco de macro **saiu** desta lista: o leiaute está em `nex_lite::{Macro,
 MacroEvent, MacroBinding}` (cabeçalho `rptTimes` + comprimento, eventos

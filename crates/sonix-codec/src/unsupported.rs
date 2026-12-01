@@ -74,49 +74,17 @@ pub const FEATURE_DEVICE_INFO: Unsupported = Unsupported {
     ],
 };
 
-/// 2.4 GHz: protocolo de pacote único `05 10`, sem frames disponíveis.
-///
-/// `README.md:149` e `REPORT.md:263` registram que o caminho wireless usa outro
-/// protocolo (`05 10`) e que os caminhos de macro e lighting sem fio não foram
-/// implementados. Não há captura desse caminho em nenhum artefato do vendor.
-pub const WIRELESS_MACRO_LIGHTING: Unsupported = Unsupported {
-    command: "2.4 GHz macro/lighting",
-    why: "o caminho sem fio é um protocolo de pacote único (05 10), diferente dos dois modelados; \
-          nem macro nem lighting wireless têm captura ou documento de leiaute",
-    evidence: &[
-        "crates/sonix-codec/README.md:149 (2.4 GHz usa 05 10)",
-        "crates/sonix-codec/REPORT.md:263 (caminhos wireless não implementados)",
-    ],
-};
-
-/// Matriz de capacidades do perfil `0xFF13`: fidelidade ao upstream, não um
-/// comando faltando.
-///
-/// O perfil `FeatureFf13` devolve `keymap`, `macros` e `device_info` falsos
-/// porque é o que o upstream consegue fazer com o protocolo de feature report:
-/// a tabela de keymap de 576 bytes existe, mas a ordem dos slots não foi
-/// estabelecida. Não é uma lacuna de comando — é a matriz de capacidades
-/// documentada em `README.md:66`, e consultar o módulo (não a flag) é o
-/// caminho correto.
-pub const FEATURE_FF13_CAPABILITIES: Unsupported = Unsupported {
-    command: "FeatureFf13 capabilities",
-    why: "não é lacuna de comando: keymap/macros/device_info são falsos porque o upstream não \
-          estabeleceu a ordem dos slots da tabela de 576 bytes; o módulo existe e a flag só \
-          espelha o upstream",
-    evidence: &[
-        "crates/sonix-codec/README.md:66 (matriz de capacidades)",
-        "crates/sonix-codec/README.md:127-130 (ordem dos slots de 576 bytes desconhecida)",
-    ],
-};
+// 2.4 GHz is **implemented** in `crate::wireless`: the single-packet
+// `[0]=00 [1]=order [2]=len [3]=chunk` framing (`05` lighting, `09` macro) has
+// two publishable sources. The old entry that called this path undocumented
+// was removed when the evidence was filed (`re/analysis/upstream/REPORT.md` (4)).
+// The only part that stays refused is the 28-byte macro chunk on the 32-byte
+// `0C45:FDFD` receiver, where the byte-31 sum leaves 27 body bytes and the
+// sources contradict each other; `crate::wireless::encode_macro` returns
+// `Error::Wireless` for it instead of inventing a chunk size.
 
 /// Todas as lacunas encerradas da família, na ordem do relatório.
-pub const ALL: &[Unsupported] = &[
-    BLE_STACK,
-    ISO_KEYMAP,
-    FEATURE_DEVICE_INFO,
-    WIRELESS_MACRO_LIGHTING,
-    FEATURE_FF13_CAPABILITIES,
-];
+pub const ALL: &[Unsupported] = &[BLE_STACK, ISO_KEYMAP, FEATURE_DEVICE_INFO];
 
 /// Consulta de device info na família B — sempre [`Error::Unsupported`].
 ///
@@ -126,18 +94,13 @@ pub fn feature_device_info_query() -> Result<ControlFrame, Error> {
     Err(Error::Unsupported(FEATURE_DEVICE_INFO.why))
 }
 
-/// Frame de macro/lighting no caminho 2.4 GHz — sempre [`Error::Unsupported`].
-pub fn wireless_frame() -> Result<ControlFrame, Error> {
-    Err(Error::Unsupported(WIRELESS_MACRO_LIGHTING.why))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn tabela_tem_cinco_lacunas_e_todas_tem_prova() {
-        assert_eq!(ALL.len(), 5);
+    fn tabela_tem_tres_lacunas_e_todas_tem_prova() {
+        assert_eq!(ALL.len(), 3);
         for entry in ALL {
             assert!(!entry.command.is_empty());
             assert!(!entry.why.is_empty());
@@ -153,8 +116,7 @@ mod tests {
     }
 
     #[test]
-    fn os_dois_frames_recusam_com_erro_tipado() {
+    fn o_frame_de_device_info_recusa_com_erro_tipado() {
         assert!(feature_device_info_query().is_err());
-        assert!(wireless_frame().is_err());
     }
 }

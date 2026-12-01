@@ -55,6 +55,7 @@ pub mod profile;
 pub mod session;
 pub mod transport;
 pub mod unsupported;
+pub mod wireless;
 
 pub use ack::{ControlAck, PageAck, WebResponse};
 pub use device_info::{Battery, WebDeviceInfo};
@@ -76,6 +77,7 @@ pub use transport::{
     W_VALUE_FEATURE_REPORT_ID_0,
 };
 pub use unsupported::{Unsupported, ALL as UNSUPPORTED};
+pub use wireless::{decode_lighting, encode_lighting, encode_macro, Receiver};
 
 /// USB vendor ID shared by every Sonix keyboard this crate covers.
 ///

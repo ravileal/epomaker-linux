@@ -255,13 +255,23 @@ passando sem alteração. `cargo clippy --all-targets` sem nenhum aviso.
 9. **Mapa de `fnlayer_disable`** (`this+0x82c`, `key-remap-protocol.md:224-231`)
    — o conteúdo não está publicado, só o mecanismo: teclas com Fn controlado pelo
    firmware devem ficar `00 00 00 00` na camada Fn.
-10. **Capacidades** — `Profile::FeatureFf13.capabilities()` continua com
-    `keymap/macros/device_info = false`. Não foi alterado porque o valor espelha
-    `capabilities.rs` do upstream e porque mudar um retorno público existente
-    estava fora do escopo. Um chamador que use os módulos novos deve consultar o
-    módulo, não a flag.
-11. **2.4G** — os caminhos wireless de macro (`:165-185`) e de lighting (`05 10`)
-    não foram implementados.
+10. **Capacidades** — `Profile::FeatureFf13.capabilities()` agora devolve
+    `keymap = true` e `fn_keymap = true`: a ordem ANSI da tabela de 576 bytes
+    está publicada (`gha-projects/ak820-mac docs/PROTOCOL.md:78-113`;
+    `parsiya/f108-pro ai-docs/key-map.md:5-16,20-160`). `macros` e
+    `device_info` continuam falsos. ISO segue sem tabela: `encode_ansi_keymap`
+    devolve `Error::AnsiOnly` e `ISO_LAYOUT_SUPPORTED` continua `false`.
+11. **2.4G** — implementado em `src/wireless.rs`: `[0]=00 [1]=ordem [2]=len
+    [3]=bloco [4..]=corpo`, ordem `05` (lighting, corpo de 16 bytes com a ordem
+    de campos documentada: efeito, RGB, rainbow, brilho, velocidade, direção,
+    `AA 55`) e `09` (macro em blocos de 28). O byte 4 do corpo é reservado `00`
+    na tabela wireless; é o único ponto em que ela difere do pacote com fio
+    (que grava `FF` como `driverSetting`), e a divergência está documentada no
+    módulo. Receptor de 32 B com soma no byte 31
+    (`gha-projects/ak820-mac docs/receptor-24g.md:29-40`) e de 64 B sem soma
+    (`parsiya/f108-pro ai-docs/hid-protocol.md:399-419`). O bloco de 28 bytes no
+    receptor de 32 B é recusado — 28 bytes de corpo e a soma no byte 31 não
+    cabem juntos, e as duas fontes se contradizem.
 
 ## 8. Arquivos
 

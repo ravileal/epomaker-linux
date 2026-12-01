@@ -1,19 +1,21 @@
 //! O que o vendor nomeia e não estabelece — com prova e recusa tipada.
 //!
-//! Cinco comandos existem **só** na enumeração `XA`
-//! (`re/vendor/bundle.pretty.js:76682`): `PCDriverStatus` (2),
-//! `SetDongleRGBBar` (24), `GetDongleRGBBar` (25), `SetDongle3RGB` (44) e
-//! `GetDongle3RGB` (45). Nenhum deles tem leitor, escritor, matcher ou
-//! `buildPacket` em lugar nenhum do bundle — e o chunk novo do hub
-//! (`re/vendor/index-DOA6YhL7.js`) repete a mesma enumeração sem uso. Um
-//! leiaute inventado seria pior que a ausência: [`documented_only_frame`]
-//! devolve [`Error::NotSupported`] e o nome do fato fica nesta tabela, que o
-//! relatório de conformidade renderiza.
+//! Quatro comandos existem **só** na enumeração `XA`
+//! (`re/vendor/bundle.pretty.js:76682`): `SetDongleRGBBar` (24),
+//! `GetDongleRGBBar` (25), `SetDongle3RGB` (44) e `GetDongle3RGB` (45).
+//! Nenhum deles tem leitor, escritor, matcher ou `buildPacket` em lugar nenhum
+//! do bundle — e o chunk novo do hub (`re/vendor/index-DOA6YhL7.js`) repete a
+//! mesma enumeração sem uso. Um leiaute inventado seria pior que a ausência:
+//! [`documented_only_frame`] devolve [`Error::NotSupported`] e o nome do fato
+//! fica nesta tabela, que o relatório de conformidade renderiza.
 //!
-//! As outras duas entradas são lacunas de *formato* no caminho Nex LITE: o SDK
-//! devolve `null` para o sensor de slot de 6 bytes e nunca converte a tensão de
-//! bateria. O bloco de macro saiu desta tabela: o leiaute foi recuperado do
-//! WASM e está em [`crate::nex_lite::Macro`].
+//! Três entradas antigas saíram desta tabela quando a documentação foi
+//! arquivada: `PCDriverStatus` (2) tem payload `01`/`00` (`azaek/hrtz
+//! docs/PROTOCOL.md:46`), o sensor PAW3955 tem o slot de 6 bytes em
+//! `0x1B00 + 6i` (`compx-tray docs/protocol.md:55,72-75`) e a tensão de bateria
+//! é em milivolts (`compx-tray docs/protocol.md:28`). Ver
+//! [`crate::status::encode_driver_status`], [`crate::dpi::encode_paw3955_stage`]
+//! e [`crate::status::Battery::voltage_millivolts`].
 
 use crate::error::Error;
 use crate::frame::{Request, FRAME_LEN};
@@ -29,16 +31,6 @@ pub struct Unsupported {
     /// Onde a evidência está (arquivo:linha do vendor ou offset do WASM).
     pub evidence: &'static [&'static str],
 }
-
-/// `PCDriverStatus` (2): só o nome.
-pub const PC_DRIVER_STATUS: Unsupported = Unsupported {
-    command: "PCDriverStatus",
-    why: "existe só na enumeração XA (byte 2); nenhum leitor, escritor ou matcher no bundle",
-    evidence: &[
-        "re/vendor/bundle.pretty.js:76682 (XA.PCDriverStatus = 2)",
-        "re/vendor/index-DOA6YhL7.js (enumeração idêntica, sem uso)",
-    ],
-};
 
 /// `SetDongleRGBBar` (24) / `GetDongleRGBBar` (25): só os nomes.
 ///
@@ -63,44 +55,8 @@ pub const DONGLE_3_RGB: Unsupported = Unsupported {
     evidence: &["re/vendor/bundle.pretty.js:76682 (SetDongle3RGB = 44, GetDongle3RGB = 45)"],
 };
 
-/// Sensor 3955: o próprio vendor devolve `null` para o slot de 6 bytes.
-///
-/// `Fj.decodeSlot` e `Fj.encodeSlotXY` começam com
-/// `if (!n || n.use6ByteSlot ...) return null;`
-/// (`re/vendor/bundle.pretty.js:77867`, `:77889`), e a tabela de sensores marca
-/// `3955: { use6ByteSlot: true }` (`:77857`). Ou seja: nem o fornecedor sabe
-/// ler esse slot — não há leiaute a transcrever, só uma recusa a reproduzir.
-pub const LITE_SENSOR_3955: Unsupported = Unsupported {
-    command: "Nex LITE sensor 3955",
-    why: "o vendor marca use6ByteSlot: true e o próprio encoder/decoder devolve null para esses \
-          sensores; não existe leiaute de 6 bytes no bundle para transcrever",
-    evidence: &[
-        "re/vendor/bundle.pretty.js:77857 (3955: { use6ByteSlot: true })",
-        "re/vendor/bundle.pretty.js:77867 (decodeSlot devolve null)",
-        "re/vendor/bundle.pretty.js:77889 (encodeSlotXY devolve null)",
-    ],
-};
-
-/// Unidade da tensão de bateria: o vendor mostra o número cru.
-///
-/// `BatteryLevel` carrega dois bytes big-endian em 7..8
-/// (`re/vendor/bundle.pretty.js:78692`) e a UI exibe o valor sem escala; não há
-/// divisão, multiplicação nem tabela em nenhum ponto do bundle.
-pub const BATTERY_VOLTAGE_UNIT: Unsupported = Unsupported {
-    command: "battery voltage unit",
-    why: "o vendor exibe o número cru dos bytes 7..8; nenhuma conversão (mV, 10 mV, 0.1 V) \
-          aparece no bundle, então qualquer fator seria invenção",
-    evidence: &["re/vendor/bundle.pretty.js:78692 (bytes 7..8 exibidos sem escala)"],
-};
-
 /// Todas as lacunas encerradas da família, na ordem do relatório.
-pub const ALL: &[Unsupported] = &[
-    PC_DRIVER_STATUS,
-    DONGLE_RGB_BAR,
-    DONGLE_3_RGB,
-    LITE_SENSOR_3955,
-    BATTERY_VOLTAGE_UNIT,
-];
+pub const ALL: &[Unsupported] = &[DONGLE_RGB_BAR, DONGLE_3_RGB];
 
 /// Frame de um comando que só existe na enumeração — sempre
 /// [`Error::NotSupported`].
@@ -134,8 +90,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tabela_tem_cinco_lacunas_e_todas_tem_prova() {
-        assert_eq!(ALL.len(), 5);
+    fn tabela_tem_duas_lacunas_e_todas_tem_prova() {
+        assert_eq!(ALL.len(), 2);
         for entry in ALL {
             assert!(!entry.command.is_empty());
             assert!(!entry.why.is_empty());
@@ -148,7 +104,7 @@ mod tests {
     }
 
     #[test]
-    fn os_cinco_comandos_documentados_recusam_e_os_outros_tambem() {
+    fn os_quatro_comandos_documentados_recusam_e_os_outros_tambem() {
         for cmd in Cmd::DOCUMENTED_ONLY {
             match documented_only_frame(cmd) {
                 Err(Error::NotSupported(name)) => assert_eq!(name, cmd.vendor_name()),

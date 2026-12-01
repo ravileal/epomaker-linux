@@ -771,6 +771,52 @@ pub fn key_index_of_name(name: &str) -> Option<u8> {
         .map(|k| k.key_index)
 }
 
+/// Encode the 576-byte FeatureFf13 key table from **key names**.
+///
+/// This is the documented order: the slot is `key_index × 4` and
+/// `key_index == light_index` on this board, with the full ANSI table
+/// published by `gha-projects/ak820-mac docs/PROTOCOL.md:78-96` (Esc 1, F1 2 …
+/// Backspace 103, Numpad 0 104 …) and by `parsiya/f108-pro
+/// ai-docs/key-map.md:5-16,20-160` ("Light index matches key index 1:1",
+/// 108 keys, gaps at 14–18, 35–36, 53–54, 71–72, 89–90). Slot bytes are
+/// `[type, p1, p2, 0]` with `00 00 00 00` = factory
+/// (`docs/PROTOCOL.md:98-113`).
+///
+/// **ANSI only.** The published table has no ISO column: `docs/MACOS-800A.md:139`
+/// says the slot table "is ANSI only … the ISO key left of Z (slot 98) has no
+/// LED index", and in ANSI slot 98 is right Ctrl (`ai-docs/key-map.md:146`), so
+/// shifting the ANSI indices would rename every key after Z. A name outside the
+/// published table — including ISO-only keys such as `IntlBackslash` — is
+/// refused with [`Error::AnsiOnly`] rather than guessed. The ISO path stays
+/// closed; see [`ISO_LAYOUT_SUPPORTED`].
+///
+/// The trailer `AA 55` is written at 574 by [`encode_remap_table`], as in
+/// `docs/PROTOCOL.md:94-96`.
+pub fn encode_ansi_keymap(
+    entries: &[(&str, FeatureKeyAction)],
+) -> Result<[u8; FEATURE_REMAP_BYTES]> {
+    let mut resolved: Vec<(u8, FeatureKeyAction)> = Vec::with_capacity(entries.len());
+    for (name, action) in entries {
+        let index = key_index_of_name(name).ok_or_else(|| Error::AnsiOnly((*name).to_string()))?;
+        resolved.push((index, *action));
+    }
+    encode_remap_table(&resolved)
+}
+
+/// Decode a 576-byte FeatureFf13 table into `(key_index, action)` pairs.
+///
+/// The key index is the slot number; map it to a name through [`KEY_CAPS`].
+/// Decoding accepts any index 1..=123 because a read-back from a board may use
+/// an index this crate does not name, and dropping it would hide data.
+///
+/// `gha-projects/ak820-mac docs/PROTOCOL.md:78-113`;
+/// `parsiya/f108-pro ai-docs/key-map.md:5-16,20-160`.
+pub fn decode_ansi_keymap(
+    table: &[u8; FEATURE_REMAP_BYTES],
+) -> Result<Vec<(u8, FeatureKeyAction)>> {
+    decode_remap_table(table)
+}
+
 /// HID modifier usage (0xE0–0xE7) → the bitmask the remap slot carries.
 ///
 /// `ai-docs/key-remap-protocol.md:141-144` — `0xE0`→`0x01` … `0xE7`→`0x80`.

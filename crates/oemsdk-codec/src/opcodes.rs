@@ -14,7 +14,9 @@ pub enum Cmd {
     /// `cid` / `mid` / `type` nos bytes 9, 10 e 11 do frame
     /// (`re/vendor/bundle.pretty.js:79827`).
     EncryptionData,
-    /// 2 — `PCDriverStatus`. Só existe na enumeração: nenhum uso no bundle.
+    /// 2 — `PCDriverStatus`. Payload `[1]` = driver connected, `[0]` =
+    /// disconnected; the reply echoes it
+    /// (`azaek/hrtz docs/PROTOCOL.md:46`; `zzy6-a/ScyroxTray README.md:138`).
     PcDriverStatus,
     /// 3 — `DeviceOnLine`. Byte 5 = 1 acordado, 0 dormindo; bytes 6..8 =
     /// endereço RF (`re/vendor/bundle.pretty.js:79883`).
@@ -22,8 +24,11 @@ pub enum Cmd {
     /// 4 — `BatteryLevel`. Byte 5 = %, byte 6 = 1 carregando, bytes 7..8 =
     /// tensão big-endian (`re/vendor/bundle.pretty.js:78692`).
     BatteryLevel,
-    /// 5 — `DongleEnterPair`. Payload `[0, cid]`; o frame é montado campo a
-    /// campo no vendor (`re/vendor/bundle.pretty.js:78721`).
+    /// 5 — `DongleEnterPair`. `len = 2` and three bytes written:
+    /// `[5]=0 [6]=0 [7]=cid`, the CID outside the declared length, exactly as
+    /// the vendor builds it (`azaek/hrtz docs/PROTOCOL.md:49`;
+    /// `re/vendor/bundle.pretty.js:78712-78747`). See
+    /// [`crate::pairing::enter_pair`].
     DongleEnterPair,
     /// 6 — `GetPairState`. Byte 5 = 1 pareando / 3 sucesso / outro falha,
     /// byte 6 = segundos restantes (`re/vendor/bundle.pretty.js:78757`).
@@ -96,8 +101,9 @@ impl Cmd {
     ];
 
     /// Comandos que este crate monta e interpreta.
-    pub const IMPLEMENTED: [Cmd; 17] = [
+    pub const IMPLEMENTED: [Cmd; 18] = [
         Cmd::EncryptionData,
+        Cmd::PcDriverStatus,
         Cmd::DeviceOnLine,
         Cmd::BatteryLevel,
         Cmd::DongleEnterPair,
@@ -117,8 +123,7 @@ impl Cmd {
     ];
 
     /// Comandos que existem na enumeração do vendor e não têm corpo conhecido.
-    pub const DOCUMENTED_ONLY: [Cmd; 5] = [
-        Cmd::PcDriverStatus,
+    pub const DOCUMENTED_ONLY: [Cmd; 4] = [
         Cmd::SetDongleRgbBar,
         Cmd::GetDongleRgbBar,
         Cmd::SetDongle3Rgb,

@@ -63,14 +63,14 @@ GET_REPORT  bmRequestType 0xA1  bRequest 0x01  wValue 0x0300  wIndex <iface>  le
 | Per-key colour bank | ● 576 B, 9 raw 64-B reports | ● 512 B, 10 × 56-B pages | second delimiter order per board |
 | Per-key colour, 96-key map | ● 384 B → 7 × 56-B pages | ● same plan | pacing mandatory |
 | LCD/TFT upload | ● 240×135, 4096-B pages, ack-gated | ● 128×128, 4096-B chunks, cmd-65 ack | |
-| Keymap write | ◐ 576-B raw table | ● 512 B, 10 frames | B slot order unknown → `keymap: false` |
+| Keymap write | ● 576-B raw table (ANSI) | ● 512 B, 10 frames | B slot order published for ANSI; ISO refused with `Error::AnsiOnly` |
 | ACK decoding | ● control ack + page ack | ● response frame | |
 | Device info | — | ● 48-byte `GET_DEVICE_INFO` | B has no decoded equivalent |
 | Battery | ● `20 01`, FF = wired/full | ● byte 17 of device info | |
 | Clock / sleep timer | — | — | layouts documented upstream, not encoded here |
 | Macros | — | — | |
 | Bootloader / DFU | — | — | **not implemented for any profile** |
-| 2.4 GHz / Bluetooth transport | — | — | different stacks entirely |
+| 2.4 GHz / Bluetooth transport | ● `05` lighting / `09` macro, 32- or 64-B receiver | ● same | single-packet order; macro chunk on the 32-B receiver refused (sources contradict) |
 
 `Profile::capabilities()` returns this table as booleans so a UI can gate
 controls instead of matching on strings.
@@ -125,9 +125,14 @@ ones:
   exported so callers can *exclude* it. `capabilities().bootloader` is false for
   every profile.
 - **Family-B keymap, macros, clock, sleep, device info.** The `04 11` / `04 27`
-  576-byte table exists in the vendor driver, but its logical slot order was
-  never reconstructed (`docs/MACOS-800A.md:238-245` explicitly refuses to treat
-  it as permission to write). `feature_keymap_blocks` is `◐`, not `●`.
+  576-byte table now has a published **ANSI** order: `key_index == light_index`,
+  144 slots of 4 bytes, slot position `key_index × 4`
+  (`gha-projects/ak820-mac docs/PROTOCOL.md:78-113`;
+  `parsiya/f108-pro ai-docs/key-map.md:5-16,20-160`). `encode_ansi_keymap`
+  writes it from key names and `Profile::FeatureFf13.capabilities().keymap` is
+  true for ANSI. **ISO has no table** (`docs/MACOS-800A.md:139`) and is refused
+  with `Error::AnsiOnly`, not shifted. Macros, clock and device info stay as
+  before.
 - **The 384-byte / seven-page per-key map is derived, not captured.** 384 = 96
   keys × 4 bytes and the page split follows the documented 56-byte chunking
   rule, but no upstream publishes a capture of a 96-key board.
@@ -146,14 +151,23 @@ ones:
 - **No hardware validation of this crate.** Every fixture is a byte string from
   upstream documentation or captures. Nothing here has been executed against a
   keyboard, by design.
-- **Wireless.** 2.4 GHz uses a different single-packet protocol (`05 10`) and
-  Bluetooth is a separate HID stack with different PIDs. Neither is modelled.
+- **Wireless.** The 2.4 GHz path is now modelled as its own single-packet
+  protocol in `src/wireless.rs`: report ID 0, order `05` (lighting) / `09`
+  (macro), length, chunk, body from byte 4
+  (`parsiya/f108-pro ai-docs/hid-protocol.md:399-419`,
+  `ai-docs/macro-protocol.md:165-188`,
+  `gha-projects/ak820-mac docs/receptor-24g.md:29-40`). The 32-byte `0xFDFD`
+  receiver has a byte-31 sum and only 27 body bytes, so a 28-byte macro chunk is
+  refused there instead of truncated; the 64-byte `0xF108` receiver has no sum
+  and carries the chunk. Bluetooth is still a separate HID stack and is not
+  modelled.
 
 ## Layout
 
 ```
 src/profile.rs       descriptor → profile, capabilities
 src/transport.rs     HidTransport trait, control-request constants, pacing
+src/wireless.rs      2.4 GHz single packet (05 lighting / 09 macro), both receivers
 src/frame.rs         both framings, trailer orders, chunk maths
 src/session.rs       START → preamble → data → COMMIT → FINISH, busy retry
 src/lighting.rs      LEDPARAM encode/decode for both profiles

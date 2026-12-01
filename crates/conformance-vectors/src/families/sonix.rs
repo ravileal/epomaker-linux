@@ -7,7 +7,8 @@
 
 use sonix_codec::ack::ControlAck;
 use sonix_codec::feature_keymap::{
-    decode_remap_table, encode_remap_table, FeatureKeyAction, RemapLayer, FEATURE_REMAP_BYTES,
+    decode_ansi_keymap, encode_ansi_keymap, decode_remap_table, encode_remap_table,
+    FeatureKeyAction, RemapLayer, FEATURE_REMAP_BYTES,
 };
 use sonix_codec::feature_macro::{
     decode_macros, encode_macros, macro_init_packet, Macro, MacroStep,
@@ -52,6 +53,9 @@ const IMPLEMENTED: &[&str] = &[
     "LCD.animation",
     "LCD.image-header(0x04 0x72)",
     "ACK",
+    "2.4 GHz lighting(0x05)",
+    "2.4 GHz macro(0x09)",
+    "FeatureFf13 keymap(ANSI)",
 ];
 
 pub fn run() -> FamilyReport {
@@ -63,23 +67,27 @@ pub fn run() -> FamilyReport {
     macros_settings(&mut h);
     ack_and_lcd(&mut h);
     lcd_animation(&mut h);
+    wireless(&mut h);
+    feature_keymap(&mut h);
     closed_paths(&mut h);
 
     h.finish()
 }
 
-/// As cinco lacunas que o upstream documenta e não fecha, com a prova e o
-/// vetor da recusa.
+/// The three gaps the upstream still does not close, with the proof and the
+/// refusal vector.
 ///
-/// A tabela é `sonix_codec::UNSUPPORTED`, a mesma que a crate usa para
-/// documentar: relatório e código não divergem.
+/// The table is `sonix_codec::UNSUPPORTED`, the same one the crate documents:
+/// report and code cannot diverge.
 fn closed_paths(h: &mut Harness) {
     use sonix_codec::feature_keymap::ISO_LAYOUT_SUPPORTED;
     use sonix_codec::profile::Profile;
-    use sonix_codec::unsupported::{feature_device_info_query, wireless_frame};
+    use sonix_codec::unsupported::{
+        feature_device_info_query, BLE_STACK, FEATURE_DEVICE_INFO, ISO_KEYMAP,
+    };
     use sonix_codec::UNSUPPORTED;
 
-    assert_eq!(UNSUPPORTED.len(), 5, "cinco lacunas encerradas");
+    assert_eq!(UNSUPPORTED.len(), 3, "três lacunas encerradas");
     for entry in UNSUPPORTED {
         h.closed(entry.command, entry.why);
     }
@@ -87,10 +95,17 @@ fn closed_paths(h: &mut Harness) {
     // ISO: a flag e a busca concordam — não há índice inventado.
     h.record(
         "ISO keymap",
-        UNSUPPORTED[1].evidence,
-        !ISO_LAYOUT_SUPPORTED && sonix_codec::key_index_of_name("IntlBackslash").is_none(),
+        ISO_KEYMAP.evidence,
+        !ISO_LAYOUT_SUPPORTED
+            && sonix_codec::key_index_of_name("IntlBackslash").is_none()
+            && encode_ansi_keymap(&[(
+                "IntlBackslash",
+                FeatureKeyAction::modifier(0xE0).expect("modifier"),
+            )])
+            .is_err(),
         true,
-        "ISO_LAYOUT_SUPPORTED = false e key_index_of_name(\"IntlBackslash\") = None",
+        "ISO_LAYOUT_SUPPORTED = false; key_index_of_name(IntlBackslash) = None; \
+         encode_ansi_keymap devolve Error::AnsiOnly",
     );
 
     // BLE 0xFEFE: o PID existe, mas não é uma página de controle.
@@ -103,7 +118,7 @@ fn closed_paths(h: &mut Harness) {
     )];
     h.record(
         "BLE 0xFEFE",
-        UNSUPPORTED[0].evidence,
+        BLE_STACK.evidence,
         sonix_codec::PIDS_OBSERVED.contains(&0xFEFE) && sonix_codec::resolve(&ble).is_err(),
         true,
         "0xFEFE está em PIDS_OBSERVED e um descritor só-BLE não resolve para nenhum perfil",
@@ -112,31 +127,121 @@ fn closed_paths(h: &mut Harness) {
     // Família B não tem consulta de device info: o construtor recusa.
     h.record(
         "family-B device-info query",
-        UNSUPPORTED[2].evidence,
+        FEATURE_DEVICE_INFO.evidence,
         feature_device_info_query().is_err()
             && !Profile::FeatureFf13.capabilities().device_info
             && Profile::WebAa55.capabilities().device_info,
         true,
         "a consulta da 0xFF13 devolve Err; device_info é true só no perfil web",
     );
+}
 
-    // 2.4 GHz: o caminho wireless recusa em vez de reusar um frame com fio.
+/// 2.4 GHz: order `05` (lighting) and `09` (macro), byte-exact against the
+/// two documented receivers.
+///
+/// Layout: `parsiya/f108-pro ai-docs/hid-protocol.md:399-419` and
+/// `ai-docs/macro-protocol.md:165-188`; 32-byte receiver with the byte-31 sum:
+/// `gha-projects/ak820-mac docs/receptor-24g.md:29-40`.
+fn wireless(h: &mut Harness) {
+    use sonix_codec::lighting::{Direction, LedMode, Rgb};
+    use sonix_codec::wireless::{decode_lighting, decode_macro_packet, encode_macro, Receiver};
+
+    let param = LedParam {
+        mode: LedMode::Static,
+        rgb: Rgb::new(0x11, 0x22, 0x33),
+        brightness: 5,
+        speed: 3,
+        direction: Direction::Left,
+        ..LedParam::default()
+    };
+
+    // Body = the wireless table's 16 bytes (f108 hid-protocol.md:405-420);
+    // bytes 4..8 and 12..14 are reserved zero, trailer AA 55 at 14.
+    #[rustfmt::skip]
+    let body: [u8; 16] = [
+        0x01, 0x11, 0x22, 0x33, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x05, 0x03, 0x00, 0x00, 0x00, 0xAA, 0x55,
+    ];
+    let mut expected32 = [0u8; 32];
+    expected32[..4].copy_from_slice(&[0x00, 0x05, 0x10, 0x00]);
+    expected32[4..20].copy_from_slice(&body);
+    expected32[31] = expected32[..31].iter().fold(0u8, |a, b| a.wrapping_add(*b));
+    let frame32 = sonix_codec::encode_lighting(&param, Receiver::R32).expect("lighting 32");
+    let mut expected64 = [0u8; 64];
+    expected64[..4].copy_from_slice(&[0x00, 0x05, 0x10, 0x00]);
+    expected64[4..20].copy_from_slice(&body);
+    let frame64 = sonix_codec::encode_lighting(&param, Receiver::R64).expect("lighting 64");
+
     h.record(
-        "2.4 GHz macro/lighting",
-        UNSUPPORTED[3].evidence,
-        wireless_frame().is_err(),
-        true,
-        "wireless_frame() devolve Err: o protocolo 05 10 não tem leiaute modelado",
+        "2.4 GHz lighting(0x05)",
+        &[
+            "parsiya/f108-pro ai-docs/hid-protocol.md:399-419",
+            "gha-projects/ak820-mac docs/receptor-24g.md:29-40",
+        ],
+        frame32 == expected32
+            && frame64 == expected64
+            && decode_lighting(&frame32).expect("decode 32") == param
+            && decode_lighting(&frame64).expect("decode 64") == param,
+        frame32[31] == 0x83,
+        "00 05 10 00 + 16-byte body + AA 55 em 18; soma em 31 (0x83) só no receptor de 32 B",
     );
 
-    // FeatureFf13: a matriz é a do upstream, e a flag concorda com ela.
-    let feature = Profile::FeatureFf13.capabilities();
+    // Macro: 28-byte chunks, 2 chunks; the buffer is passed terminated because
+    // the sources disagree on the trailer order (55 AA vs AA 55).
+    let data = [0x04u8; 30];
+    let frames = encode_macro(Receiver::R64, &data).expect("macro");
+    let mut first = [0u8; 64];
+    first[..4].copy_from_slice(&[0x00, 0x09, 0x1C, 0x00]);
+    first[4..32].copy_from_slice(&data[..28]);
+    let mut second = [0u8; 64];
+    second[..4].copy_from_slice(&[0x00, 0x09, 0x02, 0x01]);
+    second[4..6].copy_from_slice(&data[28..]);
     h.record(
-        "FeatureFf13 capabilities",
-        UNSUPPORTED[4].evidence,
-        !feature.keymap && !feature.macros && !feature.device_info && feature.lighting,
-        true,
-        "0xFF13: lighting sim; keymap/macros/device_info não, como no upstream",
+        "2.4 GHz macro(0x09)",
+        &[
+            "parsiya/f108-pro ai-docs/macro-protocol.md:165-188",
+            "gha-projects/ak820-mac docs/receptor-24g.md:29-40",
+        ],
+        frames.len() == 2
+            && frames[0] == first
+            && frames[1] == second
+            && decode_macro_packet(&frames[0]).expect("chunk 0") == data[..28]
+            && decode_macro_packet(&frames[1]).expect("chunk 1") == data[28..],
+        // The ambiguous part is refused, not truncated: 28 data + sum at 31
+        // cannot both fit the 32-byte receiver.
+        encode_macro(Receiver::R32, &data).is_err(),
+        "00 09 1C 00 + 28 bytes, depois 00 09 02 01 + 2; receptor de 32 B recusa o bloco de 28",
+    );
+}
+
+/// FeatureFf13 keymap: the published ANSI order, and the refused ISO path.
+///
+/// `gha-projects/ak820-mac docs/PROTOCOL.md:78-113` publishes the whole
+/// `key_index` table; `parsiya/f108-pro ai-docs/key-map.md:5-16,20-160`
+/// publishes the same numbering with `light_index == key_index`. ISO has no
+/// table (`docs/MACOS-800A.md:139`), so the typed refusal is the vector.
+fn feature_keymap(h: &mut Harness) {
+    use sonix_codec::Error;
+
+    let action = FeatureKeyAction::modifier(0xE0).expect("Left Ctrl");
+    let table = encode_ansi_keymap(&[("CapsLock", action)]).expect("ANSI keymap");
+    let decoded = decode_ansi_keymap(&table).expect("decode ANSI keymap");
+    let iso = encode_ansi_keymap(&[("IntlBackslash", action)]);
+
+    h.exact(
+        "FeatureFf13 keymap(ANSI)",
+        &[
+            "gha-projects/ak820-mac docs/PROTOCOL.md:78-113",
+            "parsiya/f108-pro ai-docs/key-map.md:5-16,20-160",
+            "wsclx/ak820pro-modder docs/MACOS-800A.md:139 (tabela ANSI; ISO sem índice)",
+        ],
+        &[0x02, 0x01, 0x00, 0x00],
+        &table[220..224],
+        decoded == vec![(55, action)]
+            && table.len() == FEATURE_REMAP_BYTES
+            && table[574..] == [0xAA, 0x55]
+            && matches!(iso, Err(Error::AnsiOnly(ref name)) if name == "IntlBackslash"),
+        "CapsLock (55) → slot 220; trailer em 574; IntlBackslash recusa com Error::AnsiOnly",
     );
 }
 

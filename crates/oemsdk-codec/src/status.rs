@@ -6,8 +6,42 @@
 //! de cada campo está na documentação do item.
 
 use crate::error::Error;
-use crate::frame::Response;
-use crate::opcodes::status_flags;
+use crate::frame::{Frame, Request, Response};
+use crate::opcodes::{status_flags, Cmd};
+
+/// Status of the host driver registration (`PCDriverStatus`, command 2).
+///
+/// The vendor app sends this before any read: without `02/01` the mouse does
+/// not answer `0x04` and `0x03` (`zzy6-a/ScyroxTray README.md:138`, §2.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DriverStatus {
+    /// `true` when the payload byte is 1, `false` when 0.
+    pub connected: bool,
+}
+
+/// Encode the `PCDriverStatus` handshake.
+///
+/// `azaek/hrtz docs/PROTOCOL.md:46` — "0x02 | PC driver status | len 1,
+/// `[0]=1 active / 0 inactive` | echo"; `zzy6-a/ScyroxTray README.md:138` —
+/// registers "driver connected" `01` / disconnected `00`. The resulting frame is
+/// `[0]=02 [1]=00 [2..3]=0000 [4]=01 [5]=01|00 [15]=crc`, i.e. the ordinary
+/// 16-byte frame with a one-byte payload
+/// (`re/vendor/bundle.pretty.js:76697-76711`).
+pub fn encode_driver_status(connected: bool) -> Result<Frame, Error> {
+    Request::with_payload(Cmd::PcDriverStatus, 0, vec![u8::from(connected)]).encode()
+}
+
+impl DriverStatus {
+    /// Decode the echoed reply (byte 5 = 1/0).
+    ///
+    /// `azaek/hrtz docs/PROTOCOL.md:46`; the echo is required as in every other
+    /// reader (`re/vendor/bundle.pretty.js:77618`).
+    pub fn parse(response: &Response) -> Result<DriverStatus, Error> {
+        Ok(DriverStatus {
+            connected: response.data(5)? == 1,
+        })
+    }
+}
 
 /// Estado do mouse atrás do dongle (`readDeviceOnLine`, `:79883`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,8 +71,15 @@ pub struct Battery {
     pub percent: u8,
     /// Byte 6 == 1 (`charging: t.data[6] === 1`).
     pub charging: bool,
-    /// Bytes 7 e 8, big-endian (`voltage: t.data[7] << 8 | t.data[8]`).
-    /// A unidade não está estabelecida — ver [`crate::UNKNOWNS`].
+    /// Bytes 7 and 8, big-endian, in **millivolts**
+    /// (`voltage: t.data[7] << 8 | t.data[8]`).
+    ///
+    /// `compx-tray docs/protocol.md:28` — "`[2..3]` mV (BE)";
+    /// `ScyroxTray README.md:140,147-149` — a real reply `0F 6E` = 3950 mV for
+    /// 65 %, and the UI's own discharge curve (3089 mV → 0 %, 4193 mV → 100 %);
+    /// `hrtz docs/PROTOCOL.md:48` — "`[2..3]` = mV (big-endian)". The value is
+    /// already decoded; [`Battery::voltage_millivolts`] names the unit so a
+    /// caller cannot read it as centivolts.
     pub voltage: u16,
 }
 
@@ -55,6 +96,16 @@ impl Battery {
     /// O vendor descarta percentuais acima de 100 ao atualizar o estado da UI.
     pub fn is_plausible(&self) -> bool {
         self.percent <= 100
+    }
+
+    /// Battery voltage in millivolts, the unit the upstreams establish.
+    ///
+    /// `compx-tray docs/protocol.md:28` ("mV (BE)"); `ScyroxTray README.md:147`
+    /// (`0F 6E` → 3950 mV); `hrtz docs/PROTOCOL.md:48`. This is the same number
+    /// as [`Battery::voltage`]; the method exists so the unit travels with the
+    /// value.
+    pub fn voltage_millivolts(&self) -> u16 {
+        self.voltage
     }
 }
 

@@ -30,6 +30,136 @@
 use crate::frame::struct_crc;
 use crate::error::Error;
 
+/// Bytes of one PAW3955 DPI stage.
+///
+/// `compx-tray docs/protocol.md:75` — "`[x_lo, x_hi, y_lo, y_hi, flags, crc]`";
+/// `azaek/hrtz docs/PROTOCOL.md:159` — "6-byte stages at 0x1B00 + 6i".
+pub const PAW3955_STAGE_BYTES: usize = 6;
+
+/// EEPROM address of stage 0.
+///
+/// `compx-tray docs/protocol.md:55` — "0x1B00 + 6·i"; the same `QA` map the
+/// vendor bundle uses for the classic slot (`re/vendor/bundle.pretty.js:76688`).
+pub const PAW3955_STAGE_BASE: u16 = 0x1B00;
+
+/// Number of PAW3955 stages, one per DPI slot.
+///
+/// `azaek/hrtz docs/PROTOCOL.md:159` — "8 of them".
+pub const PAW3955_STAGES: u8 = 8;
+
+/// Flags bit 0: the X value is stored halved.
+///
+/// `compx-tray docs/protocol.md:75` — "with flag `0x01` (X) / `0x10` (Y)".
+pub const PAW3955_FLAG_X_DOUBLE: u8 = 0x01;
+
+/// Flags bit 4: the Y value is stored halved.
+pub const PAW3955_FLAG_Y_DOUBLE: u8 = 0x10;
+
+/// From this DPI the doubled form is used (`dpi / 2 - 1` with the flag set).
+///
+/// `azaek/hrtz docs/PROTOCOL.md:159` — "`dpi / 2 - 1` with the flag from
+/// 40,000"; `compx-tray docs/protocol.md:75` — "values ≥ 40000 use the doubled
+/// form".
+pub const PAW3955_DOUBLE_FROM: u16 = 40_000;
+
+/// EEPROM address of PAW3955 stage `index` (0..8).
+///
+/// `compx-tray docs/protocol.md:55` — "0x1B00 + 6·i"; `azaek/hrtz
+/// docs/PROTOCOL.md:159`.
+pub fn paw3955_stage_addr(index: u8) -> Result<u16, Error> {
+    if index >= PAW3955_STAGES {
+        return Err(Error::SlotOutOfRange(index));
+    }
+    Ok(PAW3955_STAGE_BASE + u16::from(index) * PAW3955_STAGE_BYTES as u16)
+}
+
+/// Encode one axis: `v = dpi - 1`, or `dpi / 2 - 1` with the doubled flag from
+/// 40 000 DPI.
+///
+/// `compx-tray docs/protocol.md:75` — "`dpi = (v + 1) × (flag ? 2 : 1)`";
+/// `azaek/hrtz docs/PROTOCOL.md:159` — "X and Y as `dpi - 1` in 16 bits …
+/// `dpi / 2 - 1` with the flag from 40,000".
+fn encode_paw3955_axis(dpi: u16) -> Result<(u16, bool), Error> {
+    if dpi == 0 {
+        return Err(Error::DpiOutOfRange {
+            value: dpi,
+            min: 1,
+            max: u16::MAX,
+        });
+    }
+    if dpi >= PAW3955_DOUBLE_FROM {
+        if dpi % 2 != 0 {
+            // (v + 1) * 2 is always even, so an odd DPI above the threshold has
+            // no exact encoding; refuse instead of writing the neighbour.
+            return Err(Error::DpiOutOfRange {
+                value: dpi,
+                min: PAW3955_DOUBLE_FROM,
+                max: u16::MAX,
+            });
+        }
+        Ok((dpi / 2 - 1, true))
+    } else {
+        Ok((dpi - 1, false))
+    }
+}
+
+/// Encode a PAW3955 6-byte stage: `[x_lo, x_hi, y_lo, y_hi, flags, crc]`.
+///
+/// `compx-tray docs/protocol.md:72-75` — the slot layout, `dpi = (v + 1) ×
+/// (flag ? 2 : 1)` and flags `0x01` X / `0x10` Y; `azaek/hrtz
+/// docs/PROTOCOL.md:159` — the same slot with the halved form from 40 000 DPI.
+/// The sixth byte closes the group at `0x55`, the family rule for EEPROM groups
+/// (`compx-tray docs/protocol.md:33` — "`[v, 0x55 - v]` pairs").
+pub fn encode_paw3955_stage(x: u16, y: u16) -> Result<[u8; PAW3955_STAGE_BYTES], Error> {
+    let (x_val, x_double) = encode_paw3955_axis(x)?;
+    let (y_val, y_double) = encode_paw3955_axis(y)?;
+    let xb = x_val.to_le_bytes();
+    let yb = y_val.to_le_bytes();
+    let mut flags = 0u8;
+    if x_double {
+        flags |= PAW3955_FLAG_X_DOUBLE;
+    }
+    if y_double {
+        flags |= PAW3955_FLAG_Y_DOUBLE;
+    }
+    let head = [xb[0], xb[1], yb[0], yb[1], flags];
+    let crc = 0x55u8.wrapping_sub(head.iter().fold(0u8, |a, b| a.wrapping_add(*b)));
+    Ok([xb[0], xb[1], yb[0], yb[1], flags, crc])
+}
+
+/// Decode a PAW3955 6-byte stage, verifying the group checksum.
+///
+/// `compx-tray docs/protocol.md:72-75`; `azaek/hrtz docs/PROTOCOL.md:159`.
+/// `crc` must close the five preceding bytes at `0x55`.
+pub fn decode_paw3955_stage(bytes: &[u8]) -> Result<Slot, Error> {
+    if bytes.len() < PAW3955_STAGE_BYTES {
+        return Err(Error::ShortResponse {
+            got: bytes.len(),
+            need: PAW3955_STAGE_BYTES,
+        });
+    }
+    let expected = 0x55u8.wrapping_sub(
+        bytes[..5]
+            .iter()
+            .fold(0u8, |acc, b| acc.wrapping_add(*b)),
+    );
+    if bytes[5] != expected {
+        return Err(Error::Checksum {
+            expected,
+            found: bytes[5],
+        });
+    }
+    let flags = bytes[4];
+    let x_val = u16::from_le_bytes([bytes[0], bytes[1]]);
+    let y_val = u16::from_le_bytes([bytes[2], bytes[3]]);
+    let x = (u32::from(x_val) + 1) * if flags & PAW3955_FLAG_X_DOUBLE != 0 { 2 } else { 1 };
+    let y = (u32::from(y_val) + 1) * if flags & PAW3955_FLAG_Y_DOUBLE != 0 { 2 } else { 1 };
+    Ok(Slot {
+        x: x.min(u32::from(u16::MAX)) as u16,
+        y: y.min(u32::from(u16::MAX)) as u16,
+    })
+}
+
 /// Uma faixa de DPI de um sensor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Range {
@@ -265,4 +395,61 @@ pub fn decode_color(bytes: &[u8]) -> Result<Color, Error> {
         g: bytes[1],
         b: bytes[2],
     })
+}
+
+#[cfg(test)]
+mod paw3955_tests {
+    use super::*;
+
+    #[test]
+    fn stage_zero_and_seven_have_the_documented_addresses() {
+        assert_eq!(paw3955_stage_addr(0).unwrap(), 0x1B00);
+        assert_eq!(paw3955_stage_addr(7).unwrap(), 0x1B2A);
+        assert!(matches!(
+            paw3955_stage_addr(8),
+            Err(Error::SlotOutOfRange(8))
+        ));
+    }
+
+    #[test]
+    fn below_40000_uses_dpi_minus_one() {
+        let stage = encode_paw3955_stage(800, 800).unwrap();
+        assert_eq!(stage, [0x1F, 0x03, 0x1F, 0x03, 0x00, 0x11]);
+        assert_eq!(decode_paw3955_stage(&stage).unwrap(), Slot { x: 800, y: 800 });
+    }
+
+    #[test]
+    fn from_40000_uses_the_doubled_form_and_both_flags() {
+        let stage = encode_paw3955_stage(40_000, 40_000).unwrap();
+        assert_eq!(stage, [0x1F, 0x4E, 0x1F, 0x4E, 0x11, 0x6A]);
+        assert_eq!(
+            decode_paw3955_stage(&stage).unwrap(),
+            Slot { x: 40_000, y: 40_000 }
+        );
+        // One axis doubled, the other not: only bit 0.
+        let mixed = encode_paw3955_stage(50_000, 1_600).unwrap();
+        assert_eq!(mixed[4], PAW3955_FLAG_X_DOUBLE);
+        assert_eq!(
+            decode_paw3955_stage(&mixed).unwrap(),
+            Slot { x: 50_000, y: 1_600 }
+        );
+    }
+
+    #[test]
+    fn odd_dpi_above_the_threshold_is_refused() {
+        assert!(matches!(
+            encode_paw3955_stage(40_001, 1_600),
+            Err(Error::DpiOutOfRange { .. })
+        ));
+    }
+
+    #[test]
+    fn checksum_must_close_the_group_at_55() {
+        let mut stage = encode_paw3955_stage(800, 1_600).unwrap();
+        stage[5] ^= 0x01;
+        assert!(matches!(
+            decode_paw3955_stage(&stage),
+            Err(Error::Checksum { .. })
+        ));
+    }
 }
