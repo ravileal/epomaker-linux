@@ -850,6 +850,72 @@ impl RegionBackup {
     ///
     /// Uma leitura curta ou falha aborta a captura inteira. O backend não é
     /// tocado por escrita em nenhum momento — capturar nunca muda a placa.
+    /// Captura tolerante: uma região que não responde é gravada como não
+    /// suportada, com o motivo da falha, em vez de abortar tudo.
+    ///
+    /// Serve para o primeiro contato com uma placa real: o backup fica
+    /// explicitamente incompleto (e escrever numa região que ele não capturou
+    /// continua recusado), mas o que a placa expõe fica registrado.
+    pub fn capture_tolerant<B: RegionBackend + ?Sized>(
+        backend: &mut B,
+        provider: &dyn RegionProvider,
+        identity: RegionIdentity,
+        note: &str,
+    ) -> Result<Self, OpError> {
+        if backend.family() != provider.family() {
+            return Err(OpError::RegionSetMismatch {
+                backup: provider.family().name().to_string(),
+                board: backend.family().name().to_string(),
+                detail: "o backend fala outra família que o provedor de regiões".to_string(),
+            });
+        }
+        let mut regions = Vec::new();
+        for spec in provider.regions() {
+            match &spec.status {
+                RegionStatus::Unsupported { reason } => regions.push(RegionDump {
+                    kind: spec.kind,
+                    status: RegionStatus::Unsupported {
+                        reason: reason.clone(),
+                    },
+                    bytes: Vec::new(),
+                }),
+                RegionStatus::Supported => match backend.read_region(spec.kind) {
+                    Ok(bytes) if bytes.len() == spec.len => regions.push(RegionDump {
+                        kind: spec.kind,
+                        status: RegionStatus::Supported,
+                        bytes,
+                    }),
+                    Ok(bytes) => regions.push(RegionDump {
+                        kind: spec.kind,
+                        status: RegionStatus::Unsupported {
+                            reason: format!(
+                                "leitura curta nesta placa: {} bytes, esperado {}",
+                                bytes.len(),
+                                spec.len
+                            ),
+                        },
+                        bytes: Vec::new(),
+                    }),
+                    Err(error) => regions.push(RegionDump {
+                        kind: spec.kind,
+                        status: RegionStatus::Unsupported {
+                            reason: format!("leitura falhou nesta placa: {error}"),
+                        },
+                        bytes: Vec::new(),
+                    }),
+                },
+            }
+        }
+        Ok(Self {
+            schema: REGION_SCHEMA,
+            family: provider.family(),
+            scope: provider.family().scope().to_string(),
+            identity,
+            note: note.to_string(),
+            regions,
+        })
+    }
+
     pub fn capture<B: RegionBackend + ?Sized>(
         backend: &mut B,
         provider: &dyn RegionProvider,

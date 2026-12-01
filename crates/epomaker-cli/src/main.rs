@@ -986,7 +986,7 @@ fn backup_cmd(args: &[String]) -> ExitCode {
     let (vid, pid) = match ids {
         Some(ids) => ids,
         None => {
-            eprintln!("usage: epomaker backup VID PID --out PATH [--note TEXT] [--plan]");
+            eprintln!("usage: epomaker backup VID PID --out PATH [--note TEXT] [--plan] [--allow-partial]");
             return ExitCode::FAILURE;
         }
     };
@@ -1015,6 +1015,7 @@ fn backup_cmd(args: &[String]) -> ExitCode {
         note,
         family,
         legacy_requested(args),
+        has_flag(args, "--allow-partial") || std::env::var("EPOMAKER_ALLOW_PARTIAL").is_ok(),
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail(e),
@@ -1141,6 +1142,7 @@ fn run_backup(
     note: &str,
     family: Option<BoardFamily>,
     legacy: bool,
+    allow_partial: bool,
 ) -> Result<(), CliError> {
     let board = Board::from_registry_with_family(vid, pid, family)?;
     let fam = board.family()?;
@@ -1172,7 +1174,7 @@ fn run_backup(
     }
 
     let mut backend = open_region_backend(&board)?;
-    let report = rp::capture_region(&mut *backend, &board, out, note)?;
+    let report = rp::capture_region(&mut *backend, &board, out, note, allow_partial)?;
     println!(
         "caminho: região ({} — per_key_lighting {} no arquivo)",
         report.family.label(),

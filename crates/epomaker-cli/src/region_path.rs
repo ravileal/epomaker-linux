@@ -40,6 +40,7 @@ pub fn capture_region<B: RegionBackend + ?Sized>(
     board: &Board,
     out: &Path,
     note: &str,
+    allow_partial: bool,
 ) -> Result<RegionBackupReport, CliError> {
     let family = board.family()?;
     if backend.family() != family {
@@ -50,7 +51,11 @@ pub fn capture_region<B: RegionBackend + ?Sized>(
         }));
     }
     let prov = provider(family);
-    let backup = RegionBackup::capture(backend, prov.as_ref(), board.region_identity(), note)?;
+    let backup = if allow_partial {
+        RegionBackup::capture_tolerant(backend, prov.as_ref(), board.region_identity(), note)?
+    } else {
+        RegionBackup::capture(backend, prov.as_ref(), board.region_identity(), note)?
+    };
     write_region_file(&backup, out)?;
 
     let store = board.backup_path();
