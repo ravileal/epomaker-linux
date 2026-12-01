@@ -34,16 +34,18 @@ USAGE:
     epomaker identify [VID PID]   identify a board (relay flow if wireless)
     epomaker status [VID PID]     read 2.4G receiver status frame
 
-    epomaker backup VID PID --out PATH [--note TEXT] [--family F]
-                                  capture every page + lighting, write a backup
+    epomaker backup VID PID --out PATH [--note TEXT] [--family F] [--plan]
+                                  capture every region, write a backup
     epomaker diff PATH_A PATH_B   semantic changes between two backups
     epomaker restore PATH [--plan|--yes] [VID PID] [--family F]
                                   print the restore plan; --yes applies it
     epomaker apply --keymap LAYER:INDEX:VALUE [--profile N] [--backup PATH]
                    [--plan|--yes] [VID PID] [--family F]
-                                  remap one slot; dry-run without --yes
+                                  remap one key; dry-run without --yes
+    epomaker regions              region-by-family matrix (supported/why not)
 
---family F overrides the family when the catalogue is ambiguous:
+--plan always wins over --yes: it names each region and each opcode and writes
+nothing. --family F overrides the family when the catalogue is ambiguous:
   yc500 | gen2 | via | ruilianwei. Without it, a board that resolves to more
 than one family is refused before anything is read or written.
 
@@ -73,6 +75,10 @@ fn main() -> ExitCode {
         "diff" => diff_cmd(&args[1..]),
         "restore" => restore_cmd(&args[1..]),
         "apply" => apply_cmd(&args[1..]),
+        "regions" => {
+            print!("{}", epomaker_ops::region_matrix());
+            ExitCode::SUCCESS
+        }
         "" | "-h" | "--help" | "help" => {
             print!("{USAGE}");
             ExitCode::SUCCESS
@@ -420,20 +426,13 @@ fn status(vid: u16, pid: u16) -> ExitCode {
     }
 }
 
-/// `backup VID PID --out PATH [--note TEXT]`: captura e grava.
+/// `backup VID PID --out PATH [--note TEXT] [--plan]`: captura e grava.
 fn backup_cmd(args: &[String]) -> ExitCode {
     let ids = positional_ids(args);
     let (vid, pid) = match ids {
         Some(ids) => ids,
         None => {
-            eprintln!("usage: epomaker backup VID PID --out PATH [--note TEXT]");
-            return ExitCode::FAILURE;
-        }
-    };
-    let out = match flag(args, "--out") {
-        Some(path) => path,
-        None => {
-            eprintln!("backup exige --out PATH");
+            eprintln!("usage: epomaker backup VID PID --out PATH [--note TEXT] [--plan]");
             return ExitCode::FAILURE;
         }
     };
@@ -442,10 +441,38 @@ fn backup_cmd(args: &[String]) -> ExitCode {
         Ok(family) => family,
         Err(e) => return fail(e),
     };
+    if has_flag(args, "--plan") {
+        return match run_backup_plan(vid, pid, family) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => fail(e),
+        };
+    }
+    let out = match flag(args, "--out") {
+        Some(path) => path,
+        None => {
+            eprintln!("backup exige --out PATH");
+            return ExitCode::FAILURE;
+        }
+    };
     match run_backup(vid, pid, std::path::Path::new(out), note, family) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail(e),
     }
+}
+
+/// Plano de captura: as regiões e os opcodes de leitura, sem abrir dispositivo
+/// nem gravar arquivo. Funciona para as quatro famílias.
+fn run_backup_plan(vid: u16, pid: u16, family: Option<BoardFamily>) -> Result<(), CliError> {
+    let board = Board::from_registry_with_family(vid, pid, family)?;
+    let prov = epomaker_ops::provider(board.family()?);
+    for line in epomaker_ops::render_capture_plan(prov.as_ref(), &board.model) {
+        println!("{line}");
+    }
+    println!(
+        "dry-run: nada foi lido nem gravado; sem --plan o backup desta placa vai para {}",
+        board.backup_path().display()
+    );
+    Ok(())
 }
 
 fn run_backup(
@@ -536,7 +563,8 @@ fn restore_cmd(args: &[String]) -> ExitCode {
         }
     };
     let ids = positional_ids(&args[1..]);
-    let yes = has_flag(args, "--yes");
+    let plan_only = has_flag(args, "--plan");
+    let yes = has_flag(args, "--yes") && !plan_only;
     let family = match family_flag(args) {
         Ok(family) => family,
         Err(e) => return fail(e),
@@ -573,7 +601,12 @@ fn run_restore_cli(
     if board.family()?.royuan().is_some() {
         let mut keyboard = epomaker_hw::HidKeyboard::open(board.vendor_id, board.product_id)?;
         let outcome = wp::run_restore(&mut keyboard, &board, path, yes)?;
-        println!("{}", outcome.report.render());
+        let rendered = if outcome.applied.is_some() {
+            outcome.report.render_applied()
+        } else {
+            outcome.report.render()
+        };
+        println!("{rendered}");
         match &outcome.applied {
             Some(applied) => println!(
                 "restore aplicado: {} escrita(s), {} página(s) conferidas{}",
@@ -649,7 +682,8 @@ fn apply_cmd(args: &[String]) -> ExitCode {
         None => 0,
     };
     let ids = positional_ids(args);
-    let yes = has_flag(args, "--yes");
+    let plan_only = has_flag(args, "--plan");
+    let yes = has_flag(args, "--yes") && !plan_only;
     let family = match family_flag(args) {
         Ok(family) => family,
         Err(e) => return fail(e),
@@ -696,7 +730,12 @@ fn apply_cmd(args: &[String]) -> ExitCode {
             };
             match rp::run_region_apply(&mut *backend, &board, &edit, &backup_path, yes) {
                 Ok(outcome) => {
-                    println!("{}", outcome.report.render_applied());
+                    let rendered = if outcome.applied.is_some() {
+                        outcome.report.render_applied()
+                    } else {
+                        outcome.report.render()
+                    };
+                    println!("{rendered}");
                     match &outcome.applied {
                         Some(applied) => println!(
                             "apply por região aplicado: {} escrita(s), {} região conferida(s)",
@@ -733,7 +772,12 @@ fn run_apply_cli(
     }
     let mut keyboard = epomaker_hw::HidKeyboard::open(board.vendor_id, board.product_id)?;
     let outcome = wp::run_keymap_apply(&mut keyboard, &board, spec, &backup_path, yes)?;
-    println!("{}", outcome.report.render());
+    let rendered = if outcome.applied.is_some() {
+        outcome.report.render_applied()
+    } else {
+        outcome.report.render()
+    };
+    println!("{rendered}");
     match &outcome.applied {
         Some(applied) => println!(
             "apply aplicado: {} escrita(s), {} página(s) conferidas, {} slot(s)",

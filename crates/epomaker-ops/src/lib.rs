@@ -84,10 +84,11 @@ pub use keyboard::{
 pub use plan::{Plan, PlanOp, Touched};
 pub use profile::BoardProfile;
 pub use region::{
-    diff_region_backups, provider, region_matrix, render_restore_plan, restore_region_backup,
-    restore_region_backup_selected, specs_for, BoardFamily, OpDirection, RegionBackend,
-    RegionBackup, RegionChange, RegionDump, RegionIdentity, RegionKind, RegionOpcode,
-    RegionProvider, RegionSpec, RegionStatus, FAMILIES, REGIONS, REGION_SCHEMA,
+    diff_region_backups, provider, region_matrix, render_capture_plan, render_restore_plan,
+    render_restore_plan_selected, restore_region_backup, restore_region_backup_selected, specs_for,
+    BoardFamily, OpDirection, RegionBackend, RegionBackup, RegionChange, RegionDump, RegionIdentity,
+    RegionKind, RegionOpcode, RegionProvider, RegionSpec, RegionStatus, FAMILIES, REGIONS,
+    REGION_SCHEMA,
 };
 pub use region_sim::{RegionFault, RegionSim};
 pub use sim::{Fault, SimulatedKeyboard};

@@ -112,7 +112,9 @@ fn a_hidapi_session_reaches_the_uhid_firmware() {
     let restore = encode_single_slot_yc500(LayerKind::Base, 0, 12, KeySlot::Hid { usage: 0x10 })
         .expect("frame de restore");
     transport.command(restore, false, 20).expect("restore");
-    let reply = transport.get(0x89, &[0, 0xF8, 0x01, 0]).expect("leitura final");
+    let reply = transport
+        .get(0x89, &[0, 0xF8, 0x01, 0])
+        .expect("leitura final");
     assert_eq!(&reply[BULK_OFFSET + 48..BULK_OFFSET + 52], &[0, 0, 0x10, 0]);
 
     // A whole Fn page written through the bulk encoder comes back intact.
@@ -125,7 +127,10 @@ fn a_hidapi_session_reaches_the_uhid_firmware() {
         .expect("página Fn");
     transport.command(page_frame, false, 20).expect("SET_FN");
     let reply = transport.get(0x90, &[0, 0xF8, 0x01, 3]).expect("GET_FN");
-    assert_eq!(&reply[BULK_OFFSET..BULK_OFFSET + BULK_PAYLOAD], &payload[..]);
+    assert_eq!(
+        &reply[BULK_OFFSET..BULK_OFFSET + BULK_PAYLOAD],
+        &payload[..]
+    );
 
     // LEDPARAM: a struct round trip, including the inverted speed and white.
     let reply = transport.get(0x87, &[]).expect("GET_LEDPARAM");
@@ -140,10 +145,17 @@ fn a_hidapi_session_reaches_the_uhid_firmware() {
         Rgb::WHITE,
     );
     transport
-        .command(wanted.encode_set(Family::Yc500).expect("SET_LEDPARAM"), false, 20)
+        .command(
+            wanted.encode_set(Family::Yc500).expect("SET_LEDPARAM"),
+            false,
+            20,
+        )
         .expect("SET_LEDPARAM");
     let reply = transport.get(0x87, &[]).expect("GET_LEDPARAM de volta");
-    assert_eq!(LedParam::decode(Family::Yc500, &reply).expect("decodifica"), wanted);
+    assert_eq!(
+        LedParam::decode(Family::Yc500, &reply).expect("decodifica"),
+        wanted
+    );
 
     // A page request with a bad checksum does not poison the firmware: it still
     // answers, and the state stays where it was.

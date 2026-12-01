@@ -17,10 +17,14 @@
 //! O Nex LITE é registrado com outro gerente, `MM`, e outro transporte, `ON`
 //! (`:81999`), e todo acesso passa por `this.sdk.*` — a API do
 //! `assets/yxt-mouse-sdk-Q4YuY2ji.js`, carregado sob demanda em `:80108`. Esse
-//! chunk **não está** na árvore extraída e o `sendRawData` do gerente devolve
-//! `rawCommandNotSupported` (`:81562`): não há frame visível para o app. Por
-//! isso o Nex LITE fica documentado e não implementado, e está em
-//! [`UNKNOWNS`].
+//! chunk não vinha na árvore extraída e o `sendRawData` do gerente devolve
+//! `rawCommandNotSupported` (`:81562`): para o app não há frame visível.
+//!
+//! O chunk foi recuperado (`re/vendor/yxt-mouse-sdk.js`, 233.662 bytes) e o
+//! WASM que ele embute como base64 tem nomes de depuração. O framing está em
+//! [`nex_lite`]: 8 bytes de cabeçalho, report ID 6, sem checksum, comandos
+//! 0x02/0x03/0x06/0x07/0x09/0x0a e 0x81 — com os bytes dourados capturados do
+//! próprio SDK e reproduzidos nos testes.
 //!
 //! ## O protocolo do Nex Pro, em uma página
 //!
@@ -62,6 +66,7 @@ pub mod dpi;
 pub mod error;
 pub mod frame;
 pub mod lighting;
+pub mod nex_lite;
 pub mod opcodes;
 pub mod rate;
 pub mod regs;
@@ -74,6 +79,10 @@ pub use dpi::{Color, Range, Sensor, Slot};
 pub use error::Error;
 pub use frame::{checksum, struct_crc, Frame, Request, Response, FRAME_LEN, MAX_PAYLOAD, REPORT_ID};
 pub use lighting::{DpiLight, DongleRgb};
+pub use nex_lite::{
+    Cmd as LiteCmd, ConnectInfo, Device as LiteDevice, DpiConfig as LiteDpi, FeatureTransport,
+    Frame as LiteFrame, LedColors, Rgb as LiteRgb,
+};
 pub use opcodes::{status_flags, Cmd};
 pub use rate::Rate;
 pub use status::{Battery, Identity, Online, Pairing, Profile, StatusPush, Version};
@@ -83,10 +92,11 @@ pub use tuning::SensorMode;
 /// Fatos que o vendor **não** fixa em lugar nenhum — não invente valores para
 /// eles; se precisar, meça no hardware e atualize esta lista.
 pub const UNKNOWNS: &[&str] = &[
-    "Nex LITE (b6a4:4000 / b6a4:4001): o framing inteiro vive no WASM do SDK do fornecedor \
-     (assets/yxt-mouse-sdk-Q4YuY2ji.js, carregado em bundle.pretty.js:80108), chunk ausente da \
-     árvore extraída; o registro diz reportId 0, usagePage 0xFF00, usage 1, mas comprimento, \
-     cabeçalho e checksum não estão em JS nenhum",
+    "Nex LITE (b6a4:4000 / b6a4:4001): o framing foi recuperado do WASM (ver `nex_lite`: 8 bytes \
+     de cabeçalho, report ID 6, sem checksum), mas o byte de estado de luz do comando 0x09 \
+     endereço 0 é escrito de volta a partir do que o dispositivo devolveu — só o bit 6 (economia de \
+     energia) está provado como flag, e o ajuste de brilho/velocidade que o SDK aplica antes de \
+     gravar (`led_info: … → light_mode=1, bright=0, speed=7`) não foi transcrito",
     "byte 1 da resposta: o vendor só interpreta o valor 1 (\"não suportado\"); os outros valores \
      não aparecem em nenhum caminho do bundle",
     "payload e semântica de PCDriverStatus (2), SetDongleRGBBar (24), GetDongleRGBBar (25), \

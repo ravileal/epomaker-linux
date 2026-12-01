@@ -61,6 +61,7 @@ pub struct RegionSim {
     faults: VecDeque<RegionFault>,
     writes: usize,
     reads: usize,
+    write_order: Vec<RegionKind>,
 }
 
 impl RegionSim {
@@ -78,6 +79,7 @@ impl RegionSim {
             faults: VecDeque::new(),
             writes: 0,
             reads: 0,
+            write_order: Vec::new(),
         }
     }
 
@@ -86,7 +88,11 @@ impl RegionSim {
     pub fn from_backup(backup: &RegionBackup) -> Self {
         let mut sim = RegionSim::new(backup.family);
         for dump in &backup.regions {
-            sim.data.insert(dump.kind, dump.bytes.clone());
+            // Região não suportada não existe no dispositivo: entrar no mapa
+            // criaria um blob vazio endereçável que a placa não tem.
+            if dump.status.is_supported() {
+                sim.data.insert(dump.kind, dump.bytes.clone());
+            }
         }
         sim
     }
@@ -101,6 +107,11 @@ impl RegionSim {
 
     pub fn reads(&self) -> usize {
         self.reads
+    }
+
+    /// Regiões na ordem exata em que as escritas chegaram ao fio.
+    pub fn write_order(&self) -> &[RegionKind] {
+        &self.write_order
     }
 
     pub fn inject(&mut self, fault: RegionFault) {
@@ -208,6 +219,7 @@ impl RegionBackend for RegionSim {
                 reason: format!("{expected} bytes esperados, {} recebidos", bytes.len()),
             });
         }
+        self.write_order.push(kind);
         match self.take_fault(kind, true) {
             Some(RegionFault::OpcodeRejected(_)) => {
                 return Err(OpError::Transport(format!(

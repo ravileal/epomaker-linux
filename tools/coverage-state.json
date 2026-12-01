@@ -11,31 +11,31 @@
       "name": "inventário + transporte",
       "weight": 0.3,
       "progress": 1.0,
-      "evidence": "71/71 classificados, 13 variantes, checksums, relay 2.4G, discovery por coleção do registro"
+      "evidence": "71/71 classificados, 13 variantes, checksums, relay 2.4G, discovery por coleção"
     },
     {
       "name": "codecs por família",
       "weight": 0.25,
-      "progress": 0.9,
-      "evidence": "ROYUAN, VIA (+10 definições oficiais), Sonix, 睿联威 (keymap/luz fechados) e CH585; falta OEM SDK (4 mouses)"
+      "progress": 0.95,
+      "evidence": "todas as 7 famílias com codec: 71/71 modelos; Nex LITE veio do WASM do SDK"
     },
     {
       "name": "leitura e escrita segura",
       "weight": 0.25,
-      "progress": 0.7,
-      "evidence": "HidKeyboard + CLI backup/diff/restore/apply com gate --yes e harness de aceite com proof verificável; nada disso rodou em placa"
+      "progress": 0.9,
+      "evidence": "regiões por família (yc500, gen2, VIA, 睿联威) com backup/diff/restore, daemon em socket, prova virtual completa"
     },
     {
       "name": "prova em hardware",
       "weight": 0.15,
       "progress": 0.05,
-      "evidence": "só o frame de status do receptor; 0/7 famílias com proof não-simulado"
+      "evidence": "0/7 famílias com proof physical; existe 1 proof virtual (uhid) e o verify recusa tratá-lo como hardware"
     },
     {
       "name": "daemon/API",
       "weight": 0.05,
-      "progress": 0.0,
-      "evidence": "esquema gRPC reconstruído; nada implementado"
+      "progress": 0.85,
+      "evidence": "epomakerd: 13 métodos JSON-RPC em socket 0600, watch.subscribe, gate de confirmação; testado à mão"
     }
   ]
 }

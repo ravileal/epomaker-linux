@@ -231,7 +231,10 @@ mod tests {
         assert_eq!(vendor.usage, 2);
         assert_eq!(vendor.feature_bytes, 64, "feature report de 64 bytes");
         assert_eq!(vendor.output_bytes, 64, "output report de 64 bytes");
-        assert_eq!(vendor.input_bytes, 0, "a coleção de configuração não tem input");
+        assert_eq!(
+            vendor.input_bytes, 0,
+            "a coleção de configuração não tem input"
+        );
     }
 
     #[test]
@@ -239,7 +242,10 @@ mod tests {
         let keyboard = keyboard_collection().expect("coleção de teclado");
         assert_eq!(keyboard.usage_page, 0x0001);
         assert_eq!(keyboard.usage, 0x0006);
-        assert_eq!(keyboard.input_bytes, 8, "modificadores + reservado + seis teclas");
+        assert_eq!(
+            keyboard.input_bytes, 8,
+            "modificadores + reservado + seis teclas"
+        );
         assert_eq!(keyboard.output_bytes, 1, "cinco bits de LED + padding");
     }
 

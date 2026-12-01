@@ -901,6 +901,19 @@ impl RegionBackup {
         self.regions.iter_mut().find(|dump| dump.kind == kind)
     }
 
+    /// Regiões na ordem em que foram capturadas (a mesma da restauração).
+    pub fn kinds(&self) -> Vec<RegionKind> {
+        self.regions.iter().map(|dump| dump.kind).collect()
+    }
+
+    /// Regiões que a família não expõe, com o motivo gravado no arquivo.
+    pub fn unsupported(&self) -> Vec<&RegionDump> {
+        self.regions
+            .iter()
+            .filter(|dump| matches!(dump.status, RegionStatus::Unsupported { .. }))
+            .collect()
+    }
+
     /// Imagem canônica: identidade de região + tamanho + bytes, na ordem
     /// canônica. Comparar duas imagens responde "o teclado está no backup?".
     pub fn image(&self) -> Vec<u8> {
@@ -1157,6 +1170,44 @@ pub fn restore_region_backup_selected<B: RegionBackend + ?Sized>(
     Ok(writes)
 }
 
+/// Uma linha do plano para uma região: estado, tamanho e opcodes nomeados.
+fn spec_line(spec: &RegionSpec, bytes: usize) -> String {
+    match &spec.status {
+        RegionStatus::Unsupported { reason } => format!(
+            "  região {}: não suportada — {} (registrada no backup, não gravada)",
+            spec.kind.name(),
+            reason
+        ),
+        RegionStatus::Supported => {
+            let reads = spec
+                .opcodes
+                .iter()
+                .filter(|op| op.direction == OpDirection::Read)
+                .map(|op| format!("{:#04x} {}", op.code, op.name))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let writes = spec
+                .opcodes
+                .iter()
+                .filter(|op| op.direction == OpDirection::Write)
+                .map(|op| format!("{:#04x} {}", op.code, op.name))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!(
+                "  região {}: suportada ({} bytes) — lê {}; {}",
+                spec.kind.name(),
+                bytes,
+                reads,
+                if writes.is_empty() {
+                    "somente leitura".to_string()
+                } else {
+                    format!("escreve {writes}")
+                }
+            )
+        }
+    }
+}
+
 /// Texto do plano de restauração: cada região, seu estado e seus opcodes.
 pub fn render_restore_plan(provider: &dyn RegionProvider, backup: &RegionBackup) -> Vec<String> {
     let mut out = Vec::new();
@@ -1168,40 +1219,44 @@ pub fn render_restore_plan(provider: &dyn RegionProvider, backup: &RegionBackup)
     for spec in provider.regions() {
         let dump = backup.region(spec.kind);
         let bytes = dump.map(|d| d.bytes.len()).unwrap_or(0);
-        match &spec.status {
-            RegionStatus::Unsupported { reason } => out.push(format!(
-                "  região {}: não suportada — {} (registrada no backup, não gravada)",
-                spec.kind.name(),
-                reason
-            )),
-            RegionStatus::Supported => {
-                let reads = spec
-                    .opcodes
-                    .iter()
-                    .filter(|op| op.direction == OpDirection::Read)
-                    .map(|op| format!("{:#04x} {}", op.code, op.name))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let writes = spec
-                    .opcodes
-                    .iter()
-                    .filter(|op| op.direction == OpDirection::Write)
-                    .map(|op| format!("{:#04x} {}", op.code, op.name))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                out.push(format!(
-                    "  região {}: suportada ({} bytes) — lê {}; {}",
-                    spec.kind.name(),
-                    bytes,
-                    reads,
-                    if writes.is_empty() {
-                        "somente leitura".to_string()
-                    } else {
-                        format!("escreve {writes}")
-                    }
-                ));
-            }
+        out.push(spec_line(&spec, bytes));
+    }
+    out
+}
+
+/// Texto do plano de restauração, restrito às regiões pedidas (apply pontual).
+pub fn render_restore_plan_selected(
+    provider: &dyn RegionProvider,
+    backup: &RegionBackup,
+    only: &[RegionKind],
+) -> Vec<String> {
+    let mut out = Vec::new();
+    out.push(format!(
+        "plano de restauração ({} — {}):",
+        provider.family().label(),
+        backup.identity.model
+    ));
+    for spec in provider.regions() {
+        if !only.contains(&spec.kind) {
+            continue;
         }
+        let bytes = backup.region(spec.kind).map(|d| d.bytes.len()).unwrap_or(0);
+        out.push(spec_line(&spec, bytes));
+    }
+    out
+}
+
+/// Texto do plano de captura: o que o `backup` vai ler, região por região,
+/// com o tamanho esperado e o opcode de leitura. Não abre dispositivo.
+pub fn render_capture_plan(provider: &dyn RegionProvider, model: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    out.push(format!(
+        "plano de captura ({} — {}):",
+        provider.family().label(),
+        model
+    ));
+    for spec in provider.regions() {
+        out.push(spec_line(&spec, spec.len));
     }
     out
 }

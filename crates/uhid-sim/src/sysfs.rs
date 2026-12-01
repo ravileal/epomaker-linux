@@ -128,7 +128,9 @@ mod tests {
     fn a_uhid_path_is_recognised_in_sysfs() {
         let node = PathBuf::from("/sys/devices/virtual/misc/uhid/0003:3151:5054.0012");
         assert!(node.to_string_lossy().contains("/uhid/"));
-        let physical = PathBuf::from("/sys/devices/pci0000:00/0000:02:00.0/usb1/1-8/1-8:1.2/0003:3151:5038.000D");
+        let physical = PathBuf::from(
+            "/sys/devices/pci0000:00/0000:02:00.0/usb1/1-8/1-8:1.2/0003:3151:5038.000D",
+        );
         assert!(!physical.to_string_lossy().contains("/uhid/"));
     }
 }

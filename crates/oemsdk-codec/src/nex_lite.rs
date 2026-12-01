@@ -1,0 +1,1082 @@
+//! Nex LITE (`b6a4:4000` no cabo, `b6a4:4001` atrás do receptor) — o protocolo
+//! que vive dentro do WASM do SDK do fornecedor.
+//!
+//! # De onde isto vem
+//!
+//! O chunk `assets/yxt-mouse-sdk-Q4YuY2ji.js` carrega um módulo WebAssembly
+//! embutido como `data:application/wasm;base64,…`
+//! (`re/vendor/yxt-mouse-sdk.pretty.js:996-999`, logo depois de
+//! `new WebAssembly.Instance(e, n), R = t.exports`). O bundle traz *nomes de
+//! depuração*: as funções exportadas chamam-se `transWriteDpiValueData`,
+//! `transWritePollingRateData`, `transWriteLedInfoData`, `getConnectInfo`,
+//! `analyseConnectInfoData`, `verifyReadData` — ou seja, o framing não é opaco,
+//! só estava dentro do `.wasm`.
+//!
+//! O módulo extraído está em `fixtures/yxt-mouse-sdk.wasm` (140.474 bytes,
+//! magic `\0asm\x01\0\0\0`); sai do próprio bundle com
+//! `base64 -d` sobre a string que começa em `AGFzbQ` (a única corrida de
+//! base64 longa do chunk, 187.300 caracteres). Os offsets de função citados
+//! abaixo são posições nesse arquivo.
+//!
+//! Os bytes deste módulo foram obtidos **executando o SDK original** sob node
+//! com um `HidDevice` falso (o harness está em
+//! `crates/oemsdk-codec/fixtures/nex_lite_capture.mjs`): o SDK monta o frame,
+//! chama `sendFeatureReport(H.feature_rptid, …)` (`:1030`) e o harness grava o
+//! buffer. Cada constante abaixo é o valor que o SDK realmente emitiu, não uma
+//! leitura de documentação.
+//!
+//! # O frame
+//!
+//! 8 bytes de cabeçalho + payload, enviados como **feature report**
+//! (`:1025-1030`, `sendFeatureReport`), report ID 6
+//! (`ApplyDef.feature_rptid == 6`, lido de `getApplyDef()`).
+//!
+//! | offset | valor | prova |
+//! |---|---|---|
+//! | 0..=1 | `00 00` | todo frame capturado |
+//! | 2 | comando | `Cmd` |
+//! | 3 | `00` | todo frame capturado |
+//! | 4 | registrador/subcomando | `REG_*` |
+//! | 5..=6 | endereço u16 **little-endian** | LED `19 00` = tabela de cor (25); macro `00 03` = 768 |
+//! | 7 | tamanho do payload | `14` no DPI, `01` na taxa |
+//! | 8.. | payload | — |
+//!
+//! Não há checksum: `verifyReadData` (`fixtures/yxt-mouse-sdk.wasm`, corpo da função
+//! `@0x12A80`) confere só o eco do comando, o eco do registrador e um byte de
+//! status — nunca uma soma. Os frames capturados terminam em zeros de
+//! preenchimento e o dispositivo é quem completa até o tamanho do report.
+//!
+//! # A resposta
+//!
+//! O dispositivo devolve um frame deslocado de um byte: o eco do comando vai
+//! em `[3]` **com o bit 7 ligado** (`cmd | 0x80`), o eco do registrador em
+//! `[5]`, um byte de status em `[8]` (o SDK exige que seja diferente de zero) e
+//! o payload a partir de `[9]`. É exatamente o que `verifyReadData` testa:
+//! `reply[8] != 0 && reply[3] == (request[2] | 0x80) && reply[5] == request[4]`
+//! (corpo `@0x12A80`; o laço de comparação está em `f112`).
+//!
+//! Os pedidos de leitura usam o mesmo cabeçalho com o bit 7 ligado no comando
+//! (`Cmd::read_byte`): ler DPI manda `00 00 86 …`, ler a taxa `00 00 83 …`.
+//!
+//! # Bateria e estado
+//!
+//! `getConnectInfo` devolve um pedido de 11 bytes
+//! (`00 00 81 00 00 00 00 03 00 00 00`, capturado) e a resposta carrega três
+//! bytes em `[9..=11]` = `(conn_status, battery_level, chip_type)`.
+//! `analyseConnectInfoData` (corpo `@0x132FA`) é quem fatia isso, e o
+//! `connect()` do SDK usa `i[2]` como chip (`:1443-1447`): com
+//! `battery=77, chip=6` o SDK devolve `{"battery_level":77,"conn_status":1}`.
+//!
+//! # O que continua fora
+//!
+//! * O byte de "luz ligada" (comando 0x09, endereço 0) é escrito de volta a
+//!   partir do estado lido do próprio dispositivo; só o bit 6 (economia de
+//!   energia) é provado como flag — ver [`Device::set_light`].
+//! * O ajuste de brilho/velocidade que o SDK aplica antes de gravar
+//!   (`led_info: … → light_mode=1, bright=0, speed=7`) não foi transcrito; este
+//!   módulo recebe os valores já normalizados e grava byte a byte o que o
+//!   vendor gravaria com eles.
+//! * A faixa aceita de DPI é 50..=26000 em passos de 50 (varredura completa,
+//!   520 valores, sem buracos) — fora disso o vendor devolve frame vazio e o
+//!   SDK lança `unsupported dpi value`.
+
+use crate::error::Error;
+
+/// Report ID do feature report usado nos dois sentidos
+/// (`ApplyDef.feature_rptid`, `getApplyDef()`; `sendFeatureReport(H.feature_rptid, …)`
+/// — `re/vendor/yxt-mouse-sdk.pretty.js:1030`).
+pub const REPORT_ID: u8 = 0x06;
+
+/// Bytes de cabeçalho antes do payload.
+pub const HEADER_LEN: usize = 8;
+
+/// Offset do payload na resposta do dispositivo.
+pub const REPLY_PAYLOAD_OFFSET: usize = 9;
+
+/// `ApplyDef.begin_address` — offset onde o SDK começa a ler blocos de EEPROM
+/// (`getApplyDef()`, valor 9 com qualquer chip de 0 a 16).
+pub const BEGIN_ADDRESS: u8 = 9;
+
+/// `ApplyDef.eep_page_len` — tamanho de página de EEPROM, 32.
+pub const EEP_PAGE_LEN: u8 = 32;
+
+/// Passo de DPI do sensor: o vendor grava `dpi / 50 - 1` em u16 LE.
+pub const DPI_STEP: u16 = 50;
+
+/// Menor DPI aceito (grava 0).
+pub const DPI_MIN: u16 = 50;
+
+/// Maior DPI aceito (grava 519). Acima disso o encoder devolve frame vazio.
+pub const DPI_MAX: u16 = 26_000;
+
+/// Slots de DPI.
+pub const DPI_SLOTS: usize = 8;
+
+/// Zonas de LED endereçáveis na tabela de cor. São sete: o byte de máscara é
+/// `en & 0x7f` e o oitavo slot nunca é transmitido.
+pub const LED_ZONES: usize = 7;
+
+/// Endereço da tabela de cor de LED dentro do comando [`Cmd::Led`].
+pub const LED_COLOR_ADDR: u16 = 0x0019;
+
+/// Endereço do byte de estado de luz dentro do comando [`Cmd::Led`].
+pub const LED_STATE_ADDR: u16 = 0x0000;
+
+/// Registrador de tempo de suspensão dentro de [`Cmd::Sys`].
+pub const REG_SLEEP_TIME: u8 = 0x03;
+
+/// Registrador de debounce dentro de [`Cmd::Misc`].
+pub const REG_DEBOUNCE: u8 = 0x02;
+
+/// Registrador de acordar ao mover dentro de [`Cmd::Misc`].
+pub const REG_MOVE_WAKE_UP: u8 = 0x06;
+
+/// Registrador de altura de liftoff dentro de [`Cmd::Sys`].
+pub const REG_LOD: u8 = 0x06;
+
+/// Registrador de modo de cena dentro de [`Cmd::Sys`].
+pub const REG_SCENE: u8 = 0x08;
+
+/// Comandos do firmware, pelo byte que vai no offset 2.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Cmd {
+    /// Ajustes do sistema (suspensão, liftoff, cena): `0x02`.
+    Sys = 0x02,
+    /// Taxa de report: `0x03`.
+    Rate = 0x03,
+    /// Tabela de DPI: `0x06`.
+    Dpi = 0x06,
+    /// Cor por estágio de DPI: `0x07`.
+    DpiColor = 0x07,
+    /// Bloco de LED (cor por zona e estado da luz): `0x09`.
+    Led = 0x09,
+    /// Ajustes diversos (debounce, acordar ao mover): `0x0a`.
+    Misc = 0x0a,
+    /// Informações de conexão/bateria: `0x81` (só leitura).
+    ConnectInfo = 0x81,
+}
+
+impl From<Cmd> for u8 {
+    fn from(cmd: Cmd) -> u8 {
+        cmd as u8
+    }
+}
+
+impl Cmd {
+    /// Byte do comando como ele aparece no frame.
+    pub fn byte(self) -> u8 {
+        self as u8
+    }
+
+    /// Byte do comando em um pedido de leitura (bit 7 ligado).
+    pub fn read_byte(self) -> u8 {
+        self as u8 | 0x80
+    }
+}
+
+/// Um frame pronto para `sendFeatureReport`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Frame(Vec<u8>);
+
+impl Frame {
+    /// Cabeçalho + payload, sem preenchimento. O transporte completa até o
+    /// tamanho do report (o vendor usa `max(reportCount)` do descritor —
+    /// `G(device)`, `re/vendor/yxt-mouse-sdk.pretty.js:1040-1050`).
+    pub fn encode(cmd: impl Into<u8>, reg: u8, addr: u16, payload: &[u8]) -> Result<Frame, Error> {
+        if payload.len() > u8::MAX as usize {
+            return Err(Error::PayloadTooLong {
+                got: payload.len(),
+                max: u8::MAX as usize,
+            });
+        }
+        let mut out = Vec::with_capacity(HEADER_LEN + payload.len());
+        out.extend_from_slice(&[0x00, 0x00, cmd.into(), 0x00, reg]);
+        out.extend_from_slice(&addr.to_le_bytes());
+        out.push(payload.len() as u8);
+        out.extend_from_slice(payload);
+        Ok(Frame(out))
+    }
+
+    /// Bytes do frame (cabeçalho + payload).
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    /// Consome o frame devolvendo os bytes.
+    pub fn into_bytes(self) -> Vec<u8> {
+        self.0
+    }
+}
+
+/// Resposta do dispositivo, já validada.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reply<'a> {
+    /// Byte de status (`reply[8]`), sempre diferente de zero.
+    pub status: u8,
+    /// Payload a partir de `reply[9]`.
+    pub payload: &'a [u8],
+}
+
+impl<'a> Reply<'a> {
+    /// Confere o que `verifyReadData` confere: tamanho mínimo, status não nulo,
+    /// eco do comando com bit 7 e eco do registrador.
+    pub fn parse(request: &Frame, bytes: &'a [u8]) -> Result<Reply<'a>, Error> {
+        let req = request.as_bytes();
+        if bytes.len() < REPLY_PAYLOAD_OFFSET {
+            return Err(Error::ShortResponse {
+                got: bytes.len(),
+                need: REPLY_PAYLOAD_OFFSET,
+            });
+        }
+        let expected = req[2] | 0x80;
+        if bytes[3] != expected {
+            return Err(Error::UnexpectedCmd {
+                expected,
+                found: bytes[3],
+            });
+        }
+        if bytes[5] != req[4] {
+            return Err(Error::NotSupported(
+                "resposta com registrador diferente do pedido",
+            ));
+        }
+        if bytes[8] == 0 {
+            return Err(Error::Unsupported);
+        }
+        Ok(Reply {
+            status: bytes[8],
+            payload: &bytes[REPLY_PAYLOAD_OFFSET..],
+        })
+    }
+}
+
+/// Um canal de feature report. O vendor usa WebHID (`sendFeatureReport` /
+/// `receiveFeatureReport`, `re/vendor/yxt-mouse-sdk.pretty.js:1030`, `:1035`);
+/// aqui o codec só conhece estes dois verbos.
+pub trait FeatureTransport {
+    /// Envia o feature report `report_id` com `data` (o chamador preenche até o
+    /// tamanho do report).
+    fn send_feature(&mut self, report_id: u8, data: &[u8]) -> Result<(), Error>;
+
+    /// Lê o feature report `report_id` inteiro.
+    fn recv_feature(&mut self, report_id: u8, len: usize) -> Result<Vec<u8>, Error>;
+}
+
+/// Estado de conexão/bateria devolvido pelo comando [`Cmd::ConnectInfo`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConnectInfo {
+    /// `reply[9]`: estado de conexão (0 desconectado, 1 conectado, nos testes).
+    pub conn_status: u8,
+    /// `reply[10]`: nível de bateria em porcentagem.
+    pub battery_level: u8,
+    /// `reply[11]`: id de chip que o SDK passa para `updateChipType`.
+    pub chip: u8,
+}
+
+/// Tabela de DPI: oito estágios, um corrente, um flag de habilitado por estágio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DpiConfig {
+    /// Estágio corrente, 0..=7 (o frame grava `current + 1`).
+    pub current: u8,
+    /// DPI por estágio, múltiplo de 50 entre 50 e 26000.
+    pub values: [u16; DPI_SLOTS],
+    /// Estágio habilitado.
+    pub enabled: [bool; DPI_SLOTS],
+}
+
+impl DpiConfig {
+    /// Payload de 20 bytes: máscara, corrente+1, oito u16 LE, dois bytes zero.
+    pub fn encode(&self) -> Result<Vec<u8>, Error> {
+        if self.current as usize >= DPI_SLOTS {
+            return Err(Error::SlotIndex {
+                field: "current",
+                value: self.current,
+                min: 0,
+                max: DPI_SLOTS as u8 - 1,
+            });
+        }
+        let mut payload = Vec::with_capacity(20);
+        payload.push(
+            self.enabled
+                .iter()
+                .enumerate()
+                .fold(0u8, |acc, (i, on)| acc | if *on { 1 << i } else { 0 }),
+        );
+        payload.push(self.current + 1);
+        for value in &self.values {
+            if *value < DPI_MIN || *value > DPI_MAX || *value % DPI_STEP != 0 {
+                return Err(Error::DpiOutOfRange {
+                    value: *value,
+                    min: DPI_MIN,
+                    max: DPI_MAX,
+                });
+            }
+            payload.extend_from_slice(&(*value / DPI_STEP - 1).to_le_bytes());
+        }
+        payload.extend_from_slice(&[0x00, 0x00]);
+        Ok(payload)
+    }
+
+    /// Lê o payload de 20 bytes de uma resposta.
+    pub fn decode(payload: &[u8]) -> Result<DpiConfig, Error> {
+        if payload.len() < 18 {
+            return Err(Error::ShortResponse {
+                got: payload.len(),
+                need: 18,
+            });
+        }
+        let mask = payload[0];
+        let mut values = [0u16; DPI_SLOTS];
+        let mut enabled = [false; DPI_SLOTS];
+        for i in 0..DPI_SLOTS {
+            let raw = u16::from_le_bytes([payload[2 + i * 2], payload[3 + i * 2]]);
+            values[i] = (raw + 1) * DPI_STEP;
+            enabled[i] = mask & (1 << i) != 0;
+        }
+        Ok(DpiConfig {
+            current: payload[1].saturating_sub(1),
+            values,
+            enabled,
+        })
+    }
+}
+
+/// Uma cor RGB de zona de LED.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Rgb {
+    /// Vermelho.
+    pub r: u8,
+    /// Verde.
+    pub g: u8,
+    /// Azul.
+    pub b: u8,
+}
+
+/// Tabela de cor por zona de LED (comando 0x09, endereço `0x0019`).
+///
+/// O payload tem 25 bytes: `[speed + 1, direct, 5 - bright, en & 0x7f]` e sete
+/// triplas `(g, r, b)` — a ordem é verde, vermelho, azul, não RGB. O oitavo
+/// slot existe na API do SDK mas não é transmitido (a máscara é de 7 bits), e
+/// a brilho vai **invertido** (`5 - bright`, com `bright` em 0..=5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LedColors {
+    /// Velocidade 0..=6 (gravada como `speed + 1`).
+    pub speed: u8,
+    /// Direção 0..=1.
+    pub direct: u8,
+    /// Brilho 0..=5 (gravado como `5 - bright`).
+    pub bright: u8,
+    /// Sete zonas; `enabled[i]` liga a máscara.
+    pub enabled: [bool; LED_ZONES],
+    /// Cor por zona.
+    pub colors: [Rgb; LED_ZONES],
+}
+
+impl LedColors {
+    /// Payload de 25 bytes.
+    pub fn encode(&self) -> Result<Vec<u8>, Error> {
+        if self.speed > 6 {
+            return Err(Error::Level {
+                field: "speed",
+                value: self.speed,
+                min: 0,
+                max: 6,
+            });
+        }
+        if self.direct > 1 {
+            return Err(Error::Level {
+                field: "direct",
+                value: self.direct,
+                min: 0,
+                max: 1,
+            });
+        }
+        if self.bright > 5 {
+            return Err(Error::Level {
+                field: "bright",
+                value: self.bright,
+                min: 0,
+                max: 5,
+            });
+        }
+        let mut payload = Vec::with_capacity(25);
+        payload.extend_from_slice(&[self.speed + 1, self.direct, 5 - self.bright]);
+        payload.push(
+            self.enabled
+                .iter()
+                .enumerate()
+                .fold(0u8, |acc, (i, on)| acc | if *on { 1 << i } else { 0 }),
+        );
+        for color in &self.colors {
+            payload.extend_from_slice(&[color.g, color.r, color.b]);
+        }
+        Ok(payload)
+    }
+
+    /// Lê o payload de 25 bytes de uma resposta.
+    pub fn decode(payload: &[u8]) -> Result<LedColors, Error> {
+        if payload.len() < 25 {
+            return Err(Error::ShortResponse {
+                got: payload.len(),
+                need: 25,
+            });
+        }
+        let mask = payload[3];
+        let mut enabled = [false; LED_ZONES];
+        let mut colors = [Rgb::default(); LED_ZONES];
+        for i in 0..LED_ZONES {
+            enabled[i] = mask & (1 << i) != 0;
+            let base = 4 + i * 3;
+            colors[i] = Rgb {
+                g: payload[base],
+                r: payload[base + 1],
+                b: payload[base + 2],
+            };
+        }
+        Ok(LedColors {
+            speed: payload[0].saturating_sub(1),
+            direct: payload[1],
+            bright: 5u8.saturating_sub(payload[2]),
+            enabled,
+            colors,
+        })
+    }
+}
+
+/// Cor por estágio de DPI (comando 0x07), oito triplas `(g, r, b)`.
+pub fn encode_dpi_colors(colors: &[Rgb; DPI_SLOTS]) -> Vec<u8> {
+    let mut payload = Vec::with_capacity(24);
+    for color in colors {
+        payload.extend_from_slice(&[color.g, color.r, color.b]);
+    }
+    payload
+}
+
+/// Lê as oito triplas `(g, r, b)` de uma resposta de cor de DPI.
+pub fn decode_dpi_colors(payload: &[u8]) -> Result<[Rgb; DPI_SLOTS], Error> {
+    if payload.len() < 24 {
+        return Err(Error::ShortResponse {
+            got: payload.len(),
+            need: 24,
+        });
+    }
+    let mut colors = [Rgb::default(); DPI_SLOTS];
+    for (i, color) in colors.iter_mut().enumerate() {
+        let base = i * 3;
+        *color = Rgb {
+            g: payload[base],
+            r: payload[base + 1],
+            b: payload[base + 2],
+        };
+    }
+    Ok(colors)
+}
+
+/// Taxa de report: o byte é `1000 / hz`. Só as quatro taxas que o SDK aceita
+/// para este perfil (`pollingRate.values = [125, 250, 500, 1000]`, lista
+/// `X.pollingRate` validada antes de chamar o WASM).
+pub fn encode_rate(hz: u32) -> Result<u8, Error> {
+    match hz {
+        125 => Ok(8),
+        250 => Ok(4),
+        500 => Ok(2),
+        1000 => Ok(1),
+        other => Err(Error::UnsupportedRate { hz: other }),
+    }
+}
+
+/// Hz a partir do byte gravado.
+pub fn decode_rate(code: u8) -> Result<u32, Error> {
+    match code {
+        8 => Ok(125),
+        4 => Ok(250),
+        2 => Ok(500),
+        1 => Ok(1000),
+        other => Err(Error::UnknownRateCode(other)),
+    }
+}
+
+/// Fala o protocolo Nex LITE sobre um [`FeatureTransport`].
+pub struct Device<T: FeatureTransport> {
+    transport: T,
+}
+
+impl<T: FeatureTransport> Device<T> {
+    /// Envolve um transporte.
+    pub fn new(transport: T) -> Device<T> {
+        Device { transport }
+    }
+
+    /// Transporte de baixo.
+    pub fn transport(&self) -> &T {
+        &self.transport
+    }
+
+    /// Transporte de baixo, mutável.
+    pub fn transport_mut(&mut self) -> &mut T {
+        &mut self.transport
+    }
+
+    /// Consome o `Device` devolvendo o transporte.
+    pub fn into_transport(self) -> T {
+        self.transport
+    }
+
+    /// Envia o frame e lê a resposta, conferindo o que `U(device, req)` confere
+    /// (`re/vendor/yxt-mouse-sdk.pretty.js:1013-1023`).
+    pub fn query(&mut self, frame: &Frame, reply_len: usize) -> Result<Vec<u8>, Error> {
+        self.transport.send_feature(REPORT_ID, frame.as_bytes())?;
+        let bytes = self.transport.recv_feature(REPORT_ID, reply_len)?;
+        Reply::parse(frame, &bytes)?;
+        Ok(bytes)
+    }
+
+    /// Envia sem ler resposta.
+    pub fn send_only(&mut self, frame: &Frame) -> Result<(), Error> {
+        self.transport.send_feature(REPORT_ID, frame.as_bytes())
+    }
+
+    // ---- estado ---------------------------------------------------------
+
+    /// Pedido de informações de conexão (11 bytes, o mesmo que
+    /// `getConnectInfo` monta).
+    pub fn connect_info_request() -> Frame {
+        Frame::encode(Cmd::ConnectInfo, 0, 0, &[0, 0, 0]).expect("payload fixo de 3 bytes")
+    }
+
+    /// Lê conexão, bateria e chip. O `connect()` do SDK faz o mesmo e usa
+    /// `i[2]` como chip (`:1443-1447`).
+    pub fn connect_info(&mut self) -> Result<ConnectInfo, Error> {
+        let frame = Self::connect_info_request();
+        let bytes = self.query(&frame, 32)?;
+        let payload = &bytes[REPLY_PAYLOAD_OFFSET..];
+        if payload.len() < 3 {
+            return Err(Error::ShortResponse {
+                got: payload.len(),
+                need: 3,
+            });
+        }
+        Ok(ConnectInfo {
+            conn_status: payload[0],
+            battery_level: payload[1],
+            chip: payload[2],
+        })
+    }
+
+    // ---- DPI ------------------------------------------------------------
+
+    /// Grava a tabela de DPI (comando 0x06).
+    pub fn set_dpi(&mut self, config: &DpiConfig) -> Result<(), Error> {
+        let frame = Frame::encode(Cmd::Dpi, 0, 0, &config.encode()?)?;
+        self.send_only(&frame)
+    }
+
+    /// Lê a tabela de DPI (comando 0x86, payload de 20 bytes zerados no pedido).
+    pub fn get_dpi(&mut self) -> Result<DpiConfig, Error> {
+        let frame = Frame::encode(Cmd::Dpi.read_byte(), 0, 0, &[0u8; 20])?;
+        let bytes = self.query(&frame, 32)?;
+        DpiConfig::decode(&bytes[REPLY_PAYLOAD_OFFSET..])
+    }
+
+    /// Grava a cor por estágio de DPI (comando 0x07).
+    pub fn set_dpi_colors(&mut self, colors: &[Rgb; DPI_SLOTS]) -> Result<(), Error> {
+        let frame = Frame::encode(Cmd::DpiColor, 0, 0, &encode_dpi_colors(colors))?;
+        self.send_only(&frame)
+    }
+
+    /// Lê a cor por estágio de DPI (comando 0x87).
+    pub fn get_dpi_colors(&mut self) -> Result<[Rgb; DPI_SLOTS], Error> {
+        let frame = Frame::encode(Cmd::DpiColor.read_byte(), 0, 0, &[0u8; 24])?;
+        let bytes = self.query(&frame, 32)?;
+        decode_dpi_colors(&bytes[REPLY_PAYLOAD_OFFSET..])
+    }
+
+    // ---- taxa -----------------------------------------------------------
+
+    /// Grava a taxa de report (comando 0x03).
+    pub fn set_polling_rate(&mut self, hz: u32) -> Result<(), Error> {
+        let frame = Frame::encode(Cmd::Rate, 0, 0, &[encode_rate(hz)?])?;
+        self.send_only(&frame)
+    }
+
+    /// Lê a taxa de report (comando 0x83).
+    pub fn get_polling_rate(&mut self) -> Result<u32, Error> {
+        let frame = Frame::encode(Cmd::Rate.read_byte(), 0, 0, &[0u8; 1])?;
+        let bytes = self.query(&frame, 32)?;
+        decode_rate(bytes[REPLY_PAYLOAD_OFFSET])
+    }
+
+    // ---- LED ------------------------------------------------------------
+
+    /// Grava a tabela de cor de LED (comando 0x09, endereço 0x0019).
+    pub fn set_led_colors(&mut self, colors: &LedColors) -> Result<(), Error> {
+        let frame = Frame::encode(Cmd::Led, 0, LED_COLOR_ADDR, &colors.encode()?)?;
+        self.send_only(&frame)
+    }
+
+    /// Lê a tabela de cor de LED (comando 0x89, mesmo endereço).
+    pub fn get_led_colors(&mut self) -> Result<LedColors, Error> {
+        let frame = Frame::encode(Cmd::Led.read_byte(), 0, LED_COLOR_ADDR, &[0u8; 25])?;
+        let bytes = self.query(&frame, 32)?;
+        LedColors::decode(&bytes[REPLY_PAYLOAD_OFFSET..])
+    }
+
+    /// Liga/desliga a luz e a economia de energia (comando 0x09, endereço 0).
+    ///
+    /// O byte gravado é `(raw_low & 0x3f) | (power_saving << 6)`: o SDK parte
+    /// do estado que acabou de ler do dispositivo (`Z(device)`) e liga o bit 6
+    /// quando a economia está ativa — capturados `0x01` (ligada), `0x41`
+    /// (ligada + economia) e `0x45` (estado lido `0x05` + economia). Bits 0..=5
+    /// vêm do estado lido, o bit 6 é a flag; o bit 7 nunca apareceu em frame
+    /// capturado.
+    pub fn set_light(&mut self, raw_low: u8, power_saving: bool) -> Result<(), Error> {
+        let byte = (raw_low & 0x3f) | if power_saving { 0x40 } else { 0x00 };
+        let frame = Frame::encode(Cmd::Led, 0, LED_STATE_ADDR, &[byte])?;
+        self.send_only(&frame)
+    }
+
+    /// Lê o byte de estado de luz (comando 0x89, endereço 0).
+    pub fn get_light(&mut self) -> Result<u8, Error> {
+        let frame = Frame::encode(Cmd::Led.read_byte(), 0, LED_STATE_ADDR, &[0u8; 1])?;
+        let bytes = self.query(&frame, 32)?;
+        Ok(bytes[REPLY_PAYLOAD_OFFSET])
+    }
+
+    // ---- ajustes --------------------------------------------------------
+
+    /// Tempo até suspender, em minutos (1..=30). O frame grava segundos em u16
+    /// LE: 5 min → `2c 01`.
+    pub fn set_sleep_time(&mut self, minutes: u8) -> Result<(), Error> {
+        if !(1..=30).contains(&minutes) {
+            return Err(Error::Level {
+                field: "sleep_time",
+                value: minutes,
+                min: 1,
+                max: 30,
+            });
+        }
+        let frame = Frame::encode(
+            Cmd::Sys,
+            REG_SLEEP_TIME,
+            0,
+            &(u16::from(minutes) * 60).to_le_bytes(),
+        )?;
+        self.send_only(&frame)
+    }
+
+    /// Debounce em milissegundos (1..=20), um byte.
+    pub fn set_debounce(&mut self, ms: u8) -> Result<(), Error> {
+        if !(1..=20).contains(&ms) {
+            return Err(Error::Level {
+                field: "debounce",
+                value: ms,
+                min: 1,
+                max: 20,
+            });
+        }
+        let frame = Frame::encode(Cmd::Misc, REG_DEBOUNCE, 0, &[ms])?;
+        self.send_only(&frame)
+    }
+
+    /// Acordar ao mover: 0 ou 1.
+    pub fn set_move_wake_up(&mut self, on: bool) -> Result<(), Error> {
+        let frame = Frame::encode(Cmd::Misc, REG_MOVE_WAKE_UP, 0, &[u8::from(on)])?;
+        self.send_only(&frame)
+    }
+
+    /// Altura de liftoff: 1 ou 2, gravada como `(level - 1) * 2` (1 → 0, 2 → 2).
+    pub fn set_lod(&mut self, level: u8) -> Result<(), Error> {
+        if !(1..=2).contains(&level) {
+            return Err(Error::Level {
+                field: "lod",
+                value: level,
+                min: 1,
+                max: 2,
+            });
+        }
+        let frame = Frame::encode(Cmd::Sys, REG_LOD, 0, &[(level - 1) * 2])?;
+        self.send_only(&frame)
+    }
+
+    /// Modo de cena 0..=2, gravado como `(mode << 4) | 1` (0 → 0x01, 1 → 0x11,
+    /// 2 → 0x21).
+    pub fn set_scene_mode(&mut self, mode: u8) -> Result<(), Error> {
+        if mode > 2 {
+            return Err(Error::Level {
+                field: "scene_mode",
+                value: mode,
+                min: 0,
+                max: 2,
+            });
+        }
+        let frame = Frame::encode(Cmd::Sys, REG_SCENE, 0, &[mode << 4 | 0x01])?;
+        self.send_only(&frame)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// Transporte de mentira que grava o que foi enviado e devolve respostas
+    /// roteirizadas.
+    #[derive(Default)]
+    struct Recorder {
+        sent: Vec<Vec<u8>>,
+        replies: Vec<Vec<u8>>,
+    }
+
+    impl FeatureTransport for Recorder {
+        fn send_feature(&mut self, _report_id: u8, data: &[u8]) -> Result<(), Error> {
+            self.sent.push(data.to_vec());
+            Ok(())
+        }
+
+        fn recv_feature(&mut self, _report_id: u8, _len: usize) -> Result<Vec<u8>, Error> {
+            if self.replies.is_empty() {
+                return Err(Error::ShortResponse { got: 0, need: 9 });
+            }
+            Ok(self.replies.remove(0))
+        }
+    }
+
+    /// Resposta sintética com status 1 e payload no offset 9.
+    fn reply(request: &Frame, payload: &[u8]) -> Vec<u8> {
+        let req = request.as_bytes();
+        let mut out = vec![0u8; REPLY_PAYLOAD_OFFSET];
+        out[3] = req[2] | 0x80;
+        out[5] = req[4];
+        out[8] = 1;
+        out.extend_from_slice(payload);
+        out.resize(out.len().max(64), 0);
+        out
+    }
+
+    // ---- frames dourados (capturados do SDK do fornecedor) ---------------
+
+    #[test]
+    fn dpi_frame_matches_vendor_bytes() {
+        let cfg = DpiConfig {
+            current: 0,
+            values: [400, 800, 1600, 3200, 6400, 12000, 22000, 26000],
+            enabled: [true, true, true, true, false, false, false, false],
+        };
+        let frame = Frame::encode(Cmd::Dpi, 0, 0, &cfg.encode().unwrap()).unwrap();
+        assert_eq!(
+            hex(frame.as_bytes()),
+            "00 00 06 00 00 00 00 14 0f 01 07 00 0f 00 1f 00 3f 00 7f 00 ef 00 b7 01 07 02 00 00"
+        );
+    }
+
+    #[test]
+    fn dpi_minimum_is_zero_on_the_wire() {
+        let cfg = DpiConfig {
+            current: 0,
+            values: [50; DPI_SLOTS],
+            enabled: [true, false, false, false, false, false, false, false],
+        };
+        let frame = Frame::encode(Cmd::Dpi, 0, 0, &cfg.encode().unwrap()).unwrap();
+        assert_eq!(
+            hex(frame.as_bytes()),
+            "00 00 06 00 00 00 00 14 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+        );
+    }
+
+    #[test]
+    fn dpi_round_trips_through_the_wire_format() {
+        let cfg = DpiConfig {
+            current: 3,
+            values: [500, 1000, 1500, 2000, 2500, 3000, 3500, 4000],
+            enabled: [true, false, true, false, true, false, true, false],
+        };
+        let payload = cfg.encode().unwrap();
+        assert_eq!(payload[0], 0x55);
+        assert_eq!(payload[1], 4);
+        assert_eq!(DpiConfig::decode(&payload).unwrap(), cfg);
+    }
+
+    #[test]
+    fn dpi_rejects_off_step_and_out_of_range() {
+        let mut cfg = DpiConfig {
+            current: 0,
+            values: [800; DPI_SLOTS],
+            enabled: [true; DPI_SLOTS],
+        };
+        cfg.values[0] = 1234;
+        assert!(matches!(
+            cfg.encode(),
+            Err(Error::DpiOutOfRange { value: 1234, .. })
+        ));
+        cfg.values[0] = 30_000;
+        assert!(cfg.encode().is_err());
+        cfg.values[0] = 0;
+        assert!(cfg.encode().is_err());
+    }
+
+    #[test]
+    fn polling_rate_frames_match_vendor_bytes() {
+        for (hz, byte) in [(125u32, "08"), (250, "04"), (500, "02"), (1000, "01")] {
+            let frame = Frame::encode(Cmd::Rate, 0, 0, &[encode_rate(hz).unwrap()]).unwrap();
+            assert_eq!(
+                hex(frame.as_bytes()),
+                format!("00 00 03 00 00 00 00 01 {byte}")
+            );
+            assert_eq!(decode_rate(encode_rate(hz).unwrap()).unwrap(), hz);
+        }
+        assert!(matches!(
+            encode_rate(2000),
+            Err(Error::UnsupportedRate { hz: 2000 })
+        ));
+    }
+
+    #[test]
+    fn led_frame_matches_vendor_bytes() {
+        let colors = LedColors {
+            speed: 6,
+            direct: 1,
+            bright: 5,
+            enabled: [true; LED_ZONES],
+            colors: [
+                Rgb { r: 1, g: 2, b: 3 },
+                Rgb { r: 1, g: 2, b: 3 },
+                Rgb { r: 1, g: 2, b: 3 },
+                Rgb { r: 1, g: 2, b: 3 },
+                Rgb { r: 1, g: 2, b: 3 },
+                Rgb { r: 1, g: 2, b: 3 },
+                Rgb { r: 1, g: 2, b: 3 },
+            ],
+        };
+        let frame = Frame::encode(Cmd::Led, 0, LED_COLOR_ADDR, &colors.encode().unwrap()).unwrap();
+        assert_eq!(
+            hex(frame.as_bytes()),
+            "00 00 09 00 00 19 00 19 07 01 00 7f 02 01 03 02 01 03 02 01 03 02 01 03 02 01 03 02 01 03 02 01 03"
+        );
+    }
+
+    #[test]
+    fn led_brightness_is_inverted_on_the_wire() {
+        let mut colors = LedColors {
+            speed: 0,
+            direct: 0,
+            bright: 0,
+            enabled: [true; LED_ZONES],
+            colors: [Rgb { r: 1, g: 2, b: 3 }; LED_ZONES],
+        };
+        let payload = colors.encode().unwrap();
+        assert_eq!(&payload[..4], &[0x01, 0x00, 0x05, 0x7f]);
+        colors.bright = 5;
+        assert_eq!(colors.encode().unwrap()[2], 0x00);
+        // Brilho 6 não existe: a lista do SDK é 0..=5.
+        colors.bright = 6;
+        assert!(colors.encode().is_err());
+    }
+
+    #[test]
+    fn led_enable_mask_is_seven_bits() {
+        let mut colors = LedColors {
+            speed: 0,
+            direct: 0,
+            bright: 5,
+            enabled: [false; LED_ZONES],
+            colors: [Rgb::default(); LED_ZONES],
+        };
+        colors.enabled[6] = true;
+        let payload = colors.encode().unwrap();
+        assert_eq!(payload[3], 0x40);
+        // A zona 6 cai no fim do bloco: 4 de cabeçalho + 6 triplas.
+        assert_eq!(&payload[4 + 18..4 + 21], &[0x00, 0x00, 0x00]);
+        colors.enabled[6] = false;
+        assert_eq!(colors.encode().unwrap()[3], 0x00);
+    }
+
+    #[test]
+    fn led_round_trips() {
+        let colors = LedColors {
+            speed: 3,
+            direct: 0,
+            bright: 2,
+            enabled: [true, false, true, false, true, false, true],
+            colors: (0..LED_ZONES)
+                .map(|i| Rgb {
+                    r: i as u8,
+                    g: (i as u8) * 2,
+                    b: (i as u8) * 3,
+                })
+                .collect::<Vec<_>>()
+                .try_into()
+                .unwrap(),
+        };
+        assert_eq!(
+            LedColors::decode(&colors.encode().unwrap()).unwrap(),
+            colors
+        );
+    }
+
+    #[test]
+    fn dpi_colors_are_stored_green_first() {
+        let colors = [Rgb { r: 1, g: 2, b: 3 }; DPI_SLOTS];
+        let payload = encode_dpi_colors(&colors);
+        assert_eq!(hex(&payload[..6]), "02 01 03 02 01 03");
+        assert_eq!(decode_dpi_colors(&payload).unwrap(), colors);
+        let frame = Frame::encode(Cmd::DpiColor, 0, 0, &payload).unwrap();
+        assert_eq!(&hex(frame.as_bytes())[..23], "00 00 07 00 00 00 00 18");
+    }
+
+    #[test]
+    fn sys_and_misc_frames_match_vendor_bytes() {
+        let cases: [(&str, Cmd, u8, u16, Vec<u8>); 5] = [
+            (
+                "sleep 5 min",
+                Cmd::Sys,
+                REG_SLEEP_TIME,
+                0,
+                (5u16 * 60).to_le_bytes().to_vec(),
+            ),
+            ("debounce 8 ms", Cmd::Misc, REG_DEBOUNCE, 0, vec![8]),
+            ("move wake up", Cmd::Misc, REG_MOVE_WAKE_UP, 0, vec![1]),
+            ("lod 2", Cmd::Sys, REG_LOD, 0, vec![2]),
+            ("scene 1", Cmd::Sys, REG_SCENE, 0, vec![0x11]),
+        ];
+        let expected = [
+            "00 00 02 00 03 00 00 02 2c 01",
+            "00 00 0a 00 02 00 00 01 08",
+            "00 00 0a 00 06 00 00 01 01",
+            "00 00 02 00 06 00 00 01 02",
+            "00 00 02 00 08 00 00 01 11",
+        ];
+        for (i, (name, cmd, reg, addr, payload)) in cases.iter().enumerate() {
+            let frame = Frame::encode(*cmd, *reg, *addr, payload).unwrap();
+            assert_eq!(hex(frame.as_bytes()), expected[i], "{name}");
+        }
+    }
+
+    #[test]
+    fn light_state_bit_six_is_power_saving() {
+        let mut transport = Recorder::default();
+        let mut device = Device::new(transport);
+        device.set_light(0x01, false).unwrap();
+        device.set_light(0x01, true).unwrap();
+        transport = device.into_transport();
+        assert_eq!(hex(&transport.sent[0]), "00 00 09 00 00 00 00 01 01");
+        assert_eq!(hex(&transport.sent[1]), "00 00 09 00 00 00 00 01 41");
+    }
+
+    #[test]
+    fn connect_info_request_matches_vendor_bytes() {
+        let frame = Device::<Recorder>::connect_info_request();
+        assert_eq!(hex(frame.as_bytes()), "00 00 81 00 00 00 00 03 00 00 00");
+    }
+
+    #[test]
+    fn connect_info_decodes_status_battery_and_chip() {
+        let request = Device::<Recorder>::connect_info_request();
+        let mut transport = Recorder::default();
+        transport.replies.push(reply(&request, &[1, 77, 6]));
+        let mut device = Device::new(transport);
+        let info = device.connect_info().unwrap();
+        assert_eq!(
+            info,
+            ConnectInfo {
+                conn_status: 1,
+                battery_level: 77,
+                chip: 6
+            }
+        );
+        assert_eq!(
+            hex(&device.transport().sent[0]),
+            "00 00 81 00 00 00 00 03 00 00 00"
+        );
+    }
+
+    #[test]
+    fn read_requests_carry_the_high_bit() {
+        let dpi = Frame::encode(Cmd::Dpi.read_byte(), 0, 0, &[0u8; 20]).unwrap();
+        assert_eq!(&hex(dpi.as_bytes())[..8], "00 00 86");
+        let rate = Frame::encode(Cmd::Rate.read_byte(), 0, 0, &[0u8; 1]).unwrap();
+        assert_eq!(hex(rate.as_bytes()), "00 00 83 00 00 00 00 01 00");
+        let led = Frame::encode(Cmd::Led.read_byte(), 0, LED_COLOR_ADDR, &[0u8; 25]).unwrap();
+        assert_eq!(&hex(led.as_bytes())[..23], "00 00 89 00 00 19 00 19");
+    }
+
+    /// Prova a ordem do endereço: leitura de página de macro em 768 manda
+    /// `00 00 88 00 00 00 03 20` — `0x0300` little-endian em `[5..=6]`
+    /// (capturado de `transReadMacroPage`, corpo `@0x11D56` no wasm).
+    #[test]
+    fn address_is_little_endian_on_the_wire() {
+        let frame = Frame::encode(0x88u8, 0, 768, &[0u8; 32]).unwrap();
+        assert_eq!(&hex(frame.as_bytes())[..23], "00 00 88 00 00 00 03 20");
+        let frame = Frame::encode(0x88u8, 0, 32, &[0u8; 32]).unwrap();
+        assert_eq!(&hex(frame.as_bytes())[..23], "00 00 88 00 00 20 00 20");
+    }
+
+    #[test]
+    fn get_polling_rate_decodes_the_reply() {
+        let request = Frame::encode(Cmd::Rate.read_byte(), 0, 0, &[0u8; 1]).unwrap();
+        let mut transport = Recorder::default();
+        transport.replies.push(reply(&request, &[0x04]));
+        let mut device = Device::new(transport);
+        assert_eq!(device.get_polling_rate().unwrap(), 250);
+    }
+
+    #[test]
+    fn reply_validation_rejects_bad_echo_and_zero_status() {
+        let request = Device::<Recorder>::connect_info_request();
+        let good = reply(&request, &[1, 50, 6]);
+        assert!(Reply::parse(&request, &good).is_ok());
+
+        let mut bad_cmd = good.clone();
+        bad_cmd[3] = 0x01;
+        assert!(matches!(
+            Reply::parse(&request, &bad_cmd),
+            Err(Error::UnexpectedCmd { .. })
+        ));
+
+        let mut zero_status = good.clone();
+        zero_status[8] = 0;
+        assert!(matches!(
+            Reply::parse(&request, &zero_status),
+            Err(Error::Unsupported)
+        ));
+
+        assert!(matches!(
+            Reply::parse(&request, &[0u8; 4]),
+            Err(Error::ShortResponse { .. })
+        ));
+    }
+
+    #[test]
+    fn ranges_are_validated_before_sending() {
+        let transport = Recorder::default();
+        let mut device = Device::new(transport);
+        assert!(device.set_sleep_time(0).is_err());
+        assert!(device.set_sleep_time(31).is_err());
+        assert!(device.set_debounce(0).is_err());
+        assert!(device.set_debounce(21).is_err());
+        assert!(device.set_lod(0).is_err());
+        assert!(device.set_lod(3).is_err());
+        assert!(device.set_scene_mode(3).is_err());
+    }
+
+    #[test]
+    fn hardware_facing_paths_send_the_expected_frames() {
+        let mut transport = Recorder::default();
+        transport.replies.push(Vec::new());
+        let mut device = Device::new(transport);
+        device.set_polling_rate(1000).unwrap();
+        device.set_scene_mode(2).unwrap();
+        device.set_move_wake_up(false).unwrap();
+        let transport = device.into_transport();
+        assert_eq!(hex(&transport.sent[0]), "00 00 03 00 00 00 00 01 01");
+        assert_eq!(hex(&transport.sent[1]), "00 00 02 00 08 00 00 01 21");
+        assert_eq!(hex(&transport.sent[2]), "00 00 0a 00 06 00 00 01 00");
+    }
+}

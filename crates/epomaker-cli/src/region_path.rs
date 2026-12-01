@@ -219,6 +219,37 @@ pub fn plan_region_report(
     Ok(report)
 }
 
+/// Plano restrito a um conjunto de regiões: `apply` grava só o keymap, então o
+/// plano não pode anunciar as outras quatro escritas.
+pub fn plan_region_report_selected(
+    prov: &dyn RegionProvider,
+    backup: &RegionBackup,
+    only: &[RegionKind],
+) -> Result<PlanReport, CliError> {
+    let mut report = PlanReport::default();
+    report.lines = epomaker_ops::render_restore_plan_selected(prov, backup, only);
+    for spec in prov.regions().into_iter().filter(|spec| only.contains(&spec.kind)) {
+        if !spec.is_supported() {
+            continue;
+        }
+        for op in &spec.opcodes {
+            match op.direction {
+                OpDirection::Read => push_opcode(&mut report.verify_opcodes, op.code),
+                OpDirection::Write => push_opcode(&mut report.write_opcodes, op.code),
+            }
+        }
+        if spec.write_opcode().is_some() {
+            report.writes += 1;
+        }
+    }
+    report.lighting = only.contains(&RegionKind::Lighting)
+        && prov
+            .regions()
+            .iter()
+            .any(|spec| spec.kind == RegionKind::Lighting && spec.is_supported());
+    Ok(report)
+}
+
 // ------------------------------------------------------------------ restore
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -398,7 +429,11 @@ pub fn run_region_apply<B: RegionBackend + ?Sized>(
     base.verify_matches(prov.as_ref())?;
 
     let target = patch_region_keymap(&base, family, edit)?;
-    let report = plan_region_report(prov.as_ref(), &target)?;
+    let report = plan_region_report_selected(
+        prov.as_ref(),
+        &target,
+        &[RegionKind::KeymapLayers],
+    )?;
     if !yes {
         return Ok(RegionApplyOutcome {
             report,

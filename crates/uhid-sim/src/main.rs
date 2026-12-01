@@ -21,7 +21,9 @@ use std::time::{Duration, Instant};
 use epomaker_registry::{Family as CatalogFamily, Registry};
 use royuan_codec::Family;
 use serde_json::json;
-use uhid_sim::descriptor::{report_descriptor, summarize, BUS_USB, VENDOR_USAGE, VENDOR_USAGE_PAGE};
+use uhid_sim::descriptor::{
+    report_descriptor, summarize, BUS_USB, VENDOR_USAGE, VENDOR_USAGE_PAGE,
+};
 use uhid_sim::log::{line, Logger};
 use uhid_sim::sysfs;
 use uhid_sim::{FakeFirmware, Server, UhidDevice, VERSION};
@@ -108,7 +110,9 @@ fn parse_family(raw: &str) -> Result<Family, String> {
     match raw {
         "yc500" | "royuan-yc500" => Ok(Family::Yc500),
         "gen2" | "royuan-gen2" => Ok(Family::Gen2),
-        other => Err(format!("família desconhecida: {other:?} (use yc500 ou gen2)")),
+        other => Err(format!(
+            "família desconhecida: {other:?} (use yc500 ou gen2)"
+        )),
     }
 }
 
@@ -134,11 +138,7 @@ fn parse_args(args: &[String]) -> Result<Config, String> {
             }
             "--name" => {
                 index += 1;
-                config.name = Some(
-                    args.get(index)
-                        .ok_or("--name exige um valor")?
-                        .to_string(),
-                );
+                config.name = Some(args.get(index).ok_or("--name exige um valor")?.to_string());
             }
             "--log" => {
                 index += 1;
@@ -193,7 +193,10 @@ fn describe() -> i32 {
         })).collect::<Vec<_>>(),
         "vendor_collection": format!("{VENDOR_USAGE_PAGE:#06x}/{VENDOR_USAGE}"),
     });
-    println!("{}", serde_json::to_string_pretty(&value).unwrap_or_else(|_| "{}".into()));
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&value).unwrap_or_else(|_| "{}".into())
+    );
     0
 }
 
@@ -250,9 +253,7 @@ fn run(config: Config) -> i32 {
     ) {
         Ok(device) => device,
         Err(error) => {
-            eprintln!(
-                "uhid-kbd: não foi possível criar o dispositivo em /dev/uhid: {error}"
-            );
+            eprintln!("uhid-kbd: não foi possível criar o dispositivo em /dev/uhid: {error}");
             return 1;
         }
     };
@@ -261,7 +262,10 @@ fn run(config: Config) -> i32 {
         Some(path) => match Logger::file(path) {
             Ok(logger) => logger,
             Err(error) => {
-                eprintln!("uhid-kbd: não foi possível abrir {}: {error}", path.display());
+                eprintln!(
+                    "uhid-kbd: não foi possível abrir {}: {error}",
+                    path.display()
+                );
                 return 1;
             }
         },
@@ -328,7 +332,11 @@ fn run(config: Config) -> i32 {
             "product_id": format!("{:04x}", config.product_id),
         }));
         let mut line = line("bye");
-        line["reason"] = json!(if SIGNAL.load(Ordering::SeqCst) { "signal" } else { "device" });
+        line["reason"] = json!(if SIGNAL.load(Ordering::SeqCst) {
+            "signal"
+        } else {
+            "device"
+        });
         logger.write(line);
     }
     eprintln!("uhid-kbd: dispositivo destruído");

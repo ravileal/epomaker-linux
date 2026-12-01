@@ -13,7 +13,7 @@
 //! kernel). [`FakeFirmware::pending`] keeps that answer.
 
 use royuan_codec::frame::{
-    checksum_bit8, frame_with, place_payload, seal, verify, ChecksumSlot, REPORT_LEN, Report,
+    checksum_bit8, frame_with, place_payload, seal, verify, ChecksumSlot, Report, REPORT_LEN,
 };
 use royuan_codec::keymap::{
     BULK_PAYLOAD, GEN2_BULK_PAGES, LAYER_BYTES, SLOTS_PER_LAYER, YC500_BULK_PAGES,
@@ -496,7 +496,10 @@ impl FakeFirmware {
             0x87,
             "get-ledparam",
             frame,
-            format!("modo {} brilho {}", self.lighting.mode, self.lighting.brightness),
+            format!(
+                "modo {} brilho {}",
+                self.lighting.mode, self.lighting.brightness
+            ),
         )
     }
 
@@ -594,17 +597,26 @@ mod tests {
         write[8..12].copy_from_slice(&KeySlot::Hid { usage: 0x04 }.encode());
         let write = seal(write, ChecksumSlot::Byte7);
         assert!(firmware.handle(&write).ok);
-        assert_eq!(firmware.slot(0, LayerKind::Base, 12), KeySlot::Hid { usage: 0x04 });
+        assert_eq!(
+            firmware.slot(0, LayerKind::Base, 12),
+            KeySlot::Hid { usage: 0x04 }
+        );
 
         // The wire sees it too, not just the private state.
-        let reply = firmware.handle(&yc500_page_request(0, 0)).reply.expect("página");
+        let reply = firmware
+            .handle(&yc500_page_request(0, 0))
+            .reply
+            .expect("página");
         assert_eq!(&reply[8 + 48..8 + 52], &[0x00, 0x00, 0x04, 0x00]);
 
         let mut restore = frame_with(0x13, &[0, 12, 0, 0, 0, 0, 0]);
         restore[8..12].copy_from_slice(&before.encode());
         let restore = seal(restore, ChecksumSlot::Byte7);
         assert!(firmware.handle(&restore).ok);
-        let reply = firmware.handle(&yc500_page_request(0, 0)).reply.expect("página");
+        let reply = firmware
+            .handle(&yc500_page_request(0, 0))
+            .reply
+            .expect("página");
         assert_eq!(&reply[8 + 48..8 + 52], &[0x00, 0x00, 0x10, 0x00]);
     }
 
@@ -639,7 +651,10 @@ mod tests {
             KeySlot::Hid { usage: 0x3A }
         );
         // A GET_FN page request carries the same header as yc500 keymap.
-        let reply = firmware.handle(&packet(0x90, &[0, 0xF8, 1, 0])).reply.expect("Fn");
+        let reply = firmware
+            .handle(&packet(0x90, &[0, 0xF8, 1, 0]))
+            .reply
+            .expect("Fn");
         assert_eq!(reply[0], 0x90);
         assert_eq!(&reply[8 + 12..8 + 16], &[0x00, 0x00, 0x3A, 0x00]);
     }
@@ -663,7 +678,10 @@ mod tests {
         assert!(firmware.handle(&frame).ok);
         assert_eq!(firmware.lighting(), value);
         let get = firmware.handle(&packet(0x87, &[])).reply.expect("LEDPARAM");
-        assert_eq!(LedParam::decode(Family::Yc500, &get).expect("decodifica"), value);
+        assert_eq!(
+            LedParam::decode(Family::Yc500, &get).expect("decodifica"),
+            value
+        );
         // White travels as FA FA FA, as the vendor protocol requires.
         assert_eq!(&get[5..8], &[0xFA, 0xFA, 0xFA]);
     }
@@ -671,14 +689,20 @@ mod tests {
     #[test]
     fn gen2_pages_carry_len_and_the_last_page_is_8_bytes() {
         let mut firmware = FakeFirmware::new(Family::Gen2, 0x3151, 0x4015);
-        let reply = firmware.handle(&gen2_page_request(0, 0, 56)).reply.expect("página");
+        let reply = firmware
+            .handle(&gen2_page_request(0, 0, 56))
+            .reply
+            .expect("página");
         assert_eq!(reply[0], 0x8A);
         assert_eq!(&reply[1..3], &[0, 0xFF]);
         assert_eq!(reply[3], 0);
         assert_eq!(reply[4], 56);
         assert_eq!(reply[5], 0, "página 0 não é a última");
 
-        let last = firmware.handle(&gen2_page_request(0, 9, 8)).reply.expect("última");
+        let last = firmware
+            .handle(&gen2_page_request(0, 9, 8))
+            .reply
+            .expect("última");
         assert_eq!(last[3], 9);
         assert_eq!(last[4], 8);
         assert_eq!(last[5], 1, "a página 9 é a última do gen2");
@@ -691,7 +715,10 @@ mod tests {
         frame[8..12].copy_from_slice(&KeySlot::Hid { usage: 0x04 }.encode());
         let frame = seal(frame, ChecksumSlot::Byte7);
         assert!(firmware.handle(&frame).ok);
-        assert_eq!(firmware.slot(0, LayerKind::Base, 12), KeySlot::Hid { usage: 0x04 });
+        assert_eq!(
+            firmware.slot(0, LayerKind::Base, 12),
+            KeySlot::Hid { usage: 0x04 }
+        );
     }
 
     #[test]
@@ -718,6 +745,40 @@ mod tests {
         assert!(!handled.ok);
         assert_eq!(handled.action, "set-slot");
         assert_eq!(firmware.refused(), 1);
+    }
+
+    #[test]
+    fn the_receiver_status_frame_says_there_is_no_relay() {
+        let mut firmware = FakeFirmware::new(Family::Yc500, 0x3151, 0x5054);
+        let handled = firmware.handle(&packet(0xF7, &[]));
+        assert!(handled.ok);
+        assert_eq!(handled.action, "receiver-status");
+        let reply = handled.reply.expect("status");
+        assert_eq!(reply[0], 0, "o status não repete o opcode");
+        assert_eq!(reply[1], 92, "bateria");
+        assert_eq!(reply[3], 0, "aceitação");
+        assert_eq!(reply[4], 1, "alvo: teclado");
+    }
+
+    #[test]
+    fn a_gen2_fn_page_written_through_0x10_reads_back_through_0x90() {
+        let mut firmware = FakeFirmware::new(Family::Gen2, 0x3151, 0x4015);
+        let mut payload = [0u8; BULK_PAYLOAD];
+        for (index, byte) in payload.iter_mut().enumerate() {
+            *byte = 0x40u8.wrapping_add(index as u8);
+        }
+        let mut frame = frame_with(0x10, &[0, 0xFF, 3, BULK_PAYLOAD as u8, 0, 0]);
+        frame[8..8 + BULK_PAYLOAD].copy_from_slice(&payload);
+        let frame = seal(frame, ChecksumSlot::Byte7);
+        assert!(firmware.handle(&frame).ok);
+        assert_eq!(firmware.page(LayerKind::Fn, 0, 3), payload.to_vec());
+
+        let reply = firmware
+            .handle(&packet(0x90, &[0, 0xFF, 3, BULK_PAYLOAD as u8, 0, 0]))
+            .reply
+            .expect("leitura Fn gen2");
+        assert_eq!(&reply[8..8 + BULK_PAYLOAD], &payload[..]);
+        verify(&reply, ChecksumSlot::Byte7).expect("checksum");
     }
 
     #[test]

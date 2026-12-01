@@ -366,3 +366,89 @@ fn read_error_during_capture_also_aborts() {
         assert_eq!(sim.writes(), 0);
     }
 }
+
+/// Envolve um backend e registra a ordem exata das escritas.
+struct OrderLog<T> {
+    inner: T,
+    writes: Vec<RegionKind>,
+}
+
+impl<T: RegionBackend> RegionBackend for OrderLog<T> {
+    fn family(&self) -> BoardFamily {
+        self.inner.family()
+    }
+
+    fn read_region(&mut self, kind: RegionKind) -> Result<Vec<u8>, epomaker_ops::OpError> {
+        self.inner.read_region(kind)
+    }
+
+    fn write_region(
+        &mut self,
+        kind: RegionKind,
+        bytes: &[u8],
+    ) -> Result<(), epomaker_ops::OpError> {
+        self.writes.push(kind);
+        self.inner.write_region(kind, bytes)
+    }
+
+    fn writes(&self) -> usize {
+        self.inner.writes()
+    }
+}
+
+#[test]
+fn restore_replays_regions_in_canonical_order() {
+    for family in FAMILIES {
+        let prov = provider(family);
+        let mut dev = Dev::new(family);
+        let backup =
+            RegionBackup::capture(&mut dev, prov.as_ref(), identity(family), "ordem").unwrap();
+        assert_eq!(backup.kinds(), REGIONS.to_vec(), "{}", family.name());
+
+        let mut log = OrderLog {
+            inner: dev,
+            writes: Vec::new(),
+        };
+        restore_region_backup(&mut log, prov.as_ref(), &backup).unwrap();
+
+        // Ordem canônica, menos identidade (somente leitura) e menos as
+        // regiões que a família não expõe.
+        let expected: Vec<RegionKind> = prov
+            .regions()
+            .into_iter()
+            .filter(|spec| spec.is_supported() && spec.write_opcode().is_some())
+            .map(|spec| spec.kind)
+            .collect();
+        assert_eq!(
+            log.writes,
+            expected,
+            "{}: a restauração tem de repetir a ordem da captura",
+            family.name()
+        );
+    }
+}
+
+#[test]
+fn from_backup_does_not_materialise_unsupported_regions() {
+    let prov = provider(BoardFamily::Via);
+    let mut sim = RegionSim::new(BoardFamily::Via);
+    let backup =
+        RegionBackup::capture(&mut sim, prov.as_ref(), identity(BoardFamily::Via), "via").unwrap();
+    let restored = RegionSim::from_backup(&backup);
+    assert!(
+        restored.region(RegionKind::PerKeyLighting).is_none(),
+        "o VIA não tem cor por tecla; o dublê não pode inventar o blob"
+    );
+    assert!(restored.region(RegionKind::KeymapLayers).is_some());
+    // E um restore sobre ele continua passando, uma escrita por região
+    // gravável, na ordem canônica.
+    let mut restored = restored;
+    restore_region_backup(&mut restored, prov.as_ref(), &backup).unwrap();
+    let expected: Vec<RegionKind> = prov
+        .regions()
+        .into_iter()
+        .filter(|spec| spec.is_supported() && spec.write_opcode().is_some())
+        .map(|spec| spec.kind)
+        .collect();
+    assert_eq!(restored.write_order(), expected.as_slice());
+}

@@ -80,9 +80,22 @@ pub enum Event {
     Open,
     Close,
     Destroy,
-    Output { size: usize, rtype: u8, data: Vec<u8> },
-    GetReport { id: u32, rnum: u8, rtype: u8 },
-    SetReport { id: u32, rnum: u8, rtype: u8, data: Vec<u8> },
+    Output {
+        size: usize,
+        rtype: u8,
+        data: Vec<u8>,
+    },
+    GetReport {
+        id: u32,
+        rnum: u8,
+        rtype: u8,
+    },
+    SetReport {
+        id: u32,
+        rnum: u8,
+        rtype: u8,
+        data: Vec<u8>,
+    },
     Other(u32),
 }
 

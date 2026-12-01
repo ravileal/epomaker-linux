@@ -164,11 +164,33 @@ O que a fase 5 **não** prova: nada disso rodou em placa. O proof tem o campo
 `simulated: true`; a coluna de hardware do relatório continua em 0/7 até existir um
 proof com `simulated: false`.
 
+
+## 5.6 Fase 6 — serviço, regiões e teclado virtual
+
+| Frente | Testes | Estado |
+|---|---|---|
+| `epomakerd` | 38 | 13 métodos JSON-RPC em socket 0600, `watch.subscribe`, escrita só com `confirm` |
+| regiões por família | 117 | backup/diff/restore em yc500, gen2, VIA e 睿联威, com "não suportada + motivo" |
+| `uhid-sim` | 24 | teclado virtual em `/dev/uhid`, firmware falso, prova real pelo caminho hidraw |
+| `oemsdk-codec` | 82 | Nex Pro (17 comandos) e Nex LITE (7 comandos) a partir do WASM do SDK |
+| `codec-fuzz` | 534 | 72 entry points, 2 bugs reais corrigidos (pânico no VIA, perda de byte no ROYUAN) |
+
+**Prova virtual executada nesta sessão:** `uhid-kbd` criou `/dev/hidraw9` sob
+`/sys/devices/virtual/misc/uhid`, o harness rodou 145 GETs, escreveu um slot, releu,
+restaurou e comparou — imagens idênticas. O `verify --require-hardware` **recusa** essa
+prova, e uma prova rotulada como física mas com caminho sysfs de uhid também é recusada.
+
+**Bug corrigido na integração:** `apply --yes` e `restore --yes` imprimiam o cabeçalho de
+dry-run ("nenhum byte foi enviado") mesmo aplicando; o caminho ROYUAN chamava
+`render()` em vez de `render_applied()`.
+
+Cobertura: **71/71 modelos com codec**. Hardware segue **0/7** — por desenho, prova
+virtual não conta.
+
 ## 6. Pendências, em ordem de valor
 
-1. **Prova em hardware:** `epomaker-accept run --yes` numa placa real por família, gerando
-   proof com `simulated: false`. É o único item que move a coluna de hardware.
-2. OEM SDK (4 mouses Nex/YXT) — única família ainda sem codec.
-3. Daemon/API: expor a superfície gRPC do fornecedor ou assumir CLI+lib como produto.
-4. Registry legado do driver antigo, para a cauda longa fora do hub.
-5. Verificar em hardware o caminho de feature report da 睿联威 (o SDK usa output report).
+1. **Prova em hardware:** `epomaker-accept run --yes --require-hardware` numa placa real por
+   família. É o único item capaz de mover a coluna de hardware.
+2. Nex LITE: transcrever a normalização de brilho/velocidade que vive dentro do WASM.
+3. Registry legado do driver antigo, para a cauda longa fora do hub.
+4. Confirmar em hardware o caminho de feature report da 睿联威 (o SDK usa output report).
