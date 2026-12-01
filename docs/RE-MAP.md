@@ -1,0 +1,84 @@
+# EPOMAKER — mapa de engenharia reversa
+
+Documento vivo. Cada afirmação abaixo tem lastro em artefato baixado ou em medição
+de hardware; o que é inferência está marcado como tal.
+
+## 1. Superfície do fornecedor (o que existe para reverter)
+
+| Superfície | O que é | Tamanho medido | Papel |
+|---|---|---|---|
+| `hub.epomaker.com` | configurador web, WebHID, bundle Vite/rolldown | `index-*.js` 3.144.444 B + 4 chunks | catálogo atual de modelos |
+| `EPOMAKER_v4_setup_3.2.31_WIN` | app Electron (NSIS → `app-32.7z` → `resources/app`) | zip 103 MiB; app desempacotado 128 MiB; 1681 chunks JS = 58 MiB | implementação completa do protocolo |
+| `iot_manager/*_rs.exe` | daemons de HID que o Electron chama | 2,98 MB e 7,36 MB | camada de transporte nativa |
+| blog `software` / `firmware` / `via-json` | instaladores por modelo + JSONs QMK | — | cauda longa de modelos antigos |
+
+O Windows v4 **não** usa asar: `resources/app/dist/js/*.js` fica legível, e o
+`iot_manager` expõe um serviço gRPC consumido pela UI (`@protobuf-ts/grpcweb-transport`
+está nas dependências). Ou seja: a arquitetura do fornecedor já é
+`UI (JS) ↔ gRPC ↔ daemon HID` — o daemon é o alvo natural de reimplementação em Rust
+para Linux, e a UI pode ser reaproveitada.
+
+## 2. Catálogo extraído do hub
+
+`re/tools/parse_registry.py` extrai os registros embutidos no bundle. Resultado real:
+
+- **71 registros** de dispositivo, em **8 USB vendor IDs** (`3151` com 50, `342d`/`13357` com 10, `2e3c`/`11836` com 4, `39ab` com 3, `3424` com 2, `5332` com 2, outros 3).
+- Cada registro traz `vendorId`, `productId`, `usagePage`, `usage`, `reportId`,
+  `name`, `description` (em chinês, nomeia o OEM) e um `configClass` **distinto por modelo**.
+- Classificação por família, contada pelo próprio binário (`epomaker families`):
+  `Unknown 26 · RoyuanGen2 12 · RoyuanYc500 10 · QmkVia 10 · RoyuanCh585 7 · Ruilianwei 4 · OemSdk 2`.
+
+**Limite conhecido:** 26 registros têm descrição genérica ("Vendor A 专业键盘设备"),
+então a família real só sai da leitura do `configClass` correspondente no bundle — é
+trabalho pendente, não um resultado.
+
+## 3. Transporte (verificado em hardware)
+
+Medido no dongle 2.4 GHz `3151:5038` desta máquina:
+
+- A coleção de configuração é a **interface 2**, usage page `0xFFFF`, usage `2`,
+  feature report de **64 bytes**, report ID **0**. Confirmado em duas trilhas
+  independentes: o descritor HID em `/sys/class/hidraw/hidraw8/device/report_descriptor`
+  e o `epomaker scan`, que resolve as 7 interfaces do dongle e só marca `ffff/02` como coleção de config.
+- `epomaker status 3151 5038` devolve `00 5c 00 01 01 01 01 00 00`: bateria 92%,
+  receptor aceita comando, alvo = teclado.
+- **GET responde ecoando o opcode; resposta de receptor NÃO ecoa.** Custou uma
+  correção no transporte: checar eco em opcode de receptor dá falso negativo.
+- Checksum `0xFF - (sum & 0xFF)`: byte 7 para comandos de app, byte 8 para
+  `SET_LEDPARAM`/`SET_SLEDPARAM`.
+- Fluxo de relay do receptor: `F7` até `[5]==1` → `F6` com `[10]` (teclado) →
+  pacote do teclado → `F7` até `[0]==1` → `FC` → GET pega a resposta.
+- **Estado atual:** o relay não entrega resposta porque nenhum teclado está linkado
+  nesse receptor; a identificação (`0x8F`) depende de plugar a placa.
+
+## 4. Famílias de protocolo a cobrir
+
+| Família | Onde aparece | Evidência | Estado |
+|---|---|---|---|
+| ROYUAN yc500 ("容园 v1") | 10 modelos do hub + ~1150 placas no driver legado | protocolo documentado e verificado em hardware (`dniminenn/sharkfin`, `docs/PROTOCOL.md`) | reutilizável |
+| ROYUAN gen2 | 12 modelos do hub (Phantom, Breeze, Cybrix) | mesmo doc, com **opcodes que colidem** com yc500 | reutilizável, com trava por família |
+| ROYUAN CH585 8K | 7 modelos (mouses Click/EM3/EM5) | descrição do fornecedor; sem captura | RE pendente |
+| QMK/VIA | 10 modelos (Luma, Split, LOOP, Galaxy100) | JSONs oficiais por placa | não precisa de RE: VIA resolve |
+| 睿联威 (hall-effect) | 4 modelos (HE30 PRO, HE60 Lite) | usage page `0xFE9B`, usage 145 — stack diferente | RE pendente |
+| Nex / YXT | 2 mouses | SDK do方案商 | RE pendente |
+| Sonix SN32F2xx (`0x0C45`) | fora do hub (AK820 Pro, F108) | 3 projetos públicos com protocolo decodificado | port |
+
+## 5. O que o workspace já faz
+
+```
+crates/epomaker-registry   catálogo embutido + classificação por família
+crates/epomaker-hid        transporte de feature report, checksums, relay 2.4G
+crates/epomaker-cli        list · families · scan · identify · status
+```
+
+Sensores verdes hoje: `cargo test` (4 testes), `epomaker families` (71 registros),
+`epomaker scan` (7 interfaces resolvidas), `epomaker status` (leitura real do dongle).
+
+## 6. Pendências, em ordem de valor
+
+1. Identificar a placa do usuário com `epomaker identify` (cabo USB-C) e cruzar com o registro.
+2. Mapear `configClass` → família nos 26 registros genéricos.
+3. Extrair o esquema gRPC do daemon (`re/analysis/js/grpc-schema.json`) e reimplementar
+   o daemon em Rust, sem browser.
+4. Cobrir as famílias sem projeto público: CH585, 睿联威, Nex/YXT.
+5. Integrar o registry legado (driver antigo) para a cauda longa de modelos.

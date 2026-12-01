@@ -1,0 +1,10 @@
+[package]
+name = "epomaker-hid"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "HID transport for EPOMAKER/ROYUAN keyboards: 64-byte feature reports, checksum, 2.4G relay"
+
+[dependencies]
+hidapi = { workspace = true }
+thiserror = { workspace = true }

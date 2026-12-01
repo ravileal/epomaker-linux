@@ -1,0 +1,15 @@
+[package]
+name = "epomaker-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CLI over the EPOMAKER/ROYUAN HID transport and device registry"
+
+[[bin]]
+name = "epomaker"
+path = "src/main.rs"
+
+[dependencies]
+epomaker-hid = { path = "../epomaker-hid" }
+epomaker-registry = { path = "../epomaker-registry" }
+hidapi = { workspace = true }
