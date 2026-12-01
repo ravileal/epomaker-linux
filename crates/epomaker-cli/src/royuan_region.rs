@@ -38,23 +38,43 @@
 //! Toda leitura recusa o eco do próprio pedido (a assinatura de placa surda) e
 //! todo frame de escrita passa pelo checksum `0xFF - sum` do `royuan_codec`.
 //!
+//! # Geometria por família
+//!
+//! A geometria global de oito perfis × duas camadas × dez páginas de 56 é a da
+//! **escrita** do yc500, não a da HE65 V2. O gen2 tem quatro perfis (`layer: 4`
+//! no registro do modelo), lê a camada com **oito reports inteiros de 64
+//! bytes** (`8a perfil ff página`, `n < 8`) e grava em dez páginas de 56 com 8
+//! na última. Escrever os perfis 4..7 commitava fora do bloco do keymap
+//! (`save` apaga `base + perfil << 12`), e é o que deixou a placa surda.
+//!
+//! A camada Fn do gen2 **não** entra: `GET_FN` (0x90) volta eco nessa placa e a
+//! deixa surda, então não há leitura medida. Ela é declarada fora do keymap
+//! gen2 ([`epomaker_ops::GEN2_KEYMAP_LAYERS`]) em vez de preenchida de zeros —
+//! zeros faziam todo slot Fn parecer alterado e empurravam o diff para o
+//! caminho de 160 frames.
+//!
 //! # Escrita por slot no gen2
 //!
-//! Reescrever a região inteira são 160 páginas (8 perfis × 2 camadas × 10
-//! páginas) e foi o que deixou a HE65 V2 surda: o fornecedor nunca lê resposta
-//! depois de um `SET` e ritma cada transferência com 10 ms. Por isso
-//! [`RoyuanRegion::write_keymap`] lê o keymap atual, compara com o alvo e, se
-//! no máximo [`SLOT_WRITE_LIMIT`] slots de quatro bytes mudam, manda só esses
-//! com o frame de slot único medido (`0x0A` base, `0x10` Fn). Acima do teto, ou
-//! quando a leitura falha, a região inteira volta pelo caminho de página.
-//! Os dois caminhos dormem 10 ms antes de cada transferência e 100 ms depois da
-//! última, e nenhum espera resposta. A espera é injetável para os testes.
+//! O fornecedor escreve **um perfil, camada base, dez frames**, com o bit de
+//! commit (byte 5) só no último frame do lote — é ele que dispara o save de
+//! flash adiado. Nosso caminho faz o mesmo: se o estado é conhecido (a última
+//! leitura, que o backup já fez) e no máximo [`SLOT_WRITE_LIMIT`] slots de
+//! quatro bytes mudam, manda só esses, um frame cada, commit no último. Acima
+//! do teto, reescreve só as camadas que diferem, um lote de dez páginas por
+//! perfil, commit na página 9.
+//!
+//! Nenhum dos dois caminhos lê antes de escrever: a leitura inteira
+//! imediatamente antes do primeiro `SET` (80 GETs) é o que estola o control
+//! endpoint. Quando o estado não é conhecido, o caminho de página grava sem
+//! diff. Toda leitura de keymap espaça as páginas em [`READ_SPACING_MS`], e os
+//! dois caminhos de escrita dormem 10 ms antes de cada transferência e 100 ms
+//! depois do último frame do lote. Nenhum espera resposta.
 
 use std::time::Duration;
 
 use epomaker_hid::{packet, Transport, REPORT_LEN};
 use epomaker_ops::{
-    page_count, page_len, BoardFamily, OpError, RegionBackend, RegionKind, PROFILES,
+    page_count, page_len, royuan_keymap_bytes, BoardFamily, OpError, RegionBackend, RegionKind,
 };
 use royuan_codec::macro_blob::{MACRO_BYTES, MACRO_SLOTS};
 use royuan_codec::per_key::{
@@ -66,9 +86,15 @@ use royuan_codec::{frame, ChecksumSlot, Family, KeymapPage, LayerKind, LedParam,
 pub const SETTLE_MS: u64 = 20;
 /// Pausa do fornecedor antes de cada transferência de escrita (`SEND_TIME`).
 pub const WRITE_PRE_MS: u64 = 10;
-/// Pausa do fornecedor depois da última transferência de uma escrita.
+/// Pausa do fornecedor depois da última transferência de um lote.
 pub const WRITE_POST_MS: u64 = 100;
-/// Acima disto, o diff deixa de valer a pena e a região inteira é reescrita.
+/// Espaçamento mínimo entre duas leituras de página do keymap.
+///
+/// Uma rajada de `0x8A` sem pausa estola o control endpoint e a placa só volta
+/// com replug; o hub do fornecedor chega a 100 ms por página. 30 ms é o piso
+/// medido como seguro para uma leitura página a página.
+pub const READ_SPACING_MS: u64 = 30;
+/// Acima disto, o diff deixa de valer a pena e a camada inteira é reescrita.
 ///
 /// O frame de slot único grava um slot por transferência; 32 slots são 32
 /// frames curtos. Uma camada cheia passa disso, e aí a página inteira (uma
@@ -76,16 +102,58 @@ pub const WRITE_POST_MS: u64 = 100;
 pub const SLOT_WRITE_LIMIT: usize = 32;
 /// Bytes de um slot de keymap.
 const SLOT_BYTES: usize = royuan_codec::keymap::SLOT_LEN;
-/// Bytes úteis por página em bloco.
+/// Bytes úteis por página em bloco (escrita).
 const BULK_PAYLOAD: usize = 56;
 /// Offset do payload dentro do feature report.
 const BULK_OFFSET: usize = 8;
 /// Páginas de macro que a leitura devolve por slot (64 bytes crus cada).
 const MACRO_READ_PAGES: usize = MACRO_BYTES / REPORT_LEN;
 /// Páginas de macro que a escrita envia por slot (56 bytes úteis cada).
-const MACRO_WRITE_PAGES: usize = (MACRO_BYTES + BULK_PAYLOAD - 1) / BULK_PAYLOAD;
+const MACRO_WRITE_PAGES: usize = MACRO_BYTES.div_ceil(BULK_PAYLOAD);
 /// Bytes do bloco de opções (`settings`).
 const SETTINGS_BYTES: usize = 8;
+
+/// Perfis que a família endereça (4 no gen2, 8 no yc500).
+pub fn royuan_profiles(family: Family) -> usize {
+    epomaker_ops::royuan_profiles(family)
+}
+
+/// Camadas capturadas por família (só a base no gen2; a Fn não tem leitura).
+pub fn royuan_layers(family: Family) -> usize {
+    epomaker_ops::royuan_layers(family)
+}
+
+/// Bytes de uma camada (504 no yc500, 512 no gen2).
+pub fn royuan_layer_bytes(family: Family) -> usize {
+    epomaker_ops::royuan_layer_bytes(family)
+}
+
+/// Tamanho do blob de keymap de uma família ROYUAN.
+///
+/// yc500: 8 perfis × 2 camadas × 504 = 8064. gen2: 4 perfis × 1 camada × 512 =
+/// 2048 — a geometria real da placa, não o teto de oito perfis.
+pub fn royuan_keymap_len(family: Family) -> usize {
+    royuan_keymap_bytes(family)
+}
+
+/// Páginas que a leitura do keymap percorre por camada.
+///
+/// gen2: oito reports de 64 bytes inteiros (a leitura e a escrita têm formas
+/// diferentes de propósito). yc500: as nove páginas de 56.
+fn read_pages(family: Family) -> u8 {
+    match family {
+        Family::Gen2 => royuan_codec::keymap::GEN2_READ_PAGES,
+        Family::Yc500 => page_count(family),
+    }
+}
+
+/// Bytes que cada página de leitura entrega.
+fn read_page_bytes(family: Family) -> usize {
+    match family {
+        Family::Gen2 => REPORT_LEN,
+        Family::Yc500 => BULK_PAYLOAD,
+    }
+}
 
 /// O mínimo que o backend precisa do fio: enviar um report e ler outro.
 ///
@@ -128,8 +196,14 @@ pub struct RoyuanRegion<IO: FrameIo> {
     writes: usize,
     pre_write: Duration,
     post_write: Duration,
-    /// Quem dorme entre as transferências de escrita. O padrão é
-    /// `std::thread::sleep`; os testes injetam um gravador e rodam sem espera.
+    /// Espaço entre páginas de uma leitura de keymap.
+    read_gap: Duration,
+    /// Última imagem de keymap conhecida (a que o backup leu, ou a que a
+    /// própria escrita acabou de deixar). É dela que sai o diff — nunca de uma
+    /// leitura logo antes do primeiro `SET`.
+    known: Option<Vec<u8>>,
+    /// Quem dorme entre as transferências. O padrão é `std::thread::sleep`; os
+    /// testes injetam um gravador e rodam sem espera.
     sleeper: Box<dyn FnMut(Duration)>,
 }
 
@@ -152,6 +226,8 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
             writes: 0,
             pre_write: Duration::from_millis(WRITE_PRE_MS),
             post_write: Duration::from_millis(WRITE_POST_MS),
+            read_gap: Duration::from_millis(READ_SPACING_MS),
+            known: None,
             sleeper: Box::new(std::thread::sleep),
         }
     }
@@ -167,6 +243,12 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
     pub fn with_pacing(mut self, before: Duration, after: Duration) -> Self {
         self.pre_write = before;
         self.post_write = after;
+        self
+    }
+
+    /// Troca o espaço entre páginas de leitura do keymap.
+    pub fn with_read_spacing(mut self, gap: Duration) -> Self {
+        self.read_gap = gap;
         self
     }
 
@@ -255,40 +337,55 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         Ok(reply[..8].to_vec())
     }
 
+    /// Lê o keymap na geometria de **leitura** de cada família.
+    ///
+    /// gen2: quatro perfis, camada base, oito reports de 64 bytes por camada
+    /// (512 bytes). yc500: oito perfis, duas camadas, nove páginas de 56.
+    /// Todas as páginas são espaçadas em `read_gap`; a última imagem lida fica
+    /// guardada como estado conhecido, que é o que o diff usa depois.
     fn read_keymap(&mut self) -> Result<Vec<u8>, OpError> {
         let region = "keymap_layers";
-        let mut out = Vec::with_capacity(royuan_keymap_len(self.family));
-        // Medido na HE65 V2: 0x90 (GET_FN) volta eco nessa placa e a deixa surda.
-        // Ler só a camada base até o 0x90 ter resposta medida; a camada Fn entra
-        // como zeros e quem for escrever precisa reconhecê-la como desconhecida.
-        let layers: &[LayerKind] = match self.family {
-            Family::Gen2 => &[LayerKind::Base],
-            Family::Yc500 => &[LayerKind::Base, LayerKind::Fn],
+        let family = self.family;
+        let mut out = Vec::with_capacity(royuan_keymap_len(family));
+        let page_bytes = read_page_bytes(family);
+        let layers: &[LayerKind] = match royuan_layers(family) {
+            1 => &[LayerKind::Base],
+            _ => &[LayerKind::Base, LayerKind::Fn],
         };
-        let base_len: usize = (0..page_count(self.family))
-            .map(|page| page_len(self.family, page))
-            .sum();
-        for profile in 0..PROFILES {
+        for profile in 0..royuan_profiles(family) {
             for layer in layers {
-                for page in 0..page_count(self.family) {
-                    let len = page_len(self.family, page);
+                for page in 0..read_pages(family) {
+                    if !(profile == 0 && matches!(layer, LayerKind::Base) && page == 0) {
+                        let gap = self.read_gap;
+                        (self.sleeper)(gap);
+                    }
                     let opcode = match layer {
-                        LayerKind::Base => self.family.keymap_get(),
-                        LayerKind::Fn => self.family.fn_get(),
+                        LayerKind::Base => family.keymap_get(),
+                        LayerKind::Fn => family.fn_get(),
                     };
+                    let len = page_len(family, page).min(page_bytes);
                     let reply = self
-                        .get(opcode, &page_header(self.family, profile, page, len), region)
+                        .get(
+                            opcode,
+                            &page_header(family, profile as u8, page, len),
+                            region,
+                        )
                         .map_err(|error| OpError::ReadFailed {
                             region: format!("{region} (perfil {profile}, página {page})"),
                             reason: error.to_string(),
                         })?;
-                    out.extend_from_slice(&reply[BULK_OFFSET..BULK_OFFSET + len]);
+                    match family {
+                        // O gen2 devolve o report inteiro: 8 × 64 = 512.
+                        Family::Gen2 => out.extend_from_slice(&reply[..page_bytes]),
+                        Family::Yc500 => {
+                            out.extend_from_slice(&reply[BULK_OFFSET..BULK_OFFSET + len])
+                        }
+                    }
                 }
             }
-            if layers.len() == 1 {
-                out.extend(std::iter::repeat_n(0u8, base_len));
-            }
         }
+        debug_assert_eq!(out.len(), royuan_keymap_len(family));
+        self.known = Some(out.clone());
         Ok(out)
     }
 
@@ -383,32 +480,38 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         (self.sleeper)(duration);
     }
 
-    /// Dorme o ritmo do fornecedor: 100 ms depois da última transferência.
-    fn pace_after_last(&mut self) {
+    /// Dorme o ritmo do fornecedor: 100 ms depois do último frame do lote.
+    ///
+    /// É o `vendorSleep` depois do commit, quando o save de flash adiado está
+    /// rodando; o próximo lote não pode começar no meio do erase.
+    fn pace_after_batch(&mut self) {
         let duration = self.post_write;
         (self.sleeper)(duration);
     }
 
-    /// Slots que diferem entre o que a placa devolveu e o alvo.
+    /// Slots que diferem entre o estado conhecido e o alvo.
     ///
-    /// Devolve `None` quando passam de `limit` — aí o chamador volta para a
-    /// página inteira. A varredura é por camada e por slot de 4 bytes, na mesma
-    /// ordem do blob (`perfil → camada → slot`).
+    /// Só percorre as camadas que a família expõe (`royuan_layers`): no gen2 a
+    /// Fn não existe, então ela não entra no diff e não pode empurrar a escrita
+    /// para o caminho de página. Devolve `None` quando as mudanças passam de
+    /// `limit`.
     fn differing_slots(
         &self,
         current: &[u8],
         target: &[u8],
         limit: usize,
     ) -> Option<Vec<SlotChange>> {
-        let per_layer = royuan_keymap_len(self.family) / (PROFILES as usize * 2);
+        let per_layer = royuan_layer_bytes(self.family);
+        let layers = royuan_layers(self.family);
         let mut changes = Vec::new();
-        for profile in 0..PROFILES {
-            for layer in [LayerKind::Base, LayerKind::Fn] {
-                let layer_tag = match layer {
-                    LayerKind::Base => 0usize,
-                    LayerKind::Fn => 1usize,
+        for profile in 0..royuan_profiles(self.family) {
+            for layer_tag in 0..layers {
+                let layer = if layer_tag == 0 {
+                    LayerKind::Base
+                } else {
+                    LayerKind::Fn
                 };
-                let start = (profile as usize * 2 + layer_tag) * per_layer;
+                let start = (profile * layers + layer_tag) * per_layer;
                 let old = &current[start..start + per_layer];
                 let new = &target[start..start + per_layer];
                 for slot in 0..per_layer / SLOT_BYTES {
@@ -422,7 +525,7 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
                     let mut value = [0u8; SLOT_BYTES];
                     value.copy_from_slice(&new[at..at + SLOT_BYTES]);
                     changes.push(SlotChange {
-                        profile,
+                        profile: profile as u8,
                         layer,
                         slot: slot as u8,
                         value,
@@ -433,22 +536,25 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         Some(changes)
     }
 
-    /// O frame de slot único do gen2: `0a perfil slot 00 00 01 00 ck` na
-    /// camada base e `10 fnSys perfil slot 00 01 00 ck` na Fn, com o valor de
-    /// quatro bytes no offset 8 — o frame do `setKeyConfigSimple` medido na
+    /// O frame de slot único do gen2: `0a perfil slot 00 00 commit 00 ck` na
+    /// camada base e `10 fnSys perfil slot 00 commit 00 ck` na Fn, com o valor
+    /// de quatro bytes no offset 8 — o frame do `setKeyConfigSimple` medido na
     /// HE65 V2 (`re/analysis/keymap-write/REPORT.md`).
-    fn slot_frame(&self, change: &SlotChange) -> Result<[u8; REPORT_LEN], OpError> {
+    ///
+    /// `commit` é o byte 5: o fornecedor o levanta **só no último frame do
+    /// lote**, porque ele inicia um save de flash adiado.
+    fn slot_frame(&self, change: &SlotChange, commit: bool) -> Result<[u8; REPORT_LEN], OpError> {
+        let flag = u8::from(commit);
         let (opcode, fields) = match change.layer {
             LayerKind::Base => (
                 self.family.keymap_set(),
-                [change.profile, change.slot, 0, 0, 1, 0],
+                [change.profile, change.slot, 0, 0, flag, 0],
             ),
             // `SET_FN`: o cabeçalho do fornecedor é `[0x10, fnSys, perfil, slot]`
-            // (`setFnKeyConfigSimple`), com `fnSys = 0` para Windows. O commit
-            // fica no byte 5 e o `os` no 6, como na camada base.
+            // (`setFnKeyConfigSimple`), com `fnSys = 0` para Windows.
             LayerKind::Fn => (
                 self.family.fn_set(),
-                [0, change.profile, change.slot, 0, 1, 0],
+                [0, change.profile, change.slot, 0, flag, 0],
             ),
         };
         let mut report = frame::frame_with(opcode, &fields);
@@ -462,16 +568,20 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
     }
 
     /// Escreve só os slots que mudaram, um frame cada, sem esperar resposta.
+    ///
+    /// O commit vai no último frame — num lote de um frame, nele mesmo, que é
+    /// o caso provado na placa.
     fn write_slots(&mut self, changes: &[SlotChange], region: &str) -> Result<(), OpError> {
         if changes.is_empty() {
             return Ok(());
         }
-        for change in changes {
-            let report = self.slot_frame(change)?;
+        let last = changes.len() - 1;
+        for (index, change) in changes.iter().enumerate() {
+            let report = self.slot_frame(change, index == last)?;
             self.pace_before_transfer();
             self.put(report, region)?;
         }
-        self.pace_after_last();
+        self.pace_after_batch();
         Ok(())
     }
 
@@ -484,62 +594,70 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
                 reason: format!("{expected} bytes esperados, {} recebidos", bytes.len()),
             });
         }
-        // Só o gen2 tem o frame de slot único medido (`0x0A` base / `0x10` Fn).
-        // Lê o estado atual, faz o diff e, se poucos slots mudam, manda só eles.
-        // Leitura falha ou diff grande caem na página inteira, como antes.
+        // Nada de leitura aqui: o estado vem da última leitura (o backup já a
+        // fez) ou da escrita anterior. Ler o keymap inteiro antes do primeiro
+        // SET é o que estola o endpoint.
+        let known = self.known.clone().filter(|image| image.len() == expected);
         if self.family == Family::Gen2 {
-            if let Ok(current) = self.read_keymap() {
-                if current.len() == expected {
-                    if let Some(changes) = self.differing_slots(&current, bytes, SLOT_WRITE_LIMIT) {
-                        return self.write_slots(&changes, region);
-                    }
+            if let Some(current) = known.as_deref() {
+                if let Some(changes) = self.differing_slots(current, bytes, SLOT_WRITE_LIMIT) {
+                    self.write_slots(&changes, region)?;
+                    self.known = Some(bytes.to_vec());
+                    return Ok(());
                 }
             }
         }
-        self.write_keymap_pages(bytes)
+        self.write_keymap_pages(bytes, known.as_deref())?;
+        self.known = Some(bytes.to_vec());
+        Ok(())
     }
 
-    /// Caminho antigo: uma página em bloco por transferência, região inteira.
-    fn write_keymap_pages(&mut self, bytes: &[u8]) -> Result<(), OpError> {
+    /// Caminho de página: um lote por camada, commit só na última página.
+    ///
+    /// No gen2 o lote é um perfil, camada base, dez páginas — exatamente a
+    /// chamada do fornecedor (`setKeyConfig(perfil)`). Camadas iguais ao
+    /// estado conhecido são puladas, o que evita um erase de flash por perfil
+    /// quando só um mudou.
+    fn write_keymap_pages(&mut self, bytes: &[u8], baseline: Option<&[u8]>) -> Result<(), OpError> {
         let region = "keymap_layers";
+        let layer_len = royuan_layer_bytes(self.family);
+        let layers = royuan_layers(self.family);
         let mut offset = 0usize;
-        for profile in 0..PROFILES {
-            for layer in [LayerKind::Base, LayerKind::Fn] {
+        for profile in 0..royuan_profiles(self.family) as u8 {
+            for layer_tag in 0..layers {
+                let layer = if layer_tag == 0 {
+                    LayerKind::Base
+                } else {
+                    LayerKind::Fn
+                };
+                let payload = &bytes[offset..offset + layer_len];
+                let unchanged = baseline
+                    .map(|image| &image[offset..offset + layer_len] == payload)
+                    .unwrap_or(false);
+                offset += layer_len;
+                if unchanged {
+                    continue;
+                }
                 for page in 0..page_count(self.family) {
+                    let start = page as usize * BULK_PAYLOAD;
                     let len = page_len(self.family, page);
-                    let payload = &bytes[offset..offset + len];
-                    offset += len;
-                    let mut report = match self.family {
-                        Family::Yc500 => KeymapPage::yc500(layer, profile, page, payload),
-                        Family::Gen2 => {
-                            let last = page == page_count(self.family) - 1;
-                            let mut page_report =
-                                KeymapPage::gen2(profile, page, Os::Win, last, payload);
-                            page_report.layer = layer;
-                            page_report
-                        }
-                    }
-                    .encode()
-                    .map_err(|error| OpError::WriteFailed {
-                        region: region.to_string(),
-                        reason: error.to_string(),
-                    })?;
-                    // O opcode do frame vem da família; a tabela é a mesma do
-                    // provedor de regiões.
-                    let want = match layer {
-                        LayerKind::Base => self.family.keymap_set(),
-                        LayerKind::Fn => self.family.fn_set(),
-                    };
-                    if report[0] != want {
-                        report[0] = want;
-                        report = frame::seal(report, ChecksumSlot::Byte7);
-                    }
+                    let last = page + 1 == page_count(self.family);
+                    let report = page_frame(
+                        self.family,
+                        layer,
+                        profile,
+                        page,
+                        last,
+                        &payload[start..start + len],
+                    )?;
                     self.pace_before_transfer();
                     self.put(report, region)?;
                 }
+                // A página 9 carrega o commit: espera o save antes do próximo
+                // lote.
+                self.pace_after_batch();
             }
         }
-        self.pace_after_last();
         Ok(())
     }
 
@@ -570,7 +688,10 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
                 region: region.to_string(),
                 reason: error.to_string(),
             })?;
-        self.put(report, region)
+        self.pace_before_transfer();
+        self.put(report, region)?;
+        self.pace_after_batch();
+        Ok(())
     }
 
     fn write_macros(&mut self, bytes: &[u8]) -> Result<(), OpError> {
@@ -605,9 +726,11 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
                         reason: error.to_string(),
                     })?;
                 let report = frame::seal(report, ChecksumSlot::Byte7);
+                self.pace_before_transfer();
                 self.put(report, region)?;
             }
         }
+        self.pace_after_batch();
         Ok(())
     }
 
@@ -627,8 +750,10 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
             }
         })?;
         for report in frames {
+            self.pace_before_transfer();
             self.put(report, region)?;
         }
+        self.pace_after_batch();
         Ok(())
     }
 
@@ -647,13 +772,44 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         // checksum em `SET_KBOPTION`, e o debounce no seu próprio `SET`,
         // no byte que a família documenta (2 no yc500, 1 no gen2).
         let options = frame::frame_with(self.family.options_set(), &bytes[..6]);
+        self.pace_before_transfer();
         self.put(frame::seal(options, ChecksumSlot::Byte7), region)?;
 
         let mut debounce = [0u8; REPORT_LEN];
         debounce[0] = self.family.debounce_set();
         debounce[debounce_value_index(self.family)] = bytes[6];
-        self.put(frame::seal(debounce, ChecksumSlot::Byte7), region)
+        self.pace_before_transfer();
+        self.put(frame::seal(debounce, ChecksumSlot::Byte7), region)?;
+        self.pace_after_batch();
+        Ok(())
     }
+}
+
+/// Frame de uma página de keymap, com o commit explícito.
+///
+/// O gen2 aceita `last` em qualquer página; o yc500 só na 9 (o próprio codec
+/// recusa o contrário), e é por isso que o commit sai do construtor da família
+/// e não de `last`.
+fn page_frame(
+    family: Family,
+    layer: LayerKind,
+    profile: u8,
+    page: u8,
+    last: bool,
+    payload: &[u8],
+) -> Result<[u8; REPORT_LEN], OpError> {
+    let page_report = match family {
+        Family::Yc500 => KeymapPage::yc500(layer, profile, page, payload),
+        Family::Gen2 => {
+            let mut report = KeymapPage::gen2(profile, page, Os::Win, last, payload);
+            report.layer = layer;
+            report
+        }
+    };
+    page_report.encode().map_err(|error| OpError::WriteFailed {
+        region: "keymap_layers".to_string(),
+        reason: error.to_string(),
+    })
 }
 
 /// Byte onde o valor de debounce mora no frame, por família.
@@ -664,7 +820,7 @@ fn debounce_value_index(family: Family) -> usize {
     }
 }
 
-/// Um slot que difere entre o que a placa devolveu e o alvo da escrita.
+/// Um slot que difere entre o estado conhecido e o alvo da escrita.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct SlotChange {
     profile: u8,
@@ -703,6 +859,24 @@ impl<IO: FrameIo> RegionBackend for RoyuanRegion<IO> {
         }
     }
 
+    /// Nenhuma região ROYUAN é lida logo antes da escrita.
+    ///
+    /// Ler o keymap (4 perfis × 8 páginas) ou os 50 slots de macro (200 GETs)
+    /// imediatamente antes do primeiro `SET` é a rajada que deixou a HE65 V2
+    /// surda. A imagem de desfazer é o próprio alvo: o restore é idempotente e
+    /// converge para ele, e a conferência pós-escrita aborta nomeando a região
+    /// se algo divergir.
+    fn undo_image(&mut self, _kind: RegionKind, target: &[u8]) -> Result<Vec<u8>, OpError> {
+        Ok(target.to_vec())
+    }
+
+    /// Restore completo reescreve o keymap inteiro, sem pular pelo cache.
+    fn begin_replay(&mut self, kind: RegionKind) {
+        if kind == RegionKind::KeymapLayers {
+            self.known = None;
+        }
+    }
+
     fn writes(&self) -> usize {
         self.writes
     }
@@ -723,26 +897,22 @@ fn page_header(family: Family, profile: u8, page: u8, len: usize) -> [u8; 6] {
     }
 }
 
-/// Tamanho do blob de keymap de uma família ROYUAN.
-pub fn royuan_keymap_len(family: Family) -> usize {
-    PROFILES as usize
-        * 2
-        * (0..page_count(family))
-            .map(|page| page_len(family, page))
-            .sum::<usize>()
-}
-
 /// Offset de um slot no blob de keymap (perfil → camada → slot).
+///
+/// Recusa o que a família não endereça: perfil acima do que a placa tem (4 no
+/// gen2), slot acima dos 128 da camada e a camada Fn do gen2, que não tem
+/// leitura medida e por isso não faz parte do blob.
 pub fn royuan_slot_offset(
     family: Family,
     profile: u8,
     layer: LayerKind,
     slot: u16,
 ) -> Result<usize, OpError> {
-    if profile >= PROFILES {
+    let profiles = royuan_profiles(family);
+    if profile as usize >= profiles {
         return Err(OpError::Unaddressable {
             region: format!("perfil {profile}"),
-            reason: format!("o protocolo endereça {PROFILES} perfis"),
+            reason: format!("{} endereça {profiles} perfis", family.name()),
         });
     }
     if slot as usize >= royuan_codec::keymap::SLOTS_PER_LAYER {
@@ -754,17 +924,25 @@ pub fn royuan_slot_offset(
             ),
         });
     }
-    let per_layer = royuan_keymap_len(family) / (PROFILES as usize * 2);
+    let layers = royuan_layers(family);
     let layer_tag = match layer {
         LayerKind::Base => 0usize,
-        LayerKind::Fn => 1usize,
+        LayerKind::Fn if layers > 1 => 1usize,
+        LayerKind::Fn => {
+            return Err(OpError::Unaddressable {
+                region: format!("slot {slot} da camada Fn"),
+                reason: "GET_FN (0x90) volta eco na HE65 V2: a camada Fn não é lida, capturada nem escrita no gen2"
+                    .to_string(),
+            })
+        }
     };
+    let per_layer = royuan_layer_bytes(family);
     // As páginas são contíguas: o slot `s` começa no byte `4s` da camada. No
     // yc500 a camada tem 504 bytes (9 × 56), então os slots 126 e 127 não
     // cabem — mesma razão pela qual o protocolo não os transmite.
-    let offset = (profile as usize * 2 + layer_tag) * per_layer
+    let offset = (profile as usize * layers + layer_tag) * per_layer
         + slot as usize * royuan_codec::keymap::SLOT_LEN;
-    if offset + royuan_codec::keymap::SLOT_LEN > royuan_keymap_len(family) {
+    if slot as usize * royuan_codec::keymap::SLOT_LEN + royuan_codec::keymap::SLOT_LEN > per_layer {
         return Err(OpError::Unaddressable {
             region: format!("slot {slot}"),
             reason: format!(
@@ -781,22 +959,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keymap_len_matches_the_region_provider() {
+    fn keymap_len_follows_the_real_geometry() {
+        // yc500 continua com 8 perfis × 2 camadas × 504.
+        assert_eq!(royuan_keymap_len(Family::Yc500), 8064);
         assert_eq!(
             royuan_keymap_len(Family::Yc500),
             epomaker_ops::region::ROYUAN_KEYMAP_YC500
         );
+        // gen2: 4 perfis, camada base, 512 bytes — não 8 × 2 × 512.
+        assert_eq!(royuan_keymap_len(Family::Gen2), 2048);
         assert_eq!(
             royuan_keymap_len(Family::Gen2),
             epomaker_ops::region::ROYUAN_KEYMAP_GEN2
         );
+        assert_eq!(royuan_profiles(Family::Gen2), 4);
+        assert_eq!(royuan_layers(Family::Gen2), 1);
+        assert_eq!(royuan_layer_bytes(Family::Gen2), 512);
     }
 
     #[test]
     fn slot_offset_addresses_profile_layer_and_slot() {
         // Cada slot tem quatro bytes; o primeiro slot da camada Fn do perfil 1
         // começa depois de um keymap inteiro de perfil mais a camada base.
-        let per_layer = royuan_keymap_len(Family::Yc500) / (PROFILES as usize * 2);
+        let per_layer = royuan_layer_bytes(Family::Yc500);
         assert_eq!(
             royuan_slot_offset(Family::Yc500, 0, LayerKind::Base, 0).unwrap(),
             0
@@ -814,12 +999,22 @@ mod tests {
             per_layer
         );
         assert!(royuan_slot_offset(Family::Yc500, 0, LayerKind::Base, 200).is_err());
+
+        // gen2: o perfil 4 não existe e a Fn não é capturada.
+        assert_eq!(
+            royuan_slot_offset(Family::Gen2, 3, LayerKind::Base, 0).unwrap(),
+            3 * 512
+        );
+        let above = royuan_slot_offset(Family::Gen2, 4, LayerKind::Base, 0).unwrap_err();
+        assert!(format!("{above}").contains("4 perfis"), "{above}");
+        let fn_layer = royuan_slot_offset(Family::Gen2, 0, LayerKind::Fn, 0).unwrap_err();
+        assert!(format!("{fn_layer}").contains("Fn"), "{fn_layer}");
     }
 
     #[test]
     fn the_page_header_matches_each_family_layout() {
         assert_eq!(page_header(Family::Yc500, 2, 3, 56), [2, 0xF8, 1, 3, 0, 0]);
-        assert_eq!(page_header(Family::Gen2, 2, 9, 8), [2, 0xFF, 9, 0, 0, 0]);
+        assert_eq!(page_header(Family::Gen2, 2, 7, 64), [2, 0xFF, 7, 0, 0, 0]);
     }
 
     // ------------------------------------------------- escrita por slot (gen2)
@@ -832,32 +1027,60 @@ mod tests {
     /// falharia aqui, como na placa.
     struct KeymapBoard {
         keymap: Vec<u8>,
+        family: Family,
         sent: Vec<[u8; REPORT_LEN]>,
+        /// Opcode de cada frame que passou pelo fio, na ordem.
+        trace: Vec<u8>,
         fail_reads: bool,
     }
 
     impl KeymapBoard {
-        fn new(keymap: Vec<u8>) -> Self {
+        fn new(family: Family, keymap: Vec<u8>) -> Self {
             Self {
+                family,
                 keymap,
                 sent: Vec::new(),
+                trace: Vec::new(),
                 fail_reads: false,
             }
         }
 
+        fn reads(&self) -> usize {
+            self.trace
+                .iter()
+                .filter(|op| **op == self.family.keymap_get() || **op == self.family.fn_get())
+                .count()
+        }
+
         fn handle(&mut self, frame: &[u8; REPORT_LEN]) -> Option<[u8; REPORT_LEN]> {
-            if self.fail_reads || frame[0] != Family::Gen2.keymap_get() {
+            if self.fail_reads {
                 return None;
             }
-            let profile = frame[1] as usize;
-            let page = frame[3] as usize;
-            let len = page_len(Family::Gen2, page as u8);
-            let per_layer = royuan_keymap_len(Family::Gen2) / (PROFILES as usize * 2);
-            // O backend só lê a camada base no gen2 (0x90 volta eco).
-            let start = profile * 2 * per_layer + page * BULK_PAYLOAD;
+            let op = frame[0];
+            if op != self.family.keymap_get() && op != self.family.fn_get() {
+                return None;
+            }
+            let layer_tag = if op == self.family.keymap_get() { 0 } else { 1 };
+            let (profile, page) = match self.family {
+                Family::Gen2 => (frame[1] as usize, frame[3] as usize),
+                Family::Yc500 => (frame[1] as usize, frame[4] as usize),
+            };
+            let per_layer = royuan_layer_bytes(self.family);
             let mut reply = [0u8; REPORT_LEN];
-            reply[0] = frame[0];
-            reply[BULK_OFFSET..BULK_OFFSET + len].copy_from_slice(&self.keymap[start..start + len]);
+            reply[0] = op;
+            match self.family {
+                // O gen2 devolve o report inteiro: 8 páginas de 64 por camada.
+                Family::Gen2 => {
+                    let start = profile * per_layer + page * REPORT_LEN;
+                    reply.copy_from_slice(&self.keymap[start..start + REPORT_LEN]);
+                }
+                Family::Yc500 => {
+                    let len = page_len(self.family, page as u8);
+                    let start = (profile * 2 + layer_tag) * per_layer + page * BULK_PAYLOAD;
+                    reply[BULK_OFFSET..BULK_OFFSET + len]
+                        .copy_from_slice(&self.keymap[start..start + len]);
+                }
+            }
             Some(reply)
         }
     }
@@ -865,6 +1088,7 @@ mod tests {
     impl FrameIo for KeymapBoard {
         fn send_frame(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String> {
             self.sent.push(*frame);
+            self.trace.push(frame[0]);
             Ok(())
         }
 
@@ -877,13 +1101,10 @@ mod tests {
             frame: &[u8; REPORT_LEN],
             _settle_ms: u64,
         ) -> Result<[u8; REPORT_LEN], String> {
+            self.trace.push(frame[0]);
             self.handle(frame)
                 .ok_or_else(|| "leitura sem resposta".to_string())
         }
-    }
-
-    fn slot_value(family: Family, profile: u8, layer: LayerKind, slot: u16) -> usize {
-        royuan_slot_offset(family, profile, layer, slot).unwrap()
     }
 
     fn put_slot(
@@ -894,12 +1115,12 @@ mod tests {
         slot: u16,
         value: [u8; 4],
     ) {
-        let at = slot_value(family, profile, layer, slot);
+        let at = royuan_slot_offset(family, profile, layer, slot).unwrap();
         bytes[at..at + 4].copy_from_slice(&value);
     }
 
-    fn empty_keymap() -> Vec<u8> {
-        vec![0u8; royuan_keymap_len(Family::Gen2)]
+    fn empty_keymap(family: Family) -> Vec<u8> {
+        vec![0u8; royuan_keymap_len(family)]
     }
 
     fn write(region: &mut RoyuanRegion<KeymapBoard>, target: &[u8]) {
@@ -912,17 +1133,67 @@ mod tests {
         [0x00, 0x00, usage, 0x00]
     }
 
+    /// Semeia o estado conhecido do backend lendo a placa uma vez (é o que o
+    /// backup faz antes de qualquer escrita).
+    fn prime(region: &mut RoyuanRegion<KeymapBoard>) {
+        let image = region
+            .read_region(RegionKind::KeymapLayers)
+            .expect("leitura inicial");
+        assert_eq!(image.len(), royuan_keymap_len(Family::Gen2));
+    }
+
     #[test]
-    fn a_one_slot_diff_sends_exactly_the_vendor_slot_frame() {
+    fn the_gen2_read_batch_is_eight_pages_of_64_bytes_per_profile() {
         let family = Family::Gen2;
-        let current = empty_keymap();
+        let board = KeymapBoard::new(
+            family,
+            (0..royuan_keymap_len(family))
+                .map(|index| (index as u8).wrapping_mul(7))
+                .collect(),
+        );
+        let expected = board.keymap.clone();
+        let mut region = RoyuanRegion::new(board, family).with_sleeper(|_| {});
+        let image = region.read_region(RegionKind::KeymapLayers).unwrap();
+
+        assert_eq!(image, expected, "a leitura remonta o blob da placa");
+        // 4 perfis × 1 camada × 8 páginas.
+        assert_eq!(region.reads(), 32);
+        assert_eq!(region.io().reads(), 32);
+    }
+
+    #[test]
+    fn keymap_reads_are_spaced_by_the_measured_gap() {
+        let family = Family::Gen2;
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let sink = Rc::clone(&log);
+        let mut region = RoyuanRegion::new(KeymapBoard::new(family, empty_keymap(family)), family)
+            .with_sleeper(move |delay| sink.borrow_mut().push(delay.as_millis() as u64));
+
+        let _ = region.read_region(RegionKind::KeymapLayers).unwrap();
+        let gaps = log.borrow();
+        assert_eq!(
+            gaps.len(),
+            31,
+            "uma pausa entre páginas, não antes da primeira"
+        );
+        assert!(gaps.iter().all(|ms| *ms >= 30), "{gaps:?}");
+    }
+
+    #[test]
+    fn a_one_slot_diff_sends_exactly_one_frame() {
+        let family = Family::Gen2;
+        let current = empty_keymap(family);
         let mut target = current.clone();
         put_slot(&mut target, family, 0, LayerKind::Base, 12, hid(0x0A));
 
-        let mut region = RoyuanRegion::new(KeymapBoard::new(current), family).with_sleeper(|_| {});
+        let mut region =
+            RoyuanRegion::new(KeymapBoard::new(family, current), family).with_sleeper(|_| {});
+        prime(&mut region);
+        let reads_before = region.io().reads();
+        let sent_before = region.io().sent.len();
         write(&mut region, &target);
-        let sent = &region.io().sent;
 
+        let sent = &region.io().sent[sent_before..];
         assert_eq!(sent.len(), 1, "só o slot que mudou vai pro fio");
         let mut expected = [0u8; REPORT_LEN];
         expected[..12].copy_from_slice(&[
@@ -932,61 +1203,77 @@ mod tests {
             sent[0], expected,
             "frame do setKeyConfigSimple, byte a byte"
         );
-        assert_eq!(region.writes(), 1);
+        assert_eq!(
+            region.io().reads(),
+            reads_before,
+            "nenhuma leitura entre o estado conhecido e o frame"
+        );
     }
 
     #[test]
-    fn a_two_slot_diff_sends_two_frames_and_no_page() {
+    fn a_two_slot_diff_commits_only_on_the_last_frame() {
         let family = Family::Gen2;
-        let current = empty_keymap();
+        let current = empty_keymap(family);
         let mut target = current.clone();
         put_slot(&mut target, family, 0, LayerKind::Base, 12, hid(0x0A));
-        put_slot(&mut target, family, 3, LayerKind::Base, 40, hid(0x35));
+        put_slot(&mut target, family, 0, LayerKind::Base, 40, hid(0x35));
 
-        let mut region = RoyuanRegion::new(KeymapBoard::new(current), family).with_sleeper(|_| {});
+        let mut region =
+            RoyuanRegion::new(KeymapBoard::new(family, current), family).with_sleeper(|_| {});
+        prime(&mut region);
+        let before = region.io().sent.len();
         write(&mut region, &target);
-        let sent = &region.io().sent;
 
+        let sent = &region.io().sent[before..];
         assert_eq!(sent.len(), 2);
         assert_eq!((sent[0][0], sent[0][1], sent[0][2]), (0x0a, 0, 12));
-        assert_eq!((sent[1][0], sent[1][1], sent[1][2]), (0x0a, 3, 40));
+        assert_eq!((sent[1][0], sent[1][1], sent[1][2]), (0x0a, 0, 40));
         assert_eq!(&sent[0][8..12], &hid(0x0A));
         assert_eq!(&sent[1][8..12], &hid(0x35));
-        assert!(
-            sent.iter().all(|frame| frame[2] != 0xFF),
-            "nenhuma página em bloco"
+        assert_eq!(
+            (sent[0][5], sent[1][5]),
+            (0, 1),
+            "commit só no último frame do lote"
         );
         for frame in sent {
             frame::verify(frame, ChecksumSlot::Byte7).unwrap();
-            assert_eq!(frame[5], 1, "commit imediato");
         }
     }
 
     #[test]
-    fn an_fn_slot_uses_the_set_fn_header() {
+    fn an_edited_key_is_written_as_one_uncommitted_batch_of_one() {
+        // O caso medido na placa hoje: slot 12 do perfil 0, um frame, commit 1.
         let family = Family::Gen2;
-        let current = empty_keymap();
+        let current = empty_keymap(family);
         let mut target = current.clone();
-        put_slot(&mut target, family, 2, LayerKind::Fn, 5, hid(0x06));
+        put_slot(
+            &mut target,
+            family,
+            0,
+            LayerKind::Base,
+            12,
+            [0x00, 0x00, 0x0a, 0x00],
+        );
 
-        let mut region = RoyuanRegion::new(KeymapBoard::new(current), family).with_sleeper(|_| {});
+        let mut region =
+            RoyuanRegion::new(KeymapBoard::new(family, current), family).with_sleeper(|_| {});
+        prime(&mut region);
+        let before = region.io().sent.len();
         write(&mut region, &target);
-        let sent = &region.io().sent;
 
+        let sent = &region.io().sent[before..];
         assert_eq!(sent.len(), 1);
-        let frame = &sent[0];
-        assert_eq!((frame[0], frame[1], frame[2], frame[3]), (0x10, 0, 2, 5));
-        assert_eq!(frame[5], 1, "commit imediato");
-        assert_eq!(&frame[8..12], &hid(0x06));
-        frame::verify(frame, ChecksumSlot::Byte7).unwrap();
+        assert_eq!(sent[0][0], 0x0a);
+        assert_eq!(sent[0][5], 1);
+        assert_eq!(&sent[0][8..12], &[0x00, 0x00, 0x0a, 0x00]);
     }
 
     #[test]
-    fn a_whole_region_change_falls_back_to_page_frames() {
+    fn the_gen2_page_batch_for_one_profile_is_ten_frames_with_commit_on_the_last() {
         let family = Family::Gen2;
-        let current = empty_keymap();
+        let current = empty_keymap(family);
         let mut target = current.clone();
-        // 40 slots > 32: o diff deixa de valer a pena.
+        // 40 slots > 32: o diff deixa de valer a pena e a camada vai por página.
         for slot in 0..40u16 {
             put_slot(
                 &mut target,
@@ -998,63 +1285,172 @@ mod tests {
             );
         }
 
-        let mut region = RoyuanRegion::new(KeymapBoard::new(current), family).with_sleeper(|_| {});
+        let mut region =
+            RoyuanRegion::new(KeymapBoard::new(family, current), family).with_sleeper(|_| {});
+        prime(&mut region);
+        let before = region.io().sent.len();
         write(&mut region, &target);
-        let sent = &region.io().sent;
 
-        assert_eq!(sent.len(), 8 * 2 * 10, "8 perfis × 2 camadas × 10 páginas");
+        let sent = &region.io().sent[before..];
+        assert_eq!(sent.len(), 10, "um perfil, camada base, 10 páginas");
         assert!(
             sent.iter().all(|frame| frame[2] == 0xFF),
             "o caminho de página usa o sentinela 0xFF"
         );
-        assert_eq!(sent[0][0], 0x0a);
+        assert!(
+            sent.iter().all(|frame| frame[1] == 0),
+            "só o perfil 0, o único que mudou"
+        );
         assert_eq!(
             &sent[0][3..7],
             &[0, 56, 0, 0],
             "página 0, 56 bytes, sem commit"
         );
-        let last_of_layer = &sent[9];
+        let commits: Vec<u8> = sent.iter().map(|frame| frame[5]).collect();
         assert_eq!(
-            (last_of_layer[3], last_of_layer[4], last_of_layer[5]),
-            (9, 8, 1)
+            commits,
+            vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            "commit só na última página do lote"
         );
+        assert_eq!((sent[9][3], sent[9][4]), (9, 8), "página 9 leva 8 bytes");
+        for frame in sent {
+            frame::verify(frame, ChecksumSlot::Byte7).unwrap();
+        }
     }
 
     #[test]
-    fn a_failed_read_falls_back_to_page_frames() {
+    fn the_gen2_page_path_never_addresses_a_profile_above_three() {
         let family = Family::Gen2;
-        let mut target = empty_keymap();
-        put_slot(&mut target, family, 0, LayerKind::Base, 12, hid(0x0A));
-
-        let mut board = KeymapBoard::new(empty_keymap());
-        board.fail_reads = true;
-        let mut region = RoyuanRegion::new(board, family).with_sleeper(|_| {});
+        let mut target = empty_keymap(family);
+        for profile in 0..4u8 {
+            for slot in 0..40u16 {
+                put_slot(&mut target, family, profile, LayerKind::Base, slot, hid(1));
+            }
+        }
+        let mut region = RoyuanRegion::new(KeymapBoard::new(family, empty_keymap(family)), family)
+            .with_sleeper(|_| {});
         write(&mut region, &target);
 
-        assert_eq!(region.io().sent.len(), 8 * 2 * 10);
-        assert!(region.io().sent.iter().all(|frame| frame[2] == 0xFF));
+        let sent = &region.io().sent;
+        assert_eq!(
+            sent.len(),
+            4 * 10,
+            "4 perfis × 10 páginas, nunca 8 × 2 × 10"
+        );
+        assert!(
+            sent.iter().all(|frame| frame[1] < 4),
+            "nenhum frame endereça perfil 4..7"
+        );
+        let commits: Vec<u8> = sent.iter().map(|frame| frame[5]).collect();
+        assert_eq!(commits.iter().filter(|flag| **flag == 1).count(), 4);
+        assert_eq!(commits[9], 1);
+        assert_eq!(commits[19], 1);
+        assert_eq!(commits[29], 1);
+        assert_eq!(commits[39], 1);
+    }
+
+    #[test]
+    fn no_read_happens_before_a_gen2_write() {
+        let family = Family::Gen2;
+        let current = empty_keymap(family);
+        let mut target = current.clone();
+        put_slot(&mut target, family, 0, LayerKind::Base, 12, hid(0x0A));
+
+        let mut region =
+            RoyuanRegion::new(KeymapBoard::new(family, current), family).with_sleeper(|_| {});
+        prime(&mut region);
+        let trace_start = region.io().trace.len();
+        write(&mut region, &target);
+
+        let trace = &region.io().trace[trace_start..];
+        assert!(
+            trace.iter().all(|op| *op != family.keymap_get()),
+            "nenhuma leitura de keymap entre o estado conhecido e a escrita"
+        );
+        assert_eq!(trace.iter().filter(|op| **op == 0x0a).count(), 1);
+    }
+
+    #[test]
+    fn a_write_never_needs_a_read_even_when_the_board_refuses_reads() {
+        let family = Family::Gen2;
+        let mut target = empty_keymap(family);
+        put_slot(&mut target, family, 2, LayerKind::Base, 7, hid(0x04));
+
+        let mut board = KeymapBoard::new(family, empty_keymap(family));
+        board.fail_reads = true;
+        let mut region = RoyuanRegion::new(board, family).with_sleeper(|_| {});
+        // Sem estado conhecido: vai por página, sem ler nada.
+        write(&mut region, &target);
+
+        assert_eq!(region.reads(), 0, "a escrita não leu nada");
+        // Só o perfil 2 mudou; sem baseline conhecido a escrita cobre os 4.
+        assert_eq!(region.io().sent.len(), 4 * 10);
+        assert_eq!(region.io().sent[19][1], 1, "perfil 1 tem seu próprio lote");
+    }
+
+    #[test]
+    fn the_fn_layer_never_enters_the_gen2_diff() {
+        let family = Family::Gen2;
+        let current = empty_keymap(family);
+        // Alvo com a camada base inteira igual e um único slot alterado. Na
+        // geometria antiga a Fn zerada fazia todos os slots Fn "mudarem" e o
+        // diff estourava o teto.
+        let mut target = current.clone();
+        put_slot(&mut target, family, 0, LayerKind::Base, 3, hid(0x05));
+
+        let mut region =
+            RoyuanRegion::new(KeymapBoard::new(family, current), family).with_sleeper(|_| {});
+        prime(&mut region);
+        let before = region.io().sent.len();
+        write(&mut region, &target);
+
+        let sent = &region.io().sent[before..];
+        assert_eq!(
+            sent.len(),
+            1,
+            "um único frame de slot, não o caminho de página"
+        );
+        assert_eq!((sent[0][0], sent[0][1], sent[0][2]), (0x0a, 0, 3));
+        // E a região não declara Fn: nenhum frame 0x10 sai para o gen2.
+        assert!(region.io().sent.iter().all(|frame| frame[0] != 0x10));
+
+        let spec = epomaker_ops::specs_for(BoardFamily::RoyuanGen2)
+            .into_iter()
+            .find(|spec| spec.kind == RegionKind::KeymapLayers)
+            .unwrap();
+        assert!(
+            spec.opcodes
+                .iter()
+                .all(|op| op.code != 0x90 && op.code != 0x10),
+            "o gen2 não declara GET_FN/SET_FN"
+        );
+        assert_eq!(spec.len, 2048, "o blob não reserva bytes para a camada Fn");
     }
 
     #[test]
     fn the_vendor_pacing_wraps_the_slot_path() {
         let family = Family::Gen2;
-        let current = empty_keymap();
+        let current = empty_keymap(family);
         let mut target = current.clone();
         put_slot(&mut target, family, 0, LayerKind::Base, 12, hid(0x0A));
 
         let log = Rc::new(RefCell::new(Vec::new()));
         let sink = Rc::clone(&log);
-        let mut region = RoyuanRegion::new(KeymapBoard::new(current), family)
-            .with_sleeper(move |delay| sink.borrow_mut().push(delay.as_millis() as u64));
+        let mut region = RoyuanRegion::new(KeymapBoard::new(family, current), family)
+            .with_sleeper(move |delay| sink.borrow_mut().push(delay.as_millis() as u64))
+            .with_read_spacing(Duration::from_millis(30));
+        // A leitura de preparação registra os 30 ms; a escrita, o par 10/100.
+        let _ = region.read_region(RegionKind::KeymapLayers).unwrap();
+        log.borrow_mut().clear();
         write(&mut region, &target);
 
         assert_eq!(*log.borrow(), vec![10, 100], "10 ms antes, 100 ms depois");
     }
 
     #[test]
-    fn the_vendor_pacing_wraps_the_page_path() {
+    fn the_vendor_pacing_wraps_each_page_batch() {
         let family = Family::Gen2;
-        let current = empty_keymap();
+        let current = empty_keymap(family);
         let mut target = current.clone();
         for slot in 0..40u16 {
             put_slot(
@@ -1069,25 +1465,72 @@ mod tests {
 
         let log = Rc::new(RefCell::new(Vec::new()));
         let sink = Rc::clone(&log);
-        let mut region = RoyuanRegion::new(KeymapBoard::new(current), family)
+        let mut region = RoyuanRegion::new(KeymapBoard::new(family, current), family)
             .with_sleeper(move |delay| sink.borrow_mut().push(delay.as_millis() as u64));
+        let _ = region.read_region(RegionKind::KeymapLayers).unwrap();
+        log.borrow_mut().clear();
         write(&mut region, &target);
 
         let delays = log.borrow();
-        assert_eq!(delays.len(), 8 * 2 * 10 + 1);
-        assert!(delays[..delays.len() - 1].iter().all(|ms| *ms == 10));
-        assert_eq!(*delays.last().unwrap(), 100, "uma única pausa de 100 ms");
+        assert_eq!(
+            delays.len(),
+            11,
+            "10 transferências + a pausa final do lote"
+        );
+        assert!(delays[..10].iter().all(|ms| *ms == 10));
+        assert_eq!(*delays.last().unwrap(), 100, "uma pausa de 100 ms por lote");
         assert_eq!(delays.iter().filter(|ms| **ms == 100).count(), 1);
     }
 
     #[test]
     fn an_unchanged_region_writes_nothing() {
         let family = Family::Gen2;
-        let current = empty_keymap();
-        let mut region =
-            RoyuanRegion::new(KeymapBoard::new(current.clone()), family).with_sleeper(|_| {});
+        let current = empty_keymap(family);
+        let mut region = RoyuanRegion::new(KeymapBoard::new(family, current.clone()), family)
+            .with_sleeper(|_| {});
+        prime(&mut region);
         write(&mut region, &current);
-        assert!(region.io().sent.is_empty());
-        assert_eq!(region.writes(), 0);
+        let writes = region.writes();
+        assert_eq!(writes, 0);
+    }
+
+    #[test]
+    fn a_restore_does_not_read_the_keymap_before_writing() {
+        // O fluxo do restore: undo_image do keymap devolve o alvo, sem GET.
+        let family = Family::Gen2;
+        let current: Vec<u8> = (0..royuan_keymap_len(family))
+            .map(|index| (index as u8).wrapping_mul(3))
+            .collect();
+        let mut region = RoyuanRegion::new(KeymapBoard::new(family, current.clone()), family)
+            .with_sleeper(|_| {});
+        let target = current.clone();
+        let undo = region
+            .undo_image(RegionKind::KeymapLayers, &target)
+            .unwrap();
+        assert_eq!(undo, target);
+        assert_eq!(region.reads(), 0, "nenhum GET para montar o desfazer");
+    }
+
+    #[test]
+    fn a_full_replay_rewrites_every_profile_even_when_the_cache_says_equal() {
+        let family = Family::Gen2;
+        let current = empty_keymap(family);
+        // Um slot alterado no alvo: com cache, seria um frame; num replay
+        // completo (restore), o arquivo manda e todos os perfis são reescritos.
+        let mut target = current.clone();
+        put_slot(&mut target, family, 2, LayerKind::Base, 9, hid(0x2A));
+
+        let mut region =
+            RoyuanRegion::new(KeymapBoard::new(family, current), family).with_sleeper(|_| {});
+        prime(&mut region);
+        let before = region.io().sent.len();
+        region.begin_replay(RegionKind::KeymapLayers);
+        write(&mut region, &target);
+
+        let sent = &region.io().sent[before..];
+        assert_eq!(sent.len(), 4 * 10, "restore reproduz os quatro perfis");
+        assert_eq!(sent[19][5], 1, "commit no fim de cada lote de perfil");
+        assert_eq!(sent[39][5], 1);
+        assert_eq!(sent.iter().filter(|frame| frame[5] == 1).count(), 4);
     }
 }

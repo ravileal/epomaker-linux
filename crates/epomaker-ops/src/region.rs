@@ -1,7 +1,10 @@
 //! Modelo de regiões independente de família.
 //!
-//! O caminho reversível original só conhecia o keymap ROYUAN: oito perfis, duas
-//! camadas, páginas de 56 bytes e um `LEDPARAM`. As outras famílias do repo têm
+//! O caminho reversível original só conhecia uma forma de keymap ROYUAN — oito
+//! perfis, duas camadas, páginas de 56 bytes e um `LEDPARAM`, que é a geometria
+//! do yc500. O gen2 tem quatro perfis e uma camada capturável, e cada família é
+//! medida pela sua própria tabela ([`royuan_profiles`], [`royuan_layers`],
+//! [`royuan_layer_bytes`]). As outras famílias do repo têm
 //! outra forma de estado — o VIA tem camadas de keycodes de 16 bits e canais de
 //! custom values; a 睿联威 tem keymap de 132 teclas, macros, luz lateral e uma
 //! camada de cor por tecla — mas o problema operacional é o mesmo: **capturar
@@ -30,7 +33,15 @@ use serde::{Deserialize, Serialize};
 use crate::error::OpError;
 
 /// Versão do formato de backup por região.
-pub const REGION_SCHEMA: u32 = 1;
+///
+/// v1 media o keymap gen2 com a geometria de **escrita** (8 perfis × 2 camadas
+/// × 10 páginas de 56): 8192 bytes, com a camada Fn preenchida de zeros porque
+/// o `0x90` não responde nessa placa. v2 segue a geometria real de leitura e de
+/// escrita — 4 perfis, uma camada (a Fn não tem leitura medida), 512 bytes por
+/// camada — e por isso um arquivo v1 **não** pode ser lido como se fosse v2: os
+/// offsets mudam e o restore gravaria no lugar errado. [`RegionBackup::load`]
+/// recusa o schema antigo com essa mensagem.
+pub const REGION_SCHEMA: u32 = 2;
 
 /// As quatro famílias cujo estado reversível este crate cobre.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -106,9 +117,7 @@ impl BoardFamily {
     pub fn parse(text: &str) -> Option<Self> {
         match text.trim().to_ascii_lowercase().as_str() {
             "yc500" | "royuan-yc500" | "royuan_yc500" => Some(BoardFamily::RoyuanYc500),
-            "gen2" | "royuan-gen2" | "royuan_gen2" | "rongyuan-v1" => {
-                Some(BoardFamily::RoyuanGen2)
-            }
+            "gen2" | "royuan-gen2" | "royuan_gen2" | "rongyuan-v1" => Some(BoardFamily::RoyuanGen2),
             "via" | "qmk" | "qmk-via" => Some(BoardFamily::Via),
             "ruilianwei" | "rlw" | "ruilianwei-codec" | "睿联威" => {
                 Some(BoardFamily::Ruilianwei)
@@ -353,20 +362,70 @@ impl RegionProvider for Box<dyn RegionProvider + Send> {
 
 // ------------------------------------------------------------------ tamanhos
 
-/// Perfis endereçados pelo ROYUAN.
+/// Perfis endereçados pelo protocolo ROYUAN (yc500, byte 1 do frame, 0..=7).
+///
+/// No gen2 a placa tem [`GEN2_PROFILES`]; este número é o teto da tabela, não a
+/// contagem de todas as famílias. Quem precisa da contagem real usa
+/// [`royuan_profiles`].
 pub const ROYUAN_PROFILES: usize = 8;
-/// Páginas de uma camada no yc500.
+/// Perfis que a HE65 V2 (gen2) declara: `layer: 4` no registro do modelo.
+pub const GEN2_PROFILES: usize = 4;
+/// Páginas de uma camada no yc500 (escrita em bloco).
 pub const YC500_PAGES: usize = 9;
-/// Páginas de uma camada no gen2.
+/// Páginas de escrita de uma camada no gen2 (56 bytes cada, a última com 8).
 pub const GEN2_PAGES: usize = 10;
-/// Bytes por página ROYUAN.
+/// Páginas de **leitura** de uma camada no gen2: oito reports inteiros de 64
+/// bytes (`8a perfil ff página`, `_getKeyMatrix` com `n < 8`), 8 × 64 = 512.
+pub const GEN2_READ_PAGES: usize = royuan_codec::keymap::GEN2_READ_PAGES as usize;
+/// Bytes por report inteiro na leitura gen2.
+pub const GEN2_READ_PAGE_BYTES: usize = royuan_codec::REPORT_LEN;
+/// Camadas do keymap gen2 que este crate captura e grava.
+///
+/// A camada Fn fica de fora: `GET_FN` (0x90) devolve eco na HE65 V2 e deixa a
+/// placa surda, então não há como lê-la. Capturar zeros e chamá-los de estado
+/// faria todo slot Fn parecer alterado; a camada é declarada fora do keymap
+/// gen2 em vez de inventada.
+pub const GEN2_KEYMAP_LAYERS: usize = 1;
+/// Bytes por página ROYUAN (payload de escrita em bloco).
 pub const ROYUAN_PAGE_BYTES: usize = 56;
 /// Keymap ROYUAN: perfis × 2 camadas × páginas × 56.
-pub const ROYUAN_KEYMAP_YC500: usize =
-    ROYUAN_PROFILES * 2 * YC500_PAGES * ROYUAN_PAGE_BYTES;
-/// Keymap gen2: a última página leva 8 bytes.
+pub const ROYUAN_KEYMAP_YC500: usize = ROYUAN_PROFILES * 2 * YC500_PAGES * ROYUAN_PAGE_BYTES;
+/// Keymap gen2: 4 perfis × 1 camada (base) × 512 bytes.
+///
+/// A camada tem 512 bytes tanto na leitura (8 × 64) quanto na escrita
+/// (9 × 56 + 8); o blob segue a ordem perfil → camada → slot.
 pub const ROYUAN_KEYMAP_GEN2: usize =
-    ROYUAN_PROFILES * 2 * (9 * ROYUAN_PAGE_BYTES + 8);
+    GEN2_PROFILES * GEN2_KEYMAP_LAYERS * royuan_codec::keymap::LAYER_BYTES;
+
+/// Perfis que a família endereça de fato.
+pub fn royuan_profiles(family: royuan_codec::Family) -> usize {
+    match family {
+        royuan_codec::Family::Yc500 => ROYUAN_PROFILES,
+        royuan_codec::Family::Gen2 => GEN2_PROFILES,
+    }
+}
+
+/// Camadas capturadas e gravadas por família (gen2 só a base).
+pub fn royuan_layers(family: royuan_codec::Family) -> usize {
+    match family {
+        royuan_codec::Family::Yc500 => 2,
+        royuan_codec::Family::Gen2 => GEN2_KEYMAP_LAYERS,
+    }
+}
+
+/// Bytes de uma camada: 504 no yc500 (9 × 56), 512 no gen2.
+pub fn royuan_layer_bytes(family: royuan_codec::Family) -> usize {
+    match family {
+        royuan_codec::Family::Yc500 => YC500_PAGES * ROYUAN_PAGE_BYTES,
+        royuan_codec::Family::Gen2 => royuan_codec::keymap::LAYER_BYTES,
+    }
+}
+
+/// Tamanho do blob de keymap de uma família (perfil → camada → slot).
+pub fn royuan_keymap_bytes(family: royuan_codec::Family) -> usize {
+    royuan_profiles(family) * royuan_layers(family) * royuan_layer_bytes(family)
+}
+
 /// `LEDPARAM` comparável.
 pub const ROYUAN_LIGHTING: usize = 7;
 /// Blob de macros ROYUAN (50 slots de 256 bytes).
@@ -392,8 +451,7 @@ pub const VIA_ROWS: u8 = 6;
 /// Colunas da matriz VIA.
 pub const VIA_COLS: u8 = 17;
 /// Keymap VIA: camadas × linhas × colunas × 2 bytes.
-pub const VIA_KEYMAP: usize =
-    VIA_LAYERS as usize * VIA_ROWS as usize * VIA_COLS as usize * 2;
+pub const VIA_KEYMAP: usize = VIA_LAYERS as usize * VIA_ROWS as usize * VIA_COLS as usize * 2;
 /// Valores de luz VIA (brilho, efeito, velocidade).
 pub const VIA_LIGHTING: usize = 3;
 /// Buffer de macro VIA de referência.
@@ -461,10 +519,7 @@ pub fn royuan_per_key_spec_for_layout(
     let royuan = match family.royuan() {
         Some(royuan) => royuan,
         None => {
-            return RegionSpec::unsupported(
-                RegionKind::PerKeyLighting,
-                "a família não fala ROYUAN",
-            )
+            return RegionSpec::unsupported(RegionKind::PerKeyLighting, "a família não fala ROYUAN")
         }
     };
     match layout {
@@ -546,13 +601,15 @@ pub fn specs_for(family: BoardFamily) -> Vec<RegionSpec> {
                 RegionSpec::supported(
                     RegionKind::KeymapLayers,
                     ROYUAN_KEYMAP_GEN2,
-                    // GET_FN/SET_FN (0x90/0x10) saíram: o 0x90 voltou eco na HE65
-                    // V2 e deixa a placa surda, e a captura gen2 já grava zeros
-                    // na camada Fn. Escrever Fn sem leitura confirmada seria
-                    // sobrescrever o que não sabemos ler.
+                    // 4 perfis, camada base, 512 bytes por camada. GET_FN/SET_FN
+                    // (0x90/0x10) ficam de fora: o 0x90 voltou eco na HE65 V2 e
+                    // deixa a placa surda, então a camada Fn não é capturada
+                    // nem gravada — região que a família não lê é declarada
+                    // fora, nunca preenchida de zeros (ver GEN2_KEYMAP_LAYERS).
                     vec![
                         RegionOpcode::read("GET_KEYMATRIX", f.keymap_get()),
                         RegionOpcode::write("SET_KEYMATRIX", f.keymap_set()),
+                        RegionOpcode::write("SET_KEYMATRIX (slot único)", f.keymap_set()),
                     ],
                 ),
                 RegionSpec::supported(
@@ -798,6 +855,29 @@ pub trait RegionBackend {
     /// Grava os bytes de uma região.
     fn write_region(&mut self, kind: RegionKind, bytes: &[u8]) -> Result<(), OpError>;
 
+    /// Imagem de desfazer usada pelo restore quando a conferência divergir.
+    ///
+    /// O padrão relê a região inteira **antes** da escrita, que é o que dá o
+    /// rollback byte a byte. Backends em que essa leitura imediatamente antes
+    /// do primeiro `SET` derruba o control endpoint (ROYUAN gen2) devolvem uma
+    /// imagem segura — o próprio alvo — e a região passa a ser conferida só
+    /// depois da escrita.
+    fn undo_image(&mut self, kind: RegionKind, target: &[u8]) -> Result<Vec<u8>, OpError> {
+        let _ = target;
+        self.read_region(kind)
+    }
+
+    /// Avisa que a região vai ser **reproduzida a partir do arquivo**, não
+    /// ajustada contra o estado atual.
+    ///
+    /// Backends com cache de leitura o descartam aqui: um restore completo não
+    /// pode pular bytes que o cache acha iguais, porque o que vale é o arquivo.
+    /// O `apply` pontual (uma região) não chama este gancho e continua usando o
+    /// diff de uma leitura recente.
+    fn begin_replay(&mut self, kind: RegionKind) {
+        let _ = kind;
+    }
+
     /// Quantas escritas chegaram ao fio (para o teste de "nada foi escrito").
     fn writes(&self) -> usize {
         0
@@ -942,12 +1022,13 @@ impl RegionBackup {
                     bytes: Vec::new(),
                 }),
                 RegionStatus::Supported => {
-                    let bytes = backend
-                        .read_region(spec.kind)
-                        .map_err(|e| OpError::ReadFailed {
-                            region: spec.kind.name().to_string(),
-                            reason: e.to_string(),
-                        })?;
+                    let bytes =
+                        backend
+                            .read_region(spec.kind)
+                            .map_err(|e| OpError::ReadFailed {
+                                region: spec.kind.name().to_string(),
+                                reason: e.to_string(),
+                            })?;
                     if bytes.len() != spec.len {
                         return Err(OpError::ShortRead {
                             region: spec.kind.name().to_string(),
@@ -995,10 +1076,36 @@ impl RegionBackup {
             path: path.display().to_string(),
             reason: e.to_string(),
         })?;
-        serde_json::from_slice(&raw).map_err(|e| OpError::BackupUnreadable {
+        let backup: Self = serde_json::from_slice(&raw).map_err(|e| OpError::BackupUnreadable {
             path: path.display().to_string(),
             reason: e.to_string(),
-        })
+        })?;
+        backup
+            .check_schema()
+            .map_err(|reason| OpError::BackupUnreadable {
+                path: path.display().to_string(),
+                reason,
+            })?;
+        Ok(backup)
+    }
+
+    /// Recusa schema antigo em vez de reinterpretar tamanhos.
+    ///
+    /// Um backup v1 mediu o gen2 com a geometria de escrita (8 perfis, duas
+    /// camadas, Fn zerada): os offsets de `keymap_layers` não valem para o
+    /// blob v2, e ler os bytes antigos como se fossem novos gravaria o perfil
+    /// errado no lugar errado. A mensagem diz o que fazer.
+    pub fn check_schema(&self) -> Result<(), String> {
+        if self.schema == REGION_SCHEMA {
+            return Ok(());
+        }
+        Err(format!(
+            "schema de backup por região {} não é o suportado ({REGION_SCHEMA}): \
+             o formato antigo media o keymap gen2 com 8 perfis e a camada Fn zerada, \
+             então os tamanhos e os offsets não conferem; capture um backup novo \
+             desta placa antes de aplicar ou restaurar",
+            self.schema
+        ))
     }
 
     /// Identidade estável do conteúdo (FNV-1a 64 sobre o JSON canônico).
@@ -1049,6 +1156,12 @@ impl RegionBackup {
 
     /// Recusa um backup cujo conjunto de regiões não é exatamente o da placa.
     pub fn verify_matches(&self, provider: &dyn RegionProvider) -> Result<(), OpError> {
+        if let Err(reason) = self.check_schema() {
+            return Err(OpError::BackupUnreadable {
+                path: format!("backup de {} (schema {})", self.family.name(), self.schema),
+                reason,
+            });
+        }
         if self.family != provider.family() {
             return Err(OpError::RegionSetMismatch {
                 backup: self.family.name().to_string(),
@@ -1163,7 +1276,10 @@ impl RegionChange {
 }
 
 /// Diff região a região; famílias diferentes são recusadas.
-pub fn diff_region_backups(a: &RegionBackup, b: &RegionBackup) -> Result<Vec<RegionChange>, OpError> {
+pub fn diff_region_backups(
+    a: &RegionBackup,
+    b: &RegionBackup,
+) -> Result<Vec<RegionChange>, OpError> {
     if a.family != b.family {
         return Err(OpError::RegionSetMismatch {
             backup: a.family.name().to_string(),
@@ -1258,12 +1374,17 @@ pub fn restore_region_backup_selected<B: RegionBackend + ?Sized>(
         if only.is_some() && !selected {
             continue;
         }
-        let before = backend
-            .read_region(spec.kind)
-            .map_err(|e| OpError::RestoreFailed {
-                region: spec.kind.name().to_string(),
-                reason: format!("leitura antes da escrita falhou: {e}"),
-            })?;
+        if only.is_none() {
+            // Reprodução completa: o arquivo manda, nada é pulado por cache.
+            backend.begin_replay(spec.kind);
+        }
+        let before =
+            backend
+                .undo_image(spec.kind, &dump.bytes)
+                .map_err(|e| OpError::RestoreFailed {
+                    region: spec.kind.name().to_string(),
+                    reason: format!("leitura antes da escrita falhou: {e}"),
+                })?;
         if spec.write_opcode().is_some() && selected {
             backend
                 .write_region(spec.kind, &dump.bytes)

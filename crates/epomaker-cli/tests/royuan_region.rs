@@ -10,7 +10,9 @@
 //!    restore devolve os bytes originais;
 //! 3. a ordem de escrita segue o provedor (macros → per-key → settings).
 
-use epomaker_cli::royuan_region::{royuan_keymap_len, FrameIo, RoyuanRegion};
+use epomaker_cli::royuan_region::{
+    royuan_keymap_len, royuan_layer_bytes, royuan_layers, FrameIo, RoyuanRegion,
+};
 use epomaker_hid::REPORT_LEN;
 use epomaker_ops::{
     provider, restore_region_backup, BoardFamily, RegionBackup, RegionIdentity, RegionKind,
@@ -65,15 +67,18 @@ impl FakeBoard {
     }
 
     fn per_layer_len(&self) -> usize {
-        royuan_keymap_len(self.family) / 16
+        // 504 bytes por camada no yc500, 512 no gen2 — a geometria real da
+        // família, não 8 × 2 camadas fixas.
+        royuan_layer_bytes(self.family)
     }
 
-    fn keymap_offset(&self, profile: u8, layer: LayerKind, page: u8) -> usize {
+    /// Offset de uma camada no blob (perfil → camada).
+    fn layer_offset(&self, profile: u8, layer: LayerKind) -> usize {
         let layer_tag = match layer {
             LayerKind::Base => 0usize,
             LayerKind::Fn => 1usize,
         };
-        (profile as usize * 2 + layer_tag) * self.per_layer_len() + page as usize * PAGE_BYTES
+        (profile as usize * royuan_layers(self.family) + layer_tag) * self.per_layer_len()
     }
 
     /// `(perfil, página, tamanho da página)` a partir do cabeçalho do frame.
@@ -143,26 +148,39 @@ impl FakeBoard {
 
         for layer in [LayerKind::Base, LayerKind::Fn] {
             if op == self.keymap_opcode(layer) {
-                let (profile, page, len) = self.page_header(frame);
-                let offset = self.keymap_offset(profile, layer, page);
-                reply[8..8 + len].copy_from_slice(&self.keymap[offset..offset + len]);
+                let (profile, page, _) = self.page_header(frame);
+                let base = self.layer_offset(profile, layer);
+                match self.family {
+                    // O gen2 lê 8 reports inteiros de 64 bytes por camada.
+                    Family::Gen2 => {
+                        let start = base + page as usize * REPORT_LEN;
+                        reply.copy_from_slice(&self.keymap[start..start + REPORT_LEN]);
+                    }
+                    Family::Yc500 => {
+                        let len = epomaker_ops::page_len(Family::Yc500, page);
+                        let start = base + page as usize * PAGE_BYTES;
+                        reply[8..8 + len].copy_from_slice(&self.keymap[start..start + len]);
+                    }
+                }
                 return Some(reply);
             }
             if op == self.keymap_set_opcode(layer) {
                 // gen2: byte 2 != 0xFF é o frame de slot único. Na base o
                 // perfil vai no byte 1 e o slot no 2; na Fn o cabeçalho é
                 // `[0x10, fnSys, perfil, slot]`, então desloca um byte.
-                if self.family == Family::Gen2 && frame[2] != 0xFF && frame[5] == 1 {
+                if self.family == Family::Gen2 && frame[2] != 0xFF {
                     let (profile, slot) = match layer {
                         LayerKind::Base => (frame[1], frame[2]),
                         LayerKind::Fn => (frame[2], frame[3]),
                     };
-                    let offset = self.keymap_offset(profile, layer, 0) + slot as usize * 4;
+                    // O bit de commit é o que dispara o save de flash, não o
+                    // que aplica o valor: o slot vale em qualquer frame.
+                    let offset = self.layer_offset(profile, layer) + slot as usize * 4;
                     self.keymap[offset..offset + 4].copy_from_slice(&frame[8..12]);
                     return None;
                 }
                 let (profile, page, len) = self.page_header(frame);
-                let offset = self.keymap_offset(profile, layer, page);
+                let offset = self.layer_offset(profile, layer) + page as usize * PAGE_BYTES;
                 self.keymap[offset..offset + len].copy_from_slice(&frame[8..8 + len]);
                 return None;
             }
@@ -273,7 +291,7 @@ fn a_royuan_backup_carries_the_per_key_block() {
         let (royuan, pid) = family_board(family);
         let board = FakeBoard::new(royuan, pid);
         let expected = board.per_key.clone();
-        let mut backend = RoyuanRegion::new(board, royuan);
+        let mut backend = RoyuanRegion::new(board, royuan).with_sleeper(|_| {});
         let prov = provider(family);
 
         let backup =
@@ -369,7 +387,8 @@ fn restoring_after_a_simulated_edit_returns_the_original_bytes() {
 
 #[test]
 fn writing_the_per_key_region_uses_the_documented_frames() {
-    let mut backend = RoyuanRegion::new(FakeBoard::new(Family::Yc500, PID_YC500), Family::Yc500);
+    let mut backend = RoyuanRegion::new(FakeBoard::new(Family::Yc500, PID_YC500), Family::Yc500)
+        .with_sleeper(|_| {});
     let block: Vec<u8> = (0..LAYER_BYTES).map(|index| index as u8).collect();
     use epomaker_ops::RegionBackend;
     backend

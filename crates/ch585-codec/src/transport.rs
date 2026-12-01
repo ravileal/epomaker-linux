@@ -10,6 +10,7 @@ use crate::error::Error;
 use crate::frame::{Frame, Report};
 use crate::info::{self, DeviceInfo};
 use crate::macro_slots;
+use crate::receiver_led::{self, DongleReceiverLed, ReceiverLed};
 use crate::report_rate::{self, PollingRate, RatePolicy};
 
 /// Um canal de feature reports de 64 bytes.
@@ -164,6 +165,28 @@ impl<T: Transport> Device<T> {
     /// `RESET_MOUSE` — volta aos padrões de fábrica.
     pub fn reset(&mut self) -> Result<(), Error> {
         self.transport.send(&info::reset())
+    }
+
+    /// LED do receptor (`SET_RECEIVER_LED`, 0x19) — `Lk` do vendor.
+    pub fn set_receiver_led(&mut self, led: &ReceiverLed) -> Result<(), Error> {
+        self.transport.send(&led.encode()?)
+    }
+
+    /// LED do receptor (`GET_RECEIVER_LED`, 0x99) — `Ik` do vendor.
+    pub fn receiver_led(&mut self) -> Result<ReceiverLed, Error> {
+        let report = self.query(receiver_led::get_request())?;
+        ReceiverLed::decode(&report)
+    }
+
+    /// LED do receptor no leiaute do dongle CH585 do app v4.
+    pub fn set_receiver_led_dongle(&mut self, led: &DongleReceiverLed) -> Result<(), Error> {
+        self.transport.send(&led.encode()?)
+    }
+
+    /// `RESET_RECEIVER_LED` (0x1A) — o frame de um byte, sem checksum, que o
+    /// dongle do app v4 manda.
+    pub fn reset_receiver_led(&mut self) -> Result<(), Error> {
+        self.transport.send(&receiver_led::reset_request())
     }
 
     /// `ENTER_BOOTLOADER` — o mouse reenumerado como bootloader.

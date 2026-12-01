@@ -40,9 +40,11 @@
 //! ## O que **não** está estabelecido
 //!
 //! Está em [`crate::unsupported`], com a prova de cada item e um frame que
-//! devolve [`Error::Unsupported`] em vez de bytes inventados: payload de LED,
-//! payload dos três comandos do LED do receptor, handshake de pareamento e
-//! validação de checksum no dongle. Os bytes 5/6 de `GET_VERSION_ID` são
+//! devolve [`Error::Unsupported`] em vez de bytes inventados: payload de
+//! `SET_LED_PARAM`/`GET_LED_PARAM` (o LED do **mouse**), payload de
+//! `RESET_RECEIVER_LED`, handshake de pareamento e validação de checksum no
+//! dongle. O LED do **receptor** tem leiaute e está em [`crate::receiver_led`].
+//! Os bytes 5/6 de `GET_VERSION_ID` são
 //! ambíguos no próprio vendor (duas leituras, ambas expostas em
 //! [`info::DeviceInfo`]) e os bytes 4..=6 do cabeçalho são reservados-zero
 //! ([`frame::RESERVED_HEADER`]).
@@ -56,6 +58,7 @@ pub mod frame;
 pub mod info;
 pub mod macro_slots;
 pub mod opcodes;
+pub mod receiver_led;
 pub mod report_rate;
 pub mod transport;
 pub mod unsupported;
@@ -69,6 +72,7 @@ pub use frame::{
 };
 pub use info::{DeviceInfo, BOOTLOADER_MAGIC};
 pub use opcodes::Opcode;
+pub use receiver_led::{DongleReceiverLed, ReceiverLed};
 pub use report_rate::{PollingRate, RatePolicy};
 pub use transport::{Device, Transport};
 pub use unsupported::{Unsupported, ALL as UNSUPPORTED};
@@ -79,8 +83,8 @@ pub use unsupported::{Unsupported, ALL as UNSUPPORTED};
 /// Cada entrada tem a prova e a recusa tipada em [`crate::unsupported`]; esta
 /// lista existe para quem procura por texto, não por API.
 pub const UNKNOWNS: &[&str] = &[
-    "payload de SET_LED_PARAM (0x17) / GET_LED_PARAM (0x97): só o opcode existe",
-    "payload de SET_RECEIVER_LED (0x19) / RESET_RECEIVER_LED (0x1A) / GET_RECEIVER_LED (0x99)",
+    "payload de SET_LED_PARAM (0x17) / GET_LED_PARAM (0x97): só o opcode existe; o protocolo de LED do mouse é null neste gerador",
+    "payload de RESET_RECEIVER_LED (0x1A): o SET (0x19) e o GET (0x99) do receptor têm leiaute (ver `receiver_led`), o reset não",
     "handshake de pareamento: a UI chama enterPair/getPairState, e o protocolo do CH585 não define nenhum dos dois",
     "bytes 5 e 6 de GET_VERSION_ID: mode/deviceType ou minor/major de firmware (duas leituras no vendor)",
     "se o dongle valida o checksum dos comandos que encaminha",

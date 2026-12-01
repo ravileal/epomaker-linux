@@ -8,8 +8,8 @@ Relatório gerado por `crates/conformance-vectors` a partir do mesmo catálogo q
 | `via-codec` | 21 — 0x01 GET_PROTOCOL_VERSION, 0x02 GET_KEYBOARD_VALUE, 0x03 SET_KEYBOARD_VALUE, 0x04 DYNAMIC_KEYMAP_GET_KEYCODE, 0x05 DYNAMIC_KEYMAP_SET_KEY… | 23 | https://www.caniusevia.com/docs/specification; re/vendor/bundle.pretty.js:28081 (enum XR) | 0 |
 | `sonix-codec` | 17 — LIGHTING.feature(0x13), LIGHTING.web(0x23), PERKEY.bank(0x23), PERKEY.bank-slot0, PERKEY.web-map(36), PERKEY.96-map, PERKEY.custom-mode(0… | 24 | crates/sonix-codec/README.md:127-130 (ordem dos slots de 576 bytes desconhecida); crates/sonix-codec/README.md:149 (2.4 GHz usa 05 10); crates/sonix-codec/README.md:66 (matriz de capacidades); … | 0 (5 encerradas) |
 | `ruilianwei-codec` | 21 — 0x01 initSupport, 0x02 SIDE_LIGHT_LIST, 0x07 LIGHTING_EFFECT, 0x08 SIDE_LIGHT_EFFECT, 0x09 CUSTOM_LIGHTING, 0x0A LIGHTING_LIST, 0x0D init… | 31 | re/vendor/bundle.pretty.js (faixas citadas no módulo); re/vendor/bundle.pretty.js:105783-105798 (travel_test_start/stop); re/vendor/bundle.pretty.js:106531-106584 (bloco 0x21 [4]=0x18); … | 0 |
-| `ch585-codec` | 22 — SET_PROFILE, SET_MACRO, SET_POLLING_RATE, RESET_MOUSE, SET_SENSOR_DPI, SET_LED_PARAM, SET_RECEIVER_LED, RESET_RECEIVER_LED, ENTER_BOOTLOA… | 27 | crates/protocol-variants/src/data.rs:645-653 (FEA_CMD_* do dongle); re/vendor/bundle.pretty.js:22398-22409 (dispatch mouseEnterPair/mouseGetPairState); re/vendor/bundle.pretty.js:38522-38540 (buildPacket/checksum); … | 0 (4 encerradas) |
-| `oemsdk-codec` | 27 — EncryptionData, DeviceOnLine, BatteryLevel, DongleEnterPair, GetPairState, WriteFlashData, ReadFlashData, ClearSetting, StatusChanged, Ge… | 42 | crates/oemsdk-codec/fixtures/nex_lite_capture.mjs (não cobre macro); crates/oemsdk-codec/fixtures/nex_lite_led_sweep.json (captura do SDK); re/vendor/bundle.pretty.js:76682 (SetDongle3RGB = 44, GetDongle3RGB = 45); … | 0 (6 encerradas) |
+| `ch585-codec` | 22 — SET_PROFILE, SET_MACRO, SET_POLLING_RATE, RESET_MOUSE, SET_SENSOR_DPI, SET_LED_PARAM, SET_RECEIVER_LED, RESET_RECEIVER_LED, ENTER_BOOTLOA… | 26 | re/vendor/app_v4/resources/app/dist/js/80abe9f8.js (FEA_CMD_SET_RESERT = 26; reset → sendMsg([26])); re/vendor/app_v4/resources/app/dist/js/index.e985458e.js (___encodeCmd só preenche, não soma); re/vendor/bundle.pretty.js:22398-22409 (dispatch mouseEnterPair/mouseGetPairState); … | 0 (3 encerradas) |
+| `oemsdk-codec` | 28 — EncryptionData, DeviceOnLine, BatteryLevel, DongleEnterPair, GetPairState, WriteFlashData, ReadFlashData, ClearSetting, StatusChanged, Ge… | 42 | crates/oemsdk-codec/fixtures/nex_lite_led_sweep.json (captura do SDK); crates/oemsdk-codec/fixtures/nex_lite_macro_capture.mjs (captura do SDK); crates/oemsdk-codec/fixtures/nex_lite_macro_codes.json (código de cada ação); … | 0 (5 encerradas) |
 
 ## Vetores por família
 
@@ -177,7 +177,7 @@ Lacunas encerradas — impossíveis com a evidência disponível:
 
 ### `ch585-codec`
 
-27 vetores, 22 comandos implementados, 4 lacunas declaradas.
+26 vetores, 22 comandos implementados, 3 lacunas declaradas.
 
 | comando | fio | semântica | proveniência |
 |---|---|---|---|
@@ -188,6 +188,9 @@ Lacunas encerradas — impossíveis com a evidência disponível:
 | `SET_PROFILE` | ok | ok | re/vendor/bundle.pretty.js:73818-73823 (Gk/Kk/qk) |
 | `RESET_MOUSE` | ok | ok | re/vendor/bundle.pretty.js:73819 |
 | `ENTER_BOOTLOADER` | ok | ok | re/vendor/bundle.pretty.js:75241 (mágica 55 AA 55 AA) |
+| `SET_RECEIVER_LED` | ok | ok | re/vendor/bundle.pretty.js:73658-73685 (Fk/Ik/Lk do receptor); re/vendor/bundle.pretty.js:76309-76370 (ReceiverProtocol do EM5 PRO) |
+| `GET_RECEIVER_LED` | ok | ok | re/vendor/bundle.pretty.js:73667-73676 (Ik: leitura e faixas); re/vendor/bundle.pretty.js:76354-76358 (getLighting → Fk(153)) |
+| `RESET_RECEIVER_LED` | ok | ok | re/vendor/app_v4/resources/app/dist/js/80abe9f8.js (FEA_CMD_SET_RESERT = 26; reset → sendMsg([26])); re/vendor/app_v4/resources/app/dist/js/index.e985458e.js (___encodeCmd só preenche, não soma) |
 | `GET_SENSOR_DPI` | ok | ok | re/vendor/bundle.pretty.js:75910 |
 | `SET_SENSOR_DPI` | ok | ok | re/vendor/bundle.pretty.js:75940 (SET_SENSOR_DPI) |
 | `GET_POLLING_RATE` | ok | ok | re/vendor/bundle.pretty.js:75597-75625 (report rate) |
@@ -199,13 +202,9 @@ Lacunas encerradas — impossíveis com a evidência disponível:
 | `FC fetch response` | ok | ok | re/vendor/bundle.pretty.js:45078-45408 (canal do dongle) |
 | `dongle status` | ok | ok | re/vendor/bundle.pretty.js:45078-45408 (canal do dongle) |
 | `SET_LED_PARAM` | ok | ok | re/vendor/bundle.pretty.js:73818-73823 (Gk/Kk/qk) |
-| `SET_RECEIVER_LED` | ok | ok | re/vendor/bundle.pretty.js:73818-73823 (Gk/Kk/qk) |
-| `RESET_RECEIVER_LED` | ok | ok | re/vendor/bundle.pretty.js:73818-73823 (Gk/Kk/qk) |
 | `GET_LED_PARAM` | ok | ok | re/vendor/bundle.pretty.js:73818-73823 (Gk/Kk/qk) |
-| `GET_RECEIVER_LED` | ok | ok | re/vendor/bundle.pretty.js:73818-73823 (Gk/Kk/qk) |
 | `header 4..6 reserved-zero` | ok | ok | re/vendor/bundle.pretty.js:38531-38542 (buildPacket preenche com zero); re/vendor/bundle.pretty.js:75940 (DPI usa 1..=3) |
 | `SET_LED_PARAM / GET_LED_PARAM payload` | ok | ok | re/vendor/bundle.pretty.js:73819 (Gk.SET_LED_PARAM = 23); re/vendor/bundle.pretty.js:73822 (Kk.GET_LED_PARAM = 151); re/vendor/bundle.pretty.js:76046-76048 (getLEDProtocol() devolve null); re/vendor/index-DOA6YhL7.js (enumeração idêntica; nenhum uso) |
-| `SET_RECEIVER_LED / RESET_RECEIVER_LED / GET_RECEIVER_LED payload` | ok | ok | re/vendor/bundle.pretty.js:73819 (SET_RECEIVER_LED = 25, RESET_RECEIVER_LED = 26); re/vendor/bundle.pretty.js:73822 (GET_RECEIVER_LED = 153); re/vendor/bundle.pretty.js:76046-76048 (getLEDProtocol() devolve null); crates/protocol-variants/src/data.rs:645-653 (FEA_CMD_* do dongle) |
 | `pairing handshake` | ok | ok | re/vendor/bundle.pretty.js:22398-22409 (dispatch mouseEnterPair/mouseGetPairState); re/vendor/bundle.pretty.js:78712-78747 (enterPair/getPairState do Nex Pro) |
 | `dongle checksum validation` | ok | ok | re/vendor/bundle.pretty.js:38522-38540 (buildPacket/checksum); re/vendor/bundle.pretty.js:45089-45408 (máquina de estados do dongle) |
 
@@ -214,13 +213,12 @@ Lacunas encerradas — impossíveis com a evidência disponível:
 | comando | por que não dá para implementar |
 |---|---|
 | `SET_LED_PARAM / GET_LED_PARAM payload` | o vendor fixa o opcode (0x17/0x97), não o payload: só a enumeração cita o comando e a própria camada v2-real devolve null em getLEDProtocol(), sem montagem de frame nem leitura de resposta em bundle nenhum |
-| `SET_RECEIVER_LED / RESET_RECEIVER_LED / GET_RECEIVER_LED payload` | só os opcodes 0x19/0x1A/0x99 são conhecidos: a UI do vendor chama os três nomes, mas o frame é montado por um caminho que não está no bundle e o dongle só confirma os números |
 | `pairing handshake` | a UI do vendor chama enterPair/getPairState, mas o objeto de protocolo do CH585 não define nenhum dos dois; as únicas implementações são do Nex Pro (frames de 16 bytes, comandos 5/6), outro dispositivo e outro framing |
 | `dongle checksum validation` | o bundle calcula o checksum das requisições e nunca confere o das respostas: a máquina de estados do dongle filtra por canal livre e dados prontos, não por soma |
 
 ### `oemsdk-codec`
 
-42 vetores, 27 comandos implementados, 6 lacunas declaradas.
+42 vetores, 28 comandos implementados, 5 lacunas declaradas.
 
 | comando | fio | semântica | proveniência |
 |---|---|---|---|
@@ -252,6 +250,7 @@ Lacunas encerradas — impossíveis com a evidência disponível:
 | `NEX_LITE 0x81 ConnectInfo` | ok | ok | re/vendor/yxt-mouse-sdk.js (WASM; ver nex_lite.rs) |
 | `NEX_LITE rate code` | ok | ok | re/vendor/yxt-mouse-sdk.js (WASM; ver nex_lite.rs) |
 | `NEX_LITE LED brightness/speed` | ok | ok | crates/oemsdk-codec/fixtures/nex_lite_led_sweep.json (captura do SDK); re/vendor/yxt-mouse-sdk.pretty.js (WASM f56 @0x9520: speed+1, 5-bright) |
+| `Nex LITE macro block` | ok | ok | re/vendor/yxt-mouse-sdk.pretty.js:1594-1620 (transWriteMacroKeyData/transWriteMacroDataAll); crates/oemsdk-codec/fixtures/nex_lite_macro_capture.mjs (captura do SDK); crates/oemsdk-codec/fixtures/nex_lite_macro_codes.json (código de cada ação) |
 | `BUTTON` | ok | ok | re/vendor/bundle.pretty.js:77645 (writeByteMirrored) |
 | `DPI.SLOT` | ok | ok | re/vendor/bundle.pretty.js:76688 (mapa QA) |
 | `DPI.COLOR` | ok | ok | re/vendor/bundle.pretty.js:76682 (enum XA) |
@@ -263,7 +262,6 @@ Lacunas encerradas — impossíveis com a evidência disponível:
 | `PCDriverStatus` | ok | ok | re/vendor/bundle.pretty.js:76682 (XA.PCDriverStatus = 2); re/vendor/index-DOA6YhL7.js (enumeração idêntica, sem uso) |
 | `SetDongleRGBBar / GetDongleRGBBar` | ok | ok | re/vendor/bundle.pretty.js:76682 (SetDongleRGBBar = 24, GetDongleRGBBar = 25); re/vendor/bundle.pretty.js:78814-78850 (payload do par sem bar, 10 bytes) |
 | `SetDongle3RGB / GetDongle3RGB` | ok | ok | re/vendor/bundle.pretty.js:76682 (SetDongle3RGB = 44, GetDongle3RGB = 45) |
-| `Nex LITE macro block` | ok | ok | re/vendor/yxt-mouse-sdk.pretty.js:1584-1597 (campos do evento, transWriteMacroKeyData); crates/oemsdk-codec/fixtures/nex_lite_capture.mjs (não cobre macro) |
 | `Nex LITE sensor 3955` | ok | ok | re/vendor/bundle.pretty.js:77857 (3955: { use6ByteSlot: true }); re/vendor/bundle.pretty.js:77867 (decodeSlot devolve null); re/vendor/bundle.pretty.js:77889 (encodeSlotXY devolve null) |
 | `battery voltage unit` | ok | ok | re/vendor/bundle.pretty.js:78692 (bytes 7..8 exibidos sem escala) |
 
@@ -274,7 +272,6 @@ Lacunas encerradas — impossíveis com a evidência disponível:
 | `PCDriverStatus` | existe só na enumeração XA (byte 2); nenhum leitor, escritor ou matcher no bundle |
 | `SetDongleRGBBar / GetDongleRGBBar` | existem só na enumeração (bytes 24/25); o par sem bar tem 10 bytes de payload, mas nada liga os dois formatos e o número de LEDs da barra não aparece no bundle |
 | `SetDongle3RGB / GetDongle3RGB` | existem só na enumeração (bytes 44/45); nenhum frame, nenhum leitor, nenhuma captura |
-| `Nex LITE macro block` | o layout do bloco (768 + id*384, cabeçalho de 31, 5 bytes por evento, rodapé de 1, nome de 30) é conhecido, mas a codificação dos eventos vive no corpo do WASM e não há captura: nenhuma fixture exercita macro |
 | `Nex LITE sensor 3955` | o vendor marca use6ByteSlot: true e o próprio encoder/decoder devolve null para esses sensores; não existe leiaute de 6 bytes no bundle para transcrever |
 | `battery voltage unit` | o vendor exibe o número cru dos bytes 7..8; nenhuma conversão (mV, 10 mV, 0.1 V) aparece no bundle, então qualquer fator seria invenção |
 

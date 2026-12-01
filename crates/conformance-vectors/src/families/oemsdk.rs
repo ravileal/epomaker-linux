@@ -42,6 +42,7 @@ const IMPLEMENTED: &[&str] = &[
     "NEX_LITE LED brightness/speed",
     "NEX_LITE 0x0a Misc",
     "NEX_LITE 0x81 ConnectInfo",
+    "Nex LITE macro block",
     "BUTTON",
     "DPI.SLOT",
 ];
@@ -51,6 +52,7 @@ pub fn run() -> FamilyReport {
 
     nex_pro(&mut h);
     nex_lite_frames(&mut h);
+    macro_block(&mut h);
     values(&mut h);
     closed_paths(&mut h);
 
@@ -383,6 +385,75 @@ fn nex_lite_frames(h: &mut Harness) {
         next_lite_led_limits(),
         "bright 5 → 0, speed 6 → 7, máscara 0x55; faixas [0,5], [0,6], [0,1]",
     );
+}
+
+/// O bloco de macro do Nex LITE, byte a byte, contra a captura do SDK.
+///
+/// A fixture `fixtures/nex_lite_macro_capture.mjs` roda o SDK original e
+/// grava o que ele manda: o frame de chave (`0x04`) e as páginas de 32 bytes
+/// (`0x08`). O blob dourado abaixo é o que o `transWriteMacroDataAll` devolveu
+/// para A down/up e 1 down; a tabela de códigos de ação foi capturada valor por
+/// valor em `fixtures/nex_lite_macro_codes.json`.
+fn macro_block(h: &mut Harness) {
+    use oemsdk_codec::nex_lite::{mac_val_of, wire_code, Macro, MacroBinding, MacroEvent};
+
+    let mac = Macro {
+        rpt_type: 0,
+        rpt_times: 1,
+        events: vec![
+            MacroEvent::key_with(true, 2000, 20),
+            MacroEvent::key_with(false, 2000, 30),
+            MacroEvent::key_with(true, 2026, 40),
+        ],
+    };
+    #[rustfmt::skip]
+    let gold_blob: [u8; 10] = [0x01, 0x00, 0x06, 0x00, 0x04, 0x94, 0x04, 0x1e, 0x1e, 0xa8];
+    let blob = mac.encode().expect("bloco de macro");
+
+    let binding = MacroBinding {
+        key_id: 1,
+        macro_id: 2,
+        ..MacroBinding::default()
+    };
+    let frames = oemsdk_codec::LiteDevice::<NoTransport>::macro_frames(&binding, &mac)
+        .expect("frames de macro");
+    // `keyID = 1` → addr 4; `macroID = 2` no registrador da página.
+    let key_ok = frames[0].as_bytes()
+        == &[0x00, 0x00, 0x04, 0x00, 0x00, 0x04, 0x00, 0x04, 0x0a, 0x00, 0x02, 0x05][..];
+    let page_ok = &frames[1].as_bytes()[..8] == &[0x00, 0x00, 0x08, 0x00, 0x02, 0x00, 0x00, 0x0a];
+
+    let decoded = Macro::decode(&gold_blob).expect("decodifica o blob do vendor");
+    h.exact(
+        "Nex LITE macro block",
+        &[
+            "re/vendor/yxt-mouse-sdk.pretty.js:1594-1620 (transWriteMacroKeyData/transWriteMacroDataAll)",
+            "crates/oemsdk-codec/fixtures/nex_lite_macro_capture.mjs (captura do SDK)",
+            "crates/oemsdk-codec/fixtures/nex_lite_macro_codes.json (código de cada ação)",
+        ],
+        &gold_blob,
+        &blob,
+        key_ok
+            && page_ok
+            && decoded.rpt_times == 1
+            && decoded.events == mac.events
+            && wire_code(2174).expect("DPI") == 0xfa
+            && wire_code(2175).expect("XY") == 0xfe
+            && mac_val_of(0x04).expect("A") == 2000,
+        "cabeçalho rptTimes+comprimento, eventos [código][atraso], páginas de 32",
+    );
+}
+
+/// Transporte que nunca é usado: [`macro_frames`] só monta bytes.
+struct NoTransport;
+
+impl nex_lite::FeatureTransport for NoTransport {
+    fn send_feature(&mut self, _report_id: u8, _data: &[u8]) -> Result<(), oemsdk_codec::Error> {
+        Err(oemsdk_codec::Error::Transport("sem hardware".into()))
+    }
+
+    fn recv_feature(&mut self, _report_id: u8, _len: usize) -> Result<Vec<u8>, oemsdk_codec::Error> {
+        Err(oemsdk_codec::Error::Transport("sem hardware".into()))
+    }
 }
 
 /// Sete zonas com as cores da varredura do SDK (`g = i*17+1`, `r = i*17`,

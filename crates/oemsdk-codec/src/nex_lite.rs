@@ -571,6 +571,464 @@ pub fn decode_rate(code: u8) -> Result<u32, Error> {
     }
 }
 
+/// Comando de **escrita** do registro de função de uma tecla (`0x04`), com o
+/// endereço `keyID * 4` e quatro bytes de payload.
+pub const CMD_KEY_RECORD: u8 = 0x04;
+
+/// Comando de **leitura** do registro de função (`0x84`).
+pub const CMD_KEY_RECORD_READ: u8 = 0x84;
+
+/// Comando de **escrita** de uma página do bloco de macro (`0x08`), com o
+/// `macroID` no registrador e o deslocamento em `addr`.
+pub const CMD_MACRO_BLOCK: u8 = 0x08;
+
+/// Comando de **leitura** de uma página do bloco de macro (`0x88`).
+pub const CMD_MACRO_BLOCK_READ: u8 = 0x88;
+
+/// Código de função de tecla que o SDK emite para `keyFunc = macroKey`
+/// (`K.macroKey = 151`, `re/vendor/yxt-mouse-sdk.pretty.js:1097`).
+///
+/// O byte do fio **não** é 151: o WASM grava `0x0a` em `payload[0]`
+/// (`keyFunc = 151` → `0a 00 00 05`, capturado em
+/// `fixtures/nex_lite_macro_capture.mjs`).
+pub const KEY_FUNC_MACRO_WIRE: u8 = 0x0a;
+
+/// Chaves e macros vão de 0 a 11 (`J.keyID`/`J.macroID`,
+/// `re/vendor/yxt-mouse-sdk.pretty.js:1291-1310`).
+pub const MACRO_SLOTS: u8 = 12;
+
+/// Cada registro de função de tecla tem 4 bytes: o endereço é `keyID * 4`, na
+/// escrita e na leitura (capturado: `keyID = 5` → `addr = 0x0014`).
+pub const KEY_RECORD_STRIDE: u16 = 4;
+
+/// Menor código de ação que cabe num evento: `K.funcA = 2000`.
+pub const MACRO_VAL_MIN: u16 = 2000;
+
+/// Maior código de ação: `K.macroKeyXYOffset = 2175`.
+pub const MACRO_VAL_MAX: u16 = 2175;
+
+/// `K.macroKeyDPI = 2174`: o evento carrega um `u16` com o estágio de DPI.
+pub const MACRO_VAL_DPI: u16 = 2174;
+
+/// `K.macroKeyXYOffset = 2175`: o evento carrega dois `i16` de deslocamento.
+pub const MACRO_VAL_XY: u16 = 2175;
+
+/// Código de fio de cada ação, indexado por `macVal - `[`MACRO_VAL_MIN`].
+///
+/// **Não é aritmética**: o SDK mapeia 2000..=2160 para `0x04..=0xa4`,
+/// 2161..=2173 para `0xe0..=0xec` e as duas ações especiais para `0xfa`
+/// (DPI) e `0xfe` (deslocamento). A tabela inteira foi capturada, valor por
+/// valor, em `fixtures/nex_lite_macro_codes.mjs` → `nex_lite_macro_codes.json`
+/// (176 entradas, uma chamada ao SDK por valor).
+#[rustfmt::skip]
+pub const MACRO_WIRE_CODES: [u8; 176] = [
+    0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13,
+    0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23,
+    0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x32, 0x33,
+    0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f, 0x40, 0x41, 0x42, 0x43,
+    0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x50, 0x51, 0x52, 0x53,
+    0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x5b, 0x5c, 0x5d, 0x5e, 0x5f, 0x60, 0x61, 0x62, 0x63,
+    0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d, 0x6e, 0x6f, 0x70, 0x71, 0x72, 0x73,
+    0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e, 0x7f, 0x80, 0x81, 0x82, 0x83,
+    0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8a, 0x8b, 0x8c, 0x8d, 0x8e, 0x8f, 0x90, 0x91, 0x92, 0x93,
+    0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0x9b, 0x9c, 0x9d, 0x9e, 0x9f, 0xa0, 0xa1, 0xa2, 0xa3,
+    0xa4, 0xe0, 0xe1, 0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xeb, 0xec, 0xfa, 0xfe,
+];
+
+/// Byte do fio para uma ação, ou erro se ela não existe na tabela do vendor.
+pub fn wire_code(mac_val: u16) -> Result<u8, Error> {
+    let index = mac_val
+        .checked_sub(MACRO_VAL_MIN)
+        .filter(|index| usize::from(*index) < MACRO_WIRE_CODES.len())
+        .ok_or(Error::MacroRange {
+            field: "macVal",
+            value: i64::from(mac_val),
+            min: i64::from(MACRO_VAL_MIN),
+            max: i64::from(MACRO_VAL_MAX),
+        })?;
+    Ok(MACRO_WIRE_CODES[usize::from(index)])
+}
+
+/// Ação correspondente a um byte do fio.
+pub fn mac_val_of(code: u8) -> Result<u16, Error> {
+    MACRO_WIRE_CODES
+        .iter()
+        .position(|candidate| *candidate == code)
+        .map(|index| MACRO_VAL_MIN + index as u16)
+        .ok_or(Error::MacroBlock("código de ação desconhecido"))
+}
+
+/// Atraso máximo de um evento (`J.macro.macroKey.macDly`, `:1341-1345`).
+pub const MACRO_DELAY_MAX: u32 = 600_000;
+
+/// Atraso máximo que ainda cabe no formulário curto de um byte.
+pub const MACRO_DELAY_SHORT: u32 = 127;
+
+/// Cabeçalho do bloco: `rptTimes` (u16 LE) e o comprimento do corpo (u16 LE,
+/// já sem os quatro bytes de cabeçalho).
+pub const MACRO_HEADER_LEN: usize = 4;
+
+/// Um evento de macro, como `MacroKeyData` no SDK
+/// (`MacroKeyDatamacStamacValdpiValxOffsetyOffsetmacDly`, nomes na seção de
+/// dados do WASM).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MacroEvent {
+    /// Pressiona (`true`) ou solta (`false`). Os eventos de DPI e de
+    /// deslocamento **não** carregam este bit no fio.
+    pub mac_sta: bool,
+    /// Código da ação: 2000..=2175 (`K.funcA`..`K.macroKeyXYOffset`).
+    pub mac_val: u16,
+    /// Estágio de DPI, usado só quando `mac_val == `[`MACRO_VAL_DPI`].
+    pub dpi_val: u16,
+    /// Deslocamento de X, usado só quando `mac_val == `[`MACRO_VAL_XY`].
+    pub x_offset: i16,
+    /// Deslocamento de Y, usado só quando `mac_val == `[`MACRO_VAL_XY`].
+    pub y_offset: i16,
+    /// Atraso em milissegundos, 1..=600000.
+    pub mac_dly: u32,
+}
+
+impl MacroEvent {
+    /// Código de função simples (tecla/mouse), sem DPI nem deslocamento.
+    pub fn key(mac_val: u16, mac_dly: u32) -> MacroEvent {
+        MacroEvent {
+            mac_val,
+            mac_dly,
+            ..MacroEvent::default()
+        }
+    }
+
+    /// Código de função simples, com o bit de pressionar/soltar.
+    pub fn key_with(mac_sta: bool, mac_val: u16, mac_dly: u32) -> MacroEvent {
+        MacroEvent {
+            mac_sta,
+            ..MacroEvent::key(mac_val, mac_dly)
+        }
+    }
+
+    fn validate(&self) -> Result<(), Error> {
+        if !(MACRO_VAL_MIN..=MACRO_VAL_MAX).contains(&self.mac_val) {
+            return Err(Error::MacroRange {
+                field: "macVal",
+                value: i64::from(self.mac_val),
+                min: i64::from(MACRO_VAL_MIN),
+                max: i64::from(MACRO_VAL_MAX),
+            });
+        }
+        if self.mac_dly == 0 || self.mac_dly > MACRO_DELAY_MAX {
+            return Err(Error::MacroRange {
+                field: "macDly",
+                value: i64::from(self.mac_dly),
+                min: 1,
+                max: i64::from(MACRO_DELAY_MAX),
+            });
+        }
+        for (field, value) in [("xOffset", self.x_offset), ("yOffset", self.y_offset)] {
+            if !(-32_767..=32_767).contains(&value) {
+                return Err(Error::MacroRange {
+                    field,
+                    value: i64::from(value),
+                    min: -32_767,
+                    max: 32_767,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Atraso no formulário curto (`flags | dly`) ou longo (`flags`, `ff`,
+    /// três bytes LE).
+    fn write_delay(out: &mut Vec<u8>, flags: u8, mac_dly: u32) {
+        if mac_dly <= MACRO_DELAY_SHORT {
+            out.push(flags | mac_dly as u8);
+        } else {
+            out.push(flags);
+            out.push(0xff);
+            out.extend_from_slice(&mac_dly.to_le_bytes()[..3]);
+        }
+    }
+
+    fn write_into(&self, out: &mut Vec<u8>) -> Result<(), Error> {
+        self.validate()?;
+        out.push(wire_code(self.mac_val)?);
+        match self.mac_val {
+            MACRO_VAL_DPI => {
+                out.extend_from_slice(&self.dpi_val.to_le_bytes());
+                MacroEvent::write_delay(out, 0, self.mac_dly);
+            }
+            MACRO_VAL_XY => {
+                // O vendor põe o atraso **antes** de X e Y e o marcador `ff`
+                // **depois** dos dois (`fe 00 fb ff 06 00 ff 2c 01 00`).
+                if self.mac_dly <= MACRO_DELAY_SHORT {
+                    out.push(self.mac_dly as u8);
+                } else {
+                    out.push(0);
+                }
+                out.extend_from_slice(&self.x_offset.to_le_bytes());
+                out.extend_from_slice(&self.y_offset.to_le_bytes());
+                if self.mac_dly > MACRO_DELAY_SHORT {
+                    out.push(0xff);
+                    out.extend_from_slice(&self.mac_dly.to_le_bytes()[..3]);
+                }
+            }
+            _ => MacroEvent::write_delay(out, if self.mac_sta { 0x80 } else { 0 }, self.mac_dly),
+        }
+        Ok(())
+    }
+
+    /// Lê um evento do começo de `bytes`, devolvendo o evento e quantos bytes
+    /// ele ocupou.
+    pub fn decode_from(bytes: &[u8]) -> Result<(MacroEvent, usize), Error> {
+        let code = *bytes
+            .first()
+            .ok_or(Error::MacroBlock("evento truncado: falta o código"))?;
+        let mac_val = mac_val_of(code)?;
+        let mut event = MacroEvent {
+            mac_val,
+            ..MacroEvent::default()
+        };
+        // Os três leiautes que o vendor emite, na ordem em que ele os escreve.
+        let (flags, used) = match mac_val {
+            MACRO_VAL_DPI => {
+                if bytes.len() < 4 {
+                    return Err(Error::MacroBlock("evento de DPI truncado"));
+                }
+                event.dpi_val = u16::from_le_bytes([bytes[1], bytes[2]]);
+                (bytes[3], 4)
+            }
+            MACRO_VAL_XY => {
+                if bytes.len() < 6 {
+                    return Err(Error::MacroBlock("evento de deslocamento truncado"));
+                }
+                event.x_offset = i16::from_le_bytes([bytes[2], bytes[3]]);
+                event.y_offset = i16::from_le_bytes([bytes[4], bytes[5]]);
+                (bytes[1], 6)
+            }
+            _ => {
+                if bytes.len() < 2 {
+                    return Err(Error::MacroBlock("evento truncado: falta o atraso"));
+                }
+                event.mac_sta = bytes[1] & 0x80 != 0;
+                (bytes[1], 2)
+            }
+        };
+        // Atraso: `flags & 0x7f` quando não é zero, senão `ff` + três bytes.
+        let low = flags & 0x7f;
+        let mut at = used;
+        if low == 0 {
+            // No evento de deslocamento o `ff` vem depois de X e Y.
+            let marker = *bytes
+                .get(at)
+                .ok_or(Error::MacroBlock("atraso longo truncado: falta o `ff`"))?;
+            if marker != 0xff {
+                return Err(Error::MacroBlock("atraso longo sem o marcador `ff`"));
+            }
+            at += 1;
+            let raw = bytes
+                .get(at..at + 3)
+                .ok_or(Error::MacroBlock("atraso longo truncado"))?;
+            event.mac_dly = u32::from(raw[0]) | u32::from(raw[1]) << 8 | u32::from(raw[2]) << 16;
+            at += 3;
+        } else {
+            event.mac_dly = u32::from(low);
+        }
+        Ok((event, at))
+    }
+}
+
+/// O bloco de macro de um slot: `rptTimes` mais a lista de eventos.
+///
+/// `rptType` **não** está no bloco: ele viaja no registro de função da tecla
+/// (`payload[1]` do frame `0x04`). [`Macro::decode`] devolve `0` nesse campo e
+/// quem leu o registro preenche.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Macro {
+    /// Tipo de repetição, 0..=2 (`J.macro.rptType`). Só usado no frame de
+    /// chave; não entra no bloco.
+    pub rpt_type: u8,
+    /// Quantas vezes o macro repete, 1..=65535.
+    pub rpt_times: u16,
+    /// Eventos, na ordem de execução.
+    pub events: Vec<MacroEvent>,
+}
+
+impl Macro {
+    /// Bloco pronto para as páginas de 32 bytes: cabeçalho + eventos.
+    pub fn encode(&self) -> Result<Vec<u8>, Error> {
+        if self.rpt_type > 2 {
+            return Err(Error::MacroRange {
+                field: "rptType",
+                value: i64::from(self.rpt_type),
+                min: 0,
+                max: 2,
+            });
+        }
+        if self.rpt_times == 0 {
+            return Err(Error::MacroRange {
+                field: "rptTimes",
+                value: 0,
+                min: 1,
+                max: i64::from(u16::MAX),
+            });
+        }
+        let mut body = Vec::new();
+        for event in &self.events {
+            event.write_into(&mut body)?;
+        }
+        let body_len = u16::try_from(body.len())
+            .map_err(|_| Error::MacroBlock("corpo do macro passa de 65535 bytes"))?;
+        let mut out = Vec::with_capacity(MACRO_HEADER_LEN + body.len());
+        out.extend_from_slice(&self.rpt_times.to_le_bytes());
+        out.extend_from_slice(&body_len.to_le_bytes());
+        out.extend_from_slice(&body);
+        Ok(out)
+    }
+
+    /// Interpreta o bloco. O comprimento declarado no cabeçalho manda: bytes
+    /// além dele são padding da última página e são ignorados.
+    pub fn decode(bytes: &[u8]) -> Result<Macro, Error> {
+        if bytes.len() < MACRO_HEADER_LEN {
+            return Err(Error::MacroBlock("bloco menor que o cabeçalho de 4 bytes"));
+        }
+        let rpt_times = u16::from_le_bytes([bytes[0], bytes[1]]);
+        let body_len = usize::from(u16::from_le_bytes([bytes[2], bytes[3]]));
+        let body = bytes
+            .get(MACRO_HEADER_LEN..MACRO_HEADER_LEN + body_len)
+            .ok_or(Error::MacroBlock("bloco mais curto que o comprimento declarado"))?;
+        let mut events = Vec::new();
+        let mut at = 0;
+        while at < body.len() {
+            let (event, used) = MacroEvent::decode_from(&body[at..])?;
+            if used == 0 {
+                return Err(Error::MacroBlock("evento de tamanho zero"));
+            }
+            events.push(event);
+            at += used;
+        }
+        Ok(Macro {
+            rpt_type: 0,
+            rpt_times,
+            events,
+        })
+    }
+}
+
+/// O vínculo entre uma tecla (0..=11) e um macro (0..=11), com os dois
+/// interruptores que o vendor chama de `assinMacroOpen` e `randomOpen`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MacroBinding {
+    /// `keyID`, 0..=11.
+    pub key_id: u8,
+    /// `macroID`, 0..=11.
+    pub macro_id: u8,
+    /// `assinMacroOpen`: bit 7 do `payload[1]` do frame de chave.
+    pub assin: bool,
+    /// `randomOpen`: bit 7 do `payload[3]`.
+    pub random: bool,
+    /// Atraso aleatório em ms, 5..=100 (o SDK valida sempre, com ou sem
+    /// `randomOpen`).
+    pub random_delay: u8,
+}
+
+impl Default for MacroBinding {
+    fn default() -> MacroBinding {
+        MacroBinding {
+            key_id: 0,
+            macro_id: 0,
+            assin: false,
+            random: false,
+            random_delay: 5,
+        }
+    }
+}
+
+impl MacroBinding {
+    fn validate(&self) -> Result<(), Error> {
+        for (field, value) in [
+            ("keyID", self.key_id),
+            ("macroID", self.macro_id),
+        ] {
+            if value >= MACRO_SLOTS {
+                return Err(Error::MacroRange {
+                    field,
+                    value: i64::from(value),
+                    min: 0,
+                    max: i64::from(MACRO_SLOTS) - 1,
+                });
+            }
+        }
+        if !(5..=100).contains(&self.random_delay) {
+            return Err(Error::MacroRange {
+                field: "randomDelay",
+                value: i64::from(self.random_delay),
+                min: 5,
+                max: 100,
+            });
+        }
+        Ok(())
+    }
+
+    /// Frame `0x04` que amarra a tecla ao macro: `addr = keyID * 4`,
+    /// payload `[0a, rptType | assin<<7, macroID, randomDelay | random<<7]`.
+    pub fn key_frame(&self, mac: &Macro) -> Result<Frame, Error> {
+        self.validate()?;
+        if mac.rpt_type > 2 {
+            return Err(Error::MacroRange {
+                field: "rptType",
+                value: i64::from(mac.rpt_type),
+                min: 0,
+                max: 2,
+            });
+        }
+        let payload = [
+            KEY_FUNC_MACRO_WIRE,
+            mac.rpt_type | if self.assin { 0x80 } else { 0 },
+            self.macro_id,
+            self.random_delay | if self.random { 0x80 } else { 0 },
+        ];
+        Frame::encode(
+            CMD_KEY_RECORD,
+            0,
+            u16::from(self.key_id) * KEY_RECORD_STRIDE,
+            &payload,
+        )
+    }
+
+    /// Frames `0x08` com o bloco fatiado em páginas de [`EEP_PAGE_LEN`]:
+    /// `reg = macroID`, `addr = deslocamento`.
+    pub fn block_frames(&self, block: &[u8]) -> Result<Vec<Frame>, Error> {
+        self.validate()?;
+        let mut frames = Vec::new();
+        for (index, chunk) in block.chunks(usize::from(EEP_PAGE_LEN)).enumerate() {
+            let offset = (index * usize::from(EEP_PAGE_LEN)) as u16;
+            frames.push(Frame::encode(CMD_MACRO_BLOCK, self.macro_id, offset, chunk)?);
+        }
+        Ok(frames)
+    }
+}
+
+/// Pedido de leitura de uma página do bloco (`0x88`).
+///
+/// O vendor põe o `macroID` no **endereço**, somado ao deslocamento
+/// (`transReadMacroPage(macroID, offset)` → `addr = macroID + offset`,
+/// capturado: `macroID = 2`, páginas em `0x0002`, `0x0022`, `0x0042`).
+pub fn macro_page_request(macro_id: u8, offset: u16) -> Result<Frame, Error> {
+    if macro_id >= MACRO_SLOTS {
+        return Err(Error::MacroRange {
+            field: "macroID",
+            value: i64::from(macro_id),
+            min: 0,
+            max: i64::from(MACRO_SLOTS) - 1,
+        });
+    }
+    Frame::encode(
+        CMD_MACRO_BLOCK_READ,
+        0,
+        u16::from(macro_id) + offset,
+        &[0u8; EEP_PAGE_LEN as usize],
+    )
+}
+
 /// Fala o protocolo Nex LITE sobre um [`FeatureTransport`].
 pub struct Device<T: FeatureTransport> {
     transport: T,
@@ -819,6 +1277,70 @@ impl<T: FeatureTransport> Device<T> {
         }
         let frame = Frame::encode(Cmd::Sys, REG_SCENE, 0, &[mode << 4 | 0x01])?;
         self.send_only(&frame)
+    }
+
+    // ---- macro ----------------------------------------------------------
+
+    /// Grava o macro: primeiro o registro da tecla (`0x04`, `addr = keyID *
+    /// 4`), depois o bloco em páginas de 32 bytes (`0x08`, `reg = macroID`).
+    ///
+    /// É a ordem de `key.setKeyFunc` com `keyFunc = macroKey`
+    /// (`re/vendor/yxt-mouse-sdk.pretty.js:1594-1620`), capturada em
+    /// `fixtures/nex_lite_macro_capture.mjs`.
+    pub fn set_macro(&mut self, binding: &MacroBinding, mac: &Macro) -> Result<(), Error> {
+        let key = binding.key_frame(mac)?;
+        let block = mac.encode()?;
+        let pages = binding.block_frames(&block)?;
+        self.send_only(&key)?;
+        for page in pages {
+            self.send_only(&page)?;
+        }
+        Ok(())
+    }
+
+    /// Frames que [`Device::set_macro`] mandaria, sem transporte — o mesmo que
+    /// a captura do SDK registra.
+    pub fn macro_frames(
+        binding: &MacroBinding,
+        mac: &Macro,
+    ) -> Result<Vec<Frame>, Error> {
+        let mut frames = vec![binding.key_frame(mac)?];
+        frames.extend(binding.block_frames(&mac.encode()?)?);
+        Ok(frames)
+    }
+
+    /// Lê o bloco do macro `macro_id`: a primeira página (`0x88`, `addr =
+    /// macroID`) diz o comprimento no cabeçalho; as demais vêm em páginas de
+    /// [`EEP_PAGE_LEN`] até fechar.
+    ///
+    /// O `rptType` do bloco devolvido é `0`: ele não viaja no bloco, e sim no
+    /// registro da tecla, que este método não lê.
+    pub fn get_macro(&mut self, macro_id: u8) -> Result<Macro, Error> {
+        let first = macro_page_request(macro_id, 0)?;
+        let bytes = self.query(&first, 32)?;
+        let page = &bytes[REPLY_PAYLOAD_OFFSET..];
+        if page.len() < MACRO_HEADER_LEN {
+            return Err(Error::ShortResponse {
+                got: page.len(),
+                need: MACRO_HEADER_LEN,
+            });
+        }
+        let total = usize::from(u16::from_le_bytes([page[2], page[3]])) + MACRO_HEADER_LEN;
+        let mut block = page.to_vec();
+        block.truncate(total.min(block.len()));
+        let mut offset = usize::from(EEP_PAGE_LEN);
+        while block.len() < total {
+            let request = macro_page_request(macro_id, offset as u16)?;
+            let bytes = self.query(&request, 32)?;
+            let page = &bytes[REPLY_PAYLOAD_OFFSET..];
+            if page.is_empty() {
+                return Err(Error::MacroBlock("página vazia antes do fim do bloco"));
+            }
+            let want = (total - block.len()).min(page.len());
+            block.extend_from_slice(&page[..want]);
+            offset += usize::from(EEP_PAGE_LEN);
+        }
+        Macro::decode(&block)
     }
 }
 
@@ -1419,5 +1941,320 @@ mod tests {
         transport = device.into_transport();
         assert_eq!(&hex(&transport.sent[0])[..23], "00 00 09 00 00 e1 00 19");
         assert_eq!(&hex(&transport.sent[1])[..23], "00 00 09 00 00 19 00 19");
+    }
+
+    // ---- macro: bytes dourados do SDK ------------------------------------
+
+    /// A macro que a fixture capturou: A down/up e 1 down.
+    fn captured_macro() -> Macro {
+        Macro {
+            rpt_type: 0,
+            rpt_times: 1,
+            events: vec![
+                MacroEvent::key_with(true, 2000, 20),
+                MacroEvent::key_with(false, 2000, 30),
+                MacroEvent::key_with(true, 2026, 40),
+            ],
+        }
+    }
+
+    #[test]
+    fn macro_block_matches_the_vendor_blob() {
+        let block = captured_macro().encode().unwrap();
+        assert_eq!(hex(&block), "01 00 06 00 04 94 04 1e 1e a8");
+    }
+
+    #[test]
+    fn macro_key_frame_matches_the_vendor_bytes() {
+        let binding = MacroBinding {
+            key_id: 1,
+            macro_id: 2,
+            assin: false,
+            random: false,
+            random_delay: 5,
+        };
+        let frames = Device::<Recorder>::macro_frames(&binding, &captured_macro()).unwrap();
+        assert_eq!(hex(frames[0].as_bytes()), "00 00 04 00 00 04 00 04 0a 00 02 05");
+        assert_eq!(hex(&frames[1].as_bytes()[..8]), "00 00 08 00 02 00 00 0a");
+    }
+
+    #[test]
+    fn macro_wire_codes_match_the_capture() {
+        // Ancoras da tabela capturada valor por valor (176 entradas).
+        for (value, code) in [
+            (2000u16, 0x04u8),
+            (2025, 0x1d),
+            (2100, 0x68),
+            (2160, 0xa4),
+            (2161, 0xe0),
+            (2169, 0xe8),
+            (2173, 0xec),
+            (2174, 0xfa),
+            (2175, 0xfe),
+        ] {
+            assert_eq!(wire_code(value).unwrap(), code, "wire_code({value})");
+            assert_eq!(mac_val_of(code).unwrap(), value, "mac_val_of({code:#04x})");
+        }
+        assert!(wire_code(1999).is_err());
+        assert!(wire_code(2176).is_err());
+        assert!(mac_val_of(0x03).is_err());
+    }
+
+    #[test]
+    fn macro_flags_land_in_the_vendor_bits() {
+        let macro_ = captured_macro();
+        let binding = MacroBinding {
+            assin: true,
+            random: true,
+            random_delay: 60,
+            ..MacroBinding::default()
+        };
+        assert_eq!(
+            hex(binding.key_frame(&macro_).unwrap().as_bytes()),
+            "00 00 04 00 00 00 00 04 0a 80 00 bc"
+        );
+        let zero = MacroBinding {
+            random_delay: 99,
+            ..MacroBinding::default()
+        };
+        assert_eq!(
+            hex(zero.key_frame(&macro_).unwrap().as_bytes()),
+            "00 00 04 00 00 00 00 04 0a 00 00 63"
+        );
+    }
+
+    #[test]
+    fn macro_pages_split_at_32_like_the_vendor() {
+        // O blob de 40 eventos que o harness capturou: 84 bytes → 32 + 32 + 20.
+        let mut events = Vec::new();
+        for i in 0..40u16 {
+            events.push(MacroEvent::key_with(
+                i % 2 == 1,
+                2000 + (i % 26),
+                10 + u32::from(i),
+            ));
+        }
+        let mac = Macro {
+            rpt_type: 0,
+            rpt_times: 1,
+            events,
+        };
+        let block = mac.encode().unwrap();
+        assert_eq!(block.len(), 84);
+        assert_eq!(
+            hex(&block[..12]),
+            "01 00 50 00 04 0a 05 8b 06 0c 07 8d"
+        );
+        let binding = MacroBinding {
+            key_id: 11,
+            macro_id: 5,
+            ..MacroBinding::default()
+        };
+        let frames = Device::<Recorder>::macro_frames(&binding, &mac).unwrap();
+        assert_eq!(frames.len(), 4, "chave + três páginas");
+        assert_eq!(hex(frames[0].as_bytes()), "00 00 04 00 00 2c 00 04 0a 00 05 05");
+        assert_eq!(hex(&frames[1].as_bytes()[..8]), "00 00 08 00 05 00 00 20");
+        assert_eq!(hex(&frames[2].as_bytes()[..8]), "00 00 08 00 05 20 00 20");
+        assert_eq!(hex(&frames[3].as_bytes()[..8]), "00 00 08 00 05 40 00 14");
+    }
+
+    #[test]
+    fn macro_delay_form_switches_at_127() {
+        let short = Macro {
+            rpt_type: 0,
+            rpt_times: 1,
+            events: vec![MacroEvent::key_with(true, 2000, 127)],
+        };
+        assert_eq!(hex(&short.encode().unwrap()), "01 00 02 00 04 ff");
+        let long = Macro {
+            rpt_type: 0,
+            rpt_times: 1,
+            events: vec![MacroEvent::key_with(false, 2000, 128)],
+        };
+        assert_eq!(hex(&long.encode().unwrap()), "01 00 06 00 04 00 ff 80 00 00");
+        let big = Macro {
+            rpt_type: 0,
+            rpt_times: 1,
+            events: vec![MacroEvent::key_with(true, 2000, 600_000)],
+        };
+        assert_eq!(hex(&big.encode().unwrap()), "01 00 06 00 04 80 ff c0 27 09");
+    }
+
+    #[test]
+    fn macro_dpi_and_offset_events_match_the_vendor() {
+        let dpi = Macro {
+            rpt_type: 0,
+            rpt_times: 1,
+            events: vec![MacroEvent {
+                mac_val: MACRO_VAL_DPI,
+                dpi_val: 7,
+                mac_dly: 20,
+                ..MacroEvent::default()
+            }],
+        };
+        assert_eq!(hex(&dpi.encode().unwrap()), "01 00 04 00 fa 07 00 14");
+        let xy = Macro {
+            rpt_type: 0,
+            rpt_times: 1,
+            events: vec![MacroEvent {
+                mac_val: MACRO_VAL_XY,
+                x_offset: -5,
+                y_offset: 6,
+                mac_dly: 300,
+                ..MacroEvent::default()
+            }],
+        };
+        assert_eq!(
+            hex(&xy.encode().unwrap()),
+            "01 00 0a 00 fe 00 fb ff 06 00 ff 2c 01 00"
+        );
+    }
+
+    #[test]
+    fn macro_round_trips_through_the_vendor_layout() {
+        let mac = Macro {
+            rpt_type: 0,
+            rpt_times: 300,
+            events: vec![
+                MacroEvent::key_with(true, 2169, 1),
+                MacroEvent::key_with(false, 2173, 128),
+                MacroEvent {
+                    mac_val: MACRO_VAL_DPI,
+                    dpi_val: 3,
+                    mac_dly: 127,
+                    ..MacroEvent::default()
+                },
+                MacroEvent {
+                    mac_val: MACRO_VAL_XY,
+                    x_offset: 12,
+                    y_offset: -34,
+                    mac_dly: 70_000,
+                    ..MacroEvent::default()
+                },
+            ],
+        };
+        let block = mac.encode().unwrap();
+        let decoded = Macro::decode(&block).unwrap();
+        assert_eq!(decoded.rpt_times, 300);
+        assert_eq!(decoded.events.len(), 4);
+        assert_eq!(decoded.events[0], MacroEvent::key_with(true, 2169, 1));
+        assert_eq!(decoded.events[1], MacroEvent::key_with(false, 2173, 128));
+        assert_eq!(decoded.events[2].dpi_val, 3);
+        assert_eq!(decoded.events[2].mac_dly, 127);
+        assert_eq!(decoded.events[3].x_offset, 12);
+        assert_eq!(decoded.events[3].y_offset, -34);
+        assert_eq!(decoded.events[3].mac_dly, 70_000);
+        assert_eq!(decoded.encode().unwrap(), block);
+    }
+
+    #[test]
+    fn macro_refuses_out_of_range_fields() {
+        let bad = Macro {
+            rpt_type: 3,
+            rpt_times: 1,
+            events: vec![],
+        };
+        assert!(matches!(bad.encode(), Err(Error::MacroRange { field: "rptType", .. })));
+        let zero_times = Macro {
+            rpt_type: 0,
+            rpt_times: 0,
+            events: vec![],
+        };
+        assert!(matches!(
+            zero_times.encode(),
+            Err(Error::MacroRange { field: "rptTimes", .. })
+        ));
+        let bad_val = Macro {
+            rpt_type: 0,
+            rpt_times: 1,
+            events: vec![MacroEvent::key(1999, 20)],
+        };
+        assert!(matches!(
+            bad_val.encode(),
+            Err(Error::MacroRange { field: "macVal", .. })
+        ));
+        let bad_delay = Macro {
+            rpt_type: 0,
+            rpt_times: 1,
+            events: vec![MacroEvent::key(2000, 600_001)],
+        };
+        assert!(matches!(
+            bad_delay.encode(),
+            Err(Error::MacroRange { field: "macDly", .. })
+        ));
+        let bad_binding = MacroBinding {
+            macro_id: 12,
+            ..MacroBinding::default()
+        };
+        assert!(matches!(
+            bad_binding.key_frame(&captured_macro()),
+            Err(Error::MacroRange { field: "macroID", .. })
+        ));
+        let bad_random = MacroBinding {
+            random_delay: 4,
+            ..MacroBinding::default()
+        };
+        assert!(matches!(
+            bad_random.key_frame(&captured_macro()),
+            Err(Error::MacroRange { field: "randomDelay", .. })
+        ));
+    }
+
+    #[test]
+    fn macro_decode_refuses_a_corrupt_block() {
+        assert!(matches!(
+            Macro::decode(&[0x01, 0x00, 0x00]),
+            Err(Error::MacroBlock(_))
+        ));
+        // Comprimento declarado 6, corpo de 2 bytes.
+        assert!(matches!(
+            Macro::decode(&[0x01, 0x00, 0x06, 0x00, 0x04, 0x94]),
+            Err(Error::MacroBlock(_))
+        ));
+        // Código de ação fora da faixa (code 3 → 1999).
+        assert!(matches!(
+            Macro::decode(&[0x01, 0x00, 0x02, 0x00, 0x03, 0x14]),
+            Err(Error::MacroBlock(_))
+        ));
+        // Atraso longo sem o marcador ff.
+        assert!(matches!(
+            Macro::decode(&[0x01, 0x00, 0x06, 0x00, 0x04, 0x00, 0x01, 0x02, 0x03]),
+            Err(Error::MacroBlock(_))
+        ));
+    }
+
+    #[test]
+    fn get_macro_reads_pages_until_the_declared_length() {
+        let mac = captured_macro();
+        let block = mac.encode().unwrap();
+        let mut transport = Recorder::default();
+        transport
+            .replies
+            .push(reply(&macro_page_request(0, 0).unwrap(), &block));
+        let mut device = Device::new(transport);
+        let read = device.get_macro(0).unwrap();
+        assert_eq!(read.events, mac.events);
+        assert_eq!(read.rpt_times, mac.rpt_times);
+        let transport = device.into_transport();
+        assert_eq!(
+            hex(&transport.sent[0][..8]),
+            "00 00 88 00 00 00 00 20"
+        );
+    }
+
+    #[test]
+    fn macro_page_request_adds_the_offset_to_the_macro_id() {
+        assert_eq!(
+            hex(&macro_page_request(2, 0).unwrap().as_bytes()[..7]),
+            "00 00 88 00 00 02 00"
+        );
+        assert_eq!(
+            hex(&macro_page_request(2, 32).unwrap().as_bytes()[..7]),
+            "00 00 88 00 00 22 00"
+        );
+        assert!(matches!(
+            macro_page_request(12, 0),
+            Err(Error::MacroRange { field: "macroID", .. })
+        ));
     }
 }

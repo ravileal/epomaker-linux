@@ -44,26 +44,6 @@ pub const LED_PARAM_PAYLOAD: Unsupported = Unsupported {
     ],
 };
 
-/// `SET_RECEIVER_LED` (0x19) / `RESET_RECEIVER_LED` (0x1A) /
-/// `GET_RECEIVER_LED` (0x99): mesmos três números e nada mais.
-///
-/// O dongle expõe os mesmos comandos como `FEA_CMD_SET_LEDPARAM`=25,
-/// `FEA_CMD_SET_RESERT`=26 e `FEA_CMD_GET_LEDPARAM`=153
-/// (`crates/protocol-variants/src/data.rs:645-653`), o que confirma o
-/// *número*, não o leiaute do payload.
-pub const RECEIVER_LED_PAYLOAD: Unsupported = Unsupported {
-    command: "SET_RECEIVER_LED / RESET_RECEIVER_LED / GET_RECEIVER_LED payload",
-    why: "só os opcodes 0x19/0x1A/0x99 são conhecidos: a UI do vendor chama os três nomes, mas \
-          o frame é montado por um caminho que não está no bundle e o dongle só confirma os \
-          números",
-    evidence: &[
-        "re/vendor/bundle.pretty.js:73819 (SET_RECEIVER_LED = 25, RESET_RECEIVER_LED = 26)",
-        "re/vendor/bundle.pretty.js:73822 (GET_RECEIVER_LED = 153)",
-        "re/vendor/bundle.pretty.js:76046-76048 (getLEDProtocol() devolve null)",
-        "crates/protocol-variants/src/data.rs:645-653 (FEA_CMD_* do dongle)",
-    ],
-};
-
 /// Pareamento: a UI chama `enterPair`/`getPairState`, o protocolo do CH585 não
 /// implementa nenhum dos dois.
 ///
@@ -103,12 +83,7 @@ pub const DONGLE_CHECKSUM: Unsupported = Unsupported {
 };
 
 /// Todas as lacunas encerradas da família, na ordem do relatório.
-pub const ALL: &[Unsupported] = &[
-    LED_PARAM_PAYLOAD,
-    RECEIVER_LED_PAYLOAD,
-    PAIRING,
-    DONGLE_CHECKSUM,
-];
+pub const ALL: &[Unsupported] = &[LED_PARAM_PAYLOAD, PAIRING, DONGLE_CHECKSUM];
 
 /// Frame de `SET_LED_PARAM` — sempre [`Error::Unsupported`].
 ///
@@ -116,11 +91,6 @@ pub const ALL: &[Unsupported] = &[
 /// vez de mandar um frame com payload inventado.
 pub fn led_param_frame() -> Result<Frame, Error> {
     Err(Error::Unsupported(LED_PARAM_PAYLOAD.why))
-}
-
-/// Frame de `SET_RECEIVER_LED` — sempre [`Error::Unsupported`].
-pub fn receiver_led_frame() -> Result<Frame, Error> {
-    Err(Error::Unsupported(RECEIVER_LED_PAYLOAD.why))
 }
 
 /// Frame de pareamento — sempre [`Error::Unsupported`].
@@ -142,8 +112,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tabela_cobre_as_quatro_lacunas_e_cada_uma_tem_prova() {
-        assert_eq!(ALL.len(), 4);
+    fn tabela_cobre_as_tres_lacunas_e_cada_uma_tem_prova() {
+        assert_eq!(ALL.len(), 3);
         for entry in ALL {
             assert!(!entry.command.is_empty());
             assert!(!entry.why.is_empty());
@@ -162,8 +132,8 @@ mod tests {
     }
 
     #[test]
-    fn os_tres_frames_recusam_com_erro_tipado() {
-        for result in [led_param_frame(), receiver_led_frame(), pairing_frame()] {
+    fn os_dois_frames_recusam_com_erro_tipado() {
+        for result in [led_param_frame(), pairing_frame()] {
             match result {
                 Err(Error::Unsupported(why)) => assert!(!why.is_empty()),
                 other => panic!("esperava Unsupported, veio {other:?}"),

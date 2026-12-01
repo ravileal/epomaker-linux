@@ -89,6 +89,8 @@ pub use region::{
     BoardFamily, OpDirection, RegionBackend, RegionBackup, RegionChange, RegionDump, RegionIdentity,
     RegionKind, RegionOpcode, RegionProvider, RegionSpec, RegionStatus, FAMILIES, REGIONS,
     REGION_SCHEMA, PER_KEY_NO_LAYOUT, ROYUAN_PER_KEY, royuan_per_key_spec_for_layout,
+    royuan_keymap_bytes, royuan_layer_bytes, royuan_layers, royuan_profiles, GEN2_PROFILES,
+    GEN2_KEYMAP_LAYERS, GEN2_READ_PAGES, ROYUAN_KEYMAP_GEN2,
 };
 pub use region_sim::{RegionFault, RegionSim};
 pub use sim::{Fault, SimulatedKeyboard};

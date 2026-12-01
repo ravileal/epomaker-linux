@@ -114,6 +114,26 @@ pub enum Error {
     #[error("não implementado: {0}")]
     NotSupported(&'static str),
 
+    /// Campo de macro fora da faixa que o próprio SDK valida antes de chamar o
+    /// WASM (`J.keyID`/`J.macroID`/`J.randomDelay`/`J.macro`,
+    /// `re/vendor/yxt-mouse-sdk.pretty.js:1291-1345`).
+    #[error("macro: {field} = {value} fora de {min}..={max}")]
+    MacroRange {
+        /// Nome do campo, como o SDK o chama.
+        field: &'static str,
+        /// Valor recebido.
+        value: i64,
+        /// Menor valor aceito.
+        min: i64,
+        /// Maior valor aceito.
+        max: i64,
+    },
+
+    /// Bloco de macro truncado, com código de evento desconhecido ou com
+    /// comprimento que não fecha.
+    #[error("bloco de macro: {0}")]
+    MacroBlock(&'static str),
+
     /// O firmware respondeu com o byte de status 1, que o vendor lê como
     /// "este comando não é suportado" (`t.data[1] === 1` —
     /// `re/vendor/bundle.pretty.js:78781`).

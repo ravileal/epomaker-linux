@@ -46,6 +46,7 @@ pub fn run() -> FamilyReport {
     let mut h = Harness::new("ch585-codec", IMPLEMENTED);
 
     identity(&mut h);
+    receiver_led(&mut h);
     dpi(&mut h);
     rate(&mut h);
     macros(&mut h);
@@ -148,6 +149,76 @@ fn identity(h: &mut Harness) {
         boot.report(),
         info::BOOTLOADER_MAGIC == [0x55, 0xAA, 0x55, 0xAA],
         "0x7F seguido da mágica de 4 bytes",
+    );
+}
+
+/// LED do receptor: `SET_RECEIVER_LED` (0x19), `GET_RECEIVER_LED` (0x99) e
+/// `RESET_RECEIVER_LED` (0x1A).
+///
+/// O leiaute não vem da enumeração `Gk`/`Kk`: vem do construtor de frame do
+/// próprio vendor, `Fk(op, cabeçalho, corpo)`, e dos dois caminhos que o usam —
+/// a classe do receptor EM5 PRO no hub (`getLighting`/`setLighting`,
+/// `re/vendor/bundle.pretty.js:76309-76370`) e o dongle CH585 do app v4
+/// (`setMouseLightParam`/`getMouseLightParam`/`reset`,
+/// `80abe9f8.js`).
+fn receiver_led(h: &mut Harness) {
+    use ch585_codec::receiver_led::{get_request, reset_request, ReceiverLed};
+
+    let led = ReceiverLed {
+        enabled: true,
+        mode: 3,
+        speed: 2,
+        brightness: 4,
+        option: 7,
+        rgb: [0xFF, 0x80, 0x00],
+    };
+    let frame = led.encode().expect("SET_RECEIVER_LED");
+    h.exact(
+        "SET_RECEIVER_LED",
+        &[
+            "re/vendor/bundle.pretty.js:73658-73685 (Fk/Ik/Lk do receptor)",
+            "re/vendor/bundle.pretty.js:76309-76370 (ReceiverProtocol do EM5 PRO)",
+        ],
+        &[0x19, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xE6, 0x00, 0x03, 0x02, 0x04, 0x07, 0xFF, 0x80, 0x00],
+        frame.report(),
+        ReceiverLed::decode(&{
+            let mut reply = [0u8; REPORT_LEN];
+            reply[..9].copy_from_slice(&[0x99, 0, 3, 2, 4, 7, 0xFF, 0x80, 0x00]);
+            reply
+        })
+        .map(|back| back == led)
+        .unwrap_or(false),
+        "[8]=!enabled, [9]=modo, [10]=speed, [11]=brilho, [12]=option, [13..15]=RGB",
+    );
+
+    let request = get_request();
+    h.exact(
+        "GET_RECEIVER_LED",
+        &[
+            "re/vendor/bundle.pretty.js:73667-73676 (Ik: leitura e faixas)",
+            "re/vendor/bundle.pretty.js:76354-76358 (getLighting → Fk(153))",
+        ],
+        &[0x99, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x66],
+        request.report(),
+        request.report()[8..].iter().all(|b| *b == 0)
+            && request.report()[0] == 0x99
+            && request.report()[7] == 0x66,
+        "pedido só com opcode e checksum 0x66; resposta lida em [1..=8]",
+    );
+
+    // O único frame da família com o byte 7 zerado: o vendor manda
+    // `new Uint8Array([26])` e o codificador dele não calcula soma.
+    let reset = reset_request();
+    h.exact(
+        "RESET_RECEIVER_LED",
+        &[
+            "re/vendor/app_v4/resources/app/dist/js/80abe9f8.js (FEA_CMD_SET_RESERT = 26; reset → sendMsg([26]))",
+            "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js (___encodeCmd só preenche, não soma)",
+        ],
+        &[0x1A],
+        reset.report(),
+        reset.report()[7] == 0 && reset.report()[1..].iter().all(|b| *b == 0),
+        "0x1A e mais nada: byte 7 fica zero, diferente de todo outro comando",
     );
 }
 
@@ -287,14 +358,12 @@ fn dongle_frames(h: &mut Harness) {
 }
 
 fn envelope_only(h: &mut Harness) {
-    // Estes três SET/GET têm opcode provado e payload não estabelecido; o vetor
-    // cobre o envelope (opcode + checksum), que é o que o vendor fixa.
+    // Os dois LED do **mouse** têm opcode provado e payload não estabelecido; o
+    // vetor cobre só o envelope (opcode + checksum), que é o que o vendor fixa.
+    // O LED do **receptor** tem leiaute e está em `receiver_led`.
     for (name, op) in [
         ("SET_LED_PARAM", Opcode::SetLedParam),
-        ("SET_RECEIVER_LED", Opcode::SetReceiverLed),
-        ("RESET_RECEIVER_LED", Opcode::ResetReceiverLed),
         ("GET_LED_PARAM", Opcode::GetLedParam),
-        ("GET_RECEIVER_LED", Opcode::GetReceiverLed),
     ] {
         let frame = Frame::command(op, &[]).expect("envelope");
         h.exact(
@@ -344,21 +413,18 @@ fn reserved_header(h: &mut Harness) {
 /// A tabela vem de `ch585_codec::UNSUPPORTED`, a mesma que a crate usa para
 /// documentar o fato — o relatório e o código não podem divergir.
 fn closed_paths(h: &mut Harness) {
-    use ch585_codec::unsupported::{
-        dongle_validates_checksum, led_param_frame, pairing_frame, receiver_led_frame,
-    };
+    use ch585_codec::unsupported::{dongle_validates_checksum, led_param_frame, pairing_frame};
     use ch585_codec::UNSUPPORTED;
 
-    assert_eq!(UNSUPPORTED.len(), 4, "quatro lacunas encerradas");
+    assert_eq!(UNSUPPORTED.len(), 3, "três lacunas encerradas");
     for entry in UNSUPPORTED {
         h.closed(entry.command, entry.why);
     }
 
-    // Payload de LED: os três frames recusam.
-    for (entry, result) in
-        UNSUPPORTED
-            .iter()
-            .zip([led_param_frame(), receiver_led_frame(), pairing_frame()])
+    // Os dois caminhos que ainda não têm leiaute recusam com erro tipado.
+    for (entry, result) in UNSUPPORTED[..2]
+        .iter()
+        .zip([led_param_frame(), pairing_frame()])
     {
         let refused =
             matches!(result, Err(ch585_codec::Error::Unsupported(why)) if why == entry.why);
@@ -375,7 +441,7 @@ fn closed_paths(h: &mut Harness) {
     }
 
     // Checksum no dongle: o valor honesto é "não estabelecido".
-    let checksum = &UNSUPPORTED[3];
+    let checksum = &UNSUPPORTED[2];
     h.record(
         checksum.command,
         checksum.evidence,

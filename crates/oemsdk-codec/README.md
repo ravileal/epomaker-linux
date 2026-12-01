@@ -198,17 +198,20 @@ Lista viva em `UNKNOWNS` (`src/lib.rs`):
    `DecorLightSwitch` (167), `MovingOff` (179), `WheelDebounceTime` (227),
    `DebounceReleaseTime` (229).
 5. Layout interno dos blocos de atalho (256 + tecla·32, 32 bytes).
-6. Layout do bloco de macro (768 + id·384: 31 bytes de cabeçalho, 5 por evento,
-   1 de rodapé, nome de 30 bytes) — a codificação dos eventos não foi decodificada.
-7. Unidade da tensão de bateria (bytes 7 e 8, big-endian): o vendor exibe o
+6. Unidade da tensão de bateria (bytes 7 e 8, big-endian): o vendor exibe o
    número cru.
-8. Se o dongle valida o checksum dos frames que encaminha.
-9. Por que a UI oferece 6 estágios de DPI (`dpiConfig.maxStages`, `:77482`) e o
+7. Se o dongle valida o checksum dos frames que encaminha.
+8. Por que a UI oferece 6 estágios de DPI (`dpiConfig.maxStages`, `:77482`) e o
    protocolo tem 8 slots (`Rj = 8`, `:77987`).
-10. Sensor 3955 usa slot de 6 bytes (`use6ByteSlot: true`, `:77857`) — formato
-    não implementado.
-11. Sensores com tabela `values` (3311 e 3335) não são lineares e não foram
+9. Sensor 3955 usa slot de 6 bytes (`use6ByteSlot: true`, `:77857`) — formato
+   não implementado.
+10. Sensores com tabela `values` (3311 e 3335) não são lineares e não foram
     transcritos; usá-los devolve `NotSupported`/`DpiOutOfRange`.
+
+O bloco de macro **saiu** desta lista: o leiaute está em `nex_lite::{Macro,
+MacroEvent, MacroBinding}` (cabeçalho `rptTimes` + comprimento, eventos
+variáveis, páginas de 32 bytes, código de ação por tabela capturada em
+`fixtures/nex_lite_macro_codes.json`).
 
 ## Testes
 

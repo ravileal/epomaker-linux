@@ -10,9 +10,10 @@
 //! devolve [`Error::NotSupported`] e o nome do fato fica nesta tabela, que o
 //! relatório de conformidade renderiza.
 //!
-//! As outras três entradas são lacunas de *formato* no caminho Nex LITE: o SDK
-//! devolve `null` para o sensor de slot de 6 bytes, não decodifica os eventos
-//! de macro e nunca converte a tensão de bateria.
+//! As outras duas entradas são lacunas de *formato* no caminho Nex LITE: o SDK
+//! devolve `null` para o sensor de slot de 6 bytes e nunca converte a tensão de
+//! bateria. O bloco de macro saiu desta tabela: o leiaute foi recuperado do
+//! WASM e está em [`crate::nex_lite::Macro`].
 
 use crate::error::Error;
 use crate::frame::{Request, FRAME_LEN};
@@ -62,25 +63,6 @@ pub const DONGLE_3_RGB: Unsupported = Unsupported {
     evidence: &["re/vendor/bundle.pretty.js:76682 (SetDongle3RGB = 44, GetDongle3RGB = 45)"],
 };
 
-/// Bloco de macro do Nex LITE: cabeçalho de 31 bytes, eventos não decodificados.
-///
-/// O WASM exporta `transWriteMacroKeyData` e o JS valida cinco campos por
-/// evento (`macSta`, `macVal`, `xOffset`, `yOffset`, `macDly`
-/// em `re/vendor/yxt-mouse-sdk.pretty.js:1584-1597`), mas a montagem do bloco
-/// (31 bytes de cabeçalho, 5 por evento, 1 de rodapé, nome de 30) está dentro
-/// do corpo do WASM, que não foi transcrito. Não há fixture de macro: o harness
-/// `fixtures/nex_lite_capture.mjs` exercita DPI, taxa, LED e connect, não macro.
-pub const LITE_MACRO_BLOCK: Unsupported = Unsupported {
-    command: "Nex LITE macro block",
-    why: "o layout do bloco (768 + id*384, cabeçalho de 31, 5 bytes por evento, rodapé de 1, \
-          nome de 30) é conhecido, mas a codificação dos eventos vive no corpo do WASM e não \
-          há captura: nenhuma fixture exercita macro",
-    evidence: &[
-        "re/vendor/yxt-mouse-sdk.pretty.js:1584-1597 (campos do evento, transWriteMacroKeyData)",
-        "crates/oemsdk-codec/fixtures/nex_lite_capture.mjs (não cobre macro)",
-    ],
-};
-
 /// Sensor 3955: o próprio vendor devolve `null` para o slot de 6 bytes.
 ///
 /// `Fj.decodeSlot` e `Fj.encodeSlotXY` começam com
@@ -116,7 +98,6 @@ pub const ALL: &[Unsupported] = &[
     PC_DRIVER_STATUS,
     DONGLE_RGB_BAR,
     DONGLE_3_RGB,
-    LITE_MACRO_BLOCK,
     LITE_SENSOR_3955,
     BATTERY_VOLTAGE_UNIT,
 ];
@@ -153,8 +134,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tabela_tem_seis_lacunas_e_todas_tem_prova() {
-        assert_eq!(ALL.len(), 6);
+    fn tabela_tem_cinco_lacunas_e_todas_tem_prova() {
+        assert_eq!(ALL.len(), 5);
         for entry in ALL {
             assert!(!entry.command.is_empty());
             assert!(!entry.why.is_empty());

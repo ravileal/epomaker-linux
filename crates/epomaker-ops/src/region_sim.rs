@@ -279,8 +279,11 @@ impl RegionBackend for SimulatedKeyboard {
             RegionKind::Identity => Ok(identity_for(BoardFamily::from_royuan(family))),
             RegionKind::KeymapLayers => {
                 let mut out = Vec::new();
-                for profile in 0..crate::region::ROYUAN_PROFILES as u8 {
-                    for layer in [LayerKind::Base, LayerKind::Fn] {
+                // Geometria real da família: 8 perfis × 2 camadas no yc500,
+                // 4 perfis × camada base no gen2 (a Fn não tem leitura medida).
+                let layers = royuan_layers_for(family);
+                for profile in 0..crate::region::royuan_profiles(family) as u8 {
+                    for &layer in layers {
                         for index in 0..page_count(family) {
                             let at = Page::new(layer, profile, index);
                             let bytes = match layer {
@@ -317,23 +320,17 @@ impl RegionBackend for SimulatedKeyboard {
         match kind {
             RegionKind::Identity => Ok(()), // somente leitura; conferida depois
             RegionKind::KeymapLayers => {
-                let expected: usize = (0..crate::region::ROYUAN_PROFILES as u8)
-                    .flat_map(|_| [LayerKind::Base, LayerKind::Fn])
-                    .map(|_| -> usize {
-                        (0..page_count(family))
-                            .map(|index| page_len(family, index))
-                            .sum()
-                    })
-                    .sum();
+                let expected = crate::region::royuan_keymap_bytes(family);
                 if bytes.len() != expected {
                     return Err(OpError::WriteFailed {
                         region: kind.name().to_string(),
                         reason: format!("{expected} bytes esperados, {} recebidos", bytes.len()),
                     });
                 }
+                let layers = royuan_layers_for(family);
                 let mut offset = 0usize;
-                for profile in 0..crate::region::ROYUAN_PROFILES as u8 {
-                    for layer in [LayerKind::Base, LayerKind::Fn] {
+                for profile in 0..crate::region::royuan_profiles(family) as u8 {
+                    for &layer in layers {
                         for index in 0..page_count(family) {
                             let len = page_len(family, index);
                             let page_bytes = &bytes[offset..offset + len];
@@ -422,6 +419,14 @@ impl RegionBackend for SimulatedKeyboard {
     fn writes(&self) -> usize {
         // O contador do próprio dublê conta frames de slot/página/luz.
         SimulatedKeyboard::writes(self)
+    }
+}
+
+/// Camadas que o dublê percorre: a Fn só existe onde há leitura para ela.
+fn royuan_layers_for(family: royuan_codec::Family) -> &'static [LayerKind] {
+    match crate::region::royuan_layers(family) {
+        1 => &[LayerKind::Base],
+        _ => &[LayerKind::Base, LayerKind::Fn],
     }
 }
 

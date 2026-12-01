@@ -53,11 +53,11 @@
 //!
 //! ## O que **não** está estabelecido
 //!
-//! Em [`UNKNOWNS`] e, com prova e recusa tipada, em [`unsupported`]: o framing
-//! do Nex LITE (dentro do WASM), significado dos bytes de status além do 1,
-//! payload dos cinco comandos que só existem na enumeração, semântica de cinco
-//! registradores declarados e não usados, layout dos blocos de atalho e de
-//! macro, o sensor de slot de 6 bytes e a unidade da tensão de bateria.
+//! Em [`UNKNOWNS`] e, com prova e recusa tipada, em [`unsupported`]: o
+//! significado dos bytes de status além do 1, o payload dos cinco comandos que
+//! só existem na enumeração, a semântica de cinco registradores declarados e
+//! não usados, o layout dos blocos de atalho, o sensor de slot de 6 bytes e a
+//! unidade da tensão de bateria.
 
 #![forbid(unsafe_code)]
 
@@ -84,7 +84,7 @@ pub use frame::{
 pub use lighting::{DongleRgb, DpiLight};
 pub use nex_lite::{
     Cmd as LiteCmd, ConnectInfo, Device as LiteDevice, DpiConfig as LiteDpi, FeatureTransport,
-    Frame as LiteFrame, LedColors, Rgb as LiteRgb,
+    Frame as LiteFrame, LedColors, Macro, MacroBinding, MacroEvent, Rgb as LiteRgb,
 };
 pub use opcodes::{status_flags, Cmd};
 pub use rate::Rate;
@@ -111,8 +111,6 @@ pub const UNKNOWNS: &[&str] = &[
     "registradores declarados e nunca lidos/escritos pelo bundle: DecorLightBase (160), \
      DecorLightSwitch (167), MovingOff (179), WheelDebounceTime (227), DebounceReleaseTime (229)",
     "layout interno dos blocos de atalho (256 + tecla * 32, 32 bytes) além do fato de existirem",
-    "layout do bloco de macro (768 + id * 384): 31 bytes de cabeçalho, 5 bytes por evento, 1 byte \
-     de rodapé, nome de 30 bytes — a codificação dos eventos não foi decodificada aqui",
     "unidade da tensão de bateria (bytes 7 e 8, big-endian): o vendor exibe o número cru",
     "se o dongle valida o checksum dos frames que encaminha",
     "por que a UI oferece 6 estágios de DPI (dpiConfig.maxStages) e o protocolo tem 8 slots",

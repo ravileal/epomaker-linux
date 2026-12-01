@@ -12,8 +12,8 @@ use epomaker_ops::{
     RegionBackend, RegionBackup, RegionFault, RegionIdentity, RegionKind, RegionSim, RegionStatus,
     SimulatedKeyboard, FAMILIES, REGIONS,
 };
-use royuan_codec::{KeySlot, LayerKind};
 use epomaker_ops::{Fault, Slot};
+use royuan_codec::{KeySlot, LayerKind};
 
 /// Um dispositivo de teste: o dublê ROYUAN real ou o backend opaco.
 enum Dev {
@@ -189,8 +189,7 @@ fn all_families_complete_backup_diff_restore_cycle() {
         assert_eq!(RegionBackup::load(&path).unwrap().digest(), backup.digest());
 
         dev.mutate(family);
-        let current =
-            RegionBackup::capture(&mut dev, prov.as_ref(), id.clone(), "depois").unwrap();
+        let current = RegionBackup::capture(&mut dev, prov.as_ref(), id.clone(), "depois").unwrap();
         let changes = diff_region_backups(&backup, &current).unwrap();
         assert!(
             changes.iter().any(|change| change.changed()),
@@ -234,8 +233,8 @@ fn backup_records_unsupported_regions_with_reason() {
     for family in FAMILIES {
         let prov = provider(family);
         let mut dev = Dev::new(family);
-        let backup = RegionBackup::capture(&mut dev, prov.as_ref(), identity(family), "matriz")
-            .unwrap();
+        let backup =
+            RegionBackup::capture(&mut dev, prov.as_ref(), identity(family), "matriz").unwrap();
         for spec in prov.regions() {
             let dump = backup.region(spec.kind).expect("toda região é registrada");
             assert_eq!(dump.status, spec.status);
@@ -335,7 +334,10 @@ fn region_set_mismatch_is_refused_before_any_write() {
         let before = target.writes();
         let err = restore_region_backup(&mut target, to_prov.as_ref(), &backup)
             .expect_err("restore não pode aceitar backup de outra família");
-        assert!(matches!(err, epomaker_ops::OpError::RegionSetMismatch { .. }));
+        assert!(matches!(
+            err,
+            epomaker_ops::OpError::RegionSetMismatch { .. }
+        ));
         assert_eq!(
             target.writes(),
             before,
@@ -357,8 +359,7 @@ fn partial_backup_aborts_before_any_write() {
         assert!(
             matches!(
                 err,
-                epomaker_ops::OpError::ShortRead { .. }
-                    | epomaker_ops::OpError::ReadFailed { .. }
+                epomaker_ops::OpError::ShortRead { .. } | epomaker_ops::OpError::ReadFailed { .. }
             ),
             "{}: {err:?}",
             family.name()
@@ -474,4 +475,77 @@ fn from_backup_does_not_materialise_unsupported_regions() {
         .map(|spec| spec.kind)
         .collect();
     assert_eq!(restored.write_order(), expected.as_slice());
+}
+
+#[test]
+fn an_old_schema_backup_is_refused_instead_of_being_reinterpreted() {
+    let family = BoardFamily::RoyuanGen2;
+    let prov = provider(family);
+    let mut dev = Dev::new(family);
+    let backup = RegionBackup::capture(&mut dev, prov.as_ref(), identity(family), "v2").unwrap();
+    assert_eq!(backup.schema, epomaker_ops::REGION_SCHEMA);
+
+    let mut json: serde_json::Value =
+        serde_json::from_slice(&serde_json::to_vec(&backup).unwrap()).expect("backup é JSON");
+    json["schema"] = serde_json::json!(1);
+    let path = tmp_path("old-schema.json");
+    std::fs::write(&path, serde_json::to_vec_pretty(&json).unwrap()).unwrap();
+
+    let error = RegionBackup::load(&path).expect_err("schema 1 não pode carregar");
+    let text = format!("{error}");
+    assert!(text.contains("schema de backup por região 1"), "{text}");
+    assert!(text.contains("capture um backup novo"), "{text}");
+    assert!(
+        text.contains(&epomaker_ops::REGION_SCHEMA.to_string()),
+        "a mensagem nomeia o schema suportado: {text}"
+    );
+
+    // E um backup v1 construído à mão também é recusado antes de qualquer
+    // leitura ou escrita.
+    let old: RegionBackup = serde_json::from_value(json).expect("estrutura v1");
+    let error = old
+        .verify_matches(prov.as_ref())
+        .expect_err("verify_matches recusa schema antigo");
+    assert!(format!("{error}").contains("schema"), "{error}");
+}
+
+#[test]
+fn the_gen2_keymap_region_is_four_base_layers_of_512_bytes() {
+    let spec = epomaker_ops::specs_for(BoardFamily::RoyuanGen2)
+        .into_iter()
+        .find(|spec| spec.kind == RegionKind::KeymapLayers)
+        .expect("gen2 tem keymap");
+    assert_eq!(spec.len, 2048, "4 perfis × 1 camada × 512 bytes");
+    assert_eq!(spec.len, epomaker_ops::ROYUAN_KEYMAP_GEN2);
+    assert!(
+        spec.opcodes
+            .iter()
+            .all(|op| op.code != 0x90 && op.code != 0x10),
+        "GET_FN/SET_FN não entram no gen2"
+    );
+
+    // O dublê também segue a geometria real, então a captura fecha em tamanho.
+    let prov = provider(BoardFamily::RoyuanGen2);
+    let mut dev = Dev::new(BoardFamily::RoyuanGen2);
+    let backup = RegionBackup::capture(
+        &mut dev,
+        prov.as_ref(),
+        identity(BoardFamily::RoyuanGen2),
+        "gen2",
+    )
+    .unwrap();
+    let dump = backup.region(RegionKind::KeymapLayers).unwrap();
+    assert!(dump.status.is_supported(), "o keymap gen2 é capturável");
+    assert_eq!(dump.bytes.len(), 2048);
+    // Nenhum byte da camada Fn entra no blob: o último byte é o último slot do
+    // perfil 3 na camada base.
+    assert_eq!(
+        epomaker_ops::royuan_keymap_bytes(royuan_codec::Family::Gen2),
+        2048
+    );
+    assert_eq!(
+        epomaker_ops::royuan_layers(royuan_codec::Family::Gen2),
+        1,
+        "a Fn não é capturada no gen2"
+    );
 }

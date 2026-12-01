@@ -86,6 +86,20 @@ pub enum Error {
     #[error("frame de status do dongle implausível: {0}")]
     BadStatusFrame(&'static str),
 
+    /// Campo do LED do receptor fora da faixa que o próprio vendor valida em
+    /// `Ik`/`Lk` (`re/vendor/bundle.pretty.js:73667-73685`).
+    #[error("LED do receptor: {field} = {value} fora de {min}..={max}")]
+    ReceiverLedOutOfRange {
+        /// Nome do campo.
+        field: &'static str,
+        /// Valor recebido.
+        value: u8,
+        /// Menor valor aceito.
+        min: u8,
+        /// Maior valor aceito.
+        max: u8,
+    },
+
     /// Erro devolvido pela implementação de [`crate::Transport`].
     #[error("transporte: {0}")]
     Transport(String),
