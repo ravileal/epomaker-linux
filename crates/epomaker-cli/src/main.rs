@@ -21,6 +21,7 @@ use crate::write_path as wp;
 
 mod board;
 mod error;
+mod kmread;
 mod region_path;
 mod snapshot;
 mod write_path;
@@ -40,15 +41,22 @@ USAGE:
                                   flagging a frame that is just our own echo
     epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N]
                         [--wait-ms N] [--stop-on-deaf] [--out PATH] [--report-id N]
-                        [--family F|--catalogue] [--plan-only]
-                                  read-only opcode sweep. The opcode list comes
+                        [--family F|--catalogue] [--plan-only] [--candidate N]
+                        [--frame HEX] [--list-candidates] [--resume-after-timeout]
+                        [--resume-wait-ms N]
+                                  read-only frame sweep. The opcode list comes
                                   from royuan-codec's read_plan when the board is
                                   gen2, from the region model otherwise, and
                                   from the fixed catalogue list when --family is
                                   absent and the USB pair is unknown; --opcodes
                                   overrides all three and --catalogue forces the
                                   fixed list. --plan-only prints the plan and
-                                  exits without touching HID.
+                                  exits without touching HID, --list-candidates
+                                  numbers every codec frame, --candidate N probes
+                                  one of them and --frame HEX probes arbitrary
+                                  read bytes. --resume-after-timeout waits for
+                                  0x8F again after a timeout instead of stopping
+                                  the plan.
     epomaker watch [--socket PATH] [--json] [--count N]
                                   subscribe to epomakerd's watch.subscribe and
                                   print the snapshot and every event until
@@ -75,8 +83,14 @@ plan is built from royuan-codec's read_plan (gen2) or the region model, filtered
 by that same allowlist before anything is sent (exit 2 otherwise). It waits up to
 --wait-ms for 0x8F to answer before the first probe, sleeps --gap-ms between
 frames, and --out writes the JSON map even when the sweep aborts. A timeout
-aborts at once; --stop-on-deaf also aborts on the echo signature (our own frame
-back), which is what the HE65 V2 does after a GET burst.
+stops the plan, says the board is deaf and tells you to replug, and records the
+state in the JSON (deaf, deafAt, deafMessage) — exit 3. --resume-after-timeout
+waits --resume-wait-ms (default: --wait-ms) and only continues if 0x8F answers
+again. --stop-on-deaf also aborts on the echo signature (our own frame back,
+what the HE65 V2 does after a GET burst); it and --resume-after-timeout are
+mutually exclusive. One frame can be picked instead of the plan: --candidate N
+(list them all with --list-candidates) or --frame e5 07 00, a raw read frame
+judged by the opcode behind an optional 0xAA transport prefix.
 
 Writes NEVER happen without --yes. Every write path requires a backup file on
 disk for the connected board and prints the exact opcodes it will send.
@@ -103,6 +117,7 @@ fn main() -> ExitCode {
         "scan" => scan(),
         "identify" => with_ids(&args[1..], identify),
         "raw" => raw_cmd(&args[1..]),
+        "keymap-read" => keymap_read_cmd(&args[1..]),
         "probe-sweep" => probe_sweep_cmd(&args[1..]),
         "watch" => watch_cmd(&args[1..]),
         "status" => with_ids(&args[1..], status),
@@ -444,6 +459,33 @@ fn raw_cmd(args: &[String]) -> ExitCode {
     code
 }
 
+/// `keymap-read VID PID [--profile N] [--son N] [--gap-ms N]` — the whole
+/// keymap in one session, because the board stops answering between sessions.
+fn keymap_read_cmd(args: &[String]) -> ExitCode {
+    let vid = args.first().and_then(|s| parse_id(s));
+    let pid = args.get(1).and_then(|s| parse_id(s));
+    let (Some(vid), Some(pid)) = (vid, pid) else {
+        eprintln!("usage: epomaker keymap-read VID PID [--profile N] [--son N] [--gap-ms N]");
+        return ExitCode::FAILURE;
+    };
+    let profile = flag_value(args, "--profile")
+        .and_then(|v| parse_id(&v))
+        .unwrap_or(0) as u8;
+    let son = flag_value(args, "--son")
+        .and_then(|v| parse_id(&v))
+        .unwrap_or(0) as u8;
+    let gap = flag_value(args, "--gap-ms")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(20);
+    match kmread::run(vid, pid, profile, son, gap) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("erro: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn flag_value(args: &[String], flag: &str) -> Option<String> {
     args.iter()
         .position(|a| a == flag)
@@ -539,13 +581,26 @@ fn report_identify(reply: &[u8; REPORT_LEN], request: &[u8; REPORT_LEN]) -> Exit
 /// Write opcodes are rejected here, before the device is opened, so an
 /// accidental `0x07` can never reach the keyboard.
 fn probe_sweep_cmd(args: &[String]) -> ExitCode {
+    if has_flag(args, "--list-candidates") {
+        let list = rplan::candidates();
+        for item in &list {
+            println!("{}", item.describe());
+        }
+        eprintln!(
+            "{} frame(s) candidato(s); sonda um com --candidate N",
+            list.len()
+        );
+        return ExitCode::SUCCESS;
+    }
+
     let vid = args.first().and_then(|s| parse_id(s));
     let pid = args.get(1).and_then(|s| parse_id(s));
     let (Some(vid), Some(pid)) = (vid, pid) else {
         eprintln!(
             "usage: epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] \
              [--gap-ms N] [--wait-ms N] [--stop-on-deaf] [--out PATH] [--family F] \
-             [--catalogue] [--plan-only]"
+             [--catalogue] [--plan-only] [--candidate N] [--frame HEX] \
+             [--list-candidates] [--resume-after-timeout] [--resume-wait-ms N]"
         );
         return ExitCode::FAILURE;
     };
@@ -561,51 +616,85 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
         None => None,
     };
 
-    let plan = match &explicit {
-        Some(opcodes) => {
-            let mut plan = rplan::ReadPlan::catalogue();
-            plan.steps = opcodes
-                .iter()
-                .filter_map(|code| {
-                    probe::read_name(*code).map(|name| rplan::PlanStep {
-                        opcode: *code,
-                        name,
-                        region: "manual",
-                    })
-                })
-                .collect();
-            plan.dropped = opcodes
-                .iter()
-                .copied()
-                .filter(|code| !probe::is_read_opcode(*code))
-                .collect();
-            plan
-        }
-        None if has_flag(args, "--catalogue") => rplan::ReadPlan::catalogue(),
-        None => {
-            let family = match family_flag(args) {
-                Ok(family) => family,
-                Err(e) => return fail(e),
-            };
-            match family.or_else(|| auto_family(vid, pid)) {
-                Some(family) => rplan::ReadPlan::for_family(family),
-                None => rplan::ReadPlan::catalogue(),
+    // One frame at a time: the three selectors are exclusive.
+    let frame_flag = flag(args, "--frame");
+    let candidate_flag = flag(args, "--candidate");
+    let chosen = [
+        explicit.is_some(),
+        frame_flag.is_some(),
+        candidate_flag.is_some(),
+    ]
+    .iter()
+    .filter(|used| **used)
+    .count();
+    if chosen > 1 {
+        eprintln!("--opcodes, --frame e --candidate são exclusivos; escolha um só");
+        return ExitCode::from(2);
+    }
+
+    let single: Option<probe::Request> = if let Some(text) = frame_flag {
+        match probe::parse_frame(text) {
+            Ok(request) => Some(request),
+            Err(e) => {
+                eprintln!("frame: {e}");
+                return ExitCode::FAILURE;
             }
         }
+    } else if let Some(text) = candidate_flag {
+        let index = match text.parse::<usize>() {
+            Ok(index) if index > 0 => index,
+            _ => {
+                eprintln!("candidate: {text:?} não é um número (a numeração começa em 1)");
+                return ExitCode::FAILURE;
+            }
+        };
+        match rplan::candidate(index) {
+            Some(item) => {
+                eprintln!("candidato: {}", item.describe());
+                Some(item.request())
+            }
+            None => {
+                eprintln!(
+                    "candidate {index} não existe: o plano do codec tem {} frame(s); \
+                     veja --list-candidates",
+                    rplan::candidates().len()
+                );
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        None
+    };
+
+    let plan = match probe_plan(args, vid, pid, &explicit) {
+        Ok(plan) => plan,
+        Err(e) => return fail(e),
     };
 
     if has_flag(args, "--plan-only") {
         println!("{}", plan.render());
         return ExitCode::SUCCESS;
     }
-    eprintln!("{}", plan.describe());
 
-    // Um `--opcodes` explícito é conferido **como foi pedido**: um write cai na
-    // recusa (exit 2) mesmo que o plano filtrado não o tenha.
-    let requested = explicit.clone().unwrap_or_else(|| plan.opcodes());
-    let opcodes = plan.opcodes();
+    let requests: Vec<probe::Request> = match &single {
+        Some(request) => {
+            eprintln!("frame avulso: 0x{:02x} {}", request.opcode, request.hex());
+            vec![request.clone()]
+        }
+        None => {
+            eprintln!("{}", plan.describe());
+            probe::requests_from_opcodes(&plan.opcodes())
+        }
+    };
 
-    // Hard stop before any HID access: only reads are allowed.
+    // Hard stop before any HID access: only reads are allowed. With --opcodes
+    // the check is on what was asked for, not on the filtered plan; a frame is
+    // judged by the opcode behind its 0xAA prefix.
+    let requested: Vec<u8> = match (&single, &explicit) {
+        (Some(request), _) => vec![request.opcode],
+        (None, Some(opcodes)) => opcodes.clone(),
+        (None, None) => plan.opcodes(),
+    };
     let writes = probe::refused_writes(&requested);
     if !writes.is_empty() {
         let listed: Vec<String> = writes.iter().map(|code| format!("0x{code:02x}")).collect();
@@ -617,12 +706,23 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     }
 
+    if has_flag(args, "--stop-on-deaf") && has_flag(args, "--resume-after-timeout") {
+        eprintln!(
+            "--stop-on-deaf e --resume-after-timeout se contradizem: um para na surdez, \
+             o outro espera a placa voltar; escolha um"
+        );
+        return ExitCode::from(2);
+    }
+
+    let wait_ms = number_flag(args, "--wait-ms").unwrap_or(30_000);
     let options = probe::Options {
-        opcodes,
+        requests,
         settle_ms: number_flag(args, "--settle-ms").unwrap_or(40),
         gap_ms: number_flag(args, "--gap-ms").unwrap_or(120),
-        wait_ms: number_flag(args, "--wait-ms").unwrap_or(30_000),
+        wait_ms,
         stop_on_deaf: has_flag(args, "--stop-on-deaf"),
+        resume_after_timeout: has_flag(args, "--resume-after-timeout"),
+        resume_wait_ms: number_flag(args, "--resume-wait-ms").unwrap_or(wait_ms),
     };
     let report_id = flag(args, "--report-id")
         .and_then(|v| parse_id(&v))
@@ -638,9 +738,9 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
     channel.set_report_id(report_id);
 
     eprintln!(
-        "probe-sweep: aguardando 0x8F por até {} ms antes de sondar {} opcode(s)",
+        "probe-sweep: aguardando 0x8F por até {} ms antes de sondar {} frame(s)",
         options.wait_ms,
-        options.opcodes.len()
+        options.requests.len()
     );
     let sweep = probe::sweep(&mut channel, &options);
     let json = probe::to_json(vid, pid, &sweep, &options);
@@ -657,12 +757,13 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
     }
 
     println!(
-        "resumo: {} sonda(s), {} resposta(s), {} eco(s), {} timeout(s), {} recusada(s)",
+        "resumo: {} sonda(s), {} resposta(s), {} eco(s), {} timeout(s), {} recusada(s), {} retomada(s)",
         sweep.frames.len(),
         sweep.answered(),
         sweep.echoes(),
         sweep.timeouts(),
-        sweep.refused()
+        sweep.refused(),
+        sweep.resumes
     );
     for frame in &sweep.frames {
         println!(
@@ -672,6 +773,18 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
             frame.name.unwrap_or("-"),
             frame.outcome.label()
         );
+    }
+    if sweep.deaf {
+        // Exit 3 is the replug signal: the plan stopped, nothing else was sent,
+        // and the JSON carries the same state.
+        eprintln!("SURDA: {}", probe::DEAF_MESSAGE);
+        if let Some(opcode) = sweep.deaf_at {
+            eprintln!(
+                "  parou em 0x{opcode:02x}; grave o JSON, recoloque o cabo e sonda de novo \
+                 (ou use --resume-after-timeout)"
+            );
+        }
+        return ExitCode::from(3);
     }
     if let Some(reason) = &sweep.aborted {
         eprintln!("INTERROMPIDO: {reason}");
@@ -686,6 +799,41 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
 
 fn number_flag(args: &[String], name: &str) -> Option<u64> {
     flag(args, name).and_then(|value| value.parse::<u64>().ok())
+}
+
+/// O plano de leitura de uma varredura, com as três origens do `probe-sweep`.
+fn probe_plan(
+    args: &[String],
+    vid: u16,
+    pid: u16,
+    explicit: &Option<Vec<u8>>,
+) -> Result<rplan::ReadPlan, CliError> {
+    if let Some(opcodes) = explicit {
+        let mut plan = rplan::ReadPlan::catalogue();
+        plan.steps = opcodes
+            .iter()
+            .filter_map(|code| {
+                probe::read_name(*code).map(|name| rplan::PlanStep {
+                    opcode: *code,
+                    name,
+                    region: "manual",
+                })
+            })
+            .collect();
+        plan.dropped = opcodes
+            .iter()
+            .copied()
+            .filter(|code| !probe::is_read_opcode(*code))
+            .collect();
+        return Ok(plan);
+    }
+    if has_flag(args, "--catalogue") {
+        return Ok(rplan::ReadPlan::catalogue());
+    }
+    Ok(match family_flag(args)?.or_else(|| auto_family(vid, pid)) {
+        Some(family) => rplan::ReadPlan::for_family(family),
+        None => rplan::ReadPlan::catalogue(),
+    })
 }
 
 /// Família de região de um par USB **só quando o catálogo é unânime**.
