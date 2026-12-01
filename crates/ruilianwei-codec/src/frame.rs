@@ -38,10 +38,22 @@ pub const USAGE: u16 = 145;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Command {
+    /// `getLightingList(true)` — lista de efeitos da luz lateral.
+    SideLightList = 0x02,
+    /// `getLightingConfig` / `setLightingConfig` com `side = false` — efeito principal.
+    LightingEffect = 0x07,
+    /// `getLightingConfig` / `setLightingConfig` com `side = true` — efeito lateral.
+    SideLightEffect = 0x08,
+    /// `getCustomLightValue`, `setCustomLighting`, `getCustomNumber` — cor por tecla.
+    CustomLighting = 0x09,
+    /// `getLightingList(false)` — lista de efeitos da luz principal.
+    LightingList = 0x0A,
     /// `rlw_fn_lock_diagnostic` — leitura do bitmap de teclas bloqueadas na camada Fn.
     FnLock = 0x0E,
     /// `rlw_factory_reset`, `rlw_set_win_lock` — bloco de opções gerais.
     Settings = 0x14,
+    /// `getLayoutKey`, `setKeyMapping`, `setFnKeyMapping` — keymap das duas camadas.
+    Keymap = 0x18,
     /// `rlw_macro_read_*`, `rlw_macro_write_*`, `rlw_macro_delete_*`.
     Macro = 0x19,
     /// `rlw_*_report_rate`, `rlw_trigger_*`, `rlw_set_trigger_mode*`,
@@ -63,8 +75,14 @@ impl Command {
     /// Converte o byte de comando de volta para o enum.
     pub const fn from_u8(value: u8) -> Option<Self> {
         match value {
+            0x02 => Some(Command::SideLightList),
+            0x07 => Some(Command::LightingEffect),
+            0x08 => Some(Command::SideLightEffect),
+            0x09 => Some(Command::CustomLighting),
+            0x0A => Some(Command::LightingList),
             0x0E => Some(Command::FnLock),
             0x14 => Some(Command::Settings),
+            0x18 => Some(Command::Keymap),
             0x19 => Some(Command::Macro),
             0x21 => Some(Command::RgbAndTrigger),
             0x22 => Some(Command::AdvancedKey),
@@ -78,8 +96,14 @@ impl Command {
     /// Nome da tarefa usada pelo vendor para este comando.
     pub const fn vendor_task(self) -> &'static str {
         match self {
+            Command::SideLightList => "getLightingList(side)",
+            Command::LightingEffect => "getLightingConfig/setLightingConfig(main)",
+            Command::SideLightEffect => "getLightingConfig/setLightingConfig(side)",
+            Command::CustomLighting => "getCustomLightValue/setCustomLighting/getCustomNumber",
+            Command::LightingList => "getLightingList(main)",
             Command::FnLock => "rlw_fn_lock_diagnostic",
             Command::Settings => "rlw_factory_reset/rlw_set_win_lock",
+            Command::Keymap => "getLayoutKey/setKeyMapping/setFnKeyMapping",
             Command::Macro => "rlw_macro_*",
             Command::RgbAndTrigger => "rlw_trigger_*/rlw_*_report_rate",
             Command::AdvancedKey => "rlw_adv_key_*",
@@ -147,6 +171,29 @@ pub enum Error {
         /// Recebido.
         got: usize,
     },
+    /// `matrixIndex` fora da matriz de 132 teclas.
+    KeyIndexOutOfRange {
+        /// Índice recebido.
+        got: u16,
+        /// Último índice válido.
+        max: u16,
+    },
+    /// Camada de keymap desconhecida (só existem 0 e 2).
+    UnknownLayer(u8),
+    /// Índice de perfil fora do intervalo do modelo.
+    ProfileOutOfRange {
+        /// Índice recebido.
+        got: u8,
+        /// Último índice válido.
+        max: u8,
+    },
+    /// Pacote de outro comando onde se esperava este.
+    UnexpectedCommand {
+        /// Comando esperado.
+        expected: u8,
+        /// Comando recebido.
+        got: u8,
+    },
 }
 
 impl fmt::Display for Error {
@@ -172,6 +219,16 @@ impl fmt::Display for Error {
             Error::UnknownValue(v) => write!(f, "valor de enumeração desconhecido: {v}"),
             Error::InvalidLength { expected, got } => {
                 write!(f, "comprimento inválido: esperado {expected}, recebido {got}")
+            }
+            Error::KeyIndexOutOfRange { got, max } => {
+                write!(f, "matrixIndex {got} fora da matriz 0..={max}")
+            }
+            Error::UnknownLayer(v) => write!(f, "camada de keymap desconhecida: {v}"),
+            Error::ProfileOutOfRange { got, max } => {
+                write!(f, "perfil {got} fora do intervalo 0..={max}")
+            }
+            Error::UnexpectedCommand { expected, got } => {
+                write!(f, "comando inesperado: esperado 0x{expected:02X}, veio 0x{got:02X}")
             }
         }
     }
@@ -271,9 +328,10 @@ impl Packet {
 
     /// Monta a feature report de 64 bytes: report ID + pacote.
     ///
-    /// O vendor nunca monta esse buffer no JS — o SDK (`hid-manager.min`) faz
-    /// isso. A correspondência pacote de 63 bytes + report ID 1 = report de 64
-    /// bytes é [INFERIDO] a partir de `reportId: 1` e `Uint8Array(63)`.
+    /// O vendor nunca monta esse buffer: passa os 63 bytes para
+    /// `device.sendReport(1, pacote)` e deixa o ID como argumento
+    /// (`hid-manager.pretty.js:14`). Este helper existe para o caminho do
+    /// `hidraw`, que recebe os 64 bytes com o ID na frente.
     pub fn to_feature_report(&self) -> [u8; PACKET_LEN + 1] {
         let mut report = [0u8; PACKET_LEN + 1];
         report[0] = REPORT_ID;

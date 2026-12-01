@@ -143,12 +143,32 @@ browser; e o catálogo continua sendo dado, não código.
 Ele contém `getLayoutKey`, `setKey` e as rotinas de iluminação — exatamente o que faltava
 para fechar keymap e luz da pilha 睿联威.
 
+
+## 5.5 Fase 5 — escrita reversível e prova
+
+| Frente | Testes | Estado |
+|---|---|---|
+| `epomaker-hw` + CLI | 123 | adapter real sobre o transporte, `backup`/`diff`/`restore`/`apply` com `--yes` obrigatório |
+| `ruilianwei-codec` | 116 | keymap (leitura/escrita paginada, 10 páginas), luz principal e side, luz por tecla (8 páginas), perfis |
+| `epomaker-acceptance` | 57 | harness `probe`/`run`/`verify` com proof JSON e invariante inicial = final |
+| `ch585-codec` | 34 | 15 comandos dos mouses 8K: DPI, report rate, bateria, slots de macro, dongle |
+| `via-registry` | 12 | 10/10 definições VIA oficiais baixadas (HTTP 200) e embutidas, com `via-export` |
+
+**Prova executada nesta máquina** (`run --simulate --yes`): 145 GETs, backup de 102.868 B,
+uma escrita reversível no slot 12, read-back idêntico, restore, snapshot final igual ao
+inicial — e o `verify` **rejeita** um proof adulterado (testado mudando o hash final).
+
+Total do workspace: **704 testes**.
+
+O que a fase 5 **não** prova: nada disso rodou em placa. O proof tem o campo
+`simulated: true`; a coluna de hardware do relatório continua em 0/7 até existir um
+proof com `simulated: false`.
+
 ## 6. Pendências, em ordem de valor
 
-1. Ligar `epomaker-ops` + `epomaker-backup` à CLI e ao HID real (é o que transforma o
-   invariante provado em simulador em ferramenta usável).
-2. Usar o `hid-manager` recuperado para fechar keymap e iluminação da pilha 睿联威.
-3. **Prova em hardware:** uma placa por família, com snapshot antes e depois.
-4. Cobrir CH585 (9) e OEM SDK (4) — são mouses, fora do escopo de teclado.
-5. Daemon/API: expor a mesma superfície gRPC do fornecedor ou ficar em CLI.
-6. Registry legado do driver antigo, para a cauda longa.
+1. **Prova em hardware:** `epomaker-accept run --yes` numa placa real por família, gerando
+   proof com `simulated: false`. É o único item que move a coluna de hardware.
+2. OEM SDK (4 mouses Nex/YXT) — única família ainda sem codec.
+3. Daemon/API: expor a superfície gRPC do fornecedor ou assumir CLI+lib como produto.
+4. Registry legado do driver antigo, para a cauda longa fora do hub.
+5. Verificar em hardware o caminho de feature report da 睿联威 (o SDK usa output report).

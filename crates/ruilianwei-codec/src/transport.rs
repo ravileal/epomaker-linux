@@ -11,8 +11,12 @@ pub const FEATURE_REPORT_LEN: usize = PACKET_LEN + 1;
 
 /// Interface mínima de HID que o codec precisa.
 ///
-/// A montagem do report de 64 bytes (`report ID 1` + 63 bytes) é [INFERIDO]; o
-/// vendor só declara `reportId: 1` e escreve buffers de 63 bytes.
+/// O SDK do vendor não monta report de 64 bytes: chama
+/// `device.sendReport(1, pacote)` com os 63 bytes, deixando o ID como argumento
+/// separado (`hid-manager.pretty.js:14`). `to_feature_report()` e o nome
+/// `send_feature_report` ficam como o caminho mais comum no `hidraw` do Linux
+/// (64 bytes com o ID na frente) — quem implementa escolhe qual dos dois
+/// escrever, e é por isso que o trait recebe o buffer já montado.
 pub trait Transport {
     /// Erro do backend (io, hidraw, mock).
     type Error;

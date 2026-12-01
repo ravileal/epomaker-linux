@@ -16,20 +16,22 @@
 //! | [`frame`] | — | pacote de 63 bytes, cabeçalho de 5 bytes, resposta |
 //! | [`fn_lock`] | `0x0E` | bitmap de teclas bloqueadas na Fn |
 //! | [`settings`] | `0x14` | reset de fábrica, Win Lock |
-//! | [`macro`] | `0x19` | 10 slots de 256 bytes, 5 páginas de 58 |
+//! | [`keymap`] | `0x18` | 2 camadas × 132 teclas de 4 bytes, 10 páginas de 56 |
+//! | [`macros`] | `0x19` | 10 slots de 256 bytes, 5 páginas de 58 |
 //! | [`trigger`] | `0x21` | curso/RT, calibração, travel test |
 //! | [`report_rate`] | `0x21` | 1000/500/250/125 Hz por divisor |
+//! | [`profile`] | `0x21 [5]=0x11/0x12` | perfil ativo (até 4 no HE30 PRO) |
 //! | [`advanced_key`] | `0x22` | 40 slots (DKS/MT/TGL/RS) |
 //! | [`adc`] | `0x23` | stream de 22 canais |
 //! | [`socd`] | `0x24` | 20 slots, 2 páginas, power |
 //! | [`shaft`] | `0x25` | tipo de eixo por tecla (132 bytes) |
+//! | [`lighting`] | `0x02/0x07/0x08/0x09/0x0A` | efeito com cor, listas, camada custom |
 //!
 //! ## O que não está aqui
 //!
-//! Keymap, iluminação e identificação passam pelo SDK de alto nível no vendor
-//! (`getLayoutKey`, `setKey`, `getLighting`, `setLighting`, `initData`) e não
-//! têm bytes no JS público. Ver `README.md` e `PROTOCOL.md` — nada foi
-//! inventado para preencher essas lacunas.
+//! Identificação (`initProduct`/`initSupport`, comandos `0x0D` e `0x01`) está
+//! documentada em `PROTOCOL.md` com os bytes que o SDK manda, mas não tem
+//! encoder aqui. Ver `README.md` e `PROTOCOL.md` — nada foi inventado.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -39,7 +41,10 @@ pub mod advanced_key;
 pub mod device;
 pub mod fn_lock;
 pub mod frame;
+pub mod keymap;
+pub mod lighting;
 pub mod macro_slot;
+pub mod profile;
 pub mod report_rate;
 pub mod settings;
 pub mod shaft;

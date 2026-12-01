@@ -1,18 +1,26 @@
 //! `epomaker` — CLI over the extracted registry and the HID transport.
 //!
-//! Read-only by design: every command in this binary issues GET opcodes or
-//! receiver status polls. Write paths (keymap, lighting, macro, firmware) are
-//! gated behind `--allow-write` in a later phase and are not implemented yet.
+//! Leitura por padrão: `catalog`, `scan`, `identify`, `status` e `snapshot`
+//! emitem GET. Os comandos de escrita (`backup`, `diff`, `restore`, `apply`)
+//! montam o plano primeiro e **só** tocam no teclado com `--yes`; sem a flag,
+//! imprimem o dry-run e saem com sucesso.
 
 use std::process::ExitCode;
 
 use epomaker_hid::{op, Relay, Transport, REPORT_LEN};
 use epomaker_registry::{Family, Registry};
 
+use crate::board::Board;
+use crate::error::CliError;
+use crate::write_path as wp;
+
+mod board;
+mod error;
 mod snapshot;
+mod write_path;
 
 const USAGE: &str = "\
-epomaker — EPOMAKER / ROYUAN keyboard tooling (read-only)
+epomaker — EPOMAKER / ROYUAN keyboard tooling
 
 USAGE:
     epomaker catalog [family]     list the embedded device registry
@@ -22,6 +30,19 @@ USAGE:
     epomaker scan                 enumerate HID devices and resolve them
     epomaker identify [VID PID]   identify a board (relay flow if wireless)
     epomaker status [VID PID]     read 2.4G receiver status frame
+
+    epomaker backup VID PID --out PATH [--note TEXT]
+                                  capture every page + lighting, write a backup
+    epomaker diff PATH_A PATH_B   semantic changes between two backups
+    epomaker restore PATH [--plan|--yes] [VID PID]
+                                  print the restore plan; --yes applies it
+    epomaker apply --keymap LAYER:INDEX:VALUE [--profile N] [--backup PATH]
+                   [--plan|--yes] [VID PID]
+                                  remap one slot; dry-run without --yes
+
+Writes NEVER happen without --yes. Every write path requires a backup file on
+disk for the connected board and prints the exact opcodes it will send.
+--keymap VALUE forms: hid:04, consumer:00E9, macro:1,3, raw:0A010000.
 
 VID/PID accept hex (3151) or 0x-prefixed form.
 ";
@@ -40,6 +61,10 @@ fn main() -> ExitCode {
         "scan" => scan(),
         "identify" => with_ids(&args[1..], identify),
         "status" => with_ids(&args[1..], status),
+        "backup" => backup_cmd(&args[1..]),
+        "diff" => diff_cmd(&args[1..]),
+        "restore" => restore_cmd(&args[1..]),
+        "apply" => apply_cmd(&args[1..]),
         "" | "-h" | "--help" | "help" => {
             print!("{USAGE}");
             ExitCode::SUCCESS
@@ -126,9 +151,8 @@ fn discover() -> ExitCode {
             .and_then(|i| i.product.clone())
             .unwrap_or_else(|| "-".into());
         println!("\n{vid:04x}:{pid:04x}  {product}");
-        let collection = epomaker_hid::discovery::pick_config_collection(
-            &interfaces, *vid, *pid, &candidates,
-        );
+        let collection =
+            epomaker_hid::discovery::pick_config_collection(&interfaces, *vid, *pid, &candidates);
         match &collection {
             Some(c) => println!(
                 "  config collection : iface {} usage {:04x}/{:02x}",
@@ -159,7 +183,11 @@ fn discover() -> ExitCode {
                 .unwrap_or_default();
             println!(
                 "  capabilities      : {}{}{}",
-                if feats.is_empty() { "none".into() } else { feats.join("+") },
+                if feats.is_empty() {
+                    "none".into()
+                } else {
+                    feats.join("+")
+                },
                 profiles,
                 m.protocol_id
                     .as_deref()
@@ -179,7 +207,13 @@ fn protocol() -> ExitCode {
     let total: usize = tables.iter().map(|t| t.entries.len()).sum();
     println!("{} named command table(s), {total} entries", tables.len());
     for t in &tables {
-        println!("\n{} ({} entries, {}:{})", t.object, t.entries.len(), t.source, t.line);
+        println!(
+            "\n{} ({} entries, {}:{})",
+            t.object,
+            t.entries.len(),
+            t.source,
+            t.line
+        );
         let mut line = String::new();
         for (name, value) in &t.entries {
             let item = format!("{name}={value}  ");
@@ -204,12 +238,7 @@ fn variants_cmd(args: &[String]) -> ExitCode {
             let all = protocol_variants::variants();
             println!("{} protocol variants", all.len());
             for v in all {
-                println!(
-                    "  {:<22} {:>3} commands  {}",
-                    v.id,
-                    v.table.len(),
-                    v.family
-                );
+                println!("  {:<22} {:>3} commands  {}", v.id, v.table.len(), v.family);
             }
             println!("\nuse `epomaker variants collisions` for the name collisions");
             ExitCode::SUCCESS
@@ -360,12 +389,15 @@ fn status(vid: u16, pid: u16) -> ExitCode {
                 println!("status  : {}", hex(&st[..9]));
                 println!("battery : {}%", st[1]);
                 println!("accept  : {}", st[5]);
-                println!("target  : {}", match st[6] {
-                    1 => "keyboard",
-                    2 => "mouse",
-                    3 => "both",
-                    _ => "none",
-                });
+                println!(
+                    "target  : {}",
+                    match st[6] {
+                        1 => "keyboard",
+                        2 => "mouse",
+                        3 => "both",
+                        _ => "none",
+                    }
+                );
                 ExitCode::SUCCESS
             }
             Err(e) => {
@@ -377,6 +409,268 @@ fn status(vid: u16, pid: u16) -> ExitCode {
             eprintln!("cannot open device: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// `backup VID PID --out PATH [--note TEXT]`: captura e grava.
+fn backup_cmd(args: &[String]) -> ExitCode {
+    let ids = positional_ids(args);
+    let (vid, pid) = match ids {
+        Some(ids) => ids,
+        None => {
+            eprintln!("usage: epomaker backup VID PID --out PATH [--note TEXT]");
+            return ExitCode::FAILURE;
+        }
+    };
+    let out = match flag(args, "--out") {
+        Some(path) => path,
+        None => {
+            eprintln!("backup exige --out PATH");
+            return ExitCode::FAILURE;
+        }
+    };
+    let note = flag(args, "--note").unwrap_or("captura via epomaker backup");
+    match run_backup(vid, pid, std::path::Path::new(out), note) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => fail(e),
+    }
+}
+
+fn run_backup(vid: u16, pid: u16, out: &std::path::Path, note: &str) -> Result<(), CliError> {
+    let board = Board::from_registry(vid, pid)?;
+    let mut keyboard = epomaker_hw::HidKeyboard::open(vid, pid)?;
+    let report = wp::capture(&mut keyboard, &board, out, note)?;
+    println!("backup gravado em {}", report.path.display());
+    if let Some(archived) = &report.archived {
+        println!("cópia para o apply em {}", archived.display());
+    }
+    println!(
+        "resumo: {} páginas, {} slots, {} perfis, iluminação {:02x}{:02x}{:02x}",
+        report.pages,
+        report.slots,
+        report.profiles,
+        report.lighting[0],
+        report.lighting[1],
+        report.lighting[2]
+    );
+    println!(
+        "identidade: {} {} [{}]",
+        board.usb(),
+        board.model,
+        board.variant
+    );
+    Ok(())
+}
+
+/// `diff PATH_A PATH_B`: mudanças semânticas e contagens.
+fn diff_cmd(args: &[String]) -> ExitCode {
+    let paths: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
+    if paths.len() != 2 {
+        eprintln!("usage: epomaker diff PATH_A PATH_B");
+        return ExitCode::FAILURE;
+    }
+    match wp::diff_files(
+        std::path::Path::new(paths[0]),
+        std::path::Path::new(paths[1]),
+    ) {
+        Ok(report) => {
+            println!("{}", report.render());
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(e),
+    }
+}
+
+/// `restore PATH [--plan|--yes] [VID PID]`: plano por padrão, escrita só com
+/// `--yes`.
+fn restore_cmd(args: &[String]) -> ExitCode {
+    let path = match args.first() {
+        Some(path) if !path.starts_with("--") => path,
+        _ => {
+            eprintln!("usage: epomaker restore PATH [--plan|--yes] [VID PID]");
+            return ExitCode::FAILURE;
+        }
+    };
+    let ids = positional_ids(&args[1..]);
+    let yes = has_flag(args, "--yes");
+    match run_restore_cli(std::path::Path::new(path), ids, yes) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => fail(e),
+    }
+}
+
+fn run_restore_cli(
+    path: &std::path::Path,
+    ids: Option<(u16, u16)>,
+    yes: bool,
+) -> Result<(), CliError> {
+    let board = match ids {
+        Some((vid, pid)) => Board::from_registry(vid, pid)?,
+        None => detect_board()?,
+    };
+    let mut keyboard = epomaker_hw::HidKeyboard::open(board.vendor_id, board.product_id)?;
+    let outcome = wp::run_restore(&mut keyboard, &board, path, yes)?;
+    println!("{}", outcome.report.render());
+    match &outcome.applied {
+        Some(applied) => println!(
+            "restore aplicado: {} escrita(s), {} página(s) conferidas{}",
+            applied.writes,
+            applied.pages_verified,
+            if applied.lighting {
+                ", iluminação incluída"
+            } else {
+                ""
+            }
+        ),
+        None => println!(
+            "dry-run: nada foi escrito; use --yes para aplicar em {}",
+            board.usb()
+        ),
+    }
+    println!("alvo: {}", outcome.target.display());
+    Ok(())
+}
+
+/// `apply --keymap LAYER:INDEX:VALUE [--profile N] [--backup PATH] [--yes]`.
+fn apply_cmd(args: &[String]) -> ExitCode {
+    let keymap = match flag(args, "--keymap") {
+        Some(value) => value,
+        None => {
+            eprintln!("apply exige --keymap CAMADA:INDICE:VALOR (ex.: base:12:hid:04)");
+            return ExitCode::FAILURE;
+        }
+    };
+    let profile = match flag(args, "--profile") {
+        Some(text) => match text.parse::<u8>() {
+            Ok(value) => value,
+            Err(_) => {
+                eprintln!("--profile inválido: {text}");
+                return ExitCode::FAILURE;
+            }
+        },
+        None => 0,
+    };
+    let spec = match wp::parse_spec(keymap, profile) {
+        Ok(spec) => spec,
+        Err(e) => return fail(e),
+    };
+    let ids = positional_ids(args);
+    let yes = has_flag(args, "--yes");
+    let backup = flag(args, "--backup").map(std::path::PathBuf::from);
+    match run_apply_cli(&spec, ids, backup, yes) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => fail(e),
+    }
+}
+
+fn run_apply_cli(
+    spec: &wp::KeymapSpec,
+    ids: Option<(u16, u16)>,
+    backup: Option<std::path::PathBuf>,
+    yes: bool,
+) -> Result<(), CliError> {
+    let board = match ids {
+        Some((vid, pid)) => Board::from_registry(vid, pid)?,
+        None => detect_board()?,
+    };
+    let backup_path = backup.unwrap_or_else(|| board.backup_path());
+    if !yes {
+        let state = if backup_path.exists() {
+            "presente"
+        } else {
+            "ausente"
+        };
+        println!("backup da placa: {} ({state})", backup_path.display());
+    }
+    let mut keyboard = epomaker_hw::HidKeyboard::open(board.vendor_id, board.product_id)?;
+    let outcome = wp::run_keymap_apply(&mut keyboard, &board, spec, &backup_path, yes)?;
+    println!("{}", outcome.report.render());
+    match &outcome.applied {
+        Some(applied) => println!(
+            "apply aplicado: {} escrita(s), {} página(s) conferidas, {} slot(s)",
+            applied.writes, applied.pages_verified, applied.slots
+        ),
+        None => println!(
+            "dry-run: nada foi escrito; use --yes para aplicar em {}",
+            board.usb()
+        ),
+    }
+    Ok(())
+}
+
+/// Resolve a placa conectada pelo catálogo, exigindo uma única candidata.
+fn detect_board() -> Result<Board, CliError> {
+    let registry = Registry::embedded();
+    let interfaces = epomaker_hid::discovery::enumerate()
+        .map_err(|e| CliError::Usage(format!("não consigo enumerar HID: {e}")))?;
+    let mut boards: Vec<Board> = Vec::new();
+    for interface in &interfaces {
+        if registry
+            .by_usb_ids(interface.vendor_id, interface.product_id)
+            .is_empty()
+        {
+            continue;
+        }
+        if let Ok(board) = Board::from_registry(interface.vendor_id, interface.product_id) {
+            if !boards
+                .iter()
+                .any(|b| b.vendor_id == board.vendor_id && b.product_id == board.product_id)
+            {
+                boards.push(board);
+            }
+        }
+    }
+    match boards.len() {
+        1 => Ok(boards.remove(0)),
+        0 => Err(CliError::Usage(
+            "nenhuma placa ROYUAN conhecida conectada; passe VID PID explicitamente".to_string(),
+        )),
+        _ => Err(CliError::Usage(format!(
+            "mais de uma placa conectada ({}); passe VID PID explicitamente",
+            boards.iter().map(Board::usb).collect::<Vec<_>>().join(", ")
+        ))),
+    }
+}
+
+fn fail(error: CliError) -> ExitCode {
+    eprintln!("erro: {error}");
+    ExitCode::FAILURE
+}
+
+fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
+    args.iter()
+        .position(|arg| arg == name)
+        .and_then(|index| args.get(index + 1))
+        .map(String::as_str)
+}
+
+fn has_flag(args: &[String], name: &str) -> bool {
+    args.iter().any(|arg| arg == name)
+}
+
+/// Os dois primeiros tokens que não são flag nem valor de flag.
+fn positional_ids(args: &[String]) -> Option<(u16, u16)> {
+    const WITH_VALUE: [&str; 5] = ["--out", "--note", "--keymap", "--profile", "--backup"];
+    let mut ids = Vec::new();
+    let mut index = 0;
+    while index < args.len() {
+        let arg = &args[index];
+        if WITH_VALUE.contains(&arg.as_str()) {
+            index += 2;
+            continue;
+        }
+        if arg.starts_with("--") {
+            index += 1;
+            continue;
+        }
+        if let Some(id) = parse_id(arg) {
+            ids.push(id);
+        }
+        index += 1;
+    }
+    match ids.as_slice() {
+        [vid, pid, ..] => Some((*vid, *pid)),
+        _ => None,
     }
 }
 

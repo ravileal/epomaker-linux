@@ -38,7 +38,7 @@ def codec_for(family, present):
         "QmkVia": "via-codec",
         "Sonix": "sonix-codec",
         "Ruilianwei": "ruilianwei-codec",
-        "RoyuanCh585": None,
+        "RoyuanCh585": "ch585-codec",
         "OemSdk": None,
         "Unknown": None,
     }

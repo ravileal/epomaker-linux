@@ -1,0 +1,522 @@
+//! Linha de comando: `probe`, `run`, `verify`.
+//!
+//! Códigos de saída (contrato, não sugestão):
+//!
+//! | código | significado |
+//! |---|---|
+//! | 0 | deu certo |
+//! | 1 | falhou (sem hardware, identify sem resposta, proof inválido) |
+//! | 2 | recusado: falta `--yes` |
+//! | 3 | identidade ou variante de protocolo não resolvida |
+//! | 4 | gate de snapshot (GETs sem resposta) ou slot não endereçável |
+//! | 64 | linha de comando inválida |
+//!
+//! O parser é estrito de propósito: uma flag desconhecida é erro, não um
+//! `--yes` que passou batido.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use epomaker_ops::SimulatedKeyboard;
+
+use crate::audit::Audited;
+use epomaker_registry::Registry;
+use royuan_codec::{Family, LayerKind};
+
+use crate::board::{self, Candidate, ResolvedBoard};
+use crate::hidkey::HidKeyboard;
+use crate::proof::{self, Proof};
+use crate::probe::{self, ProbeOptions};
+use crate::run::{self, plan_text, Outcome, RunConfig};
+
+const USAGE: &str = "\
+epomaker-accept — harness de aceitação de hardware EPOMAKER/ROYUAN
+
+USO
+  epomaker-accept probe [--vid 0x3151 --pid 0x5038] [--simulate] [--family yc500|gen2] [--json]
+      Enumera HID, resolve a placa no catálogo e pergunta o 0x8f (direto ou pelo relay).
+
+  epomaker-accept run [--yes] [--simulate] [opções]
+      Sem --yes: imprime o plano e sai com 2, sem enviar um frame.
+      Com --yes: snapshot, backup, UMA escrita reversível, leitura de volta, restore,
+      snapshot final e proof em JSON.
+
+  epomaker-accept verify ARQUIVO [--json]
+      Confere a consistência do proof (inicial = final, leitura de volta em toda
+      escrita, nenhum opcode destrutivo) e sai com 0 ou 1.
+
+OPÇÕES DE run
+  --vid HEX / --pid HEX      placa alvo (sem isso, a primeira placa do catálogo anexada)
+  --family FAMÍLIA           yc500 (padrão no simulado) ou gen2
+  --backup CAMINHO           backup do orquestrador (padrão epomaker-accept.backup.json)
+  --portable CAMINHO         backup versionado do epomaker-backup (padrão <backup>.epbak)
+  --proof CAMINHO            proof JSON (padrão epomaker-accept.proof.json)
+  --profile N                perfil do slot de teste (0..7, padrão 0)
+  --slot N                   slot de teste (padrão 12)
+  --layer base|fn            camada do slot (padrão base)
+  --max-unanswered N         GETs sem resposta tolerados (padrão 0)
+  --retries N                releituras por GET (padrão 1)
+
+O blocklist (reset 0x01/0x02, userpic 0x0c, macro 0x0b/0x16) não tem flag de
+escape: a sequência nunca envia um desses opcodes, e verify recusa prova que os
+contenha.
+";
+
+/// Argumentos já separados em flags com valor e interruptores.
+#[derive(Debug, Default)]
+struct Parsed {
+    values: BTreeMap<String, String>,
+    switches: Vec<String>,
+}
+
+impl Parsed {
+    fn has(&self, name: &str) -> bool {
+        self.switches.iter().any(|switch| switch == name)
+    }
+
+    fn value(&self, name: &str) -> Option<&str> {
+        self.values.get(name).map(String::as_str)
+    }
+
+    fn number_u8(&self, name: &str) -> Result<Option<u8>, String> {
+        match self.value(name) {
+            None => Ok(None),
+            Some(raw) => raw
+                .parse::<u8>()
+                .map(Some)
+                .map_err(|_| format!("--{name} espera um número 0..255, veio {raw:?}")),
+        }
+    }
+
+    fn number_u16(&self, name: &str) -> Result<Option<u16>, String> {
+        match self.value(name) {
+            None => Ok(None),
+            Some(raw) => parse_u16(raw)
+                .map(Some)
+                .ok_or_else(|| format!("--{name} espera um id USB (0x3151 ou 12625), veio {raw:?}")),
+        }
+    }
+
+    fn number_usize(&self, name: &str) -> Result<Option<usize>, String> {
+        match self.value(name) {
+            None => Ok(None),
+            Some(raw) => raw
+                .parse::<usize>()
+                .map(Some)
+                .map_err(|_| format!("--{name} espera um inteiro, veio {raw:?}")),
+        }
+    }
+}
+
+fn parse_u16(raw: &str) -> Option<u16> {
+    let trimmed = raw.trim();
+    if let Some(hex) = trimmed.strip_prefix("0x").or_else(|| trimmed.strip_prefix("0X")) {
+        u16::from_str_radix(hex, 16).ok()
+    } else {
+        trimmed.parse::<u16>().ok()
+    }
+}
+
+fn parse_args(args: &[String], value_flags: &[&str], switch_flags: &[&str]) -> Result<Parsed, String> {
+    let mut parsed = Parsed::default();
+    let mut index = 0;
+    while index < args.len() {
+        let arg = args[index].clone();
+        if !arg.starts_with("--") {
+            return Err(format!("argumento inesperado: {arg:?}"));
+        }
+        let (name, inline) = match arg.split_once('=') {
+            Some((name, value)) => (name.to_string(), Some(value.to_string())),
+            None => (arg.clone(), None),
+        };
+        if value_flags.contains(&name.as_str()) {
+            let value = match inline {
+                Some(value) => value,
+                None => {
+                    index += 1;
+                    args.get(index)
+                        .cloned()
+                        .ok_or_else(|| format!("{name} exige um valor"))?
+                }
+            };
+            parsed
+                .values
+                .insert(name.trim_start_matches("--").to_string(), value);
+        } else if switch_flags.contains(&name.as_str()) {
+            if inline.is_some() {
+                return Err(format!("{name} não aceita valor"));
+            }
+            parsed
+                .switches
+                .push(name.trim_start_matches("--").to_string());
+        } else {
+            return Err(format!("flag desconhecida: {name}"));
+        }
+        index += 1;
+    }
+    Ok(parsed)
+}
+
+fn family_of(raw: &str) -> Result<Family, String> {
+    match raw {
+        "yc500" | "royuan-yc500" | "y1" => Ok(Family::Yc500),
+        "gen2" | "royuan-gen2" | "yc500-v2" => Ok(Family::Gen2),
+        other => Err(format!("família desconhecida: {other:?} (use yc500 ou gen2)")),
+    }
+}
+
+fn layer_of(raw: &str) -> Result<LayerKind, String> {
+    match raw {
+        "base" => Ok(LayerKind::Base),
+        "fn" | "Fn" => Ok(LayerKind::Fn),
+        other => Err(format!("camada desconhecida: {other:?} (use base ou fn)")),
+    }
+}
+
+/// Ponto de entrada. Devolve o código de saída do processo.
+pub fn main() -> i32 {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    if argv.is_empty() {
+        print!("{USAGE}");
+        return crate::EXIT_USAGE;
+    }
+    if argv[0] == "--help" || argv[0] == "-h" || argv[0] == "help" {
+        print!("{USAGE}");
+        return crate::EXIT_OK;
+    }
+    if argv[0] == "--version" {
+        println!("epomaker-accept {}", crate::VERSION);
+        return crate::EXIT_OK;
+    }
+    let rest = &argv[1..];
+    let outcome = match argv[0].as_str() {
+        "probe" => cmd_probe(rest),
+        "run" => cmd_run(rest),
+        "verify" => cmd_verify(rest),
+        other => Err(format!("subcomando desconhecido: {other:?}")),
+    };
+    match outcome {
+        Ok(code) => code,
+        Err(message) => {
+            eprintln!("erro: {message}");
+            eprintln!("use `epomaker-accept --help` para a lista de comandos");
+            crate::EXIT_USAGE
+        }
+    }
+}
+
+fn cmd_probe(args: &[String]) -> Result<i32, String> {
+    let parsed = parse_args(
+        args,
+        &["--vid", "--pid", "--family"],
+        &["--simulate", "--json"],
+    )?;
+    let prefer = parsed.value("family").map(family_of).transpose()?;
+    let options = ProbeOptions {
+        vendor_id: parsed.number_u16("vid")?,
+        product_id: parsed.number_u16("pid")?,
+        simulate: parsed.has("simulate"),
+        prefer,
+        json: parsed.has("json"),
+    };
+    let report = probe::probe(&options)?;
+    if options.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report.json()).unwrap_or_else(|_| "{}".to_string())
+        );
+    } else {
+        println!("{}", report.text());
+    }
+    Ok(report.exit)
+}
+
+fn cmd_run(args: &[String]) -> Result<i32, String> {
+    let parsed = parse_args(
+        args,
+        &[
+            "--vid",
+            "--pid",
+            "--family",
+            "--backup",
+            "--portable",
+            "--proof",
+            "--profile",
+            "--slot",
+            "--layer",
+            "--max-unanswered",
+            "--retries",
+        ],
+        &["--yes", "--simulate"],
+    )?;
+
+    let simulated = parsed.has("simulate");
+    let confirm = parsed.has("yes");
+    let mut cfg = RunConfig::new(confirm, simulated);
+    if let Some(path) = parsed.value("backup") {
+        cfg.backup_path = PathBuf::from(path);
+        if parsed.value("portable").is_none() {
+            cfg.portable_path = run::with_extension(&cfg.backup_path, "epbak");
+        }
+    }
+    if let Some(path) = parsed.value("portable") {
+        cfg.portable_path = PathBuf::from(path);
+    }
+    if let Some(path) = parsed.value("proof") {
+        cfg.proof_path = PathBuf::from(path);
+    }
+    if let Some(value) = parsed.number_u8("profile")? {
+        cfg.profile = value;
+    }
+    if let Some(value) = parsed.number_u8("slot")? {
+        cfg.slot = value;
+    }
+    if let Some(value) = parsed.number_u8("retries")? {
+        cfg.retries = value;
+    }
+    if let Some(value) = parsed.number_usize("max-unanswered")? {
+        cfg.max_unanswered = value;
+    }
+    if let Some(raw) = parsed.value("layer") {
+        cfg.layer = layer_of(raw)?;
+    }
+
+    let target = match resolve_target(&parsed, simulated)? {
+        Target::Found(resolution) => resolution,
+        Target::NoneAttached => {
+            println!(
+                "nenhuma placa do catálogo está anexada; use --simulate ou passe --vid/--pid de uma placa anexada"
+            );
+            return Ok(crate::EXIT_FAILED);
+        }
+        Target::Unresolved(detail) => {
+            println!("recusado: {detail}");
+            return Ok(crate::EXIT_UNRESOLVED);
+        }
+    };
+    let resolution = target;
+
+    if !confirm {
+        println!("{}", plan_text(&resolution.board, &cfg));
+        return Ok(crate::EXIT_REFUSED);
+    }
+
+    let outcome = if simulated {
+        let mut keyboard = Audited::new(SimulatedKeyboard::new(resolution.board.family));
+        run::execute(&mut keyboard, &resolution.board, &resolution.candidates, &cfg)?
+    } else {
+        let device = match HidKeyboard::open_auto(&resolution.board) {
+            Ok(device) => device,
+            Err(error) => {
+                println!(
+                    "não foi possível abrir {}: {error}",
+                    resolution.board.usb()
+                );
+                return Ok(crate::EXIT_FAILED);
+            }
+        };
+        println!(
+            "aberto {} via {}",
+            resolution.board.usb(),
+            if device.relayed() { "relay 2.4GHz" } else { "HID direto" }
+        );
+        let mut keyboard = Audited::new(device);
+        run::execute(&mut keyboard, &resolution.board, &resolution.candidates, &cfg)?
+    };
+
+    report_outcome(&outcome, &cfg)
+}
+
+/// O alvo de um `run`, antes de abrir qualquer coisa.
+enum Target {
+    Found(board::Resolution),
+    /// Nenhuma placa do catálogo está anexada.
+    NoneAttached,
+    /// A placa foi pedida ou encontrada, mas não resolve.
+    Unresolved(String),
+}
+
+fn resolve_target(parsed: &Parsed, simulated: bool) -> Result<Target, String> {
+    let prefer = parsed.value("family").map(family_of).transpose()?;
+    if simulated {
+        return match board::simulate(prefer) {
+            Ok(resolution) => Ok(Target::Found(resolution)),
+            Err(error) => Ok(Target::Unresolved(error.to_string())),
+        };
+    }
+    let registry = Registry::embedded();
+    let ids = match (parsed.number_u16("vid")?, parsed.number_u16("pid")?) {
+        (Some(vendor_id), Some(product_id)) => Some((vendor_id, product_id, None)),
+        (None, None) => attached_target(&registry),
+        _ => return Err("--vid e --pid vão juntos".to_string()),
+    };
+    let Some((vendor_id, product_id, interface)) = ids else {
+        return Ok(Target::NoneAttached);
+    };
+    match board::resolve(&registry, vendor_id, product_id, interface) {
+        Ok(resolution) => Ok(Target::Found(resolution)),
+        Err(error) => Ok(Target::Unresolved(error.to_string())),
+    }
+}
+
+fn attached_target(registry: &Registry) -> Option<(u16, u16, Option<i32>)> {
+    let interfaces = epomaker_hid::discovery::enumerate().ok()?;
+    interfaces
+        .iter()
+        .find(|interface| !registry.by_usb_ids(interface.vendor_id, interface.product_id).is_empty())
+        .map(|interface| {
+            (
+                interface.vendor_id,
+                interface.product_id,
+                Some(interface.interface_number),
+            )
+        })
+}
+
+fn report_outcome(outcome: &Outcome, cfg: &RunConfig) -> Result<i32, String> {
+    match outcome {
+        Outcome::DryRun => {
+            println!("dry-run: nada foi lido nem escrito");
+            Ok(crate::EXIT_REFUSED)
+        }
+        Outcome::Refused(refusal) => {
+            println!("{refusal}");
+            Ok(refusal.code.exit_code())
+        }
+        Outcome::Failed(proof) | Outcome::Passed(proof) => {
+            proof
+                .write(&cfg.proof_path)
+                .map_err(|error| format!("não foi possível gravar o proof: {error}"))?;
+            let written = Proof::read(&cfg.proof_path)
+                .map_err(|error| format!("proof gravado não relê: {error}"))?;
+            let problems = proof::verify(&written);
+
+            println!("{}", describe(&written));
+            for step in &written.steps {
+                println!(
+                    "  {} {} ({:.3} ms, {} leitura(s), {} escrita(s)): {}",
+                    if step.ok { "✓" } else { "✗" },
+                    step.name,
+                    step.micros as f64 / 1000.0,
+                    step.reads,
+                    step.writes,
+                    step.detail
+                );
+            }
+            println!("proof: {}", cfg.proof_path.display());
+            if problems.is_empty() {
+                println!("verify: ok — inicial = final, escrita com leitura de volta, nenhum opcode destrutivo");
+                Ok(crate::EXIT_OK)
+            } else {
+                for problem in &problems {
+                    println!("  ✗ {problem}");
+                }
+                Ok(crate::EXIT_FAILED)
+            }
+        }
+    }
+}
+
+fn describe(proof: &Proof) -> String {
+    let write = proof.writes.first();
+    format!(
+        "{} {} — {} ({}, família {}){}",
+        if proof.result == proof::Verdict::Pass {
+            "PASS"
+        } else {
+            "FAIL"
+        },
+        if proof.simulated {
+            "simulado"
+        } else {
+            "hardware"
+        },
+        proof.board.model,
+        proof.board.usb,
+        proof.board.protocol_family,
+        write
+            .map(|write| format!(
+                "; {} → {:02x?} → {:02x?} ({} byte(s) diferentes)",
+                write.region, write.before, write.probe, write.byte_delta
+            ))
+            .unwrap_or_default()
+    )
+}
+
+fn cmd_verify(args: &[String]) -> Result<i32, String> {
+    let mut json = false;
+    let mut path: Option<PathBuf> = None;
+    for arg in args {
+        match arg.as_str() {
+            "--json" => json = true,
+            other if other.starts_with("--") => {
+                return Err(format!("flag desconhecida: {other}"));
+            }
+            other => {
+                if path.is_some() {
+                    return Err("verify aceita um arquivo só".to_string());
+                }
+                path = Some(PathBuf::from(other));
+            }
+        }
+    }
+    let Some(path) = path else {
+        return Err("verify exige o caminho de um proof".to_string());
+    };
+    let proof = Proof::read(&path).map_err(|error| error.to_string())?;
+    let problems = proof::verify(&proof);
+    if json {
+        let value = serde_json::json!({
+            "path": path.display().to_string(),
+            "ok": problems.is_empty(),
+            "result": proof.result.as_str(),
+            "simulated": proof.simulated,
+            "usb": proof.board.usb,
+            "writes": proof.writes.len(),
+            "initial_sha256": proof.initial_image.sha256,
+            "final_sha256": proof.final_image.sha256,
+            "problems": problems.iter().map(|problem| serde_json::json!({
+                "code": problem.code,
+                "detail": problem.detail,
+            })).collect::<Vec<_>>(),
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&value).unwrap_or_else(|_| "{}".to_string())
+        );
+        return Ok(if problems.is_empty() {
+            crate::EXIT_OK
+        } else {
+            crate::EXIT_FAILED
+        });
+    }
+
+    println!("proof: {}", path.display());
+    println!("{}", describe(&proof));
+    println!(
+        "inicial: {} bytes, sha256 {}",
+        proof.initial_image.bytes,
+        proof.initial_image.sha256
+    );
+    println!(
+        "final:   {} bytes, sha256 {}",
+        proof.final_image.bytes,
+        proof.final_image.sha256
+    );
+    println!("opcodes usados: {:02x?}", proof.opcodes_used);
+    if problems.is_empty() {
+        println!("verify: ok — invariante intacta");
+        Ok(crate::EXIT_OK)
+    } else {
+        println!("verify: FALHOU com {} problema(s)", problems.len());
+        for problem in &problems {
+            println!("  ✗ {problem}");
+        }
+        Ok(crate::EXIT_FAILED)
+    }
+}
+
+/// Candidatos do catálogo para a placa resolvida (reuso pelo probe e pelos testes).
+pub fn candidates_for(board: &ResolvedBoard) -> Vec<Candidate> {
+    board::candidates(&Registry::embedded(), board.vendor_id, board.product_id)
+}

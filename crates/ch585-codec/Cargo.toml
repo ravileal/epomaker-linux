@@ -1,0 +1,16 @@
+[package]
+name = "ch585-codec"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Codec for the ROYUAN CH585 8 kHz dongle family (mice)"
+
+# Nada de HID aqui: o crate só monta e interpreta os 64 bytes do feature
+# report. Quem fala com o dispositivo implementa `Transport` em outro lugar.
+[dependencies]
+thiserror = { workspace = true }
+
+# Usado só nos testes: confere que os opcodes de LED do receptor batem com a
+# tabela `dongle-ch585` que a crate `protocol-variants` já extraiu do vendor.
+[dev-dependencies]
+protocol-variants = { path = "../protocol-variants" }

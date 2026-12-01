@@ -11,25 +11,25 @@
       "name": "inventário + transporte",
       "weight": 0.3,
       "progress": 1.0,
-      "evidence": "71/71 modelos classificados, 13 variantes, 525 linhas citadas, checksums, relay 2.4G"
+      "evidence": "71/71 classificados, 13 variantes, checksums, relay 2.4G, discovery por coleção do registro"
     },
     {
       "name": "codecs por família",
       "weight": 0.25,
-      "progress": 0.75,
-      "evidence": "ROYUAN, VIA, Sonix e 睿联威 com código; 睿联威 sem keymap/luz (SDK ausente), Sonix família B incompleta"
+      "progress": 0.9,
+      "evidence": "ROYUAN, VIA (+10 definições oficiais), Sonix, 睿联威 (keymap/luz fechados) e CH585; falta OEM SDK (4 mouses)"
     },
     {
       "name": "leitura e escrita segura",
       "weight": 0.25,
-      "progress": 0.55,
-      "evidence": "epomaker-ops (24 testes) e epomaker-backup (72 testes) provam o invariante em simulador; ainda não ligados à CLI nem ao HID real"
+      "progress": 0.7,
+      "evidence": "HidKeyboard + CLI backup/diff/restore/apply com gate --yes e harness de aceite com proof verificável; nada disso rodou em placa"
     },
     {
       "name": "prova em hardware",
       "weight": 0.15,
       "progress": 0.05,
-      "evidence": "só o frame de status do receptor; nenhuma família validada em placa"
+      "evidence": "só o frame de status do receptor; 0/7 famílias com proof não-simulado"
     },
     {
       "name": "daemon/API",

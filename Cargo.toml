@@ -12,6 +12,10 @@ members = [
     "crates/epomaker-backup",
     "crates/ruilianwei-codec",
     "crates/unknown-mapping",
+    "crates/epomaker-hw",
+    "crates/epomaker-acceptance",
+    "crates/ch585-codec",
+    "crates/via-registry",
 ]
 
 [workspace.package]

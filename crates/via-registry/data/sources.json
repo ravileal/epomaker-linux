@@ -1,0 +1,138 @@
+{
+  "discovered": "2026-11-30",
+  "note": "Every definition is the vendor's own zip, published from the VIA JSON article. Article and archive were fetched over plain HTTPS; the status column is the HTTP status observed for each request.",
+  "sources": [
+    {
+      "model": "Galaxy100",
+      "vendor_id": "0x342d",
+      "product_id": "0xe489",
+      "article": "https://epomaker.com/blogs/via-json/epomaker-galaxy100-json",
+      "article_status": 200,
+      "download": "https://epomaker.com/cdn/shop/files/epomaker_galaxy100_usb_json.zip",
+      "download_status": 200,
+      "asset": "galaxy100.json",
+      "verdict": "usable",
+      "reason": "matrix 6x19, one keymap layout, 101 matrix positions, all in bounds; VIA marker (vendorId/productId/layouts.keymap). Layer count is not part of the VIA definition format and is read from the keyboard with GET_LAYER_COUNT."
+    },
+    {
+      "model": "Galaxy100",
+      "vendor_id": "0x36b0",
+      "product_id": "0x30d4",
+      "article": "https://epomaker.com/blogs/via-json/epomaker-galaxy100-jsonfor-galaxy-100-purchased-after-october-2025",
+      "article_status": 200,
+      "download": "https://epomaker.com/cdn/shop/files/EPOMAKER_Galaxy100_JSON_For_Galaxy_100_purchased_after_October_2025.zip",
+      "download_status": 200,
+      "asset": null,
+      "verdict": "incomplete",
+      "reason": "The post-October-2025 revision declares USB 0x36b0:0x30d4, which is not a record in the HUB catalog; the catalog's Galaxy100 is 0x342d:0xe489. Kept out of the embedded set so a definition can never claim an ID the catalog does not own."
+    },
+    {
+      "model": "Split70",
+      "vendor_id": "0x342d",
+      "product_id": "0xe491",
+      "article": "https://epomaker.com/blogs/via-json/epomaker-split70-json",
+      "article_status": 200,
+      "download": "https://epomaker.com/cdn/shop/files/Epomaker_Split70.zip",
+      "download_status": 200,
+      "asset": "split70.json",
+      "verdict": "usable",
+      "reason": "matrix 10x9, one keymap layout, 72 matrix positions, all in bounds; VIA marker present."
+    },
+    {
+      "model": "Split65",
+      "vendor_id": "0x342d",
+      "product_id": "0xe4c6",
+      "article": "https://epomaker.com/blogs/via-json/epomaker-split65-via-json-file",
+      "article_status": 200,
+      "download": "https://epomaker.com/cdn/shop/files/EPOMAKER_Split65_json.zip",
+      "download_status": 200,
+      "asset": "split65.json",
+      "verdict": "usable",
+      "reason": "matrix 12x9, one keymap layout, 69 matrix positions, all in bounds; VIA marker present."
+    },
+    {
+      "model": "Luma84",
+      "vendor_id": "0x342d",
+      "product_id": "0xe4d2",
+      "article": "https://epomaker.com/blogs/via-json/epomaker-luma84-via-json",
+      "article_status": 200,
+      "download": "https://epomaker.com/cdn/shop/files/Epomaker_Luma84_json.zip",
+      "download_status": 200,
+      "asset": "luma84.json",
+      "verdict": "usable",
+      "reason": "matrix 6x16, one keymap layout, 84 matrix positions, all in bounds; VIA marker present."
+    },
+    {
+      "model": "Luma100",
+      "vendor_id": "0x342d",
+      "product_id": "0xe506",
+      "article": "https://epomaker.com/blogs/via-json/epomaker-luma100-json",
+      "article_status": 200,
+      "download": "https://epomaker.com/cdn/shop/files/Epomaker_Luma100_json.zip",
+      "download_status": 200,
+      "asset": "luma100.json",
+      "verdict": "usable",
+      "reason": "matrix 6x19, one keymap layout, 100 matrix positions, all in bounds; VIA marker present."
+    },
+    {
+      "model": "Jade75",
+      "vendor_id": "0x342d",
+      "product_id": "0xe4fe",
+      "article": "https://www.kiiboom.com/blogs/support-qmk-via/kiiboom-jade75-json-file",
+      "article_status": 200,
+      "download": "https://cdn.shopify.com/s/files/1/0653/3985/0996/files/KiiBOOM_Jade75.zip?v=1750127000",
+      "download_status": 200,
+      "asset": "jade75.json",
+      "verdict": "usable",
+      "reason": "matrix 6x15, one keymap layout, 80 matrix positions, all in bounds; VIA marker present."
+    },
+    {
+      "model": "LOOP 65",
+      "vendor_id": "0x342d",
+      "product_id": "0xe473",
+      "article": "https://www.kiiboom.com/blogs/support-qmk-via/kiiboom-loop65-json-file",
+      "article_status": 200,
+      "download": "https://cdn.shopify.com/s/files/1/0653/3985/0996/files/KiiBOOM_LOOP_65.zip?v=1722827139",
+      "download_status": 200,
+      "asset": "loop65.json",
+      "verdict": "usable",
+      "reason": "matrix 5x15, one keymap layout, 70 matrix positions, all in bounds; VIA marker present."
+    },
+    {
+      "model": "LOOP 75",
+      "vendor_id": "0x342d",
+      "product_id": "0xe472",
+      "article": "https://www.kiiboom.com/blogs/support-qmk-via/kiiboom-loop75-json-file",
+      "article_status": 200,
+      "download": "https://cdn.shopify.com/s/files/1/0653/3985/0996/files/KiiBOOM_LOOP_75.zip?v=1722827108",
+      "download_status": 200,
+      "asset": "loop75.json",
+      "verdict": "usable",
+      "reason": "matrix 6x15, one keymap layout, 86 matrix positions, all in bounds; VIA marker present."
+    },
+    {
+      "model": "Moonshadow V2",
+      "vendor_id": "0x28e9",
+      "product_id": "0x3021",
+      "article": "https://www.kiiboom.com/blogs/support-qmk-via/kiiboom-moonshadow-v2-json",
+      "article_status": 200,
+      "download": "https://cdn.shopify.com/s/files/1/0653/3985/0996/files/KiiBOOM_Moonshadowv2.zip?v=1735892274",
+      "download_status": 200,
+      "asset": "moonshadow_v2.json",
+      "verdict": "usable",
+      "reason": "matrix 6x15, one keymap layout, 82 matrix positions, all in bounds; VIA marker present."
+    },
+    {
+      "model": "Cybrix 16",
+      "vendor_id": "0x5343",
+      "product_id": "0x0080",
+      "article": "https://www.kiiboom.com/blogs/support-qmk-via/kiiboom-cybrix-16-json-file",
+      "article_status": 200,
+      "download": "https://cdn.shopify.com/s/files/1/0653/3985/0996/files/Kiiboom-Cybrix16.zip?v=1739851002",
+      "download_status": 200,
+      "asset": "cybrix16.json",
+      "verdict": "usable",
+      "reason": "matrix 5x4, one keymap layout, 19 matrix positions, all in bounds; VIA marker present."
+    }
+  ]
+}

@@ -12,5 +12,10 @@ path = "src/main.rs"
 [dependencies]
 epomaker-hid = { path = "../epomaker-hid" }
 epomaker-registry = { path = "../epomaker-registry" }
+epomaker-ops = { path = "../epomaker-ops" }
+epomaker-backup = { path = "../epomaker-backup" }
+epomaker-hw = { path = "../epomaker-hw" }
+royuan-codec = { path = "../royuan-codec" }
 protocol-variants = { path = "../protocol-variants" }
+thiserror = { workspace = true }
 hidapi = { workspace = true }
