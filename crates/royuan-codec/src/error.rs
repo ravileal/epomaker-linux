@@ -39,6 +39,13 @@ pub enum Error {
     #[error("macro blob is truncated at byte {0}")]
     MacroTruncated(usize),
 
+    #[error("userpic picture is {got} bytes; {family} takes exactly {expected}")]
+    UserPicLength {
+        family: &'static str,
+        got: usize,
+        expected: usize,
+    },
+
     #[error("slot index {0} is out of range")]
     Slot(u8),
 

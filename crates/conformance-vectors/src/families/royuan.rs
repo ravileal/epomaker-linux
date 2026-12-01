@@ -22,6 +22,10 @@ use royuan_codec::read::{
     decode_debounce, decode_profile, join_matrix, keymap_page_frame, DeviceInfo, Framing, KbOption,
     MatrixPage, ReportRate, SleepTime, Target,
 };
+use royuan_codec::userpic::{
+    encode_userpic_read, image_bytes, join_userpic_pages, join_userpic_read, userpic_pages,
+    validate_image, UserPicPage, USERPIC_GEN2_BYTES, USERPIC_PAGES, USERPIC_YC500_BYTES,
+};
 use royuan_codec::{
     checksum_bit7, checksum_bit8, frame::frame_with, ChecksumSlot, Family, KeySlot, KeymapPage,
     LayerKind, LedFlags, LedParam, MacroPage, Os, ReceiverStatus, Rgb, Speed,
@@ -77,6 +81,10 @@ const BASE_LINE_1410: &str =
     "re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:1410-1431 (getReportRate)";
 const BASE_LINE_1432: &str =
     "re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:1432-1443 (setAutoOsen/getAutoOsen)";
+const BASE_LINE_216: &str =
+    "re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:216-225 (_setLightPic, 0x0C)";
+const BASE_LINE_238: &str =
+    "re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:238-248 (_getLightPic, 0x8C)";
 
 const YCBASE_LINE_37: &str =
     "re/analysis/he65v2/js/raw/yc500_a44a7b2b.pretty.js:37-47 (setSleepTime)";
@@ -90,6 +98,18 @@ const YCBASE_LINE_302: &str =
     "re/analysis/he65v2/js/raw/ycbase_f756a515.pretty.js:302-311 (_getFnKeyMatrix)";
 const YCBASE_LINE_416: &str =
     "re/analysis/he65v2/js/raw/ycbase_f756a515.pretty.js:416-419 (reset)";
+const YCBASE_LINE_177: &str =
+    "re/analysis/he65v2/js/raw/ycbase_f756a515.pretty.js:177-188 (_setLightPic, 0x0C)";
+const YCBASE_LINE_202: &str =
+    "re/analysis/he65v2/js/raw/ycbase_f756a515.pretty.js:202-211 (_getLightPic, 0x8C)";
+const YCBASE_LINE_318: &str =
+    "re/analysis/he65v2/js/raw/ycbase_f756a515.pretty.js:318-319 (setKBOption = async t => !1; getKBOption vazio)";
+
+/// The C++ implementation of the same upload, once the report ID is discounted.
+const OPENRGB_USERPIC: &str = "https://raw.githubusercontent.com/CalcProgrammer1/OpenRGB/master/Controllers/RoyuanKeyboardController/RoyuanKeyboardController.cpp:445-490 (SetUserPic: 7 quadros, 0x0C, 0xFF, len 56/42 + hi 1)";
+/// This repository's protocol notes: the two headers and the totals 384/378.
+const PROTOCOL_USERPIC: &str =
+    "re/analysis/he65v2/web/_src/PROTOCOL.md:567-593 (SET_USERPIC por família; GET não reflete a escrita)";
 
 const IMPLEMENTED: &[&str] = &[
     "SET_KEYMATRIX.yc500",
@@ -104,6 +124,7 @@ const IMPLEMENTED: &[&str] = &[
     "GET_LEDPARAM",
     "SET_SLEDPARAM",
     "GET_SLEDPARAM",
+    "SET_USERPIC/GET_USERPIC",
     "SINGLE_SLOT.yc500",
     "SINGLE_SLOT.gen2",
     "RECEIVER_STATUS",
@@ -148,20 +169,17 @@ pub fn run() -> FamilyReport {
     macro_read(&mut h);
     settings(&mut h);
     revision_and_reset(&mut h);
+    userpic(&mut h);
 
-    // Comandos que continuam sem código: cada um diz o que fecharia a lacuna.
-    for (cmd, why) in [
-        (
-            "SET_USERPIC/GET_USERPIC",
-            "opcode 0x0C/0x8C; payload de imagem (7 páginas de 56 com cabeçalho) não modelado",
-        ),
-        (
-            "SET_KBOPTION.yc500",
-            "a base yc500 define setKBOption = async t => !1 e getKBOption vazio (ycbase_f756a515.pretty.js:319-320)",
-        ),
-    ] {
-        h.gap(cmd, why);
-    }
+    // A única lacuna que sobra é do próprio vendor: a base yc500 anula o
+    // comando. O vetor abaixo prova a recusa tipada em vez de inventar bytes,
+    // então ela é *encerrada*, não aberta.
+    h.closed(
+        "SET_KBOPTION.yc500",
+        "o vendor não implementa: setKBOption = async t => !1 e getKBOption vazio \
+         (ycbase_f756a515.pretty.js:318-319); a crate recusa com Error::Layout em vez de \
+         inventar um layout que essa família nunca lê",
+    );
 
     h.finish()
 }
@@ -696,6 +714,17 @@ fn settings(h: &mut Harness) {
         "gen2: os em 1 (mac=1), fn em 2, anti em 3, rt/25 em 4, wasd em 5",
     );
 
+    // yc500: o próprio vendor anula o comando, então o único byte honesto é
+    // nenhum. O vetor prova a recusa tipada, não um layout inventado.
+    let refused = encode_set_kboption(Family::Yc500, &option);
+    h.record(
+        "SET_KBOPTION.yc500",
+        &[YCBASE_LINE_318],
+        refused.is_err(),
+        matches!(refused, Err(royuan_codec::Error::Layout(_))),
+        "setKBOption do yc500 é `async t => !1`: recusa com Error::Layout em vez de enviar bytes",
+    );
+
     // --- sleep timers ----------------------------------------------------
     let request = royuan_codec::read::encode_sleeptime(Framing::Classic).expect("sleeptime");
     let mut reply = [0u8; 64];
@@ -811,4 +840,115 @@ fn revision_and_reset(h: &mut Harness) {
             && yc500[1..7].iter().all(|b| *b == 0),
         "gen2 0x01 / yc500 0x02, resto zero, checksum em 7",
     );
+}
+
+/// `SET_USERPIC` / `GET_USERPIC` (`0x0C` / `0x8C`) — the per-key colour picture.
+///
+/// Same opcode in both famílias, header and total size different: 378 bytes
+/// (126 chaves) no gen2, 384 (128 chaves) no yc500. O C++ do OpenRGB reproduz o
+/// cabeçalho gen2 byte a byte (`RoyuanKeyboardController.cpp:445-490`).
+fn userpic(h: &mut Harness) {
+    let image: Vec<u8> = (0..USERPIC_GEN2_BYTES).map(|i| (i % 251) as u8).collect();
+    let pages = userpic_pages(Family::Gen2, 0, &image).expect("userpic gen2");
+
+    // Página 0: [0x0C, slot, 0xFF, page, 56, 0] + 56 bytes em 8.
+    let mut expected = vec![0x0C, 0x00, 0xFF, 0x00, 0x38, 0x00, 0x00, 0xBC];
+    expected.extend_from_slice(&image[..56]);
+    let decoded = UserPicPage::decode(Family::Gen2, &pages[0]).expect("decode userpic p0");
+    let refs: Vec<&[u8]> = pages.iter().map(|f| &f[..]).collect();
+    let joined = join_userpic_pages(Family::Gen2, &refs).expect("join userpic");
+    h.exact(
+        "SET_USERPIC/GET_USERPIC",
+        &[BASE_LINE_216, PROTOCOL_USERPIC, OPENRGB_USERPIC],
+        &expected,
+        &pages[0],
+        decoded.page == 0
+            && decoded.slot == 0
+            && decoded.payload == image[..56]
+            && joined == image
+            && pages.len() == USERPIC_PAGES as usize,
+        "página 0 de 7 (378 bytes = 126 chaves × RGB), header [0x0C, slot, 0xFF, page, len, 0]; as 7 páginas remontam a imagem",
+    );
+
+    // Página 6: comprimento literal 42 (`378 - 56 * 6`) e flag 1 no byte 5.
+    let mut expected = vec![0x0C, 0x00, 0xFF, 0x06, 0x2A, 0x01, 0x00, 0xC3];
+    expected.extend_from_slice(&image[336..]);
+    let last = UserPicPage::decode(Family::Gen2, &pages[6]).expect("decode userpic p6");
+    h.exact(
+        "SET_USERPIC.page6",
+        &[BASE_LINE_216, OPENRGB_USERPIC],
+        &expected,
+        &pages[6],
+        last.is_last() && last.payload.len() == 42 && pages[6][3] == 6,
+        "última página: 0x2A no byte 4 e 1 no byte 5 (LE16 298), 42 bytes úteis",
+    );
+
+    // yc500: outro cabeçalho e outra imagem (384 = 128 chaves × 3).
+    let image500: Vec<u8> = (0..USERPIC_YC500_BYTES).map(|i| (i % 253) as u8).collect();
+    let pages500 = userpic_pages(Family::Yc500, 0, &image500).expect("userpic yc500");
+    let mut expected = vec![0x0C, 0x00, 0x80, 0x01, 0x00, 0x00, 0x00, 0x72];
+    expected.extend_from_slice(&image500[..56]);
+    let refs500: Vec<&[u8]> = pages500.iter().map(|f| &f[..]).collect();
+    let joined500 = join_userpic_pages(Family::Yc500, &refs500).expect("join userpic yc500");
+    h.exact(
+        "SET_USERPIC.yc500",
+        &[YCBASE_LINE_177, PROTOCOL_USERPIC],
+        &expected,
+        &pages500[0],
+        joined500 == image500 && pages500[6][4] == 6 && pages500[6][5] == 0,
+        "yc500: [0x0C, 0, 384 lo, 384 hi, page, 0] — 384 bytes em 128 chaves",
+    );
+
+    // GET: seis páginas (0x8C, slot, 0xFF, page) e leitura que não devolve o que
+    // foi escrito: com eco, seis páginas dão 336 bytes, não 378.
+    let request = encode_userpic_read(Family::Gen2, 0, 0).expect("read userpic p0");
+    let mut pages_read: Vec<[u8; 64]> = Vec::new();
+    for page in 0..6usize {
+        let mut reply = [0u8; 64];
+        reply[..4].copy_from_slice(&[0x8C, 0x00, 0xFF, page as u8]);
+        reply[8..].copy_from_slice(&image512_slice(&image, page));
+        pages_read.push(reply);
+    }
+    let refs_read: Vec<&[u8]> = pages_read.iter().map(|r| &r[..]).collect();
+    let read = join_userpic_read(0, &refs_read).expect("join userpic read");
+    h.exact(
+        "GET_USERPIC",
+        &[BASE_LINE_238, YCBASE_LINE_202, PROTOCOL_USERPIC],
+        &[0x8C, 0x00, 0xFF, 0x00, 0, 0, 0, 0x74],
+        &request,
+        read.pages.len() == 6
+            && read.echoed_pages == 6
+            && read.bytes.len() == 336
+            && read.bytes == image[..336]
+            && encode_userpic_read(Family::Yc500, 0, 5)
+                .expect("yc500 read p5")
+                .starts_with(&[0x8C, 0x00, 0x05]),
+        "pedido é [0x8C, slot, 0xFF, page]; seis respostas com eco dão 336 bytes — a cauda de 42 nunca é lida",
+    );
+
+    // Recusa tipada do tamanho: o gen2 aceita 378 exatos.
+    let wrong = validate_image(Family::Gen2, &vec![0u8; 384]);
+    h.record(
+        "SET_USERPIC.size",
+        &[BASE_LINE_216, PROTOCOL_USERPIC],
+        matches!(
+            wrong,
+            Err(royuan_codec::Error::UserPicLength {
+                got: 384,
+                expected: 378,
+                ..
+            })
+        ),
+        image_bytes(Family::Gen2) == 378 && image_bytes(Family::Yc500) == 384,
+        "378 recusado para 384 bytes (e vice-versa): erro tipado, não padding",
+    );
+}
+
+/// 56 bytes da imagem a partir da página pedida, com zero além do fim.
+fn image512_slice(image: &[u8], page: usize) -> [u8; 56] {
+    let mut out = [0u8; 56];
+    let start = page * 56;
+    let end = (start + 56).min(image.len());
+    out[..end - start].copy_from_slice(&image[start..end]);
+    out
 }

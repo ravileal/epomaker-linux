@@ -3,9 +3,9 @@
 Linux tooling for EPOMAKER keyboards and mice, derived from the vendor's own
 software — not from a single model's quirks.
 
-Escopo: **todas** as placas do catálogo (71 registros, 7 famílias de protocolo).
 Cada afirmação sobre o protocolo está ancorada em arquivo e linha do software do
-fornecedor; o mapa completo fica em [`docs/RE-MAP.md`](docs/RE-MAP.md).
+fornecedor ou em medição de placa real; o mapa completo fica em
+[`docs/RE-MAP.md`](docs/RE-MAP.md).
 
 ## Instalar e usar
 
@@ -28,44 +28,91 @@ epomaker restore ~/teclado.json --yes              # volta ao estado do arquivo
 Sem `--yes`, todo comando de escrita imprime o plano — quais regiões, quais
 opcodes, quantos bytes — e sai com sucesso sem abrir o dispositivo para escrita.
 
-## O invariante de escrita
-
-Nesta ordem, sem atalho:
-
-1. **backup em disco** obrigatório; sem arquivo para a placa, recusa;
-2. **variante de protocolo resolvida**; se ambígua, recusa antes de qualquer byte;
-3. escrita;
-4. **read-back** e comparação;
-5. divergência → **restore automático** da região tocada e erro;
-6. erase de flash, entrada em bootloader e reset **bloqueados por padrão**.
-
-`epomaker-accept run --yes --require-hardware` executa o ciclo completo numa placa
-real e grava um proof JSON com `device_kind` = `physical`, `virtual` ou
-`simulated`. O `verify` recusa tratar prova virtual como evidência de hardware —
-inclusive quando alguém tenta rotulá-la como física.
-
-## Serviço local (opcional)
+O caminho medido numa placa real (HE65 V2) é mais estreito e mais explícito:
 
 ```bash
-epomakerd --simulated &          # socket Unix 0600, sem rede, sem auth
-epomaker watch                   # consome o stream de eventos
+epomaker keymap-read 3151 5030 --profile 0 --son 0   # 8 páginas de 64 B, uma sessão
+epomaker slot-write 3151 5030 --slot 12 --value 00000500 --yes --restore 00000000
 ```
 
-`units/epomakerd.service` é um unit de usuário, opt-in, com
-`RestrictAddressFamilies=AF_UNIX`. Nada se instala sozinho.
+`keymap-read` lê as oito páginas do keymap no mesmo handle aberto, com pausa entre
+elas; `slot-write` manda **um** frame de slot, espera 100 ms, relê a página e
+compara — e recusa se o valor não chegou ao firmware.
+
+## As quatro regras do gen2 (medidas na HE65 V2, `3151:5030`)
+
+Valem para a família gen2 (RoyuanGen2). São regras de segurança, não preferências:
+cada uma foi descoberta quebrando a placa.
+
+1. **Leitura é `8a <perfil> ff <página> <son> 00 00 <ck>`.** O byte 4 é o `son`
+   (sub-perfil magnético, `0..3`), **não** o tamanho do payload. Mandar o
+   comprimento ali deixa a placa surda até o replug. São 8 páginas de 64 bytes por
+   perfil/son, e o `0xFF` do byte 2 é constante (`crates/epomaker-cli/src/kmread.rs:17`).
+2. **Escrita é um frame só: `0a <perfil> <slot> 00 00 01 00 <ck>`, com o valor em
+   `8..12`.** O byte 5 (`01`) é o commit para a flash. A placa **não responde**
+   escrita: espere 10 ms antes de enviar, não leia resposta, e só releia depois de
+   100 ms (`crates/epomaker-cli/src/slotwrite.rs:21`, `crates/epomaker-hw/src/keyboard.rs:248`).
+   Quem espera resposta de `0x0A` trava o endpoint.
+3. **`0x01` é reset de fábrica (`FEA_CMD_SET_RESERT`) e não abre sessão.** Não
+   existe frame de sessão nesta família; o único frame de 64 bytes que se parece
+   com um é o reset, e o app só o manda em "restaurar padrões de fábrica". Mandar
+   `0x01` apaga a configuração da placa (`crates/royuan-codec/src/read.rs:101`).
+4. **Não leia o keymap inteiro imediatamente antes de escrever.** O app não lê
+   nada antes da escrita; a rajada de GETs do nosso `apply` antigo (80 GETs, com o
+   frame errado) estola o control endpoint e a placa só volta com replug. O caminho
+   provado é: um frame de escrita, 100 ms, uma página de leitura
+   (`crates/epomaker-cli/src/slotwrite.rs:3`).
+
+Duas correções de geometria que a medição forçou: o gen2 tem **4 perfis** e
+**8 páginas de 64 bytes** na leitura — não 8 perfis nem 10 páginas de 56. As 10
+páginas de 56 bytes existem, mas são o caminho de **escrita** em bloco
+(`crates/royuan-codec/src/keymap.rs:61`, `crates/royuan-codec/src/read.rs:129`).
+
+Eco não é resposta: se a resposta é o próprio frame, a placa não entendeu o
+comando. Nesta placa `0x90` (GET_FN), `0x89` (GET_KBOPTION), `0x8C`, `0x33`,
+`0x32` e `0x37` (por tecla) voltam como eco — não são leitura disponível hoje.
+
+## O que dá para fazer hoje
+
+- **Ler**: `catalog`, `families`, `discover`, `scan`, `identify`, `status`,
+  `protocol`, `variants`, `regions`, `snapshot`, `raw`, `probe-sweep` (só a
+  allowlist de leitura) e `keymap-read`.
+- **Escrever, um slot por vez**: `slot-write` com `--yes`, com read-back e
+  `--restore` conferido por leitura. É o único caminho de escrita provado em placa.
+- **Backup/diff/restore/apply**: existem, exigem backup em disco e variante
+  resolvida, e imprimem o plano sem `--yes`. Não foram provados na HE65 V2.
+- **Serviço local**: `epomakerd` (socket Unix 0600) e `epomaker watch`.
+
+O que **não** dá hoje: ler a camada Fn da HE65 V2 (`0x90` volta eco e deixa a placa
+surda por um instante); tratar escrita em bloco como provada nesta placa; e provar
+qualquer coisa em CH585, 睿联威 ou Nex sem a placa na mão. Erase de flash, entrada
+em bootloader e reset continuam bloqueados por padrão.
 
 ## O que está verificado, e como
 
-- **1.064 testes** no workspace, 0 falhas.
-- **Conformidade**: vetores com proveniência (arquivo:linha, offset de WASM ou URL)
-  e as lacunas declaradas em `crates/conformance-vectors/REPORT.md`.
-- **Prova virtual**: `uhid-kbd` cria um teclado em `/dev/uhid` com firmware falso;
-  o ciclo completo roda pelo caminho real do hidraw e o `verify` recusa chamar isso
-  de hardware.
-- **Prova física**: parcial numa EPOMAKER HE65 V2 (gen2, `3151:5030`) — identify,
-  LEDPARAM e macro lidos do firmware; keymap ainda não aceito. Nada de número
-  inflado: `tools/ruler.py` calcula o score a partir dos arquivos e declara qual
-  camada falta.
+- **1.208 testes** no workspace, 0 falhas.
+- **Score derivado dos artefatos**: implementação **95,8%**, conformidade
+  **100,0%**, prova física **54,2%**, número geral **52,9%** — impressos por
+  `python3 tools/ruler.py`, calculados a partir dos arquivos, sem peso escrito à mão.
+- **Três provas, e cada uma vale o que vale**:
+  - **simulada** — teclado em memória com injeção de falha: prova o invariante, não
+    o protocolo;
+  - **virtual** — `uhid-kbd` cria `/dev/hidraw` com firmware falso: prova o caminho
+    real do kernel, não o firmware do fornecedor; `verify --require-hardware` a recusa;
+  - **física** — `proofs/gen2-he65v2-slot12-accept.json`: HE65 V2 real em
+    `/dev/hidraw7`, slot 12 foi `00 00 00 00` → `00 00 05 00` e voltou, imagem
+    inicial e final idênticas (4096 B). É a única prova que conta como hardware.
+
+`tools/score.sh` fecha a porta do número que anda sozinho:
+
+```bash
+tools/score.sh            # testes + régua, compara com tools/ruler-snapshot.json
+tools/score.sh --update   # grava o snapshot novo, só depois de uma melhora real
+```
+
+Sem `--update` ele sai diferente de zero se um teste falhar ou se o número cair; na
+primeira execução cria o snapshot. O que ele não faz: provar hardware. A coluna
+física só se move com um proof novo de placa.
 
 ## Estrutura
 

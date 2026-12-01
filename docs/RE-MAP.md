@@ -22,15 +22,18 @@ para Linux, e a UI pode ser reaproveitada.
 
 `re/tools/parse_registry.py` extrai os registros embutidos no bundle. Resultado real:
 
-- **71 registros** de dispositivo, em **8 USB vendor IDs** (`3151` com 50, `342d`/`13357` com 10, `2e3c`/`11836` com 4, `39ab` com 3, `3424` com 2, `5332` com 2, outros 3).
+- **59 registros** de dispositivo no inventário embutido hoje — o número que o
+  binário conta e que a régua imprime (`tools/ruler.py`, cabeçalho). Uma extração
+  anterior contava 71; o inventário foi regerado desde então, e o valor válido é o
+  que está em `crates/epomaker-registry/data/inventory.json`.
 - Cada registro traz `vendorId`, `productId`, `usagePage`, `usage`, `reportId`,
   `name`, `description` (em chinês, nomeia o OEM) e um `configClass` **distinto por modelo**.
-- Classificação por família, contada pelo próprio binário (`epomaker families`):
-  `Unknown 26 · RoyuanGen2 12 · RoyuanYc500 10 · QmkVia 10 · RoyuanCh585 7 · Ruilianwei 4 · OemSdk 2`.
+- Classificação por família, contada pelo próprio binário (`epomaker families`, 6 famílias):
+  `RoyuanYc500 20 · RoyuanGen2 12 · QmkVia 10 · RoyuanCh585 9 · OemSdk 4 · Ruilianwei 4`.
 
-**Limite conhecido:** 26 registros têm descrição genérica ("Vendor A 专业键盘设备"),
-então a família real só sai da leitura do `configClass` correspondente no bundle — é
-trabalho pendente, não um resultado.
+**Limite conhecido:** os registros com descrição genérica ("Vendor A 专业键盘设备")
+só revelam a família pela leitura do `configClass` correspondente no bundle; hoje
+nenhum registro fica `Unknown` (§5.4), mas o catálogo é dado do bundle e muda com ele.
 
 ## 3. Transporte (verificado em hardware)
 
@@ -50,6 +53,9 @@ Medido no dongle 2.4 GHz `3151:5038` desta máquina:
   pacote do teclado → `F7` até `[0]==1` → `FC` → GET pega a resposta.
 - **Estado atual:** o relay não entrega resposta porque nenhum teclado está linkado
   nesse receptor; a identificação (`0x8F`) depende de plugar a placa.
+- **No gen2 com fio** (HE65 V2) o transporte é o mesmo feature report de 64 bytes,
+  mas o frame muda: leitura `8a <perfil> ff <página> <son> 00 00 <ck>`, escrita
+  `0a <perfil> <slot> 00 00 01 00 <ck>` — ver §5.7 e §5.8.
 
 ## 4. Famílias de protocolo a cobrir
 
@@ -65,8 +71,11 @@ Medido no dongle 2.4 GHz `3151:5038` desta máquina:
 
 ## 5. O que o workspace já faz
 
+Os totais por fase em 5.4–5.6 são o registro histórico de cada entrega; o total de
+hoje é **1.208 testes**, medido por `cargo test --workspace` e por `tools/score.sh`.
+
 ```
-crates/epomaker-registry   catálogo (71), capacidades por modelo, tabelas de comando
+crates/epomaker-registry   catálogo (59), capacidades por modelo, tabelas de comando
 crates/epomaker-hid        transporte de feature report, checksums, relay 2.4G, discovery
 crates/protocol-variants   13 variantes do fornecedor, 117 nomes, 20 colisões, resolve()
 crates/royuan-codec        keymap por páginas (as duas famílias), LEDPARAM, macro, receptor
@@ -75,9 +84,10 @@ crates/sonix-codec         perfil por descritor, LEDPARAM, keymap, páginas de c
 crates/epomaker-cli        catalog · families · discover · protocol · variants · snapshot · scan · identify · status
 ```
 
-Sensores verdes hoje: `cargo test` (294 testes em 22 suítes), `epomaker families` (71 registros),
-`epomaker scan` (7 interfaces), `epomaker discover` (coleção de config + capacidades),
-`epomaker protocol` (8 tabelas, 125 entradas nomeadas), `epomaker status` (leitura real).
+Sensores verdes hoje: `cargo test` (1.208 testes em 76 binários de teste, 0 falhas), `epomaker families`
+(59 registros, 6 famílias), `epomaker discover` (coleção de config + capacidades),
+`epomaker protocol` (10 tabelas, 220 entradas nomeadas), `epomaker status` (leitura real),
+`epomaker keymap-read` e `epomaker slot-write` (HE65 V2 física, ver §5.8).
 
 Vocabulário nomeado recuperado do bundle: `COMMUNICATION_START/END`, `GET_DEVICE_INFO`,
 `GET_KEY`, `SET_KEY`, `GET/SET_LED_EFFECT`, `GET/SET_MACRO`, `GET/SET_MAGNETIC_AXIS_RT`,
@@ -184,8 +194,9 @@ prova, e uma prova rotulada como física mas com caminho sysfs de uhid também �
 dry-run ("nenhum byte foi enviado") mesmo aplicando; o caminho ROYUAN chamava
 `render()` em vez de `render_applied()`.
 
-Cobertura: **71/71 modelos com codec**. Hardware segue **0/7** — por desenho, prova
-virtual não conta.
+Cobertura: **todos os modelos do inventário têm codec** (71/71 no inventário da época;
+hoje são 59, §2). Hardware segue **0/7** naquele relatório — por desenho, prova
+virtual não conta; a primeira prova física é a de §5.7/§5.8.
 
 
 ## 5.7 A placa real na mesa — HE65 V2 (3151:5030)
@@ -210,25 +221,85 @@ descrição — e é a causa raiz da surdez: o `0x09` que mandávamos como leitu
 |---|---|
 | `0x8F` GET_DEVICE_INFO | resposta real, estável |
 | `0xE5` leitura de eixo magnético | resposta real (`c8 00 ...`) |
-| `0x8A` GET_KEYMATRIX com `[perfil,FF,página,len,last,os]` | resposta com zeros, não eco |
+| `0x8A` GET_KEYMATRIX com `[perfil,FF,página,son,0,0]` | **resposta real**: 8 páginas de 64 B por perfil/son, 4096 B no total (§5.8) |
 | `0x84 0x86 0x89 0x91 0x83 0x80 0x13 0x09` | eco do próprio pedido |
+| `0x90` GET_FN | eco; a placa ainda fica surda por um instante — a camada Fn não é lida |
 | `probe-sweep` com allowlist | abortou em `0x84` (eco), 0 timeouts: a placa continua viva, só não responde |
 | `0x87` GET_LEDPARAM | **resposta real**: `04 02 04 08 ff ff ff` — modo 4, velocidade 2, brilho 4, branco |
 | `0x8B` GET_MACRO | **resposta real**: bloco com pares `04 9e 04 1e 05 9e …` (teclas 4, 5, 6, 0x2c) |
-| `backup --family gen2` | **recusou antes de escrever**: keymap devolveu timeout, invariante segurou |
+| `backup --family gen2` (antes da correção do byte 4) | **recusou antes de escrever**: keymap devolveu timeout, invariante segurou |
 
-**Hipótese aberta:** a família gen2 usa frames com prefixo `0xAA` em parte dos comandos
-(`[0xAA,0x42,...]` no pager de LED, `[0xAA,0x37,page,0]` no 2.4G). Nenhum GET nosso tem esse
-prefixo — é o primeiro suspeito para a placa responder só ao identify.
+**Hipótese que caiu:** o prefixo `0xAA` não era o problema. A placa respondia só ao
+`0x8F` porque o nosso `0x8A` mandava o **tamanho** no byte 4; ali vai o `son`, e o
+`0xAA` pertence ao pager de LED/24G do hub, nunca a um GET do gen2
+(`crates/royuan-codec/src/read.rs:93-104`). Com o byte 4 certo, o keymap fecha: 8
+páginas de 64 bytes por perfil/son são dado real, não zeros.
 
 **Regra que ficou:** eco não é resposta (o `get()` e o `snapshot` agora recusam frame
 idêntico ao pedido), e numeração de outra família pode escrever em registrador vivo.
 
+## 5.8 A escrita no gen2 — um frame, sem resposta, sem leitura antes
+
+Esta seção fecha o que a §5.7 deixou aberto e é o que o `slot-write` executa hoje.
+
+**O frame.** Um slot é um frame só: `0a <perfil> <slot> 00 00 01 00 <ck>` com o
+valor de 4 bytes em `8..12`. O byte 5 é o commit para a flash (`s[5] = r === n-1 ? 1 : 0`
+no caminho de página, `Number(s ?? !0)` no de slot único —
+`re/analysis/keymap-write/REPORT.md:90`), o checksum no byte 7 é
+`255 - (soma 0..6)` (`:168`), e não existe frame de commit depois, nem `0x04` de
+perfil antes, nem sessão (`:154-166`). Construtor: `crates/epomaker-cli/src/slotwrite.rs:21-29`.
+
+**A placa não responde escrita.** `sendMsg` do fornecedor é *sleep + SET_FEATURE*,
+sem leitura (`:158-160`); quem lê é o `commonMsg`, que a escrita não usa. Nosso
+caminho segue igual: 10 ms antes de enviar, `send`, nenhuma espera de resposta,
+100 ms depois antes de reler (`crates/epomaker-cli/src/slotwrite.rs:67-72`,
+`crates/epomaker-hw/src/keyboard.rs:248-251`). Esperar resposta de `0x0A` trava o
+endpoint e é a causa documentada do "SFEATURE timeout, depois surdo até replug"
+(`re/analysis/keymap-write/REPORT.md:189-193`, `docs/HW-SESSION.md:40`).
+
+**A leitura antes da escrita é o que matava o `apply`.** Três diferenças, todas
+medidas, entre o nosso `apply` antigo e o app:
+
+1. o `apply` lia a imagem primeiro e aquele pedido punha o **tamanho** no byte 4
+   (`epomaker-hw/src/keyboard.rs:170-175` na época) — era o `[00 ff 00 38 01 00]`
+   que deixava a placa surda (`re/analysis/keymap-write/REPORT.md:182-188`). Hoje o
+   ramo gen2 ignora o `len` e manda `son = 0` (`crates/epomaker-hw/src/keyboard.rs:164-176`);
+2. mandar e **esperar resposta** num comando que nunca responde (`:189-193`); hoje o
+   `write_slot` só envia (`crates/epomaker-hw/src/keyboard.rs:248-251`);
+3. cadência: o fornecedor dorme 10 ms antes de cada página e 100 ms depois da última
+   (`:194-196`). O `slot-write` cumpre os 100 ms (`crates/epomaker-cli/src/slotwrite.rs:72`);
+   o adapter `epomaker-hw` ainda **não** dorme os 100 ms depois da escrita, então
+   read-back imediato por esse caminho é o próximo aperto.
+
+**Geometria (corrigida pela medição).** O gen2 endereça **4 perfis**
+(`crates/royuan-codec/src/read.rs:132`) e **4 sub-perfis `son`**
+(`:129`); a leitura é de **8 páginas de 64 bytes** por perfil/son
+(`:123-124`), e a escrita em bloco é de **10 páginas de 56 bytes úteis**
+(`crates/royuan-codec/src/keymap.rs:61-63`). A tabela de perfis do ops tem teto 8
+para o yc500 e 4 para o gen2 (`crates/epomaker-ops/src/region.rs:370-372`), mas o
+guarda do adapter de hardware usa o teto genérico 8 (`crates/epomaker-hw/src/keyboard.rs:214`):
+escrever no perfil 4..7 de um gen2 passaria pelo guarda e iria para o fio.
+
+**Medido na placa, não deduzido.** `proofs/gen2-he65v2-slot12-accept.json`:
+identify `0x8F`, leitura inicial de 64 páginas (4096 B), um único frame de escrita
+`0a 00 0c 00 00 01 00 e8 00 00 05 00` (slot 12, perfil 0), read-back `00 00 05 00`,
+restore `00 00 00 00`, imagem final igual à inicial. `invariant.writes = 1`,
+`destructive_opcodes = []`, `simulated = false`, `device_kind = physical`,
+nó `/dev/hidraw7`.
+
+**Eco nesta placa.** `0x90` (GET_FN), `0x89` (GET_KBOPTION) e os comandos por tecla
+`0x8C`/`0x33`/`0x32`/`0x37` devolvem o próprio pedido — não são leitura disponível,
+e o `0x90` ainda deixa a placa surda por um instante (nota do próprio proof). Nomes
+em `crates/epomaker-cli/src/probe.rs:86-91`.
+
 ## 6. Pendências, em ordem de valor
 
-1. **Prova em hardware da HE65 V2:** varrer os GETs do gen2 com o payload correto de cada
-   um (o `probe-sweep` faz isso abortando no primeiro timeout) e então
-   `epomaker-accept run --yes --require-hardware`. É o único item que move a coluna.
-2. Nex LITE: transcrever a normalização de brilho/velocidade que vive dentro do WASM.
-3. Registry legado do driver antigo, para a cauda longa fora do hub.
-4. Confirmar em hardware o caminho de feature report da 睿联威 (o SDK usa output report).
+1. **Fechar o read-back do adapter:** os 100 ms depois da escrita existem no
+   `slot-write`, não em `epomaker-hw` (§5.8); sem isso o `apply` relê cedo demais.
+2. **Guard de perfil por família:** `crates/epomaker-hw/src/keyboard.rs:214` usa 8
+   para o gen2, que tem 4 (§5.8).
+3. **Camada Fn da HE65 V2:** `0x90` volta eco; até existir frame aceito, a imagem é
+   só a camada base.
+4. Nex LITE: transcrever a normalização de brilho/velocidade que vive dentro do WASM.
+5. Registry legado do driver antigo, para a cauda longa fora do hub.
+6. Confirmar em hardware o caminho de feature report da 睿联威 (o SDK usa output report).

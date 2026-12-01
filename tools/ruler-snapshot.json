@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "score": 0.5291442744935924,
+  "implementation": 0.9581940947298533,
+  "conformance": 1.0,
+  "physical": 0.5423728813559322,
+  "generated_unix": 1796164464,
+  "families": {
+    "royuan-codec": 0.975609756097561,
+    "via-codec": 0.0,
+    "sonix-codec": 0.0,
+    "ruilianwei-codec": 0.0,
+    "ch585-codec": 0.0,
+    "oemsdk-codec": 0.0
+  }
+}

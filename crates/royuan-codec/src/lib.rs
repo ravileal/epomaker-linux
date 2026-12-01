@@ -14,6 +14,8 @@
 //! * Keymaps are bulk-written as page packets carrying 56 payload bytes at
 //!   offset 8. yc500 sends 9 pages (`[profile, 0xF8, 1, page]`), gen2 sends 10
 //!   (`[profile, 0xFF, page, len, last, os]`).
+//! * `SET_USERPIC` (`0x0C`) is the same 56-byte page shape, seven times, but the
+//!   header and the picture size are per family — see [`userpic`].
 //!
 //! Nothing in this crate touches a HID device: it only produces and parses byte
 //! strings, which is what makes every shaped packet testable against a fixture.
@@ -30,6 +32,7 @@ pub mod opcodes;
 pub mod per_key;
 pub mod read;
 pub mod receiver;
+pub mod userpic;
 
 pub use config::{
     decode_auto_os, decode_revision, encode_reset, encode_revision, encode_set_auto_os,
@@ -59,3 +62,10 @@ pub use read::{
     KEYMAP_SON_PROFILES,
 };
 pub use receiver::ReceiverStatus;
+pub use userpic::{
+    encode_userpic_read, image_bytes, image_slots, join_userpic_pages, join_userpic_read,
+    userpic_pages, userpic_read_frames, validate_image, yc500_declared_len, UserPic, UserPicPage,
+    UserPicRead, UserPicReadPage, USERPIC_BYTES_PER_SLOT, USERPIC_GEN2_BYTES, USERPIC_PAGES,
+    USERPIC_PAGE_PAYLOAD, USERPIC_READ_PAGES, USERPIC_SLOTS_GEN2, USERPIC_SLOTS_YC500,
+    USERPIC_YC500_BYTES,
+};

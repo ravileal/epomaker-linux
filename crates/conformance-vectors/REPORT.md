@@ -4,7 +4,7 @@ Relatório gerado por `crates/conformance-vectors` a partir do mesmo catálogo q
 
 | família | comandos implementados | vetores | proveniência | lacunas |
 |---|---|---|---|---|
-| `royuan-codec` | 39 — SET_KEYMATRIX.yc500, SET_KEYMATRIX.gen2, SET_FN.yc500, SET_FN.gen2-vendor, SET_MACRO.yc500, SET_MACRO.gen2, SET_MACRO.blob, SET_LEDPARAM.… | 39 | app_v4/resources/app/dist/js/1ce4de03.js (setLightSetting); app_v4/resources/app/dist/js/a44a7b2b.js (setLightSetting); docs/RE-MAP.md:137; … | 2 |
+| `royuan-codec` | 40 — SET_KEYMATRIX.yc500, SET_KEYMATRIX.gen2, SET_FN.yc500, SET_FN.gen2-vendor, SET_MACRO.yc500, SET_MACRO.gen2, SET_MACRO.blob, SET_LEDPARAM.… | 45 | app_v4/resources/app/dist/js/1ce4de03.js (setLightSetting); app_v4/resources/app/dist/js/a44a7b2b.js (setLightSetting); docs/RE-MAP.md:137; … | 0 (1 encerrada) |
 | `via-codec` | 21 — 0x01 GET_PROTOCOL_VERSION, 0x02 GET_KEYBOARD_VALUE, 0x03 SET_KEYBOARD_VALUE, 0x04 DYNAMIC_KEYMAP_GET_KEYCODE, 0x05 DYNAMIC_KEYMAP_SET_KEY… | 23 | https://www.caniusevia.com/docs/specification; re/vendor/bundle.pretty.js:28081 (enum XR) | 0 |
 | `sonix-codec` | 17 — LIGHTING.feature(0x13), LIGHTING.web(0x23), PERKEY.bank(0x23), PERKEY.bank-slot0, PERKEY.web-map(36), PERKEY.96-map, PERKEY.custom-mode(0… | 24 | crates/sonix-codec/README.md:127-130 (ordem dos slots de 576 bytes desconhecida); crates/sonix-codec/README.md:149 (2.4 GHz usa 05 10); crates/sonix-codec/README.md:66 (matriz de capacidades); … | 0 (5 encerradas) |
 | `ruilianwei-codec` | 21 — 0x01 initSupport, 0x02 SIDE_LIGHT_LIST, 0x07 LIGHTING_EFFECT, 0x08 SIDE_LIGHT_EFFECT, 0x09 CUSTOM_LIGHTING, 0x0A LIGHTING_LIST, 0x0D init… | 31 | re/vendor/bundle.pretty.js (faixas citadas no módulo); re/vendor/bundle.pretty.js:105783-105798 (travel_test_start/stop); re/vendor/bundle.pretty.js:106531-106584 (bloco 0x21 [4]=0x18); … | 0 |
@@ -15,7 +15,7 @@ Relatório gerado por `crates/conformance-vectors` a partir do mesmo catálogo q
 
 ### `royuan-codec`
 
-39 vetores, 39 comandos implementados, 2 lacunas declaradas.
+45 vetores, 40 comandos implementados, 1 lacunas declaradas.
 
 | comando | fio | semântica | proveniência |
 |---|---|---|---|
@@ -50,6 +50,7 @@ Relatório gerado por `crates/conformance-vectors` a partir do mesmo catálogo q
 | `SET_DEBOUNCE.yc500` | ok | ok | re/analysis/he65v2/js/raw/ycbase_f756a515.pretty.js:169-170 (setDeBounce) |
 | `GET_KBOPTION` | ok | ok | re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:1234-1263 (getKBOption) |
 | `SET_KBOPTION.gen2` | ok | ok | re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:1230-1233 (setKBOption) |
+| `SET_KBOPTION.yc500` | ok | ok | re/analysis/he65v2/js/raw/ycbase_f756a515.pretty.js:318-319 (setKBOption = async t => !1; getKBOption vazio) |
 | `GET_SLEEPTIME` | ok | ok | re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:199-214 (getSleepTime) |
 | `SET_SLEEPTIME.gen2` | ok | ok | re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:187-196 (setSleepTime) |
 | `SET_SLEEPTIME.yc500` | ok | ok | re/analysis/he65v2/js/raw/yc500_a44a7b2b.pretty.js:37-47 (setSleepTime) |
@@ -58,13 +59,17 @@ Relatório gerado por `crates/conformance-vectors` a partir do mesmo catálogo q
 | `AUTOOS` | ok | ok | re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:1432-1443 (setAutoOsen/getAutoOsen) |
 | `GET_REVISION` | ok | ok | re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:137-144 (getRFVersion) |
 | `RESET` | ok | ok | re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:120-126 (reset); re/analysis/he65v2/js/raw/ycbase_f756a515.pretty.js:416-419 (reset) |
+| `SET_USERPIC/GET_USERPIC` | ok | ok | re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:216-225 (_setLightPic, 0x0C); re/analysis/he65v2/web/_src/PROTOCOL.md:567-593 (SET_USERPIC por família; GET não reflete a escrita); https://raw.githubusercontent.com/CalcProgrammer1/OpenRGB/master/Controllers/RoyuanKeyboardController/RoyuanKeyboardController.cpp:445-490 (SetUserPic: 7 quadros, 0x0C, 0xFF, len 56/42 + hi 1) |
+| `SET_USERPIC.page6` | ok | ok | re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:216-225 (_setLightPic, 0x0C); https://raw.githubusercontent.com/CalcProgrammer1/OpenRGB/master/Controllers/RoyuanKeyboardController/RoyuanKeyboardController.cpp:445-490 (SetUserPic: 7 quadros, 0x0C, 0xFF, len 56/42 + hi 1) |
+| `SET_USERPIC.yc500` | ok | ok | re/analysis/he65v2/js/raw/ycbase_f756a515.pretty.js:177-188 (_setLightPic, 0x0C); re/analysis/he65v2/web/_src/PROTOCOL.md:567-593 (SET_USERPIC por família; GET não reflete a escrita) |
+| `GET_USERPIC` | ok | ok | re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:238-248 (_getLightPic, 0x8C); re/analysis/he65v2/js/raw/ycbase_f756a515.pretty.js:202-211 (_getLightPic, 0x8C); re/analysis/he65v2/web/_src/PROTOCOL.md:567-593 (SET_USERPIC por família; GET não reflete a escrita) |
+| `SET_USERPIC.size` | ok | ok | re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:216-225 (_setLightPic, 0x0C); re/analysis/he65v2/web/_src/PROTOCOL.md:567-593 (SET_USERPIC por família; GET não reflete a escrita) |
 
-Lacunas abertas:
+Lacunas encerradas — impossíveis com a evidência disponível:
 
-| comando | motivo / o que fecharia |
+| comando | por que não dá para implementar |
 |---|---|
-| `SET_USERPIC/GET_USERPIC` | opcode 0x0C/0x8C; payload de imagem (7 páginas de 56 com cabeçalho) não modelado |
-| `SET_KBOPTION.yc500` | a base yc500 define setKBOption = async t => !1 e getKBOption vazio (ycbase_f756a515.pretty.js:319-320) |
+| `SET_KBOPTION.yc500` | o vendor não implementa: setKBOption = async t => !1 e getKBOption vazio (ycbase_f756a515.pretty.js:318-319); a crate recusa com Error::Layout em vez de inventar um layout que essa família nunca lê |
 
 ### `via-codec`
 
