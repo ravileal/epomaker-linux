@@ -81,13 +81,53 @@ Vocabulário nomeado recuperado do bundle: `COMMUNICATION_START/END`, `GET_DEVIC
 na tabela principal, mais as de taxa de report (`125…8000`), tipo de valor de tecla e
 constantes do protocolo VIA (`0xFF60/0x61`, 32 B).
 
+
+## 5.1 O daemon do fornecedor (verificado no bundle v4)
+
+O app não fala HID direto: a UI chama **quatro serviços gRPC locais**, e quem tem
+a porta série USB é um daemon. Portas e donos confirmados no bundle:
+
+| Serviço | Porta | Binário | Métodos |
+|---|---|---|---|
+| `hid.HidService` | 3838 | `common_hid_rs.exe` | 11 (`Write`, `GetFeatureReport`, `SendFeatureReport`, `ListenToReports`…) |
+| `iot_manager.IotManager` | 6015 | `iot_manager_rs.exe` | 18 (supervisor: `SetAutostart`, `InsertDb`, `ControlService`…) |
+| `systeminfo.SystemInfoService` | 3850 | `system_info_hid_rs.exe` | 1 |
+| `keyboard.KeyboardService` | 3834 | `keyboard_monitor_service.exe` | eventos de tecla |
+
+Os três binários são **Rust x86-64**: hidapi-rs, tonic/prost, axum, sled, tokio.
+Nenhum VID/PID está compilado dentro — o filtro chega em runtime por
+`AddDeviceFilter{vendor_id, product_id, usage, usage_page, interface_number}`.
+Consequência direta: no Linux o mesmo desenho é hidapi + tonic, sem Windows e sem
+browser; e o catálogo continua sendo dado, não código.
+
+## 5.2 Vocabulário de comandos (extraído do bundle v4)
+
+- **220 opcodes nomeados** do tipo `FEA_CMD_*`, distribuídos em **13 variantes de
+  protocolo**, mais 18 notificações e uma tabela própria de controle do receptor.
+- **20 nomes aparecem com números diferentes** entre variantes — a colisão de
+  opcodes que o protocolo público já documenta, agora medida.
+- Enquadramento: comando de 9 bytes, checksum `255-(soma&0xFF)` no byte 7 ou 8,
+  embutido em feature report de 64 bytes; Bluetooth prefixa `0x55` e usa output
+  report; o dongle usa `F6/F7/FC/FE/F1/8F` com polling de 2 s.
+
+## 5.3 Estado da arte (17 projetos auditados, 7 stacks)
+
+| Stack | Cobertura existente | Licença | Uso |
+|---|---|---|---|
+| ROYUAN 0x3151 (v1 / YC500 V2 / gen2) | sharkfin: **1.315 de 1.508** placas, com PROTOCOL.md marcado [HW]/[FW] | GPL-3.0 | referência forte |
+| ROYUAN 0x3151 | `ramarivera/epomaker-driver-linux` (Python, 39 backends) | MIT | referência permissiva, sem verificação em hardware |
+| QMK/VIA 0x342d | VIA/Vial no Chromium | — | **zero código**: só distribuir os JSONs |
+| Sonix 0x0c45 | `wsclx/ak820pro-modder` (Rust) + `f108-pro` (Go) | MIT | porta |
+| CH585, 睿联威 RLW, Nex/YXT | nada em Linux | — | RE original |
+| TH80 family | `blzkz/open-epomaker-panel-control` (Rust) | MIT | referência |
+
 ## 6. Pendências, em ordem de valor
 
-1. Mapear `configClass` → família nos 26 registros de descrição genérica (a família
-   sai do módulo de protocolo que o modelo instancia, não da descrição).
-2. Extrair o esquema gRPC do daemon do fornecedor e reimplementar o daemon em Rust,
-   sem browser — é o formato que substitui o app inteiro.
-3. Implementar o módulo QMK/VIA (10 modelos, protocolo público).
+1. Esquema gRPC já reconstruído (4 serviços, 33 métodos, 63 mensagens): decidir se o
+   daemon Linux expõe a mesma API ou nasce como biblioteca + CLI.
+2. Implementar o módulo QMK/VIA (10 modelos, protocolo público, sem RE).
+3. Resolver as 20 colisões de nome→número entre as 13 variantes (fonte de escrita
+   incorreta em registrador vivo).
 4. Cobrir as famílias sem projeto público: CH585, 睿联威, Nex/YXT.
-5. Integrar o registry legado (driver antigo) para a cauda longa de modelos.
+5. Integrar o registry legado para a cauda longa de modelos.
 6. Confirmar em hardware uma placa por família, com o invariante de snapshot.
