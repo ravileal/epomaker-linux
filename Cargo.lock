@@ -195,6 +195,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "uhid-sim",
 ]
 
 [[package]]

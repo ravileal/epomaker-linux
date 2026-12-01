@@ -40,6 +40,7 @@ pub mod identify;
 pub mod probe;
 pub mod proof;
 pub mod run;
+pub mod slot;
 pub mod snapshot;
 
 /// Versão do pacote, gravada em todo proof.

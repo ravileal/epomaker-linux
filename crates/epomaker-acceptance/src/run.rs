@@ -334,7 +334,7 @@ fn snapshot_section(snapshot: &Snapshot) -> SnapshotSection {
     }
 }
 
-fn board_section(board: &ResolvedBoard, candidates: &[crate::board::Candidate], identify: IdentifySection) -> BoardSection {
+pub(crate) fn board_section(board: &ResolvedBoard, candidates: &[crate::board::Candidate], identify: IdentifySection) -> BoardSection {
     let mut names: Vec<String> = Vec::new();
     for candidate in candidates {
         if !names.contains(&candidate.model) {

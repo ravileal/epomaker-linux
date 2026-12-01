@@ -15,7 +15,7 @@
 //! `--yes` que passou batido.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use epomaker_ops::SimulatedKeyboard;
 
@@ -28,6 +28,7 @@ use crate::hidkey::HidKeyboard;
 use crate::proof::{self, DeviceKind, Proof};
 use crate::probe::{self, ProbeOptions};
 use crate::run::{self, plan_text, Outcome, RunConfig};
+use crate::slot::{self, SlotConfig};
 
 const USAGE: &str = "\
 epomaker-accept — harness de aceitação de hardware EPOMAKER/ROYUAN
@@ -46,6 +47,19 @@ USO
       Confere a consistência do proof (inicial = final, leitura de volta em toda
       escrita, nenhum opcode destrutivo) e sai com 0 ou 1. Prova virtual é válida e
       marcada como tal; --require-hardware recusa qualquer coisa que não seja placa física.
+
+  epomaker-accept slot [--yes] [--vid HEX --pid HEX] [--slot N] [--profile N] [--proof PATH]
+      Sem --yes: imprime o plano e sai com 2, sem enviar um frame.
+      Com --yes: 0x8f, leitura do keymap base (8 páginas de 64 bytes por perfil no
+      gen2), UMA escrita de slot com commit, 100 ms, leitura de volta, restore pelo
+      mesmo frame único, releitura, keymap final e proof — recusa se inicial ≠ final.
+
+OPÇÕES DE slot
+  --vid HEX / --pid HEX      placa alvo (sem isso, a primeira do catálogo anexada)
+  --slot N                   slot de teste, camada base (padrão 12)
+  --profile N                perfil do slot (0..7, padrão 0)
+  --proof CAMINHO            proof JSON (padrão epomaker-accept.slot.proof.json); o
+                             backup cru e o portátil saem ao lado, com outra extensão
 
 OPÇÕES DE run
   --vid HEX / --pid HEX      placa alvo (sem isso, a primeira placa do catálogo anexada)
@@ -195,6 +209,7 @@ pub fn main() -> i32 {
     let outcome = match argv[0].as_str() {
         "probe" => cmd_probe(rest),
         "run" => cmd_run(rest),
+        "slot" => cmd_slot(rest),
         "verify" => cmd_verify(rest),
         other => Err(format!("subcomando desconhecido: {other:?}")),
     };
@@ -366,7 +381,116 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
         run::execute(&mut keyboard, &resolution.board, &resolution.candidates, &cfg)?
     };
 
-    report_outcome(&outcome, &cfg)
+    report_outcome(&outcome, &cfg.proof_path)
+}
+
+/// `slot`: o caminho de escrita que a HE65 V2 aceitou, com proof no mesmo schema.
+fn cmd_slot(args: &[String]) -> Result<i32, String> {
+    let parsed = parse_args(
+        args,
+        &["--vid", "--pid", "--slot", "--profile", "--proof"],
+        &["--yes"],
+    )?;
+    let mut cfg = SlotConfig::new(parsed.has("yes"));
+    if let Some(value) = parsed.number_u8("profile")? {
+        cfg.profile = value;
+    }
+    if let Some(value) = parsed.number_u8("slot")? {
+        cfg.slot = value;
+    }
+    if let Some(path) = parsed.value("proof") {
+        cfg.proof_path = PathBuf::from(path);
+        cfg.backup_path = run::with_extension(&cfg.proof_path, "keymap.bin");
+        cfg.portable_path = run::with_extension(&cfg.proof_path, "epbak");
+    }
+
+    // Alvo pelo catálogo: sem `--yes` nenhum HID é aberto nem enumera o device.
+    let registry = Registry::embedded();
+    let vendor_id = parsed.number_u16("vid")?;
+    let product_id = parsed.number_u16("pid")?;
+    if vendor_id.is_some() != product_id.is_some() {
+        return Err("--vid e --pid vão juntos".to_string());
+    }
+    let resolution = match slot::target(&registry, vendor_id, product_id) {
+        Ok(Some(resolution)) => resolution,
+        Ok(None) => {
+            println!(
+                "nenhuma placa do catálogo está anexada; passe --vid/--pid de uma placa anexada"
+            );
+            return Ok(crate::EXIT_FAILED);
+        }
+        Err(error) => {
+            println!("recusado: {error}");
+            return Ok(crate::EXIT_UNRESOLVED);
+        }
+    };
+    let board = &resolution.board;
+
+    if slot::ReadGeometry::of(board.family)
+        .locate(cfg.slot)
+        .is_none()
+    {
+        let geometry = slot::ReadGeometry::of(board.family);
+        println!(
+            "recusado: o slot {} não é endereçável na família {} ({} páginas de {} bytes)",
+            cfg.slot,
+            board.family.name(),
+            geometry.pages,
+            geometry.width
+        );
+        return Ok(crate::EXIT_GATE);
+    }
+
+    if !cfg.confirm {
+        println!("{}", slot::plan_text(board, &cfg));
+        return Ok(crate::EXIT_REFUSED);
+    }
+
+    let facts = match crate::device::inspect(
+        board.vendor_id,
+        board.product_id,
+        board.usage_page,
+        board.usage,
+    ) {
+        Ok(facts) => facts,
+        Err(detail) => {
+            println!(
+                "não foi possível classificar o dispositivo {}: {detail}; sem isso não há como \
+                 dizer se a prova é hardware ou UHID, então nada será escrito",
+                board.usb()
+            );
+            return Ok(crate::EXIT_FAILED);
+        }
+    };
+
+    let transport = match epomaker_hid::Transport::open_collection(
+        board.vendor_id,
+        board.product_id,
+        board.usage_page,
+        board.usage,
+    ) {
+        Ok(transport) => transport,
+        Err(error) => {
+            println!("não foi possível abrir {}: {error}", board.usb());
+            return Ok(crate::EXIT_FAILED);
+        }
+    };
+    println!(
+        "aberto {} — {} ({})",
+        board.usb(),
+        facts.kind.label_pt(),
+        facts.node.as_deref().unwrap_or("nó desconhecido")
+    );
+
+    let mut wire = slot::HidWire::new(transport, board.family);
+    let outcome = match slot::execute(&mut wire, board, &resolution.candidates, &facts, &cfg) {
+        Ok(outcome) => outcome,
+        Err(detail) => {
+            println!("{detail}");
+            return Ok(crate::EXIT_FAILED);
+        }
+    };
+    report_outcome(&outcome, &cfg.proof_path)
 }
 
 /// O alvo de um `run`, antes de abrir qualquer coisa.
@@ -422,7 +546,7 @@ fn attached_target(registry: &Registry, virtual_only: bool) -> Option<(u16, u16,
         })
 }
 
-fn report_outcome(outcome: &Outcome, cfg: &RunConfig) -> Result<i32, String> {
+fn report_outcome(outcome: &Outcome, proof_path: &Path) -> Result<i32, String> {
     match outcome {
         Outcome::DryRun => {
             println!("dry-run: nada foi lido nem escrito");
@@ -434,9 +558,9 @@ fn report_outcome(outcome: &Outcome, cfg: &RunConfig) -> Result<i32, String> {
         }
         Outcome::Failed(proof) | Outcome::Passed(proof) => {
             proof
-                .write(&cfg.proof_path)
+                .write(proof_path)
                 .map_err(|error| format!("não foi possível gravar o proof: {error}"))?;
-            let written = Proof::read(&cfg.proof_path)
+            let written = Proof::read(proof_path)
                 .map_err(|error| format!("proof gravado não relê: {error}"))?;
             let problems = proof::verify(&written);
 
@@ -452,7 +576,7 @@ fn report_outcome(outcome: &Outcome, cfg: &RunConfig) -> Result<i32, String> {
                     step.detail
                 );
             }
-            println!("proof: {}", cfg.proof_path.display());
+            println!("proof: {}", proof_path.display());
             if problems.is_empty() {
                 println!("{}", ok_line(&written));
                 Ok(crate::EXIT_OK)
