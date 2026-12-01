@@ -20,8 +20,9 @@ auditável sem resultado. Detalhe e layout completo em
 | 12 | Sensor 3955, slot 6 B | oemsdk/Compx | doc | compx-tray `protocol.md:55,72`; hrtz `PROTOCOL.md:159` |
 | 13 | Unidade da tensão | oemsdk/Compx | doc + captura | compx-tray `protocol.md:28` "mV (BE)"; ScyroxTray `README.md:147` `0F 6E → 3950 mV` |
 
-**Sete fechados por documentação:** 4, 5, 7, 9, 12, 13 — e o par 0x14/0x15 que
-já estava implementado. **Seis seguem impossíveis:** 1, 2, 3, 8, 10, 11.
+**Seis fechados por documentação:** 4, 5, 7, 9, 12, 13 — e, de brinde, o par
+0x14/0x15 que já estava implementado. **Sete seguem impossíveis:** 1, 2, 3, 6,
+8, 10, 11.
 
 ## Implementável agora
 
