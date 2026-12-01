@@ -43,6 +43,9 @@
 pub mod ack;
 pub mod device_info;
 pub mod error;
+pub mod feature_keymap;
+pub mod feature_macro;
+pub mod feature_settings;
 pub mod frame;
 pub mod keymap;
 pub mod lcd;
@@ -55,6 +58,12 @@ pub mod transport;
 pub use ack::{ControlAck, PageAck, WebResponse};
 pub use device_info::{Battery, WebDeviceInfo};
 pub use error::{Error, Result};
+pub use feature_keymap::{
+    key_index_of_name, key_index_of_usage, FeatureKeyAction, KeyCap, RemapLayer, SpecialFunction,
+    KEY_CAPS,
+};
+pub use feature_macro::{Macro, MacroStep, MouseButton};
+pub use feature_settings::{Clock, CommitState, SLEEP_STEPS};
 pub use frame::{ControlFrame, Trailer, WebFrame, HEADER_LEN, PACKET_LEN, PAYLOAD_PER_PACKET};
 pub use lighting::{Direction, LedMode, LedParam, Rgb};
 pub use perkey::{BankFlavour, ColorPagePlan, KeyColor};

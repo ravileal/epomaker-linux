@@ -1,6 +1,6 @@
 {
   "note": "Pesos e progresso por camada. Progresso é julgamento com evidência citada; o número final é uma estimativa contestável, não uma medição. As contagens (modelos, famílias, testes) são medidas por tools/coverage.py.",
-  "updated": "2026-11-30",
+  "updated": "2026-12-01",
   "hardware": {
     "families_total": 7,
     "families_proven": 0,
@@ -11,31 +11,31 @@
       "name": "inventário + transporte",
       "weight": 0.3,
       "progress": 1.0,
-      "evidence": "71 modelos, 13 variantes com 525 linhas citadas, checksums Bit7/Bit8, relay 2.4G, discovery por descritor"
+      "evidence": "71/71 modelos classificados, 13 variantes, 525 linhas citadas, checksums, relay 2.4G"
     },
     {
       "name": "codecs por família",
       "weight": 0.25,
-      "progress": 0.55,
-      "evidence": "ROYUAN e VIA e Sonix escritos; leitura de keymap/macro não orquestrada; família B do Sonix incompleta"
+      "progress": 0.75,
+      "evidence": "ROYUAN, VIA, Sonix e 睿联威 com código; 睿联威 sem keymap/luz (SDK ausente), Sonix família B incompleta"
     },
     {
       "name": "leitura e escrita segura",
       "weight": 0.25,
-      "progress": 0.1,
-      "evidence": "snapshot genérico de GETs; nenhum SET, nenhum backup/restore no binário"
+      "progress": 0.55,
+      "evidence": "epomaker-ops (24 testes) e epomaker-backup (72 testes) provam o invariante em simulador; ainda não ligados à CLI nem ao HID real"
     },
     {
       "name": "prova em hardware",
       "weight": 0.15,
       "progress": 0.05,
-      "evidence": "só o frame de status do receptor; nenhuma placa validada por família"
+      "evidence": "só o frame de status do receptor; nenhuma família validada em placa"
     },
     {
       "name": "daemon/API",
       "weight": 0.05,
       "progress": 0.0,
-      "evidence": "esquema gRPC do fornecedor reconstruído (4 serviços, 33 métodos); nada implementado"
+      "evidence": "esquema gRPC reconstruído; nada implementado"
     }
   ]
 }

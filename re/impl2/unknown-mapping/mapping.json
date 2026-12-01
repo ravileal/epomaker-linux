@@ -1,0 +1,1484 @@
+{
+  "generatedFrom": "re/vendor/bundle.pretty.js",
+  "registry": "crates/epomaker-registry/data/inventory.json",
+  "registryRecords": 71,
+  "recordsTotalUnknown": 26,
+  "factory": {
+    "manager": {
+      "class": "cD",
+      "line": 68991,
+      "role": "VendorAProtocolManager"
+    },
+    "dispatchKey": "keyMappingConfig.keyboardProtocol === 'v2' (linha 68994)",
+    "instantiationLine": 68997,
+    "registration": {
+      "class": "jD",
+      "line": 70014,
+      "callLine": 70018,
+      "call": "registerDevice(t.vendorId, t.productId, cD, t, ED)"
+    },
+    "variants": {
+      "v1": {
+        "class": "qb",
+        "line": 40286,
+        "protocolId": "vendor-a-keymapping-v1"
+      },
+      "v2": {
+        "class": "Cx",
+        "line": 44083,
+        "protocolId": "vendor-a-keymapping-v2"
+      }
+    }
+  },
+  "calibration": {
+    "gen2_agree": 10,
+    "gen2_total": 10,
+    "yc500_agree": 4,
+    "yc500_total": 4,
+    "models": [
+      {
+        "name": "KiiBOOM Cybrix30",
+        "configClass": "PE",
+        "keyboardProtocol": "v1",
+        "familyByDescription": "yc500",
+        "agree": true,
+        "keyboardProtocolSetBy": null,
+        "configLine": 69565
+      },
+      {
+        "name": "EPOMAKER RT75",
+        "configClass": "ME",
+        "keyboardProtocol": "v1",
+        "familyByDescription": "yc500",
+        "agree": true,
+        "keyboardProtocolSetBy": null,
+        "configLine": 69626
+      },
+      {
+        "name": "EPOMAKER HE75 Mag",
+        "configClass": "LE",
+        "keyboardProtocol": "v2",
+        "familyByDescription": "gen2",
+        "agree": true,
+        "keyboardProtocolSetBy": {
+          "class": "LE",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68302
+        },
+        "configLine": 69729
+      },
+      {
+        "name": "KiiBOOM Phantom 81 V4",
+        "configClass": "RE",
+        "keyboardProtocol": "v2",
+        "familyByDescription": "gen2",
+        "agree": true,
+        "keyboardProtocolSetBy": {
+          "class": "RE",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68320
+        },
+        "configLine": 69743
+      },
+      {
+        "name": "KiiBOOM Phantom 64",
+        "configClass": "zE",
+        "keyboardProtocol": "v2",
+        "familyByDescription": "gen2",
+        "agree": true,
+        "keyboardProtocolSetBy": {
+          "class": "RE",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68320
+        },
+        "configLine": 69757
+      },
+      {
+        "name": "KiiBOOM Phantom 98",
+        "configClass": "BE",
+        "keyboardProtocol": "v2",
+        "familyByDescription": "gen2",
+        "agree": true,
+        "keyboardProtocolSetBy": {
+          "class": "RE",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68320
+        },
+        "configLine": 69771
+      },
+      {
+        "name": "KiiBOOM Phantom 68",
+        "configClass": "VE",
+        "keyboardProtocol": "v2",
+        "familyByDescription": "gen2",
+        "agree": true,
+        "keyboardProtocolSetBy": {
+          "class": "RE",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68320
+        },
+        "configLine": 69785
+      },
+      {
+        "name": "KiiBOOM Phantom 21",
+        "configClass": "HE",
+        "keyboardProtocol": "v2",
+        "familyByDescription": "gen2",
+        "agree": true,
+        "keyboardProtocolSetBy": {
+          "class": "RE",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68320
+        },
+        "configLine": 69799
+      },
+      {
+        "name": "KiiBOOM Phantom 81 V2",
+        "configClass": "UE",
+        "keyboardProtocol": "v2",
+        "familyByDescription": "gen2",
+        "agree": true,
+        "keyboardProtocolSetBy": {
+          "class": "RE",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68320
+        },
+        "configLine": 69813
+      },
+      {
+        "name": "KiiBOOM Phantom 81 V3",
+        "configClass": "GE",
+        "keyboardProtocol": "v2",
+        "familyByDescription": "gen2",
+        "agree": true,
+        "keyboardProtocolSetBy": {
+          "class": "RE",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68320
+        },
+        "configLine": 69827
+      },
+      {
+        "name": "KiiBOOM Breeze 75",
+        "configClass": "WE",
+        "keyboardProtocol": "v2",
+        "familyByDescription": "gen2",
+        "agree": true,
+        "keyboardProtocolSetBy": {
+          "class": "RE",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68320
+        },
+        "configLine": 69855
+      },
+      {
+        "name": "EPOMAKER HE60 Wireless",
+        "configClass": "XE",
+        "keyboardProtocol": "v1",
+        "familyByDescription": "yc500",
+        "agree": true,
+        "keyboardProtocolSetBy": null,
+        "configLine": 69868
+      },
+      {
+        "name": "EPOMAKER HE108",
+        "configClass": "eD",
+        "keyboardProtocol": "v1",
+        "familyByDescription": "yc500",
+        "agree": true,
+        "keyboardProtocolSetBy": null,
+        "configLine": 69918
+      },
+      {
+        "name": "KiiBOOM Cybrix 29",
+        "configClass": "KE",
+        "keyboardProtocol": "v2",
+        "familyByDescription": "gen2",
+        "agree": true,
+        "keyboardProtocolSetBy": {
+          "class": "KE",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68360
+        },
+        "configLine": 69937
+      }
+    ],
+    "excludedParserArtifacts": [
+      {
+        "registryIndex": 1,
+        "name": "EPOMAKER RT85",
+        "productId": 20518,
+        "reason": "nenhum registro AD com este par nome+productId; o productId desta linha é o wirelessForm (receptor 2.4G) de outro registro, então a descrição de família foi herdada do vizinho na janela do parser"
+      },
+      {
+        "registryIndex": 6,
+        "name": "EPOMAKER RT75",
+        "productId": 20486,
+        "reason": "nenhum registro AD com este par nome+productId; o productId desta linha é o wirelessForm (receptor 2.4G) de outro registro, então a descrição de família foi herdada do vizinho na janela do parser"
+      },
+      {
+        "registryIndex": 17,
+        "name": "EPOMAKER HE75 Mag",
+        "productId": 20523,
+        "reason": "nenhum registro AD com este par nome+productId; o productId desta linha é o wirelessForm (receptor 2.4G) de outro registro, então a descrição de família foi herdada do vizinho na janela do parser"
+      },
+      {
+        "registryIndex": 28,
+        "name": "EPOMAKER HE60 Wireless",
+        "productId": 20536,
+        "reason": "nenhum registro AD com este par nome+productId; o productId desta linha é o wirelessForm (receptor 2.4G) de outro registro, então a descrição de família foi herdada do vizinho na janela do parser"
+      },
+      {
+        "registryIndex": 31,
+        "name": "EPOMAKER HE108",
+        "productId": 20536,
+        "reason": "nenhum registro AD com este par nome+productId; o productId desta linha é o wirelessForm (receptor 2.4G) de outro registro, então a descrição de família foi herdada do vizinho na janela do parser"
+      },
+      {
+        "registryIndex": 33,
+        "name": "KiiBOOM Cybrix 29",
+        "productId": 20536,
+        "reason": "nenhum registro AD com este par nome+productId; o productId desta linha é o wirelessForm (receptor 2.4G) de outro registro, então a descrição de família foi herdada do vizinho na janela do parser"
+      },
+      {
+        "registryIndex": 45,
+        "name": "EPOMAKER Click Lite",
+        "productId": 20529,
+        "reason": "nenhum registro AD com este par nome+productId; o productId desta linha é o wirelessForm (receptor 2.4G) de outro registro, então a descrição de família foi herdada do vizinho na janela do parser"
+      }
+    ],
+    "disagreements": []
+  },
+  "records": [
+    {
+      "registryIndex": 2,
+      "vendorId": 12625,
+      "productId": 20482,
+      "name": "EPOMAKER RT85",
+      "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
+      "configClass": "OE",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69567
+        },
+        "bundleProductId": 20482,
+        "configClassInBundle": "OE",
+        "configClassLine": 69577,
+        "baseChain": [
+          {
+            "class": "OE",
+            "extends": "DE",
+            "line": 68163
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "high",
+        "reason": "config OE em :69577 -> cadeia OE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": []
+      }
+    },
+    {
+      "registryIndex": 3,
+      "vendorId": 12625,
+      "productId": 20486,
+      "name": "EPOMAKER Glyph",
+      "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
+      "configClass": "AE",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69585
+        },
+        "bundleProductId": 20482,
+        "configClassInBundle": "AE",
+        "configClassLine": 69595,
+        "baseChain": [
+          {
+            "class": "AE",
+            "extends": "DE",
+            "line": 68176
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "medium",
+        "reason": "config AE em :69595 -> cadeia AE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": [
+          "productId do registry (0x5006) veio da janela do parser; o registro real é 0x5002 (: 69585)",
+          "0x5006 é o productId de wirelessForm (receptor 2.4G) de outro registro; esta linha é um clone/artefato do parser, não um modelo novo"
+        ]
+      }
+    },
+    {
+      "registryIndex": 4,
+      "vendorId": 12625,
+      "productId": 20482,
+      "name": "EPOMAKER Glyph",
+      "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
+      "configClass": "AE",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69585
+        },
+        "bundleProductId": 20482,
+        "configClassInBundle": "AE",
+        "configClassLine": 69595,
+        "baseChain": [
+          {
+            "class": "AE",
+            "extends": "DE",
+            "line": 68176
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "high",
+        "reason": "config AE em :69595 -> cadeia AE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": []
+      }
+    },
+    {
+      "registryIndex": 5,
+      "vendorId": 12625,
+      "productId": 20482,
+      "name": "EPOMAKER RT100 Pro",
+      "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
+      "configClass": "jE",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69598
+        },
+        "bundleProductId": 20482,
+        "configClassInBundle": "jE",
+        "configClassLine": 69608,
+        "baseChain": [
+          {
+            "class": "jE",
+            "extends": "DE",
+            "line": 68184
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "high",
+        "reason": "config jE em :69608 -> cadeia jE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": []
+      }
+    },
+    {
+      "registryIndex": 8,
+      "vendorId": 12625,
+      "productId": 20486,
+      "name": "EPOMAKER G84 HE",
+      "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
+      "configClass": "ZE",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69634
+        },
+        "bundleProductId": 20528,
+        "configClassInBundle": "kD",
+        "configClassLine": 69644,
+        "baseChain": [
+          {
+            "class": "kD",
+            "extends": "NE",
+            "line": 69539
+          },
+          {
+            "class": "NE",
+            "extends": "DE",
+            "line": 68197
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "medium",
+        "reason": "config kD em :69644 -> cadeia kD -> NE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": [
+          "o registry traz configClass ZE, mas o registro real em re/vendor/bundle.pretty.js:69634 usa kD (: 69644); a família não muda porque as duas classes derivam de NE sem keyboardProtocol",
+          "productId do registry (0x5006) veio da janela do parser; o registro real é 0x5030 (: 69634)",
+          "0x5006 é o productId de wirelessForm (receptor 2.4G) de outro registro; esta linha é um clone/artefato do parser, não um modelo novo"
+        ]
+      }
+    },
+    {
+      "registryIndex": 9,
+      "vendorId": 12625,
+      "productId": 20528,
+      "name": "EPOMAKER G84 HE",
+      "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
+      "configClass": "ZE",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69634
+        },
+        "bundleProductId": 20528,
+        "configClassInBundle": "kD",
+        "configClassLine": 69644,
+        "baseChain": [
+          {
+            "class": "kD",
+            "extends": "NE",
+            "line": 69539
+          },
+          {
+            "class": "NE",
+            "extends": "DE",
+            "line": 68197
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "medium",
+        "reason": "config kD em :69644 -> cadeia kD -> NE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": [
+          "o registry traz configClass ZE, mas o registro real em re/vendor/bundle.pretty.js:69634 usa kD (: 69644); a família não muda porque as duas classes derivam de NE sem keyboardProtocol"
+        ]
+      }
+    },
+    {
+      "registryIndex": 10,
+      "vendorId": 12625,
+      "productId": 20536,
+      "name": "EPOMAKER HE65 V2 TMR",
+      "description": "Vendor A 65% 磁轴键盘，支持背光控制、配置档切换与右上角旋钮",
+      "configClass": "ZE",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69652
+        },
+        "bundleProductId": 20528,
+        "configClassInBundle": "ZE",
+        "configClassLine": 69662,
+        "baseChain": [
+          {
+            "class": "ZE",
+            "extends": "NE",
+            "line": 68479
+          },
+          {
+            "class": "NE",
+            "extends": "DE",
+            "line": 68197
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "medium",
+        "reason": "config ZE em :69662 -> cadeia ZE -> NE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": [
+          "productId do registry (0x5038) veio da janela do parser; o registro real é 0x5030 (: 69652)",
+          "0x5038 é o productId de wirelessForm (receptor 2.4G) de outro registro; esta linha é um clone/artefato do parser, não um modelo novo"
+        ]
+      }
+    },
+    {
+      "registryIndex": 11,
+      "vendorId": 12625,
+      "productId": 20528,
+      "name": "EPOMAKER HE65 V2 TMR",
+      "description": "Vendor A 65% 磁轴键盘，支持背光控制、配置档切换与右上角旋钮",
+      "configClass": "ZE",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69652
+        },
+        "bundleProductId": 20528,
+        "configClassInBundle": "ZE",
+        "configClassLine": 69662,
+        "baseChain": [
+          {
+            "class": "ZE",
+            "extends": "NE",
+            "line": 68479
+          },
+          {
+            "class": "NE",
+            "extends": "DE",
+            "line": 68197
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "high",
+        "reason": "config ZE em :69662 -> cadeia ZE -> NE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": []
+      }
+    },
+    {
+      "registryIndex": 12,
+      "vendorId": 12625,
+      "productId": 20536,
+      "name": "EPOMAKER HE75 V2 TMR",
+      "description": "Vendor A 80% TKL TMR 磁轴键盘，支持背光/灯带、配置档切换与右上角旋钮",
+      "configClass": "$E",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69670
+        },
+        "bundleProductId": 20528,
+        "configClassInBundle": "$E",
+        "configClassLine": 69680,
+        "baseChain": [
+          {
+            "class": "$E",
+            "extends": "NE",
+            "line": 68515
+          },
+          {
+            "class": "NE",
+            "extends": "DE",
+            "line": 68197
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "medium",
+        "reason": "config $E em :69680 -> cadeia $E -> NE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": [
+          "productId do registry (0x5038) veio da janela do parser; o registro real é 0x5030 (: 69670)",
+          "0x5038 é o productId de wirelessForm (receptor 2.4G) de outro registro; esta linha é um clone/artefato do parser, não um modelo novo"
+        ]
+      }
+    },
+    {
+      "registryIndex": 13,
+      "vendorId": 12625,
+      "productId": 20528,
+      "name": "EPOMAKER HE75 V2 TMR",
+      "description": "Vendor A 80% TKL TMR 磁轴键盘，支持背光/灯带、配置档切换与右上角旋钮",
+      "configClass": "$E",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69670
+        },
+        "bundleProductId": 20528,
+        "configClassInBundle": "$E",
+        "configClassLine": 69680,
+        "baseChain": [
+          {
+            "class": "$E",
+            "extends": "NE",
+            "line": 68515
+          },
+          {
+            "class": "NE",
+            "extends": "DE",
+            "line": 68197
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "high",
+        "reason": "config $E em :69680 -> cadeia $E -> NE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": []
+      }
+    },
+    {
+      "registryIndex": 14,
+      "vendorId": 12625,
+      "productId": 20564,
+      "name": "EPOMAKER HE75 V2",
+      "description": "Vendor A 80% TKL 磁轴键盘，支持背光/灯带、配置档切换与右上角旋钮",
+      "configClass": "QE",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69683
+        },
+        "bundleProductId": 20564,
+        "configClassInBundle": "QE",
+        "configClassLine": 69693,
+        "baseChain": [
+          {
+            "class": "QE",
+            "extends": "NE",
+            "line": 68495
+          },
+          {
+            "class": "NE",
+            "extends": "DE",
+            "line": 68197
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "high",
+        "reason": "config QE em :69693 -> cadeia QE -> NE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": []
+      }
+    },
+    {
+      "registryIndex": 15,
+      "vendorId": 12625,
+      "productId": 20536,
+      "name": "EPOMAKER HE75 Mag",
+      "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
+      "configClass": "IE",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69701
+        },
+        "bundleProductId": 20527,
+        "configClassInBundle": "IE",
+        "configClassLine": 69711,
+        "baseChain": [
+          {
+            "class": "IE",
+            "extends": "NE",
+            "line": 68294
+          },
+          {
+            "class": "NE",
+            "extends": "DE",
+            "line": 68197
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "medium",
+        "reason": "config IE em :69711 -> cadeia IE -> NE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": [
+          "productId do registry (0x5038) veio da janela do parser; o registro real é 0x502f (: 69701)",
+          "0x5038 é o productId de wirelessForm (receptor 2.4G) de outro registro; esta linha é um clone/artefato do parser, não um modelo novo"
+        ]
+      }
+    },
+    {
+      "registryIndex": 16,
+      "vendorId": 12625,
+      "productId": 20527,
+      "name": "EPOMAKER HE75 Mag",
+      "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
+      "configClass": "IE",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69701
+        },
+        "bundleProductId": 20527,
+        "configClassInBundle": "IE",
+        "configClassLine": 69711,
+        "baseChain": [
+          {
+            "class": "IE",
+            "extends": "NE",
+            "line": 68294
+          },
+          {
+            "class": "NE",
+            "extends": "DE",
+            "line": 68197
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "high",
+        "reason": "config IE em :69711 -> cadeia IE -> NE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": []
+      }
+    },
+    {
+      "registryIndex": 30,
+      "vendorId": 14763,
+      "productId": 36886,
+      "name": "EPOMAKER G84 HE JIS",
+      "description": "G84 HE JIS 日文配列磁轴键盘，88键，带独立灯带",
+      "configClass": "FE",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69889
+        },
+        "bundleProductId": 36886,
+        "configClassInBundle": "FE",
+        "configClassLine": 69900,
+        "baseChain": [
+          {
+            "class": "FE",
+            "extends": "NE",
+            "line": 68274
+          },
+          {
+            "class": "NE",
+            "extends": "DE",
+            "line": 68197
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "high",
+        "reason": "config FE em :69900 -> cadeia FE -> NE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": []
+      }
+    },
+    {
+      "registryIndex": 35,
+      "vendorId": 12625,
+      "productId": 20521,
+      "name": "EPOMAKER HE68 Lite",
+      "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
+      "configClass": "qE",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69940
+        },
+        "bundleProductId": 20521,
+        "configClassInBundle": "qE",
+        "configClassLine": 69950,
+        "baseChain": [
+          {
+            "class": "qE",
+            "extends": "NE",
+            "line": 68378
+          },
+          {
+            "class": "NE",
+            "extends": "DE",
+            "line": 68197
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "high",
+        "reason": "config qE em :69950 -> cadeia qE -> NE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": []
+      }
+    },
+    {
+      "registryIndex": 36,
+      "vendorId": 12625,
+      "productId": 20525,
+      "name": "EPOMAKER HE68 Mag",
+      "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
+      "configClass": "YE",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69980
+        },
+        "bundleProductId": 20525,
+        "configClassInBundle": "YE",
+        "configClassLine": 69990,
+        "baseChain": [
+          {
+            "class": "YE",
+            "extends": "NE",
+            "line": 68403
+          },
+          {
+            "class": "NE",
+            "extends": "DE",
+            "line": 68197
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "high",
+        "reason": "config YE em :69990 -> cadeia YE -> NE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": []
+      }
+    },
+    {
+      "registryIndex": 37,
+      "vendorId": 12625,
+      "productId": 20566,
+      "name": "EPOMAKER TH80 V2",
+      "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
+      "configClass": "kE",
+      "resolution": {
+        "path": "vendor-a-keyboard",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 69993
+        },
+        "bundleProductId": 20566,
+        "configClassInBundle": "kE",
+        "configClassLine": 70003,
+        "baseChain": [
+          {
+            "class": "kE",
+            "extends": "DE",
+            "line": 68168
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "keyboardProtocol": "v1",
+        "keyboardProtocolSetBy": null,
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "high",
+        "reason": "config kE em :70003 -> cadeia kE -> DE; nenhuma classe da cadeia atribui keyboardProtocol, então cD (:68994) cai no ramo v1 -> cD instancia qb (:68997) com protocolId `vendor-a-keymapping-v1`.",
+        "notes": []
+      }
+    },
+    {
+      "registryIndex": 38,
+      "vendorId": 12625,
+      "productId": 20562,
+      "name": null,
+      "description": null,
+      "configClass": null,
+      "resolution": {
+        "path": "receiver-clone",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 70007
+        },
+        "configClassInBundle": "kE",
+        "baseChain": [
+          {
+            "class": "kE",
+            "extends": "DE",
+            "line": 68168
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "protocolModule": {
+          "class": "qb",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 40286
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 68997
+        },
+        "protocolId": "vendor-a-keymapping-v1",
+        "family": "yc500",
+        "variant": "vendor-a-keymapping-v1 (qb)",
+        "confidence": "high",
+        "reason": "Registro sem nome/descrição: é o clone de receptor que OD/DD geram a partir do wirelessForm do TH80 V2 (DD :69508, OD :69526, wirelessForm productId 20562 em :70007). O clone herda config kE e é registrado com cD em :70018, logo keyboardProtocol v1 -> qb -> 'vendor-a-keymapping-v1'."
+      }
+    },
+    {
+      "registryIndex": 39,
+      "vendorId": 12625,
+      "productId": 20552,
+      "name": null,
+      "description": null,
+      "configClass": null,
+      "resolution": {
+        "path": "hit-controller",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 72112
+        },
+        "configClassInBundle": "QO",
+        "baseChain": [
+          {
+            "class": "QO",
+            "extends": "DE",
+            "line": 71956
+          },
+          {
+            "class": "DE",
+            "extends": null,
+            "line": 68070
+          }
+        ],
+        "protocolModule": {
+          "class": "KO",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 71318
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 72146
+        },
+        "protocolId": "vendor-a-hit",
+        "family": "yc500",
+        "variant": "vendor-a-hit (KO)",
+        "confidence": "medium",
+        "reason": "Registro sem nome: é o HIT (MD productId 20552 em :70031; registro real $O '3151-5048-HIT-3917' em :72112, registrado por tk() em :72215 com o manager ek :72124). QO extends DE (:71956) e não atribui keyboardProtocol; o transporte de identidade é o mesmo quadro v1 de 64 bytes com header 0x8F (:70034 ND/PD), por isso família yc500 — mas a camada de comandos é própria (KO :71318, protocolId 'vendor-a-hit'), não qb."
+      }
+    },
+    {
+      "registryIndex": 40,
+      "vendorId": 12625,
+      "productId": 20554,
+      "name": null,
+      "description": null,
+      "configClass": null,
+      "resolution": {
+        "path": "hit-screen-interface",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 70062
+        },
+        "configClassInBundle": null,
+        "baseChain": [
+          {
+            "class": "BD",
+            "extends": "sa",
+            "line": 70066
+          }
+        ],
+        "protocolModule": {
+          "class": "BD",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 70066
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 70066
+        },
+        "protocolId": "vendor-a-hit (screen transport)",
+        "family": "yc500",
+        "variant": "vendor-a-hit screen transport (BD/zO)",
+        "confidence": "medium",
+        "reason": "Registro sem nome/descrição: é o descritor da interface de tela do HIT (zD {12625, 20554, usagePage 0xFF01, usage 1} em :70062; BD :70066 exige identidade de produto 3918 em :70079). Não é uma linha de modelo — acompanha o HIT (família yc500) usando o transporte de tela próprio BD/zO (:70657)."
+      }
+    },
+    {
+      "registryIndex": 41,
+      "vendorId": 12625,
+      "productId": 20538,
+      "name": "EPOMAKER EM5 PRO",
+      "description": "EM5 PRO USB",
+      "configClass": "Wk",
+      "resolution": {
+        "path": "mouse",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 76484
+        },
+        "configClassInBundle": "Wk",
+        "baseChain": [
+          {
+            "class": "Wk",
+            "extends": "Pk",
+            "line": 73723
+          },
+          {
+            "class": "Pk",
+            "extends": null,
+            "line": 73536
+          }
+        ],
+        "protocolModule": {
+          "class": "qA",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 76426
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 76671
+        },
+        "protocolId": "vendor-a-mouse-device-v2-real",
+        "family": "ch585",
+        "variant": "vendor-a-mouse-device-v2-real (qA -> KA -> EA)",
+        "confidence": "high",
+        "reason": "EM5 PRO usa config Wk (:73723), que herda de Pk o mouseConfig.protocolGen `ch585-v2` (:73620). YA.registerAll (:76666) roteia Wk para qA (:76426) e HA (:76002) entra no ramo v2-real quando protocolGen é ch585-v2 (:76005), instanciando EA/KA com protocolId 'vendor-a-mouse-device-v2-real' (:74991)."
+      }
+    },
+    {
+      "registryIndex": 42,
+      "vendorId": 12625,
+      "productId": 20544,
+      "name": "EPOMAKER EM5 PRO",
+      "description": "EM5 PRO 2.4G · receiver screen and lighting",
+      "configClass": "Wk",
+      "resolution": {
+        "path": "mouse",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 76484
+        },
+        "configClassInBundle": "Wk",
+        "baseChain": [
+          {
+            "class": "Wk",
+            "extends": "Pk",
+            "line": 73723
+          },
+          {
+            "class": "Pk",
+            "extends": null,
+            "line": 73536
+          }
+        ],
+        "protocolModule": {
+          "class": "qA",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 76426
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 76671
+        },
+        "protocolId": "vendor-a-mouse-device-v2-real",
+        "family": "ch585",
+        "variant": "vendor-a-mouse-device-v2-real (qA -> KA -> EA)",
+        "confidence": "high",
+        "reason": "EM5 PRO usa config Wk (:73723), que herda de Pk o mouseConfig.protocolGen `ch585-v2` (:73620). YA.registerAll (:76666) roteia Wk para qA (:76426) e HA (:76002) entra no ramo v2-real quando protocolGen é ch585-v2 (:76005), instanciando EA/KA com protocolId 'vendor-a-mouse-device-v2-real' (:74991). Este é o gêmeo 2.4G do mesmo modelo."
+      }
+    },
+    {
+      "registryIndex": 47,
+      "vendorId": 12625,
+      "productId": 16426,
+      "name": "EPOMAKER Click",
+      "description": "EPOMAKER Click（v1 协议 / 8K 高频版），有线 USB 直连",
+      "configClass": "Ek",
+      "resolution": {
+        "path": "mouse",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 76590
+        },
+        "configClassInBundle": "Ek",
+        "baseChain": [
+          {
+            "class": "Ek",
+            "extends": null,
+            "line": 73017
+          }
+        ],
+        "protocolModule": {
+          "class": "HA",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 76002
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 76671
+        },
+        "protocolId": "vendor-a-mouse-device-v2",
+        "family": "yc500",
+        "variant": "vendor-a-mouse-device-v2 (HA/Xk)",
+        "confidence": "high",
+        "reason": "Click 8K usa config Ek (:73017) com mouseConfig.protocolGen `rongyuan-v1` (:73107). YA (:76666) roteia config não-Wk para HA e HA cai no ramo '容园 v1 协议 (FEA_CMD_* / Click Lite / Click Plus)' (:76012), instanciando Xk com protocolId 'vendor-a-mouse-device-v2' (:73845)."
+      }
+    },
+    {
+      "registryIndex": 48,
+      "vendorId": 12625,
+      "productId": 16429,
+      "name": "EPOMAKER Click",
+      "description": "EPOMAKER Click（v1 协议 / 8K 高频版）通过 2.4G dongle 接入",
+      "configClass": "Ek",
+      "resolution": {
+        "path": "mouse",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 76590
+        },
+        "configClassInBundle": "Ek",
+        "baseChain": [
+          {
+            "class": "Ek",
+            "extends": null,
+            "line": 73017
+          }
+        ],
+        "protocolModule": {
+          "class": "HA",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 76002
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 76671
+        },
+        "protocolId": "vendor-a-mouse-device-v2",
+        "family": "yc500",
+        "variant": "vendor-a-mouse-device-v2 (HA/Xk)",
+        "confidence": "high",
+        "reason": "Click 8K usa config Ek (:73017) com mouseConfig.protocolGen `rongyuan-v1` (:73107). YA (:76666) roteia config não-Wk para HA e HA cai no ramo '容园 v1 协议 (FEA_CMD_* / Click Lite / Click Plus)' (:76012), instanciando Xk com protocolId 'vendor-a-mouse-device-v2' (:73845). Este é o gêmeo 2.4G do mesmo modelo."
+      }
+    },
+    {
+      "registryIndex": 53,
+      "vendorId": 13652,
+      "productId": 62741,
+      "name": "Epomaker Nex Pro",
+      "description": "Nex Pro 鼠标，有线 USB-C 直连（16 字节帧 / Output Report）",
+      "configClass": "kj",
+      "resolution": {
+        "path": "mouse",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 80060
+        },
+        "configClassInBundle": "kj",
+        "baseChain": [
+          {
+            "class": "kj",
+            "extends": null,
+            "line": 77353
+          }
+        ],
+        "protocolModule": {
+          "class": "kM",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 79774
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 80091
+        },
+        "protocolId": "nex-device-v1",
+        "family": "oem-sdk",
+        "variant": "nex-device-v1 (kM -> Gj)",
+        "confidence": "high",
+        "reason": "Nex Pro é registrado por jM (:80087) com o manager kM (:79774) e transporte cj (:76734); kM instancia Gj (protocolId 'nex-device-v1', :78536) sobre o flash codec — pilha SDK do fabricante, sem RE de protocolo (família oem-sdk)."
+      }
+    },
+    {
+      "registryIndex": 54,
+      "vendorId": 13652,
+      "productId": 62743,
+      "name": "Epomaker Nex Pro",
+      "description": "Nex Pro 鼠标，2.4G dongle 接入（协议透传，与有线共享命令字节）",
+      "configClass": "kj",
+      "resolution": {
+        "path": "mouse",
+        "bundleRecord": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 80060
+        },
+        "configClassInBundle": "kj",
+        "baseChain": [
+          {
+            "class": "kj",
+            "extends": null,
+            "line": 77353
+          }
+        ],
+        "protocolModule": {
+          "class": "kM",
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 79774
+        },
+        "instantiatedAt": {
+          "file": "re/vendor/bundle.pretty.js",
+          "line": 80091
+        },
+        "protocolId": "nex-device-v1",
+        "family": "oem-sdk",
+        "variant": "nex-device-v1 (kM -> Gj)",
+        "confidence": "high",
+        "reason": "Nex Pro é registrado por jM (:80087) com o manager kM (:79774) e transporte cj (:76734); kM instancia Gj (protocolId 'nex-device-v1', :78536) sobre o flash codec — pilha SDK do fabricante, sem RE de protocolo (família oem-sdk). Este é o gêmeo 2.4G do mesmo modelo."
+      }
+    }
+  ]
+}

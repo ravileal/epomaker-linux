@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 const REGISTRY_JSON: &str = include_str!("../data/inventory.json");
 const MODELS_JSON: &str = include_str!("../data/model-config.json");
 const OPCODES_JSON: &str = include_str!("../data/opcodes.json");
+/// Factory-chain resolution for the records whose description names no stack.
+const UNKNOWN_FAMILY_JSON: &str = include_str!("../../unknown-mapping/data/mapping.json");
 
 /// Per-model capability data, extracted from the vendor's own config classes.
 ///
@@ -145,6 +147,14 @@ pub struct Device {
     pub wireless_vendor_id: Option<u16>,
     #[serde(default, rename = "wirelessPid")]
     pub wireless_product_id: Option<u16>,
+    /// Family resolved from the vendor's factory chain when the description
+    /// names no stack. Filled by [`Registry::embedded`], never by serde.
+    #[serde(skip)]
+    pub family_hint: Option<Family>,
+    /// `high` when the resolution is a direct module match, `medium` when it
+    /// came from the base-class chain.
+    #[serde(skip)]
+    pub family_confidence: Option<String>,
 }
 
 impl Device {
@@ -153,8 +163,44 @@ impl Device {
     }
 
     pub fn family(&self) -> Family {
-        Family::classify(self.vendor_id, self.description.as_deref().unwrap_or(""))
+        self.family_hint
+            .unwrap_or_else(|| Family::classify(self.vendor_id, self.description.as_deref().unwrap_or("")))
     }
+}
+
+/// Read the factory-chain mapping produced by `re/tools`/`unknown-mapping`:
+/// `(registry index, family, confidence)` for every record whose description
+/// names no stack. Indices are positional, exactly as published.
+fn unknown_family_overrides() -> Vec<(usize, Family, Option<String>)> {
+    let raw: serde_json::Value =
+        serde_json::from_str(UNKNOWN_FAMILY_JSON).expect("embedded mapping must parse");
+    let mut out = Vec::new();
+    let Some(records) = raw.get("records").and_then(|r| r.as_array()) else {
+        return out;
+    };
+    for rec in records {
+        let index = rec.get("registryIndex").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+        let res = rec.get("resolution");
+        let name = res
+            .and_then(|r| r.get("family"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let family = match name {
+            "yc500" => Family::RoyuanYc500,
+            "gen2" => Family::RoyuanGen2,
+            "ch585" => Family::RoyuanCh585,
+            "qmk" => Family::QmkVia,
+            "ruilianwei" => Family::Ruilianwei,
+            "oem-sdk" => Family::OemSdk,
+            _ => continue,
+        };
+        let confidence = res
+            .and_then(|r| r.get("confidence"))
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        out.push((index, family, confidence));
+    }
+    out
 }
 
 /// The whole registry, parsed once.
@@ -164,8 +210,16 @@ pub struct Registry {
 
 impl Registry {
     pub fn embedded() -> Self {
-        let devices: Vec<Device> =
+        let mut devices: Vec<Device> =
             serde_json::from_str(REGISTRY_JSON).expect("embedded registry must parse");
+        for (index, family, confidence) in unknown_family_overrides() {
+            if let Some(device) = devices.get_mut(index) {
+                if device.family() == Family::Unknown {
+                    device.family_hint = Some(family);
+                    device.family_confidence = confidence;
+                }
+            }
+        }
         Self { devices }
     }
 

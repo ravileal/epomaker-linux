@@ -1,0 +1,60 @@
+//! # ruilianwei-codec
+//!
+//! Codec do protocolo da pilha 睿联威 (Ruilianwei / RLW), usada pelos EPOMAKER
+//! HE60 Lite e HE30 PRO — VID `0x2E3C`, usage page `0xFF1B`, usage 145,
+//! report ID 1.
+//!
+//! Todo o material foi derivado estaticamente do bundle do vendor
+//! (`re/vendor/bundle.pretty.js`, o app web/hub que carrega o SDK
+//! `hid-manager.min-CQ5mLc9W.js`). Nada aqui abre um dispositivo: os bytes
+//! saem por um [`Transport`] implementado por quem tem acesso ao `hidraw`.
+//!
+//! ## O que está aqui
+//!
+//! | Módulo | Comando | Conteúdo |
+//! |---|---|---|
+//! | [`frame`] | — | pacote de 63 bytes, cabeçalho de 5 bytes, resposta |
+//! | [`fn_lock`] | `0x0E` | bitmap de teclas bloqueadas na Fn |
+//! | [`settings`] | `0x14` | reset de fábrica, Win Lock |
+//! | [`macro`] | `0x19` | 10 slots de 256 bytes, 5 páginas de 58 |
+//! | [`trigger`] | `0x21` | curso/RT, calibração, travel test |
+//! | [`report_rate`] | `0x21` | 1000/500/250/125 Hz por divisor |
+//! | [`advanced_key`] | `0x22` | 40 slots (DKS/MT/TGL/RS) |
+//! | [`adc`] | `0x23` | stream de 22 canais |
+//! | [`socd`] | `0x24` | 20 slots, 2 páginas, power |
+//! | [`shaft`] | `0x25` | tipo de eixo por tecla (132 bytes) |
+//!
+//! ## O que não está aqui
+//!
+//! Keymap, iluminação e identificação passam pelo SDK de alto nível no vendor
+//! (`getLayoutKey`, `setKey`, `getLighting`, `setLighting`, `initData`) e não
+//! têm bytes no JS público. Ver `README.md` e `PROTOCOL.md` — nada foi
+//! inventado para preencher essas lacunas.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod adc;
+pub mod advanced_key;
+pub mod device;
+pub mod fn_lock;
+pub mod frame;
+pub mod macro_slot;
+pub mod report_rate;
+pub mod settings;
+pub mod shaft;
+pub mod socd;
+pub mod transport;
+pub mod trigger;
+
+pub use frame::{Command, Error, Packet, Response, MAX_PAYLOAD, PACKET_LEN, REPORT_ID};
+pub use transport::{LoopbackTransport, Transport, FEATURE_REPORT_LEN};
+
+/// Reexporta o módulo de macro com o nome curto usado na documentação.
+pub use macro_slot as macros;
+
+/// Nome do vendor para esta pilha, como aparece nos logs do bundle.
+pub const VENDOR_STACK_NAME: &str = "睿联威（RLW）";
+
+/// Versão do SDK declarada no bundle (`UR = "1.1.6"`).
+pub const SDK_VERSION: &str = device::PROTOCOL_VERSION;

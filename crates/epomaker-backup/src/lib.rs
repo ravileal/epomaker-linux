@@ -1,0 +1,81 @@
+//! # epomaker-backup
+//!
+//! Backup versionado + diff semântico + plano de restauração para teclados
+//! EPOMAKER, cobrindo as três famílias de protocolo do repo (`royuan-codec`,
+//! `via-codec`, `sonix-codec`) com **um** formato de arquivo.
+//!
+//! ```text
+//! EPOMAKER-BACKUP 1                  ← linha de enquadramento: magic + schema
+//! { ... corpo JSON ... }             ← identidade, perfis/camadas/slots, macros, luz
+//! SHA256 <64 hex>                    ← hash do corpo exato (detecta truncamento)
+//! ```
+//!
+//! O que o crate faz:
+//!
+//! * [`container::encode`] / [`container::decode`] — grava e lê o arquivo,
+//!   confere o hash global e o hash de cada seção, e aplica a migração v0 → v1.
+//! * [`diff::diff`] — mudanças semânticas (slot, macro, iluminação, identidade)
+//!   em ordem estável, com [resumo](diff::DiffSummary).
+//! * [`plan::plan_restore`] — as operações **necessárias**, na ordem segura
+//!   (slot a slot, camada inteira, macro, luz, commit no fim), idempotente.
+//!
+//! O que ele não faz, de propósito: **não abre HID**. O crate não conhece
+//! `hidapi`, não tem `unsafe` e não fala com nenhum dispositivo — é formato,
+//! comparação e plano. Quem executa o plano é outra camada.
+//!
+//! ## Exemplo
+//!
+//! ```
+//! use epomaker_backup::{
+//!     decode, diff, encode, plan_restore, BackupFile, DeviceIdentity, LayerKind,
+//!     ProtocolVariant, RestorePolicy, Slot,
+//! };
+//!
+//! let mut file = BackupFile::new(DeviceIdentity::new(
+//!     0x3151,
+//!     0x5038,
+//!     "EPOMAKER HE108",
+//!     ProtocolVariant::RoyuanYc500,
+//! ))
+//! .with_timestamp(1_700_000_000);
+//! file.set_slot(0, LayerKind::Base, 0, Slot::from_hid(0x04)).unwrap();
+//!
+//! let text = encode(&file).unwrap();
+//! let back = decode(&text).unwrap();
+//!
+//! assert!(diff(&file, &back).is_empty());
+//! assert!(plan_restore(&back, &file, &RestorePolicy::strict())
+//!     .unwrap()
+//!     .is_empty());
+//! ```
+//!
+//! ## Ordem de leitura
+//!
+//! 1. [`model`] — o que cada campo significa e por que o slot é cru.
+//! 2. [`container`] — o enquadramento e a política de integridade.
+//! 3. [`migrate`] — a única migração e por que não há downgrade.
+//! 4. [`mod@diff`] — as mudanças e a ordem estável.
+//! 5. [`mod@plan`] — a ordem de escrita segura e a idempotência.
+
+#![forbid(unsafe_code)]
+
+pub mod container;
+pub mod diff;
+pub mod error;
+pub mod hash;
+pub mod migrate;
+pub mod model;
+pub mod plan;
+pub mod slot;
+
+pub use container::{decode, decode_bytes, encode, encode_bytes, HASH_PREFIX, MAGIC};
+pub use diff::{diff, summarize, Change, ChangeKind, DiffSummary};
+pub use error::{Error, Result};
+pub use migrate::{migrate_to, Migration};
+pub use model::{
+    BackupFile, DeviceIdentity, Integrity, Layer, LayerKind, LightingEntry, LightingState,
+    MacroSlot, Profile, ProtocolVariant, MACRO_MAX_BYTES, MAX_PROFILES, SCHEMA_VERSION, SECTIONS,
+    SLOTS_PER_LAYER,
+};
+pub use plan::{is_safe_order, plan_restore, Op, RestorePolicy, DEFAULT_PER_KEY_LIMIT};
+pub use slot::Slot;

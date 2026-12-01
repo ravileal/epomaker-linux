@@ -38,7 +38,7 @@ def codec_for(family, present):
         "QmkVia": "via-codec",
         "Sonix": "sonix-codec",
         "Ruilianwei": "ruilianwei-codec",
-        "RoyuanCh585": "ch585-codec",
+        "RoyuanCh585": None,
         "OemSdk": None,
         "Unknown": None,
     }
@@ -55,30 +55,45 @@ def main():
     mapping = {}
     map_path = os.path.join(ROOT, "crates/unknown-mapping/data/mapping.json")
     if os.path.exists(map_path):
-        for row in load("crates/unknown-mapping/data/mapping.json"):
-            mapping[(row["vendorId"], row["productId"])] = row.get("family")
+        raw = load("crates/unknown-mapping/data/mapping.json")
+        rows = raw.get("records", []) if isinstance(raw, dict) else raw
+        canonical = {
+            "yc500": "RoyuanYc500",
+            "gen2": "RoyuanGen2",
+            "ch585": "RoyuanCh585",
+            "qmk": "QmkVia",
+            "ruilianwei": "Ruilianwei",
+            "oem-sdk": "OemSdk",
+        }
+        for row in rows:
+            fam = (row.get("resolution") or {}).get("family")
+            mapping[row.get("registryIndex")] = canonical.get(fam, fam)
 
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     families = {}
-    for rec in inventory:
-        fam = mapping.get((rec["vendorId"], rec["productId"])) or "Unknown"
+    for index, rec in enumerate(inventory):
+        desc = rec.get("description") or ""
+        fam = "Unknown"
+        for needle, name in (
+            ("QMK", "QmkVia"),
+            ("VIA", "QmkVia"),
+            ("睿联威", "Ruilianwei"),
+            ("CH585", "RoyuanCh585"),
+            ("YC500 V2", "RoyuanGen2"),
+            ("YC500 磁轴 V2", "RoyuanGen2"),
+            ("容园 v2", "RoyuanCh585"),
+            ("真 v2", "RoyuanCh585"),
+            ("容园", "RoyuanYc500"),
+            ("SDK", "OemSdk"),
+            ("YXT", "OemSdk"),
+        ):
+            if needle in desc:
+                fam = name
+                break
+        # Same rule as the Rust classifier: the factory-chain mapping only
+        # overrides records the description could not resolve.
         if fam == "Unknown":
-            desc = rec.get("description") or ""
-            for needle, name in (
-                ("QMK", "QmkVia"),
-                ("VIA", "QmkVia"),
-                ("睿联威", "Ruilianwei"),
-                ("CH585", "RoyuanCh585"),
-                ("YC500 V2", "RoyuanGen2"),
-                ("容园 v2", "RoyuanCh585"),
-                ("真 v2", "RoyuanCh585"),
-                ("容园", "RoyuanYc500"),
-                ("SDK", "OemSdk"),
-                ("YXT", "OemSdk"),
-            ):
-                if needle in desc:
-                    fam = name
-                    break
+            fam = mapping.get(index, "Unknown")
         families[fam] = families.get(fam, 0) + 1
 
     total = len(inventory)

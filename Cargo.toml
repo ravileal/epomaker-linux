@@ -8,6 +8,10 @@ members = [
     "crates/via-codec",
     "crates/sonix-codec",
     "crates/protocol-variants",
+    "crates/epomaker-ops",
+    "crates/epomaker-backup",
+    "crates/ruilianwei-codec",
+    "crates/unknown-mapping",
 ]
 
 [workspace.package]

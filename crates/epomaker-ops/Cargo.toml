@@ -1,0 +1,17 @@
+[package]
+name = "epomaker-ops"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "GPL-3.0-or-later"
+publish = false
+description = "Orquestrador de escrita reversível para teclados EPOMAKER/ROYUAN (backup, apply, read-back, restore)"
+
+# Crate autônoma fora do workspace da raiz: o manifesto pai é de outra trilha.
+
+[dependencies]
+royuan-codec = { path = "../royuan-codec" }
+protocol-variants = { path = "../protocol-variants" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"

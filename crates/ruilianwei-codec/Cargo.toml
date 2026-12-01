@@ -1,0 +1,11 @@
+[package]
+name = "ruilianwei-codec"
+version = "0.1.0"
+edition = "2021"
+description = "Codec do protocolo 睿联威 (Ruilianwei) / RLW — EPOMAKER HE60 Lite e HE30 PRO (VID 0x2E3C)"
+license = "GPL-3.0-or-later"
+publish = false
+
+# Crate solto de propósito: fora dos membros do workspace da raiz.
+
+[dependencies]

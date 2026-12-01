@@ -125,13 +125,30 @@ browser; e o catálogo continua sendo dado, não código.
 | CH585, 睿联威 RLW, Nex/YXT | nada em Linux | — | RE original |
 | TH80 family | `blzkz/open-epomaker-panel-control` (Rust) | MIT | referência |
 
+
+## 5.4 Fase 4 — o que entrou
+
+| Frente | Testes | Estado |
+|---|---|---|
+| `epomaker-ops` | 24 | invariante `backup → variante → write → read-back → restore` provado em simulador com injeção de falha |
+| `epomaker-backup` | 72 | formato versionado com hash por seção, diff semântico, plano de restore idempotente |
+| `ruilianwei-codec` | 79 | 28 operações da pilha 睿联威, todas com evidência [JS] marcada; keymap/luz ficaram fora |
+| `unknown-mapping` | 11 | 26/26 registros sem descrição resolvidos pela cadeia de fábrica (calibração 14/14) |
+| `sonix-codec` | 164 | família B: keymap 576 B, macro `04 19/04 15`, sleep `04 17`, clock `04 28` |
+
+**71/71 modelos classificados** — não há mais registro `Unknown` no catálogo.
+
+**Achado:** o chunk `hid-manager.min-CQ5mLc9W.js` (125.940 B), que o bundle carrega por
+`import()` dinâmico, **não estava** nos artefatos e foi baixado de `hub.epomaker.com`.
+Ele contém `getLayoutKey`, `setKey` e as rotinas de iluminação — exatamente o que faltava
+para fechar keymap e luz da pilha 睿联威.
+
 ## 6. Pendências, em ordem de valor
 
-1. Esquema gRPC já reconstruído (4 serviços, 33 métodos, 63 mensagens): decidir se o
-   daemon Linux expõe a mesma API ou nasce como biblioteca + CLI.
-2. Implementar o módulo QMK/VIA (10 modelos, protocolo público, sem RE).
-3. Resolver as 20 colisões de nome→número entre as 13 variantes (fonte de escrita
-   incorreta em registrador vivo).
-4. Cobrir as famílias sem projeto público: CH585, 睿联威, Nex/YXT.
-5. Integrar o registry legado para a cauda longa de modelos.
-6. Confirmar em hardware uma placa por família, com o invariante de snapshot.
+1. Ligar `epomaker-ops` + `epomaker-backup` à CLI e ao HID real (é o que transforma o
+   invariante provado em simulador em ferramenta usável).
+2. Usar o `hid-manager` recuperado para fechar keymap e iluminação da pilha 睿联威.
+3. **Prova em hardware:** uma placa por família, com snapshot antes e depois.
+4. Cobrir CH585 (9) e OEM SDK (4) — são mouses, fora do escopo de teclado.
+5. Daemon/API: expor a mesma superfície gRPC do fornecedor ou ficar em CLI.
+6. Registry legado do driver antigo, para a cauda longa.

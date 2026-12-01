@@ -1,0 +1,18 @@
+[package]
+name = "epomaker-backup"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "GPL-3.0-or-later"
+description = "Versioned keyboard backup format, semantic diff and restore planning (no HID)"
+
+# Crate isolada dentro de `re/`: o workspace raiz é de outra frente, então este
+# manifesto declara um workspace próprio e vazio.
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+royuan-codec = { path = "../royuan-codec" }
+via-codec = { path = "../via-codec" }
