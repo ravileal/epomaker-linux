@@ -22,6 +22,9 @@ use crate::write_path as wp;
 mod board;
 mod error;
 mod kmread;
+mod lighting_cmd;
+mod profile_cmd;
+mod settings_cmd;
 mod slotwrite;
 mod region_path;
 mod snapshot;
@@ -72,6 +75,18 @@ USAGE:
     epomaker apply --keymap LAYER:INDEX:VALUE [--profile N] [--backup PATH]
                    [--plan|--yes] [VID PID] [--family F]
                                   remap one key; dry-run without --yes
+    epomaker profile VID PID [--set N] [--plan|--yes] [--family F]
+                                  read the active profile (GET_PROFILE) or switch
+                                  it with one frame (SET_PROFILE)
+    epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N]
+                    [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]
+                                  read and write debounce, sleep timers, auto-OS
+                                  and the KBOPTION block, one setting at a time
+    epomaker lighting VID PID [--get]
+                    [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N]]
+                    [--plan|--yes] [--family F]
+                                  read and write SET_LEDPARAM (mode, speed,
+                                  brightness, colour) with one frame
     epomaker regions              region-by-family matrix (supported/why not)
 
 --plan always wins over --yes: it names each region and each opcode and writes
@@ -127,6 +142,9 @@ fn main() -> ExitCode {
         "diff" => diff_cmd(&args[1..]),
         "restore" => restore_cmd(&args[1..]),
         "apply" => apply_cmd(&args[1..]),
+        "profile" => profile_cmd_cli(&args[1..]),
+        "settings" => settings_cmd_cli(&args[1..]),
+        "lighting" => lighting_cmd_cli(&args[1..]),
         "regions" => {
             print!("{}", epomaker_ops::region_matrix());
             ExitCode::SUCCESS
@@ -522,6 +540,105 @@ fn slot_write_cmd(args: &[String]) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail(e),
     }
+}
+
+/// `profile`, `settings` e `lighting`: os três comandos de configuração
+/// compartilham a mesma disciplina (plano primeiro, `--yes` para escrever) e o
+/// mesmo resolvedor de família.
+fn profile_cmd_cli(args: &[String]) -> ExitCode {
+    if has_flag(args, "--help") || has_flag(args, "-h") {
+        print!("{}", profile_cmd::HELP);
+        return ExitCode::SUCCESS;
+    }
+    let parsed = match profile_cmd::parse(args) {
+        Ok(parsed) => parsed,
+        Err(error) => return cfg_fail(error),
+    };
+    let family = match royuan_family(parsed.vid, parsed.pid, args) {
+        Ok(family) => family,
+        Err(error) => return fail(error),
+    };
+    match profile_cmd::run(
+        parsed.vid,
+        parsed.pid,
+        family,
+        parsed.set,
+        parsed.plan_only,
+        parsed.yes,
+    ) {
+        Ok(outcome) => cfg_exit(outcome),
+        Err(error) => cfg_fail(error),
+    }
+}
+
+fn settings_cmd_cli(args: &[String]) -> ExitCode {
+    if has_flag(args, "--help") || has_flag(args, "-h") {
+        print!("{}", settings_cmd::HELP);
+        return ExitCode::SUCCESS;
+    }
+    let parsed = match settings_cmd::parse(args) {
+        Ok(parsed) => parsed,
+        Err(error) => return cfg_fail(error),
+    };
+    let family = match royuan_family(parsed.vid, parsed.pid, args) {
+        Ok(family) => family,
+        Err(error) => return fail(error),
+    };
+    match settings_cmd::run(parsed.vid, parsed.pid, family, &parsed) {
+        Ok(outcome) => cfg_exit(outcome),
+        Err(error) => cfg_fail(error),
+    }
+}
+
+fn lighting_cmd_cli(args: &[String]) -> ExitCode {
+    if has_flag(args, "--help") || has_flag(args, "-h") {
+        print!("{}", lighting_cmd::HELP);
+        return ExitCode::SUCCESS;
+    }
+    let parsed = match lighting_cmd::parse(args) {
+        Ok(parsed) => parsed,
+        Err(error) => return cfg_fail(error),
+    };
+    let family = match royuan_family(parsed.vid, parsed.pid, args) {
+        Ok(family) => family,
+        Err(error) => return fail(error),
+    };
+    match lighting_cmd::run(parsed.vid, parsed.pid, family, &parsed) {
+        Ok(outcome) => cfg_exit(outcome),
+        Err(error) => cfg_fail(error),
+    }
+}
+
+/// Saída 3 quando alguma leitura respondeu com eco: "não suportada nesta
+/// placa" não é falha de transporte, e o relatório já disse qual opcode.
+fn cfg_exit(outcome: profile_cmd::Outcome) -> ExitCode {
+    if outcome.unsupported.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(3)
+    }
+}
+
+fn cfg_fail(error: profile_cmd::CfgError) -> ExitCode {
+    eprintln!("erro: {error}");
+    ExitCode::FAILURE
+}
+
+/// A família ROYUAN da placa, do catálogo (nunca do PID).
+fn royuan_family(
+    vid: u16,
+    pid: u16,
+    args: &[String],
+) -> Result<royuan_codec::Family, CliError> {
+    let board = Board::from_registry_with_family(vid, pid, family_flag(args)?)?;
+    let family = board.family()?;
+    family.royuan().ok_or_else(|| {
+        CliError::NotRoyuan(format!(
+            "{} é {}: não fala nem yc500 nem gen2",
+            board.usb(),
+            family.label()
+        ))
+    })
 }
 
 fn flag_value(args: &[String], flag: &str) -> Option<String> {
