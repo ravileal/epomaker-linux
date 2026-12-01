@@ -149,6 +149,18 @@ impl FakeBoard {
                 return Some(reply);
             }
             if op == self.keymap_set_opcode(layer) {
+                // gen2: byte 2 != 0xFF é o frame de slot único. Na base o
+                // perfil vai no byte 1 e o slot no 2; na Fn o cabeçalho é
+                // `[0x10, fnSys, perfil, slot]`, então desloca um byte.
+                if self.family == Family::Gen2 && frame[2] != 0xFF && frame[5] == 1 {
+                    let (profile, slot) = match layer {
+                        LayerKind::Base => (frame[1], frame[2]),
+                        LayerKind::Fn => (frame[2], frame[3]),
+                    };
+                    let offset = self.keymap_offset(profile, layer, 0) + slot as usize * 4;
+                    self.keymap[offset..offset + 4].copy_from_slice(&frame[8..12]);
+                    return None;
+                }
                 let (profile, page, len) = self.page_header(frame);
                 let offset = self.keymap_offset(profile, layer, page);
                 self.keymap[offset..offset + len].copy_from_slice(&frame[8..8 + len]);
@@ -289,7 +301,8 @@ fn a_royuan_backup_carries_the_per_key_block() {
 fn restoring_after_a_simulated_edit_returns_the_original_bytes() {
     for family in [BoardFamily::RoyuanYc500, BoardFamily::RoyuanGen2] {
         let (royuan, pid) = family_board(family);
-        let mut backend = RoyuanRegion::new(FakeBoard::new(royuan, pid), royuan);
+        let mut backend =
+            RoyuanRegion::new(FakeBoard::new(royuan, pid), royuan).with_sleeper(|_| {});
         let prov = provider(family);
         let backup =
             RegionBackup::capture(&mut backend, prov.as_ref(), identity(), "alvo").unwrap();
