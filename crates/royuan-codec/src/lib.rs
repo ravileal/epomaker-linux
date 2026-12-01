@@ -28,6 +28,7 @@ pub mod json;
 pub mod keymap;
 pub mod led;
 pub mod macro_blob;
+pub mod macro_edit;
 pub mod opcodes;
 pub mod per_key;
 pub mod read;
