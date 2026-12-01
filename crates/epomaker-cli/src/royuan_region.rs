@@ -209,21 +209,35 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
     fn read_keymap(&mut self) -> Result<Vec<u8>, OpError> {
         let region = "keymap_layers";
         let mut out = Vec::with_capacity(royuan_keymap_len(self.family));
+        // Medido na HE65 V2: 0x90 (GET_FN) volta eco nessa placa e a deixa surda.
+        // Ler só a camada base até o 0x90 ter resposta medida; a camada Fn entra
+        // como zeros e quem for escrever precisa reconhecê-la como desconhecida.
+        let layers: &[LayerKind] = match self.family {
+            Family::Gen2 => &[LayerKind::Base],
+            Family::Yc500 => &[LayerKind::Base, LayerKind::Fn],
+        };
+        let base_len: usize = (0..page_count(self.family))
+            .map(|page| page_len(self.family, page))
+            .sum();
         for profile in 0..PROFILES {
-            for layer in [LayerKind::Base, LayerKind::Fn] {
+            for layer in layers {
                 for page in 0..page_count(self.family) {
                     let len = page_len(self.family, page);
                     let opcode = match layer {
                         LayerKind::Base => self.family.keymap_get(),
                         LayerKind::Fn => self.family.fn_get(),
                     };
-                    let reply = self.get(
-                        opcode,
-                        &page_header(self.family, profile, page, len),
-                        region,
-                    )?;
+                    let reply = self
+                        .get(opcode, &page_header(self.family, profile, page, len), region)
+                        .map_err(|error| OpError::ReadFailed {
+                            region: format!("{region} (perfil {profile}, página {page})"),
+                            reason: error.to_string(),
+                        })?;
                     out.extend_from_slice(&reply[BULK_OFFSET..BULK_OFFSET + len]);
                 }
+            }
+            if layers.len() == 1 {
+                out.extend(std::iter::repeat_n(0u8, base_len));
             }
         }
         Ok(out)
