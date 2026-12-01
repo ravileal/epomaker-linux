@@ -13,6 +13,10 @@
 
 use std::time::Duration;
 
+pub mod discovery;
+
+pub use discovery::Interface;
+
 /// Report payload size on the wire, report ID excluded.
 pub const REPORT_LEN: usize = 64;
 /// Vendor collection the configurator binds to.

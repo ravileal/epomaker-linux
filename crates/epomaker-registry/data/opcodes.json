@@ -1,0 +1,183 @@
+[
+ {
+  "object": "kF",
+  "line": 101371,
+  "entries": {
+   "COMMUNICATION_START": 1,
+   "COMMUNICATION_END": 2,
+   "SET_FACTORY_RESET": 15,
+   "GET_DEVICE_INFO": 16,
+   "GET_GAME_MODE": 17,
+   "GET_KEY": 18,
+   "GET_LED_EFFECT": 19,
+   "GET_CUSTOM_LED_DATA": 20,
+   "GET_MACRO": 21,
+   "GET_FN_KEY": 22,
+   "GET_MAGNETIC_AXIS_RT": 23,
+   "GET_MAGNETIC_AXIS_DKS_DATA": 24,
+   "GET_LIGHT_BOX": 27,
+   "GET_DEFAULT_FN_KEY_MATRIX": 28,
+   "GET_SIDE_LIGHT": 29,
+   "GET_TRIGGER_KEY": 30,
+   "GET_DEFAULT_KEY_MATRIX": 31,
+   "SET_GAME_MODE": 33,
+   "SET_KEY": 34,
+   "SET_LED_EFFECT": 35,
+   "SET_CUSTOM_LED_DATA": 36,
+   "SET_MACRO": 37,
+   "SET_FN_KEY": 38,
+   "SET_MAGNETIC_AXIS_RT": 39,
+   "SET_MAGNETIC_AXIS_DKS_DATA": 40,
+   "SET_DOT_MATRIX_MODE": 42,
+   "SET_LIGHT_BOX": 43,
+   "SET_SIDE_LIGHT": 45,
+   "SET_TRIGGER_KEY": 46,
+   "SET_KEYBOARD_CUSTOM_FUNCTION_ON": 48,
+   "SET_KEYBOARD_CUSTOM_FUNCTION_OFF": 49,
+   "GET_LED_DATA": 50,
+   "GET_ALL_LIGHTS_RGB": 51,
+   "SET_TEMPORARY_COMMAND_DATA": 52,
+   "SET_MUSIC_DATA": 53,
+   "CLEAR_LED_DATA": 54,
+   "GET_ALL_LIGHTS_RGB_24G": 55,
+   "GET_ALL_LIGHTS_RGB_24G_64_BYTE": 59,
+   "SET_MUSIC_DATA_24G_64_BYTE": 60,
+   "GET_DOT_MATRIX_CONFIG": 61,
+   "SET_LED_BOOT_ANIMATION": 64,
+   "SET_LED_USER_ANIMATION": 65,
+   "SET_LED_DATA": 66,
+   "SET_TFT_MATERIAL": 77,
+   "SET_FLASH_DOWNLOAD": 79,
+   "SET_TFT_USER_ANIMATION": 80,
+   "SET_TFT_BUILT_IN_INDEX": 81,
+   "GET_MAGNETIC_AXIS_KEY_STATUS": 96,
+   "SET_CALIBRATION_ON": 100,
+   "SET_CALIBRATION_OFF": 101,
+   "SET_SIMULATION_TEST_ON": 102,
+   "SET_SIMULATION_TEST_OFF": 103,
+   "GET_MAGNETIC_AXIS_STATUS": 104,
+   "SET_CALIBRATION_ON_V2": 105,
+   "SET_CALIBRATION_OFF_V2": 106,
+   "OTA_GET_DEVICE_SYSTEM_INFO": 128,
+   "OTA_VERIFY_FIRMWARE_INFO": 129,
+   "OTA_DEVICE_ENTER_BOOT": 130,
+   "OTA_SEND_FIRMWARE_INFO": 131,
+   "OTA_GET_DEVICE_SN": 132,
+   "OTA_SWITCH_APP_PARTITION": 133,
+   "OTA_SET_DEVICE_SN": 134,
+   "SET_PROFILE": 144,
+   "GET_DEVICE_NOTIFY": 250,
+   "GET_MAGNETIC_AXIS_CALIBRATION_DATA": 251,
+   "GET_24G_DISCONNECT_NOTIFY": 252,
+   "GET_TFT_STATE_NOTIFY": 253
+  },
+  "source": "bundle.pretty.js"
+ },
+ {
+  "object": "_F",
+  "line": 101191,
+  "entries": {
+   "DEFAULT": 0,
+   "MOUSE": 1,
+   "KEYBOARD": 2,
+   "CONSUMER_KEY": 3,
+   "SYSTEM_KEY": 4,
+   "EXTRA_FUNCTION": 5,
+   "MACRO": 6,
+   "DKS": 8,
+   "TGL": 10,
+   "SOCD": 11,
+   "FUNC": 13,
+   "END": 14,
+   "MPT": 15
+  },
+  "source": "bundle.pretty.js"
+ },
+ {
+  "object": "kz",
+  "line": 110755,
+  "entries": {
+   "FUNC_START": 16,
+   "FUNC_STOP": 17,
+   "READ_INFO": 18,
+   "WRITE_INFO": 19,
+   "READ_FUNC": 20,
+   "WRITE_FUNC": 21,
+   "WRITE_FUNC_OK": 22,
+   "WRITE_TIME": 23,
+   "FLASH_ERASE": 24,
+   "FLASH_WRITE": 25,
+   "INIT_LCD": 26,
+   "WRITE_START": 27,
+   "GET_MODE": 28
+  },
+  "source": "bundle.pretty.js"
+ },
+ {
+  "object": "Zk",
+  "line": 74095,
+  "entries": {
+   "NORMAL": 0,
+   "MOUSE_ACTION": 1,
+   "MULTIMEDIA": 3,
+   "MACRO": 9,
+   "SPECIAL": 10,
+   "FIRE_KEY": 11,
+   "LED": 13,
+   "BLUETOOTH": 14
+  },
+  "source": "bundle.pretty.js"
+ },
+ {
+  "object": "qk",
+  "line": 73824,
+  "entries": {
+   "HZ_125": 8,
+   "HZ_250": 4,
+   "HZ_500": 2,
+   "HZ_1000": 1,
+   "HZ_2000": 132,
+   "HZ_4000": 130,
+   "HZ_8000": 129
+  },
+  "source": "bundle.pretty.js"
+ },
+ {
+  "object": "PM",
+  "line": 80261,
+  "entries": {
+   "NORMAL": 0,
+   "MOUSE": 1,
+   "MEDIA": 3,
+   "PROFILE": 8,
+   "MACRO": 9,
+   "DPI": 20
+  },
+  "source": "bundle.pretty.js"
+ },
+ {
+  "object": "Z",
+  "line": 109280,
+  "entries": {
+   "USAGE_PAGE": 65376,
+   "USAGE": 97,
+   "REPORT_SIZE": 32,
+   "MIN_PROTOCOL_VERSION": 9,
+   "REPORT_ID": 0,
+   "COMMAND_TIMEOUT": 5
+  },
+  "source": "bundle.pretty.js"
+ },
+ {
+  "object": "tb",
+  "line": 38284,
+  "entries": {
+   "STABILITY_MODE_OFF": 0,
+   "STABILITY_MODE_ON": 1,
+   "AUTO_CALIBRATION_OFF": 0,
+   "AUTO_CALIBRATION_ON": 1,
+   "DEFAULT_REPORT_RATE": 0
+  },
+  "source": "bundle.pretty.js"
+ }
+]

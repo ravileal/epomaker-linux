@@ -66,19 +66,28 @@ Medido no dongle 2.4 GHz `3151:5038` desta máquina:
 ## 5. O que o workspace já faz
 
 ```
-crates/epomaker-registry   catálogo embutido + classificação por família
-crates/epomaker-hid        transporte de feature report, checksums, relay 2.4G
-crates/epomaker-cli        list · families · scan · identify · status
+crates/epomaker-registry   catálogo (71), capacidades por modelo, tabelas de comando
+crates/epomaker-hid        transporte de feature report, checksums, relay 2.4G, discovery
+crates/epomaker-cli        catalog · families · discover · protocol · scan · identify · status
 ```
 
-Sensores verdes hoje: `cargo test` (4 testes), `epomaker families` (71 registros),
-`epomaker scan` (7 interfaces resolvidas), `epomaker status` (leitura real do dongle).
+Sensores verdes hoje: `cargo test` (9 testes), `epomaker families` (71 registros),
+`epomaker scan` (7 interfaces), `epomaker discover` (coleção de config + capacidades),
+`epomaker protocol` (8 tabelas, 125 entradas nomeadas), `epomaker status` (leitura real).
+
+Vocabulário nomeado recuperado do bundle: `COMMUNICATION_START/END`, `GET_DEVICE_INFO`,
+`GET_KEY`, `SET_KEY`, `GET/SET_LED_EFFECT`, `GET/SET_MACRO`, `GET/SET_MAGNETIC_AXIS_RT`,
+`SET_TFT_MATERIAL`, `SET_FLASH_DOWNLOAD`, `FLASH_ERASE`, `FLASH_WRITE` — 67 entradas só
+na tabela principal, mais as de taxa de report (`125…8000`), tipo de valor de tecla e
+constantes do protocolo VIA (`0xFF60/0x61`, 32 B).
 
 ## 6. Pendências, em ordem de valor
 
-1. Identificar a placa do usuário com `epomaker identify` (cabo USB-C) e cruzar com o registro.
-2. Mapear `configClass` → família nos 26 registros genéricos.
-3. Extrair o esquema gRPC do daemon (`re/analysis/js/grpc-schema.json`) e reimplementar
-   o daemon em Rust, sem browser.
+1. Mapear `configClass` → família nos 26 registros de descrição genérica (a família
+   sai do módulo de protocolo que o modelo instancia, não da descrição).
+2. Extrair o esquema gRPC do daemon do fornecedor e reimplementar o daemon em Rust,
+   sem browser — é o formato que substitui o app inteiro.
+3. Implementar o módulo QMK/VIA (10 modelos, protocolo público).
 4. Cobrir as famílias sem projeto público: CH585, 睿联威, Nex/YXT.
 5. Integrar o registry legado (driver antigo) para a cauda longa de modelos.
+6. Confirmar em hardware uma placa por família, com o invariante de snapshot.

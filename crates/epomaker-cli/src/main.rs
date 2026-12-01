@@ -13,8 +13,10 @@ const USAGE: &str = "\
 epomaker — EPOMAKER / ROYUAN keyboard tooling (read-only)
 
 USAGE:
-    epomaker list [family]        list the embedded device registry
+    epomaker catalog [family]     list the embedded device registry
     epomaker families             count devices per OEM protocol stack
+    epomaker discover             enumerate HID and resolve every known model
+    epomaker protocol             show the named command tables
     epomaker scan                 enumerate HID devices and resolve them
     epomaker identify [VID PID]   identify a board (relay flow if wireless)
     epomaker status [VID PID]     read 2.4G receiver status frame
@@ -27,8 +29,10 @@ fn main() -> ExitCode {
     let cmd = args.first().map(String::as_str).unwrap_or("");
 
     match cmd {
-        "list" => list(args.get(1).map(String::as_str)),
+        "catalog" | "list" => list(args.get(1).map(String::as_str)),
         "families" => families(),
+        "discover" => discover(),
+        "protocol" => protocol(),
         "scan" => scan(),
         "identify" => with_ids(&args[1..], identify),
         "status" => with_ids(&args[1..], status),
@@ -72,6 +76,118 @@ fn families() -> ExitCode {
     println!("{} records in the vendor registry", reg.len());
     for (family, count) in reg.count_by_family() {
         println!("  {:<16} {count}", format!("{family:?}"));
+    }
+    ExitCode::SUCCESS
+}
+
+/// Resolve every attached HID interface against the registry and report, for
+/// each device, the candidate models, its protocol family and capabilities.
+/// Nothing here is model-specific: the candidate collections come from the
+/// registry itself.
+fn discover() -> ExitCode {
+    let reg = Registry::embedded();
+
+    // Candidate config collections, in the order the vendor registry declares
+    // them: (usage_page, usage) pairs seen across every model.
+    let mut candidates: Vec<(u16, u16)> = Vec::new();
+    for d in reg.devices() {
+        if let (Some(page), Some(usage)) = (d.usage_page, d.usage) {
+            if !candidates.contains(&(page, usage)) {
+                candidates.push((page, usage));
+            }
+        }
+    }
+
+    let interfaces = match epomaker_hid::discovery::enumerate() {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("cannot enumerate HID: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let mut devices: Vec<(u16, u16)> = Vec::new();
+    for i in &interfaces {
+        if !reg.by_usb_ids(i.vendor_id, i.product_id).is_empty()
+            && !devices.contains(&(i.vendor_id, i.product_id))
+        {
+            devices.push((i.vendor_id, i.product_id));
+        }
+    }
+
+    for (vid, pid) in &devices {
+        let product = interfaces
+            .iter()
+            .find(|i| i.vendor_id == *vid && i.product_id == *pid)
+            .and_then(|i| i.product.clone())
+            .unwrap_or_else(|| "-".into());
+        println!("\n{vid:04x}:{pid:04x}  {product}");
+        let collection = epomaker_hid::discovery::pick_config_collection(
+            &interfaces, *vid, *pid, &candidates,
+        );
+        match &collection {
+            Some(c) => println!(
+                "  config collection : iface {} usage {:04x}/{:02x}",
+                c.interface_number, c.usage_page, c.usage
+            ),
+            None => println!("  config collection : not advertised by this device"),
+        }
+        for d in reg.by_usb_ids(*vid, *pid) {
+            println!("  candidate         : {} [{:?}]", d.label(), d.family());
+        }
+        for m in reg.model_configs(*vid, *pid) {
+            let mut feats = Vec::new();
+            if m.magnetic_axis {
+                feats.push("magnetic");
+            }
+            if m.oled {
+                feats.push("oled");
+            }
+            if m.sled {
+                feats.push("sled");
+            }
+            if m.knob {
+                feats.push("knob");
+            }
+            let profiles = m
+                .profile_count
+                .map(|n| format!(", {n} profiles"))
+                .unwrap_or_default();
+            println!(
+                "  capabilities      : {}{}{}",
+                if feats.is_empty() { "none".into() } else { feats.join("+") },
+                profiles,
+                m.protocol_id
+                    .as_deref()
+                    .map(|p| format!(", {p}"))
+                    .unwrap_or_default()
+            );
+        }
+    }
+    println!("\n{} known device(s) attached", devices.len());
+    ExitCode::SUCCESS
+}
+
+/// The command vocabulary recovered from the vendor bundles, by name.
+fn protocol() -> ExitCode {
+    let reg = Registry::embedded();
+    let tables = reg.command_tables();
+    let total: usize = tables.iter().map(|t| t.entries.len()).sum();
+    println!("{} named command table(s), {total} entries", tables.len());
+    for t in &tables {
+        println!("\n{} ({} entries, {}:{})", t.object, t.entries.len(), t.source, t.line);
+        let mut line = String::new();
+        for (name, value) in &t.entries {
+            let item = format!("{name}={value}  ");
+            if line.len() + item.len() > 96 {
+                println!("  {line}");
+                line.clear();
+            }
+            line.push_str(&item);
+        }
+        if !line.is_empty() {
+            println!("  {line}");
+        }
     }
     ExitCode::SUCCESS
 }

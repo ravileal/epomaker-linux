@@ -9,6 +9,58 @@
 use serde::{Deserialize, Serialize};
 
 const REGISTRY_JSON: &str = include_str!("../data/inventory.json");
+const MODELS_JSON: &str = include_str!("../data/model-config.json");
+const OPCODES_JSON: &str = include_str!("../data/opcodes.json");
+
+/// Per-model capability data, extracted from the vendor's own config classes.
+///
+/// The vendor app carries no per-model code: a device record points at a config
+/// object that only declares data (layout handle, feature flags, macro
+/// strategy) while shared protocol modules implement the commands. This struct
+/// mirrors that split so the Linux driver needs one codec per family.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct ModelConfig {
+    #[serde(rename = "vendorId")]
+    pub vendor_id: u16,
+    #[serde(rename = "productId")]
+    pub product_id: u16,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(rename = "configClass", default)]
+    pub config_class: Option<String>,
+    #[serde(rename = "protocolId", default)]
+    pub protocol_id: Option<String>,
+    #[serde(rename = "magneticAxis", default)]
+    pub magnetic_axis: bool,
+    #[serde(default)]
+    pub oled: bool,
+    #[serde(default)]
+    pub sled: bool,
+    #[serde(default)]
+    pub knob: bool,
+    #[serde(rename = "profileCount", default)]
+    pub profile_count: Option<u8>,
+    #[serde(rename = "macroUpdateStrategy", default)]
+    pub macro_update_strategy: Option<String>,
+    #[serde(rename = "layoutSymbol", default)]
+    pub layout_symbol: Option<String>,
+}
+
+/// One named command table recovered from the vendor bundle.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CommandTable {
+    pub object: String,
+    pub source: String,
+    pub line: usize,
+    pub entries: std::collections::BTreeMap<String, u16>,
+}
+
+impl CommandTable {
+    /// Resolve a command name (`GET_KEY`, `SET_MACRO`, ...) to its opcode.
+    pub fn opcode(&self, name: &str) -> Option<u16> {
+        self.entries.get(name).copied()
+    }
+}
 
 /// OEM protocol stack behind a device record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +205,31 @@ impl Registry {
         }
         out.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
         out
+    }
+
+    /// Per-model capability data, same order as the registry.
+    pub fn models(&self) -> Vec<ModelConfig> {
+        serde_json::from_str(MODELS_JSON).expect("embedded model config must parse")
+    }
+
+    /// Capabilities for one USB ID pair, if the vendor published them.
+    pub fn model_configs(&self, vendor_id: u16, product_id: u16) -> Vec<ModelConfig> {
+        self.models()
+            .into_iter()
+            .filter(|m| m.vendor_id == vendor_id && m.product_id == product_id)
+            .collect()
+    }
+
+    /// Every named command table recovered from the vendor bundles.
+    pub fn command_tables(&self) -> Vec<CommandTable> {
+        serde_json::from_str(OPCODES_JSON).expect("embedded command tables must parse")
+    }
+
+    /// Look an opcode up by command name across all tables.
+    pub fn opcode_of(&self, name: &str) -> Option<(String, u16)> {
+        self.command_tables()
+            .into_iter()
+            .find_map(|t| t.opcode(name).map(|v| (t.object, v)))
     }
 }
 

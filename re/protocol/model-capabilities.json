@@ -1,0 +1,986 @@
+[
+ {
+  "vendorId": 14763,
+  "productId": 36886,
+  "name": "KiiBOOM Cybrix30",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "PE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM Cybrix30，容园 V1 磁轴键盘，四档板载配置"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20518,
+  "name": "EPOMAKER RT85",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "PE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM Cybrix30，容园 V1 磁轴键盘，四档板载配置"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20482,
+  "name": "EPOMAKER RT85",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "OE",
+  "baseClass": "DE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20486,
+  "name": "EPOMAKER Glyph",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "AE",
+  "baseClass": "DE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20482,
+  "name": "EPOMAKER Glyph",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "AE",
+  "baseClass": "DE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20482,
+  "name": "EPOMAKER RT100 Pro",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "jE",
+  "baseClass": "DE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20486,
+  "name": "EPOMAKER RT75",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "ME",
+  "baseClass": "DE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 80% 机械轴键盘（容园 v1 协议），支持改键/Fn/宏/灯效/屏幕"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20482,
+  "name": "EPOMAKER RT75",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "ME",
+  "baseClass": "DE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 80% 机械轴键盘（容园 v1 协议），支持改键/Fn/宏/灯效/屏幕"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20486,
+  "name": "EPOMAKER G84 HE",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "ZE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20528,
+  "name": "EPOMAKER G84 HE",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "ZE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20536,
+  "name": "EPOMAKER HE65 V2 TMR",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "ZE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 65% 磁轴键盘，支持背光控制、配置档切换与右上角旋钮"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20528,
+  "name": "EPOMAKER HE65 V2 TMR",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "ZE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 65% 磁轴键盘，支持背光控制、配置档切换与右上角旋钮"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20536,
+  "name": "EPOMAKER HE75 V2 TMR",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "$E",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [],
+  "description": "Vendor A 80% TKL TMR 磁轴键盘，支持背光/灯带、配置档切换与右上角旋钮"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20528,
+  "name": "EPOMAKER HE75 V2 TMR",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "$E",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [],
+  "description": "Vendor A 80% TKL TMR 磁轴键盘，支持背光/灯带、配置档切换与右上角旋钮"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20564,
+  "name": "EPOMAKER HE75 V2",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "QE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 80% TKL 磁轴键盘，支持背光/灯带、配置档切换与右上角旋钮"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20536,
+  "name": "EPOMAKER HE75 Mag",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "IE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20527,
+  "name": "EPOMAKER HE75 Mag",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "IE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20523,
+  "name": "EPOMAKER HE75 Mag",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "LE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 专业键盘设备（YC500 磁轴 V2 协议），支持背光控制和配置档切换"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "EPOMAKER HE75 Mag",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "LE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 专业键盘设备（YC500 磁轴 V2 协议），支持背光控制和配置档切换"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Phantom 81 V4",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "RE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM Phantom 81 V4（YC500 V2 协议，81 键机械轴 + 旋钮），支持改键/Fn/背光/宏"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Phantom 64",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "zE",
+  "baseClass": "RE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM Phantom 64（YC500 V2 协议，64 键机械轴 + 方形屏幕），支持改键/Fn/背光/宏/屏幕"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Phantom 98",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "BE",
+  "baseClass": "RE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM Phantom 98（YC500 V2 协议，96% 机械轴 + 旋钮 + 灯带），支持改键/Fn/背光/宏"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Phantom 68",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "VE",
+  "baseClass": "BE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM Phantom 68（YC500 V2 协议，68 键机械轴 + 灯带），支持改键/Fn/背光/宏"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Phantom 21",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "HE",
+  "baseClass": "BE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM Phantom 21（YC500 V2 协议，数字小键盘 + 旋钮 + 灯带），支持改键/Fn/背光/宏"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Phantom 81 V2",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "UE",
+  "baseClass": "BE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM Phantom 81 V2（YC500 V2 协议，75% 81 键机械轴 + 旋钮 + 灯带），支持改键/Fn/背光/宏"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Phantom 81 V3",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "GE",
+  "baseClass": "UE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM Phantom 81 V3（YC500 V2 协议，75% 81 键机械轴 + 旋钮 + 灯带），支持改键/Fn/背光/宏"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Breeze 75",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "WE",
+  "baseClass": "BE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM Breeze 75（YC500 V2 协议，75% 81 键机械轴 + 旋钮 + 灯带），支持改键/Fn/背光/宏"
+ },
+ {
+  "vendorId": 14763,
+  "productId": 36886,
+  "name": "EPOMAKER HE60 Wireless",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "XE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 60% 磁轴无线键盘（容园 v1 协议），支持按键/磁轴/宏/灯效配置"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20536,
+  "name": "EPOMAKER HE60 Wireless",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "XE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 60% 磁轴无线键盘（容园 v1 协议），支持按键/磁轴/宏/灯效配置"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20528,
+  "name": "EPOMAKER HE60 Wireless",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "XE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 60% 磁轴无线键盘（容园 v1 协议），支持按键/磁轴/宏/灯效配置"
+ },
+ {
+  "vendorId": 14763,
+  "productId": 36886,
+  "name": "EPOMAKER G84 HE JIS",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "FE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "G84 HE JIS 日文配列磁轴键盘，88键，带独立灯带"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20536,
+  "name": "EPOMAKER HE108",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "eD",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 108 键 full-size 磁轴键盘（容园 v1 协议），支持按键/磁轴/宏/灯效配置"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20528,
+  "name": "EPOMAKER HE108",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "eD",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 108 键 full-size 磁轴键盘（容园 v1 协议），支持按键/磁轴/宏/灯效配置"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20536,
+  "name": "KiiBOOM Cybrix 29",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "KE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM 29 键磁轴小键盘（容园 YC500 V2 协议），顶部三旋钮，支持按键/磁轴/高级键/宏/灯效配置"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20489,
+  "name": "KiiBOOM Cybrix 29",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "KE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM 29 键磁轴小键盘（容园 YC500 V2 协议），顶部三旋钮，支持按键/磁轴/高级键/宏/灯效配置"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20521,
+  "name": "EPOMAKER HE68 Lite",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "qE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20525,
+  "name": "EPOMAKER HE68 Mag",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "YE",
+  "baseClass": "NE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20566,
+  "name": "EPOMAKER TH80 V2",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "kE",
+  "baseClass": "DE",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20562,
+  "name": null,
+  "usagePage": 65281,
+  "usage": 1,
+  "configClass": null,
+  "baseClass": null,
+  "opcodes": [],
+  "methods": [],
+  "description": null
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20552,
+  "name": null,
+  "usagePage": 65281,
+  "usage": 1,
+  "configClass": null,
+  "baseClass": null,
+  "opcodes": [],
+  "methods": [],
+  "description": null
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20554,
+  "name": null,
+  "usagePage": 65281,
+  "usage": 1,
+  "configClass": null,
+  "baseClass": null,
+  "opcodes": [],
+  "methods": [],
+  "description": null
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20538,
+  "name": "EPOMAKER EM5 PRO",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "Wk",
+  "baseClass": "Pk",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "EM5 PRO USB"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20544,
+  "name": "EPOMAKER EM5 PRO",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "Wk",
+  "baseClass": "Pk",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "EM5 PRO 2.4G · receiver screen and lighting"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20530,
+  "name": "EPOMAKER Click Lite",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "yk",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "容园 v2 协议（CH585 8K）轻量鼠标，6 物理按键 + 8 板载 profile"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20547,
+  "name": "EPOMAKER Click",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "Ck",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "容园真 v2 协议（CH585 8K）9 物理按键鼠标（含 DPI+/DPI-），8 板载 profile"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20529,
+  "name": "EPOMAKER Click Lite",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "yk",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "EPOMAKER Click Lite 通过 2.4G dongle 接入（容园 v1 协议外套接收器代理）"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20549,
+  "name": "EPOMAKER Click",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "Ck",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "EPOMAKER Click 通过 2.4G dongle 接入（CH585 8K v2 协议外套接收器代理）"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16426,
+  "name": "EPOMAKER Click",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "Ek",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "EPOMAKER Click（v1 协议 / 8K 高频版），有线 USB 直连"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16429,
+  "name": "EPOMAKER Click",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "Ek",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "EPOMAKER Click（v1 协议 / 8K 高频版）通过 2.4G dongle 接入"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20547,
+  "name": "EPOMAKER EM3",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "Ak",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "EPOMAKER EM3（CH585 8K 真 v2 协议）有线 USB 直连，7 物理按键 + 8 板载 profile"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20549,
+  "name": "EPOMAKER EM3",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "Ak",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "EPOMAKER EM3（CH585 8K 真 v2 协议）通过 2.4G dongle 接入"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20547,
+  "name": "EPOMAKER EM5",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "Pk",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "EPOMAKER EM5（CH585 8K 真 v2 协议）有线 USB 直连，7 物理按键 + 8 板载 profile"
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20549,
+  "name": "EPOMAKER EM5",
+  "usagePage": 65535,
+  "usage": 2,
+  "configClass": "Pk",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "EPOMAKER EM5（CH585 8K 真 v2 协议）通过 2.4G dongle 接入"
+ },
+ {
+  "vendorId": 13652,
+  "productId": 62741,
+  "name": "Epomaker Nex Pro",
+  "usagePage": 65285,
+  "usage": 0,
+  "configClass": "kj",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Nex Pro 鼠标，有线 USB-C 直连（16 字节帧 / Output Report）"
+ },
+ {
+  "vendorId": 13652,
+  "productId": 62743,
+  "name": "Epomaker Nex Pro",
+  "usagePage": 65282,
+  "usage": 2,
+  "configClass": "kj",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Nex Pro 鼠标，2.4G dongle 接入（协议透传，与有线共享命令字节）"
+ },
+ {
+  "vendorId": 46756,
+  "productId": 16384,
+  "name": "EPOMAKER Nex LITE",
+  "usagePage": 65280,
+  "usage": 1,
+  "configClass": "LN",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "EPOMAKER Nex LITE 无线鼠标（YXT 方案商 SDK / WASM 后端）"
+ },
+ {
+  "vendorId": 46756,
+  "productId": 16385,
+  "name": "EPOMAKER Nex LITE",
+  "usagePage": 65280,
+  "usage": 1,
+  "configClass": "LN",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "EPOMAKER Nex LITE 无线鼠标（2.4G 接收器模式，YXT 方案商 SDK / WASM 后端）"
+ },
+ {
+  "vendorId": 11836,
+  "productId": 50021,
+  "name": "HE60 Lite",
+  "usagePage": 65307,
+  "usage": 145,
+  "configClass": "CL",
+  "baseClass": "",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "60% 磁轴键盘（睿联威方案，61 键）"
+ },
+ {
+  "vendorId": 11836,
+  "productId": 50024,
+  "name": "EPOMAKER HE30 PRO",
+  "usagePage": 65307,
+  "usage": 145,
+  "configClass": "ML",
+  "baseClass": "CL",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "29 键（60% 左半）磁轴键盘（睿联威方案，官方配列 SOLO30QMHMHEARGB）"
+ },
+ {
+  "vendorId": 11836,
+  "productId": 50022,
+  "name": "EPOMAKER HE30 PRO",
+  "usagePage": 65307,
+  "usage": 145,
+  "configClass": "ML",
+  "baseClass": "CL",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "29 键（60% 左半）磁轴键盘（睿联威方案，官方配列 SOLO30QMHMHEARGB）"
+ },
+ {
+  "vendorId": 11836,
+  "productId": 50023,
+  "name": "EPOMAKER HE30 PRO",
+  "usagePage": 65307,
+  "usage": 145,
+  "configClass": "ML",
+  "baseClass": "CL",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "29 键（60% 左半）磁轴键盘（睿联威方案，官方配列 SOLO30QMHMHEARGB）"
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58505,
+  "name": "Epomaker Galaxy100",
+  "usagePage": null,
+  "usage": null,
+  "configClass": "vU",
+  "baseClass": "dU",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Epomaker Galaxy100 旧版全尺寸数字小键盘 QMK/VIA 键盘，含顶部旋钮"
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58513,
+  "name": "Epomaker Split70",
+  "usagePage": null,
+  "usage": null,
+  "configClass": "kU",
+  "baseClass": "dU",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Epomaker Split70 分体 70% QMK/VIA 键盘，含旋钮编码器"
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58578,
+  "name": "Epomaker Luma84",
+  "usagePage": null,
+  "usage": null,
+  "configClass": "AU",
+  "baseClass": "dU",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Epomaker Luma84 84 键 75% QMK/VIA 键盘"
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58630,
+  "name": "Epomaker Luma100",
+  "usagePage": null,
+  "usage": null,
+  "configClass": "VU",
+  "baseClass": "dU",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Epomaker Luma100 100 键 100% QMK/VIA 键盘（三模：BT ×5 / 2.4G / USB）"
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58566,
+  "name": "EPOMAKER Split65",
+  "usagePage": null,
+  "usage": null,
+  "configClass": "jU",
+  "baseClass": "dU",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "EPOMAKER Split65 分体 65% QMK/VIA 键盘，含旋钮编码器"
+ },
+ {
+  "vendorId": 21315,
+  "productId": 128,
+  "name": "Kiiboom Cybrix 16",
+  "usagePage": null,
+  "usage": null,
+  "configClass": "SU",
+  "baseClass": "dU",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "Kiiboom Cybrix 16 QMK/VIA 小键盘，16 键 + 3 旋钮"
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58622,
+  "name": "KiiBOOM Jade75",
+  "usagePage": null,
+  "usage": null,
+  "configClass": "CU",
+  "baseClass": "dU",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM Jade75 75% QMK/VIA 无线键盘（BT/2.4G/USB）"
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58483,
+  "name": "KiiBOOM LOOP 65",
+  "usagePage": null,
+  "usage": null,
+  "configClass": "FU",
+  "baseClass": "dU",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM LOOP 65 65% 配列 QMK/VIA 键盘（VIA JSON 建骨架，出厂默认键码待真机采集）"
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58482,
+  "name": "KiiBOOM LOOP 75",
+  "usagePage": null,
+  "usage": null,
+  "configClass": "RU",
+  "baseClass": "dU",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM LOOP 75 75% 配列 QMK/VIA 键盘（旋钮 + 分体空格 + 无线 BT/2.4G/USB）"
+ },
+ {
+  "vendorId": 10473,
+  "productId": 12321,
+  "name": "KiiBOOM Moonshadow V2",
+  "usagePage": null,
+  "usage": null,
+  "configClass": "IU",
+  "baseClass": "dU",
+  "opcodes": [],
+  "methods": [
+   "constructor"
+  ],
+  "description": "KiiBOOM Moonshadow V2 TKL 配列 QMK/VIA 键盘（VIA JSON 建骨架，出厂默认键码待真机采集）"
+ }
+]
