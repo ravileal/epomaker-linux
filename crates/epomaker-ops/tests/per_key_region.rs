@@ -102,22 +102,22 @@ fn restore_order_keeps_per_key_between_macros_and_settings() {
 }
 
 #[test]
-fn a_backup_that_disagrees_on_per_key_support_is_refused() {
+fn a_region_the_backup_could_not_read_is_skipped_not_rewritten() {
+    // Um backup feito com --allow-partial registra a região que não respondeu
+    // como não suportada. Restaurar esse arquivo não pode inventar bytes para
+    // ela: a região é pulada e o resto é restaurado normalmente. A defesa contra
+    // "backup de outra placa" continua sendo a identidade, não o suporte.
     let prov = provider(BoardFamily::RoyuanYc500);
     let mut dev = SimulatedKeyboard::new(Family::Yc500);
     let mut backup = RegionBackup::capture(&mut dev, prov.as_ref(), identity(), "x").unwrap();
     let dump = backup.region_mut(RegionKind::PerKeyLighting).unwrap();
     dump.status = RegionStatus::Unsupported {
-        reason: "backup gravado por uma versão que não conhecia a região".to_string(),
+        reason: "leitura falhou nesta placa: 0x8c voltou como eco".to_string(),
     };
     dump.bytes.clear();
 
-    match restore_region_backup(&mut dev, prov.as_ref(), &backup) {
-        Err(OpError::RegionSetMismatch { detail, .. }) => {
-            assert!(detail.contains("suporte"), "{detail}")
-        }
-        other => panic!("esperava recusa por conjunto diferente, veio {other:?}"),
-    }
+    restore_region_backup(&mut dev, prov.as_ref(), &backup)
+        .expect("região ausente do backup é pulada, não recusada");
 }
 
 #[test]

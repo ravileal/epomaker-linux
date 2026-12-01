@@ -307,7 +307,7 @@ pub fn run_region_restore<B: RegionBackend + ?Sized>(
     if let Some(parent) = safety.parent() {
         fs::create_dir_all(parent).map_err(|e| CliError::io(parent, e))?;
     }
-    let current = RegionBackup::capture(
+    let current = RegionBackup::capture_tolerant(
         backend,
         prov.as_ref(),
         board.region_identity(),
@@ -422,7 +422,7 @@ pub fn run_region_apply<B: RegionBackend + ?Sized>(
     } else {
         // Dry-run sem arquivo: monta o alvo a partir do estado atual, só para
         // imprimir o plano; nada é escrito.
-        RegionBackup::capture(
+        RegionBackup::capture_tolerant(
             backend,
             provider(family).as_ref(),
             board.region_identity(),
@@ -445,7 +445,7 @@ pub fn run_region_apply<B: RegionBackend + ?Sized>(
     if let Some(parent) = safety.parent() {
         fs::create_dir_all(parent).map_err(|e| CliError::io(parent, e))?;
     }
-    let current = RegionBackup::capture(
+    let current = RegionBackup::capture_tolerant(
         backend,
         prov.as_ref(),
         board.region_identity(),

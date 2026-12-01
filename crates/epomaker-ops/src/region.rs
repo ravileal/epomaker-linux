@@ -546,11 +546,13 @@ pub fn specs_for(family: BoardFamily) -> Vec<RegionSpec> {
                 RegionSpec::supported(
                     RegionKind::KeymapLayers,
                     ROYUAN_KEYMAP_GEN2,
+                    // GET_FN/SET_FN (0x90/0x10) saíram: o 0x90 voltou eco na HE65
+                    // V2 e deixa a placa surda, e a captura gen2 já grava zeros
+                    // na camada Fn. Escrever Fn sem leitura confirmada seria
+                    // sobrescrever o que não sabemos ler.
                     vec![
                         RegionOpcode::read("GET_KEYMATRIX", f.keymap_get()),
-                        RegionOpcode::read("GET_FN", f.fn_get()),
                         RegionOpcode::write("SET_KEYMATRIX", f.keymap_set()),
-                        RegionOpcode::write("SET_FN", f.fn_set()),
                     ],
                 ),
                 RegionSpec::supported(
@@ -1074,12 +1076,21 @@ impl RegionBackup {
                     detail: "ordem ou conjunto de regiões diferente".to_string(),
                 });
             }
-            if dump.status != spec.status {
+            // Região que o backup registra como não suportada simplesmente não
+            // está no arquivo: não é placa diferente, é região que não respondeu
+            // quando o backup foi feito. Só uma região que a placa declara
+            // suportada e o backup diz suportada precisa bater em tamanho.
+            let dump_supported = dump.status.is_supported();
+            let spec_supported = spec.status.is_supported();
+            if dump_supported != spec_supported && dump_supported {
                 return Err(OpError::RegionSetMismatch {
                     backup: format!("{}: {}", dump.kind.name(), dump.status.label()),
                     board: format!("{}: {}", spec.kind.name(), spec.status.label()),
                     detail: "estado de suporte diferente".to_string(),
                 });
+            }
+            if !dump_supported {
+                continue;
             }
             if spec.is_supported() && dump.bytes.len() != spec.len {
                 return Err(OpError::ShortRead {
@@ -1235,7 +1246,9 @@ pub fn restore_region_backup_selected<B: RegionBackend + ?Sized>(
         let dump = backup
             .region(spec.kind)
             .expect("verify_matches garantiu todas as regiões");
-        if !spec.is_supported() {
+        // Região que a placa não declara suportada, ou que o backup não
+        // conseguiu ler, não é escrita nem conferida: não há bytes para repor.
+        if !spec.is_supported() || !dump.status.is_supported() {
             continue;
         }
         let selected = wanted(spec.kind);

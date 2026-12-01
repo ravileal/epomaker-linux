@@ -335,7 +335,8 @@ mod tests {
         // As regiões completam o que o plano do codec não lê.
         assert!(opcodes.contains(&0x8C), "LOAD_CUSTOM_LAYER vem das regiões");
         assert!(opcodes.contains(&0x8B), "GET_MACRO vem das regiões");
-        assert!(opcodes.contains(&0x90), "GET_FN vem das regiões");
+        // 0x90 (GET_FN) volta eco na HE65 V2 e deixa a placa surda: fora do plano.
+        assert!(!opcodes.contains(&0x90), "0x90 não pode ir ao ar sem resposta medida");
         // As leituras magnéticas e de identidade que a família documenta
         // entraram na allowlist (0xE5 foi medida respondendo na placa), então
         // o plano do codec as carrega em vez de descartá-las.
