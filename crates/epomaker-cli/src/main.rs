@@ -9,6 +9,8 @@ use std::process::ExitCode;
 use epomaker_hid::{op, Relay, Transport, REPORT_LEN};
 use epomaker_registry::{Family, Registry};
 
+mod snapshot;
+
 const USAGE: &str = "\
 epomaker — EPOMAKER / ROYUAN keyboard tooling (read-only)
 
@@ -33,6 +35,7 @@ fn main() -> ExitCode {
         "families" => families(),
         "discover" => discover(),
         "protocol" => protocol(),
+        "snapshot" => with_ids(&args[1..], snapshot_cmd),
         "scan" => scan(),
         "identify" => with_ids(&args[1..], identify),
         "status" => with_ids(&args[1..], status),
@@ -269,6 +272,27 @@ fn report_identify(reply: &[u8; REPORT_LEN]) -> ExitCode {
     if reply[7] == 0 && reply[8] == 0 && reply[9] == 0 {
         println!("note            : gen2 boards return zeros here; use bytes 7..9 of identify");
     }
+    ExitCode::SUCCESS
+}
+
+/// Read every documented GET command and print a JSON dossier of the board.
+fn snapshot_cmd(vid: u16, pid: u16) -> ExitCode {
+    let reg = Registry::embedded();
+    let mut candidates: Vec<(String, u8)> = Vec::new();
+    for table in reg.command_tables() {
+        for (name, value) in &table.entries {
+            // Receiver opcodes live at 0xF0..=0xFF and are not keyboard commands.
+            if name.starts_with("GET_") && *value > 0 && *value < 0xF0 {
+                candidates.push((name.clone(), *value as u8));
+            }
+        }
+    }
+    if candidates.is_empty() {
+        eprintln!("no GET commands in the embedded command tables");
+        return ExitCode::FAILURE;
+    }
+    let probes = snapshot::run(vid, pid, &candidates);
+    print!("{}", snapshot::to_json(vid, pid, &probes));
     ExitCode::SUCCESS
 }
 
