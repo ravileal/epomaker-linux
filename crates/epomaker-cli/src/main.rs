@@ -35,6 +35,7 @@ fn main() -> ExitCode {
         "families" => families(),
         "discover" => discover(),
         "protocol" => protocol(),
+        "variants" => variants_cmd(&args[1..]),
         "snapshot" => with_ids(&args[1..], snapshot_cmd),
         "scan" => scan(),
         "identify" => with_ids(&args[1..], identify),
@@ -193,6 +194,62 @@ fn protocol() -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+/// The vendor's protocol variants and the command-name collisions between them.
+fn variants_cmd(args: &[String]) -> ExitCode {
+    let sub = args.first().map(String::as_str).unwrap_or("");
+    match sub {
+        "" => {
+            let all = protocol_variants::variants();
+            println!("{} protocol variants", all.len());
+            for v in all {
+                println!(
+                    "  {:<22} {:>3} commands  {}",
+                    v.id,
+                    v.table.len(),
+                    v.family
+                );
+            }
+            println!("\nuse `epomaker variants collisions` for the name collisions");
+            ExitCode::SUCCESS
+        }
+        "collisions" => {
+            let cols = protocol_variants::collisions();
+            println!("{} command name(s) with more than one opcode", cols.len());
+            for c in cols {
+                print!("  {:<28}", c.command);
+                for cand in &c.candidates {
+                    print!(" {}={} ", cand.opcode, cand.variant);
+                }
+                println!();
+            }
+            ExitCode::SUCCESS
+        }
+        "resolve" => {
+            let (variant, name) = match (args.get(1), args.get(2)) {
+                (Some(v), Some(n)) => (v, n),
+                _ => {
+                    eprintln!("usage: epomaker variants resolve <variant> <COMMAND_NAME>");
+                    return ExitCode::FAILURE;
+                }
+            };
+            match protocol_variants::resolve(variant, name) {
+                Ok(r) => {
+                    println!("{name} in {variant} = {:#04x} ({})", r.opcode, r.opcode);
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("refused: {e:?}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        other => {
+            eprintln!("unknown subcommand: {other}\n\nuse: variants | variants collisions | variants resolve <variant> <NAME>");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn scan() -> ExitCode {

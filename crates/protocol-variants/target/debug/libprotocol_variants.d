@@ -1,0 +1,1 @@
+/home/ravi/projects/epomaker-linux/re/impl/variants/protocol-variants/target/debug/libprotocol_variants.rlib: /home/ravi/projects/epomaker-linux/re/impl/variants/protocol-variants/src/data.rs /home/ravi/projects/epomaker-linux/re/impl/variants/protocol-variants/src/lib.rs

@@ -1,0 +1,14 @@
+/home/ravi/projects/epomaker-linux/re/impl/variants/protocol-variants/target/debug/deps/serde-eb13a8470adb4e0c.d: /home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /home/ravi/projects/epomaker-linux/re/impl/variants/protocol-variants/target/debug/build/serde-c8451a9059985dd0/out/private.rs
+
+/home/ravi/projects/epomaker-linux/re/impl/variants/protocol-variants/target/debug/deps/libserde-eb13a8470adb4e0c.rlib: /home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /home/ravi/projects/epomaker-linux/re/impl/variants/protocol-variants/target/debug/build/serde-c8451a9059985dd0/out/private.rs
+
+/home/ravi/projects/epomaker-linux/re/impl/variants/protocol-variants/target/debug/deps/libserde-eb13a8470adb4e0c.rmeta: /home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /home/ravi/projects/epomaker-linux/re/impl/variants/protocol-variants/target/debug/build/serde-c8451a9059985dd0/out/private.rs
+
+/home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs:
+/home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs:
+/home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs:
+/home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs:
+/home/ravi/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs:
+/home/ravi/projects/epomaker-linux/re/impl/variants/protocol-variants/target/debug/build/serde-c8451a9059985dd0/out/private.rs:
+
+# env-dep:OUT_DIR=/home/ravi/projects/epomaker-linux/re/impl/variants/protocol-variants/target/debug/build/serde-c8451a9059985dd0/out

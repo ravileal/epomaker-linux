@@ -1,0 +1,17 @@
+[package]
+name = "protocol-variants"
+version = "0.1.0"
+edition = "2021"
+description = "Resolvedor de variantes de protocolo do EPOMAKER Driver v4 (tabelas FEA_CMD_*)"
+license = "GPL-3.0-or-later"
+publish = false
+
+# Crate autônoma: fica fora do workspace da raiz de propósito, para poder ser
+# copiada/compilada sozinha.
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[lib]
+name = "protocol_variants"
+path = "src/lib.rs"

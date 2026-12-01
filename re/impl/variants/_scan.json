@@ -1,0 +1,4086 @@
+{
+ "files_scanned": 1681,
+ "candidates": 13,
+ "variants": [
+  {
+   "file": "020f657e.js",
+   "exports": [
+    [
+     "B",
+     "l"
+    ]
+   ],
+   "classes": {
+    "l": {
+     "base": "_"
+    }
+   },
+   "protocol_ids": [],
+   "owned": [
+    {
+     "export": "B",
+     "class": "l",
+     "chain": [
+      "020f657e.js::l",
+      "index.e985458e.js::s4",
+      "index.e985458e.js::k1"
+     ],
+     "size": 6,
+     "table": {
+      "FEA_CMD_GETTFTFLASHDATA": {
+       "v": 178,
+       "line": 1,
+       "off": 1529,
+       "src": "FEA_CMD_GETTFTFLASHDATA=178",
+       "owner": "020f657e.js::l"
+      },
+      "FEA_CMD_GET_OLEDBOOTCHECKSUM": {
+       "v": 177,
+       "line": 1,
+       "off": 202,
+       "src": "FEA_CMD_GET_OLEDBOOTCHECKSUM=177",
+       "owner": "020f657e.js::l"
+      },
+      "FEA_CMD_GET_OLEDBOOTLOADER": {
+       "v": 176,
+       "line": 1,
+       "off": 142,
+       "src": "FEA_CMD_GET_OLEDBOOTLOADER=176",
+       "owner": "020f657e.js::l"
+      },
+      "FEA_CMD_SETTFTFLASHDATA": {
+       "v": 50,
+       "line": 1,
+       "off": 1502,
+       "src": "FEA_CMD_SETTFTFLASHDATA=50",
+       "owner": "020f657e.js::l"
+      },
+      "FEA_CMD_SET_OLEDBOOTLOADER": {
+       "v": 48,
+       "line": 1,
+       "off": 112,
+       "src": "FEA_CMD_SET_OLEDBOOTLOADER=48",
+       "owner": "020f657e.js::l"
+      },
+      "FEA_CMD_SET_OLEDBOOTSTART": {
+       "v": 49,
+       "line": 1,
+       "off": 173,
+       "src": "FEA_CMD_SET_OLEDBOOTSTART=49",
+       "owner": "020f657e.js::l"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "1ce4de03.js",
+   "exports": [
+    [
+     "C",
+     "ct"
+    ],
+    [
+     "M",
+     "st"
+    ]
+   ],
+   "classes": {
+    "ct": {
+     "base": "q"
+    }
+   },
+   "protocol_ids": [],
+   "owned": [
+    {
+     "export": "C",
+     "class": "ct",
+     "chain": [
+      "1ce4de03.js::ct",
+      "index.e985458e.js::s4",
+      "index.e985458e.js::k1"
+     ],
+     "size": 47,
+     "table": {
+      "FEA_CMD_GETMLED_VERSION": {
+       "v": 174,
+       "line": 1,
+       "off": 4825,
+       "src": "FEA_CMD_GETMLED_VERSION=174",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GETOLED_VERSION": {
+       "v": 173,
+       "line": 1,
+       "off": 5060,
+       "src": "FEA_CMD_GETOLED_VERSION=173",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GETTFTLCDDATA": {
+       "v": 165,
+       "line": 1,
+       "off": 3110,
+       "src": "FEA_CMD_GETTFTLCDDATA=165",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_CMD_AUTOOSEN": {
+       "v": 151,
+       "line": 1,
+       "off": 3020,
+       "src": "FEA_CMD_GET_CMD_AUTOOSEN=151",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_DEBOUNCE": {
+       "v": 134,
+       "line": 1,
+       "off": 2774,
+       "src": "FEA_CMD_GET_DEBOUNCE=134",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_FEATURE_LIST": {
+       "v": 230,
+       "line": 1,
+       "off": 3081,
+       "src": "FEA_CMD_GET_FEATURE_LIST=230",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_FN": {
+       "v": 144,
+       "line": 1,
+       "off": 2975,
+       "src": "FEA_CMD_GET_FN=144",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_KBOPTION": {
+       "v": 137,
+       "line": 1,
+       "off": 2850,
+       "src": "FEA_CMD_GET_KBOPTION=137",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_KEYMATRIX": {
+       "v": 138,
+       "line": 1,
+       "off": 2875,
+       "src": "FEA_CMD_GET_KEYMATRIX=138",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_LEDONOFF": {
+       "v": 133,
+       "line": 1,
+       "off": 2749,
+       "src": "FEA_CMD_GET_LEDONOFF=133",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_LEDPARAM": {
+       "v": 135,
+       "line": 1,
+       "off": 2799,
+       "src": "FEA_CMD_GET_LEDPARAM=135",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_MACRO": {
+       "v": 139,
+       "line": 1,
+       "off": 2901,
+       "src": "FEA_CMD_GET_MACRO=139",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_MULTI_MAGNETISM": {
+       "v": 229,
+       "line": 1,
+       "off": 3049,
+       "src": "FEA_CMD_GET_MULTI_MAGNETISM=229",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_PROFILE": {
+       "v": 132,
+       "line": 1,
+       "off": 2725,
+       "src": "FEA_CMD_GET_PROFILE=132",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_REPORT": {
+       "v": 131,
+       "line": 1,
+       "off": 2702,
+       "src": "FEA_CMD_GET_REPORT=131",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_RF_VERSION": {
+       "v": 128,
+       "line": 1,
+       "off": 2675,
+       "src": "FEA_CMD_GET_RF_VERSION=128",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_SCREEN_24BITDATA": {
+       "v": 169,
+       "line": 1,
+       "off": 3136,
+       "src": "FEA_CMD_GET_SCREEN_24BITDATA=169",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_SKU": {
+       "v": 208,
+       "line": 1,
+       "off": 3169,
+       "src": "FEA_CMD_GET_SKU=208",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_SLEDPARAM": {
+       "v": 136,
+       "line": 1,
+       "off": 2824,
+       "src": "FEA_CMD_GET_SLEDPARAM=136",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_SLEEPTIME": {
+       "v": 145,
+       "line": 1,
+       "off": 2994,
+       "src": "FEA_CMD_GET_SLEEPTIME=145",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_USB_VERSION": {
+       "v": 143,
+       "line": 1,
+       "off": 2947,
+       "src": "FEA_CMD_GET_USB_VERSION=143",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_USERPIC": {
+       "v": 140,
+       "line": 1,
+       "off": 2923,
+       "src": "FEA_CMD_GET_USERPIC=140",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SETTFTLCDDATA": {
+       "v": 37,
+       "line": 1,
+       "off": 2510,
+       "src": "FEA_CMD_SETTFTLCDDATA=37",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_CMD_AUTOOSEN": {
+       "v": 23,
+       "line": 1,
+       "off": 2377,
+       "src": "FEA_CMD_SET_CMD_AUTOOSEN=23",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_DEBOUNCE": {
+       "v": 6,
+       "line": 1,
+       "off": 2149,
+       "src": "FEA_CMD_SET_DEBOUNCE=6",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_FLASHCHIPERASSE": {
+       "v": 172,
+       "line": 1,
+       "off": 2643,
+       "src": "FEA_CMD_SET_FLASHCHIPERASSE=172",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_FN": {
+       "v": 16,
+       "line": 1,
+       "off": 2311,
+       "src": "FEA_CMD_SET_FN=16",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_KBOPTION": {
+       "v": 9,
+       "line": 1,
+       "off": 2219,
+       "src": "FEA_CMD_SET_KBOPTION=9",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_KEYMATRIX": {
+       "v": 10,
+       "line": 1,
+       "off": 2242,
+       "src": "FEA_CMD_SET_KEYMATRIX=10",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_LEDPARAM": {
+       "v": 7,
+       "line": 1,
+       "off": 2172,
+       "src": "FEA_CMD_SET_LEDPARAM=7",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_MACRO": {
+       "v": 11,
+       "line": 1,
+       "off": 2267,
+       "src": "FEA_CMD_SET_MACRO=11",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_MAGNETISM_CAL": {
+       "v": 28,
+       "line": 1,
+       "off": 2436,
+       "src": "FEA_CMD_SET_MAGNETISM_CAL=28",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION": {
+       "v": 30,
+       "line": 1,
+       "off": 2465,
+       "src": "FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION=30",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_MAGNETISM_REPOR": {
+       "v": 27,
+       "line": 1,
+       "off": 2405,
+       "src": "FEA_CMD_SET_MAGNETISM_REPOR=27",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_MULTI_MAGNETISM": {
+       "v": 101,
+       "line": 1,
+       "off": 2611,
+       "src": "FEA_CMD_SET_MULTI_MAGNETISM=101",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_OLEDCLOCK": {
+       "v": 40,
+       "line": 1,
+       "off": 2535,
+       "src": "FEA_CMD_SET_OLEDCLOCK=40",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_OLEDLUANGAGE": {
+       "v": 39,
+       "line": 1,
+       "off": 10552,
+       "src": "FEA_CMD_SET_OLEDLUANGAGE=39",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_OLEDOPTION": {
+       "v": 34,
+       "line": 1,
+       "off": 9905,
+       "src": "FEA_CMD_SET_OLEDOPTION=34",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_PROFILE": {
+       "v": 4,
+       "line": 1,
+       "off": 2127,
+       "src": "FEA_CMD_SET_PROFILE=4",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_REPORT": {
+       "v": 3,
+       "line": 1,
+       "off": 2106,
+       "src": "FEA_CMD_SET_REPORT=3",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_RESERT": {
+       "v": 1,
+       "line": 1,
+       "off": 2085,
+       "src": "FEA_CMD_SET_RESERT=1",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_SCREEN_24BITDATA": {
+       "v": 41,
+       "line": 1,
+       "off": 2560,
+       "src": "FEA_CMD_SET_SCREEN_24BITDATA=41",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_SKU": {
+       "v": 80,
+       "line": 1,
+       "off": 2592,
+       "src": "FEA_CMD_SET_SKU=80",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_SLEDPARAM": {
+       "v": 8,
+       "line": 1,
+       "off": 2195,
+       "src": "FEA_CMD_SET_SLEDPARAM=8",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_SLEEPTIME": {
+       "v": 17,
+       "line": 1,
+       "off": 2329,
+       "src": "FEA_CMD_SET_SLEEPTIME=17",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_USERGIF": {
+       "v": 18,
+       "line": 1,
+       "off": 2354,
+       "src": "FEA_CMD_SET_USERGIF=18",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_USERPIC": {
+       "v": 12,
+       "line": 1,
+       "off": 2288,
+       "src": "FEA_CMD_SET_USERPIC=12",
+       "owner": "1ce4de03.js::ct"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "210f50c8.js",
+   "exports": [
+    [
+     "Mouse_pan1080_g62_3395_1k_8k",
+     "i"
+    ]
+   ],
+   "classes": {
+    "e": {
+     "base": "o"
+    },
+    "i": {
+     "base": "e"
+    }
+   },
+   "protocol_ids": [],
+   "owned": [
+    {
+     "export": "Mouse_pan1080_g62_3395_1k_8k",
+     "class": "i",
+     "chain": [
+      "210f50c8.js::i",
+      "210f50c8.js::e",
+      "fde61d29.js::m",
+      "index.e985458e.js::s4",
+      "index.e985458e.js::k1"
+     ],
+     "size": 86,
+     "table": {
+      "FEA_CMD_GETOLED_VERSION": {
+       "v": 173,
+       "line": 1,
+       "off": 1771,
+       "src": "FEA_CMD_GETOLED_VERSION=173",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GETTFTLCDDATA": {
+       "v": 165,
+       "line": 1,
+       "off": 1460,
+       "src": "FEA_CMD_GETTFTLCDDATA=165",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_AUTOOS_EN": {
+       "v": 151,
+       "line": 1,
+       "off": 1087,
+       "src": "FEA_CMD_GET_AUTOOS_EN=151",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_CLEARBLUEINFRO": {
+       "v": 97,
+       "line": 1,
+       "off": 2349,
+       "src": "FEA_CMD_GET_CLEARBLUEINFRO=97",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_CONTROLRECOIL": {
+       "v": 224,
+       "line": 1,
+       "off": 2319,
+       "src": "FEA_CMD_GET_CONTROLRECOIL=224",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_DEBOUNCE": {
+       "v": 145,
+       "line": 1,
+       "off": 752,
+       "src": "FEA_CMD_GET_DEBOUNCE=145",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_DOWNCOUNT": {
+       "v": 85,
+       "line": 1,
+       "off": 2379,
+       "src": "FEA_CMD_GET_DOWNCOUNT=85",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_FLASHCHIPERASSE": {
+       "v": 172,
+       "line": 1,
+       "off": 1739,
+       "src": "FEA_CMD_GET_FLASHCHIPERASSE=172",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_FN": {
+       "v": 144,
+       "line": 1,
+       "off": 709,
+       "src": "FEA_CMD_GET_FN=144",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_FN_SIMPLE": {
+       "v": 149,
+       "line": 1,
+       "off": 979,
+       "src": "FEA_CMD_GET_FN_SIMPLE=149",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_INFOR": {
+       "v": 143,
+       "line": 1,
+       "off": 669,
+       "src": "FEA_CMD_GET_INFOR=143",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_KBOPTION": {
+       "v": 134,
+       "line": 1,
+       "off": 312,
+       "src": "FEA_CMD_GET_KBOPTION=134",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_KEYENABLE": {
+       "v": 138,
+       "line": 1,
+       "off": 510,
+       "src": "FEA_CMD_GET_KEYENABLE=138",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_KEYMATRIX": {
+       "v": 137,
+       "line": 1,
+       "off": 459,
+       "src": "FEA_CMD_GET_KEYMATRIX=137",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_KEYMATRIX_SIMPLE": {
+       "v": 147,
+       "line": 1,
+       "off": 860,
+       "src": "FEA_CMD_GET_KEYMATRIX_SIMPLE=147",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_KEYSTROKE": {
+       "v": 163,
+       "line": 1,
+       "off": 1354,
+       "src": "FEA_CMD_GET_KEYSTROKE=163",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_LEDPARAM": {
+       "v": 135,
+       "line": 1,
+       "off": 360,
+       "src": "FEA_CMD_GET_LEDPARAM=135",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_MACRO": {
+       "v": 139,
+       "line": 1,
+       "off": 557,
+       "src": "FEA_CMD_GET_MACRO=139",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_MACRO_SIMPLE": {
+       "v": 150,
+       "line": 1,
+       "off": 1033,
+       "src": "FEA_CMD_GET_MACRO_SIMPLE=150",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLEDEFFECT": {
+       "v": 171,
+       "line": 1,
+       "off": 1681,
+       "src": "FEA_CMD_GET_OLEDEFFECT=171",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLEDGIFDATA": {
+       "v": 164,
+       "line": 1,
+       "off": 1407,
+       "src": "FEA_CMD_GET_OLEDGIFDATA=164",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLEDGIFINDEX": {
+       "v": 166,
+       "line": 1,
+       "off": 1514,
+       "src": "FEA_CMD_GET_OLEDGIFINDEX=166",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLEDOPTION": {
+       "v": 162,
+       "line": 1,
+       "off": 1302,
+       "src": "FEA_CMD_GET_OLEDOPTION=162",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLEDPICDATA": {
+       "v": 161,
+       "line": 1,
+       "off": 1248,
+       "src": "FEA_CMD_GET_OLEDPICDATA=161",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLEDPICINDEX": {
+       "v": 160,
+       "line": 1,
+       "off": 1192,
+       "src": "FEA_CMD_GET_OLEDPICINDEX=160",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLED_BOOT": {
+       "v": 176,
+       "line": 1,
+       "off": 1824,
+       "src": "FEA_CMD_GET_OLED_BOOT=176",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLED_BOOTSTART": {
+       "v": 177,
+       "line": 1,
+       "off": 1880,
+       "src": "FEA_CMD_GET_OLED_BOOTSTART=177",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_PROFILE": {
+       "v": 133,
+       "line": 1,
+       "off": 265,
+       "src": "FEA_CMD_GET_PROFILE=133",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_REPORT": {
+       "v": 132,
+       "line": 1,
+       "off": 220,
+       "src": "FEA_CMD_GET_REPORT=132",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_REV": {
+       "v": 128,
+       "line": 1,
+       "off": 130,
+       "src": "FEA_CMD_GET_REV=128",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_SCREEN_24BITDATA": {
+       "v": 169,
+       "line": 1,
+       "off": 2232,
+       "src": "FEA_CMD_GET_SCREEN_24BITDATA=169",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_SLEDPARAM": {
+       "v": 136,
+       "line": 1,
+       "off": 409,
+       "src": "FEA_CMD_GET_SLEDPARAM=136",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_SLEEPTIME": {
+       "v": 146,
+       "line": 1,
+       "off": 802,
+       "src": "FEA_CMD_GET_SLEEPTIME=146",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_USERPIC": {
+       "v": 140,
+       "line": 1,
+       "off": 602,
+       "src": "FEA_CMD_GET_USERPIC=140",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_USERPIC_SIMPLE": {
+       "v": 148,
+       "line": 1,
+       "off": 923,
+       "src": "FEA_CMD_GET_USERPIC_SIMPLE=148",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_GET_FNMATRIX": {
+       "v": 209,
+       "line": 1,
+       "off": 2004,
+       "src": "FEA_CMD_MOUSE_GET_FNMATRIX=209",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_GET_KEYMATRIX": {
+       "v": 208,
+       "line": 1,
+       "off": 1942,
+       "src": "FEA_CMD_MOUSE_GET_KEYMATRIX=208",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_GET_OPTIONPARAM0": {
+       "v": 211,
+       "line": 1,
+       "off": 2128,
+       "src": "FEA_CMD_MOUSE_GET_OPTIONPARAM0=211",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_GET_OPTIONPARAM1": {
+       "v": 212,
+       "line": 1,
+       "off": 2197,
+       "src": "FEA_CMD_MOUSE_GET_OPTIONPARAM1=212",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_GET_USERPIC": {
+       "v": 210,
+       "line": 1,
+       "off": 2064,
+       "src": "FEA_CMD_MOUSE_GET_USERPIC=210",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_SET_FNMATRIX": {
+       "v": 81,
+       "line": 1,
+       "off": 1974,
+       "src": "FEA_CMD_MOUSE_SET_FNMATRIX=81",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_SET_KEYMATRIX": {
+       "v": 80,
+       "line": 1,
+       "off": 1911,
+       "src": "FEA_CMD_MOUSE_SET_KEYMATRIX=80",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_SET_OPTIONPARAM0": {
+       "v": 83,
+       "line": 1,
+       "off": 2094,
+       "src": "FEA_CMD_MOUSE_SET_OPTIONPARAM0=83",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_SET_OPTIONPARAM1": {
+       "v": 84,
+       "line": 1,
+       "off": 2163,
+       "src": "FEA_CMD_MOUSE_SET_OPTIONPARAM1=84",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_SET_USERPIC": {
+       "v": 82,
+       "line": 1,
+       "off": 2035,
+       "src": "FEA_CMD_MOUSE_SET_USERPIC=82",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SETTFTLCDDATA": {
+       "v": 37,
+       "line": 1,
+       "off": 1435,
+       "src": "FEA_CMD_SETTFTLCDDATA=37",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_AUDIO": {
+       "v": 13,
+       "line": 1,
+       "off": 626,
+       "src": "FEA_CMD_SET_AUDIO=13",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_AUTOOS_EN": {
+       "v": 23,
+       "line": 1,
+       "off": 1062,
+       "src": "FEA_CMD_SET_AUTOOS_EN=23",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_CONTROLRECOIL": {
+       "v": 96,
+       "line": 1,
+       "off": 2290,
+       "src": "FEA_CMD_SET_CONTROLRECOIL=96",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_DEBOUNCE": {
+       "v": 17,
+       "line": 1,
+       "off": 728,
+       "src": "FEA_CMD_SET_DEBOUNCE=17",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_DOWNCOUNT": {
+       "v": 85,
+       "line": 1,
+       "off": 2265,
+       "src": "FEA_CMD_SET_DOWNCOUNT=85",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_FLASHCHIPERASSE": {
+       "v": 44,
+       "line": 1,
+       "off": 1708,
+       "src": "FEA_CMD_SET_FLASHCHIPERASSE=44",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_FN": {
+       "v": 16,
+       "line": 1,
+       "off": 691,
+       "src": "FEA_CMD_SET_FN=16",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_FN_SIMPLE": {
+       "v": 21,
+       "line": 1,
+       "off": 954,
+       "src": "FEA_CMD_SET_FN_SIMPLE=21",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_KBOPTION": {
+       "v": 6,
+       "line": 1,
+       "off": 289,
+       "src": "FEA_CMD_SET_KBOPTION=6",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_KEYENABLE": {
+       "v": 10,
+       "line": 1,
+       "off": 485,
+       "src": "FEA_CMD_SET_KEYENABLE=10",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_KEYMATRIX": {
+       "v": 9,
+       "line": 1,
+       "off": 435,
+       "src": "FEA_CMD_SET_KEYMATRIX=9",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_KEYMATRIX_SIMPLE": {
+       "v": 19,
+       "line": 1,
+       "off": 828,
+       "src": "FEA_CMD_SET_KEYMATRIX_SIMPLE=19",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_KEYSTROKE": {
+       "v": 35,
+       "line": 1,
+       "off": 1329,
+       "src": "FEA_CMD_SET_KEYSTROKE=35",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_LEDPARAM": {
+       "v": 7,
+       "line": 1,
+       "off": 337,
+       "src": "FEA_CMD_SET_LEDPARAM=7",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_MACRO": {
+       "v": 11,
+       "line": 1,
+       "off": 536,
+       "src": "FEA_CMD_SET_MACRO=11",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_MACRO_SIMPLE": {
+       "v": 22,
+       "line": 1,
+       "off": 1005,
+       "src": "FEA_CMD_SET_MACRO_SIMPLE=22",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDCLOCK": {
+       "v": 40,
+       "line": 1,
+       "off": 1571,
+       "src": "FEA_CMD_SET_OLEDCLOCK=40",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDEFFECT": {
+       "v": 43,
+       "line": 1,
+       "off": 1655,
+       "src": "FEA_CMD_SET_OLEDEFFECT=43",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDGIFDATA": {
+       "v": 36,
+       "line": 1,
+       "off": 1380,
+       "src": "FEA_CMD_SET_OLEDGIFDATA=36",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDGIFINDEX": {
+       "v": 38,
+       "line": 1,
+       "off": 1486,
+       "src": "FEA_CMD_SET_OLEDGIFINDEX=38",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDLUANGAGE": {
+       "v": 39,
+       "line": 1,
+       "off": 1543,
+       "src": "FEA_CMD_SET_OLEDLUANGAGE=39",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDOPTION": {
+       "v": 34,
+       "line": 1,
+       "off": 1276,
+       "src": "FEA_CMD_SET_OLEDOPTION=34",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDPICDATA": {
+       "v": 33,
+       "line": 1,
+       "off": 1221,
+       "src": "FEA_CMD_SET_OLEDPICDATA=33",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDPICINDEX": {
+       "v": 32,
+       "line": 1,
+       "off": 1164,
+       "src": "FEA_CMD_SET_OLEDPICINDEX=32",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDWEATHER": {
+       "v": 42,
+       "line": 1,
+       "off": 1628,
+       "src": "FEA_CMD_SET_OLEDWEATHER=42",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLED_BOOT": {
+       "v": 48,
+       "line": 1,
+       "off": 1799,
+       "src": "FEA_CMD_SET_OLED_BOOT=48",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLED_BOOTSTART": {
+       "v": 49,
+       "line": 1,
+       "off": 1850,
+       "src": "FEA_CMD_SET_OLED_BOOTSTART=49",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_PROFILE": {
+       "v": 5,
+       "line": 1,
+       "off": 243,
+       "src": "FEA_CMD_SET_PROFILE=5",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_REPORT": {
+       "v": 4,
+       "line": 1,
+       "off": 199,
+       "src": "FEA_CMD_SET_REPORT=4",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_RESERT": {
+       "v": 2,
+       "line": 1,
+       "off": 178,
+       "src": "FEA_CMD_SET_RESERT=2",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_SCREEN_24BITDATA": {
+       "v": 41,
+       "line": 1,
+       "off": 1596,
+       "src": "FEA_CMD_SET_SCREEN_24BITDATA=41",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_SLEDPARAM": {
+       "v": 8,
+       "line": 1,
+       "off": 385,
+       "src": "FEA_CMD_SET_SLEDPARAM=8",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_SLEEPTIME": {
+       "v": 18,
+       "line": 1,
+       "off": 777,
+       "src": "FEA_CMD_SET_SLEEPTIME=18",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_USERGIF": {
+       "v": 25,
+       "line": 1,
+       "off": 1141,
+       "src": "FEA_CMD_SET_USERGIF=25",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_USERGIFSTART": {
+       "v": 24,
+       "line": 1,
+       "off": 1113,
+       "src": "FEA_CMD_SET_USERGIFSTART=24",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_USERPIC": {
+       "v": 12,
+       "line": 1,
+       "off": 579,
+       "src": "FEA_CMD_SET_USERPIC=12",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_USERPIC_SIMPLE": {
+       "v": 20,
+       "line": 1,
+       "off": 893,
+       "src": "FEA_CMD_SET_USERPIC_SIMPLE=20",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_WANGBA_RESET": {
+       "v": 214,
+       "line": 1,
+       "off": 107,
+       "src": "FEA_CMD_SET_WANGBA_RESET=214",
+       "owner": "210f50c8.js::e"
+      },
+      "FEA_CMD_SET_WINDOS": {
+       "v": 14,
+       "line": 1,
+       "off": 647,
+       "src": "FEA_CMD_SET_WINDOS=14",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_WIRELESS_SYNC": {
+       "v": 1,
+       "line": 1,
+       "off": 150,
+       "src": "FEA_CMD_SET_WIRELESS_SYNC=1",
+       "owner": "fde61d29.js::m"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "576b698c.js",
+   "exports": [
+    [
+     "C",
+     "C"
+    ]
+   ],
+   "classes": {
+    "C": {
+     "base": "O"
+    }
+   },
+   "protocol_ids": [],
+   "owned": [
+    {
+     "export": "C",
+     "class": "C",
+     "chain": [
+      "576b698c.js::C",
+      "1ce4de03.js::ct",
+      "index.e985458e.js::s4",
+      "index.e985458e.js::k1"
+     ],
+     "size": 51,
+     "table": {
+      "FEA_CMD_GETMLED_VERSION": {
+       "v": 174,
+       "line": 1,
+       "off": 4825,
+       "src": "FEA_CMD_GETMLED_VERSION=174",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GETOLED_VERSION": {
+       "v": 173,
+       "line": 1,
+       "off": 5060,
+       "src": "FEA_CMD_GETOLED_VERSION=173",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GETTFTLCDDATA": {
+       "v": 165,
+       "line": 1,
+       "off": 3110,
+       "src": "FEA_CMD_GETTFTLCDDATA=165",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_CMD_AUTOOSEN": {
+       "v": 151,
+       "line": 1,
+       "off": 3020,
+       "src": "FEA_CMD_GET_CMD_AUTOOSEN=151",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_DEBOUNCE": {
+       "v": 134,
+       "line": 1,
+       "off": 2774,
+       "src": "FEA_CMD_GET_DEBOUNCE=134",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_FEATURE_LIST": {
+       "v": 230,
+       "line": 1,
+       "off": 3081,
+       "src": "FEA_CMD_GET_FEATURE_LIST=230",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_FN": {
+       "v": 144,
+       "line": 1,
+       "off": 2975,
+       "src": "FEA_CMD_GET_FN=144",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_KBOPTION": {
+       "v": 137,
+       "line": 1,
+       "off": 2850,
+       "src": "FEA_CMD_GET_KBOPTION=137",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_KEYMATRIX": {
+       "v": 138,
+       "line": 1,
+       "off": 2875,
+       "src": "FEA_CMD_GET_KEYMATRIX=138",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_LEDONOFF": {
+       "v": 133,
+       "line": 1,
+       "off": 2749,
+       "src": "FEA_CMD_GET_LEDONOFF=133",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_LEDPARAM": {
+       "v": 135,
+       "line": 1,
+       "off": 2799,
+       "src": "FEA_CMD_GET_LEDPARAM=135",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_MACRO": {
+       "v": 139,
+       "line": 1,
+       "off": 2901,
+       "src": "FEA_CMD_GET_MACRO=139",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_MULTI_MAGNETISM": {
+       "v": 229,
+       "line": 1,
+       "off": 3049,
+       "src": "FEA_CMD_GET_MULTI_MAGNETISM=229",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_NORDIC_BOOT": {
+       "v": 195,
+       "line": 1,
+       "off": 128,
+       "src": "FEA_CMD_GET_NORDIC_BOOT=195",
+       "owner": "576b698c.js::C"
+      },
+      "FEA_CMD_GET_NORDIC_BOOTSTART": {
+       "v": 196,
+       "line": 1,
+       "off": 188,
+       "src": "FEA_CMD_GET_NORDIC_BOOTSTART=196",
+       "owner": "576b698c.js::C"
+      },
+      "FEA_CMD_GET_PROFILE": {
+       "v": 132,
+       "line": 1,
+       "off": 2725,
+       "src": "FEA_CMD_GET_PROFILE=132",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_REPORT": {
+       "v": 131,
+       "line": 1,
+       "off": 2702,
+       "src": "FEA_CMD_GET_REPORT=131",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_RF_VERSION": {
+       "v": 197,
+       "line": 1,
+       "off": 221,
+       "src": "FEA_CMD_GET_RF_VERSION=197",
+       "owner": "576b698c.js::C"
+      },
+      "FEA_CMD_GET_SCREEN_24BITDATA": {
+       "v": 169,
+       "line": 1,
+       "off": 3136,
+       "src": "FEA_CMD_GET_SCREEN_24BITDATA=169",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_SKU": {
+       "v": 208,
+       "line": 1,
+       "off": 3169,
+       "src": "FEA_CMD_GET_SKU=208",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_SLEDPARAM": {
+       "v": 136,
+       "line": 1,
+       "off": 2824,
+       "src": "FEA_CMD_GET_SLEDPARAM=136",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_SLEEPTIME": {
+       "v": 145,
+       "line": 1,
+       "off": 2994,
+       "src": "FEA_CMD_GET_SLEEPTIME=145",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_USB_VERSION": {
+       "v": 143,
+       "line": 1,
+       "off": 2947,
+       "src": "FEA_CMD_GET_USB_VERSION=143",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_USERPIC": {
+       "v": 140,
+       "line": 1,
+       "off": 2923,
+       "src": "FEA_CMD_GET_USERPIC=140",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SETTFTLCDDATA": {
+       "v": 37,
+       "line": 1,
+       "off": 2510,
+       "src": "FEA_CMD_SETTFTLCDDATA=37",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_CMD_AUTOOSEN": {
+       "v": 23,
+       "line": 1,
+       "off": 2377,
+       "src": "FEA_CMD_SET_CMD_AUTOOSEN=23",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_DEBOUNCE": {
+       "v": 6,
+       "line": 1,
+       "off": 2149,
+       "src": "FEA_CMD_SET_DEBOUNCE=6",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_FLASHCHIPERASSE": {
+       "v": 172,
+       "line": 1,
+       "off": 2643,
+       "src": "FEA_CMD_SET_FLASHCHIPERASSE=172",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_FN": {
+       "v": 16,
+       "line": 1,
+       "off": 2311,
+       "src": "FEA_CMD_SET_FN=16",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_KBOPTION": {
+       "v": 9,
+       "line": 1,
+       "off": 2219,
+       "src": "FEA_CMD_SET_KBOPTION=9",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_KEYMATRIX": {
+       "v": 10,
+       "line": 1,
+       "off": 2242,
+       "src": "FEA_CMD_SET_KEYMATRIX=10",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_LEDPARAM": {
+       "v": 7,
+       "line": 1,
+       "off": 2172,
+       "src": "FEA_CMD_SET_LEDPARAM=7",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_MACRO": {
+       "v": 11,
+       "line": 1,
+       "off": 2267,
+       "src": "FEA_CMD_SET_MACRO=11",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_MAGNETISM_CAL": {
+       "v": 28,
+       "line": 1,
+       "off": 2436,
+       "src": "FEA_CMD_SET_MAGNETISM_CAL=28",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION": {
+       "v": 30,
+       "line": 1,
+       "off": 2465,
+       "src": "FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION=30",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_MAGNETISM_REPOR": {
+       "v": 27,
+       "line": 1,
+       "off": 2405,
+       "src": "FEA_CMD_SET_MAGNETISM_REPOR=27",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_MULTI_MAGNETISM": {
+       "v": 101,
+       "line": 1,
+       "off": 2611,
+       "src": "FEA_CMD_SET_MULTI_MAGNETISM=101",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_NORDIC_BOOT": {
+       "v": 67,
+       "line": 1,
+       "off": 101,
+       "src": "FEA_CMD_SET_NORDIC_BOOT=67",
+       "owner": "576b698c.js::C"
+      },
+      "FEA_CMD_SET_NORDIC_BOOTSTART": {
+       "v": 68,
+       "line": 1,
+       "off": 156,
+       "src": "FEA_CMD_SET_NORDIC_BOOTSTART=68",
+       "owner": "576b698c.js::C"
+      },
+      "FEA_CMD_SET_OLEDCLOCK": {
+       "v": 40,
+       "line": 1,
+       "off": 2535,
+       "src": "FEA_CMD_SET_OLEDCLOCK=40",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_OLEDLUANGAGE": {
+       "v": 39,
+       "line": 1,
+       "off": 10552,
+       "src": "FEA_CMD_SET_OLEDLUANGAGE=39",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_OLEDOPTION": {
+       "v": 34,
+       "line": 1,
+       "off": 9905,
+       "src": "FEA_CMD_SET_OLEDOPTION=34",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_PROFILE": {
+       "v": 4,
+       "line": 1,
+       "off": 2127,
+       "src": "FEA_CMD_SET_PROFILE=4",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_REPORT": {
+       "v": 3,
+       "line": 1,
+       "off": 2106,
+       "src": "FEA_CMD_SET_REPORT=3",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_RESERT": {
+       "v": 1,
+       "line": 1,
+       "off": 2085,
+       "src": "FEA_CMD_SET_RESERT=1",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_SCREEN_24BITDATA": {
+       "v": 41,
+       "line": 1,
+       "off": 2560,
+       "src": "FEA_CMD_SET_SCREEN_24BITDATA=41",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_SKU": {
+       "v": 80,
+       "line": 1,
+       "off": 2592,
+       "src": "FEA_CMD_SET_SKU=80",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_SLEDPARAM": {
+       "v": 8,
+       "line": 1,
+       "off": 2195,
+       "src": "FEA_CMD_SET_SLEDPARAM=8",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_SLEEPTIME": {
+       "v": 17,
+       "line": 1,
+       "off": 2329,
+       "src": "FEA_CMD_SET_SLEEPTIME=17",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_USERGIF": {
+       "v": 18,
+       "line": 1,
+       "off": 2354,
+       "src": "FEA_CMD_SET_USERGIF=18",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_USERPIC": {
+       "v": 12,
+       "line": 1,
+       "off": 2288,
+       "src": "FEA_CMD_SET_USERPIC=12",
+       "owner": "1ce4de03.js::ct"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "64cb1bcf.js",
+   "exports": [
+    [
+     "Yc3121_mk825_dm_hall_8k",
+     "f"
+    ]
+   ],
+   "classes": {
+    "o": {
+     "base": "n"
+    },
+    "f": {
+     "base": "o"
+    }
+   },
+   "protocol_ids": [],
+   "owned": [
+    {
+     "export": "Yc3121_mk825_dm_hall_8k",
+     "class": "f",
+     "chain": [
+      "64cb1bcf.js::f",
+      "64cb1bcf.js::o",
+      "a44a7b2b.js::W",
+      "a44a7b2b.js::X",
+      "f756a515.js::F",
+      "index.e985458e.js::s4",
+      "index.e985458e.js::k1"
+     ],
+     "size": 51,
+     "table": {
+      "FEA_CMD_GETMLED_VERSION": {
+       "v": 174,
+       "line": 1,
+       "off": 9132,
+       "src": "FEA_CMD_GETMLED_VERSION=174",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GETOLED_VERSION": {
+       "v": 173,
+       "line": 1,
+       "off": 9415,
+       "src": "FEA_CMD_GETOLED_VERSION=173",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GETTFTLCDDATA": {
+       "v": 165,
+       "line": 1,
+       "off": 12507,
+       "src": "FEA_CMD_GETTFTLCDDATA=165",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_CMD_AUTOOSEN": {
+       "v": 151,
+       "line": 1,
+       "off": 9941,
+       "src": "FEA_CMD_GET_CMD_AUTOOSEN=151",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_DEBOUNCE": {
+       "v": 145,
+       "line": 1,
+       "off": 3328,
+       "src": "FEA_CMD_GET_DEBOUNCE=145",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_FN": {
+       "v": 144,
+       "line": 1,
+       "off": 6695,
+       "src": "FEA_CMD_GET_FN=144",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_KBOPTION": {
+       "v": 134,
+       "line": 1,
+       "off": 7117,
+       "src": "FEA_CMD_GET_KBOPTION=134",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_KEYMATRIX": {
+       "v": 137,
+       "line": 1,
+       "off": 5324,
+       "src": "FEA_CMD_GET_KEYMATRIX=137",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_KEY_MAGNETISM_MODE": {
+       "v": 157,
+       "line": 1,
+       "off": 27329,
+       "src": "FEA_CMD_GET_KEY_MAGNETISM_MODE=157",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_LEDPARAM": {
+       "v": 135,
+       "line": 1,
+       "off": 7439,
+       "src": "FEA_CMD_GET_LEDPARAM=135",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_MACRO": {
+       "v": 139,
+       "line": 1,
+       "off": 1428,
+       "src": "FEA_CMD_GET_MACRO=139",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_MAGNETISM_CAL": {
+       "v": 156,
+       "line": 1,
+       "off": 16262,
+       "src": "FEA_CMD_GET_MAGNETISM_CAL=156",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_MAGNETISM_CALMAX": {
+       "v": 158,
+       "line": 1,
+       "off": 16229,
+       "src": "FEA_CMD_GET_MAGNETISM_CALMAX=158",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_MULTI_MAGNETISM": {
+       "v": 229,
+       "line": 1,
+       "off": 17929,
+       "src": "FEA_CMD_GET_MULTI_MAGNETISM=229",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_PROFILE": {
+       "v": 133,
+       "line": 1,
+       "off": 8910,
+       "src": "FEA_CMD_GET_PROFILE=133",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_REPORT": {
+       "v": 132,
+       "line": 1,
+       "off": 1095,
+       "src": "FEA_CMD_GET_REPORT=132",
+       "owner": "64cb1bcf.js::o"
+      },
+      "FEA_CMD_GET_REV": {
+       "v": 240,
+       "line": 1,
+       "off": 179,
+       "src": "FEA_CMD_GET_REV=240",
+       "owner": "64cb1bcf.js::o"
+      },
+      "FEA_CMD_GET_RF_VERSION": {
+       "v": 128,
+       "line": 1,
+       "off": 389,
+       "src": "FEA_CMD_GET_RF_VERSION=128",
+       "owner": "64cb1bcf.js::o"
+      },
+      "FEA_CMD_GET_SCREEN_24BITDATA": {
+       "v": 169,
+       "line": 1,
+       "off": 12533,
+       "src": "FEA_CMD_GET_SCREEN_24BITDATA=169",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_SLEDPARAM": {
+       "v": 136,
+       "line": 1,
+       "off": 1897,
+       "src": "FEA_CMD_GET_SLEDPARAM=136",
+       "owner": "a44a7b2b.js::X"
+      },
+      "FEA_CMD_GET_SLEEPTIME": {
+       "v": 146,
+       "line": 1,
+       "off": 752,
+       "src": "FEA_CMD_GET_SLEEPTIME=146",
+       "owner": "a44a7b2b.js::X"
+      },
+      "FEA_CMD_GET_USERPIC": {
+       "v": 140,
+       "line": 1,
+       "off": 4212,
+       "src": "FEA_CMD_GET_USERPIC=140",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SETTFTLCDDATA": {
+       "v": 37,
+       "line": 1,
+       "off": 13190,
+       "src": "FEA_CMD_SETTFTLCDDATA=37",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_CMD_AUTOOSEN": {
+       "v": 23,
+       "line": 1,
+       "off": 9778,
+       "src": "FEA_CMD_SET_CMD_AUTOOSEN=23",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_DEBOUNCE": {
+       "v": 17,
+       "line": 1,
+       "off": 3175,
+       "src": "FEA_CMD_SET_DEBOUNCE=17",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_FLASHCHIPERASSE": {
+       "v": 172,
+       "line": 1,
+       "off": 15279,
+       "src": "FEA_CMD_SET_FLASHCHIPERASSE=172",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_FN": {
+       "v": 16,
+       "line": 1,
+       "off": 6101,
+       "src": "FEA_CMD_SET_FN=16",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_FN_SIMPLE": {
+       "v": 21,
+       "line": 1,
+       "off": 11034,
+       "src": "FEA_CMD_SET_FN_SIMPLE=21",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_KBOPTION": {
+       "v": 6,
+       "line": 1,
+       "off": 2472,
+       "src": "FEA_CMD_SET_KBOPTION=6",
+       "owner": "a44a7b2b.js::X"
+      },
+      "FEA_CMD_SET_KEYMATRIX": {
+       "v": 9,
+       "line": 1,
+       "off": 4741,
+       "src": "FEA_CMD_SET_KEYMATRIX=9",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_KEYMATRIX_SIMPLE": {
+       "v": 19,
+       "line": 1,
+       "off": 10511,
+       "src": "FEA_CMD_SET_KEYMATRIX_SIMPLE=19",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_KEY_MAGNETISM_MODE": {
+       "v": 29,
+       "line": 1,
+       "off": 27010,
+       "src": "FEA_CMD_SET_KEY_MAGNETISM_MODE=29",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_LEDPARAM": {
+       "v": 7,
+       "line": 1,
+       "off": 6753,
+       "src": "FEA_CMD_SET_LEDPARAM=7",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_MACRO": {
+       "v": 22,
+       "line": 1,
+       "off": 11785,
+       "src": "FEA_CMD_SET_MACRO=22",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_MAGNETISM_CAL": {
+       "v": 28,
+       "line": 1,
+       "off": 15765,
+       "src": "FEA_CMD_SET_MAGNETISM_CAL=28",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION": {
+       "v": 30,
+       "line": 1,
+       "off": 15982,
+       "src": "FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION=30",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_MAGNETISM_REPOR": {
+       "v": 27,
+       "line": 1,
+       "off": 15551,
+       "src": "FEA_CMD_SET_MAGNETISM_REPOR=27",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_MULTI_MAGNETISM": {
+       "v": 101,
+       "line": 1,
+       "off": 20850,
+       "src": "FEA_CMD_SET_MULTI_MAGNETISM=101",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_OLEDCLOCK": {
+       "v": 40,
+       "line": 1,
+       "off": 13739,
+       "src": "FEA_CMD_SET_OLEDCLOCK=40",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_OLEDLUANGAGE": {
+       "v": 39,
+       "line": 1,
+       "off": 15106,
+       "src": "FEA_CMD_SET_OLEDLUANGAGE=39",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_OLEDOPTION": {
+       "v": 34,
+       "line": 1,
+       "off": 14459,
+       "src": "FEA_CMD_SET_OLEDOPTION=34",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_OLEDWEATHER": {
+       "v": 42,
+       "line": 1,
+       "off": 5955,
+       "src": "FEA_CMD_SET_OLEDWEATHER=42",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_PROFILE": {
+       "v": 5,
+       "line": 1,
+       "off": 8704,
+       "src": "FEA_CMD_SET_PROFILE=5",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_REPORT": {
+       "v": 4,
+       "line": 1,
+       "off": 781,
+       "src": "FEA_CMD_SET_REPORT=4",
+       "owner": "64cb1bcf.js::o"
+      },
+      "FEA_CMD_SET_RESERT": {
+       "v": 2,
+       "line": 1,
+       "off": 9265,
+       "src": "FEA_CMD_SET_RESERT=2",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_SCREEN_24BITDATA": {
+       "v": 41,
+       "line": 1,
+       "off": 13215,
+       "src": "FEA_CMD_SET_SCREEN_24BITDATA=41",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_SLEDPARAM": {
+       "v": 8,
+       "line": 1,
+       "off": 1291,
+       "src": "FEA_CMD_SET_SLEDPARAM=8",
+       "owner": "a44a7b2b.js::X"
+      },
+      "FEA_CMD_SET_SLEEPTIME": {
+       "v": 18,
+       "line": 1,
+       "off": 381,
+       "src": "FEA_CMD_SET_SLEEPTIME=18",
+       "owner": "a44a7b2b.js::X"
+      },
+      "FEA_CMD_SET_USERGIF": {
+       "v": 25,
+       "line": 1,
+       "off": 11934,
+       "src": "FEA_CMD_SET_USERGIF=25",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_USERGIFSTART": {
+       "v": 24,
+       "line": 1,
+       "off": 11806,
+       "src": "FEA_CMD_SET_USERGIFSTART=24",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_USERPIC": {
+       "v": 12,
+       "line": 1,
+       "off": 3483,
+       "src": "FEA_CMD_SET_USERPIC=12",
+       "owner": "f756a515.js::F"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "80abe9f8.js",
+   "exports": [
+    [
+     "CommonDgCh585",
+     "T"
+    ]
+   ],
+   "classes": {
+    "T": {
+     "base": "y"
+    }
+   },
+   "protocol_ids": [],
+   "owned": [
+    {
+     "export": "CommonDgCh585",
+     "class": "T",
+     "chain": [
+      "80abe9f8.js::T",
+      "fb90a2fd.js::w",
+      "index.e985458e.js::s4",
+      "index.e985458e.js::k1"
+     ],
+     "size": 12,
+     "table": {
+      "FEA_CMD_GETOLED_VERSION": {
+       "v": 173,
+       "line": 1,
+       "off": 367,
+       "src": "FEA_CMD_GETOLED_VERSION=173",
+       "owner": "80abe9f8.js::T"
+      },
+      "FEA_CMD_GETTFTLCDDATA": {
+       "v": 165,
+       "line": 1,
+       "off": 1331,
+       "src": "FEA_CMD_GETTFTLCDDATA=165",
+       "owner": "fb90a2fd.js::w"
+      },
+      "FEA_CMD_GET_LEDPARAM": {
+       "v": 153,
+       "line": 1,
+       "off": 1525,
+       "src": "FEA_CMD_GET_LEDPARAM=153",
+       "owner": "80abe9f8.js::T"
+      },
+      "FEA_CMD_GET_MENU": {
+       "v": 175,
+       "line": 1,
+       "off": 3688,
+       "src": "FEA_CMD_GET_MENU=175",
+       "owner": "fb90a2fd.js::w"
+      },
+      "FEA_CMD_GET_SCREEN_24BITDATA": {
+       "v": 169,
+       "line": 1,
+       "off": 1357,
+       "src": "FEA_CMD_GET_SCREEN_24BITDATA=169",
+       "owner": "fb90a2fd.js::w"
+      },
+      "FEA_CMD_SETTFTLCDDATA": {
+       "v": 37,
+       "line": 1,
+       "off": 1970,
+       "src": "FEA_CMD_SETTFTLCDDATA=37",
+       "owner": "fb90a2fd.js::w"
+      },
+      "FEA_CMD_SET_FLASHCHIPERASSE": {
+       "v": 172,
+       "line": 1,
+       "off": 3251,
+       "src": "FEA_CMD_SET_FLASHCHIPERASSE=172",
+       "owner": "fb90a2fd.js::w"
+      },
+      "FEA_CMD_SET_LEDPARAM": {
+       "v": 25,
+       "line": 1,
+       "off": 887,
+       "src": "FEA_CMD_SET_LEDPARAM=25",
+       "owner": "80abe9f8.js::T"
+      },
+      "FEA_CMD_SET_MENU": {
+       "v": 47,
+       "line": 1,
+       "off": 3523,
+       "src": "FEA_CMD_SET_MENU=47",
+       "owner": "fb90a2fd.js::w"
+      },
+      "FEA_CMD_SET_OLEDCLOCK": {
+       "v": 40,
+       "line": 1,
+       "off": 2536,
+       "src": "FEA_CMD_SET_OLEDCLOCK=40",
+       "owner": "fb90a2fd.js::w"
+      },
+      "FEA_CMD_SET_RESERT": {
+       "v": 26,
+       "line": 1,
+       "off": 2318,
+       "src": "FEA_CMD_SET_RESERT=26",
+       "owner": "80abe9f8.js::T"
+      },
+      "FEA_CMD_SET_SCREEN_24BITDATA": {
+       "v": 41,
+       "line": 1,
+       "off": 1995,
+       "src": "FEA_CMD_SET_SCREEN_24BITDATA=41",
+       "owner": "fb90a2fd.js::w"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "9444a0a4.js",
+   "exports": [
+    [
+     "Yzw_hf68_lunaswift68_soc",
+     "m"
+    ]
+   ],
+   "classes": {
+    "m": {
+     "base": "C"
+    }
+   },
+   "protocol_ids": [],
+   "owned": [
+    {
+     "export": "Yzw_hf68_lunaswift68_soc",
+     "class": "m",
+     "chain": [
+      "9444a0a4.js::m",
+      "f756a515.js::F",
+      "index.e985458e.js::s4",
+      "index.e985458e.js::k1"
+     ],
+     "size": 17,
+     "table": {
+      "FEA_CMD_GET_DEBOUNCE": {
+       "v": 145,
+       "line": 1,
+       "off": 3328,
+       "src": "FEA_CMD_GET_DEBOUNCE=145",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_FN": {
+       "v": 144,
+       "line": 1,
+       "off": 6695,
+       "src": "FEA_CMD_GET_FN=144",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_KBOPTION": {
+       "v": 134,
+       "line": 1,
+       "off": 7117,
+       "src": "FEA_CMD_GET_KBOPTION=134",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_KEYMATRIX": {
+       "v": 137,
+       "line": 1,
+       "off": 5324,
+       "src": "FEA_CMD_GET_KEYMATRIX=137",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_LEDPARAM": {
+       "v": 135,
+       "line": 1,
+       "off": 2750,
+       "src": "FEA_CMD_GET_LEDPARAM=135",
+       "owner": "9444a0a4.js::m"
+      },
+      "FEA_CMD_GET_MACRO": {
+       "v": 139,
+       "line": 1,
+       "off": 1428,
+       "src": "FEA_CMD_GET_MACRO=139",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_PROFILE": {
+       "v": 133,
+       "line": 1,
+       "off": 3012,
+       "src": "FEA_CMD_GET_PROFILE=133",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_REV": {
+       "v": 128,
+       "line": 1,
+       "off": 2634,
+       "src": "FEA_CMD_GET_REV=128",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_USERPIC": {
+       "v": 140,
+       "line": 1,
+       "off": 4212,
+       "src": "FEA_CMD_GET_USERPIC=140",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_DEBOUNCE": {
+       "v": 17,
+       "line": 1,
+       "off": 3175,
+       "src": "FEA_CMD_SET_DEBOUNCE=17",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_FN": {
+       "v": 16,
+       "line": 1,
+       "off": 6101,
+       "src": "FEA_CMD_SET_FN=16",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_KEYMATRIX": {
+       "v": 9,
+       "line": 1,
+       "off": 4741,
+       "src": "FEA_CMD_SET_KEYMATRIX=9",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_LEDPARAM": {
+       "v": 7,
+       "line": 1,
+       "off": 1690,
+       "src": "FEA_CMD_SET_LEDPARAM=7",
+       "owner": "9444a0a4.js::m"
+      },
+      "FEA_CMD_SET_MACRO": {
+       "v": 11,
+       "line": 1,
+       "off": 750,
+       "src": "FEA_CMD_SET_MACRO=11",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_PROFILE": {
+       "v": 5,
+       "line": 1,
+       "off": 2844,
+       "src": "FEA_CMD_SET_PROFILE=5",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_RESERT": {
+       "v": 2,
+       "line": 1,
+       "off": 9265,
+       "src": "FEA_CMD_SET_RESERT=2",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_USERPIC": {
+       "v": 12,
+       "line": 1,
+       "off": 3483,
+       "src": "FEA_CMD_SET_USERPIC=12",
+       "owner": "f756a515.js::F"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "9fc7ce46.js",
+   "exports": [
+    [
+     "C",
+     "c"
+    ]
+   ],
+   "classes": {
+    "c": {
+     "base": "n"
+    }
+   },
+   "protocol_ids": [],
+   "owned": [
+    {
+     "export": "C",
+     "class": "c",
+     "chain": [
+      "9fc7ce46.js::c",
+      "1ce4de03.js::ct",
+      "index.e985458e.js::s4",
+      "index.e985458e.js::k1"
+     ],
+     "size": 48,
+     "table": {
+      "FEA_CMD_GETMLED_VERSION": {
+       "v": 174,
+       "line": 1,
+       "off": 4825,
+       "src": "FEA_CMD_GETMLED_VERSION=174",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GETOLED_VERSION": {
+       "v": 173,
+       "line": 1,
+       "off": 5060,
+       "src": "FEA_CMD_GETOLED_VERSION=173",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GETTFTLCDDATA": {
+       "v": 165,
+       "line": 1,
+       "off": 3110,
+       "src": "FEA_CMD_GETTFTLCDDATA=165",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_CMD_AUTOOSEN": {
+       "v": 151,
+       "line": 1,
+       "off": 3020,
+       "src": "FEA_CMD_GET_CMD_AUTOOSEN=151",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_DEBOUNCE": {
+       "v": 134,
+       "line": 1,
+       "off": 2774,
+       "src": "FEA_CMD_GET_DEBOUNCE=134",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_FEATURE_LIST": {
+       "v": 230,
+       "line": 1,
+       "off": 3081,
+       "src": "FEA_CMD_GET_FEATURE_LIST=230",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_FN": {
+       "v": 144,
+       "line": 1,
+       "off": 2975,
+       "src": "FEA_CMD_GET_FN=144",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_KBOPTION": {
+       "v": 137,
+       "line": 1,
+       "off": 2850,
+       "src": "FEA_CMD_GET_KBOPTION=137",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_KEYMATRIX": {
+       "v": 138,
+       "line": 1,
+       "off": 2875,
+       "src": "FEA_CMD_GET_KEYMATRIX=138",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_LEDONOFF": {
+       "v": 133,
+       "line": 1,
+       "off": 285,
+       "src": "FEA_CMD_GET_LEDONOFF=133",
+       "owner": "9fc7ce46.js::c"
+      },
+      "FEA_CMD_GET_LEDPARAM": {
+       "v": 135,
+       "line": 1,
+       "off": 2799,
+       "src": "FEA_CMD_GET_LEDPARAM=135",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_MACRO": {
+       "v": 139,
+       "line": 1,
+       "off": 2901,
+       "src": "FEA_CMD_GET_MACRO=139",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_MULTI_MAGNETISM": {
+       "v": 229,
+       "line": 1,
+       "off": 3049,
+       "src": "FEA_CMD_GET_MULTI_MAGNETISM=229",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_PROFILE": {
+       "v": 132,
+       "line": 1,
+       "off": 2725,
+       "src": "FEA_CMD_GET_PROFILE=132",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_REPORT": {
+       "v": 131,
+       "line": 1,
+       "off": 2702,
+       "src": "FEA_CMD_GET_REPORT=131",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_RF_VERSION": {
+       "v": 128,
+       "line": 1,
+       "off": 2675,
+       "src": "FEA_CMD_GET_RF_VERSION=128",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_SCREEN_24BITDATA": {
+       "v": 169,
+       "line": 1,
+       "off": 3136,
+       "src": "FEA_CMD_GET_SCREEN_24BITDATA=169",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_SKU": {
+       "v": 208,
+       "line": 1,
+       "off": 3169,
+       "src": "FEA_CMD_GET_SKU=208",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_SLEDPARAM": {
+       "v": 136,
+       "line": 1,
+       "off": 2824,
+       "src": "FEA_CMD_GET_SLEDPARAM=136",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_SLEEPTIME": {
+       "v": 145,
+       "line": 1,
+       "off": 2994,
+       "src": "FEA_CMD_GET_SLEEPTIME=145",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_USB_VERSION": {
+       "v": 143,
+       "line": 1,
+       "off": 2947,
+       "src": "FEA_CMD_GET_USB_VERSION=143",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_GET_USERPIC": {
+       "v": 140,
+       "line": 1,
+       "off": 2923,
+       "src": "FEA_CMD_GET_USERPIC=140",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SETTFTLCDDATA": {
+       "v": 37,
+       "line": 1,
+       "off": 2510,
+       "src": "FEA_CMD_SETTFTLCDDATA=37",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_CMD_AUTOOSEN": {
+       "v": 23,
+       "line": 1,
+       "off": 2377,
+       "src": "FEA_CMD_SET_CMD_AUTOOSEN=23",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_DEBOUNCE": {
+       "v": 6,
+       "line": 1,
+       "off": 2149,
+       "src": "FEA_CMD_SET_DEBOUNCE=6",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_FLASHCHIPERASSE": {
+       "v": 172,
+       "line": 1,
+       "off": 2643,
+       "src": "FEA_CMD_SET_FLASHCHIPERASSE=172",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_FN": {
+       "v": 16,
+       "line": 1,
+       "off": 2311,
+       "src": "FEA_CMD_SET_FN=16",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_KBOPTION": {
+       "v": 9,
+       "line": 1,
+       "off": 2219,
+       "src": "FEA_CMD_SET_KBOPTION=9",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_KEYMATRIX": {
+       "v": 10,
+       "line": 1,
+       "off": 2242,
+       "src": "FEA_CMD_SET_KEYMATRIX=10",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_LEDONOFF": {
+       "v": 5,
+       "line": 1,
+       "off": 93,
+       "src": "FEA_CMD_SET_LEDONOFF=5",
+       "owner": "9fc7ce46.js::c"
+      },
+      "FEA_CMD_SET_LEDPARAM": {
+       "v": 7,
+       "line": 1,
+       "off": 2172,
+       "src": "FEA_CMD_SET_LEDPARAM=7",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_MACRO": {
+       "v": 11,
+       "line": 1,
+       "off": 2267,
+       "src": "FEA_CMD_SET_MACRO=11",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_MAGNETISM_CAL": {
+       "v": 28,
+       "line": 1,
+       "off": 2436,
+       "src": "FEA_CMD_SET_MAGNETISM_CAL=28",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION": {
+       "v": 30,
+       "line": 1,
+       "off": 2465,
+       "src": "FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION=30",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_MAGNETISM_REPOR": {
+       "v": 27,
+       "line": 1,
+       "off": 2405,
+       "src": "FEA_CMD_SET_MAGNETISM_REPOR=27",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_MULTI_MAGNETISM": {
+       "v": 101,
+       "line": 1,
+       "off": 2611,
+       "src": "FEA_CMD_SET_MULTI_MAGNETISM=101",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_OLEDCLOCK": {
+       "v": 40,
+       "line": 1,
+       "off": 2535,
+       "src": "FEA_CMD_SET_OLEDCLOCK=40",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_OLEDLUANGAGE": {
+       "v": 39,
+       "line": 1,
+       "off": 10552,
+       "src": "FEA_CMD_SET_OLEDLUANGAGE=39",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_OLEDOPTION": {
+       "v": 34,
+       "line": 1,
+       "off": 9905,
+       "src": "FEA_CMD_SET_OLEDOPTION=34",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_PROFILE": {
+       "v": 4,
+       "line": 1,
+       "off": 2127,
+       "src": "FEA_CMD_SET_PROFILE=4",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_REPORT": {
+       "v": 3,
+       "line": 1,
+       "off": 2106,
+       "src": "FEA_CMD_SET_REPORT=3",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_RESERT": {
+       "v": 1,
+       "line": 1,
+       "off": 2085,
+       "src": "FEA_CMD_SET_RESERT=1",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_SCREEN_24BITDATA": {
+       "v": 41,
+       "line": 1,
+       "off": 2560,
+       "src": "FEA_CMD_SET_SCREEN_24BITDATA=41",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_SKU": {
+       "v": 80,
+       "line": 1,
+       "off": 2592,
+       "src": "FEA_CMD_SET_SKU=80",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_SLEDPARAM": {
+       "v": 8,
+       "line": 1,
+       "off": 2195,
+       "src": "FEA_CMD_SET_SLEDPARAM=8",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_SLEEPTIME": {
+       "v": 17,
+       "line": 1,
+       "off": 2329,
+       "src": "FEA_CMD_SET_SLEEPTIME=17",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_USERGIF": {
+       "v": 18,
+       "line": 1,
+       "off": 2354,
+       "src": "FEA_CMD_SET_USERGIF=18",
+       "owner": "1ce4de03.js::ct"
+      },
+      "FEA_CMD_SET_USERPIC": {
+       "v": 12,
+       "line": 1,
+       "off": 2288,
+       "src": "FEA_CMD_SET_USERPIC=12",
+       "owner": "1ce4de03.js::ct"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "a44a7b2b.js",
+   "exports": [
+    [
+     "CommonKbYc500",
+     "W"
+    ]
+   ],
+   "classes": {
+    "X": {
+     "base": "K"
+    },
+    "W": {
+     "base": "X"
+    }
+   },
+   "protocol_ids": [],
+   "owned": [
+    {
+     "export": "CommonKbYc500",
+     "class": "W",
+     "chain": [
+      "a44a7b2b.js::W",
+      "a44a7b2b.js::X",
+      "f756a515.js::F",
+      "index.e985458e.js::s4",
+      "index.e985458e.js::k1"
+     ],
+     "size": 48,
+     "table": {
+      "FEA_CMD_GETMLED_VERSION": {
+       "v": 174,
+       "line": 1,
+       "off": 9132,
+       "src": "FEA_CMD_GETMLED_VERSION=174",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GETOLED_VERSION": {
+       "v": 173,
+       "line": 1,
+       "off": 9415,
+       "src": "FEA_CMD_GETOLED_VERSION=173",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GETTFTLCDDATA": {
+       "v": 165,
+       "line": 1,
+       "off": 12507,
+       "src": "FEA_CMD_GETTFTLCDDATA=165",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_CMD_AUTOOSEN": {
+       "v": 151,
+       "line": 1,
+       "off": 9941,
+       "src": "FEA_CMD_GET_CMD_AUTOOSEN=151",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_DEBOUNCE": {
+       "v": 145,
+       "line": 1,
+       "off": 3328,
+       "src": "FEA_CMD_GET_DEBOUNCE=145",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_FN": {
+       "v": 144,
+       "line": 1,
+       "off": 6695,
+       "src": "FEA_CMD_GET_FN=144",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_KBOPTION": {
+       "v": 134,
+       "line": 1,
+       "off": 7117,
+       "src": "FEA_CMD_GET_KBOPTION=134",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_KEYMATRIX": {
+       "v": 137,
+       "line": 1,
+       "off": 5324,
+       "src": "FEA_CMD_GET_KEYMATRIX=137",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_KEY_MAGNETISM_MODE": {
+       "v": 157,
+       "line": 1,
+       "off": 27329,
+       "src": "FEA_CMD_GET_KEY_MAGNETISM_MODE=157",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_LEDPARAM": {
+       "v": 135,
+       "line": 1,
+       "off": 7439,
+       "src": "FEA_CMD_GET_LEDPARAM=135",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_MACRO": {
+       "v": 139,
+       "line": 1,
+       "off": 1428,
+       "src": "FEA_CMD_GET_MACRO=139",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_MAGNETISM_CAL": {
+       "v": 156,
+       "line": 1,
+       "off": 16262,
+       "src": "FEA_CMD_GET_MAGNETISM_CAL=156",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_MAGNETISM_CALMAX": {
+       "v": 158,
+       "line": 1,
+       "off": 16229,
+       "src": "FEA_CMD_GET_MAGNETISM_CALMAX=158",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_MULTI_MAGNETISM": {
+       "v": 229,
+       "line": 1,
+       "off": 17929,
+       "src": "FEA_CMD_GET_MULTI_MAGNETISM=229",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_PROFILE": {
+       "v": 133,
+       "line": 1,
+       "off": 8910,
+       "src": "FEA_CMD_GET_PROFILE=133",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_REV": {
+       "v": 128,
+       "line": 1,
+       "off": 2634,
+       "src": "FEA_CMD_GET_REV=128",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_SCREEN_24BITDATA": {
+       "v": 169,
+       "line": 1,
+       "off": 12533,
+       "src": "FEA_CMD_GET_SCREEN_24BITDATA=169",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_SLEDPARAM": {
+       "v": 136,
+       "line": 1,
+       "off": 1897,
+       "src": "FEA_CMD_GET_SLEDPARAM=136",
+       "owner": "a44a7b2b.js::X"
+      },
+      "FEA_CMD_GET_SLEEPTIME": {
+       "v": 146,
+       "line": 1,
+       "off": 752,
+       "src": "FEA_CMD_GET_SLEEPTIME=146",
+       "owner": "a44a7b2b.js::X"
+      },
+      "FEA_CMD_GET_USERPIC": {
+       "v": 140,
+       "line": 1,
+       "off": 4212,
+       "src": "FEA_CMD_GET_USERPIC=140",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SETTFTLCDDATA": {
+       "v": 37,
+       "line": 1,
+       "off": 13190,
+       "src": "FEA_CMD_SETTFTLCDDATA=37",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_CMD_AUTOOSEN": {
+       "v": 23,
+       "line": 1,
+       "off": 9778,
+       "src": "FEA_CMD_SET_CMD_AUTOOSEN=23",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_DEBOUNCE": {
+       "v": 17,
+       "line": 1,
+       "off": 3175,
+       "src": "FEA_CMD_SET_DEBOUNCE=17",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_FLASHCHIPERASSE": {
+       "v": 172,
+       "line": 1,
+       "off": 15279,
+       "src": "FEA_CMD_SET_FLASHCHIPERASSE=172",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_FN": {
+       "v": 16,
+       "line": 1,
+       "off": 6101,
+       "src": "FEA_CMD_SET_FN=16",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_FN_SIMPLE": {
+       "v": 21,
+       "line": 1,
+       "off": 11034,
+       "src": "FEA_CMD_SET_FN_SIMPLE=21",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_KBOPTION": {
+       "v": 6,
+       "line": 1,
+       "off": 2472,
+       "src": "FEA_CMD_SET_KBOPTION=6",
+       "owner": "a44a7b2b.js::X"
+      },
+      "FEA_CMD_SET_KEYMATRIX": {
+       "v": 9,
+       "line": 1,
+       "off": 4741,
+       "src": "FEA_CMD_SET_KEYMATRIX=9",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_KEYMATRIX_SIMPLE": {
+       "v": 19,
+       "line": 1,
+       "off": 10511,
+       "src": "FEA_CMD_SET_KEYMATRIX_SIMPLE=19",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_KEY_MAGNETISM_MODE": {
+       "v": 29,
+       "line": 1,
+       "off": 27010,
+       "src": "FEA_CMD_SET_KEY_MAGNETISM_MODE=29",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_LEDPARAM": {
+       "v": 7,
+       "line": 1,
+       "off": 6753,
+       "src": "FEA_CMD_SET_LEDPARAM=7",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_MACRO": {
+       "v": 22,
+       "line": 1,
+       "off": 11785,
+       "src": "FEA_CMD_SET_MACRO=22",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_MAGNETISM_CAL": {
+       "v": 28,
+       "line": 1,
+       "off": 15765,
+       "src": "FEA_CMD_SET_MAGNETISM_CAL=28",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION": {
+       "v": 30,
+       "line": 1,
+       "off": 15982,
+       "src": "FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION=30",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_MAGNETISM_REPOR": {
+       "v": 27,
+       "line": 1,
+       "off": 15551,
+       "src": "FEA_CMD_SET_MAGNETISM_REPOR=27",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_MULTI_MAGNETISM": {
+       "v": 101,
+       "line": 1,
+       "off": 20850,
+       "src": "FEA_CMD_SET_MULTI_MAGNETISM=101",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_OLEDCLOCK": {
+       "v": 40,
+       "line": 1,
+       "off": 13739,
+       "src": "FEA_CMD_SET_OLEDCLOCK=40",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_OLEDLUANGAGE": {
+       "v": 39,
+       "line": 1,
+       "off": 15106,
+       "src": "FEA_CMD_SET_OLEDLUANGAGE=39",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_OLEDOPTION": {
+       "v": 34,
+       "line": 1,
+       "off": 14459,
+       "src": "FEA_CMD_SET_OLEDOPTION=34",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_OLEDWEATHER": {
+       "v": 42,
+       "line": 1,
+       "off": 5955,
+       "src": "FEA_CMD_SET_OLEDWEATHER=42",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_PROFILE": {
+       "v": 5,
+       "line": 1,
+       "off": 8704,
+       "src": "FEA_CMD_SET_PROFILE=5",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_RESERT": {
+       "v": 2,
+       "line": 1,
+       "off": 9265,
+       "src": "FEA_CMD_SET_RESERT=2",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_SCREEN_24BITDATA": {
+       "v": 41,
+       "line": 1,
+       "off": 13215,
+       "src": "FEA_CMD_SET_SCREEN_24BITDATA=41",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_SLEDPARAM": {
+       "v": 8,
+       "line": 1,
+       "off": 1291,
+       "src": "FEA_CMD_SET_SLEDPARAM=8",
+       "owner": "a44a7b2b.js::X"
+      },
+      "FEA_CMD_SET_SLEEPTIME": {
+       "v": 18,
+       "line": 1,
+       "off": 381,
+       "src": "FEA_CMD_SET_SLEEPTIME=18",
+       "owner": "a44a7b2b.js::X"
+      },
+      "FEA_CMD_SET_USERGIF": {
+       "v": 25,
+       "line": 1,
+       "off": 11934,
+       "src": "FEA_CMD_SET_USERGIF=25",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_USERGIFSTART": {
+       "v": 24,
+       "line": 1,
+       "off": 11806,
+       "src": "FEA_CMD_SET_USERGIFSTART=24",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_USERPIC": {
+       "v": 12,
+       "line": 1,
+       "off": 3483,
+       "src": "FEA_CMD_SET_USERPIC=12",
+       "owner": "f756a515.js::F"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "ae1e47c4.js",
+   "exports": [
+    [
+     "Yc3121_mk908b_soc",
+     "y"
+    ]
+   ],
+   "classes": {
+    "y": {
+     "base": "m"
+    }
+   },
+   "protocol_ids": [],
+   "owned": [
+    {
+     "export": "Yc3121_mk908b_soc",
+     "class": "y",
+     "chain": [
+      "ae1e47c4.js::y",
+      "a44a7b2b.js::W",
+      "a44a7b2b.js::X",
+      "f756a515.js::F",
+      "index.e985458e.js::s4",
+      "index.e985458e.js::k1"
+     ],
+     "size": 48,
+     "table": {
+      "FEA_CMD_GETMLED_VERSION": {
+       "v": 174,
+       "line": 1,
+       "off": 9132,
+       "src": "FEA_CMD_GETMLED_VERSION=174",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GETOLED_VERSION": {
+       "v": 173,
+       "line": 1,
+       "off": 9415,
+       "src": "FEA_CMD_GETOLED_VERSION=173",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GETTFTLCDDATA": {
+       "v": 165,
+       "line": 1,
+       "off": 12507,
+       "src": "FEA_CMD_GETTFTLCDDATA=165",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_CMD_AUTOOSEN": {
+       "v": 151,
+       "line": 1,
+       "off": 9941,
+       "src": "FEA_CMD_GET_CMD_AUTOOSEN=151",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_DEBOUNCE": {
+       "v": 145,
+       "line": 1,
+       "off": 3328,
+       "src": "FEA_CMD_GET_DEBOUNCE=145",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_FN": {
+       "v": 144,
+       "line": 1,
+       "off": 6695,
+       "src": "FEA_CMD_GET_FN=144",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_KBOPTION": {
+       "v": 134,
+       "line": 1,
+       "off": 7117,
+       "src": "FEA_CMD_GET_KBOPTION=134",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_KEYMATRIX": {
+       "v": 137,
+       "line": 1,
+       "off": 5324,
+       "src": "FEA_CMD_GET_KEYMATRIX=137",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_KEY_MAGNETISM_MODE": {
+       "v": 157,
+       "line": 1,
+       "off": 27329,
+       "src": "FEA_CMD_GET_KEY_MAGNETISM_MODE=157",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_LEDPARAM": {
+       "v": 135,
+       "line": 1,
+       "off": 7439,
+       "src": "FEA_CMD_GET_LEDPARAM=135",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_MACRO": {
+       "v": 139,
+       "line": 1,
+       "off": 1428,
+       "src": "FEA_CMD_GET_MACRO=139",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_MAGNETISM_CAL": {
+       "v": 156,
+       "line": 1,
+       "off": 16262,
+       "src": "FEA_CMD_GET_MAGNETISM_CAL=156",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_MAGNETISM_CALMAX": {
+       "v": 158,
+       "line": 1,
+       "off": 16229,
+       "src": "FEA_CMD_GET_MAGNETISM_CALMAX=158",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_MULTI_MAGNETISM": {
+       "v": 229,
+       "line": 1,
+       "off": 17929,
+       "src": "FEA_CMD_GET_MULTI_MAGNETISM=229",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_PROFILE": {
+       "v": 133,
+       "line": 1,
+       "off": 8910,
+       "src": "FEA_CMD_GET_PROFILE=133",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_REV": {
+       "v": 128,
+       "line": 1,
+       "off": 2634,
+       "src": "FEA_CMD_GET_REV=128",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_SCREEN_24BITDATA": {
+       "v": 169,
+       "line": 1,
+       "off": 12533,
+       "src": "FEA_CMD_GET_SCREEN_24BITDATA=169",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_GET_SLEDPARAM": {
+       "v": 136,
+       "line": 1,
+       "off": 762,
+       "src": "FEA_CMD_GET_SLEDPARAM=136",
+       "owner": "ae1e47c4.js::y"
+      },
+      "FEA_CMD_GET_SLEEPTIME": {
+       "v": 146,
+       "line": 1,
+       "off": 752,
+       "src": "FEA_CMD_GET_SLEEPTIME=146",
+       "owner": "a44a7b2b.js::X"
+      },
+      "FEA_CMD_GET_USERPIC": {
+       "v": 140,
+       "line": 1,
+       "off": 4212,
+       "src": "FEA_CMD_GET_USERPIC=140",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SETTFTLCDDATA": {
+       "v": 37,
+       "line": 1,
+       "off": 13190,
+       "src": "FEA_CMD_SETTFTLCDDATA=37",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_CMD_AUTOOSEN": {
+       "v": 23,
+       "line": 1,
+       "off": 9778,
+       "src": "FEA_CMD_SET_CMD_AUTOOSEN=23",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_DEBOUNCE": {
+       "v": 17,
+       "line": 1,
+       "off": 3175,
+       "src": "FEA_CMD_SET_DEBOUNCE=17",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_FLASHCHIPERASSE": {
+       "v": 172,
+       "line": 1,
+       "off": 15279,
+       "src": "FEA_CMD_SET_FLASHCHIPERASSE=172",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_FN": {
+       "v": 16,
+       "line": 1,
+       "off": 6101,
+       "src": "FEA_CMD_SET_FN=16",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_FN_SIMPLE": {
+       "v": 21,
+       "line": 1,
+       "off": 11034,
+       "src": "FEA_CMD_SET_FN_SIMPLE=21",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_KBOPTION": {
+       "v": 6,
+       "line": 1,
+       "off": 2472,
+       "src": "FEA_CMD_SET_KBOPTION=6",
+       "owner": "a44a7b2b.js::X"
+      },
+      "FEA_CMD_SET_KEYMATRIX": {
+       "v": 9,
+       "line": 1,
+       "off": 4741,
+       "src": "FEA_CMD_SET_KEYMATRIX=9",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_KEYMATRIX_SIMPLE": {
+       "v": 19,
+       "line": 1,
+       "off": 10511,
+       "src": "FEA_CMD_SET_KEYMATRIX_SIMPLE=19",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_KEY_MAGNETISM_MODE": {
+       "v": 29,
+       "line": 1,
+       "off": 27010,
+       "src": "FEA_CMD_SET_KEY_MAGNETISM_MODE=29",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_LEDPARAM": {
+       "v": 7,
+       "line": 1,
+       "off": 6753,
+       "src": "FEA_CMD_SET_LEDPARAM=7",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_MACRO": {
+       "v": 22,
+       "line": 1,
+       "off": 11785,
+       "src": "FEA_CMD_SET_MACRO=22",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_MAGNETISM_CAL": {
+       "v": 28,
+       "line": 1,
+       "off": 15765,
+       "src": "FEA_CMD_SET_MAGNETISM_CAL=28",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION": {
+       "v": 30,
+       "line": 1,
+       "off": 15982,
+       "src": "FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION=30",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_MAGNETISM_REPOR": {
+       "v": 27,
+       "line": 1,
+       "off": 15551,
+       "src": "FEA_CMD_SET_MAGNETISM_REPOR=27",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_MULTI_MAGNETISM": {
+       "v": 101,
+       "line": 1,
+       "off": 20850,
+       "src": "FEA_CMD_SET_MULTI_MAGNETISM=101",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_OLEDCLOCK": {
+       "v": 40,
+       "line": 1,
+       "off": 13739,
+       "src": "FEA_CMD_SET_OLEDCLOCK=40",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_OLEDLUANGAGE": {
+       "v": 39,
+       "line": 1,
+       "off": 15106,
+       "src": "FEA_CMD_SET_OLEDLUANGAGE=39",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_OLEDOPTION": {
+       "v": 34,
+       "line": 1,
+       "off": 14459,
+       "src": "FEA_CMD_SET_OLEDOPTION=34",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_OLEDWEATHER": {
+       "v": 42,
+       "line": 1,
+       "off": 5955,
+       "src": "FEA_CMD_SET_OLEDWEATHER=42",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_PROFILE": {
+       "v": 5,
+       "line": 1,
+       "off": 8704,
+       "src": "FEA_CMD_SET_PROFILE=5",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_RESERT": {
+       "v": 2,
+       "line": 1,
+       "off": 9265,
+       "src": "FEA_CMD_SET_RESERT=2",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_SCREEN_24BITDATA": {
+       "v": 41,
+       "line": 1,
+       "off": 13215,
+       "src": "FEA_CMD_SET_SCREEN_24BITDATA=41",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_SLEDPARAM": {
+       "v": 8,
+       "line": 1,
+       "off": 198,
+       "src": "FEA_CMD_SET_SLEDPARAM=8",
+       "owner": "ae1e47c4.js::y"
+      },
+      "FEA_CMD_SET_SLEEPTIME": {
+       "v": 18,
+       "line": 1,
+       "off": 381,
+       "src": "FEA_CMD_SET_SLEEPTIME=18",
+       "owner": "a44a7b2b.js::X"
+      },
+      "FEA_CMD_SET_USERGIF": {
+       "v": 25,
+       "line": 1,
+       "off": 11934,
+       "src": "FEA_CMD_SET_USERGIF=25",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_USERGIFSTART": {
+       "v": 24,
+       "line": 1,
+       "off": 11806,
+       "src": "FEA_CMD_SET_USERGIFSTART=24",
+       "owner": "a44a7b2b.js::W"
+      },
+      "FEA_CMD_SET_USERPIC": {
+       "v": 12,
+       "line": 1,
+       "off": 3483,
+       "src": "FEA_CMD_SET_USERPIC=12",
+       "owner": "f756a515.js::F"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "f756a515.js",
+   "exports": [
+    [
+     "C",
+     "F"
+    ]
+   ],
+   "classes": {
+    "F": {
+     "base": "w"
+    }
+   },
+   "protocol_ids": [],
+   "owned": [
+    {
+     "export": "C",
+     "class": "F",
+     "chain": [
+      "f756a515.js::F",
+      "index.e985458e.js::s4",
+      "index.e985458e.js::k1"
+     ],
+     "size": 17,
+     "table": {
+      "FEA_CMD_GET_DEBOUNCE": {
+       "v": 145,
+       "line": 1,
+       "off": 3328,
+       "src": "FEA_CMD_GET_DEBOUNCE=145",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_FN": {
+       "v": 144,
+       "line": 1,
+       "off": 6695,
+       "src": "FEA_CMD_GET_FN=144",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_KBOPTION": {
+       "v": 134,
+       "line": 1,
+       "off": 7117,
+       "src": "FEA_CMD_GET_KBOPTION=134",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_KEYMATRIX": {
+       "v": 137,
+       "line": 1,
+       "off": 5324,
+       "src": "FEA_CMD_GET_KEYMATRIX=137",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_LEDPARAM": {
+       "v": 135,
+       "line": 1,
+       "off": 8613,
+       "src": "FEA_CMD_GET_LEDPARAM=135",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_MACRO": {
+       "v": 139,
+       "line": 1,
+       "off": 1428,
+       "src": "FEA_CMD_GET_MACRO=139",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_PROFILE": {
+       "v": 133,
+       "line": 1,
+       "off": 3012,
+       "src": "FEA_CMD_GET_PROFILE=133",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_REV": {
+       "v": 128,
+       "line": 1,
+       "off": 2634,
+       "src": "FEA_CMD_GET_REV=128",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_GET_USERPIC": {
+       "v": 140,
+       "line": 1,
+       "off": 4212,
+       "src": "FEA_CMD_GET_USERPIC=140",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_DEBOUNCE": {
+       "v": 17,
+       "line": 1,
+       "off": 3175,
+       "src": "FEA_CMD_SET_DEBOUNCE=17",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_FN": {
+       "v": 16,
+       "line": 1,
+       "off": 6101,
+       "src": "FEA_CMD_SET_FN=16",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_KEYMATRIX": {
+       "v": 9,
+       "line": 1,
+       "off": 4741,
+       "src": "FEA_CMD_SET_KEYMATRIX=9",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_LEDPARAM": {
+       "v": 7,
+       "line": 1,
+       "off": 7930,
+       "src": "FEA_CMD_SET_LEDPARAM=7",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_MACRO": {
+       "v": 11,
+       "line": 1,
+       "off": 750,
+       "src": "FEA_CMD_SET_MACRO=11",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_PROFILE": {
+       "v": 5,
+       "line": 1,
+       "off": 2844,
+       "src": "FEA_CMD_SET_PROFILE=5",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_RESERT": {
+       "v": 2,
+       "line": 1,
+       "off": 9265,
+       "src": "FEA_CMD_SET_RESERT=2",
+       "owner": "f756a515.js::F"
+      },
+      "FEA_CMD_SET_USERPIC": {
+       "v": 12,
+       "line": 1,
+       "off": 3483,
+       "src": "FEA_CMD_SET_USERPIC=12",
+       "owner": "f756a515.js::F"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "fb90a2fd.js",
+   "exports": [
+    [
+     "CommonDongle",
+     "w"
+    ]
+   ],
+   "classes": {
+    "w": {
+     "base": "D"
+    }
+   },
+   "protocol_ids": [],
+   "owned": [
+    {
+     "export": "CommonDongle",
+     "class": "w",
+     "chain": [
+      "fb90a2fd.js::w",
+      "index.e985458e.js::s4",
+      "index.e985458e.js::k1"
+     ],
+     "size": 9,
+     "table": {
+      "FEA_CMD_GETOLED_VERSION": {
+       "v": 173,
+       "line": 1,
+       "off": 975,
+       "src": "FEA_CMD_GETOLED_VERSION=173",
+       "owner": "fb90a2fd.js::w"
+      },
+      "FEA_CMD_GETTFTLCDDATA": {
+       "v": 165,
+       "line": 1,
+       "off": 1331,
+       "src": "FEA_CMD_GETTFTLCDDATA=165",
+       "owner": "fb90a2fd.js::w"
+      },
+      "FEA_CMD_GET_MENU": {
+       "v": 175,
+       "line": 1,
+       "off": 3688,
+       "src": "FEA_CMD_GET_MENU=175",
+       "owner": "fb90a2fd.js::w"
+      },
+      "FEA_CMD_GET_SCREEN_24BITDATA": {
+       "v": 169,
+       "line": 1,
+       "off": 1357,
+       "src": "FEA_CMD_GET_SCREEN_24BITDATA=169",
+       "owner": "fb90a2fd.js::w"
+      },
+      "FEA_CMD_SETTFTLCDDATA": {
+       "v": 37,
+       "line": 1,
+       "off": 1970,
+       "src": "FEA_CMD_SETTFTLCDDATA=37",
+       "owner": "fb90a2fd.js::w"
+      },
+      "FEA_CMD_SET_FLASHCHIPERASSE": {
+       "v": 172,
+       "line": 1,
+       "off": 3251,
+       "src": "FEA_CMD_SET_FLASHCHIPERASSE=172",
+       "owner": "fb90a2fd.js::w"
+      },
+      "FEA_CMD_SET_MENU": {
+       "v": 47,
+       "line": 1,
+       "off": 3523,
+       "src": "FEA_CMD_SET_MENU=47",
+       "owner": "fb90a2fd.js::w"
+      },
+      "FEA_CMD_SET_OLEDCLOCK": {
+       "v": 40,
+       "line": 1,
+       "off": 2536,
+       "src": "FEA_CMD_SET_OLEDCLOCK=40",
+       "owner": "fb90a2fd.js::w"
+      },
+      "FEA_CMD_SET_SCREEN_24BITDATA": {
+       "v": 41,
+       "line": 1,
+       "off": 1995,
+       "src": "FEA_CMD_SET_SCREEN_24BITDATA=41",
+       "owner": "fb90a2fd.js::w"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "fde61d29.js",
+   "exports": [
+    [
+     "CommonMsPan1080",
+     "m"
+    ]
+   ],
+   "classes": {
+    "m": {
+     "base": "O"
+    }
+   },
+   "protocol_ids": [],
+   "owned": [
+    {
+     "export": "CommonMsPan1080",
+     "class": "m",
+     "chain": [
+      "fde61d29.js::m",
+      "index.e985458e.js::s4",
+      "index.e985458e.js::k1"
+     ],
+     "size": 85,
+     "table": {
+      "FEA_CMD_GETOLED_VERSION": {
+       "v": 173,
+       "line": 1,
+       "off": 1771,
+       "src": "FEA_CMD_GETOLED_VERSION=173",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GETTFTLCDDATA": {
+       "v": 165,
+       "line": 1,
+       "off": 1460,
+       "src": "FEA_CMD_GETTFTLCDDATA=165",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_AUTOOS_EN": {
+       "v": 151,
+       "line": 1,
+       "off": 1087,
+       "src": "FEA_CMD_GET_AUTOOS_EN=151",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_CLEARBLUEINFRO": {
+       "v": 97,
+       "line": 1,
+       "off": 2349,
+       "src": "FEA_CMD_GET_CLEARBLUEINFRO=97",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_CONTROLRECOIL": {
+       "v": 224,
+       "line": 1,
+       "off": 2319,
+       "src": "FEA_CMD_GET_CONTROLRECOIL=224",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_DEBOUNCE": {
+       "v": 145,
+       "line": 1,
+       "off": 752,
+       "src": "FEA_CMD_GET_DEBOUNCE=145",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_DOWNCOUNT": {
+       "v": 85,
+       "line": 1,
+       "off": 2379,
+       "src": "FEA_CMD_GET_DOWNCOUNT=85",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_FLASHCHIPERASSE": {
+       "v": 172,
+       "line": 1,
+       "off": 1739,
+       "src": "FEA_CMD_GET_FLASHCHIPERASSE=172",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_FN": {
+       "v": 144,
+       "line": 1,
+       "off": 709,
+       "src": "FEA_CMD_GET_FN=144",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_FN_SIMPLE": {
+       "v": 149,
+       "line": 1,
+       "off": 979,
+       "src": "FEA_CMD_GET_FN_SIMPLE=149",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_INFOR": {
+       "v": 143,
+       "line": 1,
+       "off": 669,
+       "src": "FEA_CMD_GET_INFOR=143",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_KBOPTION": {
+       "v": 134,
+       "line": 1,
+       "off": 312,
+       "src": "FEA_CMD_GET_KBOPTION=134",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_KEYENABLE": {
+       "v": 138,
+       "line": 1,
+       "off": 510,
+       "src": "FEA_CMD_GET_KEYENABLE=138",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_KEYMATRIX": {
+       "v": 137,
+       "line": 1,
+       "off": 459,
+       "src": "FEA_CMD_GET_KEYMATRIX=137",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_KEYMATRIX_SIMPLE": {
+       "v": 147,
+       "line": 1,
+       "off": 860,
+       "src": "FEA_CMD_GET_KEYMATRIX_SIMPLE=147",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_KEYSTROKE": {
+       "v": 163,
+       "line": 1,
+       "off": 1354,
+       "src": "FEA_CMD_GET_KEYSTROKE=163",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_LEDPARAM": {
+       "v": 135,
+       "line": 1,
+       "off": 360,
+       "src": "FEA_CMD_GET_LEDPARAM=135",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_MACRO": {
+       "v": 139,
+       "line": 1,
+       "off": 557,
+       "src": "FEA_CMD_GET_MACRO=139",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_MACRO_SIMPLE": {
+       "v": 150,
+       "line": 1,
+       "off": 1033,
+       "src": "FEA_CMD_GET_MACRO_SIMPLE=150",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLEDEFFECT": {
+       "v": 171,
+       "line": 1,
+       "off": 1681,
+       "src": "FEA_CMD_GET_OLEDEFFECT=171",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLEDGIFDATA": {
+       "v": 164,
+       "line": 1,
+       "off": 1407,
+       "src": "FEA_CMD_GET_OLEDGIFDATA=164",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLEDGIFINDEX": {
+       "v": 166,
+       "line": 1,
+       "off": 1514,
+       "src": "FEA_CMD_GET_OLEDGIFINDEX=166",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLEDOPTION": {
+       "v": 162,
+       "line": 1,
+       "off": 1302,
+       "src": "FEA_CMD_GET_OLEDOPTION=162",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLEDPICDATA": {
+       "v": 161,
+       "line": 1,
+       "off": 1248,
+       "src": "FEA_CMD_GET_OLEDPICDATA=161",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLEDPICINDEX": {
+       "v": 160,
+       "line": 1,
+       "off": 1192,
+       "src": "FEA_CMD_GET_OLEDPICINDEX=160",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLED_BOOT": {
+       "v": 176,
+       "line": 1,
+       "off": 1824,
+       "src": "FEA_CMD_GET_OLED_BOOT=176",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_OLED_BOOTSTART": {
+       "v": 177,
+       "line": 1,
+       "off": 1880,
+       "src": "FEA_CMD_GET_OLED_BOOTSTART=177",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_PROFILE": {
+       "v": 133,
+       "line": 1,
+       "off": 265,
+       "src": "FEA_CMD_GET_PROFILE=133",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_REPORT": {
+       "v": 132,
+       "line": 1,
+       "off": 220,
+       "src": "FEA_CMD_GET_REPORT=132",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_REV": {
+       "v": 128,
+       "line": 1,
+       "off": 130,
+       "src": "FEA_CMD_GET_REV=128",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_SCREEN_24BITDATA": {
+       "v": 169,
+       "line": 1,
+       "off": 2232,
+       "src": "FEA_CMD_GET_SCREEN_24BITDATA=169",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_SLEDPARAM": {
+       "v": 136,
+       "line": 1,
+       "off": 409,
+       "src": "FEA_CMD_GET_SLEDPARAM=136",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_SLEEPTIME": {
+       "v": 146,
+       "line": 1,
+       "off": 802,
+       "src": "FEA_CMD_GET_SLEEPTIME=146",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_USERPIC": {
+       "v": 140,
+       "line": 1,
+       "off": 602,
+       "src": "FEA_CMD_GET_USERPIC=140",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_GET_USERPIC_SIMPLE": {
+       "v": 148,
+       "line": 1,
+       "off": 923,
+       "src": "FEA_CMD_GET_USERPIC_SIMPLE=148",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_GET_FNMATRIX": {
+       "v": 209,
+       "line": 1,
+       "off": 2004,
+       "src": "FEA_CMD_MOUSE_GET_FNMATRIX=209",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_GET_KEYMATRIX": {
+       "v": 208,
+       "line": 1,
+       "off": 1942,
+       "src": "FEA_CMD_MOUSE_GET_KEYMATRIX=208",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_GET_OPTIONPARAM0": {
+       "v": 211,
+       "line": 1,
+       "off": 2128,
+       "src": "FEA_CMD_MOUSE_GET_OPTIONPARAM0=211",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_GET_OPTIONPARAM1": {
+       "v": 212,
+       "line": 1,
+       "off": 2197,
+       "src": "FEA_CMD_MOUSE_GET_OPTIONPARAM1=212",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_GET_USERPIC": {
+       "v": 210,
+       "line": 1,
+       "off": 2064,
+       "src": "FEA_CMD_MOUSE_GET_USERPIC=210",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_SET_FNMATRIX": {
+       "v": 81,
+       "line": 1,
+       "off": 1974,
+       "src": "FEA_CMD_MOUSE_SET_FNMATRIX=81",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_SET_KEYMATRIX": {
+       "v": 80,
+       "line": 1,
+       "off": 1911,
+       "src": "FEA_CMD_MOUSE_SET_KEYMATRIX=80",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_SET_OPTIONPARAM0": {
+       "v": 83,
+       "line": 1,
+       "off": 2094,
+       "src": "FEA_CMD_MOUSE_SET_OPTIONPARAM0=83",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_SET_OPTIONPARAM1": {
+       "v": 84,
+       "line": 1,
+       "off": 2163,
+       "src": "FEA_CMD_MOUSE_SET_OPTIONPARAM1=84",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_MOUSE_SET_USERPIC": {
+       "v": 82,
+       "line": 1,
+       "off": 2035,
+       "src": "FEA_CMD_MOUSE_SET_USERPIC=82",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SETTFTLCDDATA": {
+       "v": 37,
+       "line": 1,
+       "off": 1435,
+       "src": "FEA_CMD_SETTFTLCDDATA=37",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_AUDIO": {
+       "v": 13,
+       "line": 1,
+       "off": 626,
+       "src": "FEA_CMD_SET_AUDIO=13",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_AUTOOS_EN": {
+       "v": 23,
+       "line": 1,
+       "off": 1062,
+       "src": "FEA_CMD_SET_AUTOOS_EN=23",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_CONTROLRECOIL": {
+       "v": 96,
+       "line": 1,
+       "off": 2290,
+       "src": "FEA_CMD_SET_CONTROLRECOIL=96",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_DEBOUNCE": {
+       "v": 17,
+       "line": 1,
+       "off": 728,
+       "src": "FEA_CMD_SET_DEBOUNCE=17",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_DOWNCOUNT": {
+       "v": 85,
+       "line": 1,
+       "off": 2265,
+       "src": "FEA_CMD_SET_DOWNCOUNT=85",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_FLASHCHIPERASSE": {
+       "v": 44,
+       "line": 1,
+       "off": 1708,
+       "src": "FEA_CMD_SET_FLASHCHIPERASSE=44",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_FN": {
+       "v": 16,
+       "line": 1,
+       "off": 691,
+       "src": "FEA_CMD_SET_FN=16",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_FN_SIMPLE": {
+       "v": 21,
+       "line": 1,
+       "off": 954,
+       "src": "FEA_CMD_SET_FN_SIMPLE=21",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_KBOPTION": {
+       "v": 6,
+       "line": 1,
+       "off": 289,
+       "src": "FEA_CMD_SET_KBOPTION=6",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_KEYENABLE": {
+       "v": 10,
+       "line": 1,
+       "off": 485,
+       "src": "FEA_CMD_SET_KEYENABLE=10",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_KEYMATRIX": {
+       "v": 9,
+       "line": 1,
+       "off": 435,
+       "src": "FEA_CMD_SET_KEYMATRIX=9",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_KEYMATRIX_SIMPLE": {
+       "v": 19,
+       "line": 1,
+       "off": 828,
+       "src": "FEA_CMD_SET_KEYMATRIX_SIMPLE=19",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_KEYSTROKE": {
+       "v": 35,
+       "line": 1,
+       "off": 1329,
+       "src": "FEA_CMD_SET_KEYSTROKE=35",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_LEDPARAM": {
+       "v": 7,
+       "line": 1,
+       "off": 337,
+       "src": "FEA_CMD_SET_LEDPARAM=7",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_MACRO": {
+       "v": 11,
+       "line": 1,
+       "off": 536,
+       "src": "FEA_CMD_SET_MACRO=11",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_MACRO_SIMPLE": {
+       "v": 22,
+       "line": 1,
+       "off": 1005,
+       "src": "FEA_CMD_SET_MACRO_SIMPLE=22",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDCLOCK": {
+       "v": 40,
+       "line": 1,
+       "off": 1571,
+       "src": "FEA_CMD_SET_OLEDCLOCK=40",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDEFFECT": {
+       "v": 43,
+       "line": 1,
+       "off": 1655,
+       "src": "FEA_CMD_SET_OLEDEFFECT=43",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDGIFDATA": {
+       "v": 36,
+       "line": 1,
+       "off": 1380,
+       "src": "FEA_CMD_SET_OLEDGIFDATA=36",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDGIFINDEX": {
+       "v": 38,
+       "line": 1,
+       "off": 1486,
+       "src": "FEA_CMD_SET_OLEDGIFINDEX=38",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDLUANGAGE": {
+       "v": 39,
+       "line": 1,
+       "off": 1543,
+       "src": "FEA_CMD_SET_OLEDLUANGAGE=39",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDOPTION": {
+       "v": 34,
+       "line": 1,
+       "off": 1276,
+       "src": "FEA_CMD_SET_OLEDOPTION=34",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDPICDATA": {
+       "v": 33,
+       "line": 1,
+       "off": 1221,
+       "src": "FEA_CMD_SET_OLEDPICDATA=33",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDPICINDEX": {
+       "v": 32,
+       "line": 1,
+       "off": 1164,
+       "src": "FEA_CMD_SET_OLEDPICINDEX=32",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLEDWEATHER": {
+       "v": 42,
+       "line": 1,
+       "off": 1628,
+       "src": "FEA_CMD_SET_OLEDWEATHER=42",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLED_BOOT": {
+       "v": 48,
+       "line": 1,
+       "off": 1799,
+       "src": "FEA_CMD_SET_OLED_BOOT=48",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_OLED_BOOTSTART": {
+       "v": 49,
+       "line": 1,
+       "off": 1850,
+       "src": "FEA_CMD_SET_OLED_BOOTSTART=49",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_PROFILE": {
+       "v": 5,
+       "line": 1,
+       "off": 243,
+       "src": "FEA_CMD_SET_PROFILE=5",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_REPORT": {
+       "v": 4,
+       "line": 1,
+       "off": 199,
+       "src": "FEA_CMD_SET_REPORT=4",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_RESERT": {
+       "v": 2,
+       "line": 1,
+       "off": 178,
+       "src": "FEA_CMD_SET_RESERT=2",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_SCREEN_24BITDATA": {
+       "v": 41,
+       "line": 1,
+       "off": 1596,
+       "src": "FEA_CMD_SET_SCREEN_24BITDATA=41",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_SLEDPARAM": {
+       "v": 8,
+       "line": 1,
+       "off": 385,
+       "src": "FEA_CMD_SET_SLEDPARAM=8",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_SLEEPTIME": {
+       "v": 18,
+       "line": 1,
+       "off": 777,
+       "src": "FEA_CMD_SET_SLEEPTIME=18",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_USERGIF": {
+       "v": 25,
+       "line": 1,
+       "off": 1141,
+       "src": "FEA_CMD_SET_USERGIF=25",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_USERGIFSTART": {
+       "v": 24,
+       "line": 1,
+       "off": 1113,
+       "src": "FEA_CMD_SET_USERGIFSTART=24",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_USERPIC": {
+       "v": 12,
+       "line": 1,
+       "off": 579,
+       "src": "FEA_CMD_SET_USERPIC=12",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_USERPIC_SIMPLE": {
+       "v": 20,
+       "line": 1,
+       "off": 893,
+       "src": "FEA_CMD_SET_USERPIC_SIMPLE=20",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_WINDOS": {
+       "v": 14,
+       "line": 1,
+       "off": 647,
+       "src": "FEA_CMD_SET_WINDOS=14",
+       "owner": "fde61d29.js::m"
+      },
+      "FEA_CMD_SET_WIRELESS_SYNC": {
+       "v": 1,
+       "line": 1,
+       "off": 150,
+       "src": "FEA_CMD_SET_WIRELESS_SYNC=1",
+       "owner": "fde61d29.js::m"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

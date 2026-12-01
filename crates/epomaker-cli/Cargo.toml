@@ -12,4 +12,5 @@ path = "src/main.rs"
 [dependencies]
 epomaker-hid = { path = "../epomaker-hid" }
 epomaker-registry = { path = "../epomaker-registry" }
+protocol-variants = { path = "../protocol-variants" }
 hidapi = { workspace = true }

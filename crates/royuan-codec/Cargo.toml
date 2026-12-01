@@ -1,0 +1,16 @@
+[package]
+name = "royuan-codec"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "GPL-3.0-or-later"
+description = "Typed encoders/decoders for the ROYUAN HID protocol (yc500 and gen2 families)"
+
+# Standalone crate inside the RE workspace: it is deliberately *not* a member of
+# the parent workspace (the parent manifest is owned by another track), so it
+# declares its own empty workspace here.
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"

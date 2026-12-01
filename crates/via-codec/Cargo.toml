@@ -1,0 +1,14 @@
+[package]
+name = "via-codec"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "QMK/VIA raw-HID protocol codec: 32-byte reports on usage page 0xFF60 / usage 0x61"
+readme = "README.md"
+
+# Stand-alone crate: deliberately NOT a member of the repo workspace so the
+# analysis tree can be built and tested on its own (`cd re/impl/via && cargo test`).
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"

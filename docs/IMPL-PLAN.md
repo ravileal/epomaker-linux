@@ -37,3 +37,18 @@ por mim, com o sensor de cada uma já verde.
 `epomaker snapshot VID PID` percorre **todos os comandos GET** nomeados da tabela do
 fornecedor e emite um dossiê JSON por placa, sem saber o modelo. É o sensor de leitura
 que cada codec novo tem de tornar verde.
+
+## Resultado (fase 3 concluída)
+
+| Frente | Testes | Estado |
+|---|---|---|
+| `royuan-codec` | 71 | keymap por páginas nas duas famílias, LEDPARAM/SLEDPARAM, macro, status do receptor |
+| `via-codec` | 83 | 21 comandos, keymap em buffer com último chunk parcial, macro buffer |
+| `protocol-variants` | 24 | 13 variantes, 525 linhas de tabela, 20 colisões de nome e 28 de valor |
+| `sonix-codec` | 107 | perfil por descritor, LEDPARAM, keymap 56 B, 7 páginas de cor, TFT 4096, ACK |
+
+Total no workspace: **294 testes em 22 suítes**. Nenhuma crate abre HID: transporte entra por trait.
+
+Lacunas que continuam abertas, declaradas pelos próprios autores: leitura orquestrada de
+keymap/macro no ROYUAN, macro bytecode não decodificado no VIA, keymap/macro da família B
+no Sonix, e bootloader/DFU em todas.

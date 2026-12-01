@@ -1,6 +1,14 @@
 [workspace]
 resolver = "2"
-members = ["crates/epomaker-registry", "crates/epomaker-hid", "crates/epomaker-cli"]
+members = [
+    "crates/epomaker-registry",
+    "crates/epomaker-hid",
+    "crates/epomaker-cli",
+    "crates/royuan-codec",
+    "crates/via-codec",
+    "crates/sonix-codec",
+    "crates/protocol-variants",
+]
 
 [workspace.package]
 edition = "2021"

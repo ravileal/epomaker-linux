@@ -68,10 +68,14 @@ Medido no dongle 2.4 GHz `3151:5038` desta máquina:
 ```
 crates/epomaker-registry   catálogo (71), capacidades por modelo, tabelas de comando
 crates/epomaker-hid        transporte de feature report, checksums, relay 2.4G, discovery
-crates/epomaker-cli        catalog · families · discover · protocol · scan · identify · status
+crates/protocol-variants   13 variantes do fornecedor, 117 nomes, 20 colisões, resolve()
+crates/royuan-codec        keymap por páginas (as duas famílias), LEDPARAM, macro, receptor
+crates/via-codec           21 comandos VIA, keymap/macro em buffer, encoder
+crates/sonix-codec         perfil por descritor, LEDPARAM, keymap, páginas de cor, TFT
+crates/epomaker-cli        catalog · families · discover · protocol · variants · snapshot · scan · identify · status
 ```
 
-Sensores verdes hoje: `cargo test` (9 testes), `epomaker families` (71 registros),
+Sensores verdes hoje: `cargo test` (294 testes em 22 suítes), `epomaker families` (71 registros),
 `epomaker scan` (7 interfaces), `epomaker discover` (coleção de config + capacidades),
 `epomaker protocol` (8 tabelas, 125 entradas nomeadas), `epomaker status` (leitura real).
 
