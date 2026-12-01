@@ -172,11 +172,42 @@ impl Transport {
         let reply = self
             .command(request, true, 20)?
             .ok_or(Error::NoReply { opcode })?;
-        if reply[0] != opcode || reply == request {
+        if reply[0] != opcode || is_echo(&reply, &request) {
             return Err(Error::NoReply { opcode });
         }
         Ok(reply)
     }
+
+    /// `GET` that only rejects the echo.
+    ///
+    /// Some boards (EPOMAKER HE65 V2, measured on hardware) answer a GET with a
+    /// frame whose first byte is *not* the opcode — `0x8F` comes back starting
+    /// `0x59`. Requiring the echo there loses a real answer, so this variant
+    /// accepts any reply that is not byte-for-byte our own frame. The caller
+    /// decides what the fields mean.
+    pub fn get_any(
+        &self,
+        opcode: u8,
+        payload: &[u8],
+        settle_ms: u64,
+    ) -> Result<[u8; REPORT_LEN], Error> {
+        let request = packet(opcode, payload);
+        let reply = self
+            .command(request, true, settle_ms)?
+            .ok_or(Error::NoReply { opcode })?;
+        if is_echo(&reply, &request) {
+            return Err(Error::NoReply { opcode });
+        }
+        Ok(reply)
+    }
+}
+
+/// True when `reply` is byte-for-byte the frame we just sent.
+///
+/// A feature-report read on hidraw hands back the last written buffer when the
+/// device did not refresh it, so an identical frame is not an answer.
+pub fn is_echo(reply: &[u8; REPORT_LEN], request: &[u8; REPORT_LEN]) -> bool {
+    reply == request
 }
 
 /// Build a packet with the Bit7 checksum, padding the payload with zeros.
@@ -295,5 +326,21 @@ mod tests {
         assert_eq!(packet(0x10, &[1, 2])[2], 2);
         let big = [0xAAu8; 100];
         assert_eq!(packet(0x10, &big)[REPORT_LEN - 1], 0xAA);
+    }
+
+    #[test]
+    fn an_identical_frame_is_an_echo_and_anything_else_is_not() {
+        let request = packet(op::IDENTIFY, &[]);
+        assert!(is_echo(&request, &request));
+        // The HE65 V2 answers 0x8F starting 0x59: different frame, not an echo.
+        let mut foreign = request;
+        foreign[0] = 0x59;
+        foreign[1] = 0x0D;
+        foreign[7] = 0x00;
+        assert!(!is_echo(&foreign, &request));
+        // One flipped payload byte is enough to be a real answer.
+        let mut moved = request;
+        moved[9] = 0x01;
+        assert!(!is_echo(&moved, &request));
     }
 }

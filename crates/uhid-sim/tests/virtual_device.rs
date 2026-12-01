@@ -25,6 +25,9 @@ const VENDOR_ID: u16 = 0x3151;
 const PRODUCT_ID: u16 = 0x5056; // EPOMAKER TH80 V2 in the registry, unused elsewhere.
 
 fn uhid_openable() -> Result<(), String> {
+    if std::env::var_os("EPOMAKER_NO_UHID").is_some() {
+        return Err("EPOMAKER_NO_UHID definido: pulando de propósito".into());
+    }
     std::fs::OpenOptions::new()
         .read(true)
         .write(true)

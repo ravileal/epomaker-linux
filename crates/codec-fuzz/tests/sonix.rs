@@ -408,13 +408,13 @@ fn adversarial_frames_are_rejected_or_safe() {
     }
     assert_eq!(key_index_of_name("W"), Some(39));
 
-    // A bank with colour at index 0 decodes to an entry the encoder drops.
-    // This is a documented finding, not forced: decoding must stay lossless.
+    // Slot 0 is reserved (indices are one-based); colour there is ignored by
+    // the decoder and never becomes a KeyColor{0} that the encoder would drop.
     let mut zero_index = [0u8; 576];
     zero_index[0] = 0;
     zero_index[1] = 1;
     zero_index[2] = 2;
     zero_index[3] = 3;
     let colors = decode_feature_bank(&zero_index).expect("full bank");
-    assert_eq!(colors, vec![KeyColor::new(0, Rgb::new(1, 2, 3))]);
+    assert!(colors.is_empty());
 }

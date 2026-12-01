@@ -187,10 +187,40 @@ dry-run ("nenhum byte foi enviado") mesmo aplicando; o caminho ROYUAN chamava
 Cobertura: **71/71 modelos com codec**. Hardware segue **0/7** — por desenho, prova
 virtual não conta.
 
+
+## 5.7 A placa real na mesa — HE65 V2 (3151:5030)
+
+**Identidade:** USB `3151:5030`, id interno `0x0D59` (3417), resposta ao `0x8F`:
+`8f 59 0d 00 00 00 00 09 04 00 00 00` → `deviceID = LE32(bytes 1..4) = 0x0D59`.
+
+**A coleção de configuração é exatamente a que usamos:** o descritor da interface 2 tem
+20 bytes — `06 ff ff 09 02 a1 01 09 02 15 80 25 7f 95 40 75 08 b1 02 c0` — isto é,
+usage page `FFFF`/usage `2`, **feature report de 64 bytes sem report ID**. Nosso
+transporte está certo por construção.
+
+**Família: gen2, não yc500.** Três fontes independentes convergem: o registro do app
+Windows (`id:3417 vid:12625 pid:20528`, classe `Ry5088_MLCY_EPOMAKERHE65Pro`, tabela
+`rongyuan-v1` numericamente idêntica à nossa gen2), o sharkfin (id 3417, família gen2)
+e a auditoria do bundle do HUB. Nossa atribuição anterior (yc500) veio do mapping por
+descrição — e é a causa raiz da surdez: o `0x09` que mandávamos como leitura de keymap
+é `SET_KBOPTION` no gen2, uma **escrita** de bitfield.
+
+**O que a placa respondeu, medido:**
+| opcode | resultado |
+|---|---|
+| `0x8F` GET_DEVICE_INFO | resposta real, estável |
+| `0xE5` leitura de eixo magnético | resposta real (`c8 00 ...`) |
+| `0x8A` GET_KEYMATRIX com `[perfil,FF,página,len,last,os]` | resposta com zeros, não eco |
+| `0x84 0x86 0x89 0x91 0x83 0x80 0x13 0x09` | eco do próprio pedido |
+
+**Regra que ficou:** eco não é resposta (o `get()` e o `snapshot` agora recusam frame
+idêntico ao pedido), e numeração de outra família pode escrever em registrador vivo.
+
 ## 6. Pendências, em ordem de valor
 
-1. **Prova em hardware:** `epomaker-accept run --yes --require-hardware` numa placa real por
-   família. É o único item capaz de mover a coluna de hardware.
+1. **Prova em hardware da HE65 V2:** varrer os GETs do gen2 com o payload correto de cada
+   um (o `probe-sweep` faz isso abortando no primeiro timeout) e então
+   `epomaker-accept run --yes --require-hardware`. É o único item que move a coluna.
 2. Nex LITE: transcrever a normalização de brilho/velocidade que vive dentro do WASM.
 3. Registry legado do driver antigo, para a cauda longa fora do hub.
 4. Confirmar em hardware o caminho de feature report da 睿联威 (o SDK usa output report).

@@ -88,7 +88,7 @@ pub use region::{
     render_restore_plan_selected, restore_region_backup, restore_region_backup_selected, specs_for,
     BoardFamily, OpDirection, RegionBackend, RegionBackup, RegionChange, RegionDump, RegionIdentity,
     RegionKind, RegionOpcode, RegionProvider, RegionSpec, RegionStatus, FAMILIES, REGIONS,
-    REGION_SCHEMA,
+    REGION_SCHEMA, PER_KEY_NO_LAYOUT, ROYUAN_PER_KEY, royuan_per_key_spec_for_layout,
 };
 pub use region_sim::{RegionFault, RegionSim};
 pub use sim::{Fault, SimulatedKeyboard};

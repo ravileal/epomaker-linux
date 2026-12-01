@@ -373,6 +373,15 @@ pub const ROYUAN_LIGHTING: usize = 7;
 pub const ROYUAN_MACROS: usize = MACRO_SLOTS as usize * MACRO_BYTES;
 /// Bloco de opções ROYUAN (option, debounce, sleep, OS, reserva).
 pub const ROYUAN_SETTINGS: usize = 8;
+/// Bloco de cor por tecla ROYUAN: a camada custom, 126 teclas × 3 bytes (r, g,
+/// b) = 378 bytes, escrita em 7 páginas de 56 pela `SAVE_CUSTOM_LAYER` (0x0C) e
+/// lida pela `LOAD_CUSTOM_LAYER` (0x8C) — `bundle.pretty.js:38789-38858` e
+/// `38554`.
+pub const ROYUAN_PER_KEY: usize = royuan_codec::per_key::LAYER_BYTES;
+
+/// Por que uma placa ROYUAN fica sem a região por tecla mesmo tendo o comando:
+/// sem o mapa tecla→LED do modelo não há como endereçar uma tecla.
+pub const PER_KEY_NO_LAYOUT: &str = "o registro do modelo não traz o mapa tecla→LED (contagem de LEDs e índices), então não há cor por tecla endereçável";
 /// Identidade: VID + PID + dois bytes de firmware/reserva.
 pub const IDENTITY_BYTES: usize = 8;
 
@@ -414,6 +423,54 @@ fn via_opcode(id: via_codec::CommandId) -> u8 {
 
 fn rlw_opcode(command: ruilianwei_codec::frame::Command) -> u8 {
     command as u8
+}
+
+/// Região de cor por tecla de uma família ROYUAN.
+///
+/// O que é capturado é a camada custom crua: 126 teclas × 3 bytes = 378 bytes,
+/// exatamente o buffer que `saveCustomLayer` monta (`bundle.pretty.js:38803`
+/// percorre as 126 teclas, `38816` corta em páginas de 56). A posição de cada
+/// tecla é o próprio índice (`3k`), então a cópia é byte a byte mesmo sem o mapa
+/// tecla→LED do modelo — é por isso que a região existe para as duas famílias.
+///
+/// * `LOAD_CUSTOM_LAYER` (0x8C) — lê as 7 páginas, é o que a captura usa;
+/// * `SAVE_CUSTOM_LAYER` (0x0C) — devolve as 7 páginas na mesma ordem.
+///
+/// Forma do cabeçalho: v1 `[op, layer, 0xFF, page, 56, last, 0, ck]`, v2
+/// `[op, layer, 0x80, 1, page, 0, 0, ck]`, checksum `0xFF - sum(0..=6)` no byte
+/// 7 (`38554`, `38821-38823`, `38522-38530`).
+fn royuan_per_key_spec(family: royuan_codec::Family) -> RegionSpec {
+    RegionSpec::supported(
+        RegionKind::PerKeyLighting,
+        ROYUAN_PER_KEY,
+        vec![
+            RegionOpcode::read("LOAD_CUSTOM_LAYER", family.custom_layer_get()),
+            RegionOpcode::write("SAVE_CUSTOM_LAYER", family.custom_layer_set()),
+        ],
+    )
+}
+
+/// A região por tecla **quando o layout do modelo é conhecido**.
+///
+/// Escrita endereçada por tecla precisa do mapa tecla→LED; sem ele a região fica
+/// [`RegionStatus::Unsupported`] com o motivo, nunca com um mapa inventado.
+pub fn royuan_per_key_spec_for_layout(
+    family: BoardFamily,
+    layout: Option<&royuan_codec::Layout>,
+) -> RegionSpec {
+    let royuan = match family.royuan() {
+        Some(royuan) => royuan,
+        None => {
+            return RegionSpec::unsupported(
+                RegionKind::PerKeyLighting,
+                "a família não fala ROYUAN",
+            )
+        }
+    };
+    match layout {
+        Some(layout) if layout.key_count() > 0 => royuan_per_key_spec(royuan),
+        _ => RegionSpec::unsupported(RegionKind::PerKeyLighting, PER_KEY_NO_LAYOUT),
+    }
 }
 
 /// Especificação de regiões de cada família, na ordem canônica.
@@ -462,10 +519,7 @@ pub fn specs_for(family: BoardFamily) -> Vec<RegionSpec> {
                         RegionOpcode::write("SET_MACRO", f.macro_set()),
                     ],
                 ),
-                RegionSpec::unsupported(
-                    RegionKind::PerKeyLighting,
-                    "o yc500 tem um único estado LEDPARAM (0x87/0x07); não há comando de cor por tecla",
-                ),
+                royuan_per_key_spec(f),
                 RegionSpec::supported(
                     RegionKind::Settings,
                     ROYUAN_SETTINGS,
@@ -515,10 +569,7 @@ pub fn specs_for(family: BoardFamily) -> Vec<RegionSpec> {
                         RegionOpcode::write("SET_MACRO", f.macro_set()),
                     ],
                 ),
-                RegionSpec::unsupported(
-                    RegionKind::PerKeyLighting,
-                    "a família gen2 usa o mesmo LEDPARAM global; o protocolo não define cor por tecla",
-                ),
+                royuan_per_key_spec(f),
                 RegionSpec::supported(
                     RegionKind::Settings,
                     ROYUAN_SETTINGS,

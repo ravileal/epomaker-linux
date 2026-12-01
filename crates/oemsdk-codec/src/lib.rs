@@ -92,11 +92,12 @@ pub use tuning::SensorMode;
 /// Fatos que o vendor **não** fixa em lugar nenhum — não invente valores para
 /// eles; se precisar, meça no hardware e atualize esta lista.
 pub const UNKNOWNS: &[&str] = &[
-    "Nex LITE (b6a4:4000 / b6a4:4001): o framing foi recuperado do WASM (ver `nex_lite`: 8 bytes \
-     de cabeçalho, report ID 6, sem checksum), mas o byte de estado de luz do comando 0x09 \
-     endereço 0 é escrito de volta a partir do que o dispositivo devolveu — só o bit 6 (economia de \
-     energia) está provado como flag, e o ajuste de brilho/velocidade que o SDK aplica antes de \
-     gravar (`led_info: … → light_mode=1, bright=0, speed=7`) não foi transcrito",
+    "Nex LITE (b6a4:4000 / b6a4:4001): framing e normalização recuperados do WASM (ver `nex_lite`: 8 \
+     bytes de cabeçalho, report ID 6, sem checksum; `bright` = `5 - bright`, `speed` = `speed + 1`, \
+     `light_mode` escolhe o endereço `((modo + 1) & 0x3f) * 25`) e provados contra o SDK em \
+     `fixtures/nex_lite_led_sweep.json`. Fica em aberto se o firmware honra as tabelas de \
+     `light_mode` > 0 (o SDK só escreve a 25) e como desligar a luz — o vendor nunca grava um byte \
+     de desligada, só `(estado & 0xc0) | 1`",
     "byte 1 da resposta: o vendor só interpreta o valor 1 (\"não suportado\"); os outros valores \
      não aparecem em nenhum caminho do bundle",
     "payload e semântica de PCDriverStatus (2), SetDongleRGBBar (24), GetDongleRGBBar (25), \

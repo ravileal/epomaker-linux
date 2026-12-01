@@ -8,3 +8,6 @@ description = "Codec for the OEM SDK family (Nex/YXT mice)"
 [dependencies]
 protocol-variants = { path = "../protocol-variants" }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

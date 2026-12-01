@@ -75,6 +75,9 @@ pub struct SimulatedKeyboard {
     macro_blob: Vec<u8>,
     /// Bloco de opções opaco, para a região `settings`.
     settings: Vec<u8>,
+    /// Bloco de cor por tecla (128 registros de `[id, r, g, b]`), para a região
+    /// `per_key_lighting`.
+    per_key: Vec<u8>,
     faults: VecDeque<Fault>,
     stale: Option<(u8, u8, u8, Vec<u8>)>,
     stale_lighting: Option<LedParam>,
@@ -98,6 +101,7 @@ impl SimulatedKeyboard {
             ),
             macro_blob: vec![0u8; crate::region::ROYUAN_MACROS],
             settings: vec![0u8; crate::region::ROYUAN_SETTINGS],
+            per_key: vec![0u8; crate::region::ROYUAN_PER_KEY],
             faults: VecDeque::new(),
             stale: None,
             stale_lighting: None,
@@ -174,6 +178,26 @@ impl SimulatedKeyboard {
     /// Bloco de opções como a região `settings` o vê.
     pub fn settings(&self) -> &[u8] {
         &self.settings
+    }
+
+    /// Bloco de cor por tecla como a região `per_key_lighting` o vê: 128
+    /// registros de `[id, r, g, b]`, 512 bytes.
+    pub fn per_key_block(&self) -> &[u8] {
+        &self.per_key
+    }
+
+    /// Troca o bloco por tecla inteiro, contando a escrita no fio como
+    /// `SET_CUSTOM_LED_DATA` faria.
+    pub fn set_per_key_block(&mut self, bytes: Vec<u8>) {
+        if bytes.len() != self.per_key.len() {
+            return;
+        }
+        self.writes += 1;
+        self.log.push(format!(
+            "WRITE SET_CUSTOM_LED_DATA ({} bytes)",
+            bytes.len()
+        ));
+        self.per_key = bytes;
     }
 
     /// Troca o bloco de opções inteiro.

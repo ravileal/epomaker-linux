@@ -307,10 +307,7 @@ impl RegionBackend for SimulatedKeyboard {
             )
             .to_vec()),
             RegionKind::Macros => Ok(self.macro_blob().to_vec()),
-            RegionKind::PerKeyLighting => Err(OpError::UnsupportedRegion {
-                region: kind.name().to_string(),
-                reason: "ROYUAN não tem cor por tecla".to_string(),
-            }),
+            RegionKind::PerKeyLighting => Ok(self.per_key_block().to_vec()),
             RegionKind::Settings => Ok(self.settings().to_vec()),
         }
     }
@@ -395,10 +392,20 @@ impl RegionBackend for SimulatedKeyboard {
                 self.set_macro_blob(bytes.to_vec());
                 Ok(())
             }
-            RegionKind::PerKeyLighting => Err(OpError::UnsupportedRegion {
-                region: kind.name().to_string(),
-                reason: "ROYUAN não tem cor por tecla".to_string(),
-            }),
+            RegionKind::PerKeyLighting => {
+                if bytes.len() != crate::region::ROYUAN_PER_KEY {
+                    return Err(OpError::WriteFailed {
+                        region: kind.name().to_string(),
+                        reason: format!(
+                            "{} bytes esperados, {} recebidos",
+                            crate::region::ROYUAN_PER_KEY,
+                            bytes.len()
+                        ),
+                    });
+                }
+                self.set_per_key_block(bytes.to_vec());
+                Ok(())
+            }
             RegionKind::Settings => {
                 if bytes.len() != self.settings().len() {
                     return Err(OpError::WriteFailed {

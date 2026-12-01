@@ -12,6 +12,8 @@
 //! `GET_REPORT` (a `GET_REPORT` carries no payload in the UHID ABI on this
 //! kernel). [`FakeFirmware::pending`] keeps that answer.
 
+use std::time::{Duration, Instant};
+
 use royuan_codec::frame::{
     checksum_bit8, frame_with, place_payload, seal, verify, ChecksumSlot, Report, REPORT_LEN,
 };
@@ -72,6 +74,30 @@ impl Handled {
     }
 }
 
+/// Timing pathologies of the real board, reproduced for the sweep tests.
+///
+/// * `settle_ms` — the HE65 V2 only answers ~25 s after it enumerates; probed
+///   sooner it hands back the frame it was just sent. For the length of this
+///   window the firmware echoes every frame instead of answering.
+/// * `deaf_after` — after a burst of GETs the same board goes deaf until a
+///   physical replug: every GET comes back as our own frame. With `N` frames
+///   answered, frame `N + 1` and every one after it is echoed and ignored.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Behaviour {
+    pub settle_ms: u64,
+    pub deaf_after: Option<usize>,
+}
+
+impl Behaviour {
+    /// Never answers: the strictest deaf board.
+    pub fn deaf() -> Self {
+        Self {
+            settle_ms: 0,
+            deaf_after: Some(0),
+        }
+    }
+}
+
 /// The fake board.
 #[derive(Clone, Debug)]
 pub struct FakeFirmware {
@@ -84,6 +110,10 @@ pub struct FakeFirmware {
     /// Report to answer the next feature `GET_REPORT` with, report ID
     /// excluded.
     pending: Option<Report>,
+    behaviour: Behaviour,
+    born: Instant,
+    frames: usize,
+    echoes: usize,
     handled: usize,
     refused: usize,
 }
@@ -91,6 +121,16 @@ pub struct FakeFirmware {
 impl FakeFirmware {
     /// A board with a deterministic, plausible keymap.
     pub fn new(family: Family, vendor_id: u16, product_id: u16) -> Self {
+        Self::with_behaviour(family, vendor_id, product_id, Behaviour::default())
+    }
+
+    /// A board with a settle window and/or a deaf threshold.
+    pub fn with_behaviour(
+        family: Family,
+        vendor_id: u16,
+        product_id: u16,
+        behaviour: Behaviour,
+    ) -> Self {
         let mut keymap = vec![0u8; PROFILES * 2 * LAYER_BYTES];
         for profile in 0..PROFILES {
             for slot in 0..SLOTS_PER_LAYER {
@@ -113,6 +153,10 @@ impl FakeFirmware {
                 Rgb::new(0x00, 0x00, 0xFF),
             ),
             pending: None,
+            behaviour,
+            born: Instant::now(),
+            frames: 0,
+            echoes: 0,
             handled: 0,
             refused: 0,
         }
@@ -134,6 +178,28 @@ impl FakeFirmware {
     /// Frames refused so far (bad checksum, bad header, out of range).
     pub fn refused(&self) -> usize {
         self.refused
+    }
+
+    /// Frames that were echoed back instead of answered (settle window or a
+    /// deaf board).
+    pub fn echoes(&self) -> usize {
+        self.echoes
+    }
+
+    /// Frames seen, answered or echoed.
+    pub fn frames(&self) -> usize {
+        self.frames
+    }
+
+    /// True while the emulated post-enumeration window is open.
+    pub fn in_settle_window(&self) -> bool {
+        self.behaviour.settle_ms > 0
+            && self.born.elapsed() < Duration::from_millis(self.behaviour.settle_ms)
+    }
+
+    /// True once `deaf_after` frames have been seen.
+    pub fn is_deaf(&self) -> bool {
+        matches!(self.behaviour.deaf_after, Some(limit) if self.frames > limit)
     }
 
     fn layer_index(layer: LayerKind) -> usize {
@@ -225,6 +291,28 @@ impl FakeFirmware {
         let mut buf = [0u8; REPORT_LEN];
         buf.copy_from_slice(&frame[..REPORT_LEN]);
         let opcode = buf[0];
+
+        // Real-board pathologies come first: during the settle window, and once
+        // the frame budget is spent, the firmware hands our own frame back and
+        // changes nothing. That is exactly what makes the sweep's echo/abort
+        // logic testable without hardware.
+        self.frames += 1;
+        let deaf = self.is_deaf();
+        if deaf || self.in_settle_window() {
+            self.echoes += 1;
+            self.pending = Some(buf);
+            return Handled {
+                opcode,
+                action: if deaf { "deaf-echo" } else { "settle-echo" },
+                ok: false,
+                reply: Some(buf),
+                detail: if deaf {
+                    format!("placa surda após {} quadro(s): eco do pedido", self.frames - 1)
+                } else {
+                    "janela de estabilização: eco do pedido".to_string()
+                },
+            };
+        }
 
         if !RECEIVER_OPCODES.contains(&opcode) {
             let slot = if opcode == 0x07 || opcode == 0x08 {
@@ -779,6 +867,67 @@ mod tests {
             .expect("leitura Fn gen2");
         assert_eq!(&reply[8..8 + BULK_PAYLOAD], &payload[..]);
         verify(&reply, ChecksumSlot::Byte7).expect("checksum");
+    }
+
+    #[test]
+    fn the_settle_window_echoes_instead_of_answering() {
+        let mut firmware = FakeFirmware::with_behaviour(
+            Family::Yc500,
+            0x3151,
+            0x5054,
+            Behaviour {
+                settle_ms: 120,
+                deaf_after: None,
+            },
+        );
+        let request = packet(0x8F, &[]);
+        let handled = firmware.handle(&request);
+        assert_eq!(handled.action, "settle-echo");
+        assert!(!handled.ok);
+        assert_eq!(handled.reply.expect("eco"), request);
+        assert_eq!(firmware.echoes(), 1);
+        assert_eq!(firmware.handled(), 0, "nada foi aceito na janela");
+        assert_eq!(&firmware.answer_get(0, 0)[1..], &request[..]);
+
+        std::thread::sleep(Duration::from_millis(180));
+        let handled = firmware.handle(&request);
+        assert_eq!(handled.action, "identify", "depois da janela responde");
+        assert_eq!(firmware.echoes(), 1);
+    }
+
+    #[test]
+    fn deaf_after_n_frames_echoes_and_stops_answering() {
+        let mut firmware = FakeFirmware::with_behaviour(
+            Family::Yc500,
+            0x3151,
+            0x5054,
+            Behaviour {
+                settle_ms: 0,
+                deaf_after: Some(1),
+            },
+        );
+        assert_eq!(firmware.handle(&packet(0x8F, &[])).action, "identify");
+        let second = firmware.handle(&packet(0x87, &[]));
+        assert_eq!(second.action, "deaf-echo");
+        assert_eq!(second.reply.expect("eco")[0], 0x87);
+        assert_eq!(firmware.handle(&packet(0x80, &[])).action, "deaf-echo");
+        assert_eq!(firmware.echoes(), 2);
+        assert_eq!(firmware.handled(), 1, "só o primeiro quadro foi aceito");
+        assert_eq!(&firmware.answer_get(0, 0)[1..], &packet(0x80, &[])[..]);
+    }
+
+    #[test]
+    fn a_board_deaf_from_the_start_never_answers() {
+        let mut firmware = FakeFirmware::with_behaviour(
+            Family::Yc500,
+            0x3151,
+            0x5054,
+            Behaviour::deaf(),
+        );
+        let handled = firmware.handle(&packet(0x8F, &[]));
+        assert_eq!(handled.action, "deaf-echo");
+        assert!(firmware.is_deaf());
+        assert_eq!(firmware.handled(), 0);
     }
 
     #[test]

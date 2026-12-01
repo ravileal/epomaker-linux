@@ -67,15 +67,51 @@
 //! `connect()` do SDK usa `i[2]` como chip (`:1443-1447`): com
 //! `battery=77, chip=6` o SDK devolve `{"battery_level":77,"conn_status":1}`.
 //!
+//! # A normalização de LED, transcrita
+//!
+//! O SDK não manda para o WASM os valores crus da UI: `transWriteLedInfoData`
+//! (corpo `@0x1260E`) desembrulha a struct e chama `f56` (corpo `@0x9520`), que
+//! monta o payload de 25 bytes **e** o endereço. Nada é saturado; as contas são
+//! em `u8`/`u16`, então valores fora de faixa dão a volta:
+//!
+//! | entrada | faixa aceita pelo vendor | no fio |
+//! |---|---|---|
+//! | `light_mode` | qualquer `u8` (o JS não valida) | **endereço** = `((light_mode + 1) & 0x3f) * 25`, não vai no payload |
+//! | `speed` | 0..=6 | `payload[0] = speed + 1` |
+//! | `direct` | 0..=1 | `payload[1] = direct` |
+//! | `bright` | 0..=5 | `payload[2] = 5 - bright` (invertido) |
+//! | `color_en` | 0/1 por zona | `payload[3] = máscara & 0x7f` |
+//! | `color_*` | 0..=255 | sete triplas `(g, r, b)` |
+//!
+//! Ou seja: `bright` 5 vira 0 e `speed` 6 vira 7 porque as duas contas são
+//! `5 - bright` e `speed + 1`; `light_mode` não entra no payload, ele escolhe a
+//! tabela de cor (modo 0 → endereço 25, modo 1 → 50, …). Como o multiplicador é
+//! `(light_mode + 1) & 0x3f`, só existem 63 endereços distintos: `light_mode`
+//! 63 e 255 caem no endereço 0, o mesmo do byte de estado da luz.
+//!
+//! O byte de estado da luz (comando 0x09, endereço 0) tem outra regra:
+//! `transWriteLightModeData` (corpo `@0xfbbb`) → `f282` → `f140` (corpo
+//! `@0x10c75`) grava `(estado_lido & 0xc0) | 0x01` para `light` e
+//! `(estado_lido & 0xbf) | (economia << 6)` para `powerSaving`. O `light_mode`
+//! que o chamador passa é **ignorado** nesse caminho: a varredura de 0..=255
+//! contra quatro estados lidos produziu sempre o mesmo byte — ver
+//! [`Device::set_light_on`] e [`power_saving_byte`].
+//!
+//! A prova é a varredura `fixtures/nex_lite_led_sweep.json`, gerada por
+//! `fixtures/nex_lite_led_sweep.mjs` rodando o SDK original: 924 combinações de
+//! `led_info` (11 `light_mode` × 6 `bright` × 7 `speed` × 2 `direct`), 1024
+//! escritas do byte de luz (256 `light_mode` × 4 estados lidos) e 10 de
+//! economia de energia. Os testes comparam o frame inteiro, sem expectativa
+//! escrita à mão.
+//!
 //! # O que continua fora
 //!
-//! * O byte de "luz ligada" (comando 0x09, endereço 0) é escrito de volta a
-//!   partir do estado lido do próprio dispositivo; só o bit 6 (economia de
-//!   energia) é provado como flag — ver [`Device::set_light`].
-//! * O ajuste de brilho/velocidade que o SDK aplica antes de gravar
-//!   (`led_info: … → light_mode=1, bright=0, speed=7`) não foi transcrito; este
-//!   módulo recebe os valores já normalizados e grava byte a byte o que o
-//!   vendor gravaria com eles.
+//! * Se o firmware honra as tabelas de cor de `light_mode` > 0: o SDK só emite
+//!   endereço 25 nas chamadas da UI; os outros endereços saem da aritmética do
+//!   WASM, não de uma captura de dispositivo real.
+//! * O que `bright` significa fisicamente (0 é o mais forte na tabela, já que
+//!   vira 5 no fio) e como desligar a luz: o vendor nunca escreve um byte de
+//!   "desligada", só `(estado & 0xc0) | 1`.
 //! * A faixa aceita de DPI é 50..=26000 em passos de 50 (varredura completa,
 //!   520 valores, sem buracos) — fora disso o vendor devolve frame vazio e o
 //!   SDK lança `unsupported dpi value`.
@@ -116,8 +152,40 @@ pub const DPI_SLOTS: usize = 8;
 /// `en & 0x7f` e o oitavo slot nunca é transmitido.
 pub const LED_ZONES: usize = 7;
 
-/// Endereço da tabela de cor de LED dentro do comando [`Cmd::Led`].
+/// Endereço da tabela de cor de LED dentro do comando [`Cmd::Led`] para
+/// `light_mode` 0 — `((0 + 1) & 0x3f) * 25`.
 pub const LED_COLOR_ADDR: u16 = 0x0019;
+
+/// Tamanho da tabela de cor de um `light_mode`: 4 bytes de cabeçalho e sete
+/// triplas. É também o passo entre uma tabela e a seguinte.
+pub const LED_COLOR_SLOT_LEN: u16 = 25;
+
+/// Endereço da tabela de cor do `light_mode` pedido.
+///
+/// O WASM (`f56`, corpo `@0x9520`) calcula `((light_mode + 1) & 0x3f) * 25` em
+/// `u16`: o modo 0 mora em 25, o 1 em 50, e `light_mode` 63 ou 255 caem em 0
+/// (o byte de estado da luz). Só existem 63 tabelas distintas.
+pub fn led_color_addr(light_mode: u8) -> u16 {
+    u16::from(light_mode.wrapping_add(1) & 0x3f) * LED_COLOR_SLOT_LEN
+}
+
+/// Byte de "luz ligada" a partir do estado lido do dispositivo.
+///
+/// É o que `f140` (corpo `@0x10c75`, caminho `light` de
+/// `transWriteLightModeData`) grava: `(read & 0xc0) | 0x01`. O `light_mode` que
+/// o chamador passa não entra — o SDK manda 1 nos bits 0..=5 para qualquer
+/// valor, e a varredura de 0..=255 confirma isso.
+pub fn light_on_byte(read: u8) -> u8 {
+    (read & 0xc0) | 0x01
+}
+
+/// Byte de economia de energia a partir do estado lido do dispositivo.
+///
+/// Mesmo `f140`, caminho `powerSaving`: `(read & 0xbf) | (on << 6)` — só o bit
+/// 6 muda, o bit 7 do estado lido é preservado.
+pub fn power_saving_byte(read: u8, on: bool) -> u8 {
+    (read & 0xbf) | (u8::from(on) << 6)
+}
 
 /// Endereço do byte de estado de luz dentro do comando [`Cmd::Led`].
 pub const LED_STATE_ADDR: u16 = 0x0000;
@@ -353,12 +421,18 @@ pub struct Rgb {
     pub b: u8,
 }
 
-/// Tabela de cor por zona de LED (comando 0x09, endereço `0x0019`).
+/// Tabela de cor por zona de LED (comando 0x09, endereço [`LED_COLOR_ADDR`]).
 ///
 /// O payload tem 25 bytes: `[speed + 1, direct, 5 - bright, en & 0x7f]` e sete
 /// triplas `(g, r, b)` — a ordem é verde, vermelho, azul, não RGB. O oitavo
 /// slot existe na API do SDK mas não é transmitido (a máscara é de 7 bits), e
 /// a brilho vai **invertido** (`5 - bright`, com `bright` em 0..=5).
+///
+/// `bright` e `speed` aqui são os valores da API do vendor, não os do fio: é o
+/// próprio WASM (`f56`, corpo `@0x9520`) que soma 1 na velocidade e inverte o
+/// brilho, e é por isso que a varredura do SDK mostra `speed: 6 → 7` e
+/// `bright: 5 → 0`. O `light_mode` não entra no payload — ele só escolhe o
+/// endereço, via [`led_color_addr`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LedColors {
     /// Velocidade 0..=6 (gravada como `speed + 1`).
@@ -609,29 +683,62 @@ impl<T: FeatureTransport> Device<T> {
 
     // ---- LED ------------------------------------------------------------
 
-    /// Grava a tabela de cor de LED (comando 0x09, endereço 0x0019).
+    /// Grava a tabela de cor de LED (comando 0x09, endereço 0x0019) — o
+    /// `light_mode` 0.
     pub fn set_led_colors(&mut self, colors: &LedColors) -> Result<(), Error> {
-        let frame = Frame::encode(Cmd::Led, 0, LED_COLOR_ADDR, &colors.encode()?)?;
+        self.set_led_colors_for(0, colors)
+    }
+
+    /// Grava a tabela de cor do `light_mode` pedido (comando 0x09, endereço
+    /// [`led_color_addr`]).
+    pub fn set_led_colors_for(&mut self, light_mode: u8, colors: &LedColors) -> Result<(), Error> {
+        let frame = Frame::encode(Cmd::Led, 0, led_color_addr(light_mode), &colors.encode()?)?;
         self.send_only(&frame)
     }
 
     /// Lê a tabela de cor de LED (comando 0x89, mesmo endereço).
     pub fn get_led_colors(&mut self) -> Result<LedColors, Error> {
-        let frame = Frame::encode(Cmd::Led.read_byte(), 0, LED_COLOR_ADDR, &[0u8; 25])?;
+        self.get_led_colors_for(0)
+    }
+
+    /// Lê a tabela de cor do `light_mode` pedido (comando 0x89).
+    pub fn get_led_colors_for(&mut self, light_mode: u8) -> Result<LedColors, Error> {
+        let frame = Frame::encode(
+            Cmd::Led.read_byte(),
+            0,
+            led_color_addr(light_mode),
+            &[0u8; 25],
+        )?;
         let bytes = self.query(&frame, 32)?;
         LedColors::decode(&bytes[REPLY_PAYLOAD_OFFSET..])
     }
 
-    /// Liga/desliga a luz e a economia de energia (comando 0x09, endereço 0).
+    /// Liga a luz do jeito do vendor: lê o estado (comando 0x89, endereço 0) e
+    /// grava `(lido & 0xc0) | 0x01`.
     ///
-    /// O byte gravado é `(raw_low & 0x3f) | (power_saving << 6)`: o SDK parte
-    /// do estado que acabou de ler do dispositivo (`Z(device)`) e liga o bit 6
-    /// quando a economia está ativa — capturados `0x01` (ligada), `0x41`
-    /// (ligada + economia) e `0x45` (estado lido `0x05` + economia). Bits 0..=5
-    /// vêm do estado lido, o bit 6 é a flag; o bit 7 nunca apareceu em frame
-    /// capturado.
+    /// É o caminho `setLightMode` do SDK, que ignora o `light_mode` recebido
+    /// (ver [`light_on_byte`]). Se o estado lido for 0 o vendor considera a
+    /// leitura falha e lança `set light mode failed`; aqui isso vira
+    /// [`Error::Unsupported`], a mesma recusa que o resto do módulo usa.
+    pub fn set_light_on(&mut self) -> Result<(), Error> {
+        let read = self.get_light()?;
+        if read == 0 {
+            return Err(Error::Unsupported);
+        }
+        let frame = Frame::encode(Cmd::Led, 0, LED_STATE_ADDR, &[light_on_byte(read)])?;
+        self.send_only(&frame)
+    }
+
+    /// Liga/desliga a luz e a economia de energia (comando 0x09, endereço 0),
+    /// byte a byte — a API crua, para valores que a varredura não cobre.
+    ///
+    /// O byte gravado é [`power_saving_byte`]: `(raw & 0xbf) | (economia << 6)`.
+    /// Passe `raw` como o byte que `get_light` devolveu e a economia como flag:
+    /// `0x01` (ligada) → `0x41`, `0x45` → `0x45` (bit 7 e bits 0..=5 intactos,
+    /// bit 6 é a flag), `0x80` → `0xc0`. O caminho de alto nível é
+    /// [`Device::set_light_on`].
     pub fn set_light(&mut self, raw_low: u8, power_saving: bool) -> Result<(), Error> {
-        let byte = (raw_low & 0x3f) | if power_saving { 0x40 } else { 0x00 };
+        let byte = power_saving_byte(raw_low, power_saving);
         let frame = Frame::encode(Cmd::Led, 0, LED_STATE_ADDR, &[byte])?;
         self.send_only(&frame)
     }
@@ -1078,5 +1185,239 @@ mod tests {
         assert_eq!(hex(&transport.sent[0]), "00 00 03 00 00 00 00 01 01");
         assert_eq!(hex(&transport.sent[1]), "00 00 02 00 08 00 00 01 21");
         assert_eq!(hex(&transport.sent[2]), "00 00 0a 00 06 00 00 01 00");
+    }
+
+    // ---- varredura do SDK do fornecedor -----------------------------------
+    //
+    // `fixtures/nex_lite_led_sweep.json` sai de `fixtures/nex_lite_led_sweep.mjs`
+    // rodando o SDK original; nenhum destes valores foi escrito à mão.
+
+    fn sweep() -> serde_json::Value {
+        serde_json::from_str(include_str!("../fixtures/nex_lite_led_sweep.json"))
+            .expect("fixture da varredura do SDK")
+    }
+
+    fn byte_at(value: &serde_json::Value, key: &str) -> u8 {
+        u8::try_from(value[key].as_u64().expect("inteiro")).expect("cabe em u8")
+    }
+
+    fn channels(value: &serde_json::Value, key: &str) -> Vec<u8> {
+        value[key]
+            .as_array()
+            .expect("array de canais")
+            .iter()
+            .map(|v| u8::try_from(v.as_u64().unwrap()).unwrap())
+            .collect()
+    }
+
+    /// 924 combinações de `light_mode`/`bright`/`speed`/`direct`: o frame que o
+    /// crate monta tem que ser byte a byte o que o SDK emitiu, endereço incluso.
+    #[test]
+    fn led_info_sweep_matches_the_vendor_frame_for_frame() {
+        let doc = sweep();
+        let colors = &doc["colors"];
+        // `color_en` tem oito entradas na API, mas o WASM lê só as sete
+        // primeiras (o laço de `f56` para em 7) — a oitava nunca vai ao fio.
+        let enabled: Vec<bool> = channels(colors, "color_en")
+            .iter()
+            .take(LED_ZONES)
+            .map(|v| *v != 0)
+            .collect();
+        let red = channels(colors, "color_r");
+        let green = channels(colors, "color_g");
+        let blue = channels(colors, "color_b");
+        let entries = doc["led_info"].as_array().expect("lista led_info");
+        assert_eq!(entries.len(), 924);
+
+        let mut checked = 0;
+        for entry in entries {
+            let light_mode = byte_at(entry, "light_mode");
+            let bright = byte_at(entry, "bright");
+            let speed = byte_at(entry, "speed");
+            let direct = byte_at(entry, "direct");
+            let led = LedColors {
+                speed,
+                direct,
+                bright,
+                enabled: enabled.clone().try_into().unwrap(),
+                colors: (0..LED_ZONES)
+                    .map(|i| Rgb {
+                        r: red[i],
+                        g: green[i],
+                        b: blue[i],
+                    })
+                    .collect::<Vec<_>>()
+                    .try_into()
+                    .unwrap(),
+            };
+            let frame = Frame::encode(
+                Cmd::Led,
+                0,
+                led_color_addr(light_mode),
+                &led.encode().unwrap(),
+            )
+            .unwrap();
+            assert_eq!(
+                hex(frame.as_bytes()),
+                entry["frame"].as_str().unwrap(),
+                "light_mode={light_mode} bright={bright} speed={speed} direct={direct}"
+            );
+            checked += 1;
+        }
+        assert_eq!(checked, 924);
+    }
+
+    /// O endereço da tabela anda de 25 em 25 com o `light_mode` e dá a volta em
+    /// 63 — provado pela varredura, não pela fórmula.
+    #[test]
+    fn led_tables_are_one_address_per_light_mode() {
+        let doc = sweep();
+        let mut seen = std::collections::BTreeMap::new();
+        for entry in doc["led_info"].as_array().unwrap() {
+            let frame = entry["frame"].as_str().unwrap();
+            let low = u8::from_str_radix(&frame[15..17], 16).unwrap();
+            let high = u8::from_str_radix(&frame[18..20], 16).unwrap();
+            let addr = u16::from(low) | (u16::from(high) << 8);
+            seen.insert(byte_at(entry, "light_mode"), addr);
+        }
+        for (mode, addr) in &seen {
+            assert_eq!(*addr, led_color_addr(*mode), "light_mode {mode}");
+        }
+        assert_eq!(seen[&0], 25);
+        assert_eq!(seen[&1], 50);
+        assert_eq!(seen[&8], 225);
+        assert_eq!(seen[&63], 0);
+        assert_eq!(seen[&255], 0);
+    }
+
+    /// 256 `light_mode` × 4 estados lidos: o SDK ignora o modo pedido e grava
+    /// `(lido & 0xc0) | 1`.
+    #[test]
+    fn light_switch_byte_matches_the_vendor_sweep() {
+        let doc = sweep();
+        let entries = doc["light_mode"].as_array().expect("lista light_mode");
+        assert_eq!(entries.len(), 1024);
+        let mut per_state: std::collections::BTreeMap<u8, std::collections::BTreeSet<u8>> =
+            std::collections::BTreeMap::new();
+        for entry in entries {
+            let read = byte_at(entry, "read");
+            let frame = entry["frame"].as_str().unwrap();
+            assert_eq!(&frame[..23], "00 00 09 00 00 00 00 01");
+            let byte = u8::from_str_radix(&frame[24..26], 16).unwrap();
+            assert_eq!(byte, light_on_byte(read), "lido 0x{read:02x}");
+            per_state.entry(read).or_default().insert(byte);
+        }
+        // Um único byte por estado lido, qualquer que seja o light_mode pedido.
+        for (read, bytes) in &per_state {
+            assert_eq!(bytes.len(), 1, "estado 0x{read:02x} variou");
+            assert_eq!(*bytes.iter().next().unwrap(), light_on_byte(*read));
+        }
+    }
+
+    #[test]
+    fn power_saving_byte_matches_the_vendor_sweep() {
+        let doc = sweep();
+        let entries = doc["power_saving"].as_array().expect("lista power_saving");
+        assert_eq!(entries.len(), 10);
+        for entry in entries {
+            let read = byte_at(entry, "read");
+            let on = byte_at(entry, "power_saving") != 0;
+            let frame = entry["frame"].as_str().unwrap();
+            let byte = u8::from_str_radix(&frame[24..26], 16).unwrap();
+            assert_eq!(
+                byte,
+                power_saving_byte(read, on),
+                "lido 0x{read:02x} on={on}"
+            );
+        }
+        assert_eq!(power_saving_byte(0x45, true), 0x45);
+        assert_eq!(power_saving_byte(0x45, false), 0x05);
+        assert_eq!(power_saving_byte(0x80, true), 0xc0);
+        assert_eq!(power_saving_byte(0xff, false), 0xbf);
+    }
+
+    /// As fronteiras que o SDK recusa antes de chegar no WASM continuam sendo
+    /// recusadas aqui, com o mesmo primeiro valor fora de faixa.
+    #[test]
+    fn sweep_rejections_match_the_vendor_boundaries() {
+        let doc = sweep();
+        for entry in doc["rejected"].as_array().unwrap() {
+            let field = entry["field"].as_str().unwrap();
+            let first = byte_at(entry, "first");
+            let mut led = LedColors {
+                speed: 3,
+                direct: 1,
+                bright: 3,
+                enabled: [true; LED_ZONES],
+                colors: [Rgb::default(); LED_ZONES],
+            };
+            match field {
+                "bright" => {
+                    assert_eq!(first, 6);
+                    led.bright = first;
+                    assert!(led.encode().is_err());
+                }
+                "speed" => {
+                    assert_eq!(first, 7);
+                    led.speed = first;
+                    assert!(led.encode().is_err());
+                }
+                "direct" => {
+                    assert_eq!(first, 2);
+                    led.direct = first;
+                    assert!(led.encode().is_err());
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Estado de luz zero: o SDK trata como falha de leitura e não escreve.
+    #[test]
+    fn set_light_on_refuses_a_zero_state_like_the_sdk() {
+        let request = Frame::encode(Cmd::Led.read_byte(), 0, LED_STATE_ADDR, &[0u8; 1]).unwrap();
+        let mut transport = Recorder::default();
+        transport.replies.push(reply(&request, &[0x00]));
+        let mut device = Device::new(transport);
+        assert!(matches!(device.set_light_on(), Err(Error::Unsupported)));
+        assert!(device
+            .transport()
+            .sent
+            .iter()
+            .all(|frame| frame[2] != Cmd::Led.byte()));
+    }
+
+    #[test]
+    fn set_light_on_reads_then_writes_the_vendor_byte() {
+        let request = Frame::encode(Cmd::Led.read_byte(), 0, LED_STATE_ADDR, &[0u8; 1]).unwrap();
+        for (state, expected) in [
+            (0x01u8, "00 00 09 00 00 00 00 01 01"),
+            (0x80, "00 00 09 00 00 00 00 01 81"),
+        ] {
+            let mut transport = Recorder::default();
+            transport.replies.push(reply(&request, &[state]));
+            let mut device = Device::new(transport);
+            device.set_light_on().unwrap();
+            let transport = device.into_transport();
+            assert_eq!(hex(&transport.sent[1]), expected);
+        }
+    }
+
+    #[test]
+    fn set_led_colors_for_uses_the_light_mode_address() {
+        let led = LedColors {
+            speed: 3,
+            direct: 1,
+            bright: 3,
+            enabled: [true; LED_ZONES],
+            colors: [Rgb { r: 1, g: 2, b: 3 }; LED_ZONES],
+        };
+        let mut transport = Recorder::default();
+        let mut device = Device::new(transport);
+        device.set_led_colors_for(8, &led).unwrap();
+        device.set_led_colors(&led).unwrap();
+        transport = device.into_transport();
+        assert_eq!(&hex(&transport.sent[0])[..23], "00 00 09 00 00 e1 00 19");
+        assert_eq!(&hex(&transport.sent[1])[..23], "00 00 09 00 00 19 00 19");
     }
 }

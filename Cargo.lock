@@ -126,6 +126,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "conformance-vectors"
+version = "0.1.0"
+dependencies = [
+ "ch585-codec",
+ "oemsdk-codec",
+ "royuan-codec",
+ "ruilianwei-codec",
+ "sonix-codec",
+ "via-codec",
+]
+
+[[package]]
 name = "core_detect"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -212,6 +224,7 @@ dependencies = [
  "ruilianwei-codec",
  "serde_json",
  "thiserror",
+ "uhid-sim",
 ]
 
 [[package]]
@@ -395,6 +408,7 @@ name = "oemsdk-codec"
 version = "0.1.0"
 dependencies = [
  "protocol-variants",
+ "serde_json",
  "thiserror",
 ]
 

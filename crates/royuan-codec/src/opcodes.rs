@@ -157,6 +157,21 @@ impl Family {
         }
     }
 
+    /// `SAVE_CUSTOM_LAYER`, 0x0C in both families: writes one custom colour
+    /// layer, 7 pages of 56. The adapter table spells it `SAVE_CUSTOM_LAYER = 12`
+    /// (`bundle.pretty.js:38554`), the same value this crate already uses for
+    /// [`Family::userpic_set`] — the vendor reuses 0x0C for both payload shapes.
+    pub fn custom_layer_set(self) -> u8 {
+        0x0C
+    }
+
+    /// `LOAD_CUSTOM_LAYER`, 0x8C in both families: reads that layer back.
+    /// Adapter table `LOAD_CUSTOM_LAYER = 140` (`bundle.pretty.js:38554`);
+    /// alias of [`Family::userpic_get`].
+    pub fn custom_layer_get(self) -> u8 {
+        0x8C
+    }
+
     /// `SET_USERPIC`, 0x0C in both families with a different header.
     pub fn userpic_set(self) -> u8 {
         0x0C
@@ -201,6 +216,54 @@ impl Family {
             Family::Yc500 => None,
             Family::Gen2 => Some((0x03, 0x83)),
         }
+    }
+
+    /// `GET_CUSTOM_LED_DATA`, 0x14 in both families: the stored per-key colour
+    /// block (128 records of `[id, r, g, b]`). Vendor: `bundle.pretty.js:101379`.
+    pub fn custom_led_get(self) -> u8 {
+        0x14
+    }
+
+    /// `SET_CUSTOM_LED_DATA`, 0x24 in both families: writes that block.
+    /// Vendor: `bundle.pretty.js:101392`.
+    pub fn custom_led_set(self) -> u8 {
+        0x24
+    }
+
+    /// `GET_ALL_LIGHTS_RGB`, 0x33: live per-key colours, read by LED id.
+    /// Vendor: `bundle.pretty.js:101404`.
+    pub fn all_lights_rgb(self) -> u8 {
+        0x33
+    }
+
+    /// `GET_LED_DATA`, 0x32: addressed, paged LED bytes (the flash pager).
+    /// Vendor: `bundle.pretty.js:101403`.
+    pub fn led_data(self) -> u8 {
+        0x32
+    }
+
+    /// `SET_LED_DATA`, 0x42: that pager's write side, header carries the page
+    /// index and the page total. Vendor: `bundle.pretty.js:101414`.
+    pub fn led_data_set(self) -> u8 {
+        0x42
+    }
+
+    /// `CLEAR_LED_DATA`, 0x36: bare frame, erases the block.
+    /// Vendor: `bundle.pretty.js:101407`.
+    pub fn clear_led_data(self) -> u8 {
+        0x36
+    }
+
+    /// `GET_ALL_LIGHTS_RGB_24G`, 0x37: 2.4 GHz read, one page per index.
+    /// Vendor: `bundle.pretty.js:101408`.
+    pub fn all_lights_rgb_24g(self) -> u8 {
+        0x37
+    }
+
+    /// `GET_ALL_LIGHTS_RGB_24G_64_BYTE`, 0x3B: 2.4 GHz read that takes the LED
+    /// id list in the request. Vendor: `bundle.pretty.js:101409`.
+    pub fn all_lights_rgb_24g_64(self) -> u8 {
+        0x3B
     }
 
     /// Header bytes 1..4 of a bulk keymap page, before the page index.

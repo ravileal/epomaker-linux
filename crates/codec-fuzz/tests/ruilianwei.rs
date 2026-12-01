@@ -301,12 +301,14 @@ fn adversarial_frames_are_rejected_or_safe() {
     assert_eq!(shaft::decode_page(65535, &[1; 58], &mut out), 0);
     assert_eq!(out, [0u8; TABLE_LEN]);
 
-    // `socd::decode_page` accepts any page number: the index wraps to u8.
-    // Documented as a finding, not changed, because rejecting it would alter
-    // the decoder's public behaviour.
+    // `socd::decode_page` only has two pages (ceil(20/10)); the vendor computes
+    // `i = page * 10 + slot` and discards `i >= 20`, so page 300 is refused
+    // instead of truncating 3000 + slot to u8 and duplicating indices.
     let payload = [1u8; 40];
-    let slots = socd::decode_page(300, &payload).expect("40-byte page");
-    assert_eq!(slots[0].index, (300usize * 10) as u8);
+    assert!(matches!(
+        socd::decode_page(300, &payload),
+        Err(ruilianwei_codec::Error::PageOutOfRange { got: 300, max: 1 })
+    ));
 
     // A macro slot whose length byte is not a multiple of 4, or is 255, must
     // be refused (the vendor's `VL` contract).

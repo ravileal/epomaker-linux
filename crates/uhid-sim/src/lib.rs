@@ -21,7 +21,7 @@ pub mod log;
 pub mod sysfs;
 pub mod uhid;
 
-pub use firmware::FakeFirmware;
+pub use firmware::{Behaviour, FakeFirmware};
 pub use uhid::{Server, UhidDevice};
 
 /// Version written into the startup log line.

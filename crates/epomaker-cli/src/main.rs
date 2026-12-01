@@ -7,6 +7,7 @@
 
 use std::process::ExitCode;
 
+use epomaker_cli::{identify as ident, probe};
 use epomaker_hid::{op, Relay, Transport, REPORT_LEN};
 use epomaker_ops::BoardFamily;
 use epomaker_registry::{Family, Registry};
@@ -35,6 +36,11 @@ USAGE:
     epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]
                                   send one frame and show the reply verbatim,
                                   flagging a frame that is just our own echo
+    epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N]
+                        [--wait-ms N] [--stop-on-deaf] [--out PATH] [--report-id N]
+                                  read-only opcode sweep: waits for 0x8F to answer,
+                                  then probes one GET at a time and writes a JSON
+                                  map of what answered. Refuses write opcodes.
     epomaker status [VID PID]     read 2.4G receiver status frame
 
     epomaker backup VID PID --out PATH [--note TEXT] [--family F] [--plan]
@@ -51,6 +57,13 @@ USAGE:
 nothing. --family F overrides the family when the catalogue is ambiguous:
   yc500 | gen2 | via | ruilianwei. Without it, a board that resolves to more
 than one family is refused before anything is read or written.
+
+probe-sweep never sends a write: only the hardcoded read allowlist is accepted,
+everything else is refused before the device is opened (exit 2). It waits up to
+--wait-ms for 0x8F to answer before the first probe, sleeps --gap-ms between
+frames, and --out writes the JSON map even when the sweep aborts. A timeout
+aborts at once; --stop-on-deaf also aborts on the echo signature (our own frame
+back), which is what the HE65 V2 does after a GET burst.
 
 Writes NEVER happen without --yes. Every write path requires a backup file on
 disk for the connected board and prints the exact opcodes it will send.
@@ -74,6 +87,7 @@ fn main() -> ExitCode {
         "scan" => scan(),
         "identify" => with_ids(&args[1..], identify),
         "raw" => raw_cmd(&args[1..]),
+        "probe-sweep" => probe_sweep_cmd(&args[1..]),
         "status" => with_ids(&args[1..], status),
         "backup" => backup_cmd(&args[1..]),
         "diff" => diff_cmd(&args[1..]),
@@ -354,12 +368,15 @@ fn raw_cmd(args: &[String]) -> ExitCode {
     let settle = flag_value(args, "--settle")
         .and_then(|v| v.parse::<u64>().ok())
         .unwrap_or(20);
-    let payload = args
+    // Every non-flag argument after VID PID OPCODE is payload, whether it was
+    // written as separate bytes (0x00 0xff 0x00) or as one blob (00ff0038).
+    let payload: Vec<u8> = args
         .iter()
         .skip(3)
-        .find(|a| !a.starts_with("--"))
-        .and_then(|h| hex_bytes(h))
-        .unwrap_or_default();
+        .filter(|a| !a.starts_with("--"))
+        .filter_map(|h| hex_bytes(h))
+        .flatten()
+        .collect();
 
     let mut transport = match Transport::open(vid, pid) {
         Ok(t) => t,
@@ -439,17 +456,25 @@ fn with_ids(args: &[String], f: fn(u16, u16) -> ExitCode) -> ExitCode {
 }
 
 fn identify(vid: u16, pid: u16) -> ExitCode {
-    match Transport::open(vid, pid) {
-        Ok(t) => match t.get(op::IDENTIFY, &[]) {
-            Ok(reply) => return report_identify(&reply),
+    let request = ident::request();
+    if let Ok(transport) = Transport::open(vid, pid) {
+        match transport.exchange_raw(request, 20) {
+            // Our own frame back: the board did not refresh the report. Asking
+            // the receiver would get the same silence, so stop here.
+            Ok(reply) if reply == request => {
+                eprintln!("identify: eco do próprio pedido — a placa não respondeu 0x8F");
+                return ExitCode::FAILURE;
+            }
+            Ok(reply) => return report_identify(&reply, &request),
             Err(e) => eprintln!("direct identify failed ({e}), trying relay flow"),
-        },
-        Err(e) => eprintln!("no vendor collection ({e}), trying relay flow"),
+        }
+    } else {
+        eprintln!("no vendor collection, trying relay flow");
     }
 
     match Relay::open(vid, pid) {
         Ok(relay) => match relay.get(op::IDENTIFY, &[]) {
-            Ok(reply) => report_identify(&reply),
+            Ok(reply) => report_identify(&reply, &request),
             Err(e) => {
                 eprintln!("relay identify failed: {e}");
                 ExitCode::FAILURE
@@ -462,15 +487,146 @@ fn identify(vid: u16, pid: u16) -> ExitCode {
     }
 }
 
-fn report_identify(reply: &[u8; REPORT_LEN]) -> ExitCode {
-    let id = u32::from_le_bytes([reply[1], reply[2], reply[3], reply[4]]);
-    println!("identify opcode : {:02x}", reply[0]);
-    println!("device id       : {id} (0x{id:08x})");
-    println!("payload         : {}", hex(&reply[1..10]));
-    if reply[7] == 0 && reply[8] == 0 && reply[9] == 0 {
-        println!("note            : gen2 boards return zeros here; use bytes 7..9 of identify");
+/// Decode what can be justified and say plainly what cannot.
+///
+/// A reply that does not start with the opcode is accepted: the HE65 V2
+/// answers `0x8F` starting `0x59`. The echo of our own frame stays fatal.
+fn report_identify(reply: &[u8; REPORT_LEN], request: &[u8; REPORT_LEN]) -> ExitCode {
+    let decoded = match ident::decode(reply, request) {
+        Ok(decoded) => decoded,
+        Err(ident::Refusal::Echo) => {
+            eprintln!("identify: resposta é o eco do pedido — não é identidade");
+            return ExitCode::FAILURE;
+        }
+    };
+    for line in decoded.render() {
+        println!("{line}");
+    }
+    println!("payload         : {}", hex(&reply[..12]));
+    if decoded.layout == ident::Layout::Foreign {
+        println!(
+            "nota            : layout não documentado; só os campos marcados acima são \
+             justificados, o resto fica como desconhecido"
+        );
     }
     ExitCode::SUCCESS
+}
+
+/// `probe-sweep VID PID [--opcodes ...]` — read-only sweep of GET opcodes.
+///
+/// Write opcodes are rejected here, before the device is opened, so an
+/// accidental `0x07` can never reach the keyboard.
+fn probe_sweep_cmd(args: &[String]) -> ExitCode {
+    let vid = args.first().and_then(|s| parse_id(s));
+    let pid = args.get(1).and_then(|s| parse_id(s));
+    let (Some(vid), Some(pid)) = (vid, pid) else {
+        eprintln!(
+            "usage: epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] \
+             [--gap-ms N] [--wait-ms N] [--stop-on-deaf] [--out PATH]"
+        );
+        return ExitCode::FAILURE;
+    };
+
+    let opcodes = match flag(args, "--opcodes") {
+        Some(text) => match probe::parse_opcodes(text) {
+            Ok(opcodes) => opcodes,
+            Err(e) => {
+                eprintln!("opcodes: {e}");
+                return ExitCode::FAILURE;
+            }
+        },
+        None => probe::default_opcodes(),
+    };
+
+    // Hard stop before any HID access: only reads are allowed.
+    let writes = probe::refused_writes(&opcodes);
+    if !writes.is_empty() {
+        let listed: Vec<String> = writes.iter().map(|code| format!("0x{code:02x}")).collect();
+        eprintln!(
+            "recusado(s): {} — fora da allowlist de leitura; nada foi enviado à placa",
+            listed.join(", ")
+        );
+        eprintln!("leitura permitida: {}", allowed_list());
+        return ExitCode::from(2);
+    }
+
+    let options = probe::Options {
+        opcodes,
+        settle_ms: number_flag(args, "--settle-ms").unwrap_or(40),
+        gap_ms: number_flag(args, "--gap-ms").unwrap_or(120),
+        wait_ms: number_flag(args, "--wait-ms").unwrap_or(30_000),
+        stop_on_deaf: has_flag(args, "--stop-on-deaf"),
+    };
+    let report_id = flag(args, "--report-id")
+        .and_then(|v| parse_id(&v))
+        .unwrap_or(0) as u8;
+
+    let mut channel = match probe::TransportChannel::open(vid, pid) {
+        Ok(channel) => channel,
+        Err(e) => {
+            eprintln!("open: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    channel.set_report_id(report_id);
+
+    eprintln!(
+        "probe-sweep: aguardando 0x8F por até {} ms antes de sondar {} opcode(s)",
+        options.wait_ms,
+        options.opcodes.len()
+    );
+    let sweep = probe::sweep(&mut channel, &options);
+    let json = probe::to_json(vid, pid, &sweep, &options);
+
+    match flag(args, "--out") {
+        Some(path) => {
+            if let Err(e) = std::fs::write(path, &json) {
+                eprintln!("não consegui gravar {path}: {e}");
+                return ExitCode::FAILURE;
+            }
+            println!("json gravado em {path}");
+        }
+        None => println!("{json}"),
+    }
+
+    println!(
+        "resumo: {} sonda(s), {} resposta(s), {} eco(s), {} timeout(s), {} recusada(s)",
+        sweep.frames.len(),
+        sweep.answered(),
+        sweep.echoes(),
+        sweep.timeouts(),
+        sweep.refused()
+    );
+    for frame in &sweep.frames {
+        println!(
+            "  {:<6} {:02x} {:<16} {}",
+            frame.opcode.to_string() + "h",
+            frame.opcode,
+            frame.name.unwrap_or("-"),
+            frame.outcome.label()
+        );
+    }
+    if let Some(reason) = &sweep.aborted {
+        eprintln!("INTERROMPIDO: {reason}");
+        return ExitCode::FAILURE;
+    }
+    if sweep.answered() == 0 {
+        eprintln!("nenhum opcode respondeu de verdade");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
+fn number_flag(args: &[String], name: &str) -> Option<u64> {
+    flag(args, name).and_then(|value| value.parse::<u64>().ok())
+}
+
+fn allowed_list() -> String {
+    probe::READ_OPCODES
+        .iter()
+        .map(|(code, _)| format!("{code:02x}"))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// Read every documented GET command and print a JSON dossier of the board.

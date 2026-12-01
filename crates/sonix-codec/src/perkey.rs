@@ -221,6 +221,16 @@ pub fn encode_feature_bank(
 }
 
 /// Decode the family-B bank, ignoring the delimiter.
+///
+/// Entry `i` is LED `i`; the first byte of the entry repeats that index on the
+/// wire (`[light_index, R, G, B]` at `light_index * 4`). Indices are
+/// **one-based** with row gaps (`docs/PER-KEY-RGB.md:66-72`;
+/// `feature_keymap.rs:188` — "same as `key_index` on this board"), so slot 0 is
+/// reserved and carries no LED — the vendor's 576-byte key table says the same
+/// (`ai-docs/key-remap-protocol.md:58` — "slot 0 — não usado, sempre zero").
+/// Emitting a `KeyColor` with `light_index: 0` there would make the encoder
+/// drop it again (it skips index 0), silently losing the entry on a
+/// decode-then-encode round-trip; slot 0 is skipped instead.
 pub fn decode_feature_bank(bank: &[u8]) -> Result<Vec<KeyColor>> {
     if bank.len() < FEATURE_BANK_BYTES {
         return Err(Error::ShortBuffer {
@@ -233,6 +243,9 @@ pub fn decode_feature_bank(bank: &[u8]) -> Result<Vec<KeyColor>> {
         .chunks_exact(ENTRY_BYTES)
         .enumerate()
     {
+        if i == 0 {
+            continue;
+        }
         if entry[0] == 0 && entry[1..] == [0, 0, 0] {
             continue;
         }
@@ -463,6 +476,40 @@ mod tests {
         let colors = [KeyColor::new(39, Rgb::new(1, 2, 3))];
         let bank = encode_feature_bank(&colors, BankFlavour::Ak820Ansi).unwrap();
         assert_eq!(decode_feature_bank(&bank).unwrap(), colors.to_vec());
+    }
+
+    #[test]
+    fn slot_zero_is_reserved_and_never_becomes_led_zero() {
+        // Indices are one-based (PER-KEY-RGB.md:66-72); slot 0 carries no LED.
+        // A bank with data in slot 0 must not decode to a KeyColor{0}, because
+        // the encoder would then drop it and lose the entry.
+        let mut bank = [0u8; FEATURE_BANK_BYTES];
+        bank[0..4].copy_from_slice(&[0x00, 0x10, 0x20, 0x30]);
+        bank[4..8].copy_from_slice(&[0x01, 0x04, 0x05, 0x06]);
+        bank[574..].copy_from_slice(&[0xAA, 0x55]);
+
+        let decoded = decode_feature_bank(&bank).unwrap();
+        assert_eq!(decoded, vec![KeyColor::new(1, Rgb::new(4, 5, 6))]);
+        assert!(decoded.iter().all(|kc| kc.light_index != 0));
+
+        // Round-trip is stable: the bogus slot 0 is not re-created.
+        let again = encode_feature_bank(&decoded, BankFlavour::Ak820Ansi).unwrap();
+        assert_eq!(&again[0..4], &[0, 0, 0, 0]);
+        assert_eq!(&again[4..8], &[0x01, 0x04, 0x05, 0x06]);
+    }
+
+    #[test]
+    fn decode_keeps_the_slot_position_as_the_led_index() {
+        // The public contract is "entry i is LED i"; the repeated index byte is
+        // not used to relocate the entry.
+        let mut bank = [0u8; FEATURE_BANK_BYTES];
+        bank[8..12].copy_from_slice(&[0x27, 0x01, 0x02, 0x03]);
+        let decoded = decode_feature_bank(&bank).unwrap();
+        assert_eq!(decoded, vec![KeyColor::new(2, Rgb::new(1, 2, 3))]);
+        assert_eq!(
+            &encode_feature_bank(&decoded, BankFlavour::Ak820Ansi).unwrap()[8..12],
+            &[2, 1, 2, 3]
+        );
     }
 
     #[test]

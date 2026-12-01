@@ -26,7 +26,7 @@ use uhid_sim::descriptor::{
 };
 use uhid_sim::log::{line, Logger};
 use uhid_sim::sysfs;
-use uhid_sim::{FakeFirmware, Server, UhidDevice, VERSION};
+use uhid_sim::{Behaviour, FakeFirmware, Server, UhidDevice, VERSION};
 
 /// The yc500 board the acceptance harness is tested against.
 const DEFAULT_VENDOR_ID: u16 = 0x3151;
@@ -37,15 +37,19 @@ uhid-kbd — teclado virtual ROYUAN em /dev/uhid
 
 USO
   uhid-kbd [--vid HEX] [--pid HEX] [--family yc500|gen2] [--name NOME]
-           [--log ARQUIVO] [--force] [--describe]
+           [--settle-ms N] [--deaf-after N] [--log ARQUIVO] [--force] [--describe]
 
   O dispositivo aparece como um hidraw normal (usage page 0xFFFF, usage 2,
   feature/output de 64 bytes) mais uma coleção de teclado boot. Sem flags, usa
   a placa de teste yc500 0x3151:0x5054 (EPOMAKER HE75 V2 no catálogo).
 
-  --describe   imprime o resumo do report descriptor e sai
-  --force      permite um vid:pid que já pertence a hardware anexado
-  --log        grava o log JSONL no arquivo (padrão: stdout)
+  --settle-ms N  janela pós-enumeração em que a placa devolve o próprio pedido
+                 em vez de responder (a HE65 V2 real só responde ~25 s depois)
+  --deaf-after N depois de N quadros a placa fica surda: todo GET volta como
+                 eco do pedido, até destruir e recriar o dispositivo
+  --describe     imprime o resumo do report descriptor e sai
+  --force        permite um vid:pid que já pertence a hardware anexado
+  --log          grava o log JSONL no arquivo (padrão: stdout)
 
 O processo atende GET_REPORT/SET_REPORT com um firmware ROYUAN falso (0x8F,
 páginas de keymap yc500 e gen2, escrita de slot, LEDPARAM, camada Fn), mantém o
@@ -77,6 +81,8 @@ struct Config {
     log: Option<PathBuf>,
     force: bool,
     describe: bool,
+    settle_ms: u64,
+    deaf_after: Option<usize>,
 }
 
 impl Default for Config {
@@ -89,6 +95,8 @@ impl Default for Config {
             log: None,
             force: false,
             describe: false,
+            settle_ms: 0,
+            deaf_after: None,
         }
     }
 }
@@ -148,6 +156,21 @@ fn parse_args(args: &[String]) -> Result<Config, String> {
             }
             "--force" => config.force = true,
             "--describe" => config.describe = true,
+            "--settle-ms" => {
+                index += 1;
+                let raw = args.get(index).ok_or("--settle-ms exige um valor")?;
+                config.settle_ms = raw
+                    .parse::<u64>()
+                    .map_err(|_| format!("--settle-ms espera milissegundos, veio {raw:?}"))?;
+            }
+            "--deaf-after" => {
+                index += 1;
+                let raw = args.get(index).ok_or("--deaf-after exige um valor")?;
+                config.deaf_after = Some(
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("--deaf-after espera um número de quadros, veio {raw:?}"))?,
+                );
+            }
             other => return Err(format!("flag desconhecida: {other}")),
         }
         index += 1;
@@ -294,11 +317,21 @@ fn run(config: Config) -> i32 {
         "name": name,
         "descriptor_bytes": descriptor.len(),
         "vendor_collection": format!("{VENDOR_USAGE_PAGE:#06x}/{VENDOR_USAGE}"),
+        "settle_ms": config.settle_ms,
+        "deaf_after": config.deaf_after,
         "node": node.as_ref().map(|node| node.path.display().to_string()),
         "sysfs": node.as_ref().map(|node| node.sysfs.display().to_string()),
     }));
 
-    let firmware = FakeFirmware::new(family, config.vendor_id, config.product_id);
+    let firmware = FakeFirmware::with_behaviour(
+        family,
+        config.vendor_id,
+        config.product_id,
+        Behaviour {
+            settle_ms: config.settle_ms,
+            deaf_after: config.deaf_after,
+        },
+    );
     let logger = uhid_sim::uhid::shared(logger);
     let mut server = match Server::spawn(device, firmware, logger.clone()) {
         Ok(server) => server,

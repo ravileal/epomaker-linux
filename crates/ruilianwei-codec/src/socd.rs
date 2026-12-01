@@ -114,7 +114,22 @@ pub fn decode_power(payload: &[u8]) -> Result<bool, Error> {
 }
 
 /// Decodifica uma página de 40 bytes em 10 slots, começando em `first_index`.
+///
+/// O vendor só tem duas páginas: `writeSocdSlots` percorre
+/// `Math.ceil(20 / eR)` = 2 páginas e `readSocdSlots` calcula
+/// `i = n * eR + e` e **descarta** todo `i >= 20` (`bundle.pretty.js`
+/// 107065-107075; `eR = 10`, `n = (e[2] << 8) | e[3]`). Uma página fora de
+/// 0..=1 não existe no protocolo; aceitá-la e truncar `page * 10 + i` para
+/// `u8` gerava índices duplicados (300 * 10 = 3000 → 184..193). Recusar é a
+/// tradução fiel do descarte do vendor.
 pub fn decode_page(page: u16, payload: &[u8]) -> Result<[SocdSlot; PAGE_SLOTS], Error> {
+    let max_page = (SLOTS / PAGE_SLOTS - 1) as u16;
+    if page > max_page {
+        return Err(Error::PageOutOfRange {
+            got: page,
+            max: max_page,
+        });
+    }
     if payload.len() < PAGE_BYTES {
         return Err(Error::BufferTooShort {
             need: PAGE_BYTES,
@@ -180,6 +195,35 @@ mod tests {
         assert_eq!(off.as_slice()[..4], [0x24, 0x03, 0x00, 0x00]);
         assert!(decode_power(&[1]).unwrap());
         assert!(!decode_power(&[0]).unwrap());
+    }
+
+    #[test]
+    fn pagina_fora_de_0_e_1_e_recusada() {
+        // O vendor só escreve ceil(20/10) = 2 páginas e descarta i >= 20.
+        // Página 300 antes truncava 3000 + i para u8 e duplicava índices.
+        let payload = [0u8; PAGE_BYTES];
+        assert_eq!(
+            decode_page(2, &payload).unwrap_err(),
+            Error::PageOutOfRange { got: 2, max: 1 }
+        );
+        assert_eq!(
+            decode_page(300, &payload).unwrap_err(),
+            Error::PageOutOfRange {
+                got: 300,
+                max: 1
+            }
+        );
+        assert!(decode_page(0, &payload).is_ok());
+        assert!(decode_page(1, &payload).is_ok());
+        // Os 20 índices são únicos entre as duas páginas válidas.
+        let mut seen = Vec::new();
+        for page in 0..=1 {
+            for slot in decode_page(page, &payload).unwrap() {
+                seen.push(slot.index);
+            }
+        }
+        seen.sort_unstable();
+        assert_eq!(seen, (0..20).collect::<Vec<u8>>());
     }
 
     #[test]

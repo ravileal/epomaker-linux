@@ -25,6 +25,7 @@ pub mod keymap;
 pub mod led;
 pub mod macro_blob;
 pub mod opcodes;
+pub mod per_key;
 pub mod receiver;
 
 pub use error::Error;
@@ -33,4 +34,5 @@ pub use keymap::{KeySlot, KeymapPage, Layer, LayerKind, MacroMode, Special, Slot
 pub use led::{LedFlags, LedParam, Rgb, Speed};
 pub use macro_blob::{Macro, MacroPage, MacroStep};
 pub use opcodes::{Family, Os, RelayTarget};
+pub use per_key::{Block, LayerHeader, LayerPage, Layout, LedPage};
 pub use receiver::ReceiverStatus;

@@ -42,6 +42,12 @@ pub enum Error {
     #[error("slot index {0} is out of range")]
     Slot(u8),
 
+    #[error("LED layout: {0}")]
+    Layout(String),
+
+    #[error("no per-key LED layout is known for this board: {0}")]
+    NoLayout(String),
+
     #[error("json: {0}")]
     Json(String),
 }

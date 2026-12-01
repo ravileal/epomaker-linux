@@ -68,6 +68,10 @@ impl Dev {
                 let mut settings = keyboard.settings().to_vec();
                 settings[0] ^= 0x01;
                 keyboard.set_settings(settings);
+
+                let mut per_key = keyboard.per_key_block().to_vec();
+                per_key[1] ^= 0x40;
+                keyboard.set_per_key_block(per_key);
             }
             Dev::Opaque(sim) => {
                 let mut regions = vec![
@@ -251,7 +255,7 @@ fn backup_records_unsupported_regions_with_reason() {
                 || matches!(dump.status, RegionStatus::Unsupported { .. })));
     }
 
-    // Per-key lighting: só a 睿联威 expõe.
+    // Per-key lighting: VIA não expõe; a 睿联威 e as duas famílias ROYUAN expõem.
     let via = provider(BoardFamily::Via);
     let rlw = provider(BoardFamily::Ruilianwei);
     let yc = provider(BoardFamily::RoyuanYc500);
@@ -271,8 +275,27 @@ fn backup_records_unsupported_regions_with_reason() {
         .find(|spec| spec.kind == RegionKind::PerKeyLighting)
         .unwrap();
     assert!(!via_spec.is_supported());
-    assert!(!yc_spec.is_supported());
     assert!(rlw_spec.is_supported());
+    // ROYUAN: o bloco por tecla é auto-descritivo (cada registro carrega o id),
+    // então as duas famílias o capturam. A variante endereçada por tecla
+    // continua não suportada enquanto o modelo não trouxer o mapa tecla→LED.
+    assert!(yc_spec.is_supported());
+    assert_eq!(yc_spec.len, epomaker_ops::ROYUAN_PER_KEY);
+    assert_eq!(yc_spec.len, 378);
+    assert!(yc_spec.write_opcode() == Some(0x0C));
+    let gen2_spec = provider(BoardFamily::RoyuanGen2)
+        .regions()
+        .into_iter()
+        .find(|spec| spec.kind == RegionKind::PerKeyLighting)
+        .unwrap();
+    assert!(gen2_spec.is_supported());
+    let no_layout = epomaker_ops::royuan_per_key_spec_for_layout(BoardFamily::RoyuanYc500, None);
+    assert!(!no_layout.is_supported());
+    assert!(
+        no_layout.status.label().contains("mapa tecla→LED"),
+        "{}",
+        no_layout.status.label()
+    );
 
     let mut sim = RegionSim::new(BoardFamily::Via);
     let backup =

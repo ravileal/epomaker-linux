@@ -14,13 +14,18 @@ São **dois** protocolos, e só um deles é visível em JavaScript:
 | `b6a4-4000-NexLite` | 46756:16384 | SDK do fornecedor em WebAssembly | `bundle.pretty.js:81999` registra `MM`, `:80108` carrega o chunk |
 | `b6a4-4001-NexLite-24g` | 46756:16385 | o mesmo SDK, modo receptor | idem |
 
-O **Nex Pro** é implementado nesta crate. O **Nex LITE** não é implementável a
-partir do material disponível: todo acesso passa por `this.sdk.<área>.<método>`
-(`this.sdk.adv.setDpiValue`, `this.sdk.led.setLightMode`, `this.sdk.key.setKeyFunc`,
-…), ou seja, pelo chunk `assets/yxt-mouse-sdk-Q4YuY2ji.js`, que não está na
-árvore extraída; e o `sendRawData` desse gerente devolve
-`rawCommandNotSupported` (`:81562`). O registro de modelo diz `reportId: 0`,
-`usagePage: 65280` (0xFF00), `usage: 1` — metadado de interface, não framing.
+O **Nex Pro** é implementado nesta crate, e o **Nex LITE** também: todo acesso
+passa por `this.sdk.<área>.<método>` (`this.sdk.adv.setDpiValue`,
+`this.sdk.led.setLightMode`, `this.sdk.key.setKeyFunc`, …), ou seja, pelo chunk
+`assets/yxt-mouse-sdk-Q4YuY2ji.js`, e o framing vive no WASM embutido nele
+(`fixtures/yxt-mouse-sdk.wasm`, 140 474 bytes, com nomes de depuração). O
+`src/nex_lite.rs` transcreve o framing, a DPI, a taxa, o LED, a suspensão, o
+debounce, o liftoff, a cena, o acordar ao mover e o `getConnectInfo`, e a
+normalização de LED que o WASM aplica antes de gravar (`bright` = `5 - bright`,
+`speed` = `speed + 1`, `light_mode` escolhe o endereço `((modo + 1) & 0x3f) * 25`)
+está provada contra o SDK em `fixtures/nex_lite_led_sweep.json`. O `sendRawData`
+desse gerente continua devolvendo `rawCommandNotSupported` (`:81562`) — o SDK
+não expõe bytes crus, só os métodos.
 
 A superfície que o app USA no Nex LITE (nomes de método do SDK, nenhum byte
 visível) é: `adv.get/setDpiValue`, `adv.get/setDpiColor`,
@@ -181,10 +186,11 @@ DPI fora da grade **não** é recusado: o vendor arredonda (`Math.round` em
 
 Lista viva em `UNKNOWNS` (`src/lib.rs`):
 
-1. **Nex LITE**: framing inteiro no WASM `assets/yxt-mouse-sdk-Q4YuY2ji.js`
-   (carregado em `:80108`), chunk ausente da árvore; comprimento, cabeçalho e
-   checksum não estão em JS nenhum. `reportId` 0 e `usagePage` 0xFF00 são
-   metadado de interface.
+1. **Nex LITE**: framing e normalização de LED recuperados do WASM
+   `assets/yxt-mouse-sdk-Q4YuY2ji.js` (carregado em `:80108`) e provados contra
+   o SDK em `fixtures/nex_lite_led_sweep.json`; em aberto só se o firmware honra
+   as tabelas de `light_mode` > 0 (o SDK só escreve na de endereço 25) e como
+   desligar a luz — o vendor nunca grava um byte de desligada.
 2. Byte 1 da resposta: só o valor 1 é interpretado ("não suportado").
 3. Payload de `PCDriverStatus` (2), `SetDongleRGBBar` (24), `GetDongleRGBBar`
    (25), `SetDongle3RGB` (44), `GetDongle3RGB` (45).
@@ -210,5 +216,8 @@ Lista viva em `UNKNOWNS` (`src/lib.rs`):
 cargo test -p oemsdk-codec
 ```
 
-62 testes: 17 de fixture de frame e 45 sobre um `Transport` de mentira que
-confere byte a byte o que saiu e o que foi decodificado.
+28 testes de módulo — 21 do codec e 7 que comparam com a varredura do SDK
+(`fixtures/nex_lite_led_sweep.json`: 924 frames de `led_info`, 1024 do byte de
+luz, 10 de economia de energia) —, 17 de fixture de frame e 45 sobre um
+`Transport` de mentira que confere byte a byte o que saiu e o que foi
+decodificado.

@@ -20,6 +20,7 @@ members = [
     "crates/oemsdk-codec",
     "crates/uhid-sim",
     "crates/codec-fuzz",
+    "crates/conformance-vectors",
 ]
 
 [workspace.package]
