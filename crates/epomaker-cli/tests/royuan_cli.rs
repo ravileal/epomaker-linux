@@ -8,10 +8,66 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
+
+use epomaker_registry::{Family as RegistryFamily, Registry};
 
 const BIN: &str = env!("CARGO_BIN_EXE_epomaker");
-const GEN2: (&str, &str) = ("3151", "502b");
-const YC500: (&str, &str) = ("3151", "5038");
+
+/// Par USB que o catálogo resolve para uma única família — o mesmo critério de
+/// `Board::from_registry_with_family` (par com fio ou par do receptor 2.4G).
+///
+/// Fixar VID/PID no teste envelhece rápido: o catálogo é reconstruído a partir
+/// dos registros do vendor e um par que ontem era só gen2 hoje pode virar só
+/// yc500 (ou ambíguo). Aqui a placa é procurada no próprio catálogo.
+fn unique_board(want: RegistryFamily) -> (String, String) {
+    let registry = Registry::embedded();
+    let mut pairs: Vec<(u16, u16)> = Vec::new();
+    for device in registry.devices() {
+        pairs.push((device.vendor_id, device.product_id));
+        if let (Some(vid), Some(pid)) = (device.wireless_vendor_id, device.wireless_product_id) {
+            pairs.push((vid, pid));
+        }
+    }
+    pairs.sort_unstable();
+    pairs.dedup();
+
+    let mut candidates: Vec<(usize, u16, u16)> = Vec::new();
+    for (vid, pid) in pairs {
+        let records = registry.by_usb_ids(vid, pid);
+        if records.is_empty() {
+            continue;
+        }
+        let mut families: Vec<RegistryFamily> = Vec::new();
+        for record in &records {
+            let family = record.family();
+            if !families.contains(&family) {
+                families.push(family);
+            }
+        }
+        if families == [want] {
+            candidates.push((records.len(), vid, pid));
+        }
+    }
+    // Menos linhas primeiro, depois o menor par: escolha determinística.
+    candidates.sort_unstable();
+    let (_, vid, pid) = candidates.first().copied().unwrap_or_else(|| {
+        panic!("o catálogo não tem nenhum par que resolva só para {want:?}")
+    });
+    (format!("{vid:04x}"), format!("{pid:04x}"))
+}
+
+fn gen2_board() -> (&'static str, &'static str) {
+    static PAIR: OnceLock<(String, String)> = OnceLock::new();
+    let pair = PAIR.get_or_init(|| unique_board(RegistryFamily::RoyuanGen2));
+    (pair.0.as_str(), pair.1.as_str())
+}
+
+fn yc500_board() -> (&'static str, &'static str) {
+    static PAIR: OnceLock<(String, String)> = OnceLock::new();
+    let pair = PAIR.get_or_init(|| unique_board(RegistryFamily::RoyuanYc500));
+    (pair.0.as_str(), pair.1.as_str())
+}
 
 fn scratch(name: &str) -> PathBuf {
     let dir =
@@ -40,16 +96,21 @@ fn archived(dir: &Path, ids: (&str, &str)) -> PathBuf {
     dir.join(format!("{}-{}.epbk", ids.0, ids.1))
 }
 
+fn safety_file(ids: (&str, &str)) -> String {
+    format!("{}-{}.pre-write.ops.json", ids.0, ids.1)
+}
+
 #[test]
 fn a_royuan_backup_goes_through_the_region_model_with_per_key() {
+    let gen2 = gen2_board();
     let dir = scratch("backup");
     let backup = dir.join("gen2.json");
     let (code, out, err) = run(
         &dir,
         &[
             "backup",
-            GEN2.0,
-            GEN2.1,
+            gen2.0,
+            gen2.1,
             "--family",
             "gen2",
             "--out",
@@ -82,14 +143,15 @@ fn a_royuan_backup_goes_through_the_region_model_with_per_key() {
 
 #[test]
 fn restore_and_diff_round_trip_the_royuan_regions() {
+    let gen2 = gen2_board();
     let dir = scratch("restore");
     let backup = dir.join("gen2.json");
     let (code, _, err) = run(
         &dir,
         &[
             "backup",
-            GEN2.0,
-            GEN2.1,
+            gen2.0,
+            gen2.1,
             "--family",
             "gen2",
             "--out",
@@ -104,8 +166,8 @@ fn restore_and_diff_round_trip_the_royuan_regions() {
         &[
             "restore",
             &backup.to_string_lossy(),
-            GEN2.0,
-            GEN2.1,
+            gen2.0,
+            gen2.1,
             "--family",
             "gen2",
         ],
@@ -113,7 +175,7 @@ fn restore_and_diff_round_trip_the_royuan_regions() {
     assert_eq!(code, 0, "restore --plan: {out}\n{err}");
     assert!(out.contains("região per_key_lighting"), "{out}");
     assert!(out.contains("nenhum byte foi enviado"), "{out}");
-    assert!(!dir.join("3151-502b.pre-write.ops.json").exists());
+    assert!(!dir.join(safety_file(gen2)).exists());
 
     // Aplicado, e de novo (idempotente).
     for round in 0..2 {
@@ -122,8 +184,8 @@ fn restore_and_diff_round_trip_the_royuan_regions() {
             &[
                 "restore",
                 &backup.to_string_lossy(),
-                GEN2.0,
-                GEN2.1,
+                gen2.0,
+                gen2.1,
                 "--family",
                 "gen2",
                 "--yes",
@@ -132,7 +194,7 @@ fn restore_and_diff_round_trip_the_royuan_regions() {
         assert_eq!(code, 0, "restore {round}: {out}\n{err}");
         assert!(out.contains("caminho: região (ROYUAN gen2)"), "{out}");
         assert!(out.contains("restore por região aplicado"), "{out}");
-        assert!(dir.join("3151-502b.pre-write.ops.json").exists());
+        assert!(dir.join(safety_file(gen2)).exists());
     }
 
     let (code, out, err) = run(
@@ -140,7 +202,7 @@ fn restore_and_diff_round_trip_the_royuan_regions() {
         &[
             "diff",
             &backup.to_string_lossy(),
-            &archived(&dir, GEN2).to_string_lossy(),
+            &archived(&dir, gen2).to_string_lossy(),
         ],
     );
     assert_eq!(code, 0, "diff: {out}\n{err}");
@@ -150,14 +212,15 @@ fn restore_and_diff_round_trip_the_royuan_regions() {
 
 #[test]
 fn apply_on_a_royuan_board_uses_the_region_keymap() {
+    let yc500 = yc500_board();
     let dir = scratch("apply");
     let backup = dir.join("yc500.json");
     let (code, _, err) = run(
         &dir,
         &[
             "backup",
-            YC500.0,
-            YC500.1,
+            yc500.0,
+            yc500.1,
             "--family",
             "yc500",
             "--out",
@@ -174,8 +237,8 @@ fn apply_on_a_royuan_board_uses_the_region_keymap() {
             "base:5:hid:04",
             "--backup",
             &backup.to_string_lossy(),
-            YC500.0,
-            YC500.1,
+            yc500.0,
+            yc500.1,
             "--family",
             "yc500",
         ],
@@ -192,8 +255,8 @@ fn apply_on_a_royuan_board_uses_the_region_keymap() {
             "base:5:hid:04",
             "--backup",
             &backup.to_string_lossy(),
-            YC500.0,
-            YC500.1,
+            yc500.0,
+            yc500.1,
             "--family",
             "yc500",
             "--yes",
@@ -217,14 +280,15 @@ fn apply_on_a_royuan_board_uses_the_region_keymap() {
 
 #[test]
 fn the_legacy_page_path_still_runs_and_says_so() {
+    let gen2 = gen2_board();
     let dir = scratch("legacy");
     let backup = dir.join("legacy.epbk");
     let (code, out, err) = run(
         &dir,
         &[
             "backup",
-            GEN2.0,
-            GEN2.1,
+            gen2.0,
+            gen2.1,
             "--family",
             "gen2",
             "--legacy-pages",
@@ -247,10 +311,11 @@ fn the_legacy_page_path_still_runs_and_says_so() {
 
 #[test]
 fn the_capture_plan_names_every_royuan_region() {
+    let gen2 = gen2_board();
     let dir = scratch("plan");
     let (code, out, err) = run(
         &dir,
-        &["backup", GEN2.0, GEN2.1, "--family", "gen2", "--plan"],
+        &["backup", gen2.0, gen2.1, "--family", "gen2", "--plan"],
     );
     assert_eq!(code, 0, "{out}\n{err}");
     for region in [

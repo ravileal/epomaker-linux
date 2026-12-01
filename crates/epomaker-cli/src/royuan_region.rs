@@ -517,11 +517,18 @@ impl<IO: FrameIo> RegionBackend for RoyuanRegion<IO> {
     }
 }
 
-/// Cabeçalho de leitura de uma página em bloco, igual ao da escrita.
+/// Cabeçalho de leitura de uma página em bloco.
+///
+/// `len` só existe no yc500; no gen2 o byte 4 é o seletor `son`, não o tamanho.
+/// Medido na HE65 V2: mandar `len` ali faz a placa parar de responder até replug,
+/// enquanto `8a perfil ff pagina son 00 00` devolve a página inteira.
 fn page_header(family: Family, profile: u8, page: u8, len: usize) -> [u8; 6] {
     match family {
         Family::Yc500 => [profile, 0xF8, 1, page, 0, 0],
-        Family::Gen2 => [profile, 0xFF, page, len as u8, 0, 0],
+        Family::Gen2 => {
+            let _ = len;
+            [profile, 0xFF, page, 0, 0, 0]
+        }
     }
 }
 
@@ -621,6 +628,6 @@ mod tests {
     #[test]
     fn the_page_header_matches_each_family_layout() {
         assert_eq!(page_header(Family::Yc500, 2, 3, 56), [2, 0xF8, 1, 3, 0, 0]);
-        assert_eq!(page_header(Family::Gen2, 2, 9, 8), [2, 0xFF, 9, 8, 0, 0]);
+        assert_eq!(page_header(Family::Gen2, 2, 9, 8), [2, 0xFF, 9, 0, 0, 0]);
     }
 }

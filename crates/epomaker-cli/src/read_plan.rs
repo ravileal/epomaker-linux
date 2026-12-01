@@ -18,6 +18,7 @@
 //! plano cai na lista fixa do catálogo e diz que caiu — o sweep continua
 //! funcionando como antes em placa desconhecida.
 
+use epomaker_hid::REPORT_LEN;
 use epomaker_ops::{specs_for, BoardFamily, OpDirection};
 use royuan_codec::{read_plan, Target};
 
@@ -104,7 +105,7 @@ impl ReadPlan {
                 let Some(frame) = variant.frames.first() else {
                     continue;
                 };
-                plan.push(frame[0], step.command.name(), "gen2/read_plan");
+                plan.push(probe::opcode_of(frame), step.command.name(), "gen2/read_plan");
             }
         }
         for spec in specs_for(family) {
@@ -221,6 +222,82 @@ impl ReadPlan {
     }
 }
 
+/// Um frame candidato do plano do codec, numerado a partir de 1 para
+/// `--candidate N`.
+///
+/// O plano de [`ReadPlan`] colapsa cada comando na primeira variante (a do
+/// fornecedor); o probe precisa do contrário: ver **cada** frame que o codec
+/// sabe montar, com o framing e a página, para o operador escolher um.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CandidateFrame {
+    /// Posição na lista, 1-based — o número que `--candidate N` recebe.
+    pub index: usize,
+    pub opcode: u8,
+    pub command: &'static str,
+    pub framing: &'static str,
+    pub page: Option<u8>,
+    pub frame: [u8; REPORT_LEN],
+}
+
+impl CandidateFrame {
+    /// O frame como pedido de leitura, para o sweep.
+    pub fn request(&self) -> probe::Request {
+        probe::Request::from_bytes(&self.frame).expect("candidato tem 64 bytes")
+    }
+
+    pub fn describe(&self) -> String {
+        let page = match self.page {
+            Some(page) => format!("page {page}"),
+            None => "-".to_string(),
+        };
+        format!(
+            "#{:<3} 0x{:02x} {:<22} {:<8} {:<6} {}",
+            self.index,
+            self.opcode,
+            self.command,
+            self.framing,
+            page,
+            probe::hex(&self.frame)
+        )
+    }
+}
+
+/// Todo frame candidato do plano do codec, na ordem de sondagem.
+///
+/// A variante "mirror" da tríade magnética é o frame de **escrita** do
+/// fornecedor (`0x1B`/`0x1C`/`0x1E`) com o argumento zerado — o próprio codec
+/// avisa que ela pode mudar o estado da placa. Esses frames ficam de fora: o
+/// número é leitura só em outra família, e um `--candidate N` não pode mandar
+/// escrita para o fio.
+pub fn candidates() -> Vec<CandidateFrame> {
+    let mut out: Vec<CandidateFrame> = Vec::new();
+    for step in read_plan(Target::default()) {
+        let write_opcode = step.command.vendor_write_opcode();
+        for variant in &step.variants {
+            for (frame, page) in variant.frames.iter().zip(variant.pages.iter()) {
+                let opcode = probe::opcode_of(frame);
+                if write_opcode == Some(opcode) {
+                    continue;
+                }
+                out.push(CandidateFrame {
+                    index: out.len() + 1,
+                    opcode,
+                    command: step.command.name(),
+                    framing: variant.framing.name(),
+                    page: *page,
+                    frame: *frame,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// O candidato `index` (1-based), se existir.
+pub fn candidate(index: usize) -> Option<CandidateFrame> {
+    candidates().into_iter().find(|item| item.index == index)
+}
+
 /// Nomes dos GETs do gen2, onde os números divergem dos do yc500.
 fn gen2_name(opcode: u8) -> Option<&'static str> {
     Some(match opcode {
@@ -259,10 +336,16 @@ mod tests {
         assert!(opcodes.contains(&0x8C), "LOAD_CUSTOM_LAYER vem das regiões");
         assert!(opcodes.contains(&0x8B), "GET_MACRO vem das regiões");
         assert!(opcodes.contains(&0x90), "GET_FN vem das regiões");
-        // O plano do codec cita opcodes de calibração magnética que são
-        // palpite e não estão na allowlist: ficam de fora, registrados.
-        assert!(!opcodes.contains(&0x9C));
-        assert!(plan.dropped.contains(&0x9C) || plan.dropped.contains(&0xD0));
+        // As leituras magnéticas e de identidade que a família documenta
+        // entraram na allowlist (0xE5 foi medida respondendo na placa), então
+        // o plano do codec as carrega em vez de descartá-las.
+        for magnetic in [0xE5, 0x9C, 0x9E, 0x9B, 0xD0, 0xE6] {
+            assert!(
+                opcodes.contains(&magnetic),
+                "0x{magnetic:02x} tem de estar no plano: {opcodes:02x?}"
+            );
+            assert!(!plan.dropped.contains(&magnetic));
+        }
         // Nenhuma escrita do gen2 pode aparecer.
         for write in [0x0A, 0x0B, 0x0C, 0x09, 0x06, 0x07, 0x11] {
             assert!(!opcodes.contains(&write), "0x{write:02x} é escrita no gen2");
@@ -313,6 +396,53 @@ mod tests {
         assert_eq!(name(0x89), "GET_KBOPTION");
         assert_eq!(name(0x8A), "GET_KEYMATRIX");
         assert_eq!(name(0x91), "GET_SLEEPTIME");
+    }
+
+    #[test]
+    fn the_candidate_list_numbers_every_codec_frame_with_a_read_opcode() {
+        let list = candidates();
+        assert!(list.len() > 1, "o codec publica mais de um frame");
+        assert_eq!(list[0].index, 1);
+        assert_eq!(list[0].opcode, 0x8F, "o identify vem primeiro");
+        assert!(
+            list.iter().enumerate().all(|(i, item)| item.index == i + 1),
+            "os índices são 1-based e contínuos"
+        );
+        assert!(
+            list.iter().any(|item| item.opcode == 0xE5),
+            "0xE5 tem candidatos (sub/página)"
+        );
+        assert!(
+            list.iter().any(|item| item.framing == "prefixed"),
+            "o framing 0xAA também é sondável"
+        );
+        // A lista inteira passa pela allowlist: nenhum candidato é escrita.
+        for item in &list {
+            assert!(
+                probe::is_read_opcode(item.opcode),
+                "candidato {} (0x{:02x}) fora da allowlist",
+                item.index,
+                item.opcode
+            );
+            // O espelho da tríade magnética é o frame de escrita do
+            // fornecedor (0x1B/0x1C/0x1E): nunca pode virar candidato.
+            assert!(
+                !matches!(item.opcode, 0x1B | 0x1C | 0x1E),
+                "candidato {} é o frame de escrita 0x{:02x}",
+                item.index,
+                item.opcode
+            );
+        }
+        assert!(
+            list.iter().any(|item| item.opcode == 0x9B),
+            "a leitura 0x9B continua ofertada"
+        );
+        let first = candidate(1).expect("candidato 1 existe");
+        assert_eq!(first.opcode, 0x8F);
+        assert_eq!(first.request().opcode, 0x8F);
+        assert!(candidate(0).is_none(), "a numeração começa em 1");
+        assert!(candidate(list.len() + 1).is_none());
+        assert!(candidate(1).unwrap().describe().starts_with("#1 "));
     }
 
     #[test]

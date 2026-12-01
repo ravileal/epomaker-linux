@@ -117,16 +117,25 @@ de opcode errado na resposta.
 
 ## Documentado mas não implementado
 
+Nada aqui é silencioso: cada item abaixo está em `src/unsupported.rs` com a
+prova em arquivo:linha e uma função que devolve `Error::Unsupported` em vez de
+um frame inventado.
+
 * **LED** (`SET_LED_PARAM` 0x17, `GET_LED_PARAM` 0x97, `SET_RECEIVER_LED` 0x19,
   `RESET_RECEIVER_LED` 0x1A, `GET_RECEIVER_LED` 0x99): só o número existe. O
   gerenciador `HA` devolve `null` em `getLEDProtocol()`
-  (`bundle.pretty.js:76047`), ou seja, a própria camada v2-real não implementa.
+  (`bundle.pretty.js:76046-76048`), ou seja, a própria camada v2-real não
+  implementa. `unsupported::led_param_frame()` e `receiver_led_frame()` recusam.
+* **Pareamento**: a UI chama `mouseEnterPair`/`mouseGetPairState`
+  (`:22398`, `:22404`, `:145372`), mapeados para `enterPair`/`getPairState`, que
+  **nenhuma** classe de protocolo do CH585 implementa. Não há opcode.
+  `unsupported::pairing_frame()` recusa.
+* **Checksum no dongle**: o vendor calcula o das requisições e não confere o das
+  respostas; `unsupported::dongle_validates_checksum()` devolve `None`. O
+  contrato de leitura continua em [`Dongle`].
 * **Botões** (`SET_BUTTON` 0x00, `GET_ALL_BUTTONS` 0x81): o leiaute de 4 bytes
   por tecla existe (`:75317`), mas a chave de 16 teclas e o campo de perfil
   ficam fora do escopo desta fase.
-* **Pareamento**: a UI chama `mouseEnterPair`/`mouseGetPairState`
-  (`:22398`, `:22404`, `:145372`), mapeados para `enterPair`/`getPairState`, que
-  **nenhuma** classe de protocolo implementa. Não há opcode.
 * **Long range / LED do dongle**: `getLongRangeMode`, `setDongleLEDMode` etc.
   estão no mapa de comandos (`:22410`) e também não têm implementação.
 * **Read/erase de flash, tela do receptor** (`FEA_CMD_*` da tabela
@@ -134,21 +143,16 @@ de opcode errado na resposta.
 
 ## Desconhecidos
 
-1. Payload de `SET_LED_PARAM` / `GET_LED_PARAM` / `SET_RECEIVER_LED` /
-   `RESET_RECEIVER_LED` / `GET_RECEIVER_LED`.
-2. Opcode e payload do handshake de pareamento (a UI existe; o protocolo não).
-3. Bytes 5 e 6 de `GET_VERSION_ID`: `getMouseInfo` chama de `mode`/`deviceType`
+1. Bytes 5 e 6 de `GET_VERSION_ID`: `getMouseInfo` chama de `mode`/`deviceType`
    (`:75099`), `getFirmwareVersion` chama de `minor`/`major` (`:75155`). Mesma
-   resposta, duas leituras — a crate expõe `DeviceInfo::firmware_bcd()` marcada
-   como ambígua.
-4. Significado dos bytes 4..6 do cabeçalho nos `SET_*` (o vendor manda zero; a
-   crate também).
-5. Se o dongle valida o checksum do comando que encaminha (ele repassa os 64
-   bytes; o checksum só é montado no host).
-6. Resposta dos `SET_*`: o vendor usa `waitForResponse: !1` e não lê nada.
-7. `RESET_MOUSE`: a camada v2 antiga manda `[2]` (`:73903`), que colide com
+   resposta, duas leituras — a crate expõe as duas
+   (`DeviceInfo::firmware_bcd()` e `DeviceInfo::mode`/`device_type`).
+2. Se o dongle valida o checksum do comando que encaminha (ele repassa os 64
+   bytes; o checksum só é montado no host) — `unsupported::dongle_validates_checksum()` devolve `None`.
+3. Resposta dos `SET_*`: o vendor usa `waitForResponse: !1` e não lê nada.
+4. `RESET_MOUSE`: a camada v2 antiga manda `[2]` (`:73903`), que colide com
    `SET_PROFILE`; a camada v2-real manda 14. A crate usa 14.
-8. Faixa de DPI por *firmware*: o vendor só declara a faixa na config do modelo.
+5. Faixa de DPI por *firmware*: o vendor só declara a faixa na config do modelo.
 
 ## Uso
 

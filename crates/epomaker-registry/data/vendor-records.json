@@ -1,0 +1,622 @@
+[
+ {
+  "vendorId": 14763,
+  "productId": 36886,
+  "name": "KiiBOOM Cybrix30",
+  "configClass": "PE",
+  "productNum": 4230,
+  "wirelessVid": 12625,
+  "wirelessPid": 20518,
+  "line": 69547
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20482,
+  "name": "EPOMAKER RT85",
+  "configClass": "OE",
+  "productNum": 2895,
+  "wirelessVid": 12625,
+  "wirelessPid": 20486,
+  "line": 69566
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20482,
+  "name": "EPOMAKER Glyph",
+  "configClass": "AE",
+  "productNum": 3059,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69584
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20482,
+  "name": "EPOMAKER RT100 Pro",
+  "configClass": "jE",
+  "productNum": 3152,
+  "wirelessVid": 12625,
+  "wirelessPid": 20486,
+  "line": 69597
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20482,
+  "name": "EPOMAKER RT75",
+  "configClass": "ME",
+  "productNum": 3223,
+  "wirelessVid": 12625,
+  "wirelessPid": 20486,
+  "line": 69615
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20528,
+  "name": "EPOMAKER G84 HE",
+  "configClass": "kD",
+  "productNum": 2959,
+  "wirelessVid": 12625,
+  "wirelessPid": 20536,
+  "line": 69633
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20528,
+  "name": "EPOMAKER HE65 V2 TMR",
+  "configClass": "ZE",
+  "productNum": 3417,
+  "wirelessVid": 12625,
+  "wirelessPid": 20536,
+  "line": 69651
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20528,
+  "name": "EPOMAKER HE75 V2 TMR",
+  "configClass": "$E",
+  "productNum": 3613,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69669
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20564,
+  "name": "EPOMAKER HE75 V2",
+  "configClass": "QE",
+  "productNum": 3518,
+  "wirelessVid": 12625,
+  "wirelessPid": 20536,
+  "line": 69682
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20527,
+  "name": "EPOMAKER HE75 Mag",
+  "configClass": "IE",
+  "productNum": 2520,
+  "wirelessVid": 12625,
+  "wirelessPid": 20523,
+  "line": 69700
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "EPOMAKER HE75 Mag",
+  "configClass": "LE",
+  "productNum": 1955,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69718
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Phantom 81 V4",
+  "configClass": "RE",
+  "productNum": 3455,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69731
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Phantom 64",
+  "configClass": "zE",
+  "productNum": 1350,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69745
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Phantom 98",
+  "configClass": "BE",
+  "productNum": 1315,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69759
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Phantom 68",
+  "configClass": "VE",
+  "productNum": 1041,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69773
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Phantom 21",
+  "configClass": "HE",
+  "productNum": 1083,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69787
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Phantom 81 V2",
+  "configClass": "UE",
+  "productNum": 954,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69801
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Phantom 81 V3",
+  "configClass": "GE",
+  "productNum": 2049,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69815
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Phantom 81 V3",
+  "configClass": "GE",
+  "productNum": 1768,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69829
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16405,
+  "name": "KiiBOOM Breeze 75",
+  "configClass": "WE",
+  "productNum": 1518,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69843
+ },
+ {
+  "vendorId": 14763,
+  "productId": 36886,
+  "name": "EPOMAKER HE60 Wireless",
+  "configClass": "XE",
+  "productNum": 3692,
+  "wirelessVid": 12625,
+  "wirelessPid": 20536,
+  "line": 69857
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20528,
+  "name": "EPOMAKER HE60 Wireless",
+  "configClass": "XE",
+  "productNum": 3692,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69875
+ },
+ {
+  "vendorId": 14763,
+  "productId": 36886,
+  "name": "EPOMAKER G84 HE JIS",
+  "configClass": "FE",
+  "productNum": 3703,
+  "wirelessVid": 12625,
+  "wirelessPid": 20536,
+  "line": 69888
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20528,
+  "name": "EPOMAKER HE108",
+  "configClass": "eD",
+  "productNum": 3365,
+  "wirelessVid": 12625,
+  "wirelessPid": 20536,
+  "line": 69907
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20489,
+  "name": "KiiBOOM Cybrix 29",
+  "configClass": "KE",
+  "productNum": 2375,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69925
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20521,
+  "name": "EPOMAKER HE68 Lite",
+  "configClass": "qE",
+  "productNum": 2762,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69939
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20521,
+  "name": "EPOMAKER HE68 Lite",
+  "configClass": "qE",
+  "productNum": 2883,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69952
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20521,
+  "name": "EPOMAKER HE68 Lite",
+  "configClass": "JE",
+  "productNum": 3664,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69965
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20525,
+  "name": "EPOMAKER HE68 Mag",
+  "configClass": "YE",
+  "productNum": 2465,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 69979
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20566,
+  "name": "EPOMAKER TH80 V2",
+  "configClass": "kE",
+  "productNum": 3573,
+  "wirelessVid": 12625,
+  "wirelessPid": 20562,
+  "line": 69992
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20552,
+  "name": null,
+  "configClass": null,
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 70028
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20554,
+  "name": null,
+  "configClass": null,
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 70060
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20538,
+  "name": "EPOMAKER EM5 PRO",
+  "configClass": "Wk",
+  "productNum": 3961,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 76485
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20544,
+  "name": "EPOMAKER EM5 PRO",
+  "configClass": "Wk",
+  "productNum": 3961,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 76500
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20530,
+  "name": "EPOMAKER Click Lite",
+  "configClass": "yk",
+  "productNum": 2666,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 76515
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20547,
+  "name": "EPOMAKER Click",
+  "configClass": "Ck",
+  "productNum": 3303,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 76530
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20529,
+  "name": "EPOMAKER Click Lite",
+  "configClass": "yk",
+  "productNum": 2666,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 76545
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20549,
+  "name": "EPOMAKER Click",
+  "configClass": "Ck",
+  "productNum": 3303,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 76560
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16426,
+  "name": "EPOMAKER Click",
+  "configClass": "Ek",
+  "productNum": 2261,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 76575
+ },
+ {
+  "vendorId": 12625,
+  "productId": 16429,
+  "name": "EPOMAKER Click",
+  "configClass": "Ek",
+  "productNum": 2261,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 76590
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20547,
+  "name": "EPOMAKER EM3",
+  "configClass": "Ak",
+  "productNum": 3919,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 76605
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20549,
+  "name": "EPOMAKER EM3",
+  "configClass": "Ak",
+  "productNum": 3919,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 76620
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20547,
+  "name": "EPOMAKER EM5",
+  "configClass": "Pk",
+  "productNum": 3830,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 76635
+ },
+ {
+  "vendorId": 12625,
+  "productId": 20549,
+  "name": "EPOMAKER EM5",
+  "configClass": "Pk",
+  "productNum": 3830,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 76650
+ },
+ {
+  "vendorId": 13652,
+  "productId": 62741,
+  "name": "Epomaker Nex Pro",
+  "configClass": "kj",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 80056
+ },
+ {
+  "vendorId": 13652,
+  "productId": 62743,
+  "name": "Epomaker Nex Pro",
+  "configClass": "kj",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 80071
+ },
+ {
+  "vendorId": 46756,
+  "productId": 16384,
+  "name": "EPOMAKER Nex LITE",
+  "configClass": "LN",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 81964
+ },
+ {
+  "vendorId": 46756,
+  "productId": 16385,
+  "name": "EPOMAKER Nex LITE",
+  "configClass": "LN",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 81979
+ },
+ {
+  "vendorId": 11836,
+  "productId": 50021,
+  "name": "HE60 Lite",
+  "configClass": "CL",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 109181
+ },
+ {
+  "vendorId": 11836,
+  "productId": 50024,
+  "name": "EPOMAKER HE30 PRO",
+  "configClass": "ML",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 109193
+ },
+ {
+  "vendorId": 11836,
+  "productId": 50022,
+  "name": "EPOMAKER HE30 PRO",
+  "configClass": "ML",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 109205
+ },
+ {
+  "vendorId": 11836,
+  "productId": 50023,
+  "name": "EPOMAKER HE30 PRO",
+  "configClass": "ML",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 109217
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58505,
+  "name": "Epomaker Galaxy100",
+  "configClass": "vU",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 143996
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58513,
+  "name": "Epomaker Split70",
+  "configClass": "kU",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 144113
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58578,
+  "name": "Epomaker Luma84",
+  "configClass": "AU",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 144126
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58630,
+  "name": "Epomaker Luma100",
+  "configClass": "VU",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 144139
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58566,
+  "name": "EPOMAKER Split65",
+  "configClass": "jU",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 144152
+ },
+ {
+  "vendorId": 21315,
+  "productId": 128,
+  "name": "Kiiboom Cybrix 16",
+  "configClass": "SU",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 144191
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58622,
+  "name": "KiiBOOM Jade75",
+  "configClass": "CU",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 144205
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58483,
+  "name": "KiiBOOM LOOP 65",
+  "configClass": "FU",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 144260
+ },
+ {
+  "vendorId": 13357,
+  "productId": 58482,
+  "name": "KiiBOOM LOOP 75",
+  "configClass": "RU",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 144274
+ },
+ {
+  "vendorId": 10473,
+  "productId": 12321,
+  "name": "KiiBOOM Moonshadow V2",
+  "configClass": "IU",
+  "productNum": null,
+  "wirelessVid": null,
+  "wirelessPid": null,
+  "line": 144316
+ }
+]

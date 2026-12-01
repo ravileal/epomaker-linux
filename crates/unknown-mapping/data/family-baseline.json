@@ -1,0 +1,434 @@
+{
+ "generatedFrom": "git HEAD d55849c:crates/epomaker-registry/data/inventory.json + crates/unknown-mapping/data/mapping.json (71 linhas)",
+ "rule": "família efetiva antes do rebuild: classe de config gen2 (ZE/Ry5088_MLCY_EPOMAKERHE65Pro) e device id 2959/3417 primeiro, depois a description, depois a cadeia da fábrica do mapping",
+ "note": "Snapshot do catálogo anterior. Só cresce: nenhum modelo listado aqui pode desaparecer nem trocar de família.",
+ "records": [
+  {
+   "vendorId": 10473,
+   "productId": 12321,
+   "name": "KiiBOOM Moonshadow V2",
+   "family": "qmk",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 11836,
+   "productId": 50021,
+   "name": "HE60 Lite",
+   "family": "ruilianwei",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 11836,
+   "productId": 50022,
+   "name": "EPOMAKER HE30 PRO",
+   "family": "ruilianwei",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 11836,
+   "productId": 50023,
+   "name": "EPOMAKER HE30 PRO",
+   "family": "ruilianwei",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 11836,
+   "productId": 50024,
+   "name": "EPOMAKER HE30 PRO",
+   "family": "ruilianwei",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "EPOMAKER HE75 Mag",
+   "family": "gen2",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Breeze 75",
+   "family": "gen2",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Phantom 21",
+   "family": "gen2",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Phantom 64",
+   "family": "gen2",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Phantom 68",
+   "family": "gen2",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Phantom 81 V2",
+   "family": "gen2",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Phantom 81 V3",
+   "family": "gen2",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Phantom 81 V4",
+   "family": "gen2",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Phantom 98",
+   "family": "gen2",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16426,
+   "name": "EPOMAKER Click",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16429,
+   "name": "EPOMAKER Click",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "EPOMAKER Glyph",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "EPOMAKER RT100 Pro",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "EPOMAKER RT75",
+   "family": "yc500",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "EPOMAKER RT85",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20489,
+   "name": "KiiBOOM Cybrix 29",
+   "family": "gen2",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "EPOMAKER HE68 Lite",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "EPOMAKER HE68 Mag",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "EPOMAKER HE75 Mag",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "EPOMAKER G84 HE",
+   "family": "gen2",
+   "confidence": "medium"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "EPOMAKER HE108",
+   "family": "yc500",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "EPOMAKER HE60 Wireless",
+   "family": "yc500",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "EPOMAKER HE65 V2 TMR",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "EPOMAKER HE75 V2 TMR",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20529,
+   "name": "EPOMAKER Click Lite",
+   "family": "yc500",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "EPOMAKER Click Lite",
+   "family": "ch585",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "EPOMAKER EM5 PRO",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20544,
+   "name": "EPOMAKER EM5 PRO",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "EPOMAKER Click",
+   "family": "ch585",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "EPOMAKER EM3",
+   "family": "ch585",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "EPOMAKER EM5",
+   "family": "ch585",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20549,
+   "name": "EPOMAKER Click",
+   "family": "ch585",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20549,
+   "name": "EPOMAKER EM3",
+   "family": "ch585",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20549,
+   "name": "EPOMAKER EM5",
+   "family": "ch585",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20552,
+   "name": null,
+   "family": "yc500",
+   "confidence": "medium"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20554,
+   "name": null,
+   "family": "yc500",
+   "confidence": "medium"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20564,
+   "name": "EPOMAKER HE75 V2",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "EPOMAKER TH80 V2",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58482,
+   "name": "KiiBOOM LOOP 75",
+   "family": "qmk",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58483,
+   "name": "KiiBOOM LOOP 65",
+   "family": "qmk",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58505,
+   "name": "Epomaker Galaxy100",
+   "family": "qmk",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58513,
+   "name": "Epomaker Split70",
+   "family": "qmk",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58566,
+   "name": "EPOMAKER Split65",
+   "family": "qmk",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58578,
+   "name": "Epomaker Luma84",
+   "family": "qmk",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58622,
+   "name": "KiiBOOM Jade75",
+   "family": "qmk",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58630,
+   "name": "Epomaker Luma100",
+   "family": "qmk",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 13652,
+   "productId": 62741,
+   "name": "Epomaker Nex Pro",
+   "family": "oem-sdk",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 13652,
+   "productId": 62743,
+   "name": "Epomaker Nex Pro",
+   "family": "oem-sdk",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "EPOMAKER G84 HE JIS",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "EPOMAKER HE60 Wireless",
+   "family": "yc500",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "KiiBOOM Cybrix30",
+   "family": "yc500",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 21315,
+   "productId": 128,
+   "name": "Kiiboom Cybrix 16",
+   "family": "qmk",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 46756,
+   "productId": 16384,
+   "name": "EPOMAKER Nex LITE",
+   "family": "oem-sdk",
+   "confidence": "description"
+  },
+  {
+   "vendorId": 46756,
+   "productId": 16385,
+   "name": "EPOMAKER Nex LITE",
+   "family": "oem-sdk",
+   "confidence": "description"
+  }
+ ],
+ "receiverClones": [
+  {
+   "vendorId": 12625,
+   "productId": 20562,
+   "name": null,
+   "family": "yc500",
+   "confidence": "high",
+   "serves": {
+    "vendorId": 12625,
+    "productId": 20566,
+    "name": "EPOMAKER TH80 V2"
+   }
+  }
+ ]
+}

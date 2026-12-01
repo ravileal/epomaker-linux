@@ -418,7 +418,9 @@ A cor por tecla só aparece no dispositivo quando o efeito é o modo custom (10)
 
 ### 3.15 `0x0D` / `0x01` — identificação e mapa de suporte
 
-Achado junto com o SDK; ainda **não** tem encoder no crate.
+Implementado em `src/identify.rs` (`init_product_request`, `ProductInfo::decode`,
+`init_support_request`, `SupportMap::decode`), com vetor de conformidade em
+`crates/conformance-vectors`.
 
 `0x0D` (`initProduct`, [SDK] 1314-1345): requisição `[0]=13` sem payload,
 repetida até 3 vezes. Resposta: `[3]=status` (0 = ok), `[4]=len`, e uma string

@@ -38,6 +38,9 @@ pub const USAGE: u16 = 145;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Command {
+    /// `initSupport` — bitmap de capacidades em 18 bytes
+    /// (`re/vendor/hid-manager.pretty.js:1341-1401`; opcode `i = 1` em `:651`).
+    InitSupport = 0x01,
     /// `getLightingList(true)` — lista de efeitos da luz lateral.
     SideLightList = 0x02,
     /// `getLightingConfig` / `setLightingConfig` com `side = false` — efeito principal.
@@ -48,6 +51,9 @@ pub enum Command {
     CustomLighting = 0x09,
     /// `getLightingList(false)` — lista de efeitos da luz principal.
     LightingList = 0x0A,
+    /// `initProduct` — string de produto separada por vírgulas
+    /// (`re/vendor/hid-manager.pretty.js:1314-1340`; opcode `d = 13` em `:658`).
+    InitProduct = 0x0D,
     /// `rlw_fn_lock_diagnostic` — leitura do bitmap de teclas bloqueadas na camada Fn.
     FnLock = 0x0E,
     /// `rlw_factory_reset`, `rlw_set_win_lock` — bloco de opções gerais.
@@ -75,11 +81,13 @@ impl Command {
     /// Converte o byte de comando de volta para o enum.
     pub const fn from_u8(value: u8) -> Option<Self> {
         match value {
+            0x01 => Some(Command::InitSupport),
             0x02 => Some(Command::SideLightList),
             0x07 => Some(Command::LightingEffect),
             0x08 => Some(Command::SideLightEffect),
             0x09 => Some(Command::CustomLighting),
             0x0A => Some(Command::LightingList),
+            0x0D => Some(Command::InitProduct),
             0x0E => Some(Command::FnLock),
             0x14 => Some(Command::Settings),
             0x18 => Some(Command::Keymap),
@@ -96,11 +104,13 @@ impl Command {
     /// Nome da tarefa usada pelo vendor para este comando.
     pub const fn vendor_task(self) -> &'static str {
         match self {
+            Command::InitSupport => "initSupport",
             Command::SideLightList => "getLightingList(side)",
             Command::LightingEffect => "getLightingConfig/setLightingConfig(main)",
             Command::SideLightEffect => "getLightingConfig/setLightingConfig(side)",
             Command::CustomLighting => "getCustomLightValue/setCustomLighting/getCustomNumber",
             Command::LightingList => "getLightingList(main)",
+            Command::InitProduct => "initProduct",
             Command::FnLock => "rlw_fn_lock_diagnostic",
             Command::Settings => "rlw_factory_reset/rlw_set_win_lock",
             Command::Keymap => "getLayoutKey/setKeyMapping/setFnKeyMapping",
@@ -194,6 +204,12 @@ pub enum Error {
         /// Comando recebido.
         got: u8,
     },
+    /// O dispositivo respondeu com status diferente de zero.
+    ///
+    /// `initProduct` usa `[3]` como status: `r[3] === 0` é sucesso, e o SDK
+    /// repete até três vezes antes de desistir
+    /// (`re/vendor/hid-manager.pretty.js:1323-1339`).
+    DeviceStatus(u8),
 }
 
 impl fmt::Display for Error {
@@ -218,7 +234,10 @@ impl fmt::Display for Error {
             }
             Error::UnknownValue(v) => write!(f, "valor de enumeração desconhecido: {v}"),
             Error::InvalidLength { expected, got } => {
-                write!(f, "comprimento inválido: esperado {expected}, recebido {got}")
+                write!(
+                    f,
+                    "comprimento inválido: esperado {expected}, recebido {got}"
+                )
             }
             Error::KeyIndexOutOfRange { got, max } => {
                 write!(f, "matrixIndex {got} fora da matriz 0..={max}")
@@ -228,8 +247,12 @@ impl fmt::Display for Error {
                 write!(f, "perfil {got} fora do intervalo 0..={max}")
             }
             Error::UnexpectedCommand { expected, got } => {
-                write!(f, "comando inesperado: esperado 0x{expected:02X}, veio 0x{got:02X}")
+                write!(
+                    f,
+                    "comando inesperado: esperado 0x{expected:02X}, veio 0x{got:02X}"
+                )
             }
+            Error::DeviceStatus(code) => write!(f, "dispositivo respondeu status 0x{code:02X}"),
         }
     }
 }

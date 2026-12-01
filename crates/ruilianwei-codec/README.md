@@ -81,14 +81,15 @@ Constantes com o nome do vendor: `SUB_READ = 0x80`, `SUB_DELETE = 3`,
 `EMPTY_SLOT = [7,255,255,255]`, `MATRIX_COLS = 22`, `LAYER_DEFAULT/LAYER_FN`,
 `KEYS = 132`, `PAGES = 10`, `CUSTOM_PAGES = 8`, `SUB_QUERY/SUB_SET`.
 
-## Documentado, mas não implementado
+## Documentado e implementado
 
-Só a identificação ficou sem encoder — o pacote está documentado com byte exato
-em `PROTOCOL.md` §3.15:
+A identificação tem encoder e decodificador em `src/identify.rs`, com o pacote
+documentado byte a byte em `PROTOCOL.md` §3.15:
 
-| Item | Por que ficou de fora | Onde está documentado |
+| Item | API | Onde está documentado |
 |---|---|---|
-| Identificação e mapa de suporte (`0x0D`, `0x01`) | O crate cobre operações de configuração; a string CSV e os 18 bytes de flags não têm consumidor aqui | PROTOCOL.md §3.15 |
+| `0x0D` `initProduct` | `identify::init_product_request`, `ProductInfo::decode` | PROTOCOL.md §3.15; `hid-manager.pretty.js:1314-1340` |
+| `0x01` `initSupport` | `identify::init_support_request`, `SupportMap::decode` | PROTOCOL.md §3.15; `hid-manager.pretty.js:1341-1410` |
 
 Os **dados** estáticos continuam no crate como constantes
 (`PROFILE_DEVICE_IDS`, `VENDOR_ID`, `MATRIX_STRIDE`, `PROTOCOL_VERSION`).

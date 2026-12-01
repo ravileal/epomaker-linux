@@ -54,6 +54,7 @@ pub mod perkey;
 pub mod profile;
 pub mod session;
 pub mod transport;
+pub mod unsupported;
 
 pub use ack::{ControlAck, PageAck, WebResponse};
 pub use device_info::{Battery, WebDeviceInfo};
@@ -70,10 +71,11 @@ pub use perkey::{BankFlavour, ColorPagePlan, KeyColor};
 pub use profile::{resolve, InterfaceDescriptor, Profile, ResolvedProfile, CONTROL_USAGE_PAGES};
 pub use session::FeatureSession;
 pub use transport::{
-    feature_w_value, ControlRequest, HidTransport, Pacing, ReportType, B_REQUEST_GET_REPORT,
-    B_REQUEST_SET_REPORT, BM_REQUEST_TYPE_GET_REPORT, BM_REQUEST_TYPE_SET_REPORT,
+    feature_w_value, ControlRequest, HidTransport, Pacing, ReportType, BM_REQUEST_TYPE_GET_REPORT,
+    BM_REQUEST_TYPE_SET_REPORT, B_REQUEST_GET_REPORT, B_REQUEST_SET_REPORT,
     W_VALUE_FEATURE_REPORT_ID_0,
 };
+pub use unsupported::{Unsupported, ALL as UNSUPPORTED};
 
 /// USB vendor ID shared by every Sonix keyboard this crate covers.
 ///

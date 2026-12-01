@@ -11,6 +11,10 @@ use serde::{Deserialize, Serialize};
 const REGISTRY_JSON: &str = include_str!("../data/inventory.json");
 const MODELS_JSON: &str = include_str!("../data/model-config.json");
 const OPCODES_JSON: &str = include_str!("../data/opcodes.json");
+/// Every outermost device record the vendor bundle publishes, with its source
+/// line — evidence that a catalogue row really exists in the vendor source.
+#[cfg(test)]
+const VENDOR_RECORDS_JSON: &str = include_str!("../data/vendor-records.json");
 /// Factory-chain resolution for the records whose description names no stack.
 const UNKNOWN_FAMILY_JSON: &str = include_str!("../../unknown-mapping/data/mapping.json");
 
@@ -250,9 +254,11 @@ impl Device {
 }
 
 /// Read the factory-chain mapping produced by `re/tools`/`unknown-mapping`:
-/// `(registry index, family, confidence)` for every record whose description
-/// names no stack. Indices are positional, exactly as published.
-fn unknown_family_overrides() -> Vec<(usize, Family, Option<String>)> {
+/// `(vendorId, productId, name, family, confidence)` for every record whose
+/// description names no stack. The identity is the key; `registryIndex` may
+/// exist in the file but is deliberately ignored, because array positions move
+/// whenever the extractor gains or loses a row.
+fn unknown_family_overrides() -> Vec<(u16, u16, Option<String>, Family, Option<String>)> {
     let raw: serde_json::Value =
         serde_json::from_str(UNKNOWN_FAMILY_JSON).expect("embedded mapping must parse");
     let mut out = Vec::new();
@@ -260,10 +266,16 @@ fn unknown_family_overrides() -> Vec<(usize, Family, Option<String>)> {
         return out;
     };
     for rec in records {
-        let index = rec
-            .get("registryIndex")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0) as usize;
+        let (Some(vendor_id), Some(product_id)) = (
+            rec.get("vendorId").and_then(|v| v.as_u64()),
+            rec.get("productId").and_then(|v| v.as_u64()),
+        ) else {
+            continue;
+        };
+        let rec_name = rec
+            .get("name")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
         let res = rec.get("resolution");
         let name = res
             .and_then(|r| r.get("family"))
@@ -282,7 +294,13 @@ fn unknown_family_overrides() -> Vec<(usize, Family, Option<String>)> {
             .and_then(|r| r.get("confidence"))
             .and_then(|v| v.as_str())
             .map(str::to_string);
-        out.push((index, family, confidence));
+        out.push((
+            vendor_id as u16,
+            product_id as u16,
+            rec_name,
+            family,
+            confidence,
+        ));
     }
     out
 }
@@ -296,8 +314,12 @@ impl Registry {
     pub fn embedded() -> Self {
         let mut devices: Vec<Device> =
             serde_json::from_str(REGISTRY_JSON).expect("embedded registry must parse");
-        for (index, family, confidence) in unknown_family_overrides() {
-            if let Some(device) = devices.get_mut(index) {
+        for (vendor_id, product_id, name, family, confidence) in unknown_family_overrides() {
+            if let Some(device) = devices.iter_mut().find(|d| {
+                d.vendor_id == vendor_id
+                    && d.product_id == product_id
+                    && d.name.as_deref() == name.as_deref()
+            }) {
                 if device.family() == Family::Unknown {
                     device.family_hint = Some(family);
                     device.family_confidence = confidence;
@@ -441,19 +463,13 @@ impl Registry {
 mod tests {
     use super::*;
 
-    /// `new Wk`, `new Wk(!0)` and `kD` all name a class; keep the identifier.
-    fn config_ident(raw: &str) -> String {
-        raw.trim()
-            .trim_end_matches(',')
-            .chars()
-            .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '$')
-            .collect()
-    }
-
     #[test]
     fn embedded_registry_parses_and_is_not_empty() {
         let reg = Registry::embedded();
-        assert!(reg.len() >= 60, "registry too small: {}", reg.len());
+        // One row per distinct vendor model (USB pair + name). The vendor
+        // bundle publishes 59 after collapsing the receiver rows the old
+        // window extractor invented.
+        assert!(reg.len() >= 55, "registry too small: {}", reg.len());
     }
 
     #[test]
@@ -593,82 +609,118 @@ mod tests {
         assert_eq!(device.family(), Family::RoyuanGen2);
     }
 
-    /// Regression for the whole catalogue, not just G84 HE: for every record the
-    /// HUB bundle publishes as a model, the embedded `configClass` must be the
-    /// one the bundle writes. This is what catches a `config: kD` read as the
-    /// next record's `new ZE`.
-    #[test]
-    fn inventory_config_classes_match_the_vendor_bundle() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let bundle = root.join("re/vendor/bundle.pretty.js");
-        let Ok(text) = std::fs::read_to_string(&bundle) else {
-            eprintln!("bundle ausente em {bundle:?}; pulando auditoria");
-            return;
-        };
-        // The pretty-printed bundle indents top-level record fields with one
-        // space and wirelessForm fields with three, so a one-space prefix is
-        // exactly a model record.
-        let mut records: Vec<(u16, u16, String, String, Option<u32>)> = Vec::new();
-        let mut current: Option<(u16, u16, Option<String>, Option<String>, Option<u32>)> = None;
-        for line in text.lines() {
-            if let Some(v) = line.strip_prefix(" vendorId:") {
-                if let Some(done) = current.take() {
-                    if let (Some(name), Some(class)) = (done.2, done.3) {
-                        records.push((done.0, done.1, name, class, done.4));
-                    }
-                }
-                let vid = v
-                    .trim_matches(|c: char| c == ',' || c == ' ')
-                    .parse()
-                    .unwrap_or(0);
-                current = Some((vid, 0, None, None, None));
-            } else if let Some(record) = current.as_mut() {
-                if let Some(v) = line.strip_prefix(" productId:") {
-                    record.1 = v
-                        .trim_matches(|c: char| c == ',' || c == ' ')
-                        .parse()
-                        .unwrap_or(0);
-                } else if let Some(v) = line.strip_prefix(" name: `") {
-                    record.2 = Some(v.trim_matches(|c: char| c == '`' || c == ',').to_string());
-                } else if let Some(v) = line.strip_prefix(" config: new ") {
-                    record.3 = Some(config_ident(v));
-                } else if let Some(v) = line.strip_prefix(" config: ") {
-                    record.3 = Some(config_ident(v));
-                } else if let Some(v) = line.strip_prefix(" productNum:") {
-                    record.4 = v.trim_matches(|c: char| c == ',' || c == ' ').parse().ok();
-                }
-            }
-        }
-        if let Some(done) = current.take() {
-            if let (Some(name), Some(class)) = (done.2, done.3) {
-                records.push((done.0, done.1, name, class, done.4));
-            }
-        }
+    /// One vendor record as `parse_registry.py --vendor-index` dumps it: the
+    /// outermost object the bundle publishes, with its source line.
+    #[derive(Debug, serde::Deserialize)]
+    struct VendorRecord {
+        #[serde(rename = "vendorId")]
+        vendor_id: u16,
+        #[serde(rename = "productId")]
+        product_id: u16,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(rename = "configClass", default)]
+        config_class: Option<String>,
+        #[serde(rename = "productNum", default)]
+        product_num: Option<u32>,
+        #[serde(default)]
+        line: usize,
+    }
 
+    fn vendor_records() -> Vec<VendorRecord> {
+        serde_json::from_str(VENDOR_RECORDS_JSON).expect("vendor record index must parse")
+    }
+
+    /// Every catalogue row must be a record the vendor bundle really publishes,
+    /// with the same config class and device id. A row whose `productId` was
+    /// read from a neighbour's `wirelessForm` has no such record.
+    #[test]
+    fn every_catalogue_row_comes_from_a_vendor_record() {
+        let vendor = vendor_records();
         let reg = Registry::embedded();
-        let mut checked = 0;
-        for (vendor_id, product_id, name, class, product_num) in records {
-            // A PID/name pair can appear more than once in the bundle (the
-            // extractor kept only the first), so the device id is part of the
-            // key when the bundle publishes one.
-            let device_id = product_num.filter(|n| *n != 0);
-            let Some(device) = reg.devices().iter().find(|d| {
-                d.vendor_id == vendor_id
-                    && d.product_id == product_id
-                    && d.name.as_deref() == Some(name.as_str())
-                    && (device_id.is_none()
-                        || d.product_num.is_none()
-                        || d.product_num == device_id)
-            }) else {
-                continue;
-            };
-            assert_eq!(
-                device.config_class.as_deref(),
-                Some(class.as_str()),
-                "{name} {vendor_id:04x}:{product_id:04x} diverge do bundle"
+        for d in reg.devices() {
+            let matches: Vec<&VendorRecord> = vendor
+                .iter()
+                .filter(|v| {
+                    v.vendor_id == d.vendor_id
+                        && v.product_id == d.product_id
+                        && v.name.as_deref() == d.name.as_deref()
+                })
+                .collect();
+            assert!(
+                !matches.is_empty(),
+                "{} {:04x}:{:04x} não existe no bundle",
+                d.label(),
+                d.vendor_id,
+                d.product_id
             );
+            if let Some(class) = d.config_class.as_deref() {
+                assert!(
+                    matches
+                        .iter()
+                        .any(|v| v.config_class.as_deref() == Some(class)),
+                    "{} {:04x}:{:04x} classe {class} não bate com o bundle",
+                    d.label(),
+                    d.vendor_id,
+                    d.product_id
+                );
+            }
+            if let Some(product_num) = d.product_num {
+                assert!(
+                    matches.iter().any(|v| v.product_num == Some(product_num)),
+                    "{} {:04x}:{:04x} productNum {product_num} não bate com o bundle",
+                    d.label(),
+                    d.vendor_id,
+                    d.product_id
+                );
+            }
+        }
+    }
+
+    /// Two model names may share a `(vendorId, productId)` only when the vendor
+    /// source repeats the pair itself (a 2.4G receiver PID shared by several
+    /// boards). The check is direct: for every ambiguous pair the catalogue
+    /// produces, the vendor index must carry each of those names at that pair.
+    /// A parser-window duplicate fails here, because it names the next record
+    /// while carrying the previous record's `wirelessForm` PID.
+    #[test]
+    fn duplicate_usb_pairs_are_repeated_by_the_vendor_source() {
+        use std::collections::{BTreeMap, BTreeSet};
+        let vendor = vendor_records();
+        let reg = Registry::embedded();
+        let mut names_by_pair: BTreeMap<(u16, u16), BTreeSet<String>> = BTreeMap::new();
+        for d in reg.devices() {
+            names_by_pair
+                .entry((d.vendor_id, d.product_id))
+                .or_default()
+                .insert(d.name.clone().unwrap_or_default());
+        }
+        let mut checked = 0;
+        for ((vendor_id, product_id), names) in &names_by_pair {
+            if names.len() < 2 {
+                continue;
+            }
+            for name in names {
+                let source = vendor.iter().find(|v| {
+                    v.vendor_id == *vendor_id
+                        && v.product_id == *product_id
+                        && v.name.as_deref() == Some(name.as_str())
+                });
+                match source {
+                    Some(record) => assert!(
+                        record.line > 0,
+                        "{name} {:04x}:{:04x} sem linha de origem no índice",
+                        vendor_id,
+                        product_id
+                    ),
+                    None => panic!(
+                        "duplicata sem fonte: {name} {vendor_id:04x}:{product_id:04x} \
+                         não existe no bundle"
+                    ),
+                }
+            }
             checked += 1;
         }
-        assert!(checked >= 50, "poucos registros conferidos: {checked}");
+        assert!(checked >= 1, "nenhum par compartilhado para conferir");
     }
 }

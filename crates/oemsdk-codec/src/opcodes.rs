@@ -185,6 +185,12 @@ impl Cmd {
     pub fn from_u8(byte: u8) -> Option<Cmd> {
         Cmd::ALL.iter().copied().find(|c| c.as_u8() == byte)
     }
+
+    /// `true` quando o comando existe só na enumeração `XA`, sem corpo
+    /// conhecido (ver [`crate::unsupported`]).
+    pub fn documented_only(self) -> bool {
+        Cmd::DOCUMENTED_ONLY.contains(&self)
+    }
 }
 
 /// Flags do push `StatusChanged` (`ZA`, `re/vendor/bundle.pretty.js:76685`).

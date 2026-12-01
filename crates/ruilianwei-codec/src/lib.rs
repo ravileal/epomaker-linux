@@ -14,6 +14,7 @@
 //! | Módulo | Comando | Conteúdo |
 //! |---|---|---|
 //! | [`frame`] | — | pacote de 63 bytes, cabeçalho de 5 bytes, resposta |
+//! | [`identify`] | `0x01` / `0x0D` | string de produto e bitmap de capacidades |
 //! | [`fn_lock`] | `0x0E` | bitmap de teclas bloqueadas na Fn |
 //! | [`settings`] | `0x14` | reset de fábrica, Win Lock |
 //! | [`keymap`] | `0x18` | 2 camadas × 132 teclas de 4 bytes, 10 páginas de 56 |
@@ -29,9 +30,9 @@
 //!
 //! ## O que não está aqui
 //!
-//! Identificação (`initProduct`/`initSupport`, comandos `0x0D` e `0x01`) está
-//! documentada em `PROTOCOL.md` com os bytes que o SDK manda, mas não tem
-//! encoder aqui. Ver `README.md` e `PROTOCOL.md` — nada foi inventado.
+//! Nada do caminho RLW ficou de fora por falta de encoder: a identificação
+//! (`0x0D`/`0x01`) está em [`identify`], e as lacunas restantes são de
+//! *semântica* de campos, não de comando (ver `PROTOCOL.md` §4).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -41,6 +42,7 @@ pub mod advanced_key;
 pub mod device;
 pub mod fn_lock;
 pub mod frame;
+pub mod identify;
 pub mod keymap;
 pub mod lighting;
 pub mod macro_slot;

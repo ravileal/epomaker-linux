@@ -89,4 +89,9 @@ pub enum Error {
     /// Erro devolvido pela implementação de [`crate::Transport`].
     #[error("transporte: {0}")]
     Transport(String),
+
+    /// Caminho documentado que o fornecedor não estabelece (ver
+    /// [`crate::unsupported`]). Carrega o motivo, não um palpite.
+    #[error("não estabelecido pelo fornecedor: {0}")]
+    Unsupported(&'static str),
 }

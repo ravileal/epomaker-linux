@@ -1,0 +1,28 @@
+{
+  "note": "Fields the HUB bundle does not publish, recovered from the desktop app v4 (index.e985458e.js). Keyed by vendorId + productId + name so the values follow the model, not an array slot.",
+  "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365",
+  "records": [
+    {
+      "vendorId": 12625,
+      "productId": 20528,
+      "name": "EPOMAKER HE65 V2 TMR",
+      "fields": {
+        "displayName": "HE65 V2",
+        "vendorConfigClass": "Ry5088_MLCY_EPOMAKERHE65Pro"
+      }
+    }
+  ],
+  "modelConfig": [
+    {
+      "vendorId": 12625,
+      "productId": 20528,
+      "name": "EPOMAKER HE65 V2 TMR",
+      "fields": {
+        "vendorConfigClass": "Ry5088_MLCY_EPOMAKERHE65Pro",
+        "opcodeTable": "gen2",
+        "ledLayoutSymbol": "b",
+        "knob": true
+      }
+    }
+  ]
+}

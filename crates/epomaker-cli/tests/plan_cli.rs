@@ -39,8 +39,10 @@ fn the_gen2_plan_comes_from_the_codec_and_never_opens_hid() {
 
 #[test]
 fn a_unique_gen2_pair_is_detected_without_family() {
-    // 3151:502b só existe como gen2 no catálogo.
-    let (code, out, _) = sweep(&["3151", "502b", "--plan-only"]);
+    // 3151:5009 (KiiBOOM Cybrix 29) é a única linha do catálogo nesse par e a
+    // família dela é gen2. O antigo 3151:502b virou o par do receptor 2.4G da
+    // HE75 Mag (yc500) no catálogo reconstruído.
+    let (code, out, _) = sweep(&["3151", "5009", "--plan-only"]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("read_plan do codec"), "{out}");
 }

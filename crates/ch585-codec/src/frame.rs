@@ -40,6 +40,16 @@ pub const BODY_OFFSET: usize = 8;
 /// Bytes de corpo disponíveis: 8..64.
 pub const MAX_BODY_LEN: usize = REPORT_LEN - BODY_OFFSET;
 
+/// Índices do cabeçalho que o vendor **sempre** manda zerados: 4, 5 e 6.
+///
+/// A prova é `Y.buildPacket(e, t = 64)` (`re/vendor/bundle.pretty.js:38531`):
+/// o array é `[...bytes, ...Array(64 - len).fill(0)]` e só os índices 0..=6 são
+/// eventualmente escritos pelo comando, com 7 reservado ao checksum. Nenhuma
+/// chamada do caminho CH585 escreve 4, 5 ou 6 — DPI usa 1..=3 (`:75940`), macro
+/// usa 1 e 2 (`:42199`), perfil/rate usam 1. O leiaute é, portanto, "reservado,
+/// zero", e [`Frame::command`] garante isso.
+pub const RESERVED_HEADER: [usize; 3] = [4, 5, 6];
+
 /// Um payload de feature report de 64 bytes.
 pub type Report = [u8; REPORT_LEN];
 
@@ -134,6 +144,24 @@ impl Frame {
     /// Argumentos do cabeçalho (bytes 1..=6), incluindo os zeros de padding.
     pub fn header(&self) -> &[u8] {
         &self.bytes[1..CHECKSUM_INDEX]
+    }
+
+    /// Os três bytes reservados do cabeçalho ([`RESERVED_HEADER`]).
+    ///
+    /// O vendor manda zero nos três em todo comando; um valor diferente de
+    /// zero aqui significa frame de outra origem, não um campo deste
+    /// protocolo.
+    pub fn reserved_header(&self) -> [u8; 3] {
+        [
+            self.bytes[RESERVED_HEADER[0]],
+            self.bytes[RESERVED_HEADER[1]],
+            self.bytes[RESERVED_HEADER[2]],
+        ]
+    }
+
+    /// `true` quando os bytes reservados 4..=6 valem zero.
+    pub fn has_zero_reserved_header(&self) -> bool {
+        self.reserved_header() == [0, 0, 0]
     }
 
     /// Corpo (bytes 8..64).

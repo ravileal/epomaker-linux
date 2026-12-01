@@ -53,11 +53,11 @@
 //!
 //! ## O que **não** está estabelecido
 //!
-//! Em [`UNKNOWNS`], resumido: o framing do Nex LITE (dentro do WASM),
-//! significado dos bytes de status além do 1, payload dos quatro comandos que
-//! só existem na enumeração, semântica de cinco registradores declarados e não
-//! usados, layout dos blocos de atalho e de macro, e a unidade da tensão de
-//! bateria.
+//! Em [`UNKNOWNS`] e, com prova e recusa tipada, em [`unsupported`]: o framing
+//! do Nex LITE (dentro do WASM), significado dos bytes de status além do 1,
+//! payload dos cinco comandos que só existem na enumeração, semântica de cinco
+//! registradores declarados e não usados, layout dos blocos de atalho e de
+//! macro, o sensor de slot de 6 bytes e a unidade da tensão de bateria.
 
 #![forbid(unsafe_code)]
 
@@ -73,12 +73,15 @@ pub mod regs;
 pub mod status;
 pub mod transport;
 pub mod tuning;
+pub mod unsupported;
 
 pub use buttons::{Button, Kind};
 pub use dpi::{Color, Range, Sensor, Slot};
 pub use error::Error;
-pub use frame::{checksum, struct_crc, Frame, Request, Response, FRAME_LEN, MAX_PAYLOAD, REPORT_ID};
-pub use lighting::{DpiLight, DongleRgb};
+pub use frame::{
+    checksum, struct_crc, Frame, Request, Response, FRAME_LEN, MAX_PAYLOAD, REPORT_ID,
+};
+pub use lighting::{DongleRgb, DpiLight};
 pub use nex_lite::{
     Cmd as LiteCmd, ConnectInfo, Device as LiteDevice, DpiConfig as LiteDpi, FeatureTransport,
     Frame as LiteFrame, LedColors, Rgb as LiteRgb,
@@ -88,6 +91,9 @@ pub use rate::Rate;
 pub use status::{Battery, Identity, Online, Pairing, Profile, StatusPush, Version};
 pub use transport::{Device, Transport};
 pub use tuning::SensorMode;
+pub use unsupported::{
+    documented_only_frame, documented_only_matcher, Unsupported, ALL as UNSUPPORTED,
+};
 
 /// Fatos que o vendor **não** fixa em lugar nenhum — não invente valores para
 /// eles; se precisar, meça no hardware e atualize esta lista.

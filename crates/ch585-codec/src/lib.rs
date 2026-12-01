@@ -39,9 +39,13 @@
 //!
 //! ## O que **não** está estabelecido
 //!
-//! Está listado no README e em [`UNKNOWNS`]; em resumo: payload de LED,
-//! handshake de pareamento (a UI existe, o opcode não), semântica dos bytes 5/6
-//! de `GET_VERSION_ID`, e os campos 4..7 do cabeçalho em comandos de escrita.
+//! Está em [`crate::unsupported`], com a prova de cada item e um frame que
+//! devolve [`Error::Unsupported`] em vez de bytes inventados: payload de LED,
+//! payload dos três comandos do LED do receptor, handshake de pareamento e
+//! validação de checksum no dongle. Os bytes 5/6 de `GET_VERSION_ID` são
+//! ambíguos no próprio vendor (duas leituras, ambas expostas em
+//! [`info::DeviceInfo`]) e os bytes 4..=6 do cabeçalho são reservados-zero
+//! ([`frame::RESERVED_HEADER`]).
 
 #![forbid(unsafe_code)]
 
@@ -54,24 +58,31 @@ pub mod macro_slots;
 pub mod opcodes;
 pub mod report_rate;
 pub mod transport;
+pub mod unsupported;
 
 pub use dongle::{Dongle, DongleStatus};
 pub use dpi::{DpiBlock, DpiRange, DpiSlot};
 pub use error::Error;
-pub use frame::{checksum, Frame, Report, BODY_OFFSET, CHECKSUM_INDEX, REPORT_ID, REPORT_LEN};
+pub use frame::{
+    checksum, verify, Frame, Report, BODY_OFFSET, CHECKSUM_INDEX, REPORT_ID, REPORT_LEN,
+    RESERVED_HEADER,
+};
 pub use info::{DeviceInfo, BOOTLOADER_MAGIC};
 pub use opcodes::Opcode;
 pub use report_rate::{PollingRate, RatePolicy};
 pub use transport::{Device, Transport};
+pub use unsupported::{Unsupported, ALL as UNSUPPORTED};
 
 /// Fatos que o vendor **não** fixa em lugar nenhum — não invente valores para
 /// eles; se precisar, meça no hardware e atualize esta lista.
+///
+/// Cada entrada tem a prova e a recusa tipada em [`crate::unsupported`]; esta
+/// lista existe para quem procura por texto, não por API.
 pub const UNKNOWNS: &[&str] = &[
     "payload de SET_LED_PARAM (0x17) / GET_LED_PARAM (0x97): só o opcode existe",
     "payload de SET_RECEIVER_LED (0x19) / RESET_RECEIVER_LED (0x1A) / GET_RECEIVER_LED (0x99)",
-    "handshake de pareamento: a UI chama enterPair/getPairState, nenhum opcode implementado",
-    "bytes 5 e 6 de GET_VERSION_ID: mode/deviceType ou minor/major de firmware",
-    "significado dos bytes 4..6 do cabeçalho nos comandos SET (o vendor manda zero)",
+    "handshake de pareamento: a UI chama enterPair/getPairState, e o protocolo do CH585 não define nenhum dos dois",
+    "bytes 5 e 6 de GET_VERSION_ID: mode/deviceType ou minor/major de firmware (duas leituras no vendor)",
     "se o dongle valida o checksum dos comandos que encaminha",
     "resposta de SET_*: o vendor não lê nada (waitForResponse: !1)",
 ];

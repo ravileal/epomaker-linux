@@ -1,11 +1,24 @@
 //! Mapeamento dos registros "Unknown" do registry do EPOMAKER HUB.
 //!
 //! `crates/epomaker-registry` classifica cada registro pela `description` em
-//! chinês que o bundle do configurador traz. 26 dos 71 registros carregam o
-//! texto genérico ("Vendor A 专业键盘设备，支持背光控制和配置档切换") ou nenhum
-//! texto, e ficam como `Family::Unknown`. Este crate carrega `mapping.json`
-//! (gerado por `scripts/gen_mapping.py`) e responde a família real desses 26,
-//! com a citação de arquivo+linha da fábrica que decidiu o protocolo.
+//! chinês que o bundle do configurador traz. As linhas que carregam o texto
+//! genérico ("Vendor A 专业键盘设备，支持背光控制和配置档切换") ou nenhum texto
+//! ficam como `Family::Unknown`; este crate carrega `mapping.json` (re-keyed por
+//! `re/tools/rekey_mapping.py`) e responde a família real delas, com a citação
+//! de arquivo+linha da fábrica que decidiu o protocolo.
+//!
+//! O mapeamento é indexado por identidade estável — `(vendorId, productId,
+//! name)` — e não pela posição no array. `registryIndex` continua no arquivo
+//! como conveniência de leitura, mas nada aqui depende dele: quando o parser
+//! ganha ou perde uma linha, as posições andam e um mapa posicional passaria a
+//! atribuir, por exemplo, a resolução da HE75 V2 TMR à HE75 Mag.
+//!
+//! O `productNum` do registro (o id que a placa devolve no reply `0x8F` de
+//! identidade) e a classe de config gen2 vencem tanto a prosa quanto a cadeia
+//! da fábrica, exatamente como em
+//! `epomaker_registry::Family::classify_record`. É o que separa as cinco linhas
+//! que dividem `0x3151:0x5030`: a HE65 V2 TMR (device id 3417) fala gen2 mesmo
+//! com `keyboardProtocol` v1 na cadeia, e a HE75 V2 TMR (3613) fala yc500.
 //!
 //! A cadeia da fábrica (bundle.pretty.js):
 //!
@@ -53,7 +66,7 @@ pub enum Family {
     Huafenda,
     /// Sonix SN32F2xx.
     Sonix,
-    /// Não resolvido — deve ser zero para os 26 mapeados.
+    /// Não resolvido — deve ser zero para todos os registros mapeados.
     #[serde(rename = "unresolved")]
     Unresolved,
 }
@@ -122,6 +135,15 @@ pub struct Device {
     pub description: Option<String>,
     #[serde(default, rename = "configClass")]
     pub config_class: Option<String>,
+    /// `productNum`: o id que a placa devolve no reply `0x8F` de identidade.
+    /// Cinco modelos dividem `0x3151:0x5030`, então o par USB não basta.
+    #[serde(default, rename = "productNum")]
+    pub product_num: Option<u32>,
+    /// Par USB que o receptor 2.4G do modelo enumera.
+    #[serde(default, rename = "wirelessVid")]
+    pub wireless_vendor_id: Option<u16>,
+    #[serde(default, rename = "wirelessPid")]
+    pub wireless_product_id: Option<u16>,
 }
 
 impl Device {
@@ -132,6 +154,44 @@ impl Device {
     /// Família que o registry sozinho consegue dar (a regra de `description`).
     pub fn family_from_description(&self) -> Family {
         classify(self.vendor_id, self.description.as_deref().unwrap_or(""))
+    }
+
+    /// Espelho de `epomaker_registry::Family::classify_record`: um device id
+    /// gen2 (`0x8F` → 2959 G84 HE / 3417 HE65 V2) ou uma classe de config cujo
+    /// barramento de comandos é o gen2 (`ZE`, `Ry5088_MLCY_EPOMAKERHE65Pro`)
+    /// vence a prosa e a cadeia da fábrica.
+    pub fn family_from_record(&self) -> Family {
+        if self.gen2_device_identity() {
+            Family::Gen2
+        } else {
+            self.family_from_description()
+        }
+    }
+
+    /// True quando o registro é gen2 pelo id de dispositivo ou pela classe de
+    /// config, independentemente do que a `description` diz.
+    pub fn gen2_device_identity(&self) -> bool {
+        const GEN2_CONFIG_CLASSES: [&str; 2] =
+            ["ZE", "Ry5088_MLCY_EPOMAKERHE65Pro"];
+        const GEN2_DEVICE_IDS: [u32; 2] = [2959, 3417];
+        if let Some(class) = self.config_class.as_deref() {
+            if GEN2_CONFIG_CLASSES
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(class))
+            {
+                return true;
+            }
+        }
+        self.product_num
+            .is_some_and(|id| GEN2_DEVICE_IDS.contains(&id))
+    }
+
+    /// True quando o par USB do registro (com fio ou o do receptor 2.4G) é o
+    /// par consultado.
+    pub fn matches_usb_pair(&self, vendor_id: u16, product_id: u16) -> bool {
+        (self.vendor_id, self.product_id) == (vendor_id, product_id)
+            || (self.wireless_vendor_id, self.wireless_product_id)
+                == (Some(vendor_id), Some(product_id))
     }
 }
 
@@ -305,6 +365,9 @@ pub struct UnmappedRecord {
 pub struct Mapping {
     file: MappingFile,
     devices: Vec<Device>,
+    /// `(vendorId, productId, name)` → família. É a chave real; `registryIndex`
+    /// no arquivo é só conveniência de leitura.
+    by_identity: BTreeMap<(u16, u16, Option<String>), Family>,
 }
 
 impl Mapping {
@@ -314,7 +377,29 @@ impl Mapping {
             serde_json::from_str(REGISTRY_JSON).expect("registry embutido precisa parsear");
         let file: MappingFile =
             serde_json::from_str(MAPPING_JSON).expect("mapping.json precisa parsear");
-        Self { file, devices }
+        Self::new(file, devices)
+    }
+
+    /// Monta o mapa por identidade a partir de um registry e de um mapping já
+    /// parseados. Os testes usam isto para provar que a resolução não muda
+    /// quando as posições do array mudam.
+    pub fn new(file: MappingFile, devices: Vec<Device>) -> Self {
+        let by_identity = file
+            .records
+            .iter()
+            .filter(|entry| entry.family() != Family::Unresolved)
+            .map(|entry| {
+                (
+                    (entry.vendor_id, entry.product_id, entry.name.clone()),
+                    entry.family(),
+                )
+            })
+            .collect();
+        Self {
+            file,
+            devices,
+            by_identity,
+        }
     }
 
     pub fn file(&self) -> &MappingFile {
@@ -329,8 +414,24 @@ impl Mapping {
         &self.file.records
     }
 
+    /// Entrada do mapeamento pela posição no array. Só para leitura humana: a
+    /// resolução usa [`Mapping::entry_for_identity`].
     pub fn entry_for_index(&self, index: usize) -> Option<&MappingEntry> {
         self.file.records.iter().find(|e| e.registry_index == index)
+    }
+
+    /// Entrada do mapeamento pela identidade estável do modelo.
+    pub fn entry_for_identity(
+        &self,
+        vendor_id: u16,
+        product_id: u16,
+        name: Option<String>,
+    ) -> Option<&MappingEntry> {
+        self.file.records.iter().find(|entry| {
+            entry.vendor_id == vendor_id
+                && entry.product_id == product_id
+                && entry.name == name
+        })
     }
 
     /// Índices que o registry classifica como `Unknown` pela própria regra.
@@ -344,24 +445,38 @@ impl Mapping {
     }
 
     /// Família de um registro específico do registry (não só do VID/PID).
+    ///
+    /// Ordem de autoridade, a mesma de `epomaker_registry::Device::family`:
+    /// device id/classe gen2 → mapeamento por identidade → `description`.
     pub fn family_for_index(&self, index: usize) -> Family {
-        if let Some(entry) = self.entry_for_index(index) {
-            if entry.family() != Family::Unresolved {
-                return entry.family();
-            }
-        }
         self.devices
             .get(index)
-            .map(|d| d.family_from_description())
+            .map(|device| self.family_for_device(device))
             .unwrap_or(Family::Unresolved)
     }
 
-    /// Família para um par USB. Registros do mapeamento têm precedência; se
-    /// nenhum casar, cai na regra de `description` do registry.
+    /// Família de um registro do registry já materializado.
+    pub fn family_for_device(&self, device: &Device) -> Family {
+        if device.gen2_device_identity() {
+            return Family::Gen2;
+        }
+        if let Some(family) = self
+            .by_identity
+            .get(&(device.vendor_id, device.product_id, device.name.clone()))
+        {
+            return *family;
+        }
+        device.family_from_description()
+    }
+
+    /// Família para um par USB, contando também o par do receptor 2.4G do
+    /// modelo. Registros do mapeamento têm precedência; se nenhum casar, cai
+    /// na regra de `description` do registry.
     ///
-    /// O PID sozinho não identifica modelo: 0x5038 hospeda HE65/HE75 V2 TMR
-    /// (v1) e também o Cybrix 29 (V2), e 0x4015 hospeda toda a linha Phantom
-    /// V2. Para o conjunto completo use [`Mapping::families_for`].
+    /// O PID sozinho não identifica modelo: 0x5030 (e o wireless 0x5038)
+    /// hospeda a HE65 V2 TMR (gen2 pelo device id 3417) e a HE75 V2 TMR
+    /// (yc500), entre outras. Para o conjunto completo use
+    /// [`Mapping::families_for`].
     pub fn family_for(&self, vendor_id: u16, product_id: u16) -> Family {
         self.families_for(vendor_id, product_id)
             .first()
@@ -376,7 +491,7 @@ impl Mapping {
         let mut seen = BTreeSet::new();
         let mut out = Vec::new();
         for (i, d) in self.devices.iter().enumerate() {
-            if d.vendor_id == vendor_id && d.product_id == product_id {
+            if d.matches_usb_pair(vendor_id, product_id) {
                 let f = self.family_for_index(i);
                 if seen.insert(f) {
                     out.push(f);
@@ -387,7 +502,7 @@ impl Mapping {
     }
 
     /// Registros do registry sem família. Vazio é o esperado: significa que
-    /// nenhum dos 71 ficou sem classificação.
+    /// nenhuma linha do catálogo ficou sem classificação.
     pub fn unmapped(&self) -> Vec<UnmappedRecord> {
         self.devices
             .iter()
@@ -421,18 +536,55 @@ mod tests {
     }
 
     #[test]
-    fn registry_embutido_tem_71_registros() {
+    fn censo_do_mapping_bate_com_o_catalogo_embutido() {
         let m = m();
-        assert_eq!(m.devices().len(), 71, "registry mudou de tamanho");
-        assert_eq!(m.file().registry_records, 71);
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_str(REGISTRY_JSON).expect("registry embutido precisa parsear");
+        assert!(!rows.is_empty(), "catalogue vazio");
+        assert!(
+            rows.iter()
+                .all(|row| row["vendorId"].is_u64() && row["productId"].is_u64()),
+            "linha do catálogo sem par USB"
+        );
+        assert_eq!(
+            m.devices().len(),
+            rows.len(),
+            "o registry embutido perdeu linha ao parsear"
+        );
+        assert_eq!(
+            m.file().registry_records,
+            rows.len(),
+            "o censo declarado no mapping não bate com o catálogo"
+        );
     }
 
     #[test]
-    fn registry_classifica_26_como_unknown() {
+    fn censo_de_unknown_bate_com_o_mapeamento() {
         let m = m();
         let unknown = m.unknown_indices();
-        assert_eq!(unknown.len(), 26, "esperado 26 Unknown, veio {:?}", unknown);
-        assert_eq!(m.file().records_total_unknown, 26);
+        assert!(
+            !unknown.is_empty(),
+            "nenhum registro Unknown: a regra de description mudou?"
+        );
+        assert_eq!(
+            m.file().records_total_unknown,
+            unknown.len(),
+            "o mapping declara um total de Unknown diferente do registry"
+        );
+        assert_eq!(
+            m.entries().len(),
+            unknown.len(),
+            "há entrada de mapping sobrando ou faltando"
+        );
+        for index in unknown {
+            let device = &m.devices()[index];
+            assert!(
+                m.entry_for_identity(device.vendor_id, device.product_id, device.name.clone())
+                    .is_some(),
+                "{} ficou sem entrada por identidade",
+                device.label()
+            );
+        }
     }
 
     #[test]
@@ -529,7 +681,7 @@ mod tests {
     }
 
     #[test]
-    fn family_for_responde_os_26_e_os_ja_classificados() {
+    fn family_for_responde_os_mapeados_e_os_descritos() {
         let m = m();
         // mapeados
         assert_eq!(m.family_for(0x3151, 0x5056), Family::Yc500); // TH80 V2
@@ -546,10 +698,158 @@ mod tests {
     #[test]
     fn colisao_de_pid_fica_visivel() {
         let m = m();
-        // 0x5038 tem HE65/HE75 V2 TMR (v1) e Cybrix 29 (V2).
-        let fams = m.families_for(0x3151, 0x5038);
-        assert!(fams.contains(&Family::Yc500), "fams={fams:?}");
-        assert!(fams.len() >= 2, "colisão de PID deveria aparecer, veio {fams:?}");
+        // 0x5030 hospeda G84 HE e HE65 V2 TMR (gen2 pelo device id 2959/3417)
+        // junto de HE75 V2 TMR, HE60 Wireless e HE108 (yc500). O receptor
+        // 0x5038 repete o mesmo conjunto para os modelos 2.4G.
+        for (vid, pid) in [(0x3151, 0x5030), (0x3151, 0x5038)] {
+            let fams = m.families_for(vid, pid);
+            assert!(
+                fams.contains(&Family::Gen2),
+                "{vid:04x}:{pid:04x} deveria ter gen2, veio {fams:?}"
+            );
+            assert!(
+                fams.contains(&Family::Yc500),
+                "{vid:04x}:{pid:04x} deveria ter yc500, veio {fams:?}"
+            );
+            assert!(
+                fams.len() >= 2,
+                "colisão de PID deveria aparecer em {vid:04x}:{pid:04x}, veio {fams:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn o_id_do_0x8f_separa_as_linhas_do_0x5030() {
+        let m = m();
+        let he65 = m
+            .devices()
+            .iter()
+            .find(|d| d.name.as_deref() == Some("EPOMAKER HE65 V2 TMR") && d.product_id == 0x5030)
+            .expect("HE65 V2 TMR em 0x5030");
+        assert_eq!(he65.product_num, Some(3417));
+        assert_eq!(he65.family_from_description(), Family::Unresolved);
+        assert_eq!(
+            m.family_for_device(he65),
+            Family::Gen2,
+            "o device id 3417 do reply 0x8F é gen2 mesmo com a prosa genérica"
+        );
+
+        let he75 = m
+            .devices()
+            .iter()
+            .find(|d| d.name.as_deref() == Some("EPOMAKER HE75 V2 TMR") && d.product_id == 0x5030)
+            .expect("HE75 V2 TMR em 0x5030");
+        assert_eq!(he75.product_num, Some(3613));
+        assert_eq!(
+            m.family_for_device(he75),
+            Family::Yc500,
+            "mesmo PID, device id diferente, família diferente"
+        );
+    }
+
+    #[test]
+    fn familia_por_identidade_nao_depende_da_posicao_no_array() {
+        let m = m();
+        let expected: Vec<Family> = (0..m.devices().len()).map(|i| m.family_for_index(i)).collect();
+
+        // Cada entrada passa a apontar para outra posição, como aconteceria se
+        // o parser ganhasse ou perdesse uma linha antes desta. A resolução não
+        // pode mudar, porque ela é chaveada por (vid, pid, nome).
+        let n = m.devices().len();
+        let mut raw: serde_json::Value =
+            serde_json::from_str(MAPPING_JSON).expect("mapping.json precisa parsear");
+        for (k, entry) in raw["records"]
+            .as_array_mut()
+            .expect("records é array")
+            .iter_mut()
+            .enumerate()
+        {
+            entry["registryIndex"] = serde_json::json!((k * 7 + 3) % n);
+        }
+        let file: MappingFile = serde_json::from_value(raw).expect("mapping reindexado");
+        let devices: Vec<Device> =
+            serde_json::from_str(REGISTRY_JSON).expect("registry embutido precisa parsear");
+        let scrambled = Mapping::new(file, devices);
+
+        for (index, family) in expected.iter().enumerate() {
+            assert_eq!(
+                scrambled.family_for_index(index),
+                *family,
+                "a família da posição {index} mudou quando o registryIndex foi trocado"
+            );
+        }
+    }
+
+    #[test]
+    fn toda_familia_do_catalogo_anterior_sobrevive() {
+        let m = m();
+        let baseline: serde_json::Value =
+            serde_json::from_str(include_str!("../data/family-baseline.json"))
+                .expect("family-baseline.json precisa parsear");
+        let records = baseline["records"].as_array().expect("records do baseline");
+        assert!(!records.is_empty(), "baseline vazio");
+
+        let mut high = 0;
+        for rec in records {
+            let vendor_id = rec["vendorId"].as_u64().expect("vendorId") as u16;
+            let product_id = rec["productId"].as_u64().expect("productId") as u16;
+            let name = rec["name"].as_str().map(str::to_string);
+            let family: Family =
+                serde_json::from_value(rec["family"].clone()).expect("família do baseline");
+            let confidence = rec["confidence"].as_str().unwrap_or("");
+
+            let device = m
+                .devices()
+                .iter()
+                .find(|d| {
+                    d.vendor_id == vendor_id && d.product_id == product_id && d.name == name
+                })
+                .unwrap_or_else(|| {
+                    panic!("modelo do catálogo anterior desapareceu: {name:?} ({vendor_id:04x}:{product_id:04x})")
+                });
+            assert_eq!(
+                m.family_for_device(device),
+                family,
+                "{} trocou de família desde o catálogo anterior",
+                device.label()
+            );
+            if confidence == "high" {
+                high += 1;
+            }
+        }
+        assert!(
+            high > 0,
+            "o baseline precisa carregar as resoluções de alta confiança"
+        );
+
+        // O clone de receptor 0x5052 não é linha do catálogo (o vendor o gera
+        // do wirelessForm do TH80 V2), mas a família de alta confiança que ele
+        // carregava continua respondível pelo par do receptor.
+        for clone in baseline["receiverClones"]
+            .as_array()
+            .expect("receiverClones do baseline")
+        {
+            let vendor_id = clone["vendorId"].as_u64().expect("vendorId") as u16;
+            let product_id = clone["productId"].as_u64().expect("productId") as u16;
+            let family: Family =
+                serde_json::from_value(clone["family"].clone()).expect("família do clone");
+            assert!(
+                m.devices()
+                    .iter()
+                    .all(|d| d.vendor_id != vendor_id || d.product_id != product_id),
+                "o clone de receptor não deveria ter linha própria no catálogo"
+            );
+            assert_eq!(
+                m.family_for(vendor_id, product_id),
+                family,
+                "o par do receptor {vendor_id:04x}:{product_id:04x} perdeu a família"
+            );
+            assert_eq!(
+                m.families_for(vendor_id, product_id),
+                vec![family],
+                "o par do receptor {vendor_id:04x}:{product_id:04x} ficou ambíguo"
+            );
+        }
     }
 
     #[test]

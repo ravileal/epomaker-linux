@@ -61,6 +61,11 @@ pub enum Error {
     #[error("bad page acknowledgement: {0}")]
     BadAck(String),
 
+    /// The command is documented upstream but its wire format is not
+    /// established, so no frame is produced. See [`crate::unsupported`].
+    #[error("not established by any wire source: {0}")]
+    Unsupported(&'static str),
+
     /// A frame was too long for the 64-byte feature report it must fit in.
     #[error("payload of {len} bytes does not fit {max}")]
     FrameTooLong {

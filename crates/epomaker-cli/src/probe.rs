@@ -8,16 +8,22 @@
 //!    that is not our own echo. The board answers ~25 s after it enumerates;
 //!    probed sooner it hands back the request, so the gate retries until
 //!    `--wait-ms` runs out instead of spraying frames.
-//! 2. **One opcode at a time**, with `--gap-ms` between frames, so a slow
-//!    firmware is not buried.
+//! 2. **One frame at a time**, with `--gap-ms` between frames, so a slow
+//!    firmware is not buried. A frame is whatever the operator asked for: an
+//!    opcode from the plan, one codec candidate (`--candidate N`) or an
+//!    arbitrary read frame (`--frame HEX`).
 //! 3. **Three outcomes** — `answer`, `echo`, `timeout` — plus `refused` for
 //!    opcodes that never leave the process.
-//! 4. **Abort.** A timeout aborts unconditionally; `--stop-on-deaf` also aborts
-//!    on the echo signature (that is what the HE65 V2 does once deaf: every GET
-//!    comes back as our own frame).
+//! 4. **A timeout stops the plan but is no longer fatal on its own.** The
+//!    board went deaf; the message says to replug, nothing else is sent, and
+//!    the state is recorded in the JSON (`deaf`, `deafAt`, `deafMessage`).
+//!    `--resume-after-timeout` waits and only continues when the liveness
+//!    frame answers again. `--stop-on-deaf` keeps the strict behaviour: the
+//!    echo signature (every GET comes back as our own frame, what the HE65 V2
+//!    does once deaf) aborts too.
 //! 5. **Allowlist.** Only read opcodes may be sent. A write opcode is refused
 //!    before the device is even opened (see [`refused_writes`]) and, as a
-//!    second line of defence, per-opcode inside [`sweep`].
+//!    second line of defence, per-frame inside [`sweep`].
 //!
 //! The result is a JSON map of what answered, written with `--out` so a failed
 //! session still leaves behind evidence.
@@ -29,8 +35,22 @@ use epomaker_hid::{op, packet, Transport, REPORT_LEN};
 /// The cheap frame the liveness gate uses. Answered by every board seen so far.
 pub const LIVENESS_OPCODE: u8 = op::IDENTIFY;
 
-/// Hardcoded read allowlist: catalogue `GET_*` entries below `0xF0` (the
-/// receiver owns `0xF0..=0xFF`) plus the named GETs of the codec layer.
+/// What the operator is told when the board stops answering, and what the JSON
+/// records as `deafMessage`.
+pub const DEAF_MESSAGE: &str =
+    "placa surda (board is deaf): nenhuma resposta — tire e recoloque o cabo \
+     antes de continuar (replug before continuing)";
+
+/// Hardcoded read allowlist: catalogue `GET_*` entries plus the named GETs of
+/// the codec layer, including the magnetic and identity reads the family
+/// documents.
+///
+/// The magnetic block and the identity GETs were added after the board was
+/// measured answering them: `raw 0x3151 0x5030 0xe5` came back `c8 00 ...`
+/// while every other probe echoed, so `0xE5` is a real read on this keyboard
+/// family. `0x9B`/`0x9C`/`0x9E` are the family's `GET = SET | 0x80` reads for
+/// the three magnetic registers `0x1B`/`0x1C`/`0x1E`, `0xD0` is the SKU and
+/// `0xE6` the feature bitfield.
 ///
 /// A `SET_*` opcode is deliberately absent. Adding one here is the only way the
 /// sweep can send it, which is what makes "never send a write" auditable.
@@ -71,6 +91,30 @@ pub const READ_OPCODES: &[(u8, &str)] = &[
     (0x90, "GET_KEYMATRIX_FN"),
     (0x91, "GET_DEBOUNCE"),
     (0x92, "GET_SLEEP"),
+    (0x9B, "GET_MAGNETISM_REPORT"),
+    (0x9C, "GET_MAGNETISM_CAL"),
+    (0x9E, "GET_MAGNETISM_CALMAX"),
+    (0xD0, "GET_SKU"),
+    (0xE5, "GET_MULTI_MAGNETISM"),
+    (0xE6, "GET_FEATURE_LIST"),
+];
+
+/// The opcodes that must never leave the process, named so the audit test and
+/// the refusal message can both point at them. Not used for filtering — the
+/// filter is "not on [`READ_OPCODES`]" — only as the documented refused set.
+pub const WRITE_OPCODES: &[(u8, &str)] = &[
+    (0x01, "COMMUNICATION_START"),
+    (0x02, "COMMUNICATION_END"),
+    (0x06, "SET_SLEEPTIME"),
+    (0x07, "SET_LEDPARAM"),
+    (0x09, "SET_KEYMATRIX page (yc500)"),
+    (0x0A, "SET_KEYMATRIX page (gen2)"),
+    (0x0B, "SET_KEYMATRIX page"),
+    (0x0C, "SAVE_CUSTOM_LAYER"),
+    (0x22, "SET_KEY"),
+    (0x42, "pager multi-frame burst"),
+    (0xF6, "receiver SELECT"),
+    (0xF7, "receiver STATUS"),
 ];
 
 /// Name of a read opcode, if it is on the allowlist.
@@ -107,6 +151,112 @@ pub fn refused_writes(requested: &[u8]) -> Vec<u8> {
         .collect()
 }
 
+/// The opcode a frame carries: byte 0 on the classic framing, byte 1 when the
+/// `0xAA` transport prefix shifts it (`[0xAA, op, ...]`).
+pub fn opcode_of(frame: &[u8; REPORT_LEN]) -> u8 {
+    if frame[0] == 0xAA && frame[1] != 0 {
+        frame[1]
+    } else {
+        frame[0]
+    }
+}
+
+/// One frame the sweep may send, and the opcode the allowlist judges.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Request {
+    /// The logical opcode: `0xE5` even when the wire form starts `0xAA 0xE5`.
+    pub opcode: u8,
+    /// The exact bytes handed to the device.
+    pub frame: [u8; REPORT_LEN],
+}
+
+impl Request {
+    /// A read frame with no payload, the shape the plan uses.
+    pub fn read(opcode: u8) -> Self {
+        Self {
+            opcode,
+            frame: packet(opcode, &[]),
+        }
+    }
+
+    /// A read frame with a payload (candidate pages, `0xE5` sub-index…).
+    pub fn new(opcode: u8, payload: &[u8]) -> Self {
+        Self {
+            opcode,
+            frame: packet(opcode, payload),
+        }
+    }
+
+    /// Wrap bytes that are already a full frame (`--frame`, codec candidates).
+    ///
+    /// Accepts up to [`REPORT_LEN`] bytes and zero-pads; the opcode is
+    /// [`opcode_of`], so a `0xAA`-prefixed frame is judged by its real opcode
+    /// and not by the prefix.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+        if bytes.is_empty() {
+            return Err("frame vazio".into());
+        }
+        if bytes.len() > REPORT_LEN {
+            return Err(format!(
+                "frame tem {} bytes; o máximo é {REPORT_LEN}",
+                bytes.len()
+            ));
+        }
+        let mut frame = [0u8; REPORT_LEN];
+        frame[..bytes.len()].copy_from_slice(bytes);
+        Ok(Self {
+            opcode: opcode_of(&frame),
+            frame,
+        })
+    }
+
+    /// Whether the allowlist lets this frame out.
+    pub fn is_read(&self) -> bool {
+        is_read_opcode(self.opcode)
+    }
+
+    /// The bytes as sent, trailing zeros trimmed.
+    pub fn hex(&self) -> String {
+        hex(&self.frame)
+    }
+}
+
+/// One request per opcode, payload empty: the shape the plan produces.
+pub fn requests_from_opcodes(opcodes: &[u8]) -> Vec<Request> {
+    opcodes.iter().copied().map(Request::read).collect()
+}
+
+/// Parse `e5 07 00`, `e5,07,00` or `e50700` (`0x` prefixes accepted) into a
+/// request. The first byte is the opcode; the rest is the payload.
+pub fn parse_frame(text: &str) -> Result<Request, String> {
+    let mut bytes = Vec::new();
+    for token in text.split(|c: char| c == ',' || c.is_whitespace()) {
+        let token = token.trim();
+        if token.is_empty() {
+            continue;
+        }
+        let clean = token.trim_start_matches("0x").trim_start_matches("0X");
+        if clean.is_empty()
+            || clean.len() % 2 != 0
+            || !clean.chars().all(|c| c.is_ascii_hexdigit())
+        {
+            return Err(format!(
+                "byte inválido: {token:?} (hex de dois dígitos, ex.: e5 07 00)"
+            ));
+        }
+        for chunk in clean.as_bytes().chunks(2) {
+            let pair = std::str::from_utf8(chunk).expect("hex ascii");
+            let value = u8::from_str_radix(pair, 16)
+                .map_err(|_| format!("byte inválido: {token:?}"))?;
+            bytes.push(value);
+        }
+    }
+    if bytes.is_empty() {
+        return Err("frame vazio".into());
+    }
+    Request::from_bytes(&bytes)
+}
+
 /// What one frame did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
@@ -131,7 +281,7 @@ impl Outcome {
     }
 }
 
-/// One probed opcode and what came back.
+/// One probed frame and what came back.
 #[derive(Debug, Clone)]
 pub struct Frame {
     pub opcode: u8,
@@ -139,6 +289,9 @@ pub struct Frame {
     pub outcome: Outcome,
     pub reply: Option<[u8; REPORT_LEN]>,
     pub detail: Option<String>,
+    /// The exact bytes sent; `None` for frames the gate or the allowlist built
+    /// on the sweep's behalf (they are still reported).
+    pub request: Option<[u8; REPORT_LEN]>,
 }
 
 impl Frame {
@@ -154,7 +307,13 @@ impl Frame {
             outcome,
             reply,
             detail,
+            request: None,
         }
+    }
+
+    fn with_request(mut self, request: &[u8; REPORT_LEN]) -> Self {
+        self.request = Some(*request);
+        self
     }
 }
 
@@ -164,8 +323,7 @@ impl Frame {
 pub trait Channel {
     fn exchange(
         &mut self,
-        opcode: u8,
-        payload: &[u8],
+        frame: &[u8; REPORT_LEN],
         settle_ms: u64,
     ) -> Result<[u8; REPORT_LEN], String>;
 }
@@ -191,12 +349,11 @@ impl TransportChannel {
 impl Channel for TransportChannel {
     fn exchange(
         &mut self,
-        opcode: u8,
-        payload: &[u8],
+        frame: &[u8; REPORT_LEN],
         settle_ms: u64,
     ) -> Result<[u8; REPORT_LEN], String> {
         self.transport
-            .exchange_raw(packet(opcode, payload), settle_ms)
+            .exchange_raw(*frame, settle_ms)
             .map_err(|error| error.to_string())
     }
 }
@@ -204,9 +361,9 @@ impl Channel for TransportChannel {
 /// Knobs of one sweep.
 #[derive(Debug, Clone)]
 pub struct Options {
-    /// Opcodes to probe, in order. Must already be allowlist-checked by the
+    /// Frames to probe, in order. Must already be allowlist-checked by the
     /// caller; [`sweep`] refuses anything else without sending it.
-    pub opcodes: Vec<u8>,
+    pub requests: Vec<Request>,
     /// How long to wait before reading each reply.
     pub settle_ms: u64,
     /// Quiet time between two frames.
@@ -215,16 +372,32 @@ pub struct Options {
     pub wait_ms: u64,
     /// Abort on the echo signature as well as on a timeout.
     pub stop_on_deaf: bool,
+    /// After a timeout, wait and continue only if the liveness frame answers.
+    pub resume_after_timeout: bool,
+    /// How long to wait for that answer.
+    pub resume_wait_ms: u64,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self {
-            opcodes: default_opcodes(),
+            requests: requests_from_opcodes(&default_opcodes()),
             settle_ms: 40,
             gap_ms: 120,
             wait_ms: 30_000,
             stop_on_deaf: false,
+            resume_after_timeout: false,
+            resume_wait_ms: 5_000,
+        }
+    }
+}
+
+impl Options {
+    /// Options over an explicit request list, everything else at its default.
+    pub fn with_requests(requests: Vec<Request>) -> Self {
+        Self {
+            requests,
+            ..Self::default()
         }
     }
 }
@@ -234,10 +407,19 @@ impl Default for Options {
 pub struct Sweep {
     pub liveness: Frame,
     pub liveness_attempts: usize,
-    /// Frames actually sent (one per probed opcode; refused ones excluded).
+    /// Frames actually sent (one per probed request; refused ones excluded).
     pub frames: Vec<Frame>,
     /// `None` when the sweep reached the end of the list.
     pub aborted: Option<String>,
+    /// The board stopped answering mid-plan: a timeout, or the echo signature
+    /// with `stop_on_deaf`. Always implies `aborted.is_some()`.
+    pub deaf: bool,
+    /// The opcode that triggered the deaf state.
+    pub deaf_at: Option<u8>,
+    /// How many frames timed out (a resumed sweep can have more than one).
+    pub deaf_events: usize,
+    /// How many times the liveness frame answered again after a timeout.
+    pub resumes: usize,
 }
 
 impl Sweep {
@@ -270,15 +452,18 @@ impl Sweep {
     }
 }
 
-/// Wait for a real answer to the liveness frame, then probe the list.
-pub fn sweep(channel: &mut dyn Channel, options: &Options) -> Sweep {
+/// Poll the liveness frame until it is answered or `wait_ms` runs out.
+fn wait_for_answer(
+    channel: &mut dyn Channel,
+    options: &Options,
+    wait_ms: u64,
+) -> (Frame, usize) {
     let request = packet(LIVENESS_OPCODE, &[]);
-    let deadline = Instant::now() + Duration::from_millis(options.wait_ms);
+    let deadline = Instant::now() + Duration::from_millis(wait_ms);
     let mut attempts = 0usize;
-
-    let liveness = loop {
+    loop {
         attempts += 1;
-        let frame = match channel.exchange(LIVENESS_OPCODE, &[], options.settle_ms) {
+        let frame = match channel.exchange(&request, options.settle_ms) {
             Ok(reply) if reply == request => Frame::new(
                 LIVENESS_OPCODE,
                 Outcome::Echo,
@@ -287,12 +472,20 @@ pub fn sweep(channel: &mut dyn Channel, options: &Options) -> Sweep {
             ),
             Ok(reply) => Frame::new(LIVENESS_OPCODE, Outcome::Answer, Some(reply), None),
             Err(error) => Frame::new(LIVENESS_OPCODE, Outcome::Timeout, None, Some(error)),
-        };
-        if frame.outcome == Outcome::Answer || Instant::now() >= deadline {
-            break frame;
         }
-        std::thread::sleep(Duration::from_millis(options.gap_ms.max(1)));
-    };
+        .with_request(&request);
+        if frame.outcome == Outcome::Answer || Instant::now() >= deadline {
+            return (frame, attempts);
+        }
+        if options.gap_ms > 0 {
+            std::thread::sleep(Duration::from_millis(options.gap_ms.max(1)));
+        }
+    }
+}
+
+/// Wait for a real answer to the liveness frame, then probe the list.
+pub fn sweep(channel: &mut dyn Channel, options: &Options) -> Sweep {
+    let (liveness, attempts) = wait_for_answer(channel, options, options.wait_ms);
 
     if liveness.outcome != Outcome::Answer {
         return Sweep {
@@ -302,23 +495,31 @@ pub fn sweep(channel: &mut dyn Channel, options: &Options) -> Sweep {
             aborted: Some(
                 "a placa não respondeu 0x8F a tempo; nenhum outro opcode foi enviado".to_string(),
             ),
+            deaf: false,
+            deaf_at: None,
+            deaf_events: 0,
+            resumes: 0,
         };
     }
 
     let mut frames: Vec<Frame> = Vec::new();
     let mut aborted = None;
+    let mut deaf = false;
+    let mut deaf_at: Option<u8> = None;
+    let mut deaf_events = 0usize;
+    let mut resumes = 0usize;
     let mut consumed_liveness = false;
 
-    for (index, opcode) in options.opcodes.iter().copied().enumerate() {
+    for (index, request) in options.requests.iter().enumerate() {
         if index > 0 || consumed_liveness {
             if options.gap_ms > 0 {
                 std::thread::sleep(Duration::from_millis(options.gap_ms));
             }
         }
 
-        if !is_read_opcode(opcode) {
+        if !request.is_read() {
             frames.push(Frame::new(
-                opcode,
+                request.opcode,
                 Outcome::Refused,
                 None,
                 Some("não está na allowlist de leitura; nada foi enviado".into()),
@@ -327,10 +528,12 @@ pub fn sweep(channel: &mut dyn Channel, options: &Options) -> Sweep {
         }
 
         // The liveness gate already sent (and got an answer to) 0x8F.
-        if opcode == LIVENESS_OPCODE && !consumed_liveness {
+        if request.opcode == LIVENESS_OPCODE && request.frame == packet(LIVENESS_OPCODE, &[])
+            && !consumed_liveness
+        {
             consumed_liveness = true;
             frames.push(Frame {
-                name: read_name(opcode),
+                name: read_name(request.opcode),
                 detail: Some(format!(
                     "resposta da verificação inicial ({attempts} tentativa(s))"
                 )),
@@ -339,30 +542,66 @@ pub fn sweep(channel: &mut dyn Channel, options: &Options) -> Sweep {
             continue;
         }
 
-        let request = packet(opcode, &[]);
-        let frame = match channel.exchange(opcode, &[], options.settle_ms) {
-            Ok(reply) if reply == request => Frame::new(
-                opcode,
+        let sent = request.frame;
+        let frame = match channel.exchange(&sent, options.settle_ms) {
+            Ok(reply) if reply == sent => Frame::new(
+                request.opcode,
                 Outcome::Echo,
                 Some(reply),
                 Some("eco do próprio pedido".into()),
             ),
-            Ok(reply) => Frame::new(opcode, Outcome::Answer, Some(reply), None),
-            Err(error) => Frame::new(opcode, Outcome::Timeout, None, Some(error)),
-        };
+            Ok(reply) => Frame::new(request.opcode, Outcome::Answer, Some(reply), None),
+            Err(error) => Frame::new(request.opcode, Outcome::Timeout, None, Some(error)),
+        }
+        .with_request(&sent);
         let outcome = frame.outcome;
         frames.push(frame);
 
         if outcome == Outcome::Timeout {
+            deaf_events += 1;
+            deaf_at = Some(request.opcode);
+
+            if options.resume_after_timeout && !options.stop_on_deaf {
+                let (check, check_attempts) =
+                    wait_for_answer(channel, options, options.resume_wait_ms);
+                let back = check.outcome == Outcome::Answer;
+                frames.push(Frame {
+                    detail: Some(format!(
+                        "verificação de vida depois do timeout de 0x{:02x} ({} tentativa(s)): {}",
+                        request.opcode,
+                        check_attempts,
+                        if back { "a placa voltou" } else { "ainda em silêncio" }
+                    )),
+                    ..check
+                });
+                if back {
+                    resumes += 1;
+                    continue;
+                }
+                aborted = Some(format!(
+                    "0x{:02x} não respondeu e 0x8F não voltou em {} ms: {DEAF_MESSAGE}",
+                    request.opcode, options.resume_wait_ms
+                ));
+                deaf = true;
+                break;
+            }
+
             aborted = Some(format!(
-                "0x{opcode:02x} não respondeu: assinatura de surdez, varredura interrompida"
+                "0x{:02x} não respondeu: {DEAF_MESSAGE}",
+                request.opcode
             ));
+            deaf = true;
             break;
         }
+
         if outcome == Outcome::Echo && options.stop_on_deaf {
+            deaf_events += 1;
+            deaf_at = Some(request.opcode);
             aborted = Some(format!(
-                "0x{opcode:02x} voltou como eco: assinatura de surdez, varredura interrompida"
+                "0x{:02x} voltou como eco: assinatura de surdez; {DEAF_MESSAGE}",
+                request.opcode
             ));
+            deaf = true;
             break;
         }
     }
@@ -372,6 +611,10 @@ pub fn sweep(channel: &mut dyn Channel, options: &Options) -> Sweep {
         liveness_attempts: attempts,
         frames,
         aborted,
+        deaf,
+        deaf_at,
+        deaf_events,
+        resumes,
     }
 }
 
@@ -400,6 +643,7 @@ pub fn to_json(vendor_id: u16, product_id: u16, sweep: &Sweep, options: &Options
                 "hex": format!("{:02x}", frame.opcode),
                 "name": frame.name,
                 "outcome": frame.outcome.label(),
+                "request": frame.request.map(|request| hex(&request)),
                 "reply": frame.reply.map(|reply| hex(&reply)),
             });
             if let Some(detail) = &frame.detail {
@@ -422,6 +666,13 @@ pub fn to_json(vendor_id: u16, product_id: u16, sweep: &Sweep, options: &Options
         "gapMs": options.gap_ms,
         "waitMs": options.wait_ms,
         "stopOnDeaf": options.stop_on_deaf,
+        "resumeAfterTimeout": options.resume_after_timeout,
+        "resumeWaitMs": options.resume_wait_ms,
+        "deaf": sweep.deaf,
+        "deafAt": sweep.deaf_at.map(|code| format!("{code:02x}")),
+        "deafEvents": sweep.deaf_events,
+        "deafMessage": if sweep.deaf { Some(DEAF_MESSAGE) } else { None },
+        "resumes": sweep.resumes,
         "aborted": sweep.aborted.is_some(),
         "abortReason": sweep.aborted,
         "probed": sweep.frames.len(),
@@ -475,27 +726,66 @@ pub fn parse_opcodes(text: &str) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
 
-    /// A firmware that answers from a script: `(opcode, behaviour)`.
+    /// A firmware that answers from a script: `(opcode, behaviour)`, plus an
+    /// optional sequence of outcomes consumed before the script repeats.
     #[derive(Default)]
     struct Scripted {
         answers: Vec<(u8, ScriptedOutcome)>,
-        sent: Vec<u8>,
+        sequence: Vec<(u8, Vec<ScriptedOutcome>)>,
+        sent: Vec<[u8; REPORT_LEN]>,
     }
 
+    #[derive(Clone)]
     enum ScriptedOutcome {
         Answer([u8; REPORT_LEN]),
         Echo,
         Timeout,
     }
 
+    impl Scripted {
+        fn new(answers: Vec<(u8, ScriptedOutcome)>) -> Self {
+            Self {
+                answers,
+                sequence: Vec::new(),
+                sent: Vec::new(),
+            }
+        }
+
+        /// Outcomes for one opcode, in order; the last one repeats.
+        fn with_sequence(mut self, opcode: u8, outcomes: Vec<ScriptedOutcome>) -> Self {
+            self.sequence.push((opcode, outcomes));
+            self
+        }
+
+        fn opcodes(&self) -> Vec<u8> {
+            self.sent.iter().map(opcode_of).collect()
+        }
+    }
+
     impl Channel for Scripted {
         fn exchange(
             &mut self,
-            opcode: u8,
-            _payload: &[u8],
+            frame: &[u8; REPORT_LEN],
             _settle_ms: u64,
         ) -> Result<[u8; REPORT_LEN], String> {
-            self.sent.push(opcode);
+            self.sent.push(*frame);
+            let opcode = opcode_of(frame);
+            if let Some((_, outcomes)) = self
+                .sequence
+                .iter_mut()
+                .find(|(code, outcomes)| *code == opcode && !outcomes.is_empty())
+            {
+                let outcome = if outcomes.len() > 1 {
+                    outcomes.remove(0)
+                } else {
+                    outcomes[0].clone()
+                };
+                return match outcome {
+                    ScriptedOutcome::Answer(reply) => Ok(reply),
+                    ScriptedOutcome::Echo => Ok(*frame),
+                    ScriptedOutcome::Timeout => Err("timeout".into()),
+                };
+            }
             match self
                 .answers
                 .iter()
@@ -503,7 +793,7 @@ mod tests {
                 .map(|(_, outcome)| outcome)
             {
                 Some(ScriptedOutcome::Answer(reply)) => Ok(*reply),
-                Some(ScriptedOutcome::Echo) => Ok(packet(opcode, &[])),
+                Some(ScriptedOutcome::Echo) => Ok(*frame),
                 Some(ScriptedOutcome::Timeout) | None => Err("timeout".into()),
             }
         }
@@ -525,23 +815,57 @@ mod tests {
 
     fn options(opcodes: &[u8]) -> Options {
         Options {
-            opcodes: opcodes.to_vec(),
+            requests: requests_from_opcodes(opcodes),
             settle_ms: 0,
             gap_ms: 0,
             wait_ms: 50,
             stop_on_deaf: false,
+            resume_after_timeout: false,
+            resume_wait_ms: 0,
+        }
+    }
+
+    #[test]
+    fn the_allowlist_admits_the_magnetic_reads_and_still_refuses_every_write() {
+        // Measured on the board: 0xE5 answers, so the family's magnetic and
+        // identity reads are reads.
+        for opcode in [0xE5, 0x9C, 0x9E, 0x9B, 0xD0, 0xE6] {
+            assert!(
+                is_read_opcode(opcode),
+                "0x{opcode:02x} tem de estar na allowlist"
+            );
+            assert!(read_name(opcode).is_some());
+        }
+        // The refused set the operator relies on: session frames, every
+        // SET_* the family documents, the macro/backup writes and the
+        // multi-frame pager burst.
+        for opcode in [0x01, 0x02, 0x07, 0x09, 0x0C, 0x42] {
+            assert!(
+                !is_read_opcode(opcode),
+                "0x{opcode:02x} é escrita e não pode ser enviada"
+            );
+        }
+        for (opcode, _) in WRITE_OPCODES {
+            assert!(!is_read_opcode(*opcode), "0x{opcode:02x} na allowlist");
+        }
+        assert_eq!(
+            refused_writes(&[0xE5, 0x01, 0x9C, 0x07, 0xE6]),
+            vec![0x01, 0x07]
+        );
+        // The default plan carries the new reads, liveness first.
+        let default = default_opcodes();
+        assert_eq!(default[0], LIVENESS_OPCODE);
+        for opcode in [0xE5, 0x9C, 0x9E, 0x9B, 0xD0, 0xE6] {
+            assert!(default.contains(&opcode));
         }
     }
 
     #[test]
     fn an_echo_is_detected_even_though_it_is_not_an_error() {
-        let mut channel = Scripted {
-            answers: vec![
-                (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
-                (0x80, ScriptedOutcome::Echo),
-            ],
-            sent: Vec::new(),
-        };
+        let mut channel = Scripted::new(vec![
+            (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
+            (0x80, ScriptedOutcome::Echo),
+        ]);
         let sweep = sweep(&mut channel, &options(&[0x8F, 0x80]));
         assert_eq!(sweep.liveness.outcome, Outcome::Answer);
         assert_eq!(
@@ -552,6 +876,7 @@ mod tests {
         assert_eq!(sweep.frames[1].outcome, Outcome::Echo);
         assert_eq!(sweep.echoes(), 1);
         assert_eq!(sweep.answered(), 1);
+        assert!(!sweep.deaf, "um eco isolado não é surdez por omissão");
     }
 
     #[test]
@@ -561,61 +886,202 @@ mod tests {
         assert!(sweep.aborted.is_some());
         assert!(sweep.frames.is_empty());
         assert!(
-            channel.sent.iter().all(|opcode| *opcode == 0x8F),
+            channel.sent.iter().all(|frame| opcode_of(frame) == 0x8F),
             "só a verificação foi enviada"
         );
         assert_eq!(sweep.liveness.outcome, Outcome::Timeout);
+        assert!(!sweep.deaf, "a porta de vida é outra condição");
     }
 
     #[test]
-    fn a_timeout_aborts_the_sweep_without_stop_on_deaf() {
-        let mut channel = Scripted {
-            answers: vec![
-                (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
-                (0x80, ScriptedOutcome::Answer(answer(0x80, &[0x01]))),
-                (0x87, ScriptedOutcome::Timeout),
-            ],
-            sent: Vec::new(),
-        };
-        let sweep = sweep(&mut channel, &options(&[0x8F, 0x80, 0x87, 0x88]));
-        assert!(sweep.aborted.as_deref().unwrap().contains("0x87"));
+    fn a_timeout_records_the_deaf_state_and_stops_sending() {
+        let mut channel = Scripted::new(vec![
+            (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
+            (0x80, ScriptedOutcome::Answer(answer(0x80, &[0x01]))),
+            (0x87, ScriptedOutcome::Timeout),
+        ]);
+        let opts = options(&[0x8F, 0x80, 0x87, 0x88]);
+        let sweep = sweep(&mut channel, &opts);
+
+        assert!(sweep.deaf, "o timeout marca a placa como surda");
+        assert_eq!(sweep.deaf_at, Some(0x87));
+        assert_eq!(sweep.deaf_events, 1);
+        assert_eq!(sweep.resumes, 0);
+        let reason = sweep.aborted.as_deref().expect("motivo registrado");
+        assert!(reason.contains("0x87"), "motivo: {reason}");
+        assert!(reason.contains("replug"), "motivo: {reason}");
+        assert!(sweep.frames[2].detail.is_some());
         assert_eq!(sweep.frames.len(), 3, "0x88 nunca é enviado");
         assert_eq!(sweep.timeouts(), 1);
         assert_eq!(sweep.answered(), 2);
-        assert!(!channel.sent.contains(&0x88));
+        assert!(!channel.opcodes().contains(&0x88));
+
+        let value: serde_json::Value =
+            serde_json::from_str(&to_json(0x3151, 0x5030, &sweep, &opts)).expect("JSON válido");
+        assert_eq!(value["deaf"], true);
+        assert_eq!(value["deafAt"], "87");
+        assert_eq!(value["deafEvents"], 1);
+        assert!(value["deafMessage"].as_str().unwrap().contains("replug"));
+        assert_eq!(value["aborted"], true);
+        assert!(value["abortReason"].as_str().unwrap().contains("0x87"));
+        assert_eq!(value["frames"][2]["outcome"], "timeout");
+        assert!(
+            value["frames"][2]["request"]
+                .as_str()
+                .unwrap()
+                .starts_with("87"),
+            "o pedido enviado fica registrado: {:?}",
+            value["frames"][2]["request"]
+        );
+    }
+
+    #[test]
+    fn resume_after_timeout_continues_when_the_liveness_frame_answers_again() {
+        let mut channel = Scripted::new(vec![
+            (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
+            (0x88, ScriptedOutcome::Answer(answer(0x88, &[9]))),
+        ])
+        .with_sequence(0x87, vec![ScriptedOutcome::Timeout, ScriptedOutcome::Echo]);
+        let mut opts = options(&[0x8F, 0x87, 0x88]);
+        opts.resume_after_timeout = true;
+        let sweep = sweep(&mut channel, &opts);
+
+        assert!(!sweep.deaf, "a placa voltou: não termina surda");
+        assert_eq!(sweep.resumes, 1);
+        assert_eq!(sweep.deaf_events, 1);
+        assert_eq!(sweep.deaf_at, Some(0x87));
+        assert!(sweep.aborted.is_none());
+        // 0x8F (porta), 0x87 (timeout), 0x8F (retomada), 0x88: o plano segue do
+        // próximo frame, sem reenviar o que estourou.
+        assert_eq!(sweep.frames.len(), 4);
+        assert_eq!(channel.opcodes(), vec![0x8F, 0x87, 0x8F, 0x88]);
+        assert_eq!(sweep.answered(), 3);
+        assert_eq!(sweep.frames[2].opcode, 0x8F, "a sonda de vida foi refeita");
+        assert_eq!(sweep.frames[2].outcome, Outcome::Answer);
+        assert!(
+            sweep.frames[2].detail.as_deref().unwrap().contains("voltou"),
+            "detalhe: {:?}",
+            sweep.frames[2].detail
+        );
+        assert!(channel.opcodes().contains(&0x88), "o plano continuou");
+
+        let value: serde_json::Value =
+            serde_json::from_str(&to_json(0x3151, 0x5030, &sweep, &opts)).expect("JSON válido");
+        assert_eq!(value["deaf"], false);
+        assert_eq!(value["resumes"], 1);
+        assert_eq!(value["deafEvents"], 1);
+        assert!(value["deafMessage"].is_null());
+        assert_eq!(value["resumeAfterTimeout"], true);
+    }
+
+    #[test]
+    fn resume_that_never_sees_the_liveness_frame_again_stays_deaf() {
+        let mut channel = Scripted::new(vec![(LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify()))])
+            .with_sequence(LIVENESS_OPCODE, vec![ScriptedOutcome::Answer(he65_identify()), ScriptedOutcome::Timeout])
+            .with_sequence(0x87, vec![ScriptedOutcome::Timeout]);
+        let mut opts = options(&[0x8F, 0x87, 0x88]);
+        opts.resume_after_timeout = true;
+        let sweep = sweep(&mut channel, &opts);
+
+        assert!(sweep.deaf);
+        assert_eq!(sweep.resumes, 0);
+        let reason = sweep.aborted.as_deref().expect("motivo");
+        assert!(reason.contains("0x87") && reason.contains("0x8F"), "{reason}");
+        assert!(reason.contains("replug"), "{reason}");
+        assert!(!channel.opcodes().contains(&0x88), "nada mais é enviado");
+    }
+
+    #[test]
+    fn a_frame_with_payload_goes_out_verbatim_and_the_echo_matches_it() {
+        let request = parse_frame("e5 07 00").expect("frame válido");
+        assert_eq!(request.opcode, 0xE5);
+        assert_eq!(&request.frame[..3], &[0xE5, 0x07, 0x00]);
+
+        let mut channel = Scripted::new(vec![
+            (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
+            (0xE5, ScriptedOutcome::Answer(packet(0xE5, &[0xC8, 0x00]))),
+            (0x87, ScriptedOutcome::Echo),
+        ]);
+        let opts = Options::with_requests(vec![Request::read(0x8F), request.clone(), Request::read(0x87)]);
+        let sweep = sweep(&mut channel, &opts);
+
+        let sent = sweep.frames[1].request.expect("o pedido foi registrado");
+        assert_eq!(&sent[..3], &[0xE5, 0x07, 0x00], "payload enviado como veio");
+        assert_eq!(sweep.frames[1].outcome, Outcome::Answer);
+        assert_eq!(sweep.frames[2].outcome, Outcome::Echo);
+        assert_eq!(sweep.answered(), 2);
+    }
+
+    #[test]
+    fn a_write_frame_is_refused_without_being_sent() {
+        let write = parse_frame("07 01 00").expect("frame válido");
+        assert_eq!(write.opcode, 0x07);
+        assert!(!write.is_read());
+
+        let mut channel =
+            Scripted::new(vec![(LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify()))]);
+        let opts = Options::with_requests(vec![Request::read(0x8F), write]);
+        let sweep = sweep(&mut channel, &opts);
+
+        assert_eq!(sweep.frames[1].outcome, Outcome::Refused);
+        assert_eq!(sweep.refused(), 1);
+        assert_eq!(channel.opcodes(), vec![0x8F], "0x07 nunca saiu");
+    }
+
+    #[test]
+    fn a_prefixed_frame_is_judged_by_the_opcode_behind_the_aa_header() {
+        let read = parse_frame("aa 07 00").expect("frame válido");
+        assert_eq!(read.opcode, 0x07, "0xAA é transporte, não o opcode");
+        assert!(!read.is_read());
+
+        let magnetic = parse_frame("aa e5 07 00").expect("frame válido");
+        assert_eq!(magnetic.opcode, 0xE5);
+        assert!(magnetic.is_read());
+        assert_eq!(&magnetic.frame[..4], &[0xAA, 0xE5, 0x07, 0x00]);
     }
 
     #[test]
     fn an_echo_aborts_only_with_stop_on_deaf() {
-        let mut channel = Scripted {
-            answers: vec![
-                (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
-                (0x80, ScriptedOutcome::Echo),
-                (0x87, ScriptedOutcome::Answer(answer(0x87, &[1, 2]))),
-            ],
-            sent: Vec::new(),
-        };
+        let answers = vec![
+            (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
+            (0x80, ScriptedOutcome::Echo),
+            (0x87, ScriptedOutcome::Answer(answer(0x87, &[1, 2]))),
+        ];
+        let mut channel = Scripted::new(answers.clone());
         let mut opts = options(&[0x8F, 0x80, 0x87]);
         let continuous = sweep(&mut channel, &opts);
         assert!(continuous.aborted.is_none());
+        assert!(!continuous.deaf);
         assert_eq!(continuous.frames.len(), 3);
         assert_eq!(continuous.echoes(), 1);
         assert_eq!(continuous.answered(), 2);
 
-        let mut channel = Scripted {
-            answers: vec![
-                (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
-                (0x80, ScriptedOutcome::Echo),
-                (0x87, ScriptedOutcome::Answer(answer(0x87, &[1, 2]))),
-            ],
-            sent: Vec::new(),
-        };
+        let mut channel = Scripted::new(answers);
         opts.stop_on_deaf = true;
         let stopped = sweep(&mut channel, &opts);
-        assert!(stopped.aborted.as_deref().unwrap().contains("0x80"));
+        let reason = stopped.aborted.as_deref().expect("motivo");
+        assert!(reason.contains("0x80"), "{reason}");
+        assert!(reason.contains("replug"), "{reason}");
+        assert!(stopped.deaf, "com --stop-on-deaf o eco é a assinatura de surdez");
+        assert_eq!(stopped.deaf_at, Some(0x80));
         assert_eq!(stopped.frames.len(), 2);
         assert_eq!(stopped.echoes(), 1);
-        assert!(!channel.sent.contains(&0x87));
+        assert!(!channel.opcodes().contains(&0x87));
+    }
+
+    #[test]
+    fn stop_on_deaf_wins_over_resume_after_timeout() {
+        // The CLI refuses the pair; the sweep must still never resume under
+        // --stop-on-deaf if a caller builds the options directly.
+        let mut channel = Scripted::new(vec![(LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify()))])
+            .with_sequence(0x87, vec![ScriptedOutcome::Timeout]);
+        let mut opts = options(&[0x8F, 0x87, 0x88]);
+        opts.stop_on_deaf = true;
+        opts.resume_after_timeout = true;
+        let sweep = sweep(&mut channel, &opts);
+        assert!(sweep.deaf);
+        assert_eq!(sweep.resumes, 0);
+        assert!(!channel.opcodes().contains(&0x88));
     }
 
     #[test]
@@ -629,40 +1095,32 @@ mod tests {
         assert!(!is_read_opcode(0xF7), "receiver STATUS");
         assert_eq!(refused_writes(&[0x8F, 0x07, 0x09]), vec![0x07, 0x09]);
 
-        let mut channel = Scripted {
-            answers: vec![(LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify()))],
-            sent: Vec::new(),
-        };
+        let mut channel =
+            Scripted::new(vec![(LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify()))]);
         let sweep = sweep(&mut channel, &options(&[0x8F, 0x07]));
         assert_eq!(sweep.frames[1].outcome, Outcome::Refused);
-        assert_eq!(channel.sent, vec![0x8F], "o 0x07 não foi enviado");
+        assert_eq!(channel.opcodes(), vec![0x8F], "o 0x07 não foi enviado");
     }
 
     #[test]
     fn the_liveness_frame_is_not_sent_twice() {
-        let mut channel = Scripted {
-            answers: vec![
-                (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
-                (0x80, ScriptedOutcome::Answer(answer(0x80, &[1]))),
-            ],
-            sent: Vec::new(),
-        };
+        let mut channel = Scripted::new(vec![
+            (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
+            (0x80, ScriptedOutcome::Answer(answer(0x80, &[1]))),
+        ]);
         let sweep = sweep(&mut channel, &options(&[0x8F, 0x80]));
-        assert_eq!(channel.sent, vec![0x8F, 0x80]);
+        assert_eq!(channel.opcodes(), vec![0x8F, 0x80]);
         assert_eq!(sweep.frames[0].opcode, 0x8F);
         assert_eq!(sweep.frames[0].outcome, Outcome::Answer);
     }
 
     #[test]
     fn the_json_maps_the_opcode_to_its_answer() {
-        let mut channel = Scripted {
-            answers: vec![
-                (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
-                (0x80, ScriptedOutcome::Answer(answer(0x80, &[0xAA]))),
-                (0x87, ScriptedOutcome::Echo),
-            ],
-            sent: Vec::new(),
-        };
+        let mut channel = Scripted::new(vec![
+            (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
+            (0x80, ScriptedOutcome::Answer(answer(0x80, &[0xAA]))),
+            (0x87, ScriptedOutcome::Echo),
+        ]);
         let opts = options(&[0x8F, 0x80, 0x87]);
         let sweep = sweep(&mut channel, &opts);
         let text = to_json(0x3151, 0x5030, &sweep, &opts);
@@ -670,9 +1128,14 @@ mod tests {
         assert_eq!(value["answeredCount"], 2);
         assert_eq!(value["echoes"], 1);
         assert_eq!(value["aborted"], false);
+        assert_eq!(value["deaf"], false);
         assert!(value["answered"]["8f"].is_string());
         assert!(value["answered"]["87"].is_null(), "echo não entra no mapa");
         assert_eq!(value["frames"][2]["outcome"], "echo");
+        assert!(value["frames"][1]["request"]
+            .as_str()
+            .unwrap()
+            .starts_with("80"));
     }
 
     #[test]
@@ -681,5 +1144,22 @@ mod tests {
         assert_eq!(parse_opcodes("0x8f 0x87").unwrap(), vec![0x8F, 0x87]);
         assert!(parse_opcodes("zz").is_err());
         assert!(parse_opcodes("").is_err());
+    }
+
+    #[test]
+    fn frames_parse_from_spaced_compact_and_prefixed_hex() {
+        assert_eq!(
+            parse_frame("e5 07 00").unwrap().frame[..3],
+            [0xE5, 0x07, 0x00]
+        );
+        assert_eq!(parse_frame("e50700").unwrap().opcode, 0xE5);
+        assert_eq!(parse_frame("0xe5,0x07").unwrap().opcode, 0xE5);
+        assert!(parse_frame("").is_err(), "frame vazio é erro");
+        assert!(parse_frame("e").is_err(), "nibble solto é erro");
+        assert!(parse_frame("zz").is_err());
+        assert!(
+            parse_frame(&"00 ".repeat(REPORT_LEN + 1)).is_err(),
+            "mais de 64 bytes é erro"
+        );
     }
 }

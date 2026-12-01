@@ -52,7 +52,7 @@ def main():
     present = set(crates())
 
     # Optional: mapping that resolves records the family classifier could not.
-    mapping = {}
+    mapping: dict[tuple, str] = {}
     map_path = os.path.join(ROOT, "crates/unknown-mapping/data/mapping.json")
     if os.path.exists(map_path):
         raw = load("crates/unknown-mapping/data/mapping.json")
@@ -67,7 +67,10 @@ def main():
         }
         for row in rows:
             fam = (row.get("resolution") or {}).get("family")
-            mapping[row.get("registryIndex")] = canonical.get(fam, fam)
+            # Keyed by model identity, not array slot: the mapping moves with
+            # the record when the registry is reindexed.
+            key = (row.get("vendorId"), row.get("productId"), row.get("name"))
+            mapping[key] = canonical.get(fam, fam)
 
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     # Same authority rule as epomaker_registry::Family::classify_record: a
@@ -77,7 +80,7 @@ def main():
     gen2_classes = {"ze", "ry5088_mlcy_epomakerhe65pro"}
     gen2_device_ids = {2959, 3417}
     families = {}
-    for index, rec in enumerate(inventory):
+    for rec in inventory:
         desc = rec.get("description") or ""
         fam = "Unknown"
         config_class = (rec.get("configClass") or "").lower()
@@ -103,7 +106,10 @@ def main():
         # Same rule as the Rust classifier: the factory-chain mapping only
         # overrides records the description could not resolve.
         if fam == "Unknown":
-            fam = mapping.get(index, "Unknown")
+            fam = mapping.get(
+                (rec.get("vendorId"), rec.get("productId"), rec.get("name")),
+                "Unknown",
+            )
         families[fam] = families.get(fam, 0) + 1
 
     total = len(inventory)
