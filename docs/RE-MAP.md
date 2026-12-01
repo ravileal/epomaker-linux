@@ -212,6 +212,11 @@ descrição — e é a causa raiz da surdez: o `0x09` que mandávamos como leitu
 | `0xE5` leitura de eixo magnético | resposta real (`c8 00 ...`) |
 | `0x8A` GET_KEYMATRIX com `[perfil,FF,página,len,last,os]` | resposta com zeros, não eco |
 | `0x84 0x86 0x89 0x91 0x83 0x80 0x13 0x09` | eco do próprio pedido |
+| `probe-sweep` com allowlist | abortou em `0x84` (eco), 0 timeouts: a placa continua viva, só não responde |
+
+**Hipótese aberta:** a família gen2 usa frames com prefixo `0xAA` em parte dos comandos
+(`[0xAA,0x42,...]` no pager de LED, `[0xAA,0x37,page,0]` no 2.4G). Nenhum GET nosso tem esse
+prefixo — é o primeiro suspeito para a placa responder só ao identify.
 
 **Regra que ficou:** eco não é resposta (o `get()` e o `snapshot` agora recusam frame
 idêntico ao pedido), e numeração de outra família pode escrever em registrador vivo.

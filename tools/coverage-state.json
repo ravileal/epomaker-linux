@@ -11,31 +11,31 @@
       "name": "inventário + transporte",
       "weight": 0.3,
       "progress": 1.0,
-      "evidence": "71/71 classificados, 13 variantes, checksums, relay 2.4G, discovery por coleção"
+      "evidence": "71/71 classificados, 13 variantes, descritor real da HE65 V2 lido (FFFF/2, feature 64 B sem report ID)"
     },
     {
       "name": "codecs por família",
       "weight": 0.25,
-      "progress": 0.95,
-      "evidence": "todas as 7 famílias com codec: 71/71 modelos; Nex LITE veio do WASM do SDK"
+      "progress": 0.97,
+      "evidence": "7 famílias; per-key RGB ROYUAN (0x0C/0x8C, 126 teclas, 7 páginas) e normalização Nex LITE transcrita do WAT com 924 frames de varredura"
     },
     {
       "name": "leitura e escrita segura",
       "weight": 0.25,
-      "progress": 0.9,
-      "evidence": "regiões por família (yc500, gen2, VIA, 睿联威) com backup/diff/restore, daemon em socket, prova virtual completa"
+      "progress": 0.92,
+      "evidence": "regiões por família incl. per-key; daemon, harness e agora probe-sweep com allowlist de leitura e aborto na surdez"
     },
     {
       "name": "prova em hardware",
       "weight": 0.15,
-      "progress": 0.05,
-      "evidence": "0/7 famílias com proof physical; existe 1 proof virtual (uhid) e o verify recusa tratá-lo como hardware"
+      "progress": 0.1,
+      "evidence": "HE65 V2 responde 0x8F (id 0x0D59) e 0xE5; demais GETs ecoam — 0/7 famílias com proof physical"
     },
     {
       "name": "daemon/API",
       "weight": 0.05,
       "progress": 0.85,
-      "evidence": "epomakerd: 13 métodos JSON-RPC em socket 0600, watch.subscribe, gate de confirmação; testado à mão"
+      "evidence": "13 métodos JSON-RPC em socket 0600; falta unit systemd e consumidor de watch"
     }
   ]
 }
