@@ -36,6 +36,11 @@ pub mod receiver {
 
 /// Keyboard opcodes shared by both ROYUAN command families.
 pub mod op {
+    /// Opens a vendor session; the Windows app sends it before the first
+    /// command of a batch (`COMMUNICATION_START` in the hub bundle vocabulary).
+    pub const COMMUNICATION_START: u8 = 0x01;
+    /// Closes the vendor session (`COMMUNICATION_END` in the same vocabulary).
+    pub const COMMUNICATION_END: u8 = 0x02;
     pub const IDENTIFY: u8 = 0x8F;
     pub const REVISION: u8 = 0x80;
     pub const LEDPARAM_GET: u8 = 0x87;
@@ -158,11 +163,16 @@ impl Transport {
     }
 
     /// `GET` convenience: send the opcode and require the opcode echoed back.
+    ///
+    /// A feature-report read after a write the device ignored hands back the
+    /// frame we just sent, so an identical frame is treated as no answer —
+    /// otherwise every unsupported GET looks like a successful read.
     pub fn get(&self, opcode: u8, payload: &[u8]) -> Result<[u8; REPORT_LEN], Error> {
+        let request = packet(opcode, payload);
         let reply = self
-            .command(packet(opcode, payload), true, 20)?
+            .command(request, true, 20)?
             .ok_or(Error::NoReply { opcode })?;
-        if reply[0] != opcode {
+        if reply[0] != opcode || reply == request {
             return Err(Error::NoReply { opcode });
         }
         Ok(reply)

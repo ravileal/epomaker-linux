@@ -41,12 +41,16 @@ pub fn run(vendor_id: u16, product_id: u16, candidates: &[(String, u8)]) -> Vec<
             error: None,
         };
         if let Some(t) = &direct {
-            match t.command(packet(*opcode, &[]), true, 20) {
-                Ok(Some(reply)) if reply[0] == *opcode => {
+            let request = packet(*opcode, &[]);
+            match t.command(request, true, 20) {
+                Ok(Some(reply)) if reply[0] == *opcode && reply != request => {
                     probe.ok = true;
                     probe.reply = Some(reply);
                 }
-                Ok(_) => probe.error = Some("no echo".into()),
+                // A read that returns our own frame is not an answer: the board
+                // ignored the opcode and hidapi handed back the last write.
+                Ok(Some(_)) => probe.error = Some("echo only".into()),
+                Ok(None) => probe.error = Some("no echo".into()),
                 Err(e) => probe.error = Some(e.to_string()),
             }
         } else if let Some(r) = &relay {

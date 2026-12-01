@@ -32,6 +32,9 @@ USAGE:
     epomaker protocol             show the named command tables
     epomaker scan                 enumerate HID devices and resolve them
     epomaker identify [VID PID]   identify a board (relay flow if wireless)
+    epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]
+                                  send one frame and show the reply verbatim,
+                                  flagging a frame that is just our own echo
     epomaker status [VID PID]     read 2.4G receiver status frame
 
     epomaker backup VID PID --out PATH [--note TEXT] [--family F] [--plan]
@@ -70,6 +73,7 @@ fn main() -> ExitCode {
         "snapshot" => with_ids(&args[1..], snapshot_cmd),
         "scan" => scan(),
         "identify" => with_ids(&args[1..], identify),
+        "raw" => raw_cmd(&args[1..]),
         "status" => with_ids(&args[1..], status),
         "backup" => backup_cmd(&args[1..]),
         "diff" => diff_cmd(&args[1..]),
@@ -326,6 +330,100 @@ fn scan() -> ExitCode {
     }
     println!("\n{found} HID interface(s) matched the registry");
     ExitCode::SUCCESS
+}
+
+/// `raw VID PID OPCODE [HEX]` — send one frame and show the reply verbatim.
+///
+/// `--session` wraps the exchange in `COMMUNICATION_START` (0x01) and
+/// `COMMUNICATION_END` (0x02), which is what the vendor app does around every
+/// vendor batch. `--report-id N` and `--settle MS` expose the two knobs that
+/// decide whether a board answers at all. The verdict line exists because a
+/// feature-report read after a write the device ignored returns our own frame.
+fn raw_cmd(args: &[String]) -> ExitCode {
+    let vid = args.first().and_then(|s| parse_id(s));
+    let pid = args.get(1).and_then(|s| parse_id(s));
+    let opcode = args.get(2).and_then(|s| parse_id(s)).map(|v| v as u8);
+    let (Some(vid), Some(pid), Some(opcode)) = (vid, pid, opcode) else {
+        eprintln!("usage: epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]");
+        return ExitCode::FAILURE;
+    };
+    let session = args.iter().any(|a| a == "--session");
+    let report_id = flag_value(args, "--report-id")
+        .and_then(|v| parse_id(&v))
+        .unwrap_or(0) as u8;
+    let settle = flag_value(args, "--settle")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(20);
+    let payload = args
+        .iter()
+        .skip(3)
+        .find(|a| !a.starts_with("--"))
+        .and_then(|h| hex_bytes(h))
+        .unwrap_or_default();
+
+    let mut transport = match Transport::open(vid, pid) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("open: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    transport.set_report_id(report_id);
+
+    if session {
+        let start = epomaker_hid::packet(op::COMMUNICATION_START, &[]);
+        match transport.exchange_raw(start, settle) {
+            Ok(r) => println!("session start (0x01) -> {}", hex(&r[..8])),
+            Err(e) => println!("session start (0x01) sem resposta: {e}"),
+        }
+    }
+
+    let request = epomaker_hid::packet(opcode, &payload);
+    let code = match transport.exchange_raw(request, settle) {
+        Ok(reply) => {
+            println!("pedido  : {}", hex(&request));
+            println!("resposta: {}", hex(&reply));
+            if reply == request {
+                println!("veredito: ECO do próprio pedido — o aparelho não respondeu");
+                ExitCode::FAILURE
+            } else {
+                println!("veredito: resposta do aparelho");
+                println!("payload : {}", hex(&reply[1..9]));
+                ExitCode::SUCCESS
+            }
+        }
+        Err(e) => {
+            println!("erro: {e}");
+            ExitCode::FAILURE
+        }
+    };
+
+    if session {
+        let end = epomaker_hid::packet(op::COMMUNICATION_END, &[]);
+        match transport.exchange_raw(end, settle) {
+            Ok(r) => println!("session end (0x02) -> {}", hex(&r[..8])),
+            Err(e) => println!("session end (0x02) sem resposta: {e}"),
+        }
+    }
+    code
+}
+
+fn flag_value(args: &[String], flag: &str) -> Option<String> {
+    args.iter()
+        .position(|a| a == flag)
+        .and_then(|i| args.get(i + 1))
+        .cloned()
+}
+
+fn hex_bytes(s: &str) -> Option<Vec<u8>> {
+    let clean: String = s.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
+    if clean.len() % 2 != 0 {
+        return None;
+    }
+    (0..clean.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&clean[i..i + 2], 16).ok())
+        .collect()
 }
 
 fn with_ids(args: &[String], f: fn(u16, u16) -> ExitCode) -> ExitCode {
