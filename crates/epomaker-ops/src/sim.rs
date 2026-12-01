@@ -71,6 +71,10 @@ pub struct SimulatedKeyboard {
     family: Family,
     slots: BTreeMap<(u8, u8), Vec<KeySlot>>,
     lighting: LedParam,
+    /// Blob de macros opaco (50 slots de 256 bytes), para a região `macros`.
+    macro_blob: Vec<u8>,
+    /// Bloco de opções opaco, para a região `settings`.
+    settings: Vec<u8>,
     faults: VecDeque<Fault>,
     stale: Option<(u8, u8, u8, Vec<u8>)>,
     stale_lighting: Option<LedParam>,
@@ -92,6 +96,8 @@ impl SimulatedKeyboard {
                 LedFlags::Fixed,
                 Rgb::new(0, 0, 0),
             ),
+            macro_blob: vec![0u8; crate::region::ROYUAN_MACROS],
+            settings: vec![0u8; crate::region::ROYUAN_SETTINGS],
             faults: VecDeque::new(),
             stale: None,
             stale_lighting: None,
@@ -151,6 +157,30 @@ impl SimulatedKeyboard {
 
     pub fn lighting(&self) -> LedParam {
         self.lighting
+    }
+
+    /// Blob de macros como a região `macros` o vê.
+    pub fn macro_blob(&self) -> &[u8] {
+        &self.macro_blob
+    }
+
+    /// Troca o blob de macros inteiro.
+    pub fn set_macro_blob(&mut self, bytes: Vec<u8>) {
+        if bytes.len() == self.macro_blob.len() {
+            self.macro_blob = bytes;
+        }
+    }
+
+    /// Bloco de opções como a região `settings` o vê.
+    pub fn settings(&self) -> &[u8] {
+        &self.settings
+    }
+
+    /// Troca o bloco de opções inteiro.
+    pub fn set_settings(&mut self, bytes: Vec<u8>) {
+        if bytes.len() == self.settings.len() {
+            self.settings = bytes;
+        }
     }
 
     /// Imagem completa do estado, lida pelo mesmo caminho que o backup usa.

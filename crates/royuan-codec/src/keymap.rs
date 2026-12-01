@@ -151,19 +151,22 @@ impl KeySlot {
             0x00 => {
                 if b1 == 0 && b2 == 0 && b3 == 0 {
                     KeySlot::None
-                } else if b3 != 0 {
+                } else if b3 != 0 && b2 == 0 {
                     KeySlot::Combo {
                         first: b1,
                         second: b3,
                     }
-                } else if b1 == 0 && b2 != 0 {
+                } else if b3 == 0 && b1 == 0 && b2 != 0 {
                     KeySlot::Hid { usage: b2 }
-                } else if b2 == 0 && b1 != 0 {
+                } else if b3 == 0 && b2 == 0 && b1 != 0 {
                     KeySlot::Combo {
                         first: b1,
                         second: 0,
                     }
                 } else {
+                    // A byte the typed variants cannot carry (byte 2 of a
+                    // `[0, x, y, z]` slot with z != 0) must survive as `Raw`,
+                    // otherwise decoding reports a value it cannot re-encode.
                     KeySlot::Raw(bytes)
                 }
             }

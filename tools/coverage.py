@@ -39,7 +39,7 @@ def codec_for(family, present):
         "Sonix": "sonix-codec",
         "Ruilianwei": "ruilianwei-codec",
         "RoyuanCh585": "ch585-codec",
-        "OemSdk": None,
+        "OemSdk": "oemsdk-codec",
         "Unknown": None,
     }
     name = table.get(family)

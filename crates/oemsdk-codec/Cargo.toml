@@ -1,0 +1,10 @@
+[package]
+name = "oemsdk-codec"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Codec for the OEM SDK family (Nex/YXT mice)"
+
+[dependencies]
+protocol-variants = { path = "../protocol-variants" }
+thiserror = { workspace = true }

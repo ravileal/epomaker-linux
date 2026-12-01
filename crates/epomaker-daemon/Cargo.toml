@@ -1,0 +1,23 @@
+[package]
+name = "epomaker-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Local Unix-socket service exposing the keyboard API (no network listener)"
+
+[[bin]]
+name = "epomakerd"
+path = "src/main.rs"
+
+[dependencies]
+epomaker-registry = { path = "../epomaker-registry" }
+epomaker-hid = { path = "../epomaker-hid" }
+epomaker-hw = { path = "../epomaker-hw" }
+epomaker-ops = { path = "../epomaker-ops" }
+epomaker-backup = { path = "../epomaker-backup" }
+protocol-variants = { path = "../protocol-variants" }
+royuan-codec = { path = "../royuan-codec" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+libc = { workspace = true }

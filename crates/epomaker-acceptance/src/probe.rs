@@ -23,6 +23,8 @@ pub struct ProbeOptions {
     pub product_id: Option<u16>,
     /// Usa o catálogo + o dublê em memória: testável sem hardware.
     pub simulate: bool,
+    /// Só considera dispositivos criados por `/dev/uhid`.
+    pub virtual_only: bool,
     /// Família preferida no modo simulado.
     pub prefer: Option<Family>,
     /// Emite JSON em vez de texto.
@@ -49,6 +51,8 @@ pub struct AttachedLine {
     pub product: Option<String>,
     pub in_catalog: bool,
     pub catalog_family: Option<&'static str>,
+    /// Criado por `/dev/uhid` (sysfs sob `/virtual/misc/uhid`).
+    pub virtual_device: bool,
 }
 
 impl AttachedLine {
@@ -96,6 +100,7 @@ impl ProbeReport {
                 "product": line.product,
                 "in_catalog": line.in_catalog,
                 "catalog_family": line.catalog_family,
+                "virtual_device": line.virtual_device,
             })).collect::<Vec<_>>(),
             "candidates": self.candidates.iter().map(|candidate| serde_json::json!({
                 "model": candidate.model,
@@ -129,7 +134,7 @@ impl ProbeReport {
     }
 }
 
-fn attached_line(interface: &Interface, registry: &Registry) -> AttachedLine {
+fn attached_line(interface: &Interface, registry: &Registry, virtual_device: bool) -> AttachedLine {
     let devices = registry.by_usb_ids(interface.vendor_id, interface.product_id);
     AttachedLine {
         vendor_id: interface.vendor_id,
@@ -142,6 +147,7 @@ fn attached_line(interface: &Interface, registry: &Registry) -> AttachedLine {
         catalog_family: devices
             .first()
             .map(|device| board::family_label(device.family())),
+        virtual_device,
     }
 }
 
@@ -166,11 +172,14 @@ pub fn probe(options: &ProbeOptions) -> Result<ProbeReport, String> {
             product: Some(format!("{} (simulado)", resolution.board.model)),
             in_catalog: true,
             catalog_family: Some(resolution.board.catalog_family_label()),
+            virtual_device: false,
         });
     } else {
         let interfaces = enumerate().map_err(|error| format!("enumeração HID falhou: {error}"))?;
+        let virtual_ids = crate::device::virtual_usb_ids();
         for interface in &interfaces {
-            attached.push(attached_line(interface, &registry));
+            let is_virtual = virtual_ids.contains(&(interface.vendor_id, interface.product_id));
+            attached.push(attached_line(interface, &registry, is_virtual));
         }
     }
 
@@ -181,7 +190,7 @@ pub fn probe(options: &ProbeOptions) -> Result<ProbeReport, String> {
     ));
     for line in &attached {
         lines.push(format!(
-            "  · {} iface {} usage_page {:#06x}/{}{}{}",
+            "  · {} iface {} usage_page {:#06x}/{}{}{}{}",
             line.usb(),
             line.interface_number,
             line.usage_page,
@@ -192,15 +201,21 @@ pub fn probe(options: &ProbeOptions) -> Result<ProbeReport, String> {
                 .unwrap_or_default(),
             line.catalog_family
                 .map(|family| format!(" [{family}]"))
-                .unwrap_or_else(|| " [fora do catálogo]".to_string())
+                .unwrap_or_else(|| " [fora do catálogo]".to_string()),
+            if line.virtual_device { " [uhid]" } else { "" }
         ));
     }
 
-    // Alvo: o par pedido na linha de comando, ou a primeira interface catalogada.
+    // Alvo: o par pedido na linha de comando, ou a primeira interface catalogada
+    // (ou a primeira interface UHID, com `--virtual`).
     let target = match options.ids() {
         Some(ids) => Some(ids),
         None if options.simulate => attached
             .first()
+            .map(|line| (line.vendor_id, line.product_id)),
+        None if options.virtual_only => attached
+            .iter()
+            .find(|line| line.in_catalog && line.virtual_device)
             .map(|line| (line.vendor_id, line.product_id)),
         None => attached
             .iter()
@@ -217,14 +232,41 @@ pub fn probe(options: &ProbeOptions) -> Result<ProbeReport, String> {
             lines,
             exit: crate::EXIT_FAILED,
         };
-        report.lines.push(format!(
-            "nenhuma placa do catálogo está anexada; anexe um teclado ou passe --vid/--pid ({} modelo(s) no catálogo)",
-            registry.len()
-        ));
+        report.lines.push(if options.virtual_only {
+            format!(
+                "nenhum dispositivo UHID do catálogo está anexado; inicie uhid-kbd (ou passe --vid/--pid de um nó uhid) — {} modelo(s) no catálogo",
+                registry.len()
+            )
+        } else {
+            format!(
+                "nenhuma placa do catálogo está anexada; anexe um teclado ou passe --vid/--pid ({} modelo(s) no catálogo)",
+                registry.len()
+            )
+        });
         return Ok(report);
     };
 
     lines.push(format!("alvo: {vendor_id:04x}:{product_id:04x}"));
+
+    if options.virtual_only
+        && !attached.iter().any(|line| {
+            line.vendor_id == vendor_id
+                && line.product_id == product_id
+                && line.virtual_device
+        })
+    {
+        lines.push(format!(
+            "recusa: {vendor_id:04x}:{product_id:04x} não é um dispositivo UHID anexado; `--virtual` não aceita hardware nem placa ausente"
+        ));
+        return Ok(ProbeReport {
+            attached,
+            board: None,
+            candidates: board::candidates(&registry, vendor_id, product_id),
+            identify: None,
+            lines,
+            exit: crate::EXIT_UNRESOLVED,
+        });
+    }
 
     // A interface é resolvida depois, pela coleção de configuração; aqui o que
     // importa é identidade + variante.

@@ -35,8 +35,8 @@ use crate::board::ResolvedBoard;
 use crate::blocklist;
 use crate::identify::{layer_name, Identify};
 use crate::proof::{
-    BackupSection, BoardSection, IdentifySection, ImageDigest, Invariant, Mode, Proof, SnapshotSection,
-    Step, Verdict, WriteRecord, PROOF_SCHEMA, TOOL,
+    BackupSection, BoardSection, DeviceKind, DeviceSection, IdentifySection, ImageDigest,
+    Invariant, Mode, Proof, SnapshotSection, Step, Verdict, WriteRecord, PROOF_SCHEMA, TOOL,
 };
 use crate::snapshot::{self, Policy, Snapshot};
 
@@ -47,6 +47,8 @@ pub struct RunConfig {
     pub confirm: bool,
     /// Execução contra o dublê em memória.
     pub simulated: bool,
+    /// De onde veio o estado: preenchido pelo CLI antes de `execute`.
+    pub device: DeviceSection,
     pub profile: u8,
     pub slot: u8,
     pub layer: LayerKind,
@@ -63,6 +65,19 @@ impl RunConfig {
         Self {
             confirm,
             simulated,
+            device: if simulated {
+                DeviceSection::simulated()
+            } else {
+                // O CLI preenche com a classificação medida; um default não
+                // classificado é recusado pelo verify (physical sem nó).
+                DeviceSection {
+                    kind: DeviceKind::Physical,
+                    node: None,
+                    sysfs: None,
+                    driver: None,
+                    evidence: Vec::new(),
+                }
+            },
             profile: 0,
             slot: 12,
             layer: LayerKind::Base,
@@ -200,6 +215,7 @@ pub fn plan_text(board: &ResolvedBoard, cfg: &RunConfig) -> String {
 struct Run {
     board: BoardSection,
     simulated: bool,
+    device: DeviceSection,
     initial: SnapshotSection,
     initial_digest: ImageDigest,
     backup: BackupSection,
@@ -238,9 +254,11 @@ impl Run {
             tool_version: crate::VERSION.to_string(),
             schema: PROOF_SCHEMA,
             simulated: self.simulated,
+            device_kind: self.device.kind,
             mode: Mode::Run,
             generated_unix: unix_now(),
             board: self.board,
+            device: self.device,
             snapshot: self.initial,
             backup: self.backup,
             writes: self.writes.clone(),
@@ -446,6 +464,11 @@ pub fn execute<K: Keyboard + Identify>(
     let mut run = Run {
         board: board_section(board, candidates, identify),
         simulated: cfg.simulated,
+        device: if cfg.simulated {
+            DeviceSection::simulated()
+        } else {
+            cfg.device.clone()
+        },
         initial: SnapshotSection {
             gets: 0,
             answered: 0,
@@ -936,6 +959,9 @@ pub fn simulate(
     resolution: &crate::board::Resolution,
     cfg: &RunConfig,
 ) -> Result<Outcome, String> {
+    let mut cfg = cfg.clone();
+    cfg.simulated = true;
+    cfg.device = DeviceSection::simulated();
     let mut keyboard = Audited::new(epomaker_ops::SimulatedKeyboard::new(resolution.board.family));
-    execute(&mut keyboard, &resolution.board, &resolution.candidates, cfg)
+    execute(&mut keyboard, &resolution.board, &resolution.candidates, &cfg)
 }

@@ -176,6 +176,7 @@ impl DiffReport {
 }
 
 /// Diff semântico entre dois arquivos de backup.
+#[allow(dead_code)]
 pub fn diff_files(a: &Path, b: &Path) -> Result<DiffReport, CliError> {
     let left = load(a)?;
     let right = load(b)?;
@@ -203,8 +204,19 @@ pub struct PlanReport {
 
 impl PlanReport {
     pub fn render(&self) -> String {
+        self.render_with(false)
+    }
+
+    /// Igual a [`PlanReport::render`], mas sem a frase de dry-run — para o
+    /// caminho que já aplicou o plano.
+    pub fn render_applied(&self) -> String {
+        self.render_with(true)
+    }
+
+    fn render_with(&self, applied: bool) -> String {
         let mut out = vec![format!(
-            "Plano de escrita (dry-run): {} escrita(s)",
+            "Plano de escrita ({}): {} escrita(s)",
+            if applied { "aplicado" } else { "dry-run" },
             self.writes
         )];
         out.extend(self.lines.iter().cloned());
@@ -216,7 +228,9 @@ impl PlanReport {
                 hex_list(&self.write_opcodes),
                 hex_list(&self.verify_opcodes)
             ));
-            out.push("nenhum byte foi enviado (sem --yes)".to_string());
+            if !applied {
+                out.push("nenhum byte foi enviado (sem --yes)".to_string());
+            }
         }
         out.join("\n")
     }

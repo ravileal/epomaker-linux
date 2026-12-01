@@ -73,6 +73,9 @@ pub enum ProtocolVariant {
     /// QMK/VIA (VID `0x342d`): camadas de keycodes de 16 bits.
     #[serde(rename = "via")]
     Via,
+    /// 睿联威 (Ruilianwei / RLW): keymap de 132 teclas, luz por tecla.
+    #[serde(rename = "ruilianwei")]
+    Ruilianwei,
     /// Sonix SN32F2xx (VID `0x0C45`), famílias A e B.
     #[serde(rename = "sonix-sn32f2xx")]
     Sonix,
@@ -85,6 +88,7 @@ impl ProtocolVariant {
             ProtocolVariant::RoyuanYc500 => "royuan-yc500",
             ProtocolVariant::RoyuanGen2 => "royuan-gen2",
             ProtocolVariant::Via => "via",
+            ProtocolVariant::Ruilianwei => "ruilianwei",
             ProtocolVariant::Sonix => "sonix-sn32f2xx",
         }
     }

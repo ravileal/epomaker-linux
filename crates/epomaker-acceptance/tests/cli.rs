@@ -200,3 +200,62 @@ fn probe_without_hardware_still_exits_non_zero() {
         );
     }
 }
+
+#[test]
+fn a_simulated_proof_is_labelled_and_cannot_pass_for_hardware() {
+    let dir = scratch("device-kind");
+    let [backup, portable, proof] = <[String; 3]>::try_from(paths(&dir)).expect("3 caminhos");
+    let (code, stdout, stderr) = run(&[
+        "run", "--simulate", "--yes", "--backup", &backup, "--portable", &portable, "--proof",
+        &proof,
+    ]);
+    assert_eq!(code, EXIT_OK, "stdout={stdout} stderr={stderr}");
+
+    let json: serde_json::Value =
+        serde_json::from_slice(&fs::read(&proof).expect("proof")).expect("json");
+    assert_eq!(json["device_kind"], "simulated");
+    assert_eq!(json["device"]["kind"], "simulated");
+
+    let (code, stdout, _) = run(&["verify", &proof, "--json"]);
+    assert_eq!(code, EXIT_OK, "{stdout}");
+    let json: serde_json::Value = serde_json::from_str(&stdout).expect("json do verify");
+    assert_eq!(json["device_kind"], "simulated");
+    assert_eq!(json["hardware_evidence"], false);
+
+    let (code, stdout, _) = run(&["verify", &proof, "--require-hardware"]);
+    assert_eq!(code, EXIT_FAILED, "{stdout}");
+    assert!(stdout.contains("not-hardware"), "{stdout}");
+}
+
+#[test]
+fn a_virtual_proof_is_valid_but_require_hardware_refuses_it() {
+    // Um proof virtual (uhid) é válido como prova, mas --require-hardware tem
+    // de recusá-lo; a recusa não pode depender de `simulated`.
+    let dir = scratch("device-kind-virtual");
+    let [backup, portable, proof] = <[String; 3]>::try_from(paths(&dir)).expect("3 caminhos");
+    let (code, _, _) = run(&[
+        "run", "--simulate", "--yes", "--backup", &backup, "--portable", &portable, "--proof",
+        &proof,
+    ]);
+    assert_eq!(code, EXIT_OK);
+
+    let mut json: serde_json::Value =
+        serde_json::from_slice(&fs::read(&proof).expect("proof")).expect("json");
+    json["simulated"] = serde_json::json!(false);
+    json["device_kind"] = serde_json::json!("virtual");
+    json["device"]["kind"] = serde_json::json!("virtual");
+    json["device"]["node"] = serde_json::json!("/dev/hidraw9");
+    json["device"]["sysfs"] =
+        serde_json::json!("/sys/devices/virtual/misc/uhid/0003:3151:5054.0012");
+    json["device"]["evidence"] = serde_json::json!(["nó uhid"]);
+    json["board"]["identify"]["via"] = serde_json::json!("direct");
+    fs::write(&proof, serde_json::to_vec_pretty(&json).expect("json")).expect("gravar");
+
+    let (code, stdout, _) = run(&["verify", &proof]);
+    assert_eq!(code, EXIT_OK, "{stdout}");
+    assert!(stdout.contains("VIRTUAL"), "{stdout}");
+
+    let (code, stdout, _) = run(&["verify", &proof, "--require-hardware"]);
+    assert_eq!(code, EXIT_FAILED, "{stdout}");
+    assert!(stdout.contains("not-hardware"), "{stdout}");
+}

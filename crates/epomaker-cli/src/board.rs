@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use epomaker_backup::{DeviceIdentity, ProtocolVariant};
-use epomaker_ops::BoardProfile;
+use epomaker_ops::{BoardFamily, BoardProfile, RegionIdentity};
 use epomaker_registry::{Family as RegistryFamily, Registry};
 
 use crate::error::CliError;
@@ -23,6 +23,8 @@ pub struct Board {
     pub variant: ProtocolVariant,
     /// Escopo de `protocol-variants` que fixa os opcodes desta placa.
     pub scope: String,
+    /// Família de região (as quatro que o caminho reversível cobre).
+    pub family: Option<BoardFamily>,
 }
 
 impl Board {
@@ -32,10 +34,14 @@ impl Board {
         model: impl Into<String>,
         variant: ProtocolVariant,
     ) -> Self {
-        let scope = match variant {
-            ProtocolVariant::RoyuanYc500 => "yc500",
-            ProtocolVariant::RoyuanGen2 => "rongyuan-v1",
-            _ => "",
+        let family = family_of_variant(variant);
+        let scope = match family {
+            Some(family) => family.scope(),
+            None => match variant {
+                ProtocolVariant::RoyuanYc500 => "yc500",
+                ProtocolVariant::RoyuanGen2 => "rongyuan-v1",
+                _ => "",
+            },
         };
         Self {
             vendor_id,
@@ -43,27 +49,50 @@ impl Board {
             model: model.into(),
             variant,
             scope: scope.to_string(),
+            family,
         }
     }
 
-    /// Resolve a placa no catálogo embutido, sem abrir HID.
+    /// Placa resolvida no catálogo, exigindo uma única família.
+    #[allow(dead_code)]
     pub fn from_registry(vendor_id: u16, product_id: u16) -> Result<Self, CliError> {
+        Self::from_registry_with_family(vendor_id, product_id, None)
+    }
+
+    /// Placa resolvida no catálogo, com `--family` opcional.
+    ///
+    /// Quando os registros do par USB apontam para mais de uma família, a
+    /// resolução recusa em vez de escolher a primeira: escolher errado
+    /// significa gravar com o opcode de outra família.
+    pub fn from_registry_with_family(
+        vendor_id: u16,
+        product_id: u16,
+        requested: Option<BoardFamily>,
+    ) -> Result<Self, CliError> {
         let registry = Registry::embedded();
         let records = registry.by_usb_ids(vendor_id, product_id);
-        let record = records.first().ok_or_else(|| {
-            CliError::Usage(format!(
+        if records.is_empty() {
+            return Err(CliError::Usage(format!(
                 "{vendor_id:04x}:{product_id:04x} não está no catálogo; nada foi aberto"
-            ))
-        })?;
-        let variant = match record.family() {
-            RegistryFamily::RoyuanYc500 => ProtocolVariant::RoyuanYc500,
-            RegistryFamily::RoyuanGen2 => ProtocolVariant::RoyuanGen2,
-            other => {
-                return Err(CliError::NotRoyuan(format!(
-                    "{vendor_id:04x}:{product_id:04x} ({other:?})"
-                )))
+            )));
+        }
+
+        let mut candidates: Vec<BoardFamily> = Vec::new();
+        for record in &records {
+            if let Some(family) = family_of_registry(record.family()) {
+                if !candidates.contains(&family) {
+                    candidates.push(family);
+                }
             }
-        };
+        }
+        let family = resolve_family(&candidates, requested)?;
+
+        let record = records
+            .iter()
+            .find(|record| family_of_registry(record.family()) == Some(family))
+            .or_else(|| records.first())
+            .expect("records não está vazio");
+        let variant = variant_of_family(family);
         Ok(Self::new(
             vendor_id,
             product_id,
@@ -72,8 +101,39 @@ impl Board {
         ))
     }
 
+    /// Placa sintética para testes e para o caminho simulado.
+    pub fn for_family(
+        vendor_id: u16,
+        product_id: u16,
+        model: impl Into<String>,
+        family: BoardFamily,
+    ) -> Self {
+        Self::new(vendor_id, product_id, model, variant_of_family(family))
+    }
+
+    /// Família de região; `None` para protocolos fora do caminho reversível.
+    pub fn family(&self) -> Result<BoardFamily, CliError> {
+        self.family.ok_or_else(|| {
+            CliError::NotRoyuan(format!(
+                "{:04x}:{:04x} ({})",
+                self.vendor_id,
+                self.product_id,
+                self.variant
+            ))
+        })
+    }
+
+    /// Perfil de opcodes ROYUAN (só as duas famílias ROYUAN têm tabela).
     pub fn profile(&self) -> Result<BoardProfile, CliError> {
-        Ok(BoardProfile::open(&self.scope)?)
+        match self.family()? {
+            BoardFamily::RoyuanYc500 | BoardFamily::RoyuanGen2 => {
+                Ok(BoardProfile::open(&self.scope)?)
+            }
+            other => Err(CliError::NotRoyuan(format!(
+                "{} usa o caminho por região, não o perfil ROYUAN",
+                other.label()
+            ))),
+        }
     }
 
     pub fn identity(&self) -> DeviceIdentity {
@@ -83,6 +143,11 @@ impl Board {
             self.model.clone(),
             self.variant,
         )
+    }
+
+    /// Identidade do formato de backup por região.
+    pub fn region_identity(&self) -> RegionIdentity {
+        RegionIdentity::new(self.vendor_id, self.product_id, self.model.clone())
     }
 
     pub fn usb(&self) -> String {
@@ -104,6 +169,77 @@ impl Board {
             "{:04x}-{:04x}.pre-write.ops.json",
             self.vendor_id, self.product_id
         ))
+    }
+}
+
+/// Resolve a família de uma placa a partir dos candidatos do catálogo.
+///
+/// * zero candidatos → recusa (protocolo fora do caminho reversível);
+/// * um candidato e sem override → esse;
+/// * mais de um e sem override → [`CliError::FamilyAmbiguous`];
+/// * override presente → tem de estar entre os candidatos.
+pub fn resolve_family(
+    candidates: &[BoardFamily],
+    requested: Option<BoardFamily>,
+) -> Result<BoardFamily, CliError> {
+    match (candidates, requested) {
+        ([], None) => Err(CliError::NotRoyuan(
+            "nenhuma família reversível no catálogo".to_string(),
+        )),
+        ([], Some(_)) => Err(CliError::NotRoyuan(
+            "nenhuma família reversível no catálogo".to_string(),
+        )),
+        ([one], None) => Ok(*one),
+        (many, None) => Err(CliError::FamilyAmbiguous {
+            candidates: many
+                .iter()
+                .map(|family| family.name())
+                .collect::<Vec<_>>()
+                .join(", "),
+        }),
+        (many, Some(wanted)) => {
+            if many.contains(&wanted) {
+                Ok(wanted)
+            } else {
+                Err(CliError::FamilyMismatch {
+                    requested: wanted.name().to_string(),
+                    detected: many
+                        .iter()
+                        .map(|family| family.name())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                })
+            }
+        }
+    }
+}
+
+fn family_of_registry(family: RegistryFamily) -> Option<BoardFamily> {
+    match family {
+        RegistryFamily::RoyuanYc500 => Some(BoardFamily::RoyuanYc500),
+        RegistryFamily::RoyuanGen2 => Some(BoardFamily::RoyuanGen2),
+        RegistryFamily::QmkVia => Some(BoardFamily::Via),
+        RegistryFamily::Ruilianwei => Some(BoardFamily::Ruilianwei),
+        _ => None,
+    }
+}
+
+pub fn family_of_variant(variant: ProtocolVariant) -> Option<BoardFamily> {
+    match variant {
+        ProtocolVariant::RoyuanYc500 => Some(BoardFamily::RoyuanYc500),
+        ProtocolVariant::RoyuanGen2 => Some(BoardFamily::RoyuanGen2),
+        ProtocolVariant::Via => Some(BoardFamily::Via),
+        ProtocolVariant::Ruilianwei => Some(BoardFamily::Ruilianwei),
+        ProtocolVariant::Sonix => None,
+    }
+}
+
+pub fn variant_of_family(family: BoardFamily) -> ProtocolVariant {
+    match family {
+        BoardFamily::RoyuanYc500 => ProtocolVariant::RoyuanYc500,
+        BoardFamily::RoyuanGen2 => ProtocolVariant::RoyuanGen2,
+        BoardFamily::Via => ProtocolVariant::Via,
+        BoardFamily::Ruilianwei => ProtocolVariant::Ruilianwei,
     }
 }
 

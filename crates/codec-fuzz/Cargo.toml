@@ -1,0 +1,14 @@
+[package]
+name = "codec-fuzz"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Property tests: every codec parser must survive hostile frames"
+
+[dev-dependencies]
+royuan-codec = { path = "../royuan-codec" }
+via-codec = { path = "../via-codec" }
+sonix-codec = { path = "../sonix-codec" }
+ruilianwei-codec = { path = "../ruilianwei-codec" }
+ch585-codec = { path = "../ch585-codec" }
+proptest = "1"

@@ -1,0 +1,19 @@
+[package]
+name = "uhid-sim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Virtual HID keyboard via /dev/uhid with a fake ROYUAN firmware"
+
+[[bin]]
+name = "uhid-kbd"
+path = "src/main.rs"
+
+[dependencies]
+royuan-codec = { path = "../royuan-codec" }
+epomaker-hid = { path = "../epomaker-hid" }
+epomaker-registry = { path = "../epomaker-registry" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+libc = { workspace = true }

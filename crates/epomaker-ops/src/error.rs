@@ -100,4 +100,18 @@ pub enum OpError {
 
     #[error("json: {0}")]
     Json(String),
+
+    // --------------------------------------------------------------- regiões
+    #[error("a região {region} não é suportada nesta família: {reason}")]
+    UnsupportedRegion { region: String, reason: String },
+
+    #[error(
+        "o backup cobre [{backup}] mas a placa {board} expõe outra grade: {detail}; \
+         nada foi escrito"
+    )]
+    RegionSetMismatch {
+        backup: String,
+        board: String,
+        detail: String,
+    },
 }

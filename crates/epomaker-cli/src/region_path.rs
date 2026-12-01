@@ -1,0 +1,602 @@
+//! O caminho de escrita reversível para as famílias que não são ROYUAN.
+//!
+//! As regras são as mesmas de [`crate::write_path`]: sem `--yes` nada sai;
+//! backup em disco obrigatório antes de qualquer escrita; releitura de cada
+//! região tocada; restauração ao backup em divergência. A diferença é que a
+//! unidade de trabalho é uma **região** do modelo de `epomaker-ops`, não uma
+//! página ROYUAN — é o que permite VIA e 睿联威 usarem o mesmo caminho.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use epomaker_backup::{self as backup_store, BackupFile, ProtocolVariant};
+use epomaker_ops::{
+    diff_region_backups, provider, render_restore_plan, restore_region_backup,
+    restore_region_backup_selected, BoardFamily, RegionBackend, RegionBackup, RegionChange,
+    RegionDump, RegionKind, RegionProvider, RegionStatus, OpDirection,
+};
+use epomaker_ops::region::{VIA_COLS, VIA_ROWS};
+
+use crate::board::Board;
+use crate::error::CliError;
+use crate::write_path::{DiffReport, PlanReport};
+
+// ------------------------------------------------------------------- captura
+
+/// O que `backup` produziu no caminho por região.
+#[derive(Clone, Debug)]
+pub struct RegionBackupReport {
+    pub path: PathBuf,
+    pub archived: Option<PathBuf>,
+    pub family: BoardFamily,
+    pub regions: usize,
+    pub supported: usize,
+    pub unsupported: Vec<String>,
+}
+
+/// Captura todas as regiões e grava o arquivo, conferindo por releitura.
+pub fn capture_region<B: RegionBackend + ?Sized>(
+    backend: &mut B,
+    board: &Board,
+    out: &Path,
+    note: &str,
+) -> Result<RegionBackupReport, CliError> {
+    let family = board.family()?;
+    if backend.family() != family {
+        return Err(CliError::Ops(epomaker_ops::OpError::RegionSetMismatch {
+            backup: family.name().to_string(),
+            board: backend.family().name().to_string(),
+            detail: "o backend fala outra família que a placa".to_string(),
+        }));
+    }
+    let prov = provider(family);
+    let backup = RegionBackup::capture(backend, prov.as_ref(), board.region_identity(), note)?;
+    write_region_file(&backup, out)?;
+
+    let store = board.backup_path();
+    let archived = if store != out {
+        write_region_file(&backup, &store)?;
+        Some(store)
+    } else {
+        None
+    };
+
+    let unsupported = backup
+        .regions
+        .iter()
+        .filter_map(|dump| match &dump.status {
+            RegionStatus::Unsupported { reason } => Some(format!(
+                "{}: {}",
+                dump.kind.name(),
+                reason
+            )),
+            RegionStatus::Supported => None,
+        })
+        .collect::<Vec<_>>();
+    Ok(RegionBackupReport {
+        path: out.to_path_buf(),
+        archived,
+        family,
+        regions: backup.regions.len(),
+        supported: backup
+            .regions
+            .iter()
+            .filter(|dump| dump.status.is_supported())
+            .count(),
+        unsupported,
+    })
+}
+
+fn write_region_file(backup: &RegionBackup, path: &Path) -> Result<(), CliError> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent).map_err(|e| CliError::io(parent, e))?;
+        }
+    }
+    backup.save(path)?;
+    Ok(())
+}
+
+/// Lê um arquivo por região.
+pub fn load_region(path: &Path) -> Result<RegionBackup, CliError> {
+    Ok(RegionBackup::load(path)?)
+}
+
+/// Um backup de qualquer um dos dois formatos.
+#[derive(Clone, Debug)]
+pub enum AnyBackup {
+    Region(RegionBackup),
+    Sealed(BackupFile),
+}
+
+/// Detecta o formato pelo conteúdo, não pela extensão.
+pub fn load_any(path: &Path) -> Result<AnyBackup, CliError> {
+    let text = fs::read_to_string(path).map_err(|e| CliError::io(path, e))?;
+    if text.trim_start().starts_with('{') {
+        if let Ok(backup) = serde_json::from_str::<RegionBackup>(&text) {
+            return Ok(AnyBackup::Region(backup));
+        }
+    }
+    Ok(AnyBackup::Sealed(backup_store::decode(&text)?))
+}
+
+// ---------------------------------------------------------------------- diff
+
+/// Diff de qualquer par de backups.
+#[derive(Clone, Debug)]
+pub enum AnyDiff {
+    Region {
+        changes: Vec<RegionChange>,
+        family: BoardFamily,
+    },
+    Sealed(DiffReport),
+}
+
+impl AnyDiff {
+    pub fn render(&self) -> String {
+        match self {
+            AnyDiff::Sealed(report) => report.render(),
+            AnyDiff::Region { changes, family } => {
+                let changed = changes.iter().filter(|change| change.changed()).count();
+                let mut out = vec![format!("diff por região ({}):", family.label())];
+                if changed == 0 {
+                    out.push("nenhuma mudança semântica".to_string());
+                }
+                for change in changes.iter().filter(|change| change.changed()) {
+                    out.push(format!("  {}", change.describe()));
+                }
+                out.push(format!(
+                    "{} mudança(s) em {} região(ões) comparada(s)",
+                    changed,
+                    changes.len()
+                ));
+                out.join("\n")
+            }
+        }
+    }
+}
+
+/// Diff que escolhe o motor pelo formato dos dois arquivos.
+pub fn diff_any(a: &Path, b: &Path) -> Result<AnyDiff, CliError> {
+    match (load_any(a)?, load_any(b)?) {
+        (AnyBackup::Region(left), AnyBackup::Region(right)) => {
+            let changes = diff_region_backups(&left, &right)?;
+            Ok(AnyDiff::Region {
+                changes,
+                family: right.family,
+            })
+        }
+        (AnyBackup::Sealed(left), AnyBackup::Sealed(right)) => {
+            let changes = backup_store::diff(&left, &right);
+            let summary = backup_store::summarize(&changes);
+            Ok(AnyDiff::Sealed(DiffReport {
+                changes,
+                summary,
+                variant: right.device.variant,
+            }))
+        }
+        _ => Err(CliError::Usage(
+            "não se compara um backup por região com um backup selado".to_string(),
+        )),
+    }
+}
+
+// ------------------------------------------------------------ plano/opcodes
+
+fn push_opcode(list: &mut Vec<u8>, code: u8) {
+    if !list.contains(&code) {
+        list.push(code);
+    }
+}
+
+/// Plano por região: nomeia cada região e cada opcode que será usado.
+pub fn plan_region_report(
+    prov: &dyn RegionProvider,
+    backup: &RegionBackup,
+) -> Result<PlanReport, CliError> {
+    let mut report = PlanReport::default();
+    report.lines = render_restore_plan(prov, backup);
+    for spec in prov.regions() {
+        match &spec.status {
+            RegionStatus::Unsupported { .. } => {}
+            RegionStatus::Supported => {
+                for op in &spec.opcodes {
+                    match op.direction {
+                        OpDirection::Read => push_opcode(&mut report.verify_opcodes, op.code),
+                        OpDirection::Write => push_opcode(&mut report.write_opcodes, op.code),
+                    }
+                }
+                if spec.write_opcode().is_some() {
+                    report.writes += 1;
+                }
+            }
+        }
+    }
+    report.lighting = prov
+        .regions()
+        .iter()
+        .any(|spec| spec.kind == RegionKind::Lighting && spec.is_supported());
+    Ok(report)
+}
+
+// ------------------------------------------------------------------ restore
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RegionApplied {
+    pub writes: usize,
+    /// Regiões suportadas conferidas por releitura.
+    pub regions_verified: usize,
+    /// Regiões não suportadas que ficaram registradas no backup.
+    pub unsupported: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct RegionRestoreOutcome {
+    pub report: PlanReport,
+    pub applied: Option<RegionApplied>,
+    pub target: PathBuf,
+    pub family: BoardFamily,
+}
+
+/// Restaura um backup por região.
+///
+/// Sem `yes`, só monta e imprime o plano. Com `yes`, grava o backup de
+/// segurança do estado atual e replica as regiões na ordem canônica.
+pub fn run_region_restore<B: RegionBackend + ?Sized>(
+    backend: &mut B,
+    board: &Board,
+    path: &Path,
+    yes: bool,
+) -> Result<RegionRestoreOutcome, CliError> {
+    let family = board.family()?;
+    let backup = load_region(path)?;
+    verify_region_identity(&backup, board)?;
+    let prov = provider(family);
+    // Recusa de conjunto de regiões acontece antes de qualquer leitura grande.
+    backup.verify_matches(prov.as_ref())?;
+    let report = plan_region_report(prov.as_ref(), &backup)?;
+
+    if !yes {
+        return Ok(RegionRestoreOutcome {
+            report,
+            applied: None,
+            target: path.to_path_buf(),
+            family,
+        });
+    }
+
+    let safety = board.safety_path();
+    if let Some(parent) = safety.parent() {
+        fs::create_dir_all(parent).map_err(|e| CliError::io(parent, e))?;
+    }
+    let current = RegionBackup::capture(
+        backend,
+        prov.as_ref(),
+        board.region_identity(),
+        "estado antes do restore",
+    )?;
+    current.save(&safety)?;
+
+    let writes = restore_region_backup(backend, prov.as_ref(), &backup)?;
+    let unsupported = unsupported_names(&backup);
+    Ok(RegionRestoreOutcome {
+        report,
+        applied: Some(RegionApplied {
+            writes,
+            regions_verified: prov
+                .regions()
+                .iter()
+                .filter(|spec| spec.is_supported())
+                .count(),
+            unsupported,
+        }),
+        target: path.to_path_buf(),
+        family,
+    })
+}
+
+fn unsupported_names(backup: &RegionBackup) -> Vec<String> {
+    backup
+        .regions
+        .iter()
+        .filter_map(|dump: &RegionDump| match &dump.status {
+            RegionStatus::Unsupported { .. } => Some(dump.kind.name().to_string()),
+            RegionStatus::Supported => None,
+        })
+        .collect()
+}
+
+/// Confere que o arquivo foi capturado desta placa e desta família.
+pub fn verify_region_identity(backup: &RegionBackup, board: &Board) -> Result<(), CliError> {
+    let family = board.family()?;
+    let want = board.region_identity();
+    if backup.family == family && backup.identity.same_model(&want) {
+        return Ok(());
+    }
+    let fields = if backup.family != family {
+        "família".to_string()
+    } else if backup.identity.vendor_id != want.vendor_id {
+        "vendor".to_string()
+    } else {
+        "product".to_string()
+    };
+    Err(CliError::IdentityMismatch {
+        expected: format!(
+            "{} {} [{}]",
+            board.usb(),
+            want.model,
+            variant_label(family)
+        ),
+        found: format!(
+            "{:04x}:{:04x} {} [{}]",
+            backup.identity.vendor_id,
+            backup.identity.product_id,
+            backup.identity.model,
+            variant_label(backup.family)
+        ),
+        fields,
+    })
+}
+
+fn variant_label(family: BoardFamily) -> String {
+    match family {
+        BoardFamily::RoyuanYc500 => ProtocolVariant::RoyuanYc500.as_str().to_string(),
+        BoardFamily::RoyuanGen2 => ProtocolVariant::RoyuanGen2.as_str().to_string(),
+        BoardFamily::Via => ProtocolVariant::Via.as_str().to_string(),
+        BoardFamily::Ruilianwei => ProtocolVariant::Ruilianwei.as_str().to_string(),
+    }
+}
+
+// -------------------------------------------------------------------- apply
+
+/// Uma edição de keymap no modelo por região.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RegionKeymapEdit {
+    /// 0 = base, 1 = Fn.
+    pub layer: u8,
+    /// Índice achatado dentro da camada.
+    pub index: u16,
+    /// Bytes já codificados para a família (2 no VIA, 4 na 睿联威).
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Clone, Debug)]
+pub struct RegionApplyOutcome {
+    pub report: PlanReport,
+    pub applied: Option<RegionApplied>,
+}
+
+/// Aplica uma tecla num backup por região, exigindo o backup em disco.
+pub fn run_region_apply<B: RegionBackend + ?Sized>(
+    backend: &mut B,
+    board: &Board,
+    edit: &RegionKeymapEdit,
+    backup_path: &Path,
+    yes: bool,
+) -> Result<RegionApplyOutcome, CliError> {
+    let family = board.family()?;
+    if yes && !backup_path.exists() {
+        return Err(CliError::NoBackupForBoard {
+            path: backup_path.display().to_string(),
+        });
+    }
+    let base = if backup_path.exists() {
+        let loaded = load_region(backup_path)?;
+        verify_region_identity(&loaded, board)?;
+        loaded
+    } else {
+        // Dry-run sem arquivo: monta o alvo a partir do estado atual, só para
+        // imprimir o plano; nada é escrito.
+        RegionBackup::capture(
+            backend,
+            provider(family).as_ref(),
+            board.region_identity(),
+            "dry-run sem backup",
+        )?
+    };
+    let prov = provider(family);
+    base.verify_matches(prov.as_ref())?;
+
+    let target = patch_region_keymap(&base, family, edit)?;
+    let report = plan_region_report(prov.as_ref(), &target)?;
+    if !yes {
+        return Ok(RegionApplyOutcome {
+            report,
+            applied: None,
+        });
+    }
+
+    let safety = board.safety_path();
+    if let Some(parent) = safety.parent() {
+        fs::create_dir_all(parent).map_err(|e| CliError::io(parent, e))?;
+    }
+    let current = RegionBackup::capture(
+        backend,
+        prov.as_ref(),
+        board.region_identity(),
+        "antes do apply",
+    )?;
+    current.save(&safety)?;
+
+    let writes = restore_region_backup_selected(
+        backend,
+        prov.as_ref(),
+        &target,
+        Some(&[RegionKind::KeymapLayers]),
+    )?;
+    Ok(RegionApplyOutcome {
+        report,
+        applied: Some(RegionApplied {
+            writes,
+            regions_verified: 1,
+            unsupported: unsupported_names(&target),
+        }),
+    })
+}
+
+/// Offset do keymap por família.
+pub fn keymap_offset(family: BoardFamily, edit: &RegionKeymapEdit) -> Result<usize, CliError> {
+    let (key_len, per_layer, layers) = match family {
+        BoardFamily::Via => (2usize, VIA_ROWS as usize * VIA_COLS as usize, 4u8),
+        BoardFamily::Ruilianwei => (
+            ruilianwei_codec::keymap::KEY_LEN,
+            ruilianwei_codec::keymap::KEYS,
+            2u8,
+        ),
+        other => {
+            return Err(CliError::Usage(format!(
+                "{} não usa o keymap por região",
+                other.label()
+            )))
+        }
+    };
+    if edit.layer >= layers {
+        return Err(CliError::Usage(format!(
+            "camada {} fora da matriz {} (0..{})",
+            edit.layer,
+            family.label(),
+            layers - 1
+        )));
+    }
+    let index = edit.index as usize;
+    if index >= per_layer {
+        return Err(CliError::Usage(format!(
+            "índice {} fora da camada {} (0..{})",
+            index,
+            family.label(),
+            per_layer - 1
+        )));
+    }
+    if edit.bytes.len() != key_len {
+        return Err(CliError::Usage(format!(
+            "{} espera {} bytes por tecla, recebeu {}",
+            family.label(),
+            key_len,
+            edit.bytes.len()
+        )));
+    }
+    Ok((edit.layer as usize * per_layer + index) * key_len)
+}
+
+fn patch_region_keymap(
+    backup: &RegionBackup,
+    family: BoardFamily,
+    edit: &RegionKeymapEdit,
+) -> Result<RegionBackup, CliError> {
+    let offset = keymap_offset(family, edit)?;
+    let mut target = backup.clone();
+    let dump = target
+        .region_mut(RegionKind::KeymapLayers)
+        .ok_or_else(|| CliError::Usage("backup sem a região keymap_layers".to_string()))?;
+    let end = offset + edit.bytes.len();
+    if end > dump.bytes.len() {
+        return Err(CliError::Usage(format!(
+            "edição em {offset}..{end} passa do keymap de {} bytes",
+            dump.bytes.len()
+        )));
+    }
+    dump.bytes[offset..end].copy_from_slice(&edit.bytes);
+    Ok(target)
+}
+
+/// Traduz `--keymap CAMADA:INDICE:VALOR` para a codificação da família.
+pub fn parse_region_keymap(text: &str, family: BoardFamily) -> Result<RegionKeymapEdit, CliError> {
+    let parts: Vec<&str> = text.splitn(3, ':').collect();
+    if parts.len() != 3 {
+        return Err(CliError::Usage(format!(
+            "--keymap espera CAMADA:INDICE:VALOR (ex.: base:12:hid:04), veio `{text}`"
+        )));
+    }
+    let layer = match parts[0].to_ascii_lowercase().as_str() {
+        "base" | "0" => 0u8,
+        "fn" | "1" => 1u8,
+        other => {
+            return Err(CliError::Usage(format!(
+                "camada desconhecida `{other}`; use base ou fn"
+            )))
+        }
+    };
+    let index: u16 = parts[1]
+        .parse()
+        .map_err(|_| CliError::Usage(format!("índice inválido `{}`", parts[1])))?;
+    let bytes = match family {
+        BoardFamily::Via => {
+            let code = parse_keycode(parts[2])?;
+            code.to_le_bytes().to_vec()
+        }
+        BoardFamily::Ruilianwei => parse_rlw_key(parts[2])?,
+        other => {
+            return Err(CliError::Usage(format!(
+                "{} não usa --keymap por região",
+                other.label()
+            )))
+        }
+    };
+    Ok(RegionKeymapEdit {
+        layer,
+        index,
+        bytes,
+    })
+}
+
+fn parse_keycode(text: &str) -> Result<u16, CliError> {
+    let text = text.trim();
+    if let Some(rest) = text.strip_prefix("hid:") {
+        return parse_hex_u16(rest);
+    }
+    if let Some(rest) = text.strip_prefix("consumer:") {
+        return parse_hex_u16(rest);
+    }
+    if let Some(rest) = text.strip_prefix("raw:") {
+        return parse_hex_u16(rest);
+    }
+    parse_hex_u16(text)
+}
+
+fn parse_rlw_key(text: &str) -> Result<Vec<u8>, CliError> {
+    let text = text.trim();
+    if let Some(rest) = text.strip_prefix("raw:") {
+        let cleaned = rest.replace([' ', ',', '.'], "");
+        if cleaned.len() != 8 || !cleaned.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(CliError::Usage(
+                "raw da 睿联威 espera 4 bytes (8 dígitos hex)".to_string(),
+            ));
+        }
+        let mut bytes = Vec::with_capacity(4);
+        for index in (0..8).step_by(2) {
+            bytes.push(u8::from_str_radix(&cleaned[index..index + 2], 16).map_err(|_| {
+                CliError::Usage(format!("valor hex inválido `{cleaned}`"))
+            })?);
+        }
+        return Ok(bytes);
+    }
+    let usage = if let Some(rest) = text.strip_prefix("hid:") {
+        parse_hex_u16(rest)?
+    } else if let Some(rest) = text.strip_prefix("consumer:") {
+        parse_hex_u16(rest)?
+    } else {
+        parse_hex_u16(text)?
+    };
+    Ok(ruilianwei_codec::keymap::KeyMapping::keyboard(usage as u8)
+        .to_bytes()
+        .to_vec())
+}
+
+fn parse_hex_u16(text: &str) -> Result<u16, CliError> {
+    let text = text
+        .trim()
+        .trim_start_matches("0x")
+        .trim_start_matches("0X");
+    u16::from_str_radix(text, 16)
+        .map_err(|_| CliError::Usage(format!("valor hex inválido `{text}`")))
+}
+
+/// Um plano textual para uma placa que não está conectada (`restore --plan`).
+pub fn plan_only(path: &Path, board: &Board) -> Result<PlanReport, CliError> {
+    let family = board.family()?;
+    let backup = load_region(path)?;
+    verify_region_identity(&backup, board)?;
+    let prov = provider(family);
+    backup.verify_matches(prov.as_ref())?;
+    plan_region_report(prov.as_ref(), &backup)
+}

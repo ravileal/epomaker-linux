@@ -25,7 +25,7 @@ use royuan_codec::{Family, LayerKind};
 
 use crate::board::{self, Candidate, ResolvedBoard};
 use crate::hidkey::HidKeyboard;
-use crate::proof::{self, Proof};
+use crate::proof::{self, DeviceKind, Proof};
 use crate::probe::{self, ProbeOptions};
 use crate::run::{self, plan_text, Outcome, RunConfig};
 
@@ -33,20 +33,23 @@ const USAGE: &str = "\
 epomaker-accept — harness de aceitação de hardware EPOMAKER/ROYUAN
 
 USO
-  epomaker-accept probe [--vid 0x3151 --pid 0x5038] [--simulate] [--family yc500|gen2] [--json]
+  epomaker-accept probe [--vid 0x3151 --pid 0x5038] [--simulate] [--virtual] [--family yc500|gen2] [--json]
       Enumera HID, resolve a placa no catálogo e pergunta o 0x8f (direto ou pelo relay).
+      --virtual só considera dispositivos criados por /dev/uhid (o board de teste).
 
-  epomaker-accept run [--yes] [--simulate] [opções]
+  epomaker-accept run [--yes] [--simulate] [--virtual] [opções]
       Sem --yes: imprime o plano e sai com 2, sem enviar um frame.
       Com --yes: snapshot, backup, UMA escrita reversível, leitura de volta, restore,
-      snapshot final e proof em JSON.
+      snapshot final e proof em JSON, com device_kind = physical | virtual | simulated.
 
-  epomaker-accept verify ARQUIVO [--json]
+  epomaker-accept verify ARQUIVO [--json] [--require-hardware]
       Confere a consistência do proof (inicial = final, leitura de volta em toda
-      escrita, nenhum opcode destrutivo) e sai com 0 ou 1.
+      escrita, nenhum opcode destrutivo) e sai com 0 ou 1. Prova virtual é válida e
+      marcada como tal; --require-hardware recusa qualquer coisa que não seja placa física.
 
 OPÇÕES DE run
   --vid HEX / --pid HEX      placa alvo (sem isso, a primeira placa do catálogo anexada)
+  --virtual                  exige um nó UHID e o marca como virtual no proof
   --family FAMÍLIA           yc500 (padrão no simulado) ou gen2
   --backup CAMINHO           backup do orquestrador (padrão epomaker-accept.backup.json)
   --portable CAMINHO         backup versionado do epomaker-backup (padrão <backup>.epbak)
@@ -209,13 +212,19 @@ fn cmd_probe(args: &[String]) -> Result<i32, String> {
     let parsed = parse_args(
         args,
         &["--vid", "--pid", "--family"],
-        &["--simulate", "--json"],
+        &["--simulate", "--virtual", "--json"],
     )?;
     let prefer = parsed.value("family").map(family_of).transpose()?;
+    let simulate = parsed.has("simulate");
+    let virtual_only = parsed.has("virtual");
+    if simulate && virtual_only {
+        return Err("--simulate e --virtual são modos diferentes; escolha um".to_string());
+    }
     let options = ProbeOptions {
         vendor_id: parsed.number_u16("vid")?,
         product_id: parsed.number_u16("pid")?,
-        simulate: parsed.has("simulate"),
+        simulate,
+        virtual_only,
         prefer,
         json: parsed.has("json"),
     };
@@ -247,10 +256,14 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
             "--max-unanswered",
             "--retries",
         ],
-        &["--yes", "--simulate"],
+        &["--yes", "--simulate", "--virtual"],
     )?;
 
     let simulated = parsed.has("simulate");
+    let virtual_only = parsed.has("virtual");
+    if simulated && virtual_only {
+        return Err("--simulate e --virtual são modos diferentes; escolha um".to_string());
+    }
     let confirm = parsed.has("yes");
     let mut cfg = RunConfig::new(confirm, simulated);
     if let Some(path) = parsed.value("backup") {
@@ -284,9 +297,11 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
     let target = match resolve_target(&parsed, simulated)? {
         Target::Found(resolution) => resolution,
         Target::NoneAttached => {
-            println!(
+            println!("{}", if virtual_only {
+                "nenhum dispositivo UHID do catálogo está anexado; inicie uhid-kbd (ou passe --vid/--pid de um nó uhid)"
+            } else {
                 "nenhuma placa do catálogo está anexada; use --simulate ou passe --vid/--pid de uma placa anexada"
-            );
+            });
             return Ok(crate::EXIT_FAILED);
         }
         Target::Unresolved(detail) => {
@@ -315,10 +330,37 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
                 return Ok(crate::EXIT_FAILED);
             }
         };
+        let facts = match crate::device::inspect(
+            resolution.board.vendor_id,
+            resolution.board.product_id,
+            resolution.board.usage_page,
+            resolution.board.usage,
+        ) {
+            Ok(facts) => facts,
+            Err(detail) => {
+                println!(
+                    "não foi possível classificar o dispositivo {}: {detail}; sem isso não há como \
+                     dizer se a prova é hardware ou UHID, então nada será escrito",
+                    resolution.board.usb()
+                );
+                return Ok(crate::EXIT_FAILED);
+            }
+        };
+        if virtual_only && facts.kind != DeviceKind::Virtual {
+            println!(
+                "recusado: {} não é um nó UHID (device_kind={}), e --virtual exige um; nada foi escrito",
+                resolution.board.usb(),
+                facts.kind.as_str()
+            );
+            return Ok(crate::EXIT_FAILED);
+        }
+        cfg.device = facts.clone();
         println!(
-            "aberto {} via {}",
+            "aberto {} via {} — {} ({})",
             resolution.board.usb(),
-            if device.relayed() { "relay 2.4GHz" } else { "HID direto" }
+            if device.relayed() { "relay 2.4GHz" } else { "HID direto" },
+            facts.kind.label_pt(),
+            facts.node.as_deref().unwrap_or("nó desconhecido")
         );
         let mut keyboard = Audited::new(device);
         run::execute(&mut keyboard, &resolution.board, &resolution.candidates, &cfg)?
@@ -347,7 +389,7 @@ fn resolve_target(parsed: &Parsed, simulated: bool) -> Result<Target, String> {
     let registry = Registry::embedded();
     let ids = match (parsed.number_u16("vid")?, parsed.number_u16("pid")?) {
         (Some(vendor_id), Some(product_id)) => Some((vendor_id, product_id, None)),
-        (None, None) => attached_target(&registry),
+        (None, None) => attached_target(&registry, parsed.has("virtual")),
         _ => return Err("--vid e --pid vão juntos".to_string()),
     };
     let Some((vendor_id, product_id, interface)) = ids else {
@@ -359,11 +401,18 @@ fn resolve_target(parsed: &Parsed, simulated: bool) -> Result<Target, String> {
     }
 }
 
-fn attached_target(registry: &Registry) -> Option<(u16, u16, Option<i32>)> {
+fn attached_target(registry: &Registry, virtual_only: bool) -> Option<(u16, u16, Option<i32>)> {
     let interfaces = epomaker_hid::discovery::enumerate().ok()?;
+    let virtual_ids = crate::device::virtual_usb_ids();
     interfaces
         .iter()
-        .find(|interface| !registry.by_usb_ids(interface.vendor_id, interface.product_id).is_empty())
+        .find(|interface| {
+            !registry
+                .by_usb_ids(interface.vendor_id, interface.product_id)
+                .is_empty()
+                && (!virtual_only
+                    || virtual_ids.contains(&(interface.vendor_id, interface.product_id)))
+        })
         .map(|interface| {
             (
                 interface.vendor_id,
@@ -405,7 +454,7 @@ fn report_outcome(outcome: &Outcome, cfg: &RunConfig) -> Result<i32, String> {
             }
             println!("proof: {}", cfg.proof_path.display());
             if problems.is_empty() {
-                println!("verify: ok — inicial = final, escrita com leitura de volta, nenhum opcode destrutivo");
+                println!("{}", ok_line(&written));
                 Ok(crate::EXIT_OK)
             } else {
                 for problem in &problems {
@@ -414,6 +463,23 @@ fn report_outcome(outcome: &Outcome, cfg: &RunConfig) -> Result<i32, String> {
                 Ok(crate::EXIT_FAILED)
             }
         }
+    }
+}
+
+fn ok_line(proof: &Proof) -> String {
+    match proof.device_kind {
+        DeviceKind::Physical => format!(
+            "verify: ok — inicial = final, escrita com leitura de volta, nenhum opcode destrutivo; \
+             evidência de hardware físico ({})",
+            proof.device.node.as_deref().unwrap_or("hidraw")
+        ),
+        DeviceKind::Virtual => "verify: ok — inicial = final, escrita com leitura de volta, nenhum \
+             opcode destrutivo; prova VIRTUAL (uhid) válida como software, NÃO é evidência de \
+             hardware (use --require-hardware para recusar)"
+            .to_string(),
+        DeviceKind::Simulated => "verify: ok — inicial = final, escrita com leitura de volta, \
+             nenhum opcode destrutivo; prova simulada em memória, não é hardware"
+            .to_string(),
     }
 }
 
@@ -426,11 +492,7 @@ fn describe(proof: &Proof) -> String {
         } else {
             "FAIL"
         },
-        if proof.simulated {
-            "simulado"
-        } else {
-            "hardware"
-        },
+        proof.device_kind.label_pt(),
         proof.board.model,
         proof.board.usb,
         proof.board.protocol_family,
@@ -445,10 +507,12 @@ fn describe(proof: &Proof) -> String {
 
 fn cmd_verify(args: &[String]) -> Result<i32, String> {
     let mut json = false;
+    let mut require_hardware = false;
     let mut path: Option<PathBuf> = None;
     for arg in args {
         match arg.as_str() {
             "--json" => json = true,
+            "--require-hardware" => require_hardware = true,
             other if other.starts_with("--") => {
                 return Err(format!("flag desconhecida: {other}"));
             }
@@ -464,13 +528,31 @@ fn cmd_verify(args: &[String]) -> Result<i32, String> {
         return Err("verify exige o caminho de um proof".to_string());
     };
     let proof = Proof::read(&path).map_err(|error| error.to_string())?;
-    let problems = proof::verify(&proof);
+    let mut problems = proof::verify(&proof);
+    if require_hardware && !proof.device_kind.is_hardware() {
+        problems.push(proof::Problem {
+            code: "not-hardware",
+            detail: format!(
+                "prova é {} ({}); --require-hardware só aceita device_kind=physical",
+                proof.device_kind.as_str(),
+                proof
+                    .device
+                    .node
+                    .as_deref()
+                    .unwrap_or("nenhum nó hidraw")
+            ),
+        });
+    }
     if json {
         let value = serde_json::json!({
             "path": path.display().to_string(),
             "ok": problems.is_empty(),
             "result": proof.result.as_str(),
             "simulated": proof.simulated,
+            "device_kind": proof.device_kind.as_str(),
+            "hardware_evidence": proof.device_kind.is_hardware(),
+            "device_node": proof.device.node,
+            "device_sysfs": proof.device.sysfs,
             "usb": proof.board.usb,
             "writes": proof.writes.len(),
             "initial_sha256": proof.initial_image.sha256,
@@ -494,6 +576,21 @@ fn cmd_verify(args: &[String]) -> Result<i32, String> {
     println!("proof: {}", path.display());
     println!("{}", describe(&proof));
     println!(
+        "device_kind: {} ({})",
+        proof.device_kind.as_str(),
+        proof.device_kind.label_pt()
+    );
+    println!(
+        "device: {}",
+        proof.device.node.as_deref().unwrap_or("-")
+    );
+    if let Some(sysfs) = &proof.device.sysfs {
+        println!("sysfs: {sysfs}");
+    }
+    for evidence in &proof.device.evidence {
+        println!("  · {evidence}");
+    }
+    println!(
         "inicial: {} bytes, sha256 {}",
         proof.initial_image.bytes,
         proof.initial_image.sha256
@@ -506,6 +603,11 @@ fn cmd_verify(args: &[String]) -> Result<i32, String> {
     println!("opcodes usados: {:02x?}", proof.opcodes_used);
     if problems.is_empty() {
         println!("verify: ok — invariante intacta");
+        if proof.device_kind == DeviceKind::Virtual {
+            println!(
+                "aviso: prova VIRTUAL (uhid) — válida como prova de software; não é evidência de hardware"
+            );
+        }
         Ok(crate::EXIT_OK)
     } else {
         println!("verify: FALHOU com {} problema(s)", problems.len());

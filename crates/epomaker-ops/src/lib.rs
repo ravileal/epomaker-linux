@@ -70,6 +70,8 @@ pub mod error;
 pub mod keyboard;
 pub mod plan;
 pub mod profile;
+pub mod region;
+pub mod region_sim;
 pub mod sim;
 
 pub use apply::{apply, restore, Applied, Divergence};
@@ -81,4 +83,11 @@ pub use keyboard::{
 };
 pub use plan::{Plan, PlanOp, Touched};
 pub use profile::BoardProfile;
+pub use region::{
+    diff_region_backups, provider, region_matrix, render_restore_plan, restore_region_backup,
+    restore_region_backup_selected, specs_for, BoardFamily, OpDirection, RegionBackend,
+    RegionBackup, RegionChange, RegionDump, RegionIdentity, RegionKind, RegionOpcode,
+    RegionProvider, RegionSpec, RegionStatus, FAMILIES, REGIONS, REGION_SCHEMA,
+};
+pub use region_sim::{RegionFault, RegionSim};
 pub use sim::{Fault, SimulatedKeyboard};

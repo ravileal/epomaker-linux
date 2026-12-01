@@ -38,6 +38,17 @@ pub enum CliError {
 
     #[error("{0} não fala ROYUAN yc500/gen2; este caminho de escrita não a dirige")]
     NotRoyuan(String),
+
+    #[error(
+        "a placa resolve para mais de uma família ({candidates}); passe --family yc500|gen2|via|ruilianwei antes de escrever"
+    )]
+    FamilyAmbiguous { candidates: String },
+
+    #[error("a família {requested} não confere com a que o catálogo declara para a placa ({detected})")]
+    FamilyMismatch {
+        requested: String,
+        detected: String,
+    },
 }
 
 impl CliError {

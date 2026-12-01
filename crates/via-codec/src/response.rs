@@ -138,6 +138,12 @@ impl Response {
             return Vec::new();
         };
         let row_bytes = matrix_row_bytes(cols);
+        // `cols == 0` is not a matrix; `chunks_exact(0)` would panic instead of
+        // answering "no rows", which is the correct reading of a broken
+        // keyboard definition.
+        if row_bytes == 0 {
+            return Vec::new();
+        }
         rows.chunks_exact(row_bytes)
             .map(|chunk| {
                 chunk

@@ -119,6 +119,7 @@ impl Slot {
                 royuan_codec::KeySlot::Raw(_) => format!("raw {}", self.to_hex()),
             },
             ProtocolVariant::Via => format!("via {}", self.to_via()),
+            ProtocolVariant::Ruilianwei => format!("rlw slot {}", self.to_hex()),
             // A ordem lógica da tabela de 4 bytes do Sonix nunca foi
             // reconstruída upstream: nomear seria inventar.
             ProtocolVariant::Sonix => format!("sonix slot {}", self.to_hex()),

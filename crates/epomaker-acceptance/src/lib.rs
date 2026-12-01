@@ -34,6 +34,7 @@ pub mod audit;
 pub mod blocklist;
 pub mod board;
 pub mod cli;
+pub mod device;
 pub mod hidkey;
 pub mod identify;
 pub mod probe;

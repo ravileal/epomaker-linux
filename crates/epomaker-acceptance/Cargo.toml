@@ -16,6 +16,7 @@ epomaker-backup = { path = "../epomaker-backup" }
 epomaker-registry = { path = "../epomaker-registry" }
 royuan-codec = { path = "../royuan-codec" }
 protocol-variants = { path = "../protocol-variants" }
+hidapi = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

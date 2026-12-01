@@ -8,14 +8,17 @@
 use std::process::ExitCode;
 
 use epomaker_hid::{op, Relay, Transport, REPORT_LEN};
+use epomaker_ops::BoardFamily;
 use epomaker_registry::{Family, Registry};
 
 use crate::board::Board;
 use crate::error::CliError;
+use crate::region_path as rp;
 use crate::write_path as wp;
 
 mod board;
 mod error;
+mod region_path;
 mod snapshot;
 mod write_path;
 
@@ -31,19 +34,24 @@ USAGE:
     epomaker identify [VID PID]   identify a board (relay flow if wireless)
     epomaker status [VID PID]     read 2.4G receiver status frame
 
-    epomaker backup VID PID --out PATH [--note TEXT]
+    epomaker backup VID PID --out PATH [--note TEXT] [--family F]
                                   capture every page + lighting, write a backup
     epomaker diff PATH_A PATH_B   semantic changes between two backups
-    epomaker restore PATH [--plan|--yes] [VID PID]
+    epomaker restore PATH [--plan|--yes] [VID PID] [--family F]
                                   print the restore plan; --yes applies it
     epomaker apply --keymap LAYER:INDEX:VALUE [--profile N] [--backup PATH]
-                   [--plan|--yes] [VID PID]
+                   [--plan|--yes] [VID PID] [--family F]
                                   remap one slot; dry-run without --yes
+
+--family F overrides the family when the catalogue is ambiguous:
+  yc500 | gen2 | via | ruilianwei. Without it, a board that resolves to more
+than one family is refused before anything is read or written.
 
 Writes NEVER happen without --yes. Every write path requires a backup file on
 disk for the connected board and prints the exact opcodes it will send.
 --keymap VALUE forms: hid:04, consumer:00E9, macro:1,3, raw:0A010000.
-
+For VIA and 睿联威 boards the same commands use the region model; the exact
+regions and opcodes appear in the --plan output.
 VID/PID accept hex (3151) or 0x-prefixed form.
 ";
 
@@ -430,34 +438,70 @@ fn backup_cmd(args: &[String]) -> ExitCode {
         }
     };
     let note = flag(args, "--note").unwrap_or("captura via epomaker backup");
-    match run_backup(vid, pid, std::path::Path::new(out), note) {
+    let family = match family_flag(args) {
+        Ok(family) => family,
+        Err(e) => return fail(e),
+    };
+    match run_backup(vid, pid, std::path::Path::new(out), note, family) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail(e),
     }
 }
 
-fn run_backup(vid: u16, pid: u16, out: &std::path::Path, note: &str) -> Result<(), CliError> {
-    let board = Board::from_registry(vid, pid)?;
-    let mut keyboard = epomaker_hw::HidKeyboard::open(vid, pid)?;
-    let report = wp::capture(&mut keyboard, &board, out, note)?;
-    println!("backup gravado em {}", report.path.display());
+fn run_backup(
+    vid: u16,
+    pid: u16,
+    out: &std::path::Path,
+    note: &str,
+    family: Option<BoardFamily>,
+) -> Result<(), CliError> {
+    let board = Board::from_registry_with_family(vid, pid, family)?;
+    let fam = board.family()?;
+    if fam.royuan().is_some() {
+        let mut keyboard = epomaker_hw::HidKeyboard::open(vid, pid)?;
+        let report = wp::capture(&mut keyboard, &board, out, note)?;
+        println!("backup gravado em {}", report.path.display());
+        if let Some(archived) = &report.archived {
+            println!("cópia para o apply em {}", archived.display());
+        }
+        println!(
+            "resumo: {} páginas, {} slots, {} perfis, iluminação {:02x}{:02x}{:02x}",
+            report.pages,
+            report.slots,
+            report.profiles,
+            report.lighting[0],
+            report.lighting[1],
+            report.lighting[2]
+        );
+        println!(
+            "identidade: {} {} [{}]",
+            board.usb(),
+            board.model,
+            board.variant
+        );
+        return Ok(());
+    }
+
+    let mut backend = open_region_backend(&board)?;
+    let report = rp::capture_region(&mut *backend, &board, out, note)?;
+    println!(
+        "backup por região gravado em {} ({}: {} regiões, {} suportadas)",
+        report.path.display(),
+        report.family.label(),
+        report.regions,
+        report.supported
+    );
     if let Some(archived) = &report.archived {
         println!("cópia para o apply em {}", archived.display());
     }
-    println!(
-        "resumo: {} páginas, {} slots, {} perfis, iluminação {:02x}{:02x}{:02x}",
-        report.pages,
-        report.slots,
-        report.profiles,
-        report.lighting[0],
-        report.lighting[1],
-        report.lighting[2]
-    );
+    for reason in &report.unsupported {
+        println!("  não suportada nesta família: {reason}");
+    }
     println!(
         "identidade: {} {} [{}]",
         board.usb(),
         board.model,
-        board.variant
+        board.family()?.label()
     );
     Ok(())
 }
@@ -469,7 +513,7 @@ fn diff_cmd(args: &[String]) -> ExitCode {
         eprintln!("usage: epomaker diff PATH_A PATH_B");
         return ExitCode::FAILURE;
     }
-    match wp::diff_files(
+    match rp::diff_any(
         std::path::Path::new(paths[0]),
         std::path::Path::new(paths[1]),
     ) {
@@ -493,7 +537,11 @@ fn restore_cmd(args: &[String]) -> ExitCode {
     };
     let ids = positional_ids(&args[1..]);
     let yes = has_flag(args, "--yes");
-    match run_restore_cli(std::path::Path::new(path), ids, yes) {
+    let family = match family_flag(args) {
+        Ok(family) => family,
+        Err(e) => return fail(e),
+    };
+    match run_restore_cli(std::path::Path::new(path), ids, yes, family) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail(e),
     }
@@ -503,29 +551,79 @@ fn run_restore_cli(
     path: &std::path::Path,
     ids: Option<(u16, u16)>,
     yes: bool,
+    family: Option<BoardFamily>,
 ) -> Result<(), CliError> {
     let board = match ids {
-        Some((vid, pid)) => Board::from_registry(vid, pid)?,
-        None => detect_board()?,
+        Some((vid, pid)) => Board::from_registry_with_family(vid, pid, family)?,
+        None => match detect_board_with_family(family) {
+            Ok(board) => board,
+            Err(no_device) => match rp::load_region(path) {
+                // Dry-run a partir do arquivo: a identidade do próprio backup
+                // basta para achar a família e o conjunto de regiões.
+                Ok(backup) => Board::for_family(
+                    backup.identity.vendor_id,
+                    backup.identity.product_id,
+                    backup.identity.model,
+                    backup.family,
+                ),
+                Err(_) => return Err(no_device),
+            },
+        },
     };
-    let mut keyboard = epomaker_hw::HidKeyboard::open(board.vendor_id, board.product_id)?;
-    let outcome = wp::run_restore(&mut keyboard, &board, path, yes)?;
-    println!("{}", outcome.report.render());
-    match &outcome.applied {
-        Some(applied) => println!(
-            "restore aplicado: {} escrita(s), {} página(s) conferidas{}",
-            applied.writes,
-            applied.pages_verified,
-            if applied.lighting {
-                ", iluminação incluída"
-            } else {
-                ""
-            }
-        ),
-        None => println!(
+    if board.family()?.royuan().is_some() {
+        let mut keyboard = epomaker_hw::HidKeyboard::open(board.vendor_id, board.product_id)?;
+        let outcome = wp::run_restore(&mut keyboard, &board, path, yes)?;
+        println!("{}", outcome.report.render());
+        match &outcome.applied {
+            Some(applied) => println!(
+                "restore aplicado: {} escrita(s), {} página(s) conferidas{}",
+                applied.writes,
+                applied.pages_verified,
+                if applied.lighting {
+                    ", iluminação incluída"
+                } else {
+                    ""
+                }
+            ),
+            None => println!(
+                "dry-run: nada foi escrito; use --yes para aplicar em {}",
+                board.usb()
+            ),
+        }
+        println!("alvo: {}", outcome.target.display());
+        return Ok(());
+    }
+
+    // Caminho por região. Sem --yes não abre dispositivo: o plano sai do
+    // arquivo + provedor, e o conjunto de regiões é conferido antes.
+    if !yes {
+        let report = rp::plan_only(path, &board)?;
+        println!("{}", report.render());
+        println!(
             "dry-run: nada foi escrito; use --yes para aplicar em {}",
             board.usb()
-        ),
+        );
+        println!("alvo: {}", path.display());
+        return Ok(());
+    }
+    let mut backend = open_region_backend(&board)?;
+    let outcome = rp::run_region_restore(&mut *backend, &board, path, yes)?;
+    println!("{}", outcome.report.render_applied());
+    if let Some(applied) = &outcome.applied {
+        println!(
+            "restore por região aplicado ({}): {} escrita(s), {} região(ões) conferidas{}",
+            outcome.family.label(),
+            applied.writes,
+            applied.regions_verified,
+            if applied.unsupported.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    ", não suportadas registradas: {}",
+                    applied.unsupported.join(", ")
+                )
+            }
+        );
     }
     println!("alvo: {}", outcome.target.display());
     Ok(())
@@ -550,29 +648,80 @@ fn apply_cmd(args: &[String]) -> ExitCode {
         },
         None => 0,
     };
-    let spec = match wp::parse_spec(keymap, profile) {
-        Ok(spec) => spec,
-        Err(e) => return fail(e),
-    };
     let ids = positional_ids(args);
     let yes = has_flag(args, "--yes");
+    let family = match family_flag(args) {
+        Ok(family) => family,
+        Err(e) => return fail(e),
+    };
     let backup = flag(args, "--backup").map(std::path::PathBuf::from);
-    match run_apply_cli(&spec, ids, backup, yes) {
-        Ok(()) => ExitCode::SUCCESS,
+    let board = match ids {
+        Some((vid, pid)) => match Board::from_registry_with_family(vid, pid, family) {
+            Ok(board) => board,
+            Err(e) => return fail(e),
+        },
+        None => match detect_board_with_family(family) {
+            Ok(board) => board,
+            Err(e) => return fail(e),
+        },
+    };
+    match board.family() {
+        Ok(fam) if fam.royuan().is_some() => {
+            let spec = match wp::parse_spec(keymap, profile) {
+                Ok(spec) => spec,
+                Err(e) => return fail(e),
+            };
+            match run_apply_cli(&spec, board, backup, yes) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => fail(e),
+            }
+        }
+        Ok(fam) => {
+            let edit = match rp::parse_region_keymap(keymap, fam) {
+                Ok(edit) => edit,
+                Err(e) => return fail(e),
+            };
+            let backup_path = backup.unwrap_or_else(|| board.backup_path());
+            if !yes {
+                let state = if backup_path.exists() {
+                    "presente"
+                } else {
+                    "ausente"
+                };
+                println!("backup da placa: {} ({state})", backup_path.display());
+            }
+            let mut backend = match open_region_backend(&board) {
+                Ok(backend) => backend,
+                Err(e) => return fail(e),
+            };
+            match rp::run_region_apply(&mut *backend, &board, &edit, &backup_path, yes) {
+                Ok(outcome) => {
+                    println!("{}", outcome.report.render_applied());
+                    match &outcome.applied {
+                        Some(applied) => println!(
+                            "apply por região aplicado: {} escrita(s), {} região conferida(s)",
+                            applied.writes, applied.regions_verified
+                        ),
+                        None => println!(
+                            "dry-run: nada foi escrito; use --yes para aplicar em {}",
+                            board.usb()
+                        ),
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(e),
+            }
+        }
         Err(e) => fail(e),
     }
 }
 
 fn run_apply_cli(
     spec: &wp::KeymapSpec,
-    ids: Option<(u16, u16)>,
+    board: Board,
     backup: Option<std::path::PathBuf>,
     yes: bool,
 ) -> Result<(), CliError> {
-    let board = match ids {
-        Some((vid, pid)) => Board::from_registry(vid, pid)?,
-        None => detect_board()?,
-    };
     let backup_path = backup.unwrap_or_else(|| board.backup_path());
     if !yes {
         let state = if backup_path.exists() {
@@ -598,8 +747,7 @@ fn run_apply_cli(
     Ok(())
 }
 
-/// Resolve a placa conectada pelo catálogo, exigindo uma única candidata.
-fn detect_board() -> Result<Board, CliError> {
+fn detect_board_with_family(family: Option<BoardFamily>) -> Result<Board, CliError> {
     let registry = Registry::embedded();
     let interfaces = epomaker_hid::discovery::enumerate()
         .map_err(|e| CliError::Usage(format!("não consigo enumerar HID: {e}")))?;
@@ -611,7 +759,11 @@ fn detect_board() -> Result<Board, CliError> {
         {
             continue;
         }
-        if let Ok(board) = Board::from_registry(interface.vendor_id, interface.product_id) {
+        if let Ok(board) = Board::from_registry_with_family(
+            interface.vendor_id,
+            interface.product_id,
+            family,
+        ) {
             if !boards
                 .iter()
                 .any(|b| b.vendor_id == board.vendor_id && b.product_id == board.product_id)
@@ -623,13 +775,56 @@ fn detect_board() -> Result<Board, CliError> {
     match boards.len() {
         1 => Ok(boards.remove(0)),
         0 => Err(CliError::Usage(
-            "nenhuma placa ROYUAN conhecida conectada; passe VID PID explicitamente".to_string(),
+            "nenhuma placa conhecida conectada; passe VID PID explicitamente".to_string(),
         )),
         _ => Err(CliError::Usage(format!(
             "mais de uma placa conectada ({}); passe VID PID explicitamente",
             boards.iter().map(Board::usb).collect::<Vec<_>>().join(", ")
         ))),
     }
+}
+
+/// `--family` como `BoardFamily`, recusando valor desconhecido.
+fn family_flag(args: &[String]) -> Result<Option<BoardFamily>, CliError> {
+    match flag(args, "--family") {
+        None => Ok(None),
+        Some(text) => BoardFamily::parse(text).map(Some).ok_or_else(|| {
+            CliError::Usage(format!(
+                "--family desconhecida: `{text}`; use yc500, gen2, via ou ruilianwei"
+            ))
+        }),
+    }
+}
+
+/// Backend por região da placa.
+///
+/// O transporte HID dedicado de VIA e 睿联威 não vive nesta crate; até ele
+/// existir, o caminho real é recusado com uma mensagem explícita e o backend
+/// simulado pode ser pedido por `EPOMAKER_SIM=1` (ou `EPOMAKER_SIM_FAMILY`),
+/// que é o que os testes de aceitação usam.
+fn open_region_backend(
+    board: &Board,
+) -> Result<Box<dyn epomaker_ops::RegionBackend>, CliError> {
+    let family = board.family()?;
+    let sim = std::env::var_os("EPOMAKER_SIM").is_some()
+        || std::env::var_os("EPOMAKER_SIM_FAMILY").is_some();
+    if !sim {
+        return Err(CliError::Usage(format!(
+            "transporte HID da família {} ainda não está implementado nesta crate; \
+             rode com EPOMAKER_SIM=1 para exercitar o caminho no backend simulado",
+            family.label()
+        )));
+    }
+    if let Some(want) = std::env::var_os("EPOMAKER_SIM_FAMILY") {
+        let want = want.to_string_lossy();
+        if BoardFamily::parse(&want) != Some(family) {
+            return Err(CliError::Usage(format!(
+                "EPOMAKER_SIM_FAMILY={want} não confere com a família da placa ({})",
+                family.name()
+            )));
+        }
+    }
+    Ok(Box::new(epomaker_ops::RegionSim::new(family)))
 }
 
 fn fail(error: CliError) -> ExitCode {
@@ -650,7 +845,14 @@ fn has_flag(args: &[String], name: &str) -> bool {
 
 /// Os dois primeiros tokens que não são flag nem valor de flag.
 fn positional_ids(args: &[String]) -> Option<(u16, u16)> {
-    const WITH_VALUE: [&str; 5] = ["--out", "--note", "--keymap", "--profile", "--backup"];
+    const WITH_VALUE: [&str; 6] = [
+        "--out",
+        "--note",
+        "--keymap",
+        "--profile",
+        "--backup",
+        "--family",
+    ];
     let mut ids = Vec::new();
     let mut index = 0;
     while index < args.len() {

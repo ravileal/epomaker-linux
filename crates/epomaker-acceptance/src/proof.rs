@@ -54,6 +54,87 @@ pub enum Mode {
     Run,
 }
 
+/// De onde veio o estado que o proof mediu.
+///
+/// A distinção é o que impede uma prova de software de ser apresentada como
+/// evidência de hardware. `Virtual` é um dispositivo real para o kernel e para o
+/// `hidraw` (um `uhid`), mas **não** é uma placa física; `Simulated` nem chega a
+/// abrir `/dev/hidraw`.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum DeviceKind {
+    /// Placa USB anexada.
+    Physical,
+    /// Dispositivo criado por `/dev/uhid`: caminho real, hardware falso.
+    Virtual,
+    /// Dublê em memória do `epomaker-ops`, nenhum HID.
+    Simulated,
+}
+
+impl DeviceKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DeviceKind::Physical => "physical",
+            DeviceKind::Virtual => "virtual",
+            DeviceKind::Simulated => "simulated",
+        }
+    }
+
+    /// `true` somente para uma placa física. É o único valor que conta como
+    /// evidência de hardware.
+    pub fn is_hardware(self) -> bool {
+        matches!(self, DeviceKind::Physical)
+    }
+
+    pub fn label_pt(self) -> &'static str {
+        match self {
+            DeviceKind::Physical => "hardware físico",
+            DeviceKind::Virtual => "VIRTUAL (uhid) — não é hardware",
+            DeviceKind::Simulated => "simulado — não é hardware",
+        }
+    }
+}
+
+/// A evidência por trás do [`DeviceKind`].
+///
+/// O `verify` não acredita no rótulo sozinho: confere que o `kind` não
+/// contradiz o caminho sysfs gravado (um nó sob `/virtual/misc/uhid` nunca pode
+/// ser `physical`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct DeviceSection {
+    pub kind: DeviceKind,
+    /// `/dev/hidrawN` que a execução abriu, quando houve um.
+    pub node: Option<String>,
+    /// Caminho real do dispositivo HID no sysfs.
+    pub sysfs: Option<String>,
+    /// `DRIVER=` do uevent (`hid-generic`, `usbhid`, …).
+    pub driver: Option<String>,
+    /// Por que a execução classificou o dispositivo assim.
+    pub evidence: Vec<String>,
+}
+
+impl DeviceSection {
+    /// O dublê em memória, sem HID nenhum.
+    pub fn simulated() -> Self {
+        Self {
+            kind: DeviceKind::Simulated,
+            node: None,
+            sysfs: None,
+            driver: None,
+            evidence: vec![
+                "dublê em memória do epomaker-ops: nenhum /dev/hidraw foi aberto".to_string(),
+            ],
+        }
+    }
+
+    pub fn is_uhid(&self) -> bool {
+        self.sysfs
+            .as_deref()
+            .map(|sysfs| sysfs.contains("/uhid/"))
+            .unwrap_or(false)
+    }
+}
+
 /// Identidade do que respondeu ao `0x8F`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct IdentifySection {
@@ -223,9 +304,13 @@ pub struct Proof {
     pub tool_version: String,
     pub schema: u32,
     pub simulated: bool,
+    /// `physical`, `virtual` ou `simulated`; nunca inferido pelo `verify`.
+    pub device_kind: DeviceKind,
     pub mode: Mode,
     pub generated_unix: u64,
     pub board: BoardSection,
+    /// A evidência da classificação acima (nó hidraw, sysfs, driver).
+    pub device: DeviceSection,
     pub snapshot: SnapshotSection,
     pub backup: BackupSection,
     pub writes: Vec<WriteRecord>,
@@ -293,6 +378,85 @@ pub fn verify(proof: &Proof) -> Vec<Problem> {
     }
     if proof.tool != TOOL {
         problems.push(problem("tool", format!("tool {:?} não é {TOOL:?}", proof.tool)));
+    }
+
+    // 0. de onde veio o estado. O rótulo tem de bater com a flag `simulated`,
+    //    com a seção de evidência e com o caminho sysfs gravado: uma prova de
+    //    `/dev/uhid` não pode ser reapresentada como se fosse hardware.
+    if proof.device.kind != proof.device_kind {
+        problems.push(problem(
+            "device-kind-mismatch",
+            format!(
+                "device_kind={:?} mas device.kind={:?}",
+                proof.device_kind, proof.device.kind
+            ),
+        ));
+    }
+    if proof.simulated != (proof.device_kind == DeviceKind::Simulated) {
+        problems.push(problem(
+            "device-kind-simulated",
+            format!(
+                "simulated={} com device_kind={:?}; só o dublê em memória pode dizer simulated",
+                proof.simulated,
+                proof.device_kind.as_str()
+            ),
+        ));
+    }
+    match proof.device_kind {
+        DeviceKind::Simulated => {
+            if proof.board.identify.via != "simulated" {
+                problems.push(problem(
+                    "device-kind-evidence",
+                    format!(
+                        "prova simulada com identify.via={:?}; o 0x8F não passou pelo HID",
+                        proof.board.identify.via
+                    ),
+                ));
+            }
+            if proof.device.node.is_some() {
+                problems.push(problem(
+                    "device-kind-evidence",
+                    "prova simulada declara um nó hidraw aberto".to_string(),
+                ));
+            }
+        }
+        DeviceKind::Virtual => {
+            if !proof.device.is_uhid() {
+                problems.push(problem(
+                    "device-kind-evidence",
+                    "prova diz virtual, mas o sysfs gravado não está sob /virtual/misc/uhid".to_string(),
+                ));
+            }
+            if proof.device.node.is_none() {
+                problems.push(problem(
+                    "device-kind-evidence",
+                    "prova virtual sem o nó hidraw que a sustenta".to_string(),
+                ));
+            }
+            if proof.board.identify.via == "simulated" {
+                problems.push(problem(
+                    "device-kind-evidence",
+                    "prova virtual com identify.via=\"simulated\": o 0x8F não passou pelo kernel"
+                        .to_string(),
+                ));
+            }
+        }
+        DeviceKind::Physical => {
+            if proof.device.node.is_none() {
+                problems.push(problem(
+                    "device-kind-evidence",
+                    "prova física sem o nó hidraw que a sustenta".to_string(),
+                ));
+            }
+            if proof.device.is_uhid() {
+                problems.push(problem(
+                    "device-kind-evidence",
+                    "prova se diz física, mas o caminho sysfs é de um dispositivo UHID: \
+                     é uma prova virtual rotulada como hardware"
+                        .to_string(),
+                ));
+            }
+        }
     }
 
     // 1. a invariante que dá nome ao arquivo
@@ -541,6 +705,7 @@ mod tests {
             tool_version: crate::VERSION.to_string(),
             schema: PROOF_SCHEMA,
             simulated: true,
+            device_kind: DeviceKind::Simulated,
             mode: Mode::Run,
             generated_unix: 0,
             board: BoardSection {
@@ -567,6 +732,7 @@ mod tests {
                     error: None,
                 },
             },
+            device: DeviceSection::simulated(),
             snapshot: SnapshotSection {
                 gets: 145,
                 answered: 145,
@@ -723,5 +889,77 @@ mod tests {
         let back: Proof = serde_json::from_str(&json).expect("serde");
         assert_eq!(proof, back);
         assert!(is_valid(&back));
+    }
+
+    fn virtual_fixture() -> Proof {
+        let mut proof = fixture();
+        proof.simulated = false;
+        proof.device_kind = DeviceKind::Virtual;
+        proof.device = DeviceSection {
+            kind: DeviceKind::Virtual,
+            node: Some("/dev/hidraw9".to_string()),
+            sysfs: Some(
+                "/sys/devices/virtual/misc/uhid/0003:3151:5054.0012".to_string(),
+            ),
+            driver: Some("hid-generic".to_string()),
+            evidence: vec![
+                "nó hidraw: /dev/hidraw9".to_string(),
+                "o caminho sysfs está sob /virtual/misc/uhid".to_string(),
+            ],
+        };
+        proof.board.identify.via = "direct".to_string();
+        proof
+    }
+
+    #[test]
+    fn a_virtual_proof_verifies_but_is_not_hardware_evidence() {
+        let proof = virtual_fixture();
+        assert!(verify(&proof).is_empty(), "{:?}", verify(&proof));
+        assert!(!proof.device_kind.is_hardware());
+        assert_eq!(proof.device_kind.as_str(), "virtual");
+    }
+
+    #[test]
+    fn relabelling_a_virtual_proof_as_physical_is_rejected() {
+        let mut proof = virtual_fixture();
+        // O que um copiador faria: trocar os dois rótulos e deixar a evidência.
+        proof.device_kind = DeviceKind::Physical;
+        proof.device.kind = DeviceKind::Physical;
+        let problems = verify(&proof);
+        assert!(
+            problems
+                .iter()
+                .any(|problem| problem.code == "device-kind-evidence"),
+            "o sysfs uhid tem de denunciar o rótulo físico: {problems:?}"
+        );
+    }
+
+    #[test]
+    fn a_simulated_flag_with_a_virtual_kind_is_rejected() {
+        let mut proof = virtual_fixture();
+        proof.simulated = true;
+        let problems = verify(&proof);
+        assert!(problems
+            .iter()
+            .any(|problem| problem.code == "device-kind-simulated"));
+    }
+
+    #[test]
+    fn a_physical_proof_without_a_node_is_rejected() {
+        let mut proof = fixture();
+        proof.simulated = false;
+        proof.device_kind = DeviceKind::Physical;
+        proof.device = DeviceSection {
+            kind: DeviceKind::Physical,
+            node: None,
+            sysfs: Some("/sys/devices/pci0000:00/0000:02:00.0/0003:3151:5038.000D".to_string()),
+            driver: Some("hid-generic".to_string()),
+            evidence: Vec::new(),
+        };
+        proof.board.identify.via = "direct".to_string();
+        let problems = verify(&proof);
+        assert!(problems
+            .iter()
+            .any(|problem| problem.code == "device-kind-evidence"));
     }
 }
