@@ -22,6 +22,7 @@ use crate::write_path as wp;
 mod board;
 mod error;
 mod kmread;
+mod slotwrite;
 mod region_path;
 mod snapshot;
 mod write_path;
@@ -118,6 +119,7 @@ fn main() -> ExitCode {
         "identify" => with_ids(&args[1..], identify),
         "raw" => raw_cmd(&args[1..]),
         "keymap-read" => keymap_read_cmd(&args[1..]),
+        "slot-write" => slot_write_cmd(&args[1..]),
         "probe-sweep" => probe_sweep_cmd(&args[1..]),
         "watch" => watch_cmd(&args[1..]),
         "status" => with_ids(&args[1..], status),
@@ -483,6 +485,42 @@ fn keymap_read_cmd(args: &[String]) -> ExitCode {
             eprintln!("erro: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// `slot-write VID PID --slot N [--profile N] [--value HEX] [--restore HEX] [--yes]`
+fn slot_write_cmd(args: &[String]) -> ExitCode {
+    let vid = args.first().and_then(|s| parse_id(s));
+    let pid = args.get(1).and_then(|s| parse_id(s));
+    let (Some(vid), Some(pid)) = (vid, pid) else {
+        eprintln!("usage: epomaker slot-write VID PID --slot N [--profile N] [--value HEX4] [--restore HEX4] [--yes]");
+        return ExitCode::FAILURE;
+    };
+    let parse_value = |t: &str| -> Option<[u8; 4]> {
+        let clean: String = t.chars().filter(|c| c.is_ascii_hexdigit()).collect();
+        let bytes: Vec<u8> = (0..clean.len() / 2)
+            .filter_map(|i| u8::from_str_radix(&clean[i * 2..i * 2 + 2], 16).ok())
+            .collect();
+        if bytes.len() == 4 {
+            Some([bytes[0], bytes[1], bytes[2], bytes[3]])
+        } else {
+            None
+        }
+    };
+    let slot = flag_value(args, "--slot")
+        .and_then(|v| v.parse::<u8>().ok())
+        .unwrap_or(12);
+    let profile = flag_value(args, "--profile")
+        .and_then(|v| v.parse::<u8>().ok())
+        .unwrap_or(0);
+    let Some(value) = flag_value(args, "--value").and_then(|v| parse_value(&v)) else {
+        eprintln!("--value HEX é obrigatório (ex.: 00000a00)");
+        return ExitCode::FAILURE;
+    };
+    let restore = flag_value(args, "--restore").and_then(|v| parse_value(&v));
+    match slotwrite::run(vid, pid, slot, profile, value, restore, has_flag(args, "--yes")) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => fail(e),
     }
 }
 
