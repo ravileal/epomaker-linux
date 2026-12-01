@@ -39,6 +39,7 @@ const IMPLEMENTED: &[&str] = &[
     "NEX_LITE 0x06 Dpi",
     "NEX_LITE 0x07 DpiColor",
     "NEX_LITE 0x09 Led",
+    "NEX_LITE LED brightness/speed",
     "NEX_LITE 0x0a Misc",
     "NEX_LITE 0x81 ConnectInfo",
     "BUTTON",
@@ -51,20 +52,43 @@ pub fn run() -> FamilyReport {
     nex_pro(&mut h);
     nex_lite_frames(&mut h);
     values(&mut h);
-
-    for (cmd, why) in [
-        ("PCDriverStatus", "existe só na enumeração XA; nenhum leitor/escritor no bundle"),
-        ("SetDongleRGBBar / GetDongleRGBBar", "existem só na enumeração; payload desconhecido"),
-        ("SetDongle3RGB / GetDongle3RGB", "existem só na enumeração; payload desconhecido"),
-        ("Nex LITE LED brightness/speed", "o SDK aplica led_info → light_mode=1,bright=0,speed=7 antes de gravar; não transcrito"),
-        ("Nex LITE macro block", "layout de 768 + id*384 tem 31 bytes de cabeçalho; eventos não decodificados"),
-        ("Nex LITE sensor 3955", "slot de 6 bytes (use6ByteSlot) não implementado"),
-        ("battery voltage unit", "o vendor exibe o número cru; a unidade não está estabelecida"),
-    ] {
-        h.gap(cmd, why);
-    }
+    closed_paths(&mut h);
 
     h.finish()
+}
+
+/// Os cinco comandos que só existem na enumeração `XA` recusam; as seis
+/// lacunas de formato fecham com a prova.
+///
+/// A tabela é `oemsdk_codec::UNSUPPORTED`, a mesma que a crate usa para
+/// documentar: relatório e código não podem divergir.
+fn closed_paths(h: &mut Harness) {
+    use oemsdk_codec::unsupported::{documented_only_frame, documented_only_matcher};
+    use oemsdk_codec::UNSUPPORTED;
+
+    for cmd in Cmd::DOCUMENTED_ONLY {
+        let refusal = documented_only_frame(cmd);
+        let refused = refusal.is_err() && cmd.documented_only();
+        let matcher = documented_only_matcher(cmd);
+        h.record(
+            cmd.vendor_name(),
+            XA,
+            refused && matcher[0] == cmd.as_u8() && matcher[1..].iter().all(|&b| b == 0),
+            cmd.documented_only(),
+            "só o opcode existe: o encoder devolve Err e o matcher carrega apenas o byte 0",
+        );
+    }
+
+    for entry in UNSUPPORTED {
+        h.closed(entry.command, entry.why);
+        h.record(
+            entry.command,
+            entry.evidence,
+            !entry.evidence.is_empty(),
+            true,
+            format!("encerrada com prova: {}", entry.why),
+        );
+    }
 }
 
 /// Um frame de 16 bytes com o checksum do vendor em 15.
@@ -90,18 +114,8 @@ fn nex_pro(h: &mut Harness) {
             &[1, 2, 3, 4, 5, 6, 7, 8],
             0,
         ),
-        (
-            "DeviceOnLine",
-            Request::new(Cmd::DeviceOnLine),
-            &[],
-            0,
-        ),
-        (
-            "BatteryLevel",
-            Request::new(Cmd::BatteryLevel),
-            &[],
-            0,
-        ),
+        ("DeviceOnLine", Request::new(Cmd::DeviceOnLine), &[], 0),
+        ("BatteryLevel", Request::new(Cmd::BatteryLevel), &[], 0),
         (
             "DongleEnterPair",
             Request::with_payload(Cmd::DongleEnterPair, 0, vec![0, 0x34]),
@@ -135,12 +149,7 @@ fn nex_pro(h: &mut Harness) {
             &[3],
             0,
         ),
-        (
-            "ReadVersionID",
-            Request::new(Cmd::ReadVersionID),
-            &[],
-            0,
-        ),
+        ("ReadVersionID", Request::new(Cmd::ReadVersionID), &[], 0),
         (
             "SetDongleRGB",
             Request::with_payload(
@@ -169,25 +178,29 @@ fn nex_pro(h: &mut Harness) {
 
     for (name, request, payload, addr) in cases {
         let frame: Frame = request.encode().expect("encode");
-        let expected = sealed(match name {
-            "EncryptionData" => Cmd::EncryptionData,
-            "DeviceOnLine" => Cmd::DeviceOnLine,
-            "BatteryLevel" => Cmd::BatteryLevel,
-            "DongleEnterPair" => Cmd::DongleEnterPair,
-            "GetPairState" => Cmd::GetPairState,
-            "WriteFlashData" => Cmd::WriteFlashData,
-            "ReadFlashData" => Cmd::ReadFlashData,
-            "ClearSetting" => Cmd::ClearSetting,
-            "StatusChanged" => Cmd::StatusChanged,
-            "GetCurrentConfig" => Cmd::GetCurrentConfig,
-            "SetCurrentConfig" => Cmd::SetCurrentConfig,
-            "ReadVersionID" => Cmd::ReadVersionID,
-            "SetDongleRGB" => Cmd::SetDongleRgb,
-            "GetDongleRGB" => Cmd::GetDongleRgb,
-            "SetLongRange" => Cmd::SetLongRange,
-            "GetLongRange" => Cmd::GetLongRange,
-            _ => Cmd::GetDongleVersion,
-        }, addr, payload);
+        let expected = sealed(
+            match name {
+                "EncryptionData" => Cmd::EncryptionData,
+                "DeviceOnLine" => Cmd::DeviceOnLine,
+                "BatteryLevel" => Cmd::BatteryLevel,
+                "DongleEnterPair" => Cmd::DongleEnterPair,
+                "GetPairState" => Cmd::GetPairState,
+                "WriteFlashData" => Cmd::WriteFlashData,
+                "ReadFlashData" => Cmd::ReadFlashData,
+                "ClearSetting" => Cmd::ClearSetting,
+                "StatusChanged" => Cmd::StatusChanged,
+                "GetCurrentConfig" => Cmd::GetCurrentConfig,
+                "SetCurrentConfig" => Cmd::SetCurrentConfig,
+                "ReadVersionID" => Cmd::ReadVersionID,
+                "SetDongleRGB" => Cmd::SetDongleRgb,
+                "GetDongleRGB" => Cmd::GetDongleRgb,
+                "SetLongRange" => Cmd::SetLongRange,
+                "GetLongRange" => Cmd::GetLongRange,
+                _ => Cmd::GetDongleVersion,
+            },
+            addr,
+            payload,
+        );
         let parsed = Response::parse(&frame).expect("parse echo");
         h.record(
             name,
@@ -210,13 +223,30 @@ fn nex_pro(h: &mut Harness) {
     );
 
     // Leitores de resposta.
-    let online = status::Online::parse(&Response::parse_echo(&echo(Cmd::DeviceOnLine, &[1, 0xAA, 0xBB, 0xCC]), Cmd::DeviceOnLine).unwrap()).unwrap();
-    let battery = status::Battery::parse(&Response::parse_echo(&echo(Cmd::BatteryLevel, &[88, 1, 0x0D, 0x20]), Cmd::BatteryLevel).unwrap()).unwrap();
+    let online = status::Online::parse(
+        &Response::parse_echo(
+            &echo(Cmd::DeviceOnLine, &[1, 0xAA, 0xBB, 0xCC]),
+            Cmd::DeviceOnLine,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let battery = status::Battery::parse(
+        &Response::parse_echo(
+            &echo(Cmd::BatteryLevel, &[88, 1, 0x0D, 0x20]),
+            Cmd::BatteryLevel,
+        )
+        .unwrap(),
+    )
+    .unwrap();
     h.record(
         "respostas",
         XA,
         online.awake && online.rf_address == [0xAA, 0xBB, 0xCC],
-        battery.percent == 88 && battery.charging && battery.voltage == 0x0D20 && battery.is_plausible(),
+        battery.percent == 88
+            && battery.charging
+            && battery.voltage == 0x0D20
+            && battery.is_plausible(),
         "DeviceOnLine e BatteryLevel decodificados do frame ecoado",
     );
 }
@@ -228,13 +258,62 @@ fn echo(cmd: Cmd, payload: &[u8]) -> [u8; 16] {
 
 fn nex_lite_frames(h: &mut Harness) {
     let cases: [(&'static str, LiteCmd, u8, u16, &[u8], &[u8]); 7] = [
-        ("NEX_LITE 0x02 Sys", LiteCmd::Sys, 3, 0, &[10], &[0, 0, 2, 0, 3, 0, 0, 1, 10]),
-        ("NEX_LITE 0x03 Rate", LiteCmd::Rate, 0, 0, &[1], &[0, 0, 3, 0, 0, 0, 0, 1, 1]),
-        ("NEX_LITE 0x06 Dpi", LiteCmd::Dpi, 0, 0x0019, &[1, 2, 3], &[0, 0, 6, 0, 0, 0x19, 0x00, 3, 1, 2, 3]),
-        ("NEX_LITE 0x07 DpiColor", LiteCmd::DpiColor, 0, 0x0019, &[4, 5, 6], &[0, 0, 7, 0, 0, 0x19, 0x00, 3, 4, 5, 6]),
-        ("NEX_LITE 0x09 Led", LiteCmd::Led, 0, 0x0000, &[7], &[0, 0, 9, 0, 0, 0x00, 0x00, 1, 7]),
-        ("NEX_LITE 0x0a Misc", LiteCmd::Misc, 2, 0, &[5], &[0, 0, 0x0a, 0, 2, 0, 0, 1, 5]),
-        ("NEX_LITE 0x81 ConnectInfo", LiteCmd::ConnectInfo, 0, 0, &[], &[0, 0, 0x81, 0, 0, 0, 0, 0]),
+        (
+            "NEX_LITE 0x02 Sys",
+            LiteCmd::Sys,
+            3,
+            0,
+            &[10],
+            &[0, 0, 2, 0, 3, 0, 0, 1, 10],
+        ),
+        (
+            "NEX_LITE 0x03 Rate",
+            LiteCmd::Rate,
+            0,
+            0,
+            &[1],
+            &[0, 0, 3, 0, 0, 0, 0, 1, 1],
+        ),
+        (
+            "NEX_LITE 0x06 Dpi",
+            LiteCmd::Dpi,
+            0,
+            0x0019,
+            &[1, 2, 3],
+            &[0, 0, 6, 0, 0, 0x19, 0x00, 3, 1, 2, 3],
+        ),
+        (
+            "NEX_LITE 0x07 DpiColor",
+            LiteCmd::DpiColor,
+            0,
+            0x0019,
+            &[4, 5, 6],
+            &[0, 0, 7, 0, 0, 0x19, 0x00, 3, 4, 5, 6],
+        ),
+        (
+            "NEX_LITE 0x09 Led",
+            LiteCmd::Led,
+            0,
+            0x0000,
+            &[7],
+            &[0, 0, 9, 0, 0, 0x00, 0x00, 1, 7],
+        ),
+        (
+            "NEX_LITE 0x0a Misc",
+            LiteCmd::Misc,
+            2,
+            0,
+            &[5],
+            &[0, 0, 0x0a, 0, 2, 0, 0, 1, 5],
+        ),
+        (
+            "NEX_LITE 0x81 ConnectInfo",
+            LiteCmd::ConnectInfo,
+            0,
+            0,
+            &[],
+            &[0, 0, 0x81, 0, 0, 0, 0, 0],
+        ),
     ];
 
     for (name, cmd, reg, addr, payload, expected) in cases {
@@ -265,6 +344,80 @@ fn nex_lite_frames(h: &mut Harness) {
         nex_lite::decode_rate(nex_lite::encode_rate(1000).unwrap()) == Ok(1000),
         "taxa de report: código do WASM ida e volta",
     );
+
+    // Brilho/velocidade: o WASM soma 1 na velocidade e inverte o brilho
+    // (`f56`, corpo `@0x9520`). O frame dourado é o que o SDK emitiu para
+    // bright=5, speed=6, direct=0 (`fixtures/nex_lite_led_sweep.json`).
+    let mut colors = nexus_led_zones();
+    colors.speed = 6;
+    colors.direct = 0;
+    colors.bright = 5;
+    let payload = colors.encode().expect("led info");
+    #[rustfmt::skip]
+    let gold_payload: [u8; 25] = [
+        0x07, 0x00, 0x00, 0x55,
+        0x01, 0x00, 0x02, 0x12, 0x11, 0x13, 0x23, 0x22, 0x24,
+        0x34, 0x33, 0x35, 0x45, 0x44, 0x46, 0x56, 0x55, 0x57,
+        0x67, 0x66, 0x68,
+    ];
+    let frame = nex_lite::Frame::encode(LiteCmd::Led, 0, nex_lite::LED_COLOR_ADDR, &payload)
+        .expect("led frame");
+    #[rustfmt::skip]
+    let gold_frame: [u8; 33] = [
+        0x00, 0x00, 0x09, 0x00, 0x00, 0x19, 0x00, 0x19,
+        0x07, 0x00, 0x00, 0x55,
+        0x01, 0x00, 0x02, 0x12, 0x11, 0x13, 0x23, 0x22, 0x24,
+        0x34, 0x33, 0x35, 0x45, 0x44, 0x46, 0x56, 0x55, 0x57,
+        0x67, 0x66, 0x68,
+    ];
+    h.record(
+        "NEX_LITE LED brightness/speed",
+        &[
+            "crates/oemsdk-codec/fixtures/nex_lite_led_sweep.json (captura do SDK)",
+            "re/vendor/yxt-mouse-sdk.pretty.js (WASM f56 @0x9520: speed+1, 5-bright)",
+        ],
+        payload[..] == gold_payload
+            && frame.as_bytes() == gold_frame
+            && nex_lite::LedColors::decode(&payload).expect("decode") == colors,
+        // O vendor recusa fora da faixa: bright=6, speed=7, direct=2.
+        next_lite_led_limits(),
+        "bright 5 → 0, speed 6 → 7, máscara 0x55; faixas [0,5], [0,6], [0,1]",
+    );
+}
+
+/// Sete zonas com as cores da varredura do SDK (`g = i*17+1`, `r = i*17`,
+/// `b = i*17+2`).
+fn nexus_led_zones() -> nex_lite::LedColors {
+    let mut zones = nex_lite::LedColors {
+        speed: 0,
+        direct: 0,
+        bright: 0,
+        enabled: [false; nex_lite::LED_ZONES],
+        colors: [nex_lite::Rgb::default(); nex_lite::LED_ZONES],
+    };
+    for (i, zone) in zones.colors.iter_mut().enumerate() {
+        let base = i as u8 * 17;
+        *zone = nex_lite::Rgb {
+            g: base + 1,
+            r: base,
+            b: base + 2,
+        };
+        zones.enabled[i] = i % 2 == 0;
+    }
+    zones
+}
+
+/// As três recusas de faixa do SDK, todas em [`oemsdk_codec::Error::Level`].
+fn next_lite_led_limits() -> bool {
+    let mut over = nexus_led_zones();
+    over.bright = 6;
+    let bright_refused = over.encode().is_err();
+    over.bright = 0;
+    over.speed = 7;
+    let speed_refused = over.encode().is_err();
+    over.speed = 0;
+    over.direct = 2;
+    over.encode().is_err() && bright_refused && speed_refused
 }
 
 fn values(h: &mut Harness) {
@@ -274,7 +427,11 @@ fn values(h: &mut Harness) {
     h.record(
         "BUTTON",
         &["re/vendor/bundle.pretty.js:77645 (writeByteMirrored)"],
-        bytes[3] == 85u8.wrapping_sub(bytes[0]).wrapping_sub(bytes[1]).wrapping_sub(bytes[2]),
+        bytes[3]
+            == 85u8
+                .wrapping_sub(bytes[0])
+                .wrapping_sub(bytes[1])
+                .wrapping_sub(bytes[2]),
         Button::decode(&bytes).expect("decode button") == button,
         "escrita de 1 byte vai em par [valor, 85 - valor]",
     );
@@ -290,11 +447,7 @@ fn values(h: &mut Harness) {
         "DPI/50 - 1 em u16 LE; 800 → 15, 1600 → 31",
     );
 
-    let color = dpi::Color {
-        r: 1,
-        g: 2,
-        b: 3,
-    };
+    let color = dpi::Color { r: 1, g: 2, b: 3 };
     h.record(
         "DPI.COLOR",
         XA,

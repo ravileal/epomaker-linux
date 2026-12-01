@@ -19,6 +19,7 @@ use crate::error::Error;
 use crate::frame::{checksum_bit7, frame_with, place_payload, Report, REPORT_LEN};
 use crate::keymap::BULK_OFFSET;
 use crate::opcodes::Family;
+use crate::read::{build, Framing};
 
 /// Macro slots on a board.
 pub const MACRO_SLOTS: u8 = 50;
@@ -271,4 +272,127 @@ pub fn verify_page(report: &[u8]) -> Result<(), Error> {
 /// Exposed for callers that want to compute the checksum before sealing.
 pub fn page_checksum(report: &[u8]) -> u8 {
     checksum_bit7(report)
+}
+
+// ---------------------------------------------------------------------------
+// Reading a macro back: GET_MACRO 0x8B
+// ---------------------------------------------------------------------------
+
+/// Pages of a macro read: `for (let s = 0; s < 4; s++)`
+/// (`base_1ce4de03.pretty.js:567`, `ycbase_f756a515.pretty.js:142`).
+///
+/// Four pages of 64 bytes are exactly [`MACRO_BYTES`] — the same 256 bytes the
+/// write side sends as five 56-byte pages.
+pub const MACRO_READ_PAGES: u8 = 4;
+
+/// `GET_MACRO` (`0x8B`) request: `i[0] = 0x8B, i[1] = slot, i[2] = page`
+/// (`base_1ce4de03.pretty.js:566-567`). Identical in both families; only the
+/// *write* opcode differs (0x16 yc500 / 0x0B gen2).
+pub fn encode_macro_read(
+    family: Family,
+    slot: u8,
+    page: u8,
+    framing: Framing,
+) -> Result<Report, Error> {
+    if slot >= MACRO_SLOTS {
+        return Err(Error::Slot(slot));
+    }
+    if page >= MACRO_READ_PAGES {
+        return Err(Error::Range {
+            what: "macro read page",
+            value: page as u16,
+            max: (MACRO_READ_PAGES - 1) as u16,
+        });
+    }
+    build(family.macro_get(), &[slot, page], framing)
+}
+
+/// All four `GET_MACRO` requests for one slot, page 0 first.
+pub fn macro_read_frames(family: Family, slot: u8) -> Result<[Report; MACRO_READ_PAGES as usize], Error> {
+    let mut frames = [[0u8; REPORT_LEN]; MACRO_READ_PAGES as usize];
+    for (page, slot_frame) in frames.iter_mut().enumerate() {
+        *slot_frame = encode_macro_read(family, slot, page as u8, Framing::Classic)?;
+    }
+    Ok(frames)
+}
+
+/// The vendor's stop condition: a run of four zero bytes anywhere in the page
+/// (`nt`, `base_1ce4de03.pretty.js:1579-1584`). The reader breaks on the page
+/// that carries it instead of sending the rest.
+pub fn macro_page_is_terminal(reply: &[u8]) -> bool {
+    reply.windows(4).any(|w| w == [0, 0, 0, 0])
+}
+
+/// A whole `GET_MACRO` read: the pages received and the joined 256-byte blob.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MacroRead {
+    pub slot: u8,
+    pub pages: Vec<[u8; REPORT_LEN]>,
+    /// Concatenated pages, truncated at the first terminal page.
+    pub bytes: Vec<u8>,
+    /// Pages that came back byte-for-byte as the request (an echo).
+    pub echoed_pages: u8,
+}
+
+impl MacroRead {
+    pub fn answered(&self) -> bool {
+        self.echoed_pages < self.pages.len() as u8
+    }
+
+    /// Parse the received pages into a [`Macro`].
+    ///
+    /// The vendor reads the repeat count as a LE16 at 0 and the events from 2
+    /// (`buffToMacroEvents`, `base_1ce4de03.pretty.js:574-583`), which is what
+    /// [`Macro::decode`] does; the only difference is the stop condition (four
+    /// zero bytes there, two here), and the truncation below already applied the
+    /// vendor's.
+    pub fn macro_blob(&self) -> Result<Macro, Error> {
+        Macro::decode(&self.bytes)
+    }
+}
+
+/// Join the pages the board answered, stopping at the vendor's terminal page.
+///
+/// The pages are bare data (the vendor concatenates whole 64-byte replies,
+/// `567-572`), so a page whose byte 0 is `0x8B` is an echo and is *not* joined:
+/// letting the echo in would overwrite the repeat count.
+pub fn join_macro_pages(slot: u8, replies: &[&[u8]]) -> Result<MacroRead, Error> {
+    if replies.is_empty() || replies.len() > MACRO_READ_PAGES as usize {
+        return Err(Error::Range {
+            what: "macro read pages",
+            value: replies.len() as u16,
+            max: MACRO_READ_PAGES as u16,
+        });
+    }
+    let mut pages = Vec::with_capacity(replies.len());
+    let mut bytes = Vec::with_capacity(replies.len() * REPORT_LEN);
+    let mut echoed_pages = 0u8;
+    for reply in replies {
+        if reply.len() < REPORT_LEN {
+            return Err(Error::ReportLength(reply.len()));
+        }
+        let mut page = [0u8; REPORT_LEN];
+        page.copy_from_slice(&reply[..REPORT_LEN]);
+        if page[0] == 0x8B {
+            echoed_pages += 1;
+            pages.push(page);
+            continue;
+        }
+        pages.push(page);
+        bytes.extend_from_slice(&page);
+    }
+    if bytes.len() > MACRO_BYTES {
+        bytes.truncate(MACRO_BYTES);
+    }
+    Ok(MacroRead {
+        slot,
+        pages,
+        bytes,
+        echoed_pages,
+    })
+}
+
+/// The whole read in one call: the four request frames, page 0 first.
+pub fn macro_read(family: Family, slot: u8) -> Result<Vec<Report>, Error> {
+    Ok(macro_read_frames(family, slot)?.to_vec())
 }

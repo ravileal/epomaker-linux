@@ -34,6 +34,11 @@ pub const BULK_PAYLOAD: usize = REPORT_LEN - BULK_OFFSET;
 pub const YC500_BULK_PAGES: u8 = 9;
 /// gen2 sends 10 pages; the last one carries the remaining 8 bytes.
 pub const GEN2_BULK_PAGES: u8 = 10;
+/// gen2 *reads* the same 512 bytes with a different page count: 8 whole
+/// 64-byte reports (`GET_KEYMATRIX`, `for (let n = 0; n < 8; n++)`,
+/// `read.rs`/`1ce4de03.js:647`), not the 10×56 of the write. A page here is a
+/// report; a page there is a header plus payload.
+pub const GEN2_READ_PAGES: u8 = 8;
 
 /// Which of the two tables a page belongs to.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

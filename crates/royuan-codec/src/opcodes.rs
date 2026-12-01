@@ -301,6 +301,34 @@ impl Os {
             _ => None,
         }
     }
+
+    /// The byte the vendor's **settings** commands put on the wire: `win 0,
+    /// mac 1, android 3, ios 2` — note the last two are swapped against
+    /// [`Os::code`]. Source: `_解码fnSys`
+    /// (`re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:1322-1335`) and the
+    /// `SET_KBOPTION` body (`base_1ce4de03.pretty.js:1230`, `1237-1263`).
+    ///
+    /// The bulk keymap writer does **not** use this mapping (its byte 6 is the
+    /// raw `Os::code`), so the two must not be conflated.
+    pub fn vendor_byte(self) -> u8 {
+        match self {
+            Os::Win => 0,
+            Os::Mac => 1,
+            Os::Android => 3,
+            Os::Ios => 2,
+        }
+    }
+
+    /// Inverse of [`Os::vendor_byte`].
+    pub fn from_vendor_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Os::Win),
+            1 => Some(Os::Mac),
+            2 => Some(Os::Ios),
+            3 => Some(Os::Android),
+            _ => None,
+        }
+    }
 }
 
 /// The 2.4 GHz receiver's relay target: the byte sent after `0xF6`.

@@ -19,11 +19,13 @@ const SDK: &[&str] = &["re/vendor/bundle.pretty.js (faixas citadas no módulo)"]
 const SDK_HID: &[&str] = &["re/vendor/hid-manager.pretty.js (SDK 1.1.6)"];
 
 const IMPLEMENTED: &[&str] = &[
+    "0x01 initSupport",
     "0x02 SIDE_LIGHT_LIST",
     "0x07 LIGHTING_EFFECT",
     "0x08 SIDE_LIGHT_EFFECT",
     "0x09 CUSTOM_LIGHTING",
     "0x0A LIGHTING_LIST",
+    "0x0D initProduct",
     "0x0E FN_LOCK",
     "0x14 SETTINGS",
     "0x18 KEYMAP",
@@ -31,6 +33,9 @@ const IMPLEMENTED: &[&str] = &[
     "0x21 REPORT_RATE",
     "0x21 PROFILE",
     "0x21 TRIGGER",
+    "0x21 TRIGGER.reset",
+    "0x21 calibration",
+    "0x21 travel test",
     "0x22 ADVANCED_KEY",
     "0x23 ADC",
     "0x24 SOCD",
@@ -40,21 +45,128 @@ const IMPLEMENTED: &[&str] = &[
 pub fn run() -> FamilyReport {
     let mut h = Harness::new("ruilianwei-codec", IMPLEMENTED);
 
+    identify(&mut h);
     lighting(&mut h);
     keymap_macro(&mut h);
     rgb_trigger(&mut h);
+    trigger_blocks(&mut h);
     engine(&mut h);
 
-    for (cmd, why) in [
-        ("0x0D initProduct", "documentado em PROTOCOL.md com os bytes do SDK; não há encoder nesta crate"),
-        ("0x01 initSupport", "documentado em PROTOCOL.md (bitmap de capacidades); não há encoder"),
-        ("0x21 travel test", "os sub-comandos 2/3 existem na enumeração; o stream de amostras não é modelado"),
-        ("0x21 calibration", "sub-comandos 8/9 mapeados, mas sem vetor de captura do vendor"),
-    ] {
-        h.gap(cmd, why);
-    }
-
     h.finish()
+}
+
+/// `0x01`/`0x0D` — o primeiro par da sessão (`initSupport`/`initProduct`).
+///
+/// Os opcodes são constantes do módulo do SDK (`i = 1` em
+/// `re/vendor/hid-manager.pretty.js:651`, `d = 13` em `:658`); o corpo de cada
+/// um está em `:1314-1340` (produto) e `:1341-1410` (suporte).
+fn identify(h: &mut Harness) {
+    use ruilianwei_codec::identify::{
+        init_product_request, init_support_request, ProductInfo, SupportMap,
+    };
+
+    const SDK_INIT: &[&str] = &[
+        "re/vendor/hid-manager.pretty.js:651,658 (opcodes i=1, d=13)",
+        "re/vendor/hid-manager.pretty.js:1314-1340 (initProduct)",
+    ];
+    const SDK_SUPPORT: &[&str] = &[
+        "re/vendor/hid-manager.pretty.js:651 (opcode i=1)",
+        "re/vendor/hid-manager.pretty.js:1341-1410 (initSupport)",
+    ];
+
+    // 0x0D — requisição de 63 bytes com só o opcode; resposta CSV.
+    let request = init_product_request();
+    let text = b"RLW,HE60,1,x,y,V1_1_6";
+    let mut reply = [0u8; 63];
+    reply[4] = text.len() as u8;
+    reply[5..5 + text.len()].copy_from_slice(text);
+    let product = ProductInfo::decode(&reply).expect("produto");
+    h.exact(
+        "0x0D initProduct",
+        SDK_INIT,
+        &[0x0D],
+        request.as_slice(),
+        product.firmware_version() == Some("1.1.6")
+            && product.infos[0] == "RLW"
+            && product.raw.starts_with("RLW,HE60"),
+        "requisição = opcode só; resposta [3]=status, [4]=len, string em [5..], campo 5 sem V e com .",
+    );
+
+    // 0x01 — requisição de 63 bytes com só o opcode; 18 bytes de flags.
+    let request = init_support_request();
+    let mut reply = [0u8; 63];
+    reply[1] = 3; // isModeChange
+    reply[10] = 7; // triMode
+    reply[5] = 1; // lockKeyEnable
+    reply[5 + 9] = 1; // isSocd
+    reply[5 + 12] = 0b0000_0011; // DKS com mouse + luz custom
+    reply[5 + 15] = 0b0000_1001; // performanceValue 9, lockAltTab, lockWin
+    let support = SupportMap::decode(&reply).expect("suporte");
+    h.exact(
+        "0x01 initSupport",
+        SDK_SUPPORT,
+        &[0x01],
+        request.as_slice(),
+        support.lock_key_enable()
+            && support.is_socd()
+            && support.dks_mouse()
+            && support.custom_light()
+            && support.lock_alt_tab()
+            && support.lock_win()
+            && support.tri_mode() == 7
+            && support.mode_change() == 3,
+        "18 bytes de flags em [5..23]; triMode = [10] e isModeChange = [1]",
+    );
+}
+
+/// `0x21 [4]=0x18 [5]=2/3/8/9` — travel test e calibração.
+///
+/// As quatro requisições são literais do bundle: travel test em
+/// `re/vendor/bundle.pretty.js:105783-105798`, calibração em
+/// `:106546-106584`.
+fn trigger_blocks(h: &mut Harness) {
+    use ruilianwei_codec::trigger::{
+        calibration_request, save_calibration_request, travel_test_request,
+    };
+
+    const TRAVEL: &[&str] = &["re/vendor/bundle.pretty.js:105783-105798 (travel_test_start/stop)"];
+    const CALIBRATION: &[&str] = &["re/vendor/bundle.pretty.js:106546-106584 (start/stop/save)"];
+    const BLOCK: &[&str] = &["re/vendor/bundle.pretty.js:106531-106584 (bloco 0x21 [4]=0x18)"];
+
+    // Start: bitmask de 6 linhas × 22 colunas a partir do byte 6.
+    // `s[6 + e % 22] |= 1 << Math.floor(e / 22)` — `:105791`.
+    let start = travel_test_request(false, &[0, 25]);
+    h.exact(
+        "0x21 travel test",
+        TRAVEL,
+        &[0x21, 0x00, 0x00, 0x00, 0x18, 0x02, 0x01, 0x00, 0x00, 0x02],
+        start.as_slice(),
+        // 0 → coluna 0/linha 0; 25 → coluna 3/linha 1.
+        start.as_slice()[6] == 0b0000_0001
+            && start.as_slice()[9] == 0b0000_0010
+            && travel_test_request(true, &[]).as_slice()[5] == 0x03,
+        "start 0x02 + bitmask, stop 0x03 sem payload",
+    );
+
+    // Calibração: [4]=0x18, [5]=8, [6]=0 inicia e 1 para; [5]=9 salva.
+    let begin = calibration_request(true);
+    let stop = calibration_request(false);
+    let save = save_calibration_request();
+    h.exact(
+        "0x21 calibration",
+        CALIBRATION,
+        &[0x21, 0x00, 0x00, 0x00, 0x18, 0x08, 0x00],
+        begin.as_slice(),
+        stop.as_slice()[6] == 0x01 && save.as_slice()[5] == 0x09,
+        "inicia com [6]=0, para com [6]=1, salva com [5]=9",
+    );
+    h.record(
+        "0x21 TRIGGER.reset",
+        BLOCK,
+        ruilianwei_codec::trigger::reset_request().as_slice()[5] == 0x06,
+        ruilianwei_codec::trigger::config_request().as_slice()[5] == 0x04,
+        "reset = [5]=6, leitura de config global = [5]=4",
+    );
 }
 
 fn lighting(h: &mut Harness) {
@@ -173,8 +285,8 @@ fn keymap_macro(h: &mut Harness) {
     };
     let lock = ruilianwei_codec::settings::win_lock_request(&state);
     let lock_bytes = [
-        0x14, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00,
-        0x01, 0x01, 0x00, 0x00, 0x01,
+        0x14, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01,
+        0x01, 0x00, 0x00, 0x01,
     ];
     h.exact(
         "0x14 SETTINGS",

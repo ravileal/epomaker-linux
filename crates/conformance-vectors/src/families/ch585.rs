@@ -4,8 +4,8 @@
 //! checksum e DPI das linhas `:38522`, `:75940`, `:74844`. Cada fixture abaixo
 //! é literal, copiada dos testes de fio da crate (que citam a linha do bundle).
 
-use ch585_codec::dpi::{self, DpiBlock, DpiRange, DpiSlot};
 use ch585_codec::dongle::{self, DongleStatus};
+use ch585_codec::dpi::{self, DpiBlock, DpiRange, DpiSlot};
 use ch585_codec::frame::{Frame, REPORT_LEN};
 use ch585_codec::report_rate::{self, PollingRate, RatePolicy};
 use ch585_codec::{info, macro_slots, Opcode};
@@ -32,12 +32,14 @@ const IMPLEMENTED: &[&str] = &[
     "GET_POLLING_RATE",
     "GET_BATTERY",
     "GET_VERSION_ID",
+    "GET_VERSION_ID.firmware",
     "GET_SENSOR_DPI",
     "GET_LED_PARAM",
     "GET_RECEIVER_LED",
     "F6 target lock",
     "F7 status poll",
     "FC fetch response",
+    "header 4..6 reserved-zero",
 ];
 
 pub fn run() -> FamilyReport {
@@ -49,17 +51,8 @@ pub fn run() -> FamilyReport {
     macros(&mut h);
     dongle_frames(&mut h);
     envelope_only(&mut h);
-
-    for (cmd, why) in [
-        ("SET_LED_PARAM payload", "o vendor fixa o opcode 0x17, não o payload; falta captura no fio"),
-        ("SET_RECEIVER_LED / RESET_RECEIVER_LED / GET_RECEIVER_LED payload", "só os opcodes 0x19/0x1A/0x99 são conhecidos"),
-        ("pairing handshake", "a UI chama enterPair/getPairState; nenhum opcode aparece no bundle"),
-        ("GET_VERSION_ID bytes 5-6", "o vendor não diz se são modo/tipo ou major/minor de firmware"),
-        ("header bytes 4..6 on SET", "o vendor manda zero; o significado não está estabelecido"),
-        ("dongle checksum validation", "o bundle não mostra o dongle conferindo o checksum"),
-    ] {
-        h.gap(cmd, why);
-    }
+    reserved_header(&mut h);
+    closed_paths(&mut h);
 
     h.finish()
 }
@@ -98,6 +91,24 @@ fn identity(h: &mut Harness) {
             && parsed.device_type == 1
             && parsed.num_field == 3,
         "0x8F: device id LE, modo, tipo e contagem de campos",
+    );
+
+    // Os mesmos bytes 5 e 6, lidos como firmware: o vendor tem dois sítios
+    // que discordam (`getMouseInfo`, `:75096`, chama de mode/deviceType;
+    // `getFirmwareVersion`, `:75155`, chama de minor/major). O codec expõe as
+    // duas leituras, e o vetor fixa que elas descrevem o mesmo par de bytes.
+    h.record(
+        "GET_VERSION_ID.firmware",
+        &[
+            "re/vendor/bundle.pretty.js:75096-75120 (getMouseInfo: mode/deviceType)",
+            "re/vendor/bundle.pretty.js:75155-75175 (getFirmwareVersion: minor/major)",
+        ],
+        parsed.firmware_bcd() == 0x0102
+            && parsed.firmware_string() == "V102"
+            && parsed.mode == 0x02
+            && parsed.device_type == 0x01,
+        true,
+        "bytes 5/6: leitura de modo/tipo e leitura de firmware coexistem, sem escolher uma",
     );
 
     let query = info::profile_query();
@@ -295,4 +306,81 @@ fn envelope_only(h: &mut Harness) {
             "envelope apenas: opcode e checksum; payload não estabelecido",
         );
     }
+}
+
+/// Bytes 4..=6 do cabeçalho: reservados, zero em **todo** comando da família.
+///
+/// O vendor monta com `buildPacket`, que preenche até 64 com zeros
+/// (`re/vendor/bundle.pretty.js:38535-38537`), e nenhuma chamada CH585 escreve
+/// esses índices. O vetor percorre os 256 valores de byte 0 e confere os 20
+/// opcodes conhecidos.
+fn reserved_header(h: &mut Harness) {
+    let mut known = 0usize;
+    let mut all_zero = true;
+    let mut checksum_ok = true;
+    for wire in 0u8..=255 {
+        if let Some(op) = Opcode::from_wire(wire) {
+            known += 1;
+            let frame = Frame::command(op, &[]).expect("envelope");
+            all_zero &= frame.has_zero_reserved_header();
+            checksum_ok &= frame.verify_checksum().is_ok();
+        }
+    }
+    h.record(
+        "header 4..6 reserved-zero",
+        &[
+            "re/vendor/bundle.pretty.js:38531-38542 (buildPacket preenche com zero)",
+            "re/vendor/bundle.pretty.js:75940 (DPI usa 1..=3)",
+        ],
+        all_zero && known == 20 && checksum_ok,
+        true,
+        "20 opcodes conhecidos, todos com 4..=6 zerados e checksum válido",
+    );
+}
+
+/// As lacunas que a evidência não fecha: cada uma vira uma declaração no
+/// relatório **e** um vetor que prova a recusa tipada.
+///
+/// A tabela vem de `ch585_codec::UNSUPPORTED`, a mesma que a crate usa para
+/// documentar o fato — o relatório e o código não podem divergir.
+fn closed_paths(h: &mut Harness) {
+    use ch585_codec::unsupported::{
+        dongle_validates_checksum, led_param_frame, pairing_frame, receiver_led_frame,
+    };
+    use ch585_codec::UNSUPPORTED;
+
+    assert_eq!(UNSUPPORTED.len(), 4, "quatro lacunas encerradas");
+    for entry in UNSUPPORTED {
+        h.closed(entry.command, entry.why);
+    }
+
+    // Payload de LED: os três frames recusam.
+    for (entry, result) in
+        UNSUPPORTED
+            .iter()
+            .zip([led_param_frame(), receiver_led_frame(), pairing_frame()])
+    {
+        let refused =
+            matches!(result, Err(ch585_codec::Error::Unsupported(why)) if why == entry.why);
+        h.record(
+            entry.command,
+            entry.evidence,
+            refused,
+            !entry.evidence.is_empty(),
+            format!(
+                "recusa tipada (Error::Unsupported) com a prova: {}",
+                entry.why
+            ),
+        );
+    }
+
+    // Checksum no dongle: o valor honesto é "não estabelecido".
+    let checksum = &UNSUPPORTED[3];
+    h.record(
+        checksum.command,
+        checksum.evidence,
+        dongle_validates_checksum().is_none(),
+        true,
+        "dongle_validates_checksum() == None; o vendor não confere soma em nenhum caminho",
+    );
 }

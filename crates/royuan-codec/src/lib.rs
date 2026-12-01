@@ -18,7 +18,9 @@
 //! Nothing in this crate touches a HID device: it only produces and parses byte
 //! strings, which is what makes every shaped packet testable against a fixture.
 
+pub mod config;
 pub mod error;
+pub mod fn_layer;
 pub mod frame;
 pub mod json;
 pub mod keymap;
@@ -29,15 +31,31 @@ pub mod per_key;
 pub mod read;
 pub mod receiver;
 
+pub use config::{
+    decode_auto_os, decode_revision, encode_reset, encode_revision, encode_set_auto_os,
+    encode_set_debounce, encode_set_kboption, encode_set_profile, encode_set_report_rate,
+    encode_set_sleeptime, Revision,
+};
 pub use error::Error;
+pub use fn_layer::{
+    encode_fn_page, fn_read_frames, join_fn_pages, FnLayer, FnPage, FN_BYTES, FN_PAGES,
+};
 pub use frame::{checksum_bit7, checksum_bit8, ChecksumSlot, Report, COMMAND_LEN, REPORT_LEN};
-pub use keymap::{KeySlot, KeymapPage, Layer, LayerKind, MacroMode, Special, SlotMeaning};
+pub use keymap::{
+    KeySlot, KeymapPage, Layer, LayerKind, MacroMode, Special, SlotMeaning, GEN2_READ_PAGES,
+};
 pub use led::{LedFlags, LedParam, Rgb, Speed};
-pub use macro_blob::{Macro, MacroPage, MacroStep};
+pub use macro_blob::{
+    encode_macro_read, join_macro_pages, macro_page_is_terminal, macro_read_frames, Macro,
+    MacroPage, MacroRead, MacroStep, MACRO_READ_PAGES,
+};
 pub use opcodes::{Family, Os, RelayTarget};
 pub use per_key::{Block, LayerHeader, LayerPage, Layout, LedPage};
 pub use read::{
-    build as build_read, read_plan, Candidate, Confidence, DeviceInfo, Framing, KbOption,
-    MatrixPage, ReadCommand, ReadStep, ReplyLayout, ReportRate, Shape, SleepTime, Target, Variant,
+    build as build_read, keymap_page_frame, keymap_read_frames, keymap_read_sequence,
+    keymatrix_probe_candidates, read_plan, Candidate, Confidence, DeviceInfo, Framing, KbOption,
+    KeymapReadSequence, MatrixPage, ReadCommand, ReadStep, ReplyLayout, ReportRate, Shape,
+    SleepTime, Target, Variant, KEYMAP_ECHO_RETRIES, KEYMAP_PROFILE_LAYERS, KEYMAP_SETTLE_MS,
+    KEYMAP_SON_PROFILES,
 };
 pub use receiver::ReceiverStatus;

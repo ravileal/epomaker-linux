@@ -26,7 +26,7 @@
 //! | `GET_PROFILE` | `0x84` | — | `171-176` |
 //! | `GET_DEBOUNCE` | `0x86` | — | `181-186` |
 //! | `GET_KBOPTION` | `0x89` | — | `1234-1237` |
-//! | `GET_KEYMATRIX` | `0x8A` | `[profile, 0xFF, page, selector]`, 8 pages | `643-653` |
+//! | `GET_KEYMATRIX` | `0x8A` | `[profile, 0xFF, page, son]`, 8 pages | `643-653` |
 //! | `GET_SLEEPTIME` | `0x91` | — | `199-202` |
 //! | `GET_REPORT` | `0x83` | — | `1410-1413` |
 //! | `GET_SKU` | `0xD0` | — (TITANHUB only) | `1446-1451` |
@@ -81,12 +81,38 @@
 //! (`echoExemptOpcodes`, `re/vendor/bundle.pretty.js:69136`), and the measured
 //! capture `8f 59 0d 00 00 00 00 09 04` reads as `Echo` with device ID `0x0D59`
 //! at bytes 1..4 — see [`DeviceInfo::decode`].
+//!
+//! # The keymap read is closed: one shape, no session frame
+//!
+//! `GET_KEYMATRIX` is the command a backup lives or dies on, so its request is
+//! pinned harder than the others: the same bytes appear in the app
+//! (`1ce4de03.js`, `_getKeyMatrix`, `643-653`) and twice in the hub
+//! (`bundle.pretty.js:40406` and `40441-40460`, through a checksum
+//! implementation that is `~sum & 0xFF` over bytes 0..7 — `38522-38533`).
+//!
+//! * **Page 0, profile 0, son 0** is `8a 00 ff 00 00 00 00 76` + 56 zeros:
+//!   opcode, profile, the constant `0xFF`, page, son, two zero bytes that the
+//!   *write* side uses for `len`/`last` and this side leaves alone, checksum.
+//! * **Page `n`** moves byte 3 and byte 7 only; there are exactly 8 pages of 64
+//!   bytes (512 = 128 slots × 4), unlike the 10×56 byte *write*.
+//! * **No `0xAA`**, no length fields, report id 0. The `0xAA` pager is the
+//!   hub's LED/colour transport, never a gen2 `GET_*`; a prefixed matrix frame
+//!   is a different family's bytes and wedges a gen2 feature endpoint.
+//! * **No open/session frame.** The only frame before a keymap read is the
+//!   `0x8F` identify, which this board answers. `0x01` (`SET_RESERT`) exists but
+//!   the UI sends it only from "restore defaults"
+//!   (`index.e985458e.js:1`, char 1902387) — see [`KeymapReadSequence::session`].
+//!
+//! Because an echo is a *definitive* "not understood" on this board, the plan
+//! no longer offers alternative matrix shapes: after eight vendor-exact pages
+//! that all echo, the next thing to send is nothing, not a guess. The derived
+//! shapes survive in [`keymatrix_probe_candidates`] for deliberate probing.
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::Error;
 use crate::frame::{frame_with, Report, REPORT_LEN};
-use crate::opcodes::Os;
+use crate::opcodes::{Family, Os};
 
 /// First byte of the `0xAA` transport's requests (`SF`: `c[0] = 170`).
 pub const PREFIX: u8 = 0xAA;
@@ -96,6 +122,24 @@ pub const REPLY_PREFIX: u8 = 0x55;
 pub const MAX_FIELDS: usize = 6;
 /// Pages of `GET_KEYMATRIX`: `for (let n = 0; n < 8; n++)` (`643-651`).
 pub const MATRIX_PAGES: u8 = 8;
+/// Magnetic sub-profiles per layer: the app loops `getKeyConfig(layer, son)`
+/// with `const s = this.支持磁轴设置标志 ? 4 : 1` (`index.e985458e.js:1`,
+/// char 1879328), so byte 4 of the request is `0..=3` on this board — the hub
+/// always sends `0` (`bundle.pretty.js:40406`).
+pub const KEYMAP_SON_PROFILES: u8 = 4;
+/// Profiles (layers) the HE65 V2 declares: `layer: 4` in its device record
+/// (`index.e985458e.js:1`) and `for (let l = 0; l < deviceType.layer; l++)`.
+pub const KEYMAP_PROFILE_LAYERS: u8 = 4;
+/// Settle before a keymap read: the hub waits `readKeyMappingDelay || 100`
+/// (`bundle.pretty.js:24637`, default `100` at `68091`); the app's
+/// `commonMsg(frame, Bit7)` waits 10 ms out and 10 ms back
+/// (`index.e985458e.js:1`, char 1713197). 100 ms is the safe end.
+pub const KEYMAP_SETTLE_MS: u64 = 100;
+/// Retries the hub allows when a `0x8A` answer comes back as the request
+/// (`echoRetries: s ? 0 : 3`, `bundle.pretty.js:69322`): `138` is *not* in
+/// `echoExemptOpcodes`, unlike `0x8F`/`0x87`/`0x8B`. An echo after these is
+/// read as "this model does not know the command", not as a transport fault.
+pub const KEYMAP_ECHO_RETRIES: u8 = 3;
 /// Bytes per matrix page: the vendor concatenates whole 64-byte replies
 /// (`650`), and `matrixToConfigValues` demands exactly `defaultMatrix.length`
 /// bytes — 8 × 64 = 512 = 128 slots × 4 (`547-549`).
@@ -231,6 +275,12 @@ fn at(reply: &[u8], at: usize, n: usize) -> Result<&[u8], Error> {
         return Err(Error::ReportLength(reply.len()));
     }
     Ok(&reply[at..at + n])
+}
+
+/// Public face of [`at`] for the sibling modules that decode replies
+/// (`config`, `macro_blob`, `fn_layer`); same bounds check, no duplication.
+pub(crate) fn field(reply: &[u8], offset: usize, n: usize) -> Result<&[u8], Error> {
+    at(reply, offset, n)
 }
 
 // ---------------------------------------------------------------------------
@@ -420,18 +470,41 @@ pub struct ReadStep {
 /// What a matrix read must be parameterised with.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Target {
-    /// Profile / layer index, byte 1 of the `0x8A` request (`644-645`).
+    /// Profile / layer index, byte 1 of the `0x8A` request (`645`). The HE65 V2
+    /// declares `layer: 4`, so `0..KEYMAP_PROFILE_LAYERS`.
     pub profile: u8,
-    /// Byte 4 of the `0x8A` request: the vendor passes its own second argument
-    /// through untouched (`645`) and never constrains it. On a magnetic board
-    /// it is plausibly the layer, on an RGB board the OS; callers that do not
-    /// know should leave it `0`.
+    /// Byte 4 of the `0x8A` request — the app's *second* argument to
+    /// `getKeyConfig(t, e)` (`645`: `i[4] = e ?? 0`) and the only other byte
+    /// that varies between two matrices of the same page.
+    ///
+    /// The app walks it `0..4` on a magnetic board
+    /// (`const s = this.支持磁轴设置标志 ? 4 : 1`, `index.e985458e.js:1`, char
+    /// 1879328); the hub never sends anything but `0`
+    /// (`bundle.pretty.js:40406`). It is **not** an OS selector and **not** a
+    /// length: bytes 5 and 6 are the ones the *write* uses for `len`/`last`, and
+    /// the read leaves both zero.
+    ///
+    /// Field kept under its historical name for API compatibility; prefer
+    /// [`Target::for_son_profile`] and [`Target::son_profile`].
     pub selector: u8,
 }
 
 impl Target {
     pub fn new(profile: u8, selector: u8) -> Self {
         Self { profile, selector }
+    }
+
+    /// A matrix request for one `(layer, son)` pair, the way the app asks.
+    pub fn for_son_profile(profile: u8, son_profile: u8) -> Self {
+        Self {
+            profile,
+            selector: son_profile,
+        }
+    }
+
+    /// Byte 4 under the name the vendor's second argument deserves.
+    pub fn son_profile(self) -> u8 {
+        self.selector
     }
 }
 
@@ -442,8 +515,8 @@ fn mirror_fields(profile: u8) -> [u8; 6] {
     [profile, 0xFF, 0, 0, 0, 0]
 }
 
-/// The vendor's `GET_KEYMATRIX` fields: `[profile, 0xFF, page, selector]`
-/// (`645`: `i[1] = t, i[2] = 255, i[3] = n, i[4] = e`).
+/// The vendor's `GET_KEYMATRIX` fields: `[profile, 0xFF, page, son]`
+/// (`645`: `i[1] = t, i[2] = 255, i[4] = e ?? 0`; `648`: `i[3] = n`).
 fn matrix_fields(target: Target, page: u8) -> [u8; 4] {
     [target.profile, 0xFF, page, target.selector]
 }
@@ -501,6 +574,10 @@ pub fn encode_feature_list(framing: Framing) -> Result<Report, Error> {
 }
 
 /// `GET_KEYMATRIX` (`0x8A`) for one page (`643-653`).
+///
+/// This is the raw shape the app and the hub both build. Prefer
+/// [`keymap_page_frame`], which is this with `Framing::Classic` fixed and the
+/// reason written down.
 pub fn encode_keymatrix(target: Target, page: u8, framing: Framing) -> Result<Report, Error> {
     if page >= MATRIX_PAGES {
         return Err(Error::Range {
@@ -510,6 +587,64 @@ pub fn encode_keymatrix(target: Target, page: u8, framing: Framing) -> Result<Re
         });
     }
     build(0x8A, &matrix_fields(target, page), framing)
+}
+
+/// **The** vendor-exact keymap request for one page.
+///
+/// `8a <profile> ff <page> <son> 00 00 <ck>` + 56 zeros, report id 0, no
+/// `0xAA`, no length fields. Page 0 of profile 0 / son 0 is
+/// `8a 00 ff 00 00 00 00 76`; page `n` moves byte 3 and byte 7
+/// (`0x76 - n` while the sum stays under 256) — `643-653`, confirmed by
+/// `bundle.pretty.js:40406` and `40441-40460`.
+pub fn keymap_page_frame(target: Target, page: u8) -> Result<Report, Error> {
+    encode_keymatrix(target, page, Framing::Classic)
+}
+
+/// All [`MATRIX_PAGES`] vendor-exact requests for one matrix, in page order.
+pub fn keymap_read_frames(target: Target) -> Result<[Report; MATRIX_PAGES as usize], Error> {
+    let mut frames = [[0u8; REPORT_LEN]; MATRIX_PAGES as usize];
+    for (page, slot) in frames.iter_mut().enumerate() {
+        *slot = keymap_page_frame(target, page as u8)?;
+    }
+    Ok(frames)
+}
+
+/// One whole keymap read, as the app performs it: the bytes, the pause before
+/// the first page, the retry budget, and the (absent) session step.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeymapReadSequence {
+    /// The layer (`0..KEYMAP_PROFILE_LAYERS`), byte 1 of every frame.
+    pub profile: u8,
+    /// The magnetic sub-profile (`0..KEYMAP_SON_PROFILES`), byte 4.
+    pub son_profile: u8,
+    /// Eight frames, page 0 first.
+    pub frames: [Report; MATRIX_PAGES as usize],
+    /// Pause before the first frame — [`KEYMAP_SETTLE_MS`].
+    pub settle_ms: u64,
+    /// Re-reads allowed when a page comes back as the request itself.
+    pub echo_retries: u8,
+    /// Frames that must be sent *before* the first page to open a session.
+    ///
+    /// Always `None` for this family: the vendor's only pre-read frame is the
+    /// `0x8F` identify (which a live board answers, so it is not part of a
+    /// keymap read), and the only 64-byte "reset" frame, `0x01`
+    /// (`SET_RESERT`, `121-126`), is sent from the UI's restore-defaults action
+    /// only. A caller that adds an invented handshake here is the exact mistake
+    /// that deafened this board; the field exists so that "nothing" is explicit
+    /// rather than forgotten.
+    pub session: Option<Report>,
+}
+
+/// Build the read the app performs for one `(layer, son)` pair.
+pub fn keymap_read_sequence(target: Target) -> Result<KeymapReadSequence, Error> {
+    Ok(KeymapReadSequence {
+        profile: target.profile,
+        son_profile: target.son_profile(),
+        frames: keymap_read_frames(target)?,
+        settle_ms: KEYMAP_SETTLE_MS,
+        echo_retries: KEYMAP_ECHO_RETRIES,
+        session: None,
+    })
 }
 
 /// `GET_MULTI_MAGNETISM` (`0xE5`) for one sub-index and page (`831-841`).
@@ -666,6 +801,10 @@ pub fn candidates(command: ReadCommand, target: Target) -> Result<Vec<Candidate>
 }
 
 /// All 8 pages of one matrix shape, in page order.
+///
+/// `Framing::Classic` + `Shape::Vendor` is the vendor's own read and the only
+/// shape in [`read_plan`]. The other three combinations exist for probes and
+/// are listed by [`keymatrix_probe_candidates`]: none of them is a gen2 `GET`.
 pub fn keymatrix_pages(target: Target, framing: Framing, shape: Shape) -> Result<Variant, Error> {
     let mut frames = Vec::with_capacity(MATRIX_PAGES as usize);
     let mut pages = Vec::with_capacity(MATRIX_PAGES as usize);
@@ -680,13 +819,37 @@ pub fn keymatrix_pages(target: Target, framing: Framing, shape: Shape) -> Result
     Ok(Variant {
         framing,
         shape,
-        confidence: match framing {
-            Framing::Classic => Confidence::Vendor,
-            Framing::Prefixed => Confidence::Guess,
+        confidence: match (framing, shape) {
+            (Framing::Classic, Shape::Vendor) => Confidence::Vendor,
+            _ => Confidence::Guess,
         },
         frames,
         pages,
     })
+}
+
+/// The matrix shapes that are **not** the vendor's read, kept for probing only.
+///
+/// Why they are not in [`read_plan`] any more: on this board an echo is a
+/// definitive "command not understood" (the hub's own words:
+/// `每次都拿回命令帧本身，说明该型号很可能不认这个命令码`,
+/// `bundle.pretty.js:69263`). Sending the `0xAA` pager next — a different
+/// transport family, used by the hub for LED/colour — is what wedged the
+/// feature endpoint and aborted the first backup attempt. The mirror shape is
+/// the *write* header (`len`/`last`/`os` at bytes 4..6) wearing a GET opcode,
+/// which the board answers with an all-zero page.
+pub fn keymatrix_probe_candidates(target: Target) -> Vec<Variant> {
+    let mut out = Vec::new();
+    for (framing, shape) in [
+        (Framing::Prefixed, Shape::Vendor),
+        (Framing::Classic, Shape::Mirror),
+        (Framing::Prefixed, Shape::Mirror),
+    ] {
+        if let Ok(variant) = keymatrix_pages(target, framing, shape) {
+            out.push(variant);
+        }
+    }
+    out
 }
 
 /// The whole read plan: one [`ReadStep`] per command, in probe order, each with
@@ -695,29 +858,16 @@ pub fn keymatrix_pages(target: Target, framing: Framing, shape: Shape) -> Result
 /// A probe walks the steps; inside a step it tries variants in order and stops
 /// at the first that answers anything that is not [`is_echo`]; inside a variant
 /// it sends every frame, because a matrix needs all 8 pages from one framing.
+///
+/// The `GET_KEYMATRIX` step is deliberately **single-variant**: the eight
+/// vendor-exact pages, nothing after them. Eight echoes are an answer — the
+/// command is not understood — and the next thing to send is nothing.
 pub fn read_plan(target: Target) -> Vec<ReadStep> {
     let mut steps = Vec::with_capacity(ReadCommand::all().len());
     for command in ReadCommand::all() {
         let variants = if command == ReadCommand::KeyMatrix {
-            let mut v = vec![
-                keymatrix_pages(target, Framing::Classic, Shape::Vendor)
-                    .expect("matrix pages always build"),
-                keymatrix_pages(target, Framing::Prefixed, Shape::Vendor)
-                    .expect("matrix pages always build"),
-            ];
-            // The mirror envelope for 0x8A is the vendor shape plus a zeroed
-            // selector; only worth trying when the caller asked for one.
-            if target.selector != 0 {
-                v.push(
-                    keymatrix_pages(
-                        Target::new(target.profile, 0),
-                        Framing::Classic,
-                        Shape::Vendor,
-                    )
-                    .expect("matrix pages always build"),
-                );
-            }
-            v
+            vec![keymatrix_pages(target, Framing::Classic, Shape::Vendor)
+                .expect("matrix pages always build")]
         } else {
             candidates(command, target)
                 .expect("static requests always build")
@@ -793,10 +943,18 @@ pub fn decode_profile(reply: &[u8]) -> Result<u8, Error> {
     Ok(at(reply, base, 1)?[0])
 }
 
-/// `0x86` reply: debounce at offset 1 (`184-185`).
-pub fn decode_debounce(reply: &[u8]) -> Result<u8, Error> {
-    let (_, base) = classify_echo(reply, 0x86)?;
-    Ok(at(reply, base, 1)?[0])
+/// `0x86` (gen2) / `0x91` (yc500) reply — the value's byte differs by family.
+///
+/// gen2 reads `e[1]` (`base_1ce4de03.pretty.js:184-185`); yc500 reads `t[2]`
+/// (`ycbase_f756a515.pretty.js:171-174`), which is why this takes the family
+/// instead of assuming offset 1.
+pub fn decode_debounce(family: Family, reply: &[u8]) -> Result<u8, Error> {
+    let (_, base) = classify_echo(reply, family.debounce_get())?;
+    let offset = match family {
+        Family::Gen2 => base,
+        Family::Yc500 => base + 1,
+    };
+    Ok(at(reply, offset, 1)?[0])
 }
 
 /// `0x89` reply, decoded as `getKBOption` does (`1238-1263`).

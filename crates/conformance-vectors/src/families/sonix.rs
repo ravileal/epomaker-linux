@@ -49,6 +49,8 @@ const IMPLEMENTED: &[&str] = &[
     "CLOCK(0x28)",
     "BATTERY(0x20/0x01)",
     "LCD.web-chunk-header",
+    "LCD.animation",
+    "LCD.image-header(0x04 0x72)",
     "ACK",
 ];
 
@@ -60,19 +62,134 @@ pub fn run() -> FamilyReport {
     keymap(&mut h);
     macros_settings(&mut h);
     ack_and_lcd(&mut h);
-
-    for (cmd, why) in [
-        ("BLE 0xFEFE", "a pilha Bluetooth tem descritor e comandos próprios; nenhum frame foi modelado"),
-        ("ISO keymap", "nenhuma fonte publica light_index/key_index para ISO (REPORT.md §7.1)"),
-        ("family-B device-info query", "o protocolo é write-only; só a bateria 0x20/0x01 é legível (hid-protocol.md:142-155)"),
-        ("2.4 GHz macro/lighting", "os caminhos 05 10 e de macro wireless não foram implementados (REPORT.md §7.11)"),
-        ("LCD animation content", "o cabeçalho e o chunking existem; a codificação do stream de imagem não foi validada em hardware"),
-        ("FeatureFf13 capabilities", "Profile::FeatureFf13 devolve keymap/macros/device_info=false por fidelidade ao upstream; consultar o módulo, não a flag"),
-    ] {
-        h.gap(cmd, why);
-    }
+    lcd_animation(&mut h);
+    closed_paths(&mut h);
 
     h.finish()
+}
+
+/// As cinco lacunas que o upstream documenta e não fecha, com a prova e o
+/// vetor da recusa.
+///
+/// A tabela é `sonix_codec::UNSUPPORTED`, a mesma que a crate usa para
+/// documentar: relatório e código não divergem.
+fn closed_paths(h: &mut Harness) {
+    use sonix_codec::feature_keymap::ISO_LAYOUT_SUPPORTED;
+    use sonix_codec::profile::Profile;
+    use sonix_codec::unsupported::{feature_device_info_query, wireless_frame};
+    use sonix_codec::UNSUPPORTED;
+
+    assert_eq!(UNSUPPORTED.len(), 5, "cinco lacunas encerradas");
+    for entry in UNSUPPORTED {
+        h.closed(entry.command, entry.why);
+    }
+
+    // ISO: a flag e a busca concordam — não há índice inventado.
+    h.record(
+        "ISO keymap",
+        UNSUPPORTED[1].evidence,
+        !ISO_LAYOUT_SUPPORTED && sonix_codec::key_index_of_name("IntlBackslash").is_none(),
+        true,
+        "ISO_LAYOUT_SUPPORTED = false e key_index_of_name(\"IntlBackslash\") = None",
+    );
+
+    // BLE 0xFEFE: o PID existe, mas não é uma página de controle.
+    let ble = [sonix_codec::InterfaceDescriptor::new(
+        0,
+        0x0001,
+        Some(8),
+        None,
+        false,
+    )];
+    h.record(
+        "BLE 0xFEFE",
+        UNSUPPORTED[0].evidence,
+        sonix_codec::PIDS_OBSERVED.contains(&0xFEFE) && sonix_codec::resolve(&ble).is_err(),
+        true,
+        "0xFEFE está em PIDS_OBSERVED e um descritor só-BLE não resolve para nenhum perfil",
+    );
+
+    // Família B não tem consulta de device info: o construtor recusa.
+    h.record(
+        "family-B device-info query",
+        UNSUPPORTED[2].evidence,
+        feature_device_info_query().is_err()
+            && !Profile::FeatureFf13.capabilities().device_info
+            && Profile::WebAa55.capabilities().device_info,
+        true,
+        "a consulta da 0xFF13 devolve Err; device_info é true só no perfil web",
+    );
+
+    // 2.4 GHz: o caminho wireless recusa em vez de reusar um frame com fio.
+    h.record(
+        "2.4 GHz macro/lighting",
+        UNSUPPORTED[3].evidence,
+        wireless_frame().is_err(),
+        true,
+        "wireless_frame() devolve Err: o protocolo 05 10 não tem leiaute modelado",
+    );
+
+    // FeatureFf13: a matriz é a do upstream, e a flag concorda com ela.
+    let feature = Profile::FeatureFf13.capabilities();
+    h.record(
+        "FeatureFf13 capabilities",
+        UNSUPPORTED[4].evidence,
+        !feature.keymap && !feature.macros && !feature.device_info && feature.lighting,
+        true,
+        "0xFF13: lighting sim; keymap/macros/device_info não, como no upstream",
+    );
+}
+
+/// LCD: o stream de animação das duas famílias, byte a byte.
+///
+/// Cabeçalho de 256 bytes (`docs/MACOS-800A.md:109-110` na família B,
+/// `docs/PROTOCOL.md:170-182` na A), atrasos em unidades de 2 ms e 5 ms,
+/// pixels RGB565 LE e padding `FF` até 4096 bytes.
+fn lcd_animation(h: &mut Harness) {
+    use sonix_codec::lcd::{
+        image_header_packet, LcdAnimation, LcdFrame, FEATURE_FRAME_BYTES, LCD_HEADER_BYTES,
+        LCD_PAGE_BYTES, WEB_TFT_FRAME_BYTES,
+    };
+
+    let frame = |len: usize, fill: u8| LcdFrame::new(vec![fill; len], 40);
+    let feature = LcdAnimation::new(vec![
+        frame(FEATURE_FRAME_BYTES, 0x12),
+        frame(FEATURE_FRAME_BYTES, 0x34),
+    ])
+    .expect("animação feature");
+    let stream = feature.encode_feature().expect("stream feature");
+    let header_ok = stream[0] == 2 && stream[1] == 20 && stream[2] == 20 && stream[3] == 0xFF;
+    let pixels_ok =
+        stream[LCD_HEADER_BYTES] == 0x12 && stream[LCD_HEADER_BYTES + FEATURE_FRAME_BYTES] == 0x34;
+    h.record(
+        "LCD.animation",
+        &[
+            "wsclx/ak820pro-modder docs/MACOS-800A.md:109-110 (cabeçalho de 256, atraso /2)",
+            "wsclx/ak820pro-modder docs/PROTOCOL.md:170-182 (atraso /5, terminador 00)",
+        ],
+        header_ok && pixels_ok && stream.len().is_multiple_of(LCD_PAGE_BYTES),
+        // Família A: atraso em unidades de 5 ms e terminador 0x00.
+        LcdAnimation::new(vec![
+            frame(WEB_TFT_FRAME_BYTES, 0x56),
+            frame(WEB_TFT_FRAME_BYTES, 0x78),
+        ])
+        .expect("animação web")
+        .encode_web()
+        .map(|s| s[0] == 2 && s[1] == 8 && s[2] == 0x00 && s[LCD_HEADER_BYTES] == 0x56)
+        .unwrap_or(false),
+        "256 bytes de cabeçalho, atrasos em unidades de tempo, pixels e padding FF a 4096",
+    );
+
+    // Cabeçalho de upload (`04 72 <slot>`, páginas LE em 8..10).
+    let packet = image_header_packet(1, 16).expect("cabeçalho");
+    let bytes = packet.as_bytes();
+    h.record(
+        "LCD.image-header(0x04 0x72)",
+        &["wsclx/ak820pro-modder docs/MACOS-800A.md:124-127 (slot 1..3)"],
+        bytes[..5] == [0x04, 0x72, 0x01, 0x00, 0x00],
+        image_header_packet(0, 16).is_err() && image_header_packet(4, 16).is_err(),
+        "0x04 0x72 + slot; páginas em 8..10; slot fora de 1..3 recusa",
+    );
 }
 
 fn lighting(h: &mut Harness) {
@@ -84,8 +201,8 @@ fn lighting(h: &mut Harness) {
     };
     let packet = param.encode_feature().expect("feature lighting");
     let expected = [
-        0x07, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00,
-        0x55, 0xAA,
+        0x07, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x55,
+        0xAA,
     ];
     let decoded = LedParam::decode_feature(&packet).expect("decode feature lighting");
     h.exact(
@@ -107,8 +224,8 @@ fn lighting(h: &mut Harness) {
     };
     let frame = web_lighting_frame(&param).expect("web lighting");
     let expected = [
-        0xAA, 0x23, 0x10, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0xFF, 0x00, 0x00, 0xFF, 0x00,
-        0x00, 0x00, 0x00, 0x05,
+        0xAA, 0x23, 0x10, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0xFF, 0x00, 0x00, 0xFF, 0x00, 0x00,
+        0x00, 0x00, 0x05,
     ];
     let bytes = frame.as_bytes();
     let ok = bytes[..18] == expected && bytes[22..24] == [0xAA, 0x55] && bytes[24] == 0;
@@ -134,12 +251,7 @@ fn perkey(h: &mut Harness) {
     let mut expected = [0u8; FEATURE_BANK_BYTES];
     for kc in &colors {
         let off = usize::from(kc.light_index) * 4;
-        expected[off..off + 4].copy_from_slice(&[
-            kc.light_index,
-            kc.rgb.r,
-            kc.rgb.g,
-            kc.rgb.b,
-        ]);
+        expected[off..off + 4].copy_from_slice(&[kc.light_index, kc.rgb.r, kc.rgb.g, kc.rgb.b]);
     }
     expected[574..].copy_from_slice(&[0xAA, 0x55]);
     let wire_ok = bank == expected;
@@ -207,7 +319,10 @@ fn perkey(h: &mut Harness) {
     h.exact(
         "PERKEY.custom-mode(0x80)",
         PERKEY,
-        &[0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x55, 0xAA],
+        &[
+            0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00,
+            0x55, 0xAA,
+        ],
         &packet,
         packet[0] == 0x80 && packet[9] == 5,
         "pacote de modo cru: 0x80, brilho em 9, 55 AA em 14",
@@ -266,7 +381,10 @@ fn macros_settings(h: &mut Harness) {
         &["parsiya/f108-pro ai-docs/macro-protocol.md:284-298"],
         &[0x90, 0x01, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF],
         &buf[..8],
-        decoded.len() == 100 && decoded[0] == macros[0] && decoded[1] == macros[1] && macro_init_packet()[..9] == [0x04, 0x19, 0, 0, 0, 0, 0, 0, 0],
+        decoded.len() == 100
+            && decoded[0] == macros[0]
+            && decoded[1] == macros[1]
+            && macro_init_packet()[..9] == [0x04, 0x19, 0, 0, 0, 0, 0, 0, 0],
         "buffer de macro: contagem 90 01, slots vazios FF, init 04 19",
     );
 
@@ -276,7 +394,8 @@ fn macros_settings(h: &mut Harness) {
         &["wsclx/ak820pro-modder docs/MACOS-800A.md:64-67"],
         &[0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02],
         &data[..9],
-        data[62..] == [0xAA, 0x55] && sleep_preamble()[..10] == [0x04, 0x17, 0x01, 0, 0, 0, 0, 0, 1, 0],
+        data[62..] == [0xAA, 0x55]
+            && sleep_preamble()[..10] == [0x04, 0x17, 0x01, 0, 0, 0, 0, 0, 1, 0],
         "passo 2 = 5 minutos, AA 55 em 62; preâmbulo 04 17 01",
     );
 
@@ -286,7 +405,9 @@ fn macros_settings(h: &mut Harness) {
     h.exact(
         "CLOCK(0x28)",
         HID_DOC,
-        &[0x00, 0x01, 0x5A, 0x1A, 0x0B, 0x1E, 0x0E, 0x05, 0x09, 0x00, 0x01],
+        &[
+            0x00, 0x01, 0x5A, 0x1A, 0x0B, 0x1E, 0x0E, 0x05, 0x09, 0x00, 0x01,
+        ],
         &packet[..11],
         back == clock && weekday == 1 && packet[62..] == [0xAA, 0x55],
         "00 01 5A, ano%2000, data/hora, dia da semana em 10",

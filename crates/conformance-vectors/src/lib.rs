@@ -35,6 +35,11 @@ impl VectorResult {
 }
 
 /// Comando documentado que a crate não implementa, com o motivo.
+///
+/// A mesma estrutura serve para a lacuna aberta e para a encerrada: na
+/// encerrada o motivo diz *por que* o comando não pode ser implementado com a
+/// evidência disponível, e o vetor que a acompanha prova a recusa (o codec
+/// devolve erro tipado em vez de inventar bytes).
 #[derive(Debug, Clone)]
 pub struct Gap {
     /// Nome do comando.
@@ -54,6 +59,9 @@ pub struct FamilyReport {
     pub vectors: Vec<VectorResult>,
     /// Comandos documentados sem implementação.
     pub gaps: Vec<Gap>,
+    /// Comandos encerrados: impossíveis de implementar com a evidência
+    /// disponível, cada um com o motivo e (via vetor) a recusa tipada.
+    pub closed: Vec<Gap>,
 }
 
 impl FamilyReport {
@@ -69,6 +77,11 @@ impl FamilyReport {
             .copied()
             .filter(|cmd| !self.vectors.iter().any(|v| v.command == *cmd))
             .collect()
+    }
+
+    /// Lacunas abertas + encerradas, o número que o relatório declara.
+    pub fn declared_gaps(&self) -> usize {
+        self.gaps.len() + self.closed.len()
     }
 
     /// Fontes de proveniência distintas usadas pela família.
@@ -98,6 +111,7 @@ impl Harness {
                 implemented: implemented.to_vec(),
                 vectors: Vec::new(),
                 gaps: Vec::new(),
+                closed: Vec::new(),
             },
         }
     }
@@ -153,6 +167,15 @@ impl Harness {
         self.report.gaps.push(Gap { command, reason });
     }
 
+    /// Registra um comando encerrado: documentado, mas impossível de
+    /// implementar com a evidência disponível.
+    ///
+    /// O chamador deve registrar também o vetor que prova a recusa, para que a
+    /// lacuna encerrada nunca seja uma afirmação sem teste.
+    pub fn closed(&mut self, command: &'static str, reason: &'static str) {
+        self.report.closed.push(Gap { command, reason });
+    }
+
     /// Fecha a família.
     pub fn finish(self) -> FamilyReport {
         self.report
@@ -185,8 +208,10 @@ pub fn render_report(reports: &[FamilyReport]) -> String {
     out.push_str(
         "Relatório gerado por `crates/conformance-vectors` a partir do mesmo catálogo que a suíte \
          executa. Cada vetor afirma duas coisas: o encoder reproduz o byte do fornecedor e o \
-         decoder devolve o mesmo valor semântico. A coluna **lacunas** lista comandos que o \
-         código documenta mas não implementa — eles não são pulados em silêncio.\n\n",
+         decoder devolve o mesmo valor semântico. A coluna **lacunas** conta dois tipos, nenhum \
+         deles pulado em silêncio: as **abertas** (o código documenta e ainda não implementa) e as \
+         **encerradas** (impossíveis com a evidência disponível: cada uma tem o motivo e um vetor \
+         que prova a recusa tipada, listados no fim de cada família).\n\n",
     );
     out.push_str(
         "| família | comandos implementados | vetores | proveniência | lacunas |\n\
@@ -204,6 +229,15 @@ pub fn render_report(reports: &[FamilyReport]) -> String {
             sources.push("…");
         }
         let gap_count = report.gaps.len();
+        let closed = report.closed.len();
+        let gap_cell = if closed == 0 {
+            format!("{gap_count}")
+        } else {
+            format!(
+                "{gap_count} ({closed} encerrada{})",
+                if closed == 1 { "" } else { "s" }
+            )
+        };
         out.push_str(&format!(
             "| `{}` | {} — {} | {} | {} | {} |\n",
             report.family,
@@ -211,18 +245,22 @@ pub fn render_report(reports: &[FamilyReport]) -> String {
             names,
             report.vectors.len(),
             sources.join("; "),
-            gap_count
+            gap_cell
         ));
     }
 
     out.push_str("\n## Vetores por família\n\n");
     for report in reports {
+        // O placar (`tools/ruler.py`) lê esta linha: três números, nesta ordem.
+        // A terceira coluna é o que o próprio catálogo chama de lacuna
+        // declarada — abertas + encerradas —, senão um comando documentado e
+        // impossível de implementar sumiria do denominador.
         out.push_str(&format!(
             "### `{}`\n\n{} vetores, {} comandos implementados, {} lacunas declaradas.\n\n",
             report.family,
             report.vectors.len(),
             report.implemented.len(),
-            report.gaps.len()
+            report.declared_gaps()
         ));
         out.push_str("| comando | fio | semântica | proveniência |\n|---|---|---|---|\n");
         for vector in &report.vectors {
@@ -236,9 +274,17 @@ pub fn render_report(reports: &[FamilyReport]) -> String {
         }
         out.push('\n');
         if !report.gaps.is_empty() {
-            out.push_str("Lacunas declaradas:\n\n");
+            out.push_str("Lacunas abertas:\n\n");
             out.push_str("| comando | motivo / o que fecharia |\n|---|---|\n");
             for gap in &report.gaps {
+                out.push_str(&format!("| `{}` | {} |\n", gap.command, gap.reason));
+            }
+            out.push('\n');
+        }
+        if !report.closed.is_empty() {
+            out.push_str("Lacunas encerradas — impossíveis com a evidência disponível:\n\n");
+            out.push_str("| comando | por que não dá para implementar |\n|---|---|\n");
+            for gap in &report.closed {
                 out.push_str(&format!("| `{}` | {} |\n", gap.command, gap.reason));
             }
             out.push('\n');

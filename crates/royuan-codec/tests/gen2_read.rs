@@ -15,7 +15,7 @@ use royuan_codec::read::{
     Shape, Target, MATRIX_BYTES, MAX_FIELDS, PREFIX, REPLY_PREFIX,
 };
 use royuan_codec::read::{KbOption, ReportRate, SleepTime};
-use royuan_codec::{Confidence, Framing, Os, REPORT_LEN};
+use royuan_codec::{Confidence, Family, Framing, Os, REPORT_LEN};
 
 /// Assert the first nine bytes of a report and that bytes 9.. are zero.
 fn head(frame: [u8; REPORT_LEN], expected: [u8; 9]) {
@@ -192,7 +192,7 @@ fn scalar_round_trips_in_both_framings() {
     let mut deb = [0u8; REPORT_LEN];
     deb[0] = 0x86;
     deb[1] = 12;
-    assert_eq!(decode_debounce(&deb).unwrap(), 12);
+    assert_eq!(decode_debounce(Family::Gen2, &deb).unwrap(), 12);
 
     let mut sku = [0u8; REPORT_LEN];
     sku[0] = 0xD0;
@@ -381,19 +381,26 @@ fn the_read_plan_puts_the_vendor_shape_first_and_the_prefix_second() {
 }
 
 #[test]
-fn the_matrix_step_carries_all_eight_pages_per_variant() {
+fn the_matrix_step_is_the_vendor_read_and_nothing_else() {
+    // Eight pages, one variant: on this board an echo is a definitive "not
+    // understood", so the plan offers no 0xAA and no write-mirror alternative
+    // after the vendor's own eight frames.
     let plan = read::read_plan(Target::default());
     let step = plan
         .iter()
         .find(|s| s.command == ReadCommand::KeyMatrix)
         .unwrap();
-    assert_eq!(step.variants.len(), 2);
-    for variant in &step.variants {
-        assert_eq!(variant.frames.len(), 8);
-        assert_eq!(variant.pages[7], Some(7));
-    }
-    assert_eq!(step.variants[0].framing, Framing::Classic);
-    assert_eq!(step.variants[1].framing, Framing::Prefixed);
+    assert_eq!(step.variants.len(), 1);
+    let variant = &step.variants[0];
+    assert_eq!(variant.frames.len(), 8);
+    assert_eq!(variant.pages[7], Some(7));
+    assert_eq!(variant.framing, Framing::Classic);
+    assert_eq!(variant.shape, Shape::Vendor);
+    assert_eq!(variant.confidence, Confidence::Vendor);
+    assert!(variant
+        .frames
+        .iter()
+        .all(|frame| frame[0] == 0x8A && frame[2] == 0xFF));
 }
 
 #[test]

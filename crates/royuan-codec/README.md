@@ -43,6 +43,18 @@ Dependências: `std` + `serde`/`serde_json`/`thiserror`. Testes rodam offline.
 | SLEDPARAM | `0x08`/`0x88` | `0x08`/`0x88` | layout igual, **speed não invertido** | `encode_sledparam`, `decode_sledparam` |
 | macro (escrita) | `0x16` | `0x0B` | `[slot,page,len,last,0,0]` + 56 B, 5 páginas por slot de 256 B | `MacroPage`, `macro_pages`, `pages_for_macro` |
 | macro (blob) | — | — | u16 repeat + eventos/delays + zeros | `Macro::encode/decode` |
+| keymap leitura | `0x89`* | `0x8A` | `8a <perfil> ff <página> <son> 00 00 ck` + 56 B, 8 páginas de 64 B | `keymap_page_frame`, `keymap_read_sequence`, `MatrixPage`, `join_matrix` |
+| Fn leitura | `0x90` | `0x90` | yc500 `[perfil,página]`; gen2 `[os,perfil,0xFF,página]`, 8 páginas | `fn_layer::encode_fn_page`, `FnLayer` |
+| macro leitura | `0x8B` | `0x8B` | `[slot,página]`, 4 páginas de 64 B, terminador de 4 zeros | `encode_macro_read`, `join_macro_pages` |
+| perfil | `0x05`/`0x85` | `0x04`/`0x84` | `[perfil]`; resposta traz o perfil em 1 | `encode_set_profile`, `decode_profile` |
+| debounce | `0x11`/`0x91` | `0x06`/`0x86` | yc500 `[0,valor]` (valor em 2); gen2 `[valor]` (em 1) | `encode_set_debounce`, `decode_debounce` |
+| opções de teclado | — | `0x09`/`0x89` | `[os,fn,anti,rt/25,wasd]`; yc500 não tem corpo no vendor | `encode_set_kboption`, `KbOption::decode` |
+| sono | `0x12`/`0x92` | `0x11`/`0x91` | quatro LE16 em 8..16, fora do checksum de 0..6 | `encode_set_sleeptime`, `SleepTime::decode` |
+| taxa de report | — | `0x03`/`0x83` | `[0,índice]`; só gen2 tem o par | `encode_set_report_rate`, `decode_report_rate` |
+| auto-OS | `0x17`/`0x97` | `0x17`/`0x97` | `[0\|1]`; a resposta devolve `1` quando ligado | `encode_set_auto_os`, `decode_auto_os` |
+| revisão | `0x80` | `0x80` | nu; resposta LE16 em 1..3 (zero = sem resposta) | `encode_revision`, `decode_revision` |
+| reset de fábrica | `0x02` | `0x01` | só o opcode; **destrutivo** | `encode_reset` |
+| identidade | `0x8F` | `0x8F` | nu; resposta `8f 59 0d 00 00 00 00 09 04` (deviceID LE32 em 1..4) | `read::encode_device_info`, `DeviceInfo::decode` |
 | status do receptor | `0xF7` | — | papéis de byte 0..8 | `ReceiverStatus::decode` |
 | selecionar alvo / liberar | `0xF6`/`0xFC` | — | `[0xF6,10\|5\|13]`, `[0xFC]` | `receiver::select_target`, `release` |
 
@@ -69,11 +81,12 @@ Cada string abaixo está fixada num teste; nenhuma é calculada dentro do teste.
 
 ## O que NÃO está implementado
 
-- **Leitura** de keymap e macro (GET `0x89`/`0x8A`/`0x90`/`0x8B`): o formato de
-  página é decodificado, mas não há orquestração de varredura de 8/10 páginas.
 - `USERPIC` (`0x0C`/`0x8C`), OLED/TFT, GIF, eixo magnético, flash/bootloader.
-- Corpo de `SET_PROFILE`, `SET_DEBOUNCE`, `SET_SLEEPTIME`, `SET_KBOPTION`,
-  `SET_AUTOOS`, taxa de report: os opcodes existem na tabela, sem encoder.
+- `SET_KBOPTION`/`GET_KBOPTION` no yc500: a base do fornecedor devolve
+  `setKBOption = async t => !1` e um `getKBOption` vazio
+  (`ycbase_f756a515.pretty.js:319-320`) — não há corpo para transcrever.
+- `GET_SKU` (`0xD0`) e `GET_FEATURE_LIST` (`0xE6`) têm encoder no módulo `read`,
+  mas ficam fora do catálogo do relatório porque nenhuma captura os exercita.
 - Inversão por placa do nibble de flags (7/8), faixas de brilho e lista de modos
   por modelo — `LedFlags::Other` carrega o valor cru, a tabela é dado, não código.
 - Layout físico (qual slot é qual tecla), perfis por camada, sub-camadas.

@@ -182,3 +182,26 @@ fn rgb_helpers_agree() {
     assert_eq!(Rgb::new(0, 0, 100).is_unlit(), false);
     assert_eq!(Rgb::new(7, 7, 7).is_unlit(), true);
 }
+
+#[test]
+fn the_measured_0x87_reply_of_the_he65_v2_decodes() {
+    // Captura de bancada, 2026-11-30, HE65 V2 gen2 (3151:5030):
+    // `0x87` responde `87 04 02 04 08 ff ff ff` — sete bytes de payload, sem
+    // checksum no byte 8. Modo 4 (onda), velocidade de fio 2, brilho 4,
+    // option 0, nibble de flags 8 (arco-íris), RGB `ff ff ff` = branco.
+    // Um feature report sempre chega com 64 bytes; a captura mostra os oito
+    // primeiros e o resto é padding zero.
+    let mut reply = [0u8; 64];
+    reply[..8].copy_from_slice(&[0x87, 0x04, 0x02, 0x04, 0x08, 0xFF, 0xFF, 0xFF]);
+    let param = LedParam::decode(Family::Gen2, &reply).expect("resposta medida");
+    assert_eq!(param.mode, 4);
+    assert_eq!(param.speed.host(), 2, "gen2: 4 - 2 = 2 na escala do host");
+    assert_eq!(param.brightness, 4);
+    assert_eq!(param.option, 0);
+    assert_eq!(param.flags, LedFlags::Rainbow);
+    assert_eq!(param.rgb, Rgb::WHITE);
+    assert_eq!(led::mode_name(param.mode), Some("wave"));
+
+    // O pedido que produziu essa resposta é o opcode nu, selado em 7.
+    assert_eq!(LedParam::request(Family::Gen2)[0], 0x87);
+}
