@@ -291,12 +291,14 @@ mod tests {
     #[test]
     fn a_catalogued_yc500_resolves_end_to_end() {
         let registry = Registry::embedded();
-        let resolution = resolve(&registry, 0x3151, 0x5038, Some(2)).expect("HE108 no catálogo");
+        // 0x3151:0x5038 is the HE65 V2 wireless row and resolves to gen2 since the
+        // vendor record became authoritative; use a board whose family is unambiguous.
+        let resolution = resolve(&registry, 0x39AB, 0x9016, Some(2)).expect("Cybrix30 no catálogo");
         assert_eq!(resolution.board.family, Family::Yc500);
         assert_eq!(resolution.board.scope, "yc500");
         assert!(!resolution.board.variant.is_empty());
         assert!(resolution.board.confirmed_by >= 1);
-        assert!(resolution.candidates.iter().any(|c| c.model.contains("HE108")));
+        assert!(resolution.candidates.iter().any(|c| c.model.contains("Cybrix30")));
     }
 
     #[test]

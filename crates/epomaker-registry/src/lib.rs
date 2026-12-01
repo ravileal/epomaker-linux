@@ -46,6 +46,17 @@ pub struct ModelConfig {
     pub macro_update_strategy: Option<String>,
     #[serde(rename = "layoutSymbol", default)]
     pub layout_symbol: Option<String>,
+    /// LED layout handle the vendor app ships next to the key layout
+    /// (`lightLayout` in the app record, e.g. `b` for the HE65 V2).
+    #[serde(rename = "ledLayoutSymbol", default)]
+    pub led_layout_symbol: Option<String>,
+    /// Class name the desktop app (v4) uses when it differs from the short
+    /// symbol the HUB bundle publishes, e.g. `Ry5088_MLCY_EPOMAKERHE65Pro`.
+    #[serde(rename = "vendorConfigClass", default)]
+    pub vendor_config_class: Option<String>,
+    /// Named command table the record's class chain resolves to, when known.
+    #[serde(rename = "opcodeTable", default)]
+    pub opcode_table: Option<String>,
 }
 
 /// One named command table recovered from the vendor bundle.
@@ -54,6 +65,10 @@ pub struct CommandTable {
     pub object: String,
     pub source: String,
     pub line: usize,
+    /// Protocol family this table belongs to (`yc500` / `gen2`). `None` for the
+    /// named tables recovered from the HUB bundle, which are not family-scoped.
+    #[serde(default)]
+    pub family: Option<String>,
     pub entries: std::collections::BTreeMap<String, u16>,
 }
 
@@ -88,6 +103,49 @@ pub enum Family {
 }
 
 impl Family {
+    /// Config classes whose vendor class chain ships the gen2/`rongyuan-v1`
+    /// opcode table, so a record carrying one is gen2 regardless of its prose
+    /// description.
+    ///
+    /// * `ZE` — the HUB class of the HE65 V2 (`ZE -> NE -> DE`), whose settings
+    ///   module (`yx`) carries the same `FEA_CMD_*` numbers as the app's `ct`.
+    /// * `Ry5088_MLCY_EPOMAKERHE65Pro` — the app v4 class, which extends `ct`
+    ///   directly and only supplies key matrices.
+    pub const GEN2_CONFIG_CLASSES: &'static [&'static str] = &["ZE", "Ry5088_MLCY_EPOMAKERHE65Pro"];
+
+    /// Device ids (`productNum`, the value the board returns in the `0x8F`
+    /// identity reply) whose vendor record is gen2: the G84 HE answers 2959
+    /// and the HE65 V2 answers `0x0D59` = 3417. The G84 HE rides the same
+    /// `kD -> NE -> DE` chain as the HE65 V2's `ZE` and therefore the same
+    /// `FEA_CMD_*` numbers, so its vendor record — not its prose description —
+    /// decides the family.
+    pub const GEN2_DEVICE_IDS: &'static [u32] = &[2959, 3417];
+
+    /// Classify from the whole vendor record: an explicit device id or a
+    /// config class whose opcode table is the gen2 one is the authority; only
+    /// records without either fall back to the Chinese description.
+    pub fn classify_record(
+        vendor_id: u16,
+        description: &str,
+        config_class: Option<&str>,
+        product_num: Option<u32>,
+    ) -> Family {
+        if let Some(class) = config_class {
+            if Self::GEN2_CONFIG_CLASSES
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(class))
+            {
+                return Family::RoyuanGen2;
+            }
+        }
+        if let Some(id) = product_num {
+            if Self::GEN2_DEVICE_IDS.contains(&id) {
+                return Family::RoyuanGen2;
+            }
+        }
+        Self::classify(vendor_id, description)
+    }
+
     /// Classify from the Chinese description the vendor ships for each record.
     pub fn classify(vendor_id: u16, description: &str) -> Family {
         let d = description;
@@ -147,6 +205,18 @@ pub struct Device {
     pub wireless_vendor_id: Option<u16>,
     #[serde(default, rename = "wirelessPid")]
     pub wireless_product_id: Option<u16>,
+    /// `productNum` in the HUB record: the vendor device id the configurator
+    /// matches against the `0x8F` identity reply. The USB pair alone is not
+    /// unique — five vendor models share `0x3151:0x5030`.
+    #[serde(default, rename = "productNum")]
+    pub product_num: Option<u32>,
+    /// `displayName` from the desktop app record, when it differs from `name`.
+    #[serde(default, rename = "displayName")]
+    pub display_name: Option<String>,
+    /// Config class as named by the desktop app, when it differs from the
+    /// short symbol in `configClass`.
+    #[serde(default, rename = "vendorConfigClass")]
+    pub vendor_config_class: Option<String>,
     /// Family resolved from the vendor's factory chain when the description
     /// names no stack. Filled by [`Registry::embedded`], never by serde.
     #[serde(skip)]
@@ -163,8 +233,19 @@ impl Device {
     }
 
     pub fn family(&self) -> Family {
-        self.family_hint
-            .unwrap_or_else(|| Family::classify(self.vendor_id, self.description.as_deref().unwrap_or("")))
+        let resolved = Family::classify_record(
+            self.vendor_id,
+            self.description.as_deref().unwrap_or(""),
+            self.config_class.as_deref(),
+            self.product_num,
+        );
+        // The factory-chain hint only fills records the description could not
+        // resolve; it never overrides a device id or a gen2 config class.
+        if resolved == Family::Unknown {
+            self.family_hint.unwrap_or(Family::Unknown)
+        } else {
+            resolved
+        }
     }
 }
 
@@ -179,7 +260,10 @@ fn unknown_family_overrides() -> Vec<(usize, Family, Option<String>)> {
         return out;
     };
     for rec in records {
-        let index = rec.get("registryIndex").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+        let index = rec
+            .get("registryIndex")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
         let res = rec.get("resolution");
         let name = res
             .and_then(|r| r.get("family"))
@@ -248,6 +332,51 @@ impl Registry {
             .collect()
     }
 
+    /// The record that matches the USB pair *and* the device id the board
+    /// reports in the `0x8F` identity reply.
+    ///
+    /// The vendor configurator identifies a board by `productNum` alone
+    /// (`a.find(e => e.productNum === deviceID)`) because a 2.4G dongle
+    /// enumerates under a receiver PID shared by several models. So when the
+    /// pair has no exact match, fall back to the device id anywhere in the
+    /// same vendor's catalogue.
+    pub fn by_device_id(&self, vendor_id: u16, product_id: u16, device_id: u32) -> Option<&Device> {
+        self.by_usb_ids(vendor_id, product_id)
+            .into_iter()
+            .find(|d| d.product_num == Some(device_id))
+            .or_else(|| {
+                self.devices
+                    .iter()
+                    .find(|d| d.vendor_id == vendor_id && d.product_num == Some(device_id))
+            })
+    }
+
+    /// Resolve a plugged-in board to one record.
+    ///
+    /// With a `device_id` the match is exact (see [`Self::by_device_id`]).
+    /// Without one, the USB pair is accepted only when every candidate agrees
+    /// on the family — otherwise the answer is `None`, because guessing between
+    /// e.g. the HE65 V2 (gen2) and the G84 HE (yc500) would pick the wrong
+    /// opcode table.
+    pub fn resolve(
+        &self,
+        vendor_id: u16,
+        product_id: u16,
+        device_id: Option<u32>,
+    ) -> Option<&Device> {
+        if let Some(id) = device_id {
+            return self.by_device_id(vendor_id, product_id, id);
+        }
+        let candidates = self.by_usb_ids(vendor_id, product_id);
+        let first = *candidates.first()?;
+        let family = first.family();
+        if candidates.iter().all(|d| d.family() == family) {
+            Some(first)
+        } else {
+            None
+        }
+    }
+
     pub fn count_by_family(&self) -> Vec<(Family, usize)> {
         let mut out: Vec<(Family, usize)> = Vec::new();
         for d in &self.devices {
@@ -279,6 +408,27 @@ impl Registry {
         serde_json::from_str(OPCODES_JSON).expect("embedded command tables must parse")
     }
 
+    /// The family-scoped command table (`yc500` / `gen2`), the one that tells
+    /// the driver which number means what on this board.
+    pub fn command_table_for(&self, family: Family) -> Option<CommandTable> {
+        let name = match family {
+            Family::RoyuanYc500 => "yc500",
+            Family::RoyuanGen2 => "gen2",
+            _ => return None,
+        };
+        self.command_tables()
+            .into_iter()
+            .find(|t| t.family.as_deref() == Some(name))
+    }
+
+    /// Command name → opcode for one family, empty when the family has no
+    /// table (only the two ROYUAN keyboard stacks do).
+    pub fn opcodes_for(&self, family: Family) -> std::collections::BTreeMap<String, u16> {
+        self.command_table_for(family)
+            .map(|t| t.entries)
+            .unwrap_or_default()
+    }
+
     /// Look an opcode up by command name across all tables.
     pub fn opcode_of(&self, name: &str) -> Option<(String, u16)> {
         self.command_tables()
@@ -290,6 +440,15 @@ impl Registry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `new Wk`, `new Wk(!0)` and `kD` all name a class; keep the identifier.
+    fn config_ident(raw: &str) -> String {
+        raw.trim()
+            .trim_end_matches(',')
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '$')
+            .collect()
+    }
 
     #[test]
     fn embedded_registry_parses_and_is_not_empty() {
@@ -306,7 +465,10 @@ mod tests {
 
     #[test]
     fn royuan_v1_description_classifies_as_yc500() {
-        let f = Family::classify(0x3151, "EPOMAKER HE108，108 键 full-size 磁轴键盘（容园 v1 协议）");
+        let f = Family::classify(
+            0x3151,
+            "EPOMAKER HE108，108 键 full-size 磁轴键盘（容园 v1 协议）",
+        );
         assert_eq!(f, Family::RoyuanYc500);
     }
 
@@ -314,5 +476,199 @@ mod tests {
     fn qmk_description_classifies_as_via() {
         let f = Family::classify(13357, "Epomaker Luma84 84 键 75% QMK/VIA 键盘");
         assert_eq!(f, Family::QmkVia);
+    }
+
+    /// The vendor record is the authority: a gen2 config class wins over prose
+    /// that would otherwise name the yc500 stack, and so does the device id.
+    #[test]
+    fn a_gen2_config_class_or_device_id_beats_the_description() {
+        assert_eq!(
+            Family::classify_record(
+                0x3151,
+                "EPOMAKER HE108，108 键 full-size 磁轴键盘（容园 v1 协议）",
+                Some("ZE"),
+                None,
+            ),
+            Family::RoyuanGen2
+        );
+        assert_eq!(
+            Family::classify_record(0x3151, "容园 v1 协议", None, Some(3417)),
+            Family::RoyuanGen2
+        );
+        assert_eq!(
+            Family::classify_record(0x3151, "容园 v1 协议", Some("ME"), Some(3223)),
+            Family::RoyuanYc500
+        );
+    }
+
+    /// 3151:5030 is shared by five vendor models, so the USB pair alone is not
+    /// an identity. The device id from the 0x8F reply (3417) picks the HE65 V2
+    /// on both the wired and the wireless id, and it must come out gen2.
+    #[test]
+    fn he65_v2_resolves_to_gen2_on_the_wired_and_wireless_ids() {
+        let reg = Registry::embedded();
+        for (vid, pid) in [(0x3151u16, 0x5030u16), (0x3151, 0x5038)] {
+            let device = reg
+                .resolve(vid, pid, Some(3417))
+                .unwrap_or_else(|| panic!("HE65 V2 ausente em {vid:04x}:{pid:04x}"));
+            assert_eq!(device.label(), "EPOMAKER HE65 V2 TMR");
+            assert_eq!(device.family(), Family::RoyuanGen2);
+            assert_eq!(device.config_class.as_deref(), Some("ZE"));
+            assert_eq!(
+                device.vendor_config_class.as_deref(),
+                Some("Ry5088_MLCY_EPOMAKERHE65Pro")
+            );
+            assert_eq!(device.product_num, Some(3417));
+        }
+        // Without the identity reply the PID is ambiguous (five models, two
+        // families) and the registry refuses to guess.
+        assert!(reg.resolve(0x3151, 0x5030, None).is_none());
+    }
+
+    /// The numbers the driver sends, straight from the registry, per family.
+    #[test]
+    fn he65_v2_reports_the_gen2_side_of_the_opcode_split() {
+        let reg = Registry::embedded();
+        let gen2 = reg.opcodes_for(Family::RoyuanGen2);
+        let yc500 = reg.opcodes_for(Family::RoyuanYc500);
+        let split = [
+            ("FEA_CMD_SET_KEYMATRIX", 0x09u16, 0x0Au16),
+            ("FEA_CMD_SET_KBOPTION", 0x06, 0x09),
+            ("FEA_CMD_SET_DEBOUNCE", 0x11, 0x06),
+            ("FEA_CMD_SET_SLEEPTIME", 0x12, 0x11),
+            ("FEA_CMD_SET_PROFILE", 0x05, 0x04),
+            ("FEA_CMD_SET_MACRO", 0x16, 0x0B),
+            ("FEA_CMD_SET_RESERT", 0x02, 0x01),
+        ];
+        for (name, on_yc500, on_gen2) in split {
+            assert_eq!(yc500.get(name).copied(), Some(on_yc500), "{name} no yc500");
+            assert_eq!(gen2.get(name).copied(), Some(on_gen2), "{name} no gen2");
+        }
+        let device = reg.resolve(0x3151, 0x5030, Some(3417)).expect("HE65 V2");
+        assert_eq!(device.family(), Family::RoyuanGen2);
+        assert_eq!(
+            reg.opcodes_for(device.family())
+                .get("FEA_CMD_SET_KEYMATRIX")
+                .copied(),
+            Some(0x0A)
+        );
+    }
+
+    /// The HE65 V2 record carries the capabilities the vendor class chain
+    /// declares, not the ones the old class-symbol confusion produced.
+    #[test]
+    fn he65_v2_model_config_matches_the_class_chain() {
+        let reg = Registry::embedded();
+        let configs = reg.model_configs(0x3151, 0x5030);
+        let he65 = configs
+            .iter()
+            .find(|m| m.name.as_deref() == Some("EPOMAKER HE65 V2 TMR"))
+            .expect("HE65 V2 no model-config");
+        assert!(he65.magnetic_axis);
+        assert_eq!(he65.profile_count, Some(4));
+        assert!(!he65.sled, "ZE desliga o SLED");
+        assert!(!he65.oled, "DE desliga o OLED");
+        assert!(he65.knob);
+        assert_eq!(he65.layout_symbol.as_deref(), Some("KT"));
+        assert_eq!(he65.led_layout_symbol.as_deref(), Some("b"));
+        assert_eq!(
+            he65.vendor_config_class.as_deref(),
+            Some("Ry5088_MLCY_EPOMAKERHE65Pro")
+        );
+        assert_eq!(he65.opcode_table.as_deref(), Some("gen2"));
+    }
+
+    /// G84 HE was the record that exposed the extractor bug (`config: kD`
+    /// without `new`, so the parser read `ZE` from the next record).
+    #[test]
+    fn g84_he_config_class_matches_the_vendor_bundle() {
+        let reg = Registry::embedded();
+        let device = reg
+            .by_device_id(0x3151, 0x5030, 2959)
+            .expect("G84 HE no catálogo");
+        assert_eq!(device.label(), "EPOMAKER G84 HE");
+        assert_eq!(device.config_class.as_deref(), Some("kD"));
+        // kD sits on the same NE -> DE chain as ZE, so it speaks the same
+        // FEA_CMD table as the HE65 V2 (the app's `ct`, i.e. our gen2).
+        assert_eq!(device.family(), Family::RoyuanGen2);
+    }
+
+    /// Regression for the whole catalogue, not just G84 HE: for every record the
+    /// HUB bundle publishes as a model, the embedded `configClass` must be the
+    /// one the bundle writes. This is what catches a `config: kD` read as the
+    /// next record's `new ZE`.
+    #[test]
+    fn inventory_config_classes_match_the_vendor_bundle() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let bundle = root.join("re/vendor/bundle.pretty.js");
+        let Ok(text) = std::fs::read_to_string(&bundle) else {
+            eprintln!("bundle ausente em {bundle:?}; pulando auditoria");
+            return;
+        };
+        // The pretty-printed bundle indents top-level record fields with one
+        // space and wirelessForm fields with three, so a one-space prefix is
+        // exactly a model record.
+        let mut records: Vec<(u16, u16, String, String, Option<u32>)> = Vec::new();
+        let mut current: Option<(u16, u16, Option<String>, Option<String>, Option<u32>)> = None;
+        for line in text.lines() {
+            if let Some(v) = line.strip_prefix(" vendorId:") {
+                if let Some(done) = current.take() {
+                    if let (Some(name), Some(class)) = (done.2, done.3) {
+                        records.push((done.0, done.1, name, class, done.4));
+                    }
+                }
+                let vid = v
+                    .trim_matches(|c: char| c == ',' || c == ' ')
+                    .parse()
+                    .unwrap_or(0);
+                current = Some((vid, 0, None, None, None));
+            } else if let Some(record) = current.as_mut() {
+                if let Some(v) = line.strip_prefix(" productId:") {
+                    record.1 = v
+                        .trim_matches(|c: char| c == ',' || c == ' ')
+                        .parse()
+                        .unwrap_or(0);
+                } else if let Some(v) = line.strip_prefix(" name: `") {
+                    record.2 = Some(v.trim_matches(|c: char| c == '`' || c == ',').to_string());
+                } else if let Some(v) = line.strip_prefix(" config: new ") {
+                    record.3 = Some(config_ident(v));
+                } else if let Some(v) = line.strip_prefix(" config: ") {
+                    record.3 = Some(config_ident(v));
+                } else if let Some(v) = line.strip_prefix(" productNum:") {
+                    record.4 = v.trim_matches(|c: char| c == ',' || c == ' ').parse().ok();
+                }
+            }
+        }
+        if let Some(done) = current.take() {
+            if let (Some(name), Some(class)) = (done.2, done.3) {
+                records.push((done.0, done.1, name, class, done.4));
+            }
+        }
+
+        let reg = Registry::embedded();
+        let mut checked = 0;
+        for (vendor_id, product_id, name, class, product_num) in records {
+            // A PID/name pair can appear more than once in the bundle (the
+            // extractor kept only the first), so the device id is part of the
+            // key when the bundle publishes one.
+            let device_id = product_num.filter(|n| *n != 0);
+            let Some(device) = reg.devices().iter().find(|d| {
+                d.vendor_id == vendor_id
+                    && d.product_id == product_id
+                    && d.name.as_deref() == Some(name.as_str())
+                    && (device_id.is_none()
+                        || d.product_num.is_none()
+                        || d.product_num == device_id)
+            }) else {
+                continue;
+            };
+            assert_eq!(
+                device.config_class.as_deref(),
+                Some(class.as_str()),
+                "{name} {vendor_id:04x}:{product_id:04x} diverge do bundle"
+            );
+            checked += 1;
+        }
+        assert!(checked >= 50, "poucos registros conferidos: {checked}");
     }
 }

@@ -1,0 +1,32 @@
+[Unit]
+Description=epomakerd — serviço local do EPOMAKER (socket Unix, sem rede)
+Documentation=file:%h/projects/epomaker-linux/crates/epomaker-daemon/README.md
+# Opcional: só sobe quando o teclado aparece.
+# After=dev-hidraw.device
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/epomakerd --socket %t/epomaker/epomakerd.sock --backup-dir %h/.local/share/epomaker/backups
+Restart=on-failure
+RestartSec=2
+
+# O socket mora em %t (XDG_RUNTIME_DIR); o systemd cria e apaga o diretório.
+RuntimeDirectory=epomaker
+RuntimeDirectoryMode=0700
+UMask=0077
+
+# Endurecimento: nenhuma rede, nenhum acesso de escrita fora do necessário.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/share/epomaker
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=default.target

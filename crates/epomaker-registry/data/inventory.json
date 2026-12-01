@@ -10,7 +10,8 @@
   "usage": 2,
   "id": "39ab-9016-Cybrix30-4230",
   "description": "KiiBOOM Cybrix30，容园 V1 磁轴键盘，四档板载配置",
-  "configClass": "PE"
+  "configClass": "PE",
+  "productNum": 4230
  },
  {
   "vendorId": 12625,
@@ -23,7 +24,8 @@
   "usage": 2,
   "id": "3151-5002-RT85-2895",
   "description": "KiiBOOM Cybrix30，容园 V1 磁轴键盘，四档板载配置",
-  "configClass": "PE"
+  "configClass": "PE",
+  "productNum": 2895
  },
  {
   "vendorId": 12625,
@@ -36,7 +38,8 @@
   "usage": 2,
   "id": "3151-5002-RT85-2895",
   "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
-  "configClass": "OE"
+  "configClass": "OE",
+  "productNum": 2895
  },
  {
   "vendorId": 12625,
@@ -49,7 +52,8 @@
   "usage": 2,
   "id": "3151-5002-Glyph-3059",
   "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
-  "configClass": "AE"
+  "configClass": "AE",
+  "productNum": 3059
  },
  {
   "vendorId": 12625,
@@ -62,7 +66,8 @@
   "usage": 2,
   "id": "3151-5002-Glyph-3059",
   "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
-  "configClass": "AE"
+  "configClass": "AE",
+  "productNum": 3059
  },
  {
   "vendorId": 12625,
@@ -75,7 +80,8 @@
   "usage": 2,
   "id": "3151-5002-RT100Pro-3152",
   "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
-  "configClass": "jE"
+  "configClass": "jE",
+  "productNum": 3152
  },
  {
   "vendorId": 12625,
@@ -88,7 +94,8 @@
   "usage": 2,
   "id": "3151-5002-RT75-3223",
   "description": "Vendor A 80% 机械轴键盘（容园 v1 协议），支持改键/Fn/宏/灯效/屏幕",
-  "configClass": "ME"
+  "configClass": "ME",
+  "productNum": 3223
  },
  {
   "vendorId": 12625,
@@ -101,7 +108,8 @@
   "usage": 2,
   "id": "3151-5002-RT75-3223",
   "description": "Vendor A 80% 机械轴键盘（容园 v1 协议），支持改键/Fn/宏/灯效/屏幕",
-  "configClass": "ME"
+  "configClass": "ME",
+  "productNum": 3223
  },
  {
   "vendorId": 12625,
@@ -114,7 +122,7 @@
   "usage": 2,
   "id": "3151-5030-G84-2959",
   "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
-  "configClass": "ZE"
+  "configClass": "kD"
  },
  {
   "vendorId": 12625,
@@ -127,7 +135,8 @@
   "usage": 2,
   "id": "3151-5030-G84-2959",
   "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
-  "configClass": "ZE"
+  "configClass": "kD",
+  "productNum": 2959
  },
  {
   "vendorId": 12625,
@@ -140,7 +149,10 @@
   "usage": 2,
   "id": "3151-5030-HE65V2-3417",
   "description": "Vendor A 65% 磁轴键盘，支持背光控制、配置档切换与右上角旋钮",
-  "configClass": "ZE"
+  "configClass": "ZE",
+  "productNum": 3417,
+  "displayName": "HE65 V2",
+  "vendorConfigClass": "Ry5088_MLCY_EPOMAKERHE65Pro"
  },
  {
   "vendorId": 12625,
@@ -153,7 +165,10 @@
   "usage": 2,
   "id": "3151-5030-HE65V2-3417",
   "description": "Vendor A 65% 磁轴键盘，支持背光控制、配置档切换与右上角旋钮",
-  "configClass": "ZE"
+  "configClass": "ZE",
+  "productNum": 3417,
+  "displayName": "HE65 V2",
+  "vendorConfigClass": "Ry5088_MLCY_EPOMAKERHE65Pro"
  },
  {
   "vendorId": 12625,
@@ -166,7 +181,8 @@
   "usage": 2,
   "id": "3151-5030-HE75V2TMR-3613",
   "description": "Vendor A 80% TKL TMR 磁轴键盘，支持背光/灯带、配置档切换与右上角旋钮",
-  "configClass": "$E"
+  "configClass": "$E",
+  "productNum": 3613
  },
  {
   "vendorId": 12625,
@@ -179,7 +195,8 @@
   "usage": 2,
   "id": "3151-5030-HE75V2TMR-3613",
   "description": "Vendor A 80% TKL TMR 磁轴键盘，支持背光/灯带、配置档切换与右上角旋钮",
-  "configClass": "$E"
+  "configClass": "$E",
+  "productNum": 3613
  },
  {
   "vendorId": 12625,
@@ -192,7 +209,8 @@
   "usage": 2,
   "id": "3151-5054-HE75V2-3518",
   "description": "Vendor A 80% TKL 磁轴键盘，支持背光/灯带、配置档切换与右上角旋钮",
-  "configClass": "QE"
+  "configClass": "QE",
+  "productNum": 3518
  },
  {
   "vendorId": 12625,
@@ -205,7 +223,8 @@
   "usage": 2,
   "id": "3151-502F-HE75-Mag-2520",
   "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
-  "configClass": "IE"
+  "configClass": "IE",
+  "productNum": 2520
  },
  {
   "vendorId": 12625,
@@ -218,7 +237,8 @@
   "usage": 2,
   "id": "3151-502F-HE75-Mag-2520",
   "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
-  "configClass": "IE"
+  "configClass": "IE",
+  "productNum": 2520
  },
  {
   "vendorId": 12625,
@@ -231,7 +251,8 @@
   "usage": 2,
   "id": "3151-4015-HE75-Mag-1955",
   "description": "Vendor A 专业键盘设备（YC500 磁轴 V2 协议），支持背光控制和配置档切换",
-  "configClass": "LE"
+  "configClass": "LE",
+  "productNum": 1955
  },
  {
   "vendorId": 12625,
@@ -244,7 +265,8 @@
   "usage": 2,
   "id": "3151-4015-HE75-Mag-1955",
   "description": "Vendor A 专业键盘设备（YC500 磁轴 V2 协议），支持背光控制和配置档切换",
-  "configClass": "LE"
+  "configClass": "LE",
+  "productNum": 1955
  },
  {
   "vendorId": 12625,
@@ -257,7 +279,8 @@
   "usage": 2,
   "id": "3151-4015-Phantom81V4-3455",
   "description": "KiiBOOM Phantom 81 V4（YC500 V2 协议，81 键机械轴 + 旋钮），支持改键/Fn/背光/宏",
-  "configClass": "RE"
+  "configClass": "RE",
+  "productNum": 3455
  },
  {
   "vendorId": 12625,
@@ -270,7 +293,8 @@
   "usage": 2,
   "id": "3151-4015-Phantom64-1350",
   "description": "KiiBOOM Phantom 64（YC500 V2 协议，64 键机械轴 + 方形屏幕），支持改键/Fn/背光/宏/屏幕",
-  "configClass": "zE"
+  "configClass": "zE",
+  "productNum": 1350
  },
  {
   "vendorId": 12625,
@@ -283,7 +307,8 @@
   "usage": 2,
   "id": "3151-4015-KiiBOOM Phantom 98-1315",
   "description": "KiiBOOM Phantom 98（YC500 V2 协议，96% 机械轴 + 旋钮 + 灯带），支持改键/Fn/背光/宏",
-  "configClass": "BE"
+  "configClass": "BE",
+  "productNum": 1315
  },
  {
   "vendorId": 12625,
@@ -296,7 +321,8 @@
   "usage": 2,
   "id": "3151-4015-Phantom68-1041",
   "description": "KiiBOOM Phantom 68（YC500 V2 协议，68 键机械轴 + 灯带），支持改键/Fn/背光/宏",
-  "configClass": "VE"
+  "configClass": "VE",
+  "productNum": 1041
  },
  {
   "vendorId": 12625,
@@ -309,7 +335,8 @@
   "usage": 2,
   "id": "3151-4015-Phantom21-1083",
   "description": "KiiBOOM Phantom 21（YC500 V2 协议，数字小键盘 + 旋钮 + 灯带），支持改键/Fn/背光/宏",
-  "configClass": "HE"
+  "configClass": "HE",
+  "productNum": 1083
  },
  {
   "vendorId": 12625,
@@ -322,7 +349,8 @@
   "usage": 2,
   "id": "3151-4015-Phantom81V2-954",
   "description": "KiiBOOM Phantom 81 V2（YC500 V2 协议，75% 81 键机械轴 + 旋钮 + 灯带），支持改键/Fn/背光/宏",
-  "configClass": "UE"
+  "configClass": "UE",
+  "productNum": 954
  },
  {
   "vendorId": 12625,
@@ -335,7 +363,8 @@
   "usage": 2,
   "id": "3151-4015-Phantom81V3-2049",
   "description": "KiiBOOM Phantom 81 V3（YC500 V2 协议，75% 81 键机械轴 + 旋钮 + 灯带），支持改键/Fn/背光/宏",
-  "configClass": "GE"
+  "configClass": "GE",
+  "productNum": 2049
  },
  {
   "vendorId": 12625,
@@ -348,7 +377,8 @@
   "usage": 2,
   "id": "3151-4015-Breeze75-1518",
   "description": "KiiBOOM Breeze 75（YC500 V2 协议，75% 81 键机械轴 + 旋钮 + 灯带），支持改键/Fn/背光/宏",
-  "configClass": "WE"
+  "configClass": "WE",
+  "productNum": 1518
  },
  {
   "vendorId": 14763,
@@ -361,7 +391,8 @@
   "usage": 2,
   "id": "39ab-9016-HE60-Wireless-3692",
   "description": "Vendor A 60% 磁轴无线键盘（容园 v1 协议），支持按键/磁轴/宏/灯效配置",
-  "configClass": "XE"
+  "configClass": "XE",
+  "productNum": 3692
  },
  {
   "vendorId": 12625,
@@ -374,7 +405,8 @@
   "usage": 2,
   "id": "3151-5030-HE60-Wireless-3692",
   "description": "Vendor A 60% 磁轴无线键盘（容园 v1 协议），支持按键/磁轴/宏/灯效配置",
-  "configClass": "XE"
+  "configClass": "XE",
+  "productNum": 3692
  },
  {
   "vendorId": 12625,
@@ -387,7 +419,8 @@
   "usage": 2,
   "id": "3151-5030-HE60-Wireless-3692",
   "description": "Vendor A 60% 磁轴无线键盘（容园 v1 协议），支持按键/磁轴/宏/灯效配置",
-  "configClass": "XE"
+  "configClass": "XE",
+  "productNum": 3692
  },
  {
   "vendorId": 14763,
@@ -400,7 +433,8 @@
   "usage": 2,
   "id": "39ab-9016-G84HE-JIS-3703",
   "description": "G84 HE JIS 日文配列磁轴键盘，88键，带独立灯带",
-  "configClass": "FE"
+  "configClass": "FE",
+  "productNum": 3703
  },
  {
   "vendorId": 12625,
@@ -413,7 +447,8 @@
   "usage": 2,
   "id": "3151-5030-HE108-3365",
   "description": "Vendor A 108 键 full-size 磁轴键盘（容园 v1 协议），支持按键/磁轴/宏/灯效配置",
-  "configClass": "eD"
+  "configClass": "eD",
+  "productNum": 3365
  },
  {
   "vendorId": 12625,
@@ -426,7 +461,8 @@
   "usage": 2,
   "id": "3151-5030-HE108-3365",
   "description": "Vendor A 108 键 full-size 磁轴键盘（容园 v1 协议），支持按键/磁轴/宏/灯效配置",
-  "configClass": "eD"
+  "configClass": "eD",
+  "productNum": 3365
  },
  {
   "vendorId": 12625,
@@ -439,7 +475,8 @@
   "usage": 2,
   "id": "3151-5009-Cybrix29-2375",
   "description": "KiiBOOM 29 键磁轴小键盘（容园 YC500 V2 协议），顶部三旋钮，支持按键/磁轴/高级键/宏/灯效配置",
-  "configClass": "KE"
+  "configClass": "KE",
+  "productNum": 2375
  },
  {
   "vendorId": 12625,
@@ -452,7 +489,8 @@
   "usage": 2,
   "id": "3151-5009-Cybrix29-2375",
   "description": "KiiBOOM 29 键磁轴小键盘（容园 YC500 V2 协议），顶部三旋钮，支持按键/磁轴/高级键/宏/灯效配置",
-  "configClass": "KE"
+  "configClass": "KE",
+  "productNum": 2375
  },
  {
   "vendorId": 12625,
@@ -465,7 +503,8 @@
   "usage": 2,
   "id": "3151-5029-HE68-2762",
   "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
-  "configClass": "qE"
+  "configClass": "qE",
+  "productNum": 2762
  },
  {
   "vendorId": 12625,
@@ -478,7 +517,8 @@
   "usage": 2,
   "id": "3151-502D-HE68Mag-2465",
   "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
-  "configClass": "YE"
+  "configClass": "YE",
+  "productNum": 2465
  },
  {
   "vendorId": 12625,
@@ -491,7 +531,8 @@
   "usage": 2,
   "id": "3151-5056-TH80V2-3573",
   "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换",
-  "configClass": "kE"
+  "configClass": "kE",
+  "productNum": 3573
  },
  {
   "vendorId": 12625,
@@ -523,7 +564,8 @@
   "id": "3151-503A-EM5-PRO",
   "description": "EM5 PRO USB",
   "configClass": "Wk",
-  "connectionMode": "direct"
+  "connectionMode": "direct",
+  "productNum": 3961
  },
  {
   "vendorId": 12625,
@@ -537,7 +579,8 @@
   "id": "3151-5040-EM5-PRO-2.4G",
   "description": "EM5 PRO 2.4G · receiver screen and lighting",
   "configClass": "Wk",
-  "connectionMode": "receiver"
+  "connectionMode": "receiver",
+  "productNum": 3961
  },
  {
   "vendorId": 12625,
@@ -551,7 +594,8 @@
   "id": "3151-5032-ClickLite",
   "description": "容园 v2 协议（CH585 8K）轻量鼠标，6 物理按键 + 8 板载 profile",
   "configClass": "yk",
-  "connectionMode": "direct"
+  "connectionMode": "direct",
+  "productNum": 2666
  },
  {
   "vendorId": 12625,
@@ -565,7 +609,8 @@
   "id": "3151-5043-Click",
   "description": "容园真 v2 协议（CH585 8K）9 物理按键鼠标（含 DPI+/DPI-），8 板载 profile",
   "configClass": "Ck",
-  "connectionMode": "direct"
+  "connectionMode": "direct",
+  "productNum": 3303
  },
  {
   "vendorId": 12625,
@@ -579,7 +624,8 @@
   "id": "3151-5031-ClickLite-2.4G",
   "description": "EPOMAKER Click Lite 通过 2.4G dongle 接入（容园 v1 协议外套接收器代理）",
   "configClass": "yk",
-  "connectionMode": "receiver"
+  "connectionMode": "receiver",
+  "productNum": 2666
  },
  {
   "vendorId": 12625,
@@ -593,7 +639,8 @@
   "id": "3151-5045-Click-2.4G",
   "description": "EPOMAKER Click 通过 2.4G dongle 接入（CH585 8K v2 协议外套接收器代理）",
   "configClass": "Ck",
-  "connectionMode": "receiver"
+  "connectionMode": "receiver",
+  "productNum": 3303
  },
  {
   "vendorId": 12625,
@@ -607,7 +654,8 @@
   "id": "3151-402A-Click-Plus",
   "description": "EPOMAKER Click（v1 协议 / 8K 高频版），有线 USB 直连",
   "configClass": "Ek",
-  "connectionMode": "direct"
+  "connectionMode": "direct",
+  "productNum": 2261
  },
  {
   "vendorId": 12625,
@@ -621,7 +669,8 @@
   "id": "3151-402D-Click-Plus-2.4G",
   "description": "EPOMAKER Click（v1 协议 / 8K 高频版）通过 2.4G dongle 接入",
   "configClass": "Ek",
-  "connectionMode": "receiver"
+  "connectionMode": "receiver",
+  "productNum": 2261
  },
  {
   "vendorId": 12625,
@@ -635,7 +684,8 @@
   "id": "3151-5043-EM3",
   "description": "EPOMAKER EM3（CH585 8K 真 v2 协议）有线 USB 直连，7 物理按键 + 8 板载 profile",
   "configClass": "Ak",
-  "connectionMode": "direct"
+  "connectionMode": "direct",
+  "productNum": 3919
  },
  {
   "vendorId": 12625,
@@ -649,7 +699,8 @@
   "id": "3151-5045-EM3-2.4G",
   "description": "EPOMAKER EM3（CH585 8K 真 v2 协议）通过 2.4G dongle 接入",
   "configClass": "Ak",
-  "connectionMode": "receiver"
+  "connectionMode": "receiver",
+  "productNum": 3919
  },
  {
   "vendorId": 12625,
@@ -663,7 +714,8 @@
   "id": "3151-5043-EM5",
   "description": "EPOMAKER EM5（CH585 8K 真 v2 协议）有线 USB 直连，7 物理按键 + 8 板载 profile",
   "configClass": "Pk",
-  "connectionMode": "direct"
+  "connectionMode": "direct",
+  "productNum": 3830
  },
  {
   "vendorId": 12625,
@@ -677,7 +729,8 @@
   "id": "3151-5045-EM5-2.4G",
   "description": "EPOMAKER EM5（CH585 8K 真 v2 协议）通过 2.4G dongle 接入",
   "configClass": "Pk",
-  "connectionMode": "receiver"
+  "connectionMode": "receiver",
+  "productNum": 3830
  },
  {
   "vendorId": 13652,

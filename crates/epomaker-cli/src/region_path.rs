@@ -10,12 +10,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use epomaker_backup::{self as backup_store, BackupFile, ProtocolVariant};
+use epomaker_ops::region::{VIA_COLS, VIA_ROWS};
 use epomaker_ops::{
     diff_region_backups, provider, render_restore_plan, restore_region_backup,
-    restore_region_backup_selected, BoardFamily, RegionBackend, RegionBackup, RegionChange,
-    RegionDump, RegionKind, RegionProvider, RegionStatus, OpDirection,
+    restore_region_backup_selected, BoardFamily, OpDirection, RegionBackend, RegionBackup,
+    RegionChange, RegionDump, RegionKind, RegionProvider, RegionStatus,
 };
-use epomaker_ops::region::{VIA_COLS, VIA_ROWS};
 
 use crate::board::Board;
 use crate::error::CliError;
@@ -65,11 +65,9 @@ pub fn capture_region<B: RegionBackend + ?Sized>(
         .regions
         .iter()
         .filter_map(|dump| match &dump.status {
-            RegionStatus::Unsupported { reason } => Some(format!(
-                "{}: {}",
-                dump.kind.name(),
-                reason
-            )),
+            RegionStatus::Unsupported { reason } => {
+                Some(format!("{}: {}", dump.kind.name(), reason))
+            }
             RegionStatus::Supported => None,
         })
         .collect::<Vec<_>>();
@@ -228,7 +226,11 @@ pub fn plan_region_report_selected(
 ) -> Result<PlanReport, CliError> {
     let mut report = PlanReport::default();
     report.lines = epomaker_ops::render_restore_plan_selected(prov, backup, only);
-    for spec in prov.regions().into_iter().filter(|spec| only.contains(&spec.kind)) {
+    for spec in prov
+        .regions()
+        .into_iter()
+        .filter(|spec| only.contains(&spec.kind))
+    {
         if !spec.is_supported() {
             continue;
         }
@@ -352,12 +354,7 @@ pub fn verify_region_identity(backup: &RegionBackup, board: &Board) -> Result<()
         "product".to_string()
     };
     Err(CliError::IdentityMismatch {
-        expected: format!(
-            "{} {} [{}]",
-            board.usb(),
-            want.model,
-            variant_label(family)
-        ),
+        expected: format!("{} {} [{}]", board.usb(), want.model, variant_label(family)),
         found: format!(
             "{:04x}:{:04x} {} [{}]",
             backup.identity.vendor_id,
@@ -385,9 +382,11 @@ fn variant_label(family: BoardFamily) -> String {
 pub struct RegionKeymapEdit {
     /// 0 = base, 1 = Fn.
     pub layer: u8,
+    /// Perfil ROYUAN (0..=7); ignorado pelas famílias de camada única.
+    pub profile: u8,
     /// Índice achatado dentro da camada.
     pub index: u16,
-    /// Bytes já codificados para a família (2 no VIA, 4 na 睿联威).
+    /// Bytes já codificados para a família (2 no VIA, 4 na 睿联威 e no ROYUAN).
     pub bytes: Vec<u8>,
 }
 
@@ -429,11 +428,7 @@ pub fn run_region_apply<B: RegionBackend + ?Sized>(
     base.verify_matches(prov.as_ref())?;
 
     let target = patch_region_keymap(&base, family, edit)?;
-    let report = plan_region_report_selected(
-        prov.as_ref(),
-        &target,
-        &[RegionKind::KeymapLayers],
-    )?;
+    let report = plan_region_report_selected(prov.as_ref(), &target, &[RegionKind::KeymapLayers])?;
     if !yes {
         return Ok(RegionApplyOutcome {
             report,
@@ -471,6 +466,30 @@ pub fn run_region_apply<B: RegionBackend + ?Sized>(
 
 /// Offset do keymap por família.
 pub fn keymap_offset(family: BoardFamily, edit: &RegionKeymapEdit) -> Result<usize, CliError> {
+    // O ROYUAN tem layout próprio (perfil → camada → slot, páginas contíguas de
+    // 56) e é o backend de região que diz onde o slot cai.
+    if let Some(royuan) = family.royuan() {
+        if edit.layer > 1 {
+            return Err(CliError::Usage(format!(
+                "camada {} fora da matriz {} (0..1)",
+                edit.layer,
+                family.label()
+            )));
+        }
+        let layer = if edit.layer == 0 {
+            royuan_codec::LayerKind::Base
+        } else {
+            royuan_codec::LayerKind::Fn
+        };
+        return epomaker_cli::royuan_region::royuan_slot_offset(
+            royuan,
+            edit.profile,
+            layer,
+            edit.index,
+        )
+        .map_err(|error| CliError::Usage(error.to_string()));
+    }
+
     let (key_len, per_layer, layers) = match family {
         BoardFamily::Via => (2usize, VIA_ROWS as usize * VIA_COLS as usize, 4u8),
         BoardFamily::Ruilianwei => (
@@ -478,12 +497,7 @@ pub fn keymap_offset(family: BoardFamily, edit: &RegionKeymapEdit) -> Result<usi
             ruilianwei_codec::keymap::KEYS,
             2u8,
         ),
-        other => {
-            return Err(CliError::Usage(format!(
-                "{} não usa o keymap por região",
-                other.label()
-            )))
-        }
+        BoardFamily::RoyuanYc500 | BoardFamily::RoyuanGen2 => unreachable!("tratado acima"),
     };
     if edit.layer >= layers {
         return Err(CliError::Usage(format!(
@@ -569,6 +583,7 @@ pub fn parse_region_keymap(text: &str, family: BoardFamily) -> Result<RegionKeym
     };
     Ok(RegionKeymapEdit {
         layer,
+        profile: 0,
         index,
         bytes,
     })
@@ -599,9 +614,10 @@ fn parse_rlw_key(text: &str) -> Result<Vec<u8>, CliError> {
         }
         let mut bytes = Vec::with_capacity(4);
         for index in (0..8).step_by(2) {
-            bytes.push(u8::from_str_radix(&cleaned[index..index + 2], 16).map_err(|_| {
-                CliError::Usage(format!("valor hex inválido `{cleaned}`"))
-            })?);
+            bytes.push(
+                u8::from_str_radix(&cleaned[index..index + 2], 16)
+                    .map_err(|_| CliError::Usage(format!("valor hex inválido `{cleaned}`")))?,
+            );
         }
         return Ok(bytes);
     }

@@ -70,26 +70,36 @@ def main():
             mapping[row.get("registryIndex")] = canonical.get(fam, fam)
 
     sys.path.insert(0, os.path.join(ROOT, "tools"))
+    # Same authority rule as epomaker_registry::Family::classify_record: a
+    # config class whose opcode table is the gen2 one, or a known device id
+    # (the value the board returns in the 0x8F identity reply), wins over the
+    # prose description. Keep this in sync with lib.rs.
+    gen2_classes = {"ze", "ry5088_mlcy_epomakerhe65pro"}
+    gen2_device_ids = {2959, 3417}
     families = {}
     for index, rec in enumerate(inventory):
         desc = rec.get("description") or ""
         fam = "Unknown"
-        for needle, name in (
-            ("QMK", "QmkVia"),
-            ("VIA", "QmkVia"),
-            ("睿联威", "Ruilianwei"),
-            ("CH585", "RoyuanCh585"),
-            ("YC500 V2", "RoyuanGen2"),
-            ("YC500 磁轴 V2", "RoyuanGen2"),
-            ("容园 v2", "RoyuanCh585"),
-            ("真 v2", "RoyuanCh585"),
-            ("容园", "RoyuanYc500"),
-            ("SDK", "OemSdk"),
-            ("YXT", "OemSdk"),
-        ):
-            if needle in desc:
-                fam = name
-                break
+        config_class = (rec.get("configClass") or "").lower()
+        if config_class in gen2_classes or rec.get("productNum") in gen2_device_ids:
+            fam = "RoyuanGen2"
+        else:
+            for needle, name in (
+                ("QMK", "QmkVia"),
+                ("VIA", "QmkVia"),
+                ("睿联威", "Ruilianwei"),
+                ("CH585", "RoyuanCh585"),
+                ("YC500 V2", "RoyuanGen2"),
+                ("YC500 磁轴 V2", "RoyuanGen2"),
+                ("容园 v2", "RoyuanCh585"),
+                ("真 v2", "RoyuanCh585"),
+                ("容园", "RoyuanYc500"),
+                ("SDK", "OemSdk"),
+                ("YXT", "OemSdk"),
+            ):
+                if needle in desc:
+                    fam = name
+                    break
         # Same rule as the Rust classifier: the factory-chain mapping only
         # overrides records the description could not resolve.
         if fam == "Unknown":

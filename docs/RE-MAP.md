@@ -213,6 +213,9 @@ descrição — e é a causa raiz da surdez: o `0x09` que mandávamos como leitu
 | `0x8A` GET_KEYMATRIX com `[perfil,FF,página,len,last,os]` | resposta com zeros, não eco |
 | `0x84 0x86 0x89 0x91 0x83 0x80 0x13 0x09` | eco do próprio pedido |
 | `probe-sweep` com allowlist | abortou em `0x84` (eco), 0 timeouts: a placa continua viva, só não responde |
+| `0x87` GET_LEDPARAM | **resposta real**: `04 02 04 08 ff ff ff` — modo 4, velocidade 2, brilho 4, branco |
+| `0x8B` GET_MACRO | **resposta real**: bloco com pares `04 9e 04 1e 05 9e …` (teclas 4, 5, 6, 0x2c) |
+| `backup --family gen2` | **recusou antes de escrever**: keymap devolveu timeout, invariante segurou |
 
 **Hipótese aberta:** a família gen2 usa frames com prefixo `0xAA` em parte dos comandos
 (`[0xAA,0x42,...]` no pager de LED, `[0xAA,0x37,page,0]` no 2.4G). Nenhum GET nosso tem esse

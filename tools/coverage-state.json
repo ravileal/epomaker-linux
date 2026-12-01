@@ -11,31 +11,31 @@
       "name": "inventário + transporte",
       "weight": 0.3,
       "progress": 1.0,
-      "evidence": "71/71 classificados, 13 variantes, descritor real da HE65 V2 lido (FFFF/2, feature 64 B sem report ID)"
+      "evidence": "71 registros, famílias do registro (não da descrição); HE65 V2 adicionada e classificada gen2; descritor real lido"
     },
     {
       "name": "codecs por família",
       "weight": 0.25,
       "progress": 0.97,
-      "evidence": "7 famílias; per-key RGB ROYUAN (0x0C/0x8C, 126 teclas, 7 páginas) e normalização Nex LITE transcrita do WAT com 924 frames de varredura"
+      "evidence": "7 famílias; per-key ROYUAN; Nex LITE transcrito do WAT; read plan gen2 com 13 comandos"
     },
     {
       "name": "leitura e escrita segura",
       "weight": 0.25,
-      "progress": 0.92,
-      "evidence": "regiões por família incl. per-key; daemon, harness e agora probe-sweep com allowlist de leitura e aborto na surdez"
+      "progress": 0.93,
+      "evidence": "ROYUAN no modelo de regiões (per-key incluído), daemon com unit systemd, epomaker watch, probe-sweep por plano"
     },
     {
       "name": "prova em hardware",
       "weight": 0.15,
-      "progress": 0.1,
-      "evidence": "HE65 V2 responde 0x8F (id 0x0D59) e 0xE5; demais GETs ecoam — 0/7 famílias com proof physical"
+      "progress": 0.15,
+      "evidence": "HE65 V2 responde 0x8F, 0x87 (LEDPARAM real) e 0x8B (macro real); keymap ainda não aceito; backup recusou sem escrever"
     },
     {
       "name": "daemon/API",
       "weight": 0.05,
-      "progress": 0.85,
-      "evidence": "13 métodos JSON-RPC em socket 0600; falta unit systemd e consumidor de watch"
+      "progress": 0.9,
+      "evidence": "13 métodos, watch client, units/epomakerd.service verificado por teste"
     }
   ]
 }

@@ -1,8 +1,9 @@
 //! Binário `epomakerd`: processo de primeiro plano, descartável.
 //!
-//! Nada se instala sozinho: sem unidade systemd embutida, sem daemonizar, sem
-//! escrever em `~/.config`. Quem quiser o serviço no login copia a unidade de
-//! `README.md` para `~/.config/systemd/user/` e habilita.
+//! Nada se instala sozinho: sem daemonizar e sem escrever em `~/.config`. A
+//! unidade systemd de usuário é um arquivo real da crate
+//! (`units/epomakerd.service`), copiado à mão por quem quiser o serviço no
+//! login — o `README.md` traz o passo a passo com as prévias.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -144,7 +145,10 @@ fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
         if arg == name {
             return iter.next().map(String::as_str);
         }
-        if let Some(rest) = arg.strip_prefix(name).and_then(|rest| rest.strip_prefix('=')) {
+        if let Some(rest) = arg
+            .strip_prefix(name)
+            .and_then(|rest| rest.strip_prefix('='))
+        {
             return Some(rest);
         }
     }

@@ -7,7 +7,9 @@
 
 use std::process::ExitCode;
 
-use epomaker_cli::{identify as ident, probe};
+use epomaker_cli::{
+    identify as ident, probe, read_plan as rplan, royuan_region, watch as watch_client,
+};
 use epomaker_hid::{op, Relay, Transport, REPORT_LEN};
 use epomaker_ops::BoardFamily;
 use epomaker_registry::{Family, Registry};
@@ -38,9 +40,19 @@ USAGE:
                                   flagging a frame that is just our own echo
     epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N]
                         [--wait-ms N] [--stop-on-deaf] [--out PATH] [--report-id N]
-                                  read-only opcode sweep: waits for 0x8F to answer,
-                                  then probes one GET at a time and writes a JSON
-                                  map of what answered. Refuses write opcodes.
+                        [--family F|--catalogue] [--plan-only]
+                                  read-only opcode sweep. The opcode list comes
+                                  from royuan-codec's read_plan when the board is
+                                  gen2, from the region model otherwise, and
+                                  from the fixed catalogue list when --family is
+                                  absent and the USB pair is unknown; --opcodes
+                                  overrides all three and --catalogue forces the
+                                  fixed list. --plan-only prints the plan and
+                                  exits without touching HID.
+    epomaker watch [--socket PATH] [--json] [--count N]
+                                  subscribe to epomakerd's watch.subscribe and
+                                  print the snapshot and every event until
+                                  Ctrl-C (or N events)
     epomaker status [VID PID]     read 2.4G receiver status frame
 
     epomaker backup VID PID --out PATH [--note TEXT] [--family F] [--plan]
@@ -58,8 +70,9 @@ nothing. --family F overrides the family when the catalogue is ambiguous:
   yc500 | gen2 | via | ruilianwei. Without it, a board that resolves to more
 than one family is refused before anything is read or written.
 
-probe-sweep never sends a write: only the hardcoded read allowlist is accepted,
-everything else is refused before the device is opened (exit 2). It waits up to
+probe-sweep never sends a write: only the read allowlist is accepted, and the
+plan is built from royuan-codec's read_plan (gen2) or the region model, filtered
+by that same allowlist before anything is sent (exit 2 otherwise). It waits up to
 --wait-ms for 0x8F to answer before the first probe, sleeps --gap-ms between
 frames, and --out writes the JSON map even when the sweep aborts. A timeout
 aborts at once; --stop-on-deaf also aborts on the echo signature (our own frame
@@ -68,8 +81,11 @@ back), which is what the HE65 V2 does after a GET burst.
 Writes NEVER happen without --yes. Every write path requires a backup file on
 disk for the connected board and prints the exact opcodes it will send.
 --keymap VALUE forms: hid:04, consumer:00E9, macro:1,3, raw:0A010000.
-For VIA and 睿联威 boards the same commands use the region model; the exact
-regions and opcodes appear in the --plan output.
+backup, diff, restore and apply use the region model for all four families,
+including ROYUAN: the captured set has six regions and per_key_lighting is one
+of them. The old ROYUAN page path stays available behind --legacy-pages (or
+EPOMAKER_LEGACY_PAGES=1) and never captures per-key colour; the command prints
+which path it used.
 VID/PID accept hex (3151) or 0x-prefixed form.
 ";
 
@@ -88,6 +104,7 @@ fn main() -> ExitCode {
         "identify" => with_ids(&args[1..], identify),
         "raw" => raw_cmd(&args[1..]),
         "probe-sweep" => probe_sweep_cmd(&args[1..]),
+        "watch" => watch_cmd(&args[1..]),
         "status" => with_ids(&args[1..], status),
         "backup" => backup_cmd(&args[1..]),
         "diff" => diff_cmd(&args[1..]),
@@ -358,7 +375,9 @@ fn raw_cmd(args: &[String]) -> ExitCode {
     let pid = args.get(1).and_then(|s| parse_id(s));
     let opcode = args.get(2).and_then(|s| parse_id(s)).map(|v| v as u8);
     let (Some(vid), Some(pid), Some(opcode)) = (vid, pid, opcode) else {
-        eprintln!("usage: epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]");
+        eprintln!(
+            "usage: epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]"
+        );
         return ExitCode::FAILURE;
     };
     let session = args.iter().any(|a| a == "--session");
@@ -433,7 +452,10 @@ fn flag_value(args: &[String], flag: &str) -> Option<String> {
 }
 
 fn hex_bytes(s: &str) -> Option<Vec<u8>> {
-    let clean: String = s.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
+    let clean: String = s
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != ',')
+        .collect();
     if clean.len() % 2 != 0 {
         return None;
     }
@@ -522,24 +544,69 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
     let (Some(vid), Some(pid)) = (vid, pid) else {
         eprintln!(
             "usage: epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] \
-             [--gap-ms N] [--wait-ms N] [--stop-on-deaf] [--out PATH]"
+             [--gap-ms N] [--wait-ms N] [--stop-on-deaf] [--out PATH] [--family F] \
+             [--catalogue] [--plan-only]"
         );
         return ExitCode::FAILURE;
     };
 
-    let opcodes = match flag(args, "--opcodes") {
+    let explicit: Option<Vec<u8>> = match flag(args, "--opcodes") {
         Some(text) => match probe::parse_opcodes(text) {
-            Ok(opcodes) => opcodes,
+            Ok(opcodes) => Some(opcodes),
             Err(e) => {
                 eprintln!("opcodes: {e}");
                 return ExitCode::FAILURE;
             }
         },
-        None => probe::default_opcodes(),
+        None => None,
     };
 
+    let plan = match &explicit {
+        Some(opcodes) => {
+            let mut plan = rplan::ReadPlan::catalogue();
+            plan.steps = opcodes
+                .iter()
+                .filter_map(|code| {
+                    probe::read_name(*code).map(|name| rplan::PlanStep {
+                        opcode: *code,
+                        name,
+                        region: "manual",
+                    })
+                })
+                .collect();
+            plan.dropped = opcodes
+                .iter()
+                .copied()
+                .filter(|code| !probe::is_read_opcode(*code))
+                .collect();
+            plan
+        }
+        None if has_flag(args, "--catalogue") => rplan::ReadPlan::catalogue(),
+        None => {
+            let family = match family_flag(args) {
+                Ok(family) => family,
+                Err(e) => return fail(e),
+            };
+            match family.or_else(|| auto_family(vid, pid)) {
+                Some(family) => rplan::ReadPlan::for_family(family),
+                None => rplan::ReadPlan::catalogue(),
+            }
+        }
+    };
+
+    if has_flag(args, "--plan-only") {
+        println!("{}", plan.render());
+        return ExitCode::SUCCESS;
+    }
+    eprintln!("{}", plan.describe());
+
+    // Um `--opcodes` explícito é conferido **como foi pedido**: um write cai na
+    // recusa (exit 2) mesmo que o plano filtrado não o tenha.
+    let requested = explicit.clone().unwrap_or_else(|| plan.opcodes());
+    let opcodes = plan.opcodes();
+
     // Hard stop before any HID access: only reads are allowed.
-    let writes = probe::refused_writes(&opcodes);
+    let writes = probe::refused_writes(&requested);
     if !writes.is_empty() {
         let listed: Vec<String> = writes.iter().map(|code| format!("0x{code:02x}")).collect();
         eprintln!(
@@ -619,6 +686,91 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
 
 fn number_flag(args: &[String], name: &str) -> Option<u64> {
     flag(args, name).and_then(|value| value.parse::<u64>().ok())
+}
+
+/// Família de região de um par USB **só quando o catálogo é unânime**.
+///
+/// Serve para escolher o plano de leitura do probe-sweep sem `--family`: um par
+/// que resolve para duas famílias (o 3151:5038 é yc500 e gen2) devolve `None` e
+/// o sweep cai na lista fixa, em vez de sondar com os opcodes da família errada.
+fn auto_family(vid: u16, pid: u16) -> Option<BoardFamily> {
+    let registry = Registry::embedded();
+    let mut found: Vec<BoardFamily> = Vec::new();
+    for record in registry.by_usb_ids(vid, pid) {
+        if let Some(family) = board::family_of_registry(record.family()) {
+            if !found.contains(&family) {
+                found.push(family);
+            }
+        }
+    }
+    match found.as_slice() {
+        [family] => Some(*family),
+        _ => None,
+    }
+}
+
+/// `watch [--socket PATH] [--json] [--count N]` — assina `watch.subscribe` no
+/// epomakerd e imprime o snapshot e cada evento até Ctrl-C.
+fn watch_cmd(args: &[String]) -> ExitCode {
+    use std::io::{BufReader, Write as _};
+    use std::os::unix::net::UnixStream;
+
+    let path = match flag(args, "--socket") {
+        Some(path) => std::path::PathBuf::from(path),
+        None => match std::env::var_os("EPOMAKERD_SOCKET") {
+            Some(path) => std::path::PathBuf::from(path),
+            None => match std::env::var_os("XDG_RUNTIME_DIR") {
+                Some(runtime) => std::path::PathBuf::from(runtime)
+                    .join("epomaker")
+                    .join("epomakerd.sock"),
+                None => {
+                    eprintln!("watch: XDG_RUNTIME_DIR não está definido; passe --socket PATH");
+                    return ExitCode::FAILURE;
+                }
+            },
+        },
+    };
+    let json = has_flag(args, "--json");
+    let count = number_flag(args, "--count").map(|n| n as usize);
+
+    let stream = match UnixStream::connect(&path) {
+        Ok(stream) => stream,
+        Err(error) => {
+            eprintln!("watch: não consigo conectar em {}: {error}", path.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut writer = match stream.try_clone() {
+        Ok(writer) => writer,
+        Err(error) => {
+            eprintln!("watch: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if let Err(error) = writeln!(writer, "{}", watch_client::subscribe_request(1)) {
+        eprintln!("watch: não consegui enviar watch.subscribe: {error}");
+        return ExitCode::FAILURE;
+    }
+    if let Err(error) = writer.flush() {
+        eprintln!("watch: {error}");
+        return ExitCode::FAILURE;
+    }
+
+    let mut reader = BufReader::new(stream);
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    match watch_client::follow(&mut reader, &mut out, json, count) {
+        Ok(events) => {
+            if count.is_some() {
+                eprintln!("watch: {events} evento(s); encerrando por --count");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("watch: fluxo interrompido: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn allowed_list() -> String {
@@ -708,9 +860,114 @@ fn backup_cmd(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match run_backup(vid, pid, std::path::Path::new(out), note, family) {
+    match run_backup(
+        vid,
+        pid,
+        std::path::Path::new(out),
+        note,
+        family,
+        legacy_requested(args),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail(e),
+    }
+}
+
+/// `--legacy-pages` (ou `EPOMAKER_LEGACY_PAGES=1`): força o caminho de páginas
+/// ROYUAN antigo, que não conhece `per_key_lighting`.
+fn legacy_requested(args: &[String]) -> bool {
+    has_flag(args, "--legacy-pages")
+        || matches!(
+            std::env::var("EPOMAKER_LEGACY_PAGES").as_deref(),
+            Ok("1") | Ok("yes") | Ok("true")
+        )
+}
+
+/// Teclado do caminho de páginas: HID real, ou o dublê quando `EPOMAKER_SIM`
+/// está ligado (é o que deixa o caminho legado testável sem hardware).
+enum PageKeyboard {
+    Sim(epomaker_ops::SimulatedKeyboard),
+    Real(epomaker_hw::HidKeyboard<epomaker_hid::Transport>),
+}
+
+impl PageKeyboard {
+    fn open(board: &Board, royuan: royuan_codec::Family) -> Result<Self, CliError> {
+        let sim = std::env::var_os("EPOMAKER_SIM").is_some()
+            || std::env::var_os("EPOMAKER_SIM_FAMILY").is_some();
+        if sim {
+            return Ok(PageKeyboard::Sim(epomaker_ops::SimulatedKeyboard::new(
+                royuan,
+            )));
+        }
+        Ok(PageKeyboard::Real(epomaker_hw::HidKeyboard::open(
+            board.vendor_id,
+            board.product_id,
+        )?))
+    }
+}
+
+impl epomaker_ops::Keyboard for PageKeyboard {
+    fn family(&self) -> royuan_codec::Family {
+        match self {
+            PageKeyboard::Sim(keyboard) => epomaker_ops::Keyboard::family(keyboard),
+            PageKeyboard::Real(keyboard) => epomaker_ops::Keyboard::family(keyboard),
+        }
+    }
+
+    fn read_keymap_page(
+        &mut self,
+        at: epomaker_ops::Page,
+    ) -> Result<Vec<u8>, epomaker_ops::OpError> {
+        match self {
+            PageKeyboard::Sim(keyboard) => keyboard.read_keymap_page(at),
+            PageKeyboard::Real(keyboard) => keyboard.read_keymap_page(at),
+        }
+    }
+
+    fn write_keymap_slot(
+        &mut self,
+        at: epomaker_ops::Slot,
+        value: royuan_codec::KeySlot,
+    ) -> Result<(), epomaker_ops::OpError> {
+        match self {
+            PageKeyboard::Sim(keyboard) => keyboard.write_keymap_slot(at, value),
+            PageKeyboard::Real(keyboard) => keyboard.write_keymap_slot(at, value),
+        }
+    }
+
+    fn read_fn_page(&mut self, at: epomaker_ops::Page) -> Result<Vec<u8>, epomaker_ops::OpError> {
+        match self {
+            PageKeyboard::Sim(keyboard) => keyboard.read_fn_page(at),
+            PageKeyboard::Real(keyboard) => keyboard.read_fn_page(at),
+        }
+    }
+
+    fn write_fn_page(
+        &mut self,
+        at: epomaker_ops::Page,
+        payload: &[u8],
+    ) -> Result<(), epomaker_ops::OpError> {
+        match self {
+            PageKeyboard::Sim(keyboard) => keyboard.write_fn_page(at, payload),
+            PageKeyboard::Real(keyboard) => keyboard.write_fn_page(at, payload),
+        }
+    }
+
+    fn read_ledparam(&mut self) -> Result<royuan_codec::LedParam, epomaker_ops::OpError> {
+        match self {
+            PageKeyboard::Sim(keyboard) => keyboard.read_ledparam(),
+            PageKeyboard::Real(keyboard) => keyboard.read_ledparam(),
+        }
+    }
+
+    fn write_ledparam(
+        &mut self,
+        value: royuan_codec::LedParam,
+    ) -> Result<(), epomaker_ops::OpError> {
+        match self {
+            PageKeyboard::Sim(keyboard) => keyboard.write_ledparam(value),
+            PageKeyboard::Real(keyboard) => keyboard.write_ledparam(value),
+        }
     }
 }
 
@@ -735,12 +992,15 @@ fn run_backup(
     out: &std::path::Path,
     note: &str,
     family: Option<BoardFamily>,
+    legacy: bool,
 ) -> Result<(), CliError> {
     let board = Board::from_registry_with_family(vid, pid, family)?;
     let fam = board.family()?;
-    if fam.royuan().is_some() {
-        let mut keyboard = epomaker_hw::HidKeyboard::open(vid, pid)?;
+    if fam.royuan().is_some() && legacy {
+        let royuan = fam.royuan().expect("família ROYUAN tem codec");
+        let mut keyboard = PageKeyboard::open(&board, royuan)?;
         let report = wp::capture(&mut keyboard, &board, out, note)?;
+        println!("caminho: página ROYUAN (legado — sem per_key_lighting)");
         println!("backup gravado em {}", report.path.display());
         if let Some(archived) = &report.archived {
             println!("cópia para o apply em {}", archived.display());
@@ -765,6 +1025,19 @@ fn run_backup(
 
     let mut backend = open_region_backend(&board)?;
     let report = rp::capture_region(&mut *backend, &board, out, note)?;
+    println!(
+        "caminho: região ({} — per_key_lighting {} no arquivo)",
+        report.family.label(),
+        if report
+            .unsupported
+            .iter()
+            .any(|line| line.starts_with("per_key_lighting"))
+        {
+            "não suportada"
+        } else {
+            "incluída"
+        }
+    );
     println!(
         "backup por região gravado em {} ({}: {} regiões, {} suportadas)",
         report.path.display(),
@@ -823,7 +1096,13 @@ fn restore_cmd(args: &[String]) -> ExitCode {
         Ok(family) => family,
         Err(e) => return fail(e),
     };
-    match run_restore_cli(std::path::Path::new(path), ids, yes, family) {
+    match run_restore_cli(
+        std::path::Path::new(path),
+        ids,
+        yes,
+        family,
+        legacy_requested(args),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail(e),
     }
@@ -834,6 +1113,7 @@ fn run_restore_cli(
     ids: Option<(u16, u16)>,
     yes: bool,
     family: Option<BoardFamily>,
+    legacy: bool,
 ) -> Result<(), CliError> {
     let board = match ids {
         Some((vid, pid)) => Board::from_registry_with_family(vid, pid, family)?,
@@ -852,9 +1132,11 @@ fn run_restore_cli(
             },
         },
     };
-    if board.family()?.royuan().is_some() {
-        let mut keyboard = epomaker_hw::HidKeyboard::open(board.vendor_id, board.product_id)?;
+    if board.family()?.royuan().is_some() && legacy {
+        let royuan = board.family()?.royuan().expect("família ROYUAN tem codec");
+        let mut keyboard = PageKeyboard::open(&board, royuan)?;
         let outcome = wp::run_restore(&mut keyboard, &board, path, yes)?;
+        println!("caminho: página ROYUAN (legado — sem per_key_lighting)");
         let rendered = if outcome.applied.is_some() {
             outcome.report.render_applied()
         } else {
@@ -895,6 +1177,7 @@ fn run_restore_cli(
     }
     let mut backend = open_region_backend(&board)?;
     let outcome = rp::run_region_restore(&mut *backend, &board, path, yes)?;
+    println!("caminho: região ({})", outcome.family.label());
     println!("{}", outcome.report.render_applied());
     if let Some(applied) = &outcome.applied {
         println!(
@@ -938,6 +1221,7 @@ fn apply_cmd(args: &[String]) -> ExitCode {
     let ids = positional_ids(args);
     let plan_only = has_flag(args, "--plan");
     let yes = has_flag(args, "--yes") && !plan_only;
+    let legacy = legacy_requested(args);
     let family = match family_flag(args) {
         Ok(family) => family,
         Err(e) => return fail(e),
@@ -954,7 +1238,7 @@ fn apply_cmd(args: &[String]) -> ExitCode {
         },
     };
     match board.family() {
-        Ok(fam) if fam.royuan().is_some() => {
+        Ok(fam) if fam.royuan().is_some() && legacy => {
             let spec = match wp::parse_spec(keymap, profile) {
                 Ok(spec) => spec,
                 Err(e) => return fail(e),
@@ -965,7 +1249,7 @@ fn apply_cmd(args: &[String]) -> ExitCode {
             }
         }
         Ok(fam) => {
-            let edit = match rp::parse_region_keymap(keymap, fam) {
+            let edit = match region_edit(keymap, fam, profile) {
                 Ok(edit) => edit,
                 Err(e) => return fail(e),
             };
@@ -990,6 +1274,7 @@ fn apply_cmd(args: &[String]) -> ExitCode {
                         outcome.report.render()
                     };
                     println!("{rendered}");
+                    println!("caminho: região ({})", fam.label());
                     match &outcome.applied {
                         Some(applied) => println!(
                             "apply por região aplicado: {} escrita(s), {} região conferida(s)",
@@ -1009,6 +1294,28 @@ fn apply_cmd(args: &[String]) -> ExitCode {
     }
 }
 
+/// `--keymap` no modelo por região: o ROYUAN codifica quatro bytes por slot e
+/// indexa perfil → camada → slot; VIA e 睿联威 têm seu próprio parse.
+fn region_edit(
+    keymap: &str,
+    family: BoardFamily,
+    profile: u8,
+) -> Result<rp::RegionKeymapEdit, CliError> {
+    if family.royuan().is_some() {
+        let spec = wp::parse_spec(keymap, profile)?;
+        return Ok(rp::RegionKeymapEdit {
+            layer: match spec.layer {
+                royuan_codec::LayerKind::Base => 0,
+                royuan_codec::LayerKind::Fn => 1,
+            },
+            profile: spec.profile,
+            index: spec.index as u16,
+            bytes: spec.value.encode().to_vec(),
+        });
+    }
+    rp::parse_region_keymap(keymap, family)
+}
+
 fn run_apply_cli(
     spec: &wp::KeymapSpec,
     board: Board,
@@ -1024,7 +1331,13 @@ fn run_apply_cli(
         };
         println!("backup da placa: {} ({state})", backup_path.display());
     }
-    let mut keyboard = epomaker_hw::HidKeyboard::open(board.vendor_id, board.product_id)?;
+    let mut keyboard = PageKeyboard::open(
+        &board,
+        board
+            .family()?
+            .royuan()
+            .expect("run_apply_cli só é chamado no ROYUAN"),
+    )?;
     let outcome = wp::run_keymap_apply(&mut keyboard, &board, spec, &backup_path, yes)?;
     let rendered = if outcome.applied.is_some() {
         outcome.report.render_applied()
@@ -1057,11 +1370,9 @@ fn detect_board_with_family(family: Option<BoardFamily>) -> Result<Board, CliErr
         {
             continue;
         }
-        if let Ok(board) = Board::from_registry_with_family(
-            interface.vendor_id,
-            interface.product_id,
-            family,
-        ) {
+        if let Ok(board) =
+            Board::from_registry_with_family(interface.vendor_id, interface.product_id, family)
+        {
             if !boards
                 .iter()
                 .any(|b| b.vendor_id == board.vendor_id && b.product_id == board.product_id)
@@ -1096,33 +1407,42 @@ fn family_flag(args: &[String]) -> Result<Option<BoardFamily>, CliError> {
 
 /// Backend por região da placa.
 ///
-/// O transporte HID dedicado de VIA e 睿联威 não vive nesta crate; até ele
-/// existir, o caminho real é recusado com uma mensagem explícita e o backend
-/// simulado pode ser pedido por `EPOMAKER_SIM=1` (ou `EPOMAKER_SIM_FAMILY`),
-/// que é o que os testes de aceitação usam.
-fn open_region_backend(
-    board: &Board,
-) -> Result<Box<dyn epomaker_ops::RegionBackend>, CliError> {
+/// ROYUAN tem backend próprio sobre o HID real ([`royuan_region`]) e, nos
+/// testes, o [`epomaker_ops::RegionSim`] pedido por `EPOMAKER_SIM=1`. VIA e
+/// 睿联威 ainda não têm transporte HID nesta crate: o caminho real é recusado
+/// com mensagem explícita e o simulado continua disponível.
+fn open_region_backend(board: &Board) -> Result<Box<dyn epomaker_ops::RegionBackend>, CliError> {
     let family = board.family()?;
     let sim = std::env::var_os("EPOMAKER_SIM").is_some()
         || std::env::var_os("EPOMAKER_SIM_FAMILY").is_some();
-    if !sim {
-        return Err(CliError::Usage(format!(
-            "transporte HID da família {} ainda não está implementado nesta crate; \
-             rode com EPOMAKER_SIM=1 para exercitar o caminho no backend simulado",
-            family.label()
-        )));
-    }
-    if let Some(want) = std::env::var_os("EPOMAKER_SIM_FAMILY") {
-        let want = want.to_string_lossy();
-        if BoardFamily::parse(&want) != Some(family) {
-            return Err(CliError::Usage(format!(
-                "EPOMAKER_SIM_FAMILY={want} não confere com a família da placa ({})",
-                family.name()
-            )));
+    if sim {
+        if let Some(want) = std::env::var_os("EPOMAKER_SIM_FAMILY") {
+            let want = want.to_string_lossy();
+            if BoardFamily::parse(&want) != Some(family) {
+                return Err(CliError::Usage(format!(
+                    "EPOMAKER_SIM_FAMILY={want} não confere com a família da placa ({})",
+                    family.name()
+                )));
+            }
         }
+        return Ok(Box::new(epomaker_ops::RegionSim::new(family)));
     }
-    Ok(Box::new(epomaker_ops::RegionSim::new(family)))
+    if let Some(royuan) = family.royuan() {
+        let backend = royuan_region::RoyuanRegion::open(board.vendor_id, board.product_id, royuan)
+            .map_err(|error| {
+                CliError::Usage(format!(
+                    "não consigo abrir o HID de {}: {error}; rode com EPOMAKER_SIM=1 para \
+                         exercitar o caminho no backend simulado",
+                    board.usb()
+                ))
+            })?;
+        return Ok(Box::new(backend));
+    }
+    Err(CliError::Usage(format!(
+        "transporte HID da família {} ainda não está implementado nesta crate; \
+         rode com EPOMAKER_SIM=1 para exercitar o caminho no backend simulado",
+        family.label()
+    )))
 }
 
 fn fail(error: CliError) -> ExitCode {

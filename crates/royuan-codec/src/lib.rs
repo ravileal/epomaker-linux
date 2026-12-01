@@ -26,6 +26,7 @@ pub mod led;
 pub mod macro_blob;
 pub mod opcodes;
 pub mod per_key;
+pub mod read;
 pub mod receiver;
 
 pub use error::Error;
@@ -35,4 +36,8 @@ pub use led::{LedFlags, LedParam, Rgb, Speed};
 pub use macro_blob::{Macro, MacroPage, MacroStep};
 pub use opcodes::{Family, Os, RelayTarget};
 pub use per_key::{Block, LayerHeader, LayerPage, Layout, LedPage};
+pub use read::{
+    build as build_read, read_plan, Candidate, Confidence, DeviceInfo, Framing, KbOption,
+    MatrixPage, ReadCommand, ReadStep, ReplyLayout, ReportRate, Shape, SleepTime, Target, Variant,
+};
 pub use receiver::ReceiverStatus;

@@ -173,44 +173,44 @@
   "vendorId": 12625,
   "productId": 20486,
   "name": "EPOMAKER G84 HE",
-  "configClass": "ZE",
+  "configClass": "kD",
   "protocolId": null,
   "supportedModels": null,
   "chain": [
    "DE",
    "NE",
-   "ZE"
+   "kD"
   ],
   "magneticAxis": true,
   "oled": false,
-  "sled": true,
+  "sled": false,
   "knob": false,
   "profileCount": 4,
   "maxDKSKeys": 0,
   "macroUpdateStrategy": "Qn.DEVICE_ONLY",
-  "layoutSymbol": "KT",
+  "layoutSymbol": "xC",
   "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换"
  },
  {
   "vendorId": 12625,
   "productId": 20528,
   "name": "EPOMAKER G84 HE",
-  "configClass": "ZE",
+  "configClass": "kD",
   "protocolId": null,
   "supportedModels": null,
   "chain": [
    "DE",
    "NE",
-   "ZE"
+   "kD"
   ],
   "magneticAxis": true,
   "oled": false,
-  "sled": true,
+  "sled": false,
   "knob": false,
   "profileCount": 4,
   "maxDKSKeys": 0,
   "macroUpdateStrategy": "Qn.DEVICE_ONLY",
-  "layoutSymbol": "KT",
+  "layoutSymbol": "xC",
   "description": "Vendor A 专业键盘设备，支持背光控制和配置档切换"
  },
  {
@@ -227,13 +227,16 @@
   ],
   "magneticAxis": true,
   "oled": false,
-  "sled": true,
-  "knob": false,
+  "sled": false,
+  "knob": true,
   "profileCount": 4,
   "maxDKSKeys": 0,
   "macroUpdateStrategy": "Qn.DEVICE_ONLY",
   "layoutSymbol": "KT",
-  "description": "Vendor A 65% 磁轴键盘，支持背光控制、配置档切换与右上角旋钮"
+  "description": "Vendor A 65% 磁轴键盘，支持背光控制、配置档切换与右上角旋钮",
+  "vendorConfigClass": "Ry5088_MLCY_EPOMAKERHE65Pro",
+  "opcodeTable": "gen2",
+  "ledLayoutSymbol": "b"
  },
  {
   "vendorId": 12625,
@@ -249,13 +252,16 @@
   ],
   "magneticAxis": true,
   "oled": false,
-  "sled": true,
-  "knob": false,
+  "sled": false,
+  "knob": true,
   "profileCount": 4,
   "maxDKSKeys": 0,
   "macroUpdateStrategy": "Qn.DEVICE_ONLY",
   "layoutSymbol": "KT",
-  "description": "Vendor A 65% 磁轴键盘，支持背光控制、配置档切换与右上角旋钮"
+  "description": "Vendor A 65% 磁轴键盘，支持背光控制、配置档切换与右上角旋钮",
+  "vendorConfigClass": "Ry5088_MLCY_EPOMAKERHE65Pro",
+  "opcodeTable": "gen2",
+  "ledLayoutSymbol": "b"
  },
  {
   "vendorId": 12625,

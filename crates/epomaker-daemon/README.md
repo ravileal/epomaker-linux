@@ -282,53 +282,47 @@ Dois arquivos: o "antes" (backup convencional) e o "depois", capturado após o
 
 ## Unidade systemd de usuário (opt-in)
 
-Copie para `~/.config/systemd/user/epomakerd.service` — nada faz isso por
-você — e habilite:
+A unidade é um arquivo real da crate:
+[`units/epomakerd.service`](units/epomakerd.service). Nada a instala sozinho —
+copiar/linkar e habilitar é decisão sua.
 
-```ini
-[Unit]
-Description=epomakerd — serviço local do EPOMAKER (socket Unix, sem rede)
-Documentation=file:%h/projects/epomaker-linux/crates/epomaker-daemon/README.md
-# Opcional: só sobe quando o teclado aparece.
-# After=dev-hidraw.device
-
-[Service]
-Type=simple
-ExecStart=/usr/local/bin/epomakerd --socket %t/epomaker/epomakerd.sock --backup-dir %h/.local/share/epomaker/backups
-Restart=on-failure
-RestartSec=2
-
-# O socket mora em %t (XDG_RUNTIME_DIR); o systemd cria e apaga o diretório.
-RuntimeDirectory=epomaker
-RuntimeDirectoryMode=0700
-UMask=0077
-
-# Endurecimento: nenhuma rede, nenhum acesso de escrita fora do necessário.
-NoNewPrivileges=yes
-PrivateTmp=yes
-ProtectSystem=strict
-ProtectHome=read-only
-ReadWritePaths=%h/.local/share/epomaker
-RestrictAddressFamilies=AF_UNIX
-RestrictNamespaces=yes
-LockPersonality=yes
-MemoryDenyWriteExecute=yes
-SystemCallArchitectures=native
-SystemCallFilter=@system-service
-
-[Install]
-WantedBy=default.target
-```
+Passo a passo, com as prévias antes de qualquer mudança:
 
 ```console
+# 1) o binário precisa estar no PATH da unidade (/usr/local/bin/epomakerd)
+$ cargo build --release -p epomaker-daemon
+$ install -Dvm755 target/release/epomakerd ~/.local/bin/epomakerd   # instala
+
+# 2) confira a unidade antes de ativá-la (não muda nada)
+$ systemd-analyze verify crates/epomaker-daemon/units/epomakerd.service
+
+# 3) prévia do que será copiado, depois copie para o diretório de usuário
+$ install -Dvn644 crates/epomaker-daemon/units/epomakerd.service ~/.config/systemd/user/epomakerd.service
+$ install -Dv644  crates/epomaker-daemon/units/epomakerd.service ~/.config/systemd/user/epomakerd.service
+
+# 4) habilite e veja o estado
 $ systemctl --user daemon-reload
 $ systemctl --user enable --now epomakerd.service
 $ systemctl --user status epomakerd.service
 ```
 
+`ExecStart` aponta para `/usr/local/bin/epomakerd` na unidade; se você instalou
+em `~/.local/bin`, troque o caminho na cópia (ou use o binário do
+`cargo install --path crates/epomaker-daemon`). O `Documentation=` da unidade
+aponta para este README no checkout do repositório.
+
 Sem a unidade, o processo é o que sempre foi: primeiro plano, `Ctrl-C` e
 acabou. `Restart=on-failure` reinicia porque o socket órfão é reclamado pelo
 pid morto — é o mesmo caminho testado em `reclaims_a_stale_socket_whose_pid_is_dead`.
+
+O consumidor do fluxo de eventos também é real, não só teste: com o serviço no
+ar,
+
+```console
+$ epomaker watch                       # snapshot + eventos até Ctrl-C
+$ epomaker watch --json --count 5      # cinco eventos crus e sai
+```
+
 
 ---
 

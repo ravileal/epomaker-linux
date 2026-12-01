@@ -116,9 +116,7 @@ impl Board {
         self.family.ok_or_else(|| {
             CliError::NotRoyuan(format!(
                 "{:04x}:{:04x} ({})",
-                self.vendor_id,
-                self.product_id,
-                self.variant
+                self.vendor_id, self.product_id, self.variant
             ))
         })
     }
@@ -214,7 +212,7 @@ pub fn resolve_family(
     }
 }
 
-fn family_of_registry(family: RegistryFamily) -> Option<BoardFamily> {
+pub(crate) fn family_of_registry(family: RegistryFamily) -> Option<BoardFamily> {
     match family {
         RegistryFamily::RoyuanYc500 => Some(BoardFamily::RoyuanYc500),
         RegistryFamily::RoyuanGen2 => Some(BoardFamily::RoyuanGen2),

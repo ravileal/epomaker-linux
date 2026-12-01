@@ -57,12 +57,16 @@ pub const READ_OPCODES: &[(u8, &str)] = &[
     (0x60, "GET_MAGNETIC_AXIS_KEY_STATUS"),
     (0x68, "GET_MAGNETIC_AXIS_STATUS"),
     (0x80, "REVISION"),
+    (0x83, "GET_REPORT"),
     (0x84, "OTA_GET_DEVICE_SN"),
     (0x85, "GET_PROFILE"),
+    (0x86, "GET_KBOPTION"),
     (0x87, "GET_LEDPARAM"),
     (0x88, "GET_SLEDPARAM"),
     (0x89, "GET_KEYMATRIX"),
     (0x8A, "GET_KEYMATRIX_GEN2"),
+    (0x8B, "GET_MACRO"),
+    (0x8C, "LOAD_CUSTOM_LAYER"),
     (0x8F, "IDENTIFY"),
     (0x90, "GET_KEYMATRIX_FN"),
     (0x91, "GET_DEBOUNCE"),
@@ -138,7 +142,12 @@ pub struct Frame {
 }
 
 impl Frame {
-    fn new(opcode: u8, outcome: Outcome, reply: Option<[u8; REPORT_LEN]>, detail: Option<String>) -> Self {
+    fn new(
+        opcode: u8,
+        outcome: Outcome,
+        reply: Option<[u8; REPORT_LEN]>,
+        detail: Option<String>,
+    ) -> Self {
         Self {
             opcode,
             name: read_name(opcode),
@@ -322,7 +331,9 @@ pub fn sweep(channel: &mut dyn Channel, options: &Options) -> Sweep {
             consumed_liveness = true;
             frames.push(Frame {
                 name: read_name(opcode),
-                detail: Some(format!("resposta da verificação inicial ({attempts} tentativa(s))")),
+                detail: Some(format!(
+                    "resposta da verificação inicial ({attempts} tentativa(s))"
+                )),
                 ..liveness.clone()
             });
             continue;
@@ -533,7 +544,11 @@ mod tests {
         };
         let sweep = sweep(&mut channel, &options(&[0x8F, 0x80]));
         assert_eq!(sweep.liveness.outcome, Outcome::Answer);
-        assert_eq!(sweep.frames[0].outcome, Outcome::Answer, "0x8F vem da verificação");
+        assert_eq!(
+            sweep.frames[0].outcome,
+            Outcome::Answer,
+            "0x8F vem da verificação"
+        );
         assert_eq!(sweep.frames[1].outcome, Outcome::Echo);
         assert_eq!(sweep.echoes(), 1);
         assert_eq!(sweep.answered(), 1);
