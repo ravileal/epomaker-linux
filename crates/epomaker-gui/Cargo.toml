@@ -1,0 +1,24 @@
+[package]
+name = "epomaker-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Desktop GUI (egui/eframe) for EPOMAKER keyboards: device picker, keymap grid, proven single-slot writes, backup/restore"
+
+[[bin]]
+name = "epomaker-gui"
+path = "src/main.rs"
+
+[lib]
+name = "epomaker_gui"
+path = "src/lib.rs"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "wayland", "x11"] }
+egui = "0.31"
+epomaker-hid = { path = "../epomaker-hid" }
+epomaker-registry = { path = "../epomaker-registry" }
+epomaker-ops = { path = "../epomaker-ops" }
+epomaker-backup = { path = "../epomaker-backup" }
+epomaker-cli = { path = "../epomaker-cli" }
+royuan-codec = { path = "../royuan-codec" }

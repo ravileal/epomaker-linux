@@ -21,6 +21,7 @@ members = [
     "crates/uhid-sim",
     "crates/codec-fuzz",
     "crates/conformance-vectors",
+    "crates/epomaker-gui",
 ]
 
 [workspace.package]
