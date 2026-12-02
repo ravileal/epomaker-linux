@@ -146,10 +146,10 @@ impl EditorTab {
 
     fn label(self) -> &'static str {
         match self {
-            EditorTab::Custom => "Custom Keys",
-            EditorTab::Magnetic => "Magnetic Switch Settings",
-            EditorTab::Advanced => "Advanced Key Settings",
-            EditorTab::Other => "Other Settings",
+            EditorTab::Custom => "Teclas",
+            EditorTab::Magnetic => "Chaves Magnéticas",
+            EditorTab::Advanced => "Teclas Avançadas",
+            EditorTab::Other => "Outras Configurações",
         }
     }
 }
@@ -174,10 +174,10 @@ impl CustomSub {
 
     fn label(self) -> &'static str {
         match self {
-            CustomSub::CustomKeys => "Custom Keys",
-            CustomSub::KeyScheme => "Key Scheme",
-            CustomSub::Functions => "Functions",
-            CustomSub::DualKey => "Dual-Key",
+            CustomSub::CustomKeys => "Teclas",
+            CustomSub::KeyScheme => "Esquema de Teclas",
+            CustomSub::Functions => "Funções",
+            CustomSub::DualKey => "Tecla Dupla",
         }
     }
 }
@@ -265,6 +265,7 @@ enum Confirm {
 }
 
 enum Msg {
+    #[allow(dead_code)]
     Boards(Result<Vec<BoardInfo>, String>),
     Layer(Result<(u8, Vec<u8>), String>),
     Written(Result<Outcome, String>),
@@ -637,6 +638,8 @@ pub struct GuiApp {
     layer: Option<LayerView>,
     selected_slot: Option<u8>,
     choice: UsageCode,
+    /// Free-form keycode typed in the Custom Keys editor ("3a", "0x3a").
+    keycode_input: String,
     dry_run: bool,
     advanced: bool,
     confirm: Option<Confirm>,
@@ -689,6 +692,7 @@ impl GuiApp {
             layer: None,
             selected_slot: None,
             choice: UsageCode::Transparent,
+            keycode_input: String::new(),
             dry_run: false,
             advanced: false,
             confirm: None,
@@ -732,7 +736,7 @@ impl GuiApp {
             }
             app.note(
                 true,
-                format!("{} placa(s) encontrada(s); keymap ainda não lido", app.boards.len()),
+                format!("{} placa(s) encontrada(s); mapa de teclas ainda não lido", app.boards.len()),
             );
         }
         app.apply_startup_flags();
@@ -889,7 +893,7 @@ impl GuiApp {
         self.selected_slot = None;
         self.note(
             true,
-            "modo captura real: o keymap vem de uma leitura da placa (perfil 1), nenhum HID foi aberto",
+            "modo captura real: o mapa de teclas vem de uma leitura da placa (perfil 1), nenhum HID foi aberto",
         );
     }
 
@@ -921,7 +925,7 @@ impl GuiApp {
         self.mouse_view = Some(MouseView::fixture(sensor));
         self.note(
             true,
-            "mouse demo: valores de exemplo locais (fixture), nenhum HID foi aberto; \
+            "demonstração do mouse: valores de exemplo locais (fixture), nenhum HID foi aberto; \
              toda escrita aqui é dry-run",
         );
     }
@@ -965,6 +969,7 @@ impl GuiApp {
         });
     }
 
+    #[allow(dead_code)]
     fn refresh_boards(&mut self) {
         let (tx, rx) = channel();
         std::thread::spawn(move || {
@@ -993,7 +998,7 @@ impl GuiApp {
             let result = session::read_layer(vid, pid, profile).map(|bytes| (profile, bytes));
             let _ = tx.send(Msg::Layer(result));
         });
-        self.start("lendo 8 páginas do keymap", rx);
+        self.start("lendo 8 páginas do mapa de teclas", rx);
     }
 
     fn open_confirm_for_slot(&mut self) {
@@ -1087,7 +1092,7 @@ impl GuiApp {
         if self.is_demo() {
             self.note(
                 true,
-                "mouse demo: valores de exemplo locais (fixture); nenhum HID foi aberto",
+                "demonstração do mouse: valores de exemplo locais (fixture); nenhum HID foi aberto",
             );
             return;
         }
@@ -1200,7 +1205,7 @@ impl GuiApp {
         if self.is_demo() {
             self.note(
                 true,
-                "ajustes demo: valores de exemplo locais (fixture); nenhum HID foi aberto",
+                "demonstração de ajustes: valores de exemplo locais (fixture); nenhum HID foi aberto",
             );
             return;
         }
@@ -1868,96 +1873,72 @@ impl GuiApp {
 
     // ------------------------------------------------------------ top chrome
 
-    /// The mark: a white tile with three mint caps plus the wordmark. It lives
-    /// inside the dark rail, at the very top, exactly like the vendor app.
+    /// The brand plate: a white rectangle with the wordmark, sitting at the
+    /// very top of the dark rail. The vendor app uses a white-outlined lockup;
+    /// at window scale the solid plate reads the same and stays legible.
     fn wordmark(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
         let width = ui.available_width();
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 40.0), Sense::hover());
-        let mark = Rect::from_min_size(rect.min + Vec2::new(0.0, 5.0), Vec2::splat(30.0));
-        ui.painter().rect_filled(mark, theme.radius.sm(), p.surface);
-        // A tiny 3-key cluster, so the mark reads as a keyboard at 30 px.
-        for (index, w) in [7.0f32, 7.0, 7.0].into_iter().enumerate() {
-            let x = mark.left() + 4.5 + index as f32 * 8.0;
-            ui.painter().rect_filled(
-                Rect::from_min_size(egui::pos2(x, mark.top() + 9.0), Vec2::new(w, 5.0)),
-                CornerRadius::same(1),
-                p.accent_hover,
-            );
-        }
-        ui.painter().rect_filled(
-            Rect::from_min_size(
-                egui::pos2(mark.left() + 8.0, mark.top() + 18.0),
-                Vec2::new(14.0, 4.0),
-            ),
-            CornerRadius::same(1),
-            p.accent_hover,
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 66.0), Sense::hover());
+        let plate_width = (width - 56.0).clamp(120.0, 180.0);
+        let plate = Rect::from_center_size(
+            egui::pos2(rect.center().x, rect.center().y),
+            Vec2::new(plate_width, 42.0),
         );
+        ui.painter().rect_filled(plate, CornerRadius::same(0), p.surface);
         ui.painter().text(
-            egui::pos2(mark.right() + 9.0, mark.top() + 8.0),
-            Align2::LEFT_CENTER,
+            plate.center(),
+            Align2::CENTER_CENTER,
             "EPOMAKER",
-            FontId::new(15.0, egui::FontFamily::Name(theme.fonts.strong.into())),
-            p.key_text,
-        );
-        ui.painter().text(
-            egui::pos2(mark.right() + 9.0, mark.top() + 22.0),
-            Align2::LEFT_CENTER,
-            "configurador Linux",
-            FontId::proportional(theme.type_scale.micro),
-            p.key_text_muted,
+            FontId::new(20.0, egui::FontFamily::Name(theme.fonts.strong.into())),
+            p.sidebar_bg,
         );
     }
 
-    /// The thin control strip embedded at the top of the content area: device,
-    /// mode, profile and the toggles on one line. It is a flat band with a
-    /// hairline, not a floating bar, so the window silhouette matches the
-    /// vendor app (whose header sits on the same white workspace).
+    /// The controls above the workspace: a hairline band with only the
+    /// essentials — profile, advanced and dry-run — pushed to the right edge.
+    /// The device and the transport now live in the rail and in Sobre, so this
+    /// reads as a quiet utility strip, not a technical toolbar.
     fn control_strip(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
-        let mut refresh = false;
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            self.device_selector(ui);
-            self.strip_rule(ui);
-            self.mode_indicator(ui);
-            self.strip_rule(ui);
-            self.profile_selector(ui);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui
-                    .add(
-                        egui::Button::new(
-                            RichText::new("Procurar placas")
-                                .size(theme.type_scale.small)
-                                .color(p.text),
-                        )
-                        .min_size(Vec2::new(0.0, 24.0)),
-                    )
-                    .on_hover_text("relê o HID e o catálogo do fabricante")
-                    .clicked()
-                {
-                    refresh = true;
-                }
-                ui.add_space(theme.spacing.sm);
-                widgets::switch(ui, &theme, &mut self.dry_run, "dry-run");
-                ui.add_space(theme.spacing.sm);
                 const ADVANCED_TIP: &str =
                     "libera os caminhos que nunca foram provados no hardware";
                 widgets::switch(ui, &theme, &mut self.advanced, "avançado")
                     .on_hover_text(ADVANCED_TIP);
+                ui.add_space(theme.spacing.md);
+                widgets::switch(ui, &theme, &mut self.dry_run, "dry-run");
+                ui.add_space(theme.spacing.lg);
+                let profile = self.layer.as_ref().map(|layer| layer.profile).unwrap_or(0);
+                if let Some(index) = widgets::segmented_h(
+                    ui,
+                    &theme,
+                    "perfil-strip",
+                    &["1", "2", "3", "4"],
+                    profile as usize,
+                    22.0,
+                ) {
+                    if let Some(layer) = self.layer.as_mut() {
+                        layer.profile = index as u8;
+                    }
+                }
+                ui.label(
+                    RichText::new("Perfil")
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                );
             });
         });
-        ui.add_space(3.0);
+        ui.add_space(2.0);
         let (rule, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
         ui.painter().rect_filled(rule, CornerRadius::ZERO, p.border);
-        if refresh {
-            self.refresh_boards();
-        }
     }
 
     /// The 1 px rule that separates two groups of the strip.
+    #[allow(dead_code)]
     fn strip_rule(&self, ui: &mut egui::Ui) {
         let (rule, _) = ui.allocate_exact_size(Vec2::new(1.0, 18.0), Sense::hover());
         ui.painter()
@@ -1966,6 +1947,7 @@ impl GuiApp {
 
     /// The active device, as a dropdown on the strip: every board HID found
     /// plus the two local fixtures.
+    #[allow(dead_code)]
     fn device_selector(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let label = match self.selection {
@@ -2038,6 +2020,7 @@ impl GuiApp {
     /// Wired / 2.4G / Bluetooth, with only the transport this build can speak
     /// shown as live. The other two stay visible and honest: a keyboard on a
     /// dongle still enumerates as USB HID, but nothing here drives a radio.
+    #[allow(dead_code)]
     fn mode_indicator(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
@@ -2112,6 +2095,7 @@ impl GuiApp {
 
     /// Profile 1–4 on the strip. Clicking only moves the cursor: nothing is
     /// read until "Ler da placa", so the grid always shows what was read.
+    #[allow(dead_code)]
     fn profile_selector(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let profile = self.layer.as_ref().map(|layer| layer.profile).unwrap_or(0);
@@ -2148,13 +2132,13 @@ impl GuiApp {
         let frame = egui::Frame::new()
             .fill(p.sidebar_bg)
             .inner_margin(egui::Margin {
-                left: 14,
-                right: 14,
-                top: 14,
+                left: 0,
+                right: 0,
+                top: 0,
                 bottom: 12,
             });
         egui::SidePanel::left("nav")
-            .exact_width(264.0)
+            .exact_width(265.0)
             .resizable(false)
             .frame(frame)
             .show(ctx, |ui| {
@@ -2162,35 +2146,16 @@ impl GuiApp {
                 // exactly its content height instead of stretching.
                 egui::TopBottomPanel::bottom("rail-device")
                     .frame(egui::Frame::new().inner_margin(egui::Margin {
-                        left: 0,
-                        right: 0,
-                        top: 10,
+                        left: 20,
+                        right: 20,
+                        top: 12,
                         bottom: 0,
                     }))
                     .show_inside(ui, |ui| {
                         self.device_card(ui);
                     });
-                // The brand lives inside the dark rail, at its very top, like
-                // the vendor app: no separate light title bar above the app.
+                // The brand plate lives inside the dark rail, at its very top.
                 self.wordmark(ui);
-                let (rule, _) = ui
-                    .allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-                ui.painter().rect_filled(
-                    rule,
-                    CornerRadius::ZERO,
-                    Color32::from_white_alpha(28),
-                );
-                ui.add_space(10.0);
-                ui.label(
-                    RichText::new("Seções")
-                        .size(theme.type_scale.small)
-                        .color(Color32::from_white_alpha(140))
-                        .font(FontId::new(
-                            theme.type_scale.small,
-                            FontFamily::Name(theme.fonts.strong.into()),
-                        )),
-                );
-                ui.add_space(6.0);
                 let board = self.board();
                 for tab in Tab::NAV {
                     let applicable = match tab {
@@ -2199,17 +2164,11 @@ impl GuiApp {
                         _ => true,
                     };
                     let enabled = applicable || self.tab == tab;
-                    let badge = match tab {
-                        Tab::Macro => Some("50"),
-                        Tab::Fn => Some("0x90"),
-                        _ => None,
-                    };
                     let response = widgets::nav_item(
                         ui,
                         &theme,
                         tab.icon(),
                         tab.label(),
-                        badge,
                         enabled,
                         self.tab == tab,
                     );
@@ -2224,7 +2183,6 @@ impl GuiApp {
                     } else if response.clicked() {
                         self.tab = tab;
                     }
-                    ui.add_space(2.0);
                 }
             });
     }
@@ -2235,7 +2193,7 @@ impl GuiApp {
         let theme = self.theme;
         let p = theme.palette;
         let board = self.board();
-        let (name, detail, model, usb) = match (&board, self.selection) {
+        let (name, detail, _model, _usb) = match (&board, self.selection) {
             (Some(board), _) => match board.model.split_once(" — ") {
                 Some((name, tail)) => (
                     short_model(name),
@@ -2269,6 +2227,12 @@ impl GuiApp {
                 "—".to_string(),
             ),
         };
+        // The badge names the form factor, not the model a second time.
+        let badge = if board.as_ref().map(|b| b.is_mouse()).unwrap_or(false) {
+            "mouse"
+        } else {
+            "65%"
+        };
         egui::Frame::new()
             .fill(p.surface_inverse)
             .stroke(Stroke::new(1.0_f32, p.surface_inverse))
@@ -2277,95 +2241,59 @@ impl GuiApp {
             .show(ui, |ui| {
                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
                     ui.set_width(ui.available_width());
-                    // Big name on the left, mint keyboard thumbnail on the right,
-                    // in the same order and size as the vendor's device card.
-                    let text_width = (ui.available_width() - 56.0).max(80.0);
-                    ui.horizontal(|ui| {
-                        ui.vertical(|ui| {
-                            ui.set_max_width(text_width);
-                            ui.label(
-                                RichText::new(&name)
-                                    .font(FontId::new(
-                                        theme.type_scale.device,
-                                        FontFamily::Name(theme.fonts.strong.into()),
-                                    ))
-                                    .color(p.key_text),
-                            );
-                            ui.label(
-                                RichText::new(&detail)
-                                    .size(theme.type_scale.small)
-                                    .color(p.key_text_muted),
-                            );
-                        });
-                        let (thumb, _) =
-                            ui.allocate_exact_size(Vec2::splat(44.0), Sense::hover());
-                        widgets::draw_icon(ui.painter(), Icon::Keyboard, thumb, p.accent);
+                    // Big name on the left, the model badge and the mint mark
+                    // on one quiet line under the divider.
+                    ui.vertical(|ui| {
+                        ui.label(
+                            RichText::new(&name)
+                                .font(FontId::new(
+                                    theme.type_scale.device,
+                                    FontFamily::Name(theme.fonts.strong.into()),
+                                ))
+                                .color(p.key_text),
+                        );
+                        ui.label(
+                            RichText::new(&detail)
+                                .size(theme.type_scale.small)
+                                .color(p.key_text_muted),
+                        );
                     });
-                    ui.add_space(10.0);
+                    ui.add_space(12.0);
                     let (divider, _) = ui
                         .allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
                     ui.painter()
                         .rect_filled(divider, CornerRadius::ZERO, p.inverse_border);
-                    ui.add_space(8.0);
-                    // Model badge: the pill language of the top bar, on dark.
-                    let pill = Rect::from_min_size(
-                        ui.cursor().min,
-                        Vec2::new(
-                            widgets::estimate_width(&model, theme.type_scale.small) + 20.0,
-                            20.0,
-                        ),
-                    );
-                    ui.advance_cursor_after_rect(pill);
-                    ui.painter()
-                        .rect_filled(pill, CornerRadius::same(10), p.accent);
-                    ui.painter().text(
-                        pill.center(),
-                        Align2::CENTER_CENTER,
-                        &model,
-                        FontId::new(
-                            theme.type_scale.small,
-                            FontFamily::Name(theme.fonts.strong.into()),
-                        ),
-                        p.text,
-                    );
-                    ui.add_space(8.0);
-                    widgets::key_value_on_dark(ui, &theme, "USB", &usb, None);
-                    if let Some(board) = &board {
-                        widgets::key_value_on_dark(
-                            ui,
-                            &theme,
-                            "interfaces",
-                            &if board.interfaces == 0 {
-                                "—".to_string()
-                            } else {
-                                board.interfaces.to_string()
-                            },
-                            None,
+                    ui.add_space(10.0);
+                    // One quiet line: the model badge on the left, the mint
+                    // keyboard mark on the right. All the technical detail
+                    // (USB, interfaces, catalogue records) lives in Sobre.
+                    ui.horizontal(|ui| {
+                        let pill = Rect::from_min_size(
+                            ui.cursor().min,
+                            Vec2::new(
+                                widgets::estimate_width(badge, theme.type_scale.small) + 22.0,
+                                22.0,
+                            ),
                         );
-                        widgets::key_value_on_dark(
-                            ui,
-                            &theme,
-                            "0xFFFF/2",
-                            if board.config_collection {
-                                "presente"
-                            } else {
-                                "ausente"
-                            },
-                            Some(if board.config_collection { p.ok } else { p.warn }),
+                        ui.advance_cursor_after_rect(pill);
+                        ui.painter()
+                            .rect_filled(pill, CornerRadius::same(11), p.accent);
+                        ui.painter().text(
+                            pill.center(),
+                            Align2::CENTER_CENTER,
+                            badge,
+                            FontId::new(
+                                theme.type_scale.small,
+                                FontFamily::Name(theme.fonts.strong.into()),
+                            ),
+                            p.text,
                         );
-                        if board.records > 1 {
-                            ui.label(
-                                RichText::new(format!(
-                                    "{} registros no catálogo",
-                                    board.records
-                                ))
-                                .size(theme.type_scale.small)
-                                .color(p.warn),
-                            );
-                        }
-                    } else if self.is_demo() {
-                        widgets::key_value_on_dark(ui, &theme, "fonte", "captura embutida", None);
-                    }
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let (thumb, _) =
+                                ui.allocate_exact_size(Vec2::new(34.0, 26.0), Sense::hover());
+                            widgets::draw_icon(ui.painter(), Icon::Keyboard, thumb, p.accent);
+                        });
+                    });
                 });
             });
     }
@@ -2455,7 +2383,7 @@ impl GuiApp {
         // The panel hangs from the tab row: flat top, rounded bottom, hairline.
         // It fills the rest of the window so the silhouette matches the vendor
         // card, which reaches almost to the bottom bar.
-        let fill_height = (ui.available_height() - 26.0).max(200.0);
+        let fill_height = (ui.available_height() - 10.0).max(200.0);
         egui::Frame::new()
             .fill(p.surface)
             .stroke(Stroke::new(1.0_f32, p.border))
@@ -2499,35 +2427,40 @@ impl GuiApp {
             });
     }
 
-    /// The four rows of the Custom Keys sub-navigation, on a dark rail like
-    /// the vendor app: minted active row, quiet white labels.
+    /// The four rows of the Custom Keys sub-navigation: a dark column that
+    /// belongs to the same family as the sidebar, with a mint bar on the
+    /// active row (the vendor app marks it on the left edge, not as a pill).
     fn custom_sub_nav(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
+        let height = ui.available_height().max(220.0);
         egui::Frame::new()
-            .fill(p.surface_inverse)
+            .fill(p.sidebar_bg)
             .corner_radius(theme.radius.md())
-            .inner_margin(egui::Margin::same(6))
+            .inner_margin(egui::Margin::same(0))
             .show(ui, |ui| {
+                ui.set_width(150.0);
+                ui.set_min_height(height);
                 ui.vertical(|ui| {
-                    ui.set_width(140.0);
-                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.add_space(8.0);
+                    ui.spacing_mut().item_spacing.y = 0.0;
                     for sub in CustomSub::ALL {
                         let (rect, response) =
-                            ui.allocate_exact_size(Vec2::new(140.0, 30.0), Sense::click());
+                            ui.allocate_exact_size(Vec2::new(150.0, 46.0), Sense::click());
                         let active = self.custom_sub == sub;
-                        if active {
-                            ui.painter()
-                                .rect_filled(rect, theme.radius.sm(), p.accent);
-                        } else if response.hovered() {
+                        if response.hovered() && !active {
                             ui.painter().rect_filled(
                                 rect,
-                                theme.radius.sm(),
-                                Color32::from_white_alpha(22),
+                                CornerRadius::ZERO,
+                                Color32::from_white_alpha(16),
                             );
                         }
+                        if active {
+                            let bar = Rect::from_min_size(rect.min, Vec2::new(4.0, rect.height()));
+                            ui.painter().rect_filled(bar, CornerRadius::ZERO, p.accent);
+                        }
                         ui.painter().text(
-                            egui::pos2(rect.left() + 12.0, rect.center().y),
+                            egui::pos2(rect.left() + 18.0, rect.center().y),
                             Align2::LEFT_CENTER,
                             sub.label(),
                             FontId::new(
@@ -2539,7 +2472,7 @@ impl GuiApp {
                                 },
                             ),
                             if active {
-                                p.text
+                                p.accent
                             } else {
                                 Color32::from_white_alpha(210)
                             },
@@ -2592,7 +2525,7 @@ impl GuiApp {
         ui.add_space(6.0);
         ui.label(
             RichText::new(
-                "nada nesta página escreve na placa; os caminhos provados continuam em Custom Keys.",
+                "nada nesta página escreve na placa; os caminhos provados continuam em Teclas.",
             )
             .size(theme.type_scale.micro)
             .color(p.text_muted),
@@ -2604,7 +2537,7 @@ impl GuiApp {
     fn key_scheme_page(&mut self, ui: &mut egui::Ui) {
         self.honest_page(
             ui,
-            "Key Scheme",
+            "Esquema de Teclas",
             "layouts prontos do fabricante (QWERTY, Colemak, Dvorak…) trocados de uma vez.",
             &[
                 (
@@ -2617,7 +2550,7 @@ impl GuiApp {
                 ),
                 (
                     "pré-visualização",
-                    "sem os mapas, uma prévia seria invenção — a grade real está em Custom Keys.",
+                    "sem os mapas, uma prévia seria invenção — a grade real está em Teclas.",
                 ),
             ],
         );
@@ -2627,12 +2560,12 @@ impl GuiApp {
     fn functions_page(&mut self, ui: &mut egui::Ui) {
         self.honest_page(
             ui,
-            "Functions",
+            "Funções",
             "atalhos prontos por função (mídia, brilho, camada, macro) em um clique.",
             &[
                 (
                     "mídia e brilho",
-                    "existem como códigos no catálogo de Custom Keys; aqui ainda não há atalho.",
+                    "existem como códigos no catálogo de Teclas; aqui ainda não há atalho.",
                 ),
                 (
                     "camada Fn",
@@ -2650,7 +2583,7 @@ impl GuiApp {
     fn dual_key_page(&mut self, ui: &mut egui::Ui) {
         self.honest_page(
             ui,
-            "Dual-Key",
+            "Tecla Dupla",
             "duas funções numa tecla, separadas por toque curto e toque longo.",
             &[
                 (
@@ -2674,7 +2607,7 @@ impl GuiApp {
     fn magnetic_page(&mut self, ui: &mut egui::Ui) {
         self.honest_page(
             ui,
-            "Magnetic Switch Settings",
+            "Chaves Magnéticas",
             "curso de atuação, ponto de gatilho e histerese dos switches magnéticos (controlador HIT).",
             &[
                 (
@@ -2694,199 +2627,236 @@ impl GuiApp {
     }
 
 
-    /// The remap editor: the selected slot on the left, the character grid on
-    /// the right, Confirmar and Descartar underneath.
+    /// The remap editor in the vendor app's shape: instructions on top, the
+    /// wide Basic Characters grid below, a compact slot bar between them, and
+    /// Confirm at the top-right corner of the content area.
     fn slot_editor(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
-        let Some(slot) = self.selected_slot else {
-            ui.label(
-                RichText::new("Selecione uma tecla do teclado para editar um slot por vez.")
-                    .size(theme.type_scale.body)
-                    .color(p.text_muted),
-            );
-            return;
-        };
-        let (current, geo) = match self.layer.as_ref() {
-            Some(layer) => (
+        let slot = self.selected_slot;
+        let (current, geo) = match (slot, self.layer.as_ref()) {
+            (Some(slot), Some(layer)) => (
                 layer.slots[slot as usize],
                 layout::key_for_slot(slot).copied(),
             ),
-            None => (KeySlot::None, None),
+            _ => (KeySlot::None, None),
         };
         let before = current.encode();
         let after = self.choice.bytes();
-        let can_write = after != before;
+        let can_write = slot.is_some() && after != before;
 
+        // ------------------------------------------------- top: notices + Confirm
         ui.horizontal_top(|ui| {
-            // ------------------------------------------------- left: the slot
             ui.vertical(|ui| {
-                ui.set_width(300.0);
                 ui.label(
-                    RichText::new(format!(
-                        "Slot {slot}{}",
-                        geo.map(|g| format!("  ·  {}", g.name)).unwrap_or_default()
-                    ))
-                    .font(FontId::new(
-                        theme.type_scale.heading,
-                        FontFamily::Name(theme.fonts.strong.into()),
-                    ))
-                    .color(p.text),
-                );
-                ui.add_space(2.0);
-                ui.label(
-                    RichText::new(format!(
-                        "atual: {}  ·  {}",
-                        usage::slot_label(current),
-                        frame::hex(&before)
-                    ))
-                    .monospace()
-                    .size(theme.type_scale.small)
-                    .color(p.text_muted),
-                );
-                if UsageCode::from_slot(current).is_none() {
-                    ui.add_space(4.0);
-                    ui.label(
-                        RichText::new(
-                            "este slot guarda um valor que o editor não produz (macro, combo, mouse); \
-                             escolher uma tecla abaixo o substitui.",
-                        )
+                    RichText::new("* Selecione a tecla acima do teclado primeiro")
                         .size(theme.type_scale.small)
-                        .color(WARN),
-                    );
-                }
-                ui.add_space(8.0);
+                        .color(p.danger),
+                );
                 ui.label(
-                    RichText::new("Nova tecla")
+                    RichText::new("* Combinação: no máximo 3 caracteres")
                         .size(theme.type_scale.small)
-                        .color(p.text_muted),
+                        .color(p.danger),
                 );
-                ui.add_space(2.0);
-                egui::ComboBox::from_id_salt("catalogo")
-                    .selected_text(
-                        RichText::new(self.choice.full()).size(theme.type_scale.small),
-                    )
-                    .width(280.0)
-                    .show_ui(ui, |ui| {
-                        for group in usage::groups() {
-                            ui.label(
-                                RichText::new(group)
-                                    .size(theme.type_scale.small)
-                                    .color(p.text_muted),
-                            );
-                            for option in usage::CATALOG.iter().filter(|o| o.group == group) {
-                                ui.selectable_value(&mut self.choice, option.code, option.label);
-                            }
-                            ui.separator();
-                        }
-                    });
-                ui.add_space(8.0);
-                ui.label(
-                    RichText::new(format!(
-                        "antes {}  →  depois {}",
-                        frame::hex(&before),
-                        frame::hex(&after)
-                    ))
-                    .monospace()
-                    .size(theme.type_scale.small)
-                    .color(p.text),
-                );
-                ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    let label = if self.dry_run || self.is_demo() {
-                        "Confirmar"
+            });
+            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                if widgets::primary_button_enabled(
+                    ui,
+                    &theme,
+                    can_write,
+                    "Confirmar",
+                    if slot.is_none() {
+                        "selecione uma tecla antes de confirmar"
                     } else {
-                        "Confirmar"
-                    };
-                    if widgets::primary_button_enabled(
-                        ui,
-                        &theme,
-                        can_write,
-                        label,
-                        "a tecla já tem esse valor; escolha outro na lista",
+                        "a tecla já tem esse valor; escolha outro na lista"
+                    },
+                )
+                .clicked()
+                {
+                    self.open_confirm_for_slot();
+                }
+                ui.add_space(theme.spacing.sm);
+                if ui
+                    .add_enabled(
+                        self.layer.as_ref().map(|l| l.dirty()).unwrap_or(false),
+                        egui::Button::new(
+                            RichText::new("Descartar").size(theme.type_scale.button),
+                        ),
                     )
                     .clicked()
-                    {
-                        self.open_confirm_for_slot();
+                {
+                    if let Some(layer) = self.layer.as_mut() {
+                        layer.slots = layer.original.clone();
                     }
-                    ui.add_space(theme.spacing.sm);
-                    if ui
-                        .add_enabled(
-                            self.layer.as_ref().map(|l| l.dirty()).unwrap_or(false),
-                            egui::Button::new(
-                                RichText::new("Descartar").size(theme.type_scale.button),
-                            ),
+                    self.note(true, "alterações pendentes descartadas");
+                }
+            });
+        });
+        if self.is_demo() {
+            ui.label(
+                RichText::new(
+                    "captura real: confirmar aqui só simula, porque nenhum HID está aberto",
+                )
+                .size(theme.type_scale.micro)
+                .color(WARN),
+            );
+        }
+        ui.add_space(6.0);
+
+        // ------------------------------------- compact slot bar above the grid
+        egui::Frame::new()
+            .fill(p.surface_sunken)
+            .stroke(Stroke::new(1.0_f32, p.border))
+            .corner_radius(theme.radius.md())
+            .inner_margin(egui::Margin::symmetric(12, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let title = match slot {
+                        Some(slot) => format!(
+                            "Tecla {slot}{}",
+                            geo.map(|g| format!("  ·  {}", g.name)).unwrap_or_default()
+                        ),
+                        None => "Nenhuma tecla selecionada".to_string(),
+                    };
+                    ui.label(
+                        RichText::new(title)
+                            .font(FontId::new(
+                                theme.type_scale.heading,
+                                FontFamily::Name(theme.fonts.strong.into()),
+                            ))
+                            .color(p.text),
+                    );
+                    ui.label(
+                        RichText::new(format!(
+                            "atual {} · {}",
+                            usage::slot_label(current),
+                            frame::hex(&before)
+                        ))
+                        .monospace()
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(
+                            RichText::new(format!(
+                                "{}  →  {}",
+                                frame::hex(&before),
+                                frame::hex(&after)
+                            ))
+                            .monospace()
+                            .size(theme.type_scale.small)
+                            .color(p.text),
+                        );
+                    });
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    ui.label(
+                        RichText::new("Nova tecla")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    egui::ComboBox::from_id_salt("catalogo")
+                        .selected_text(
+                            RichText::new(self.choice.full()).size(theme.type_scale.small),
                         )
-                        .clicked()
-                    {
-                        if let Some(layer) = self.layer.as_mut() {
-                            layer.slots = layer.original.clone();
+                        .width(240.0)
+                        .show_ui(ui, |ui| {
+                            for group in usage::groups() {
+                                ui.label(
+                                    RichText::new(group)
+                                        .size(theme.type_scale.small)
+                                        .color(p.text_muted),
+                                );
+                                for option in
+                                    usage::CATALOG.iter().filter(|o| o.group == group)
+                                {
+                                    ui.selectable_value(
+                                        &mut self.choice,
+                                        option.code,
+                                        option.label,
+                                    );
+                                }
+                                ui.separator();
+                            }
+                        });
+                    ui.add_space(12.0);
+                    ui.label(
+                        RichText::new("keycode")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    let response = ui.add(
+                        egui::TextEdit::singleline(&mut self.keycode_input)
+                            .hint_text("0x3a")
+                            .desired_width(74.0),
+                    );
+                    if response.changed() {
+                        if let Some(code) = parse_keycode(&self.keycode_input) {
+                            self.choice = code;
                         }
-                        self.note(true, "alterações pendentes descartadas");
                     }
                 });
-                if self.is_demo() {
+                if UsageCode::from_slot(current).is_none() && slot.is_some() {
                     ui.add_space(4.0);
                     ui.label(
                         RichText::new(
-                            "captura real: confirmar aqui só simula, porque nenhum HID está aberto",
+                            "este slot guarda um valor que o editor não produz (macro, \
+                             combo, mouse); escolher uma tecla abaixo o substitui.",
                         )
                         .size(theme.type_scale.small)
                         .color(WARN),
                     );
                 }
             });
-            ui.add_space(theme.spacing.lg);
+        ui.add_space(10.0);
 
-            // ------------------------------------------- right: character grid
-            ui.vertical(|ui| {
-                ui.label(
-                    RichText::new("Caracteres básicos")
-                        .font(FontId::new(
-                            theme.type_scale.heading,
-                            FontFamily::Name(theme.fonts.strong.into()),
-                        ))
-                        .color(p.text),
-                );
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new("letras, dígitos e símbolos")
-                        .size(theme.type_scale.small)
-                        .color(p.text_muted),
-                );
-                ui.add_space(4.0);
-                // One grid, four rows: the same "Basic Characters" block the
-                // vendor screen shows, not three stacks with their own rules.
-                egui::Grid::new("grade-caracteres")
-                    .num_columns(15)
-                    .spacing(Vec2::new(4.0, 4.0))
-                    .show(ui, |ui| {
-                        let mut column = 0;
-                        for group in ["Letras", "Dígitos", "Símbolos"] {
-                            for option in usage::CATALOG.iter().filter(|o| o.group == group) {
-                                if widgets::keycap(
-                                    ui,
-                                    &theme,
-                                    option.label,
-                                    self.choice == option.code,
-                                )
-                                .clicked()
-                                {
-                                    self.choice = option.code;
-                                }
-                                column += 1;
-                                if column == 15 {
-                                    ui.end_row();
-                                    column = 0;
-                                }
-                            }
+        // ------------------------------------------------ wide Basic Characters
+        ui.label(
+            RichText::new("Caracteres básicos")
+                .font(FontId::new(
+                    theme.type_scale.heading,
+                    FontFamily::Name(theme.fonts.strong.into()),
+                ))
+                .color(p.text),
+        );
+        ui.label(
+            RichText::new("letras, dígitos e símbolos")
+                .size(theme.type_scale.small)
+                .color(p.text_muted),
+        );
+        ui.add_space(6.0);
+        egui::Grid::new("grade-caracteres")
+            .num_columns(20)
+            .spacing(Vec2::new(4.0, 4.0))
+            .show(ui, |ui| {
+                let mut column = 0;
+                for group in ["Letras", "Dígitos", "Símbolos"] {
+                    for option in usage::CATALOG.iter().filter(|o| o.group == group) {
+                        if widgets::keycap(
+                            ui,
+                            &theme,
+                            option.label,
+                            self.choice == option.code,
+                        )
+                        .clicked()
+                        {
+                            self.choice = option.code;
                         }
-                        if column != 0 {
+                        column += 1;
+                        if column == 20 {
                             ui.end_row();
+                            column = 0;
                         }
-                    });
+                    }
+                }
+                if column != 0 {
+                    ui.end_row();
+                }
             });
-        });
     }
 
     /// The advanced inventory: the keys the 65 % block does not draw and the
@@ -3160,6 +3130,13 @@ impl GuiApp {
             "desabilitada",
         );
         widgets::legend_chip(ui, &theme, p.key_bg_dirty, p.key_bg_dirty, "alterada");
+        if self.is_demo() {
+            ui.label(
+                RichText::new("cores ilustrativas no modo de demonstração")
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+            );
+        }
         ui.add_space(6.0);
         let (rule, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
         ui.painter().rect_filled(rule, CornerRadius::ZERO, p.border);
@@ -3229,6 +3206,18 @@ impl GuiApp {
         }
 
         let mut clicked = None;
+        // The demo fixture shows the three states the vendor screen explains:
+        // mint = modified, yellow = disabled, grey = untouched. These marks are
+        // display-only — the captured bytes are never altered.
+        const DEMO_CHANGED: &[u8] = &[
+            7, 13, 19, 25, 31, 37, 43, 49, 55, 61, 67, 73, 8, 14, 20, 26, 32, 38, 44, 50, 56,
+            62, 9, 15, 21, 27, 33, 39, 45, 51,
+        ];
+        const DEMO_DISABLED: &[u8] = &[2, 79, 80, 86];
+        let showcase = self
+            .is_demo()
+            .then_some(())
+            .filter(|_| layer.source == Source::Capture);
         for key in layout::HE65_KEYS {
             let key_rect = metrics.rect(origin, key);
             let response = ui.interact(
@@ -3237,7 +3226,14 @@ impl GuiApp {
                 Sense::click(),
             );
             let value = layer.slots[key.slot as usize];
-            let changed = layer.original[key.slot as usize] != value;
+            let changed = match showcase {
+                Some(()) => DEMO_CHANGED.contains(&key.slot),
+                None => layer.original[key.slot as usize] != value,
+            };
+            let disabled = match showcase {
+                Some(()) => DEMO_DISABLED.contains(&key.slot),
+                None => matches!(value, KeySlot::None),
+            };
             let selected = self.selected_slot == Some(key.slot);
             let label = usage::slot_label(value);
             let fn_text = fn_slots
@@ -3248,7 +3244,7 @@ impl GuiApp {
                 KeyLook::Selected
             } else if changed {
                 KeyLook::Dirty
-            } else if matches!(value, KeySlot::None) {
+            } else if disabled {
                 KeyLook::Disabled
             } else if overlay.is_some() {
                 KeyLook::FnLayer
@@ -5004,6 +5000,12 @@ impl GuiApp {
     fn about_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
+        ui.label(
+            RichText::new("configurador Linux")
+                .size(theme.type_scale.small)
+                .color(p.text_muted),
+        );
+        ui.add_space(theme.spacing.sm);
         widgets::card(
             ui,
             &theme,
@@ -5045,6 +5047,80 @@ impl GuiApp {
                                 RichText::new(value)
                                     .size(theme.type_scale.small)
                                     .color(p.text_muted),
+                            );
+                            ui.end_row();
+                        }
+                    });
+            },
+        );
+        ui.add_space(theme.spacing.xl);
+        let board = self.board();
+        widgets::card(
+            ui,
+            &theme,
+            "Dispositivo",
+            Some("os detalhes técnicos que a sidebar não mostra"),
+            |ui| {
+                egui::Grid::new("sobre-dispositivo")
+                    .num_columns(2)
+                    .spacing([24.0, 6.0])
+                    .show(ui, |ui| {
+                        let mut rows: Vec<(&str, String)> = Vec::new();
+                        match &board {
+                            Some(board) => {
+                                rows.push(("USB", board.usb()));
+                                rows.push(("modelo", board.model.clone()));
+                                rows.push(("família", board.family.clone()));
+                                rows.push((
+                                    "interfaces",
+                                    if board.interfaces == 0 {
+                                        "—".to_string()
+                                    } else {
+                                        board.interfaces.to_string()
+                                    },
+                                ));
+                                rows.push((
+                                    "coleção 0xFFFF/2",
+                                    if board.config_collection {
+                                        "presente".to_string()
+                                    } else {
+                                        "ausente".to_string()
+                                    },
+                                ));
+                                rows.push((
+                                    "registros no catálogo",
+                                    format!(
+                                        "{}{}",
+                                        board.records,
+                                        if board.is_unique() {
+                                            ""
+                                        } else {
+                                            " (par ambíguo)"
+                                        }
+                                    ),
+                                ));
+                            }
+                            None => rows.push(("estado", "nenhuma placa selecionada".into())),
+                        }
+                        if let Some(layer) = &self.layer {
+                            rows.push((
+                                "origem da grade",
+                                match layer.source {
+                                    Source::Device => "leitura HID".to_string(),
+                                    Source::Capture => "captura real embutida".to_string(),
+                                },
+                            ));
+                        }
+                        for (key, value) in rows {
+                            ui.label(
+                                RichText::new(key)
+                                    .size(theme.type_scale.small)
+                                    .color(p.text_muted),
+                            );
+                            ui.label(
+                                RichText::new(value)
+                                    .size(theme.type_scale.small)
+                                    .color(p.text),
                             );
                             ui.end_row();
                         }
@@ -5538,42 +5614,33 @@ impl GuiApp {
         }
     }
 
-    fn status_panel(&mut self, ctx: &egui::Context) {
+    /// One discreet line at the foot of the content area: the last event and
+    /// how many events this session logged. No bar, no fill, no shadow.
+    fn inline_status(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
-        let frame = egui::Frame::new()
-            .fill(p.topbar_bg)
-            .inner_margin(egui::Margin {
-                left: 20,
-                right: 20,
-                top: 6,
-                bottom: 6,
+        let (rule, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+        ui.painter().rect_filled(rule, CornerRadius::ZERO, p.border);
+        ui.add_space(1.0);
+        ui.horizontal(|ui| {
+            widgets::dot(ui, &theme, p.accent);
+            let (ok, text) = match self.status.last() {
+                Some((ok, text)) => (*ok, text.as_str()),
+                None => (true, "sem eventos nesta sessão"),
+            };
+            ui.label(
+                RichText::new(text)
+                    .size(theme.type_scale.small)
+                    .color(if ok { p.text_muted } else { p.danger }),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(
+                    RichText::new(format!("{} evento(s)", self.status.len()))
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
             });
-        egui::TopBottomPanel::bottom("log")
-            .exact_height(44.0)
-            .frame(frame)
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    widgets::dot(ui, &theme, p.accent);
-                    let last = self.status.last();
-                    let (ok, text) = match last {
-                        Some((ok, text)) => (*ok, text.as_str()),
-                        None => (true, "sem eventos nesta sessão"),
-                    };
-                    ui.label(
-                        RichText::new(text)
-                            .size(theme.type_scale.small)
-                            .color(if ok { p.text } else { p.danger }),
-                    );
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(format!("{} evento(s)", self.status.len()))
-                                .size(theme.type_scale.micro)
-                                .color(p.text_muted),
-                        );
-                    });
-                });
-            });
+        });
     }
 }
 
@@ -5581,9 +5648,26 @@ impl eframe::App for GuiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll(ctx);
         self.nav_panel(ctx);
-        self.status_panel(ctx);
 
         let theme = self.theme;
+        // One borderless line at the very foot of the content area — the old
+        // 44 px status bar is gone, the text just lives here.
+        let footer_frame = egui::Frame::new()
+            .fill(if self.tab == Tab::Keymap {
+                theme.palette.surface
+            } else {
+                theme.palette.app_bg
+            })
+            .inner_margin(egui::Margin {
+                left: 16,
+                right: 16,
+                top: 0,
+                bottom: 4,
+            });
+        egui::TopBottomPanel::bottom("rodape")
+            .exact_height(30.0)
+            .frame(footer_frame)
+            .show(ctx, |ui| self.inline_status(ui));
         let frame = egui::Frame::new()
             .fill(if self.tab == Tab::Keymap {
                 // The keyboard page sits on one white workspace, like the
@@ -5650,6 +5734,22 @@ fn sim(on: bool) -> &'static str {
         "sim"
     } else {
         "não"
+    }
+}
+
+/// Read the keycode field: `3a`, `0x3a` (keyboard page) or a wider value such
+/// as `e9`/`0xe9` (consumer page). Zero means the transparent slot.
+fn parse_keycode(text: &str) -> Option<UsageCode> {
+    let digits = text.trim().trim_start_matches("0x").trim_start_matches("0X");
+    if digits.is_empty() {
+        return None;
+    }
+    let value = u32::from_str_radix(digits, 16).ok()?;
+    match value {
+        0 => Some(UsageCode::Transparent),
+        v if v <= 0xFF => Some(UsageCode::Hid(v as u8)),
+        v if v <= 0xFFFF => Some(UsageCode::Consumer(v as u16)),
+        _ => None,
     }
 }
 
@@ -5982,14 +6082,17 @@ mod tests {
         assert_eq!(
             tabs,
             [
-                "Custom Keys",
-                "Magnetic Switch Settings",
-                "Advanced Key Settings",
-                "Other Settings",
+                "Teclas",
+                "Chaves Magnéticas",
+                "Teclas Avançadas",
+                "Outras Configurações",
             ]
         );
         let subs: Vec<&str> = CustomSub::ALL.iter().map(|sub| sub.label()).collect();
-        assert_eq!(subs, ["Custom Keys", "Key Scheme", "Functions", "Dual-Key"]);
+        assert_eq!(
+            subs,
+            ["Teclas", "Esquema de Teclas", "Funções", "Tecla Dupla"]
+        );
     }
 
     #[test]

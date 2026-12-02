@@ -11,17 +11,19 @@ cargo build -p epomaker-gui
                                          # tela de mouse com fixture, sem rato
 ```
 
-A janela tem menu lateral escuro com o logo EPOMAKER no topo e as oito seções
-(Teclado, Mouse, Macro, Fn, Ajustes, Tela, Backup, Sobre); o conteúdo começa
-numa faixa fina de controles (dispositivo ativo, modo USB/2.4G/BT, perfil 1–4 e
-os switches `avançado`/`dry-run`), e a tela Teclado põe o teclado logo abaixo
-dela, com a legenda de estados à direita e, embaixo, as quatro abas do app
-oficial (Custom Keys, Magnetic Switch Settings, Advanced Key Settings, Other
-Settings). Para capturas determinísticas: `EPOMAKER_GUI_SELECT=<slot>` abre o
+A janela tem menu lateral escuro de 265 px com o logo EPOMAKER num bloco branco
+no topo e as oito seções (Teclado, Mouse, Macro, Fn, Ajustes, Tela, Backup,
+Sobre); o item ativo é uma faixa menta de largura total e o cartão do
+dispositivo fica simples no rodapé da trilha (nome, selo e ícone — o detalhe
+técnico vive em Sobre). O conteúdo começa numa faixa fina com perfil 1–4 e os
+switches `avançado`/`dry-run` alinhados à direita, e a tela Teclado põe o
+teclado logo abaixo dela, com a legenda de estados à direita e, embaixo, as
+quatro abas em português (Teclas, Chaves Magnéticas, Teclas Avançadas, Outras
+Configurações). Para capturas determinísticas: `EPOMAKER_GUI_SELECT=<slot>` abre o
 editor numa tecla, `EPOMAKER_GUI_CHOICE=<hex>` escolhe o usage novo,
 `EPOMAKER_GUI_EDITOR_TAB=<magnetic|advanced|other>` escolhe a aba e
 `EPOMAKER_GUI_SUB=<key-scheme|functions|dual-key>` a linha da subnavegação de
-Custom Keys; `EPOMAKER_GUI_FN_DEMO=1` carrega a camada Fn de exemplo (rotulada
+Teclas; `EPOMAKER_GUI_FN_DEMO=1` carrega a camada Fn de exemplo (rotulada
 como fixture na tela).
 
 ## O que a janela faz
@@ -146,10 +148,10 @@ parado no canto para não capturar hover, `import -window root` por tela):
 | `10-backup.png` | Backup por regiões |
 | `11-tela.png` | Tela (frames de tela/OLED, só CLI) |
 | `12-sobre.png` | Sobre, com o inventário do que não foi provado |
-| `13-key-scheme.png` | Custom Keys › Key Scheme (aviso honesto do que não existe) |
-| `14-functions.png` | Custom Keys › Functions (idem) |
-| `15-dual-key.png` | Custom Keys › Dual-Key (idem) |
-| `16-magnetic-switch.png` | aba Magnetic Switch Settings (controlador HIT fora do catálogo) |
+| `13-key-scheme.png` | Teclas › Esquema de Teclas (aviso honesto do que não existe) |
+| `14-functions.png` | Teclas › Funções (idem) |
+| `15-dual-key.png` | Teclas › Tecla Dupla (idem) |
+| `16-magnetic-switch.png` | aba Chaves Magnéticas (controlador HIT fora do catálogo) |
 
 Duas comparações completam o conjunto:
 
@@ -157,8 +159,8 @@ Duas comparações completam o conjunto:
   (`re/analysis/ui/shots/01-keyboard-remap.png`, 1441×750) sobre esta janela,
   para conferir a família visual: trilha escura, tela clara, cartões brancos e
   menta como acento;
-* `comparacao-antes-depois.png` — o estado commitado anterior (`dacb6bc`) sobre
-  o atual, para ver o que mudou de estrutura.
+* `comparacao-antes-depois.png` — a terceira passada visual sobre o estado
+  atual, para ver o que mudou de estrutura.
 
 As capturas antigas (`epomaker-gui.png`, `avancado.png`, `backup-regioes.png`,
 `confirmacao-frame.png`, `ajustes.png`, `mouse.png`) ficam como estavam, para

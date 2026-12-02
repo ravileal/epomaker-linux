@@ -135,30 +135,28 @@ pub fn card<R>(
         .inner
 }
 
-/// A navigation row: icon, label, optional badge, accent bar when active.
+/// A navigation row: icon and label, a full-width mint band when active.
 pub fn nav_item(
     ui: &mut Ui,
     theme: &Theme,
     icon: Icon,
     label: &str,
-    badge: Option<&str>,
     enabled: bool,
     selected: bool,
 ) -> Response {
-    let height = 44.0;
+    let height = 50.0;
     let (rect, response) = ui.allocate_exact_size(
         Vec2::new(ui.available_width(), height),
         if enabled { Sense::click() } else { Sense::hover() },
     );
     let hovered = enabled && response.hovered();
-    // §7: the rail item is a full-width pill — mint with dark ink when active,
-    // the blue hover token of `:root` under the pointer, transparent otherwise.
-    let radius = theme.radius.md();
+    // §7: the vendor rail has no rounded pill at rest — the active row is a
+    // mint band that spans the whole sidebar, edge to edge.
     if selected {
-        ui.painter()
-            .rect_filled(rect, radius, theme.palette.accent);
+        ui.painter().rect_filled(rect, CornerRadius::ZERO, theme.palette.accent);
     } else if hovered {
-        ui.painter().rect_filled(rect, radius, theme.palette.info);
+        ui.painter()
+            .rect_filled(rect, CornerRadius::ZERO, theme.palette.info);
     }
 
     let fg = if !enabled {
@@ -186,29 +184,6 @@ pub fn nav_item(
         ),
         fg,
     );
-    if let Some(badge) = badge {
-        let width = badge_width(theme, badge);
-        let badge_rect = Rect::from_min_size(
-            egui::pos2(rect.right() - width - 10.0, rect.center().y - 9.0),
-            Vec2::new(width, 18.0),
-        );
-        ui.painter().rect_filled(
-            badge_rect,
-            CornerRadius::same(9),
-            if selected {
-                Color32::from_black_alpha(20)
-            } else {
-                Color32::from_white_alpha(30)
-            },
-        );
-        ui.painter().text(
-            badge_rect.center(),
-            Align2::CENTER_CENTER,
-            badge,
-            FontId::proportional(theme.type_scale.micro),
-            fg,
-        );
-    }
     response
 }
 
@@ -529,7 +504,7 @@ pub fn tab_strip(ui: &mut Ui, theme: &Theme, labels: &[&str], current: usize) ->
 
 /// One cap of the character grid: a small key the operator can assign.
 pub fn keycap(ui: &mut Ui, theme: &Theme, label: &str, selected: bool) -> Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(42.0, 30.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(44.0, 30.0), Sense::click());
     let (fill, stroke, ink) = if selected {
         (
             theme.palette.accent,

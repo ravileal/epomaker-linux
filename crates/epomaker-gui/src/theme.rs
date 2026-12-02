@@ -301,11 +301,11 @@ impl Theme {
                 ok: Color32::from_rgb(0x58, 0xBA, 0xA8),
                 warn: Color32::from_rgb(0xFF, 0x55, 0x55),
                 danger: Color32::from_rgb(0xFE, 0x45, 0x45),
-                key_bg: Color32::from_rgb(0xEC, 0xEC, 0xEC),
-                key_bg_hover: Color32::from_rgb(0xF6, 0xF6, 0xF6),
-                key_border_idle: Color32::from_rgb(0xD5, 0xD5, 0xD5),
-                key_bg_forbidden: Color32::from_rgb(0xB9, 0xBC, 0x23),
-                key_border_forbidden: Color32::from_rgb(0x8F, 0x92, 0x12),
+                key_bg: Color32::from_rgb(0xDE, 0xDE, 0xDE),
+                key_bg_hover: Color32::from_rgb(0xEA, 0xEA, 0xEA),
+                key_border_idle: Color32::from_rgb(0xBD, 0xBD, 0xBD),
+                key_bg_forbidden: Color32::from_rgb(0xE8, 0xE3, 0x4A),
+                key_border_forbidden: Color32::from_rgb(0xB5, 0xB0, 0x20),
                 key_bg_selected: Color32::from_rgb(0x74, 0xEB, 0xD5),
                 key_bg_dirty: Color32::from_rgb(0x58, 0xBA, 0xA8),
                 key_bg_fn: Color32::from_rgb(0xFE, 0x45, 0x45),
@@ -547,8 +547,8 @@ mod tests {
         assert_eq!(p.accent, Color32::from_rgb(0x74, 0xEB, 0xD5));
         assert_eq!(p.accent_hover, Color32::from_rgb(0x58, 0xBA, 0xA8));
         assert_eq!(p.danger, Color32::from_rgb(0xFE, 0x45, 0x45));
-        assert_eq!(p.key_bg, Color32::from_rgb(0xEC, 0xEC, 0xEC));
-        assert_eq!(p.key_bg_forbidden, Color32::from_rgb(0xB9, 0xBC, 0x23));
+        assert_eq!(p.key_bg, Color32::from_rgb(0xDE, 0xDE, 0xDE));
+        assert_eq!(p.key_bg_forbidden, Color32::from_rgb(0xE8, 0xE3, 0x4A));
         assert_eq!(p.key_bg_selected, p.accent);
         assert_eq!(p.key_bg_dirty, Color32::from_rgb(0x58, 0xBA, 0xA8));
         assert_eq!(theme.type_scale.device, 24.0);
