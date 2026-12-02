@@ -1,0 +1,24 @@
+
+[576:1202/120813.195:ERROR:network_change_notifier_win.cc(143)] WSALookupServiceBegin failed with: 0
+
+DevTools listening on ws://127.0.0.1:9445/devtools/browser/b02916f2-fb51-4c42-8994-d99a2cbfa956
+in prod: C:\users\ravi\AppData\Local\Programs\EPOMAKER Driver v4\resources\app\dist\index.electron.html
+[1748:1202/120813.471:ERROR:network_change_notifier_win.cc(143)] WSALookupServiceBegin failed with: 0
+(lsfg-vk) [ERROR]: Failed to initialize global info:
+(lsfg-vk) [ERROR]: - Unknown key in profile section: color_space
+(lsfg-vk) [ERROR]: Failed to initialize global info:
+(lsfg-vk) [ERROR]: - Unknown key in profile section: color_space
+acccept getScaleFactor!!! 1
+(lsfg-vk) [ERROR]: Failed to initialize global info:
+(lsfg-vk) [ERROR]: - Unknown key in profile section: color_space
+(lsfg-vk) [ERROR]: Failed to initialize global info:
+(lsfg-vk) [ERROR]: - Unknown key in profile section: color_space
+[256:1202/121015.135:ERROR:gpu_init.cc(523)] Passthrough is not supported, GL is disabled, ANGLE is 
+(lsfg-vk) [ERROR]: Failed to initialize global info:
+(lsfg-vk) [ERROR]: - Unknown key in profile section: color_space
+(lsfg-vk) [ERROR]: Failed to initialize global info:
+(lsfg-vk) [ERROR]: - Unknown key in profile section: color_space
+(lsfg-vk) [ERROR]: Failed to initialize global info:
+(lsfg-vk) [ERROR]: - Unknown key in profile section: color_space
+(lsfg-vk) [ERROR]: Failed to initialize global info:
+(lsfg-vk) [ERROR]: - Unknown key in profile section: color_space

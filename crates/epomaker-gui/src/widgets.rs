@@ -1,0 +1,653 @@
+//! The small vocabulary the window is built from: cards, section headers, the
+//! navigation rows, the switch, pills and the segmented control.
+//!
+//! Every widget takes [`Theme`] and reads colours and measurements from it, so
+//! a change in `theme.rs` moves the whole window. The widgets avoid emoji and
+//! pictograms in favour of stroked shapes drawn with the painter: the embedded
+//! Fira Sans has no icon table, and a missing glyph would show as a box.
+
+use eframe::egui;
+use egui::{
+    Align, Align2, Color32, CornerRadius, FontFamily, FontId, Layout, Rect, Response, RichText,
+    Sense, Stroke, StrokeKind, Ui, Vec2,
+};
+
+use crate::theme::Theme;
+
+/// Which stroked icon a nav row shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Icon {
+    Keyboard,
+    Mouse,
+    Macro,
+    Fn,
+    Settings,
+    Screen,
+    Backup,
+    About,
+    Plug,
+    Search,
+}
+
+/// A washed-out text style for the wordmark: semibold at `size`.
+pub fn strong(theme: &Theme, text: impl Into<String>, size: f32) -> RichText {
+    RichText::new(text).font(FontId::new(
+        size,
+        FontFamily::Name(theme.fonts.strong.into()),
+    ))
+}
+
+/// The semibold family at the heading size.
+pub fn heading(theme: &Theme, text: impl Into<String>) -> RichText {
+    strong(theme, text, theme.type_scale.heading)
+}
+
+/// Body text in the muted colour.
+pub fn muted(theme: &Theme, text: impl Into<String>) -> RichText {
+    RichText::new(text)
+        .size(theme.type_scale.small)
+        .color(theme.palette.text_muted)
+}
+
+/// Page header: eyebrow (section path), title, one-line description.
+pub fn section_header(ui: &mut Ui, theme: &Theme, eyebrow: &str, title: &str, subtitle: &str) {
+    ui.label(
+        RichText::new(eyebrow.to_uppercase())
+            .size(theme.type_scale.micro)
+            .color(theme.palette.text_muted)
+            .strong(),
+    );
+    ui.add_space(theme.spacing.xs);
+    ui.label(strong(theme, title, theme.type_scale.display));
+    if !subtitle.is_empty() {
+        ui.add_space(theme.spacing.xs * 0.5);
+        ui.label(
+            RichText::new(subtitle)
+                .size(theme.type_scale.body)
+                .color(theme.palette.text_muted),
+        );
+    }
+}
+
+/// The card shell: surface fill, hairline, rounding and the card shadow.
+///
+/// Split from [`card_header`] because a card whose body needs `&mut self`
+/// cannot hand two closures to one call; the caller opens the frame, writes
+/// the header (with its actions) and then the body, all inside one closure.
+pub fn card_frame(theme: &Theme) -> egui::Frame {
+    egui::Frame::new()
+        .fill(theme.palette.surface)
+        .stroke(Stroke::new(1.0_f32, theme.palette.border))
+        .corner_radius(theme.radius.lg())
+        .shadow(theme.shadows.card.to_egui())
+        .inner_margin(theme.spacing.lg)
+}
+
+/// Title, optional subtitle, right-aligned actions, then a hairline.
+pub fn card_header(
+    ui: &mut Ui,
+    theme: &Theme,
+    title: &str,
+    subtitle: Option<&str>,
+    actions: impl FnOnce(&mut Ui),
+) {
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            ui.label(heading(theme, title).color(theme.palette.text));
+            if let Some(subtitle) = subtitle {
+                if !subtitle.is_empty() {
+                    ui.label(
+                        RichText::new(subtitle)
+                            .size(theme.type_scale.small)
+                            .color(theme.palette.text_muted),
+                    );
+                }
+            }
+        });
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            actions(ui);
+        });
+    });
+    ui.add_space(theme.spacing.md);
+    ui.separator();
+    ui.add_space(theme.spacing.sm);
+}
+
+/// A card with no header actions: shell, header and body in one call.
+pub fn card<R>(
+    ui: &mut Ui,
+    theme: &Theme,
+    title: &str,
+    subtitle: Option<&str>,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    card_frame(theme)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            card_header(ui, theme, title, subtitle, |_| {});
+            body(ui)
+        })
+        .inner
+}
+
+/// A navigation row: icon, label, optional badge, accent bar when active.
+pub fn nav_item(
+    ui: &mut Ui,
+    theme: &Theme,
+    icon: Icon,
+    label: &str,
+    badge: Option<&str>,
+    enabled: bool,
+    selected: bool,
+) -> Response {
+    let height = 44.0;
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), height),
+        if enabled { Sense::click() } else { Sense::hover() },
+    );
+    let hovered = enabled && response.hovered();
+    // §7: the rail item is a full-width pill — mint with dark ink when active,
+    // the blue hover token of `:root` under the pointer, transparent otherwise.
+    let radius = theme.radius.md();
+    if selected {
+        ui.painter()
+            .rect_filled(rect, radius, theme.palette.accent);
+    } else if hovered {
+        ui.painter().rect_filled(rect, radius, theme.palette.info);
+    }
+
+    let fg = if !enabled {
+        Color32::from_white_alpha(90)
+    } else if selected {
+        theme.palette.text
+    } else {
+        Color32::WHITE
+    };
+    let icon_color = fg;
+    let icon_rect = Rect::from_center_size(
+        egui::pos2(rect.left() + 26.0, rect.center().y),
+        Vec2::splat(18.0),
+    );
+    draw_icon(ui.painter(), icon, icon_rect, icon_color);
+
+    let text_left = rect.left() + 46.0;
+    ui.painter().text(
+        egui::pos2(text_left, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::new(
+            theme.type_scale.button,
+            FontFamily::Name(theme.fonts.strong.into()),
+        ),
+        fg,
+    );
+    if let Some(badge) = badge {
+        let width = badge_width(theme, badge);
+        let badge_rect = Rect::from_min_size(
+            egui::pos2(rect.right() - width - 10.0, rect.center().y - 9.0),
+            Vec2::new(width, 18.0),
+        );
+        ui.painter().rect_filled(
+            badge_rect,
+            CornerRadius::same(9),
+            if selected {
+                Color32::from_black_alpha(20)
+            } else {
+                Color32::from_white_alpha(30)
+            },
+        );
+        ui.painter().text(
+            badge_rect.center(),
+            Align2::CENTER_CENTER,
+            badge,
+            FontId::proportional(theme.type_scale.micro),
+            fg,
+        );
+    }
+    response
+}
+
+fn badge_width(theme: &Theme, text: &str) -> f32 {
+    (text.chars().count() as f32 * theme.type_scale.micro * 0.56 + 12.0).max(24.0)
+}
+
+/// A switch: a label, then a pill track with a knob. Clicking either toggles.
+///
+/// The whole control (label plus track) is allocated up front, because a
+/// zero-width allocation followed by painter calls is what made two switches
+/// in a row overlap their labels.
+pub fn switch(ui: &mut Ui, theme: &Theme, value: &mut bool, label: &str) -> Response {
+    let id = ui.id().with(("switch", label));
+    let text_width = estimate_width(label, theme.type_scale.small) + 4.0;
+    let track = Vec2::new(34.0, 18.0);
+    let gap = theme.spacing.sm;
+    let (rect, _) = ui.allocate_exact_size(
+        Vec2::new(text_width + gap + track.x, 22.0),
+        Sense::hover(),
+    );
+    let response = ui.interact(rect, id, Sense::click());
+    let text_color = if *value {
+        theme.palette.text
+    } else {
+        theme.palette.text_muted
+    };
+    ui.painter().text(
+        egui::pos2(rect.left(), rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::new(
+            theme.type_scale.small,
+            FontFamily::Name(theme.fonts.strong.into()),
+        ),
+        text_color,
+    );
+    let track_rect = Rect::from_min_size(
+        egui::pos2(rect.right() - track.x, rect.center().y - track.y * 0.5),
+        track,
+    );
+    let t = ui.ctx().animate_bool(id, *value);
+    let fill = if *value {
+        theme.palette.accent
+    } else {
+        theme.palette.surface_sunken
+    };
+    ui.painter().rect_filled(track_rect, CornerRadius::same(9), fill);
+    ui.painter().rect_stroke(
+        track_rect,
+        CornerRadius::same(9),
+        Stroke::new(
+            1.0_f32,
+            if *value {
+                theme.palette.accent
+            } else {
+                theme.palette.border
+            },
+        ),
+        StrokeKind::Inside,
+    );
+    let knob_x = egui::lerp((track_rect.left() + 9.0)..=(track_rect.right() - 9.0), t);
+    ui.painter().circle_filled(
+        egui::pos2(knob_x, track_rect.center().y),
+        6.5,
+        if *value {
+            Color32::WHITE
+        } else {
+            theme.palette.text_muted
+        },
+    );
+    if response.clicked() {
+        *value = !*value;
+    }
+    response
+}
+
+/// Rough advance width of `text` at `size`, used to size a painters-only
+/// widget before it is drawn. Slightly generous, which only adds padding.
+pub fn estimate_width(text: &str, size: f32) -> f32 {
+    text.chars().count() as f32 * size * 0.58
+}
+
+/// The one filled, accent button of a card. Everything else stays quiet.
+pub fn primary_button(ui: &mut Ui, theme: &Theme, text: &str) -> Response {
+    let button = egui::Button::new(
+        RichText::new(text)
+            .size(theme.type_scale.button)
+            .color(Color32::BLACK)
+            .font(FontId::new(
+                theme.type_scale.button,
+                FontFamily::Name(theme.fonts.strong.into()),
+            )),
+    )
+    .fill(theme.palette.accent)
+    .stroke(Stroke::new(1.0_f32, theme.palette.accent))
+    .corner_radius(theme.radius.sm())
+    .min_size(Vec2::new(0.0, 28.0));
+    ui.add(button)
+}
+
+/// A filled accent button that is disabled until `enabled`.
+pub fn primary_button_enabled(
+    ui: &mut Ui,
+    theme: &Theme,
+    enabled: bool,
+    text: &str,
+    disabled_hint: &str,
+) -> Response {
+    let response = ui.add_enabled_ui(enabled, |ui| primary_button(ui, theme, text));
+    if !enabled {
+        response.response.on_disabled_hover_text(disabled_hint);
+    }
+    response.inner
+}
+
+/// One chip of the key-state legend: a small cap plus its meaning.
+pub fn legend_chip(ui: &mut Ui, theme: &Theme, fill: Color32, stroke: Color32, label: &str) {
+    let width = 24.0 + estimate_width(label, theme.type_scale.micro) + 8.0;
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 16.0), Sense::hover());
+    let swatch = Rect::from_min_size(rect.min, Vec2::new(18.0, 16.0));
+    ui.painter()
+        .rect_filled(swatch, CornerRadius::same(4), fill);
+    ui.painter().rect_stroke(
+        swatch,
+        CornerRadius::same(4),
+        Stroke::new(1.0_f32, stroke),
+        StrokeKind::Inside,
+    );
+    ui.painter().text(
+        egui::pos2(rect.left() + 24.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(theme.type_scale.micro),
+        theme.palette.text_muted,
+    );
+}
+
+/// A rounded badge. `tone` picks the colour family.
+pub fn pill(ui: &mut Ui, theme: &Theme, text: &str, tone: PillTone) -> Response {
+    let (bg, fg) = match tone {
+        PillTone::Danger => (theme.palette.badge_danger_bg, Color32::WHITE),
+        PillTone::Warn => (theme.palette.surface_sunken, theme.palette.warn),
+        PillTone::Ok => (theme.palette.badge_ok_bg, Color32::WHITE),
+        PillTone::Info => (theme.palette.info, Color32::WHITE),
+        PillTone::Muted => (theme.palette.surface_sunken, theme.palette.text_muted),
+    };
+    let width = badge_width(theme, text).max(28.0);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 18.0), Sense::hover());
+    ui.painter().rect_filled(rect, CornerRadius::same(9), bg);
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        text,
+        FontId::new(theme.type_scale.micro, FontFamily::Name(theme.fonts.strong.into())),
+        fg,
+    );
+    response
+}
+
+/// Colour families for [`pill`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PillTone {
+    Danger,
+    Warn,
+    Ok,
+    Info,
+    Muted,
+}
+
+/// A segmented control: a sunken track with one raised, accent-tinted segment.
+/// Returns the index the operator clicked, if any.
+pub fn segmented(ui: &mut Ui, theme: &Theme, id: &str, labels: &[&str], current: usize) -> Option<usize> {
+    let mut clicked = None;
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width().min(segment_width(theme, labels)), 30.0),
+        Sense::hover(),
+    );
+    ui.painter()
+        .rect_filled(rect, theme.radius.md(), theme.palette.surface_sunken);
+    ui.painter().rect_stroke(
+        rect,
+        theme.radius.md(),
+        Stroke::new(1.0_f32, theme.palette.border),
+        StrokeKind::Inside,
+    );
+    let gap = 2.0;
+    let width = (rect.width() - gap * 2.0) / labels.len() as f32;
+    for (index, label) in labels.iter().enumerate() {
+        let seg = Rect::from_min_size(
+            egui::pos2(rect.left() + gap + index as f32 * width, rect.top() + gap),
+            Vec2::new(width, rect.height() - gap * 2.0),
+        );
+        let seg_id = ui.id().with((id, index));
+        let seg_response = ui.interact(seg, seg_id, Sense::click());
+        if index == current {
+            // Mint pill with dark ink: the same "active" rule as the rail.
+            ui.painter()
+                .rect_filled(seg, theme.radius.sm(), theme.palette.accent);
+        } else if seg_response.hovered() {
+            ui.painter()
+                .rect_filled(seg, theme.radius.sm(), theme.palette.accent_soft);
+        }
+        ui.painter().text(
+            seg.center(),
+            Align2::CENTER_CENTER,
+            *label,
+            FontId::new(
+                theme.type_scale.button,
+                FontFamily::Name(theme.fonts.strong.into()),
+            ),
+            if index == current {
+                theme.palette.text
+            } else {
+                theme.palette.text_muted
+            },
+        );
+        if seg_response.clicked() {
+            clicked = Some(index);
+        }
+    }
+    response.on_hover_text("um perfil por vez; o que está na grade é o que seria lido");
+    clicked
+}
+
+fn segment_width(theme: &Theme, labels: &[&str]) -> f32 {
+    labels
+        .iter()
+        .map(|label| label.chars().count() as f32 * theme.type_scale.small * 0.7 + 28.0)
+        .sum::<f32>()
+        + 4.0
+}
+
+/// A drawn icon, 18×18 by default: strokes only, so it scales with `rect`.
+pub fn draw_icon(painter: &egui::Painter, icon: Icon, rect: Rect, color: Color32) {
+    let s = rect.width().min(rect.height());
+    let stroke = Stroke::new(1.4_f32, color);
+    let r = rect;
+    match icon {
+        Icon::Keyboard => {
+            painter.rect_stroke(
+                r,
+                CornerRadius::same(3),
+                stroke,
+                StrokeKind::Inside,
+            );
+            for i in 0..3 {
+                let x = r.left() + 3.0 + i as f32 * 4.0;
+                painter.rect_filled(
+                    Rect::from_min_size(egui::pos2(x, r.top() + 4.0), Vec2::splat(2.0)),
+                    CornerRadius::ZERO,
+                    color,
+                );
+            }
+            painter.rect_filled(
+                Rect::from_min_size(
+                    egui::pos2(r.left() + 4.0, r.bottom() - 5.0),
+                    Vec2::new(r.width() - 8.0, 2.0),
+                ),
+                CornerRadius::ZERO,
+                color,
+            );
+        }
+        Icon::Mouse => {
+            let body = Rect::from_center_size(r.center(), Vec2::new(s * 0.56, s * 0.9));
+            painter.rect_stroke(body, CornerRadius::same(5), stroke, StrokeKind::Inside);
+            painter.line_segment(
+                [
+                    egui::pos2(body.center().x, body.top() + 1.0),
+                    egui::pos2(body.center().x, body.center().y - 2.0),
+                ],
+                stroke,
+            );
+        }
+        Icon::Macro => {
+            for i in 0..3 {
+                let y = r.top() + 3.0 + i as f32 * 6.0;
+                painter.circle_filled(egui::pos2(r.left() + 4.0, y), 1.8, color);
+                painter.line_segment(
+                    [egui::pos2(r.left() + 4.0, y), egui::pos2(r.right() - 2.0, y)],
+                    Stroke::new(1.0_f32, color),
+                );
+            }
+        }
+        Icon::Fn => {
+            // Two offset sheets: a layer under a layer.
+            let back = Rect::from_min_size(
+                egui::pos2(r.left() + 4.0, r.top() + 2.0),
+                Vec2::new(s * 0.62, s * 0.62),
+            );
+            let front = Rect::from_min_size(
+                egui::pos2(r.left() + 6.5, r.top() + 6.5),
+                Vec2::new(s * 0.62, s * 0.62),
+            );
+            let tint = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 40);
+            painter.rect_filled(back, CornerRadius::same(2), tint);
+            painter.rect_stroke(back, CornerRadius::same(2), stroke, StrokeKind::Inside);
+            painter.rect_filled(front, CornerRadius::same(2), tint);
+            painter.rect_stroke(front, CornerRadius::same(2), stroke, StrokeKind::Inside);
+        }
+        Icon::Settings => {
+            let c = r.center();
+            let radius = s * 0.32;
+            painter.circle_stroke(c, radius, stroke);
+            painter.circle_filled(c, 2.2, color);
+            for k in 0..6 {
+                let angle = std::f32::consts::TAU * k as f32 / 6.0;
+                let inner = radius + 1.2;
+                let outer = radius + 3.2;
+                painter.line_segment(
+                    [
+                        egui::pos2(c.x + angle.cos() * inner, c.y + angle.sin() * inner),
+                        egui::pos2(c.x + angle.cos() * outer, c.y + angle.sin() * outer),
+                    ],
+                    Stroke::new(1.6_f32, color),
+                );
+            }
+        }
+        Icon::Screen => {
+            let screen = Rect::from_center_size(r.center(), Vec2::new(s * 0.9, s * 0.66));
+            painter.rect_stroke(screen, CornerRadius::same(3), stroke, StrokeKind::Inside);
+            painter.line_segment(
+                [
+                    egui::pos2(screen.left() + 2.0, screen.bottom() - 4.0),
+                    egui::pos2(screen.right() - 2.0, screen.bottom() - 4.0),
+                ],
+                Stroke::new(1.0_f32, color),
+            );
+        }
+        Icon::Backup => {
+            let box_rect = Rect::from_min_size(
+                egui::pos2(r.left() + 2.0, r.top() + s * 0.5),
+                Vec2::new(s - 4.0, s * 0.42),
+            );
+            painter.rect_stroke(box_rect, CornerRadius::same(2), stroke, StrokeKind::Inside);
+            painter.line_segment(
+                [
+                    egui::pos2(r.center().x, r.top() + 1.0),
+                    egui::pos2(r.center().x, box_rect.top() - 1.0),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(r.center().x - 2.5, box_rect.top() - 3.5),
+                    egui::pos2(r.center().x, box_rect.top() - 1.0),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(r.center().x + 2.5, box_rect.top() - 3.5),
+                    egui::pos2(r.center().x, box_rect.top() - 1.0),
+                ],
+                stroke,
+            );
+        }
+        Icon::About => {
+            painter.circle_stroke(r.center(), s * 0.42, stroke);
+            painter.text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                "i",
+                FontId::proportional(s * 0.62),
+                color,
+            );
+        }
+        Icon::Plug => {
+            painter.circle_stroke(r.center(), s * 0.34, stroke);
+            painter.line_segment(
+                [
+                    egui::pos2(r.center().x, r.bottom() - 1.0),
+                    egui::pos2(r.center().x, r.center().y + s * 0.34),
+                ],
+                stroke,
+            );
+        }
+        Icon::Search => {
+            let c = egui::pos2(r.left() + s * 0.42, r.top() + s * 0.42);
+            painter.circle_stroke(c, s * 0.3, stroke);
+            painter.line_segment(
+                [
+                    egui::pos2(c.x + s * 0.22, c.y + s * 0.22),
+                    egui::pos2(r.right() - 1.0, r.bottom() - 1.0),
+                ],
+                stroke,
+            );
+        }
+    }
+}
+
+/// A "label ... value" row on a light surface.
+pub fn key_value(ui: &mut Ui, theme: &Theme, key: &str, value: &str, tone: Option<Color32>) {
+    row(ui, theme, key, value, tone, theme.palette.text_muted, theme.palette.text);
+}
+
+/// A "label ... value" row on the dark device card.
+pub fn key_value_on_dark(
+    ui: &mut Ui,
+    theme: &Theme,
+    key: &str,
+    value: &str,
+    tone: Option<Color32>,
+) {
+    row(
+        ui,
+        theme,
+        key,
+        value,
+        tone,
+        theme.palette.key_text_muted,
+        theme.palette.key_text,
+    );
+}
+
+fn row(
+    ui: &mut Ui,
+    theme: &Theme,
+    key: &str,
+    value: &str,
+    tone: Option<Color32>,
+    key_ink: Color32,
+    value_ink: Color32,
+) {
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(key)
+                .size(theme.type_scale.small)
+                .color(key_ink),
+        );
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.label(
+                RichText::new(value)
+                    .size(theme.type_scale.small)
+                    .color(tone.unwrap_or(value_ink)),
+            );
+        });
+    });
+}
+
+/// The status dot used by the top bar: filled when the transport is live.
+pub fn dot(ui: &mut Ui, theme: &Theme, color: Color32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
+    ui.painter().circle_filled(rect.center(), 3.5, color);
+    ui.painter()
+        .circle_stroke(rect.center(), 3.5, Stroke::new(1.0_f32, theme.palette.surface));
+}

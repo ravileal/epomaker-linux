@@ -21,12 +21,15 @@ pub mod app;
 pub mod device;
 pub mod fnpage;
 pub mod frame;
+pub mod keygrid;
 pub mod layout;
 pub mod macros;
 pub mod mouse;
 pub mod session;
 pub mod settings;
+pub mod theme;
 pub mod usage;
+pub mod widgets;
 
 pub use app::GuiApp;
 pub use frame::WritePlan;
