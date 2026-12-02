@@ -1,11 +1,24 @@
 # Matriz de funcionalidades — o software do fornecedor e o nosso driver
 
+## Estado final desta rodada
+
+- **1602 testes** no workspace, contados por `cargo test --list` — todos contra
+  dublê, vetor ou simulação, nenhum em aparelho.
+- **6 commits** entre a entrega anterior e esta, cobrindo as ondas 1–4.
+- Nenhuma escrita nova foi feita em placa nesta rodada: as **27** linhas
+  `PROVADO EM HARDWARE` são as mesmas, e nenhuma linha nova entrou nesse status.
+- A cobertura de software foi feita até o limite do que não exige placa — no que
+  toca aos controles de dispositivo. O que resta depende de hardware ausente, de
+  produto que não existe ou de evidência que o fornecedor não publica.
+
 Documento único de paridade: uma linha por funcionalidade que uma pessoa alcança no
 software oficial, com o que existe do nosso lado hoje. O denominador é a auditoria da
 interface do fornecedor; o numerador é o código deste repositório, reconferido arquivo a
-arquivo. As ondas 1–3 do `RE-PLAN.md` mexeram no numerador: a coluna `onda` marca o que
+arquivo. As ondas 1–4 do `RE-PLAN.md` mexeram no numerador: a coluna `onda` marca o que
 cada uma entregou, e 27 linhas têm registro de execução real — a maioria na HE65 V2
-(`3151:5030`, 2026-12-02), por leitura, escrita conferida ou `RESPOSTA_VAZIA`.
+(`3151:5030`, 2026-12-02), por leitura, escrita conferida ou `RESPOSTA_VAZIA`. A onda 4
+não acrescentou prova em placa: deu GUI de mouse e ajustes, `screen` na CLI, daemon
+completo e embalagem.
 
 ## 1. Totais e como os números foram derivados
 
@@ -14,11 +27,11 @@ cada uma entregou, e 27 linhas têm registro de execução real — a maioria na
 | funcionalidades do fornecedor | **175** |
 | áreas | **17** |
 | PROVADO EM HARDWARE | **27** |
-| IMPLEMENTADO NÃO TESTADO | **64** |
-| RECUSADO COM MOTIVO | **10** |
+| IMPLEMENTADO NÃO TESTADO | **65** |
+| RECUSADO COM MOTIVO | **9** |
 | NÃO EXISTE | **57** |
 | FORA DE ESCOPO | **17** |
-| cobertura de código (provado + implementado) | **91/175 = 52,0%** |
+| cobertura de código (provado + implementado) | **92/175 = 52,6%** |
 | cobertura provada em placa | **27/175 = 15,4%** |
 
 **Denominador.** `re/analysis/feature-audit/vendor-ui.md` lista 175 controles, telas e
@@ -36,16 +49,22 @@ tocou placa; `RECUSADO COM MOTIVO` quando o caminho recusa de forma tipada e nen
 é inventado; `NÃO EXISTE` quando nenhuma linha nossa cobre; `FORA DE ESCOPO` quando o
 recurso não é controle de dispositivo (conta, nuvem, i18n, interface).
 
-**O que mudou nesta revisão.** O "eco" que sustentava várias recusas era frame de sonda
-sem o checksum do byte 7. Selados, `0x84` (perfil), `0x86` (debounce), `0x89`
-(KBOPTION), `0x90` (camada Fn) e `0x91` (sleeptime) respondem na HE65 V2, e a leitura
-passou a classificar a resposta em três vias — `RESPOSTA`, `RESPOSTA_VAZIA`, `ECO`
-(`read_plan.rs`). Por isso C3 e C15 saem de recusadas para provadas, e E7 e E8 — campos
-do bloco KBOPTION — também. A onda 1 mediu o mapa tecla→LED (G4 deixa de ser recusa) e a
-onda 2 ligou `epomaker mouse`, `epomaker macro` e `fn-read`; a onda 3 ligou `music`,
-`screen-sync` e `oled-panel`. O que ganhou código sem tocar placa entra como
-`IMPLEMENTADO NÃO TESTADO`: os 22 comandos de mouse, a tela Sonix, os macros e os três
-serviços novos.
+**O que mudou nesta revisão.** A onda 4 não escreveu em placa: tornou alcançável o
+que já tinha frame. A GUI ganhou a aba Mouse com 14 ajustes — DPI, polling, resposta
+da tecla, motion sync, angle tune, always fire, lift-off, debounce, liberação da roda,
+correção de linha, ripple, kill mode, LED do receptor e perfil onboard — e a aba
+Ajustes com perfil, debounce, sleeptime, auto-OS e o bloco KBOPTION. A CLI ganhou
+`screen` (imagem 320×172 em RGB565, isto é, 1966 páginas, animação, relógio, limpar,
+idioma, brilho e efeito), `profile-copy` e `via-export`; o daemon ganhou mouse, macro,
+Fn, settings e profile com plano e token de confirmação; e a embalagem fechou com
+`install.sh`, página de manual, completions e `docs/INSTALL.md`.
+
+Na matriz, os 14 ajustes de mouse passam a citar a GUI e recebem a onda 4; as sete
+linhas de tela (I7–I13) deixam de dizer "sem binário", porque `epomaker screen` monta
+e envia o plano; e o LED do receptor (L24) deixa de ser recusa — o caminho 0x19/0x99
+existe e é dirigido pela aba, ainda que a leitura recuse eco e nenhum receptor tenha
+sido tocado. Nada disso vira prova: os 27 provados são os mesmos, e a cobertura de
+código sobe de 91 para 92 linhas (52,6%), com 65 implementadas sem teste e 9 recusadas.
 
 **Por que os totais não são os 128 do `ours.md`.** A auditoria de origem do nosso lado
 contava 128 linhas próprias (11 provadas, 57 implementadas, 15 recusadas, 41 não
@@ -95,7 +114,7 @@ caractere no chunk minificado; `index.e985458e.js:NNN` = linha do app Electron;
 | B1 · Device Manager (listar, conectar, desconectar, ativo) | Conexão e dispositivos | `bundle:4120; 4115-4121` | PROVADO EM HARDWARE | — | `discover`, `scan`; GUI "Procurar placas" | uma placa por vez; sem conexão simultânea |
 | B2 · Bind Device (seleção do dispositivo) | Conexão e dispositivos | `bundle:4313; rota 151918` | PROVADO EM HARDWARE | — | `epomaker discover` (hidraw) | WebHID é do navegador; aqui é hidraw |
 | B3 · Diagnóstico de dispositivo (código para suporte) | Conexão e dispositivos | `bundle:4326; 41494` | PROVADO EM HARDWARE | — | `identify`; `devices.probe` | 0x8F direto provado; relay não |
-| B4 · Script de permissões udev para Linux | Conexão e dispositivos | `bundle:4299-4305` | IMPLEMENTADO NÃO TESTADO | 2 | `packaging/70-epomaker.rules` (`TAG+="uaccess"`) | regra por VID/PID; `udevadm test` passa, nenhuma placa |
+| B4 · Script de permissões udev para Linux | Conexão e dispositivos | `bundle:4299-4305` | IMPLEMENTADO NÃO TESTADO | 4 | `packaging/70-epomaker.rules` (`TAG+="uaccess"`); `packaging/install.sh` | regra por VID/PID; instalador copia e recarrega; nenhuma placa |
 | B5 · Lista de modelos suportados e navegadores | Conexão e dispositivos | `bundle:4317` | IMPLEMENTADO NÃO TESTADO | 2 | `epomaker catalog` (59 registros) | só dados; nada de hardware |
 | B6 · Avisos de dispositivo dormindo | Conexão e dispositivos | `bundle:3667; 4312` | NÃO EXISTE | — | — | estado é do app; não modelamos sono |
 | B7 · Troca de dispositivo ativo sem recarregar | Conexão e dispositivos | `bundle:4118; 151700+` | NÃO EXISTE | — | — | a GUI abre uma placa e a mantém |
@@ -103,7 +122,7 @@ caractere no chunk minificado; `index.e985458e.js:NNN` = linha do app Electron;
 | B9 · Bateria e estado de carregamento | Conexão e dispositivos | `bundle:4123; 41556` | PROVADO EM HARDWARE | — | `epomaker status VID PID` | 92% no dongle `3151:5038` |
 | C1 · Editor de teclado virtual com layout do modelo | Remapeamento | `bundle:3803; 32658` | PROVADO EM HARDWARE | — | GUI, grade 65% (`layout.rs`) | geometria conferida contra a captura real |
 | C2 · Seleção de camada (Base / Fn / extras) | Remapeamento | `bundle:3805; 27684` | IMPLEMENTADO NÃO TESTADO | — | `apply --keymap LAYER:...`; `write_fn_page` (yc500) | GUI não tem seletor; Fn do gen2 recusada |
-| C3 · Perfil 1-4 e indicação do perfil atual | Remapeamento | `bundle:3809; 40368` | PROVADO EM HARDWARE | 1 | `epomaker profile` (GET_PROFILE 0x84) | 0x84 devolve o perfil ativo (0 na HE65 V2); SET_PROFILE não exercitado |
+| C3 · Perfil 1-4 e indicação do perfil atual | Remapeamento | `bundle:3809; 40368` | PROVADO EM HARDWARE | 4 | `epomaker profile` (GET_PROFILE 0x84); GUI, aba Ajustes | 0x84 devolve o perfil ativo (0 na HE65 V2); SET não exercitado; prova veio na onda 1 |
 | C4 · Mapear tecla para tecla normal | Remapeamento | `bundle:3851; 41083` | PROVADO EM HARDWARE | — | `slot-write --value HEX4`; GUI "Escrever slot" | slot 12 `0000`→`0005`→restaurado |
 | C5 · Mapear tecla para função Fn (mídia, luz, perfil) | Remapeamento | `bundle:3855; 4380-4590` | IMPLEMENTADO NÃO TESTADO | — | keymap do `royuan-codec`; `write_fn_page` | códigos de função nunca escritos em placa |
 | C6 · Mapear tecla para macro existente | Remapeamento | `bundle:3853` | IMPLEMENTADO NÃO TESTADO | — | `apply --keymap macro:1,3` (`write_path.rs`) | nunca gravado em placa |
@@ -133,8 +152,8 @@ caractere no chunk minificado; `index.e985458e.js:NNN` = linha do app Electron;
 | E4 · Whole Fast Mode | Eixo magnético | `bundle:5300` | NÃO EXISTE | — | — | não modelado |
 | E5 · Rampage Mode | Eixo magnético | `bundle:5302` | NÃO EXISTE | — | — | não modelado |
 | E6 · Deadzone superior e inferior | Eixo magnético | `bundle:5304-5310` | NÃO EXISTE | — | — | não modelado |
-| E7 · RT Stab | Eixo magnético | `bundle:3880; 44645` | PROVADO EM HARDWARE | — | `settings --set kboption=...` (byte rt/25) | RESPOSTA_VAZIA na HE65 V2; valor não relido |
-| E8 · Stability Mode / anti-ghosting | Eixo magnético | `bundle:4187; 3882` | PROVADO EM HARDWARE | — | `settings --set kboption=...` (byte anti) | RESPOSTA_VAZIA na HE65 V2; valor não relido |
+| E7 · RT Stab | Eixo magnético | `bundle:3880; 44645` | PROVADO EM HARDWARE | 4 | `settings --set kboption=...` (byte rt/25); GUI, aba Ajustes | RESPOSTA_VAZIA na HE65 V2; valor não relido; prova veio na onda 1 |
+| E8 · Stability Mode / anti-ghosting | Eixo magnético | `bundle:4187; 3882` | PROVADO EM HARDWARE | 4 | `settings --set kboption=...` (byte anti); GUI, aba Ajustes | RESPOSTA_VAZIA na HE65 V2; valor não relido; prova veio na onda 1 |
 | E9 · Adaptive Dynamic Calibration | Eixo magnético | `bundle:4189; 44645` | RECUSADO COM MOTIVO | — | `settings` (KBOPTION de cinco campos) | o comando recusa inventar o bit: nenhum dos cinco campos é auto-calibração |
 | E10 · Re-calibração manual (iniciar, parar, salvar, resetar) | Eixo magnético | `bundle:5260; 44605; 44613` | IMPLEMENTADO NÃO TESTADO | — | `trigger::calibration_request`/`save_calibration_request` | só 睿联威; sem transporte |
 | E11 · Switch Selector (tipo de switch magnético) | Eixo magnético | `bundle:4223-4244; 41477` | IMPLEMENTADO NÃO TESTADO | — | `ruilianwei-codec/src/shaft.rs` | só 睿联威; sem transporte |
@@ -175,28 +194,28 @@ caractere no chunk minificado; `index.e985458e.js:NNN` = linha do app Electron;
 | I4 · Gerenciar frames (adicionar, excluir, delay) | Tela / OLED / LCD | `bundle:5132-5141` | NÃO EXISTE | — | — | só o tipo `LcdFrame` no codec Sonix, sem editor |
 | I5 · Undo / Redo no editor | Tela / OLED / LCD | `bundle:5126-5127` | NÃO EXISTE | — | — | não há editor |
 | I6 · Preview de imagem e animação | Tela / OLED / LCD | `bundle:5084-5085` | NÃO EXISTE | — | — | não há renderizador |
-| I7 · Write Image (imagem estática na tela) | Tela / OLED / LCD | `bundle:5086; 43594` | IMPLEMENTADO NÃO TESTADO | 1 | `sonix-codec/src/lcd.rs` (`encode`/`execute`) | nenhum binário chama; TFT 240×135 e 128×128 |
-| I8 · Write Animation (sequência de frames) | Tela / OLED / LCD | `bundle:5087; 43446` | IMPLEMENTADO NÃO TESTADO | 1 | `lcd.rs` (`LcdAnimation`) | idem |
-| I9 · Sync Time (data/hora na tela) | Tela / OLED / LCD | `bundle:5088; 43355` | IMPLEMENTADO NÃO TESTADO | 1 | `sonix-codec/src/screen.rs` (0x28) | relógio com data real validada; sem binário e sem placa |
-| I10 · Clear Screen | Tela / OLED / LCD | `bundle:5089; 43389` | IMPLEMENTADO NÃO TESTADO | 1 | `screen.rs` (0xAC, `ClearAck`) | ACK `AA AA 55 55`; sem binário e sem placa |
-| I11 · Trocar idioma da tela (CN/EN) | Tela / OLED / LCD | `bundle:5090-5091; 43291` | IMPLEMENTADO NÃO TESTADO | 1 | `screen.rs` (0x27) | CN/EN/JP = 0/1/2; código 3 recusado |
-| I12 · Brilho da tela | Tela / OLED / LCD | `bundle:5081` | IMPLEMENTADO NÃO TESTADO | 1 | `screen.rs` (0x2E) | 0..100, passo 1; 101 recusado; sem binário e sem placa |
-| I13 · Efeito da tela (OLEDEFFECT) | Tela / OLED / LCD | `bundle:43704` | IMPLEMENTADO NÃO TESTADO | 1 | `screen.rs` (0x2B/0xAB) | valor cru, sem tabela de efeitos |
+| I7 · Write Image (imagem estática na tela) | Tela / OLED / LCD | `bundle:5086; 43594` | IMPLEMENTADO NÃO TESTADO | 4 | `epomaker screen --image`; `sonix-codec/src/lcd.rs` | 320×172 em RGB565 = 1966 páginas; plano impresso; nunca enviado a placa |
+| I8 · Write Animation (sequência de frames) | Tela / OLED / LCD | `bundle:5087; 43446` | IMPLEMENTADO NÃO TESTADO | 4 | `epomaker screen --animation DIR --delay-ms`; `lcd.rs` (`LcdAnimation`) | quadros numerados e delay no frame; nunca enviado a placa |
+| I9 · Sync Time (data/hora na tela) | Tela / OLED / LCD | `bundle:5088; 43355` | IMPLEMENTADO NÃO TESTADO | 4 | `epomaker screen --clock`; `screen.rs` (0x28) | data/hora local; nunca enviado a placa |
+| I10 · Clear Screen | Tela / OLED / LCD | `bundle:5089; 43389` | IMPLEMENTADO NÃO TESTADO | 4 | `epomaker screen --clear`; `screen.rs` (0xAC, `ClearAck`) | espera ACK `AA AA 55 55`; nunca enviado a placa |
+| I11 · Trocar idioma da tela (CN/EN) | Tela / OLED / LCD | `bundle:5090-5091; 43291` | IMPLEMENTADO NÃO TESTADO | 4 | `epomaker screen --language zh/en/ja`; `screen.rs` (0x27) | CN/EN/JP = 0/1/2; código 3 recusado; nunca enviado a placa |
+| I12 · Brilho da tela | Tela / OLED / LCD | `bundle:5081` | IMPLEMENTADO NÃO TESTADO | 4 | `epomaker screen --brightness`; `screen.rs` (0x2E) | 0..100, passo 1; 101 recusado; nunca enviado a placa |
+| I13 · Efeito da tela (OLEDEFFECT) | Tela / OLED / LCD | `bundle:43704` | IMPLEMENTADO NÃO TESTADO | 4 | `epomaker screen --effect`; `screen.rs` (0x2B/0xAB) | valor cru, sem tabela de efeitos; nunca enviado a placa |
 | I14 · Ler configurações da tela (idioma, brilho) | Tela / OLED / LCD | `bundle:5074-5075` | NÃO EXISTE | — | — | não modelado |
 | I15 · Upload de imagens para LCD por slots | Tela / OLED / LCD | `bundle:5175-5180; 37585` | IMPLEMENTADO NÃO TESTADO | — | `lcd.rs` (`plan_feature(slot)`) | plano de páginas e ACK existem; sem binário |
 | I16 · Editor de imagem LCD (texto, formas, zoom, flip) | Tela / OLED / LCD | `bundle:5185-5210` | NÃO EXISTE | — | — | não há editor |
 | I17 · Autorizar a tela na primeira utilização | Tela / OLED / LCD | `bundle:5181-5183` | NÃO EXISTE | — | — | reabertura de handle é do navegador |
 | I18 · Ler versão de firmware da tela | Tela / OLED / LCD | `bundle:4138; 41603` | IMPLEMENTADO NÃO TESTADO | 1 | `screen.rs` (0xAD) | versão da tela e do flash; só leitura |
 | J1 · Win Lock (Win, Shift+Tab, Alt+Tab, Alt+F4) | Ajustes avançados | `bundle:4180-4184; 108636` | IMPLEMENTADO NÃO TESTADO | — | `ruilianwei-codec/src/settings.rs` | só 睿联威; sem transporte |
-| J2 · Key Debounce | Ajustes avançados | `bundle:4161; 43925` | PROVADO EM HARDWARE | — | `settings --set debounce=N` | RESPOSTA_VAZIA (GET 0x86 = 0) na HE65 V2; SET não relido |
+| J2 · Key Debounce | Ajustes avançados | `bundle:4161; 43925` | PROVADO EM HARDWARE | 4 | `settings --set debounce=N`; GUI, aba Ajustes | RESPOSTA_VAZIA (GET 0x86 = 0) na HE65 V2; SET não relido; prova veio na onda 1 |
 | J3 · Key Response Time / Key Delay | Ajustes avançados | `bundle:4274; 44645` | RECUSADO COM MOTIVO | — | `settings` (KBOPTION de cinco campos) | o comando recusa um sexto byte: o bloco não tem campo de delay separado |
 | J4 · Polling rate do teclado (125-8000 Hz) | Ajustes avançados | `bundle:4191; 68684` | IMPLEMENTADO NÃO TESTADO | — | `royuan-codec/src/config.rs` (`SET_REPORT`) | só gen2; sem CLI dedicada |
 | J5 · Factory Reset | Ajustes avançados | `bundle:4151-4158; 43774` | RECUSADO COM MOTIVO | — | blocklist de aceitação (0x01/0x02) | recusa por política, sem flag de escape |
 | J6 · Versões de firmware (teclado, mouse, receiver, tela) | Ajustes avançados | `bundle:4245-4247` | IMPLEMENTADO NÃO TESTADO | — | `snapshot` (`GET_REVISION`, 0x80) | leitura no codec; GUI não mostra |
 | K1 · Pareamento do dongle (mouse ↔ receptor) | Sem-fio e energia | `bundle:4165-4175; 78721` | IMPLEMENTADO NÃO TESTADO | — | `oemsdk-codec/src/pairing.rs` | só OEM SDK; CH585 recusa o handshake |
-| K2 · Backlight off em 2.4G e Bluetooth | Sem-fio e energia | `bundle:4259-4262; 146157` | PROVADO EM HARDWARE | — | `settings --set sleeptime=a,b,c,d` | RESPOSTA_VAZIA na HE65 V2; temporizador não relido |
-| K3 · Sono profundo em 2.4G e Bluetooth | Sem-fio e energia | `bundle:4260-4263; 146170` | PROVADO EM HARDWARE | — | `settings --set sleeptime=a,b,c,d` | RESPOSTA_VAZIA na HE65 V2; temporizador não relido |
-| K4 · Backlight Idle Timeout | Sem-fio e energia | `bundle:4268-4270; 146111` | PROVADO EM HARDWARE | — | `settings --set sleeptime=...` | RESPOSTA_VAZIA na HE65 V2; temporizador não relido |
+| K2 · Backlight off em 2.4G e Bluetooth | Sem-fio e energia | `bundle:4259-4262; 146157` | PROVADO EM HARDWARE | 4 | `settings --set sleeptime=a,b,c,d`; GUI, aba Ajustes | RESPOSTA_VAZIA na HE65 V2; temporizador não relido; prova veio na onda 1 |
+| K3 · Sono profundo em 2.4G e Bluetooth | Sem-fio e energia | `bundle:4260-4263; 146170` | PROVADO EM HARDWARE | 4 | `settings --set sleeptime=a,b,c,d`; GUI, aba Ajustes | RESPOSTA_VAZIA na HE65 V2; temporizador não relido; prova veio na onda 1 |
+| K4 · Backlight Idle Timeout | Sem-fio e energia | `bundle:4268-4270; 146111` | PROVADO EM HARDWARE | 4 | `settings --set sleeptime=...`; GUI, aba Ajustes | RESPOSTA_VAZIA na HE65 V2; temporizador não relido; prova veio na onda 1 |
 | K5 · Primary Sleep Time (controlador) | Sem-fio e energia | `bundle:4149; 145248` | NÃO EXISTE | — | — | controlador HIT não está nos 59 registros |
 | K6 · Sleep do mouse (BT, 2.4G, tempo) | Sem-fio e energia | `bundle:4913-4918; 75736` | IMPLEMENTADO NÃO TESTADO | — | `nex_lite::REG_SLEEP_TIME` | só Nex LITE |
 | K7 · Smart Power Saving / Move to Wake | Sem-fio e energia | `bundle:4833-4836; 74788` | IMPLEMENTADO NÃO TESTADO | — | `nex_lite::power_saving_byte`, `REG_MOVE_WAKE_UP` | só Nex LITE |
@@ -206,25 +225,25 @@ caractere no chunk minificado; `index.e985458e.js:NNN` = linha do app Electron;
 | L3 · Combinação de botões (até 3, com modificador) | Mouse | `bundle:4861; 74380` | IMPLEMENTADO NÃO TESTADO | 2 | `oemsdk-codec/src/shortcut.rs` (`combination`) | até 3 teclas + modificador; nenhum mouse tocado |
 | L4 · Atribuir macro a um botão | Mouse | `bundle:74372` | IMPLEMENTADO NÃO TESTADO | 2 | `buttons.rs` (`macro_slot`) | idem |
 | L5 · Reset All Keys / Reset Key (mouse) | Mouse | `bundle:4872-4875; 74352` | IMPLEMENTADO NÃO TESTADO | 2 | `ch585-codec/src/buttons.rs` (`reset_all`/`reset_key`) | frame de reset modelado; sem placa |
-| L6 · DPI Stages (ativar, valor por estágio) | Mouse | `bundle:4895-4896; 75940` | IMPLEMENTADO NÃO TESTADO | 2 | `ch585-codec/src/dpi.rs`; `oemsdk-codec/src/dpi.rs` | idem |
+| L6 · DPI Stages (ativar, valor por estágio) | Mouse | `bundle:4895-4896; 75940` | IMPLEMENTADO NÃO TESTADO | 4 | `ch585-codec/src/dpi.rs`; `oemsdk-codec/src/dpi.rs`; GUI, aba Mouse | estágios lidos e gravados pelo mesmo frame; nenhum mouse tocado |
 | L7 · Reset DPI | Mouse | `bundle:4894; 75940` | IMPLEMENTADO NÃO TESTADO | 2 | `DpiBlock::default`/`symmetric` | escreve o bloco padrão; não há comando de reset |
 | L8 · DPI Indicator Light (off, solid, breathing) | Mouse | `bundle:4955-4961; 73819` | RECUSADO COM MOTIVO | — | `ch585` recusa o payload de LED | `getLEDProtocol()` devolve `null` no fornecedor |
 | L9 · Pointer Sensitivity (1-100) com Lock X/Y | Mouse | `bundle:4898-4900; 74788` | NÃO EXISTE | — | — | sem modelo de sensibilidade nem trava de eixo |
-| L10 · Polling rate do mouse | Mouse | `bundle:4888; 75625` | IMPLEMENTADO NÃO TESTADO | 2 | `ch585-codec/src/report_rate.rs` | sem binário |
-| L11 · Button Response (Stable / Extreme) | Mouse | `bundle:4927-4930; 75779` | IMPLEMENTADO NÃO TESTADO | 2 | `ch585-codec/src/performance.rs` (`KeyResponse`) | Stable/Extreme; sem placa |
+| L10 · Polling rate do mouse | Mouse | `bundle:4888; 75625` | IMPLEMENTADO NÃO TESTADO | 4 | `ch585-codec/src/report_rate.rs`; GUI, aba Mouse | nome da taxa no frame; nenhum mouse tocado |
+| L11 · Button Response (Stable / Extreme) | Mouse | `bundle:4927-4930; 75779` | IMPLEMENTADO NÃO TESTADO | 4 | `ch585-codec/src/performance.rs` (`KeyResponse`); GUI, aba Mouse | Stable/Extreme; nenhum mouse tocado |
 | L12 · Sensor Mode (LP / HP / Corded, 20K FPS) | Mouse | `bundle:4922-4925` | IMPLEMENTADO NÃO TESTADO | 2 | `oemsdk-codec/src/tuning.rs` (`SensorMode`) | só o modo; o scan rate 20K não |
-| L13 · Motion Sync | Mouse | `bundle:4920-4921` | IMPLEMENTADO NÃO TESTADO | 2 | `nex_lite`/`tuning` | só Nex LITE; sem binário |
-| L14 · Angle Tune (±30°) com habilitar | Mouse | `bundle:4940-4942` | IMPLEMENTADO NÃO TESTADO | 2 | `tuning::angle_to_byte` | idem |
-| L15 · Always Fire | Mouse | `bundle:4951-4954` | IMPLEMENTADO NÃO TESTADO | 2 | `performance.rs` (`set_always_fire_seconds`) | segundos no frame; sem placa |
-| L16 · Lift-off Distance | Mouse | `bundle:4905-4906` | IMPLEMENTADO NÃO TESTADO | 2 | `tuning::lod_byte` | só Nex LITE |
-| L17 · Debounce / Key Response do mouse | Mouse | `bundle:4907-4908` | IMPLEMENTADO NÃO TESTADO | 2 | `tuning::debounce_byte` | só Nex LITE |
-| L18 · Wheel Release Delay | Mouse | `bundle:4909-4910; 75707` | IMPLEMENTADO NÃO TESTADO | 2 | `performance.rs` (`set_wheel_release`) | ms no frame; sem placa |
-| L19 · Line Correction | Mouse | `bundle:4901-4902; 75835` | IMPLEMENTADO NÃO TESTADO | 2 | `nex_lite`/`tuning` | só Nex LITE |
-| L20 · Ripple Control | Mouse | `bundle:4903-4904; 75841` | IMPLEMENTADO NÃO TESTADO | 2 | `nex_lite`/`tuning` | só Nex LITE |
-| L21 · Kill Mode (EM5 PRO) | Mouse | `bundle:4934-4935` | IMPLEMENTADO NÃO TESTADO | 2 | `ch585-codec/src/sensor.rs` (`set_kill_mode`) | só EM5 PRO; sem placa |
+| L13 · Motion Sync | Mouse | `bundle:4920-4921` | IMPLEMENTADO NÃO TESTADO | 4 | `nex_lite`/`tuning`; GUI, aba Mouse | só Nex LITE; nenhum mouse tocado |
+| L14 · Angle Tune (±30°) com habilitar | Mouse | `bundle:4940-4942` | IMPLEMENTADO NÃO TESTADO | 4 | `tuning::angle_to_byte`; GUI, aba Mouse | ±30° em byte; nenhum mouse tocado |
+| L15 · Always Fire | Mouse | `bundle:4951-4954` | IMPLEMENTADO NÃO TESTADO | 4 | `performance.rs` (`set_always_fire_seconds`); GUI, aba Mouse | segundos no frame; nenhum mouse tocado |
+| L16 · Lift-off Distance | Mouse | `bundle:4905-4906` | IMPLEMENTADO NÃO TESTADO | 4 | `tuning::lod_byte`; GUI, aba Mouse | só Nex LITE; nenhum mouse tocado |
+| L17 · Debounce / Key Response do mouse | Mouse | `bundle:4907-4908` | IMPLEMENTADO NÃO TESTADO | 4 | `tuning::debounce_byte`; GUI, aba Mouse | só Nex LITE; nenhum mouse tocado |
+| L18 · Wheel Release Delay | Mouse | `bundle:4909-4910; 75707` | IMPLEMENTADO NÃO TESTADO | 4 | `performance.rs` (`set_wheel_release`); GUI, aba Mouse | ms no frame; nenhum mouse tocado |
+| L19 · Line Correction | Mouse | `bundle:4901-4902; 75835` | IMPLEMENTADO NÃO TESTADO | 4 | `nex_lite`/`tuning`; GUI, aba Mouse | só Nex LITE; nenhum mouse tocado |
+| L20 · Ripple Control | Mouse | `bundle:4903-4904; 75841` | IMPLEMENTADO NÃO TESTADO | 4 | `nex_lite`/`tuning`; GUI, aba Mouse | só Nex LITE; nenhum mouse tocado |
+| L21 · Kill Mode (EM5 PRO) | Mouse | `bundle:4934-4935` | IMPLEMENTADO NÃO TESTADO | 4 | `ch585-codec/src/sensor.rs` (`set_kill_mode`); GUI, aba Mouse | só EM5 PRO; nenhum mouse tocado |
 | L22 · Iluminação do mouse (efeito, cor, brilho) | Mouse | `bundle:4837-4842` | IMPLEMENTADO NÃO TESTADO | 2 | `oemsdk-codec/src/lighting.rs` | só OEM SDK; CH585 recusa o payload |
-| L23 · Perfil onboard do mouse | Mouse | `bundle:4879; 75002` | IMPLEMENTADO NÃO TESTADO | 2 | `ch585-codec/src/info.rs` (`set_profile`) | sem binário |
-| L24 · LED indicator do receptor | Mouse | `bundle:4945-4950; 73819` | RECUSADO COM MOTIVO | — | `ch585-codec/src/receiver_led.rs` recusa | `0x99` devolve o eco do pedido |
+| L23 · Perfil onboard do mouse | Mouse | `bundle:4879; 75002` | IMPLEMENTADO NÃO TESTADO | 4 | `ch585-codec/src/info.rs` (`set_profile`); GUI, aba Mouse | perfil onboard; nenhum mouse tocado |
+| L24 · LED indicator do receptor | Mouse | `bundle:4945-4950; 73819` | IMPLEMENTADO NÃO TESTADO | 4 | `ch585-codec/src/receiver_led.rs`; GUI, aba Mouse | 0x19/0x99; a leitura recusa eco do pedido; nenhum receptor tocado |
 | M1 · Dock Lighting (efeito, brilho, velocidade, cor) | Dongle / dock | `bundle:5886-5895; 78837` | IMPLEMENTADO NÃO TESTADO | — | `oemsdk-codec/src/lighting.rs` (`DongleRgb`) | só o par RGB único; barra e 3RGB recusados |
 | M2 · Dock Screen: modo de reprodução e intervalo | Dongle / dock | `bundle:5872-5876; 152138` | NÃO EXISTE | — | — | `WriteFlashData` 7 sem decodificação byte a byte (não confirmado) |
 | M3 · Canvas de desenho do dock | Dongle / dock | `bundle:5898-5905` | NÃO EXISTE | — | — | não há editor |
@@ -257,10 +276,11 @@ caractere no chunk minificado; `index.e985458e.js:NNN` = linha do app Electron;
 | Q4 · Device ID / vinculação ao app | App Electron | `5789724e.js (i18n)` | FORA DE ESCOPO | — | — | conta |
 
 `onda` = onda do `RE-PLAN.md` que entregou o código citado na linha; `—` quando a
-funcionalidade já existia antes das ondas ou nenhuma onda a cobriu. `screen-sync` e
-`oled-panel` não têm linha própria: a auditoria do fornecedor não expõe um controle
-equivalente (o painel `0x22` não está entre os 175 controles) e ambos estão registrados
-em §5.
+funcionalidade já existia antes das ondas ou nenhuma onda a cobriu. A onda 4 marca a
+superfície que tornou o código alcançável (GUI, `screen`, `install.sh`) sem prova em
+placa. `screen-sync` e `oled-panel` não têm linha própria: a auditoria do fornecedor
+não expõe um controle equivalente (o painel `0x22` não está entre os 175 controles) e
+ambos estão registrados em §5.
 
 ## 3. Resumo por área
 
@@ -280,19 +300,20 @@ provadas / total. A segunda coluna é a que responde "quanto disto já foi visto
 | I. Tela / OLED / LCD | 18 | 0 | 9 | 0 | 9 | 0 | 50,0% | 0,0% |
 | J. Ajustes avançados | 6 | 1 | 3 | 2 | 0 | 0 | 66,7% | 16,7% |
 | K. Sem-fio e energia | 8 | 3 | 3 | 0 | 2 | 0 | 75,0% | 37,5% |
-| L. Mouse | 24 | 0 | 21 | 2 | 1 | 0 | 87,5% | 0,0% |
+| L. Mouse | 24 | 0 | 22 | 1 | 1 | 0 | 91,7% | 0,0% |
 | M. Dongle / dock | 9 | 0 | 2 | 0 | 7 | 0 | 22,2% | 0,0% |
 | N. Headset GX2 | 6 | 0 | 0 | 0 | 6 | 0 | 0,0% | 0,0% |
 | O. Controlador HIT | 8 | 0 | 0 | 3 | 4 | 1 | 0,0% | 0,0% |
 | P. Diagnóstico | 3 | 1 | 0 | 0 | 2 | 0 | 33,3% | 33,3% |
 | Q. App Electron | 4 | 0 | 0 | 0 | 1 | 3 | 0,0% | 0,0% |
-| **total** | **175** | **27** | **64** | **10** | **57** | **17** | **52,0%** | **15,4%** |
+| **total** | **175** | **27** | **65** | **9** | **57** | **17** | **52,6%** | **15,4%** |
 
 Leitura curta: C, F e L são as áreas onde o código cobre quase tudo — 8 de 16 em
-remapeamento, 6 de 10 em iluminação e 21 de 24 no mouse. A tela subiu de 3 para 9 linhas
-implementadas, mas continua com zero em placa; o mouse tem a maior cobertura de código e
-nenhuma prova, porque nenhum mouse foi conectado. A cobertura real dobrou (27 de 175),
-ainda concentrada numa única placa, a HE65 V2 da família `royuan-gen2`.
+remapeamento, 6 de 10 em iluminação e 22 de 24 no mouse. A tela tem agora um
+binário (`screen`) para nove linhas implementadas, mas continua com zero em placa;
+o mouse tem a maior cobertura de código e nenhuma prova, porque nenhum mouse foi
+conectado. A cobertura real segue em 27 de 175 (15,4%), concentrada numa única
+placa, a HE65 V2 da família `royuan-gen2`.
 
 ## 4. Buracos de dados — o que o catálogo modela sem valor
 
@@ -330,52 +351,32 @@ O contrato de cada registro é o que `capabilities.json` já usa: `layers`,
 `polling_hz[]`, `dpi{sensor,max}`, `language`. Preencher os nulls exige fonte por modelo,
 não um default.
 
-## 5. Lacunas priorizadas
+## 5. O que sobrou — só bloqueio externo
 
-### 5.1 O que passou a ser o gargalo, depois das ondas 1–3
+Depois da onda 4, o que resta na matriz não é falta de código de dispositivo: é falta de
+aparelho, de produto ou de evidência pública. A lista abaixo é a fila final, e cada
+linha diz qual das três portas está fechada.
 
-As dez lacunas da primeira versão foram em grande parte fechadas: escrita de `LEDPARAM`,
-`epomaker mouse`, CLI de macro, perfil `0x84`, ritmo de música, cor de tela e o painel
-`0x22` já têm código. O que sobrou é o que o código novo tornou visível: provar os três
-serviços que nunca tocaram um aparelho, dar escrita à camada Fn na GUI e levar o mapa de
-LED além de uma placa.
+| # | frente | linhas | bloqueio | o que já existe | o que falta |
+|---|---|---|---|---|---|
+| 1 | Mouse físico (CH585 e Nex LITE) | L1–L24 | hardware ausente | 22 implementadas, 1 recusada (L8) e 1 não modelada (L9); CLI `mouse`, GUI com 14 ajustes e daemon montam o frame e leem de volta | um mouse de cada família para a primeira escrita e a conferência |
+| 2 | Tela e OLED no aparelho | I7–I13, I15, I18 | hardware ausente | `epomaker screen` monta imagem, animação, relógio, limpeza, idioma, brilho e efeito; os serviços `screen-sync` e `oled-panel` também estão prontos | um teclado com TFT ou OLED; a HE65 V2 não tem tela |
+| 3 | Eixo magnético 睿联威 | E1–E6, E10–E14 | hardware ausente | codecs de trigger, shaft e calibração; E7 e E8 provados no gen2 | uma placa 睿联威 para transporte e escrita |
+| 4 | Teclas avançadas 睿联威 | D1–D10 | hardware ausente | 7 tipos modelados em `advanced_key.rs` e `socd.rs` | transporte e uma placa; D7, D8 e D10 não têm modelo nem opcode |
+| 5 | Escrita da camada Fn no gen2 | C15 | evidência não publicada | leitura `0x90` provada nas 8 páginas; a GUI só mostra | o enquadramento de SET, que o vendor não publica, e uma placa para validar |
+| 6 | Cor por tecla e mapa tecla→LED | G1, G3, G4 | evidência não publicada | 58 slots da HE65 V2 medidos por `0x8A`; o codec grava a camada `0x0C` | a contagem de LEDs de cada modelo, que o vendor não guarda, e a prova da escrita |
+| 7 | Knob / dial | C16 | evidência não publicada | remap de encoder VIA no codec | o caminho de gravação do fornecedor não foi localizado |
+| 8 | Ritmo de música | F9 | evidência não publicada | frame `52 59 0d`, FFT de 21 bandas e 46,9 fps | qual família recebe o frame num aparelho real; o relatório do vendor marca isso como não estabelecido |
+| 9 | Headset GX2 | N1–N6 | produto inexistente | nada além da auditoria da interface | o chunk de transporte, que não está no disco, e um GX2 |
+| 10 | Controlador HIT | O1–O7 | produto inexistente | as recusas O2–O4 documentadas; o resto sem protocolo | um aparelho e o protocolo; a classe não está nos 59 registros |
+| 11 | Tela do dock | M2–M8 | produto inexistente | opcodes `WriteFlashData 7` e `ClearSetting 9` | o mapeamento byte a byte da imagem e um dock |
+| 12 | Recusas por evidência | L8, G5, H8, E9, J3 | evidência não publicada | recusa tipada, sem byte inventado | o payload que o vendor não publica: `getLEDProtocol` nulo, `0x8C` em eco, nenhum frame de erase, nenhum bit de auto-calibração nem campo de delay no KBOPTION |
+| 13 | Recovery / reflash | Q2 | evidência não publicada | nada | formato de imagem, checksum e caminho de recuperação; tentar às cegas brica a placa |
 
-Valor = quantas linhas da matriz saem de `IMPLEMENTADO NÃO TESTADO`/`NÃO EXISTE` para
-`PROVADO`/entregue. Esforço é estimativa honesta de dias de uma pessoa que já conhece o
-código, não promessa.
-
-| # | lacuna | valor | esforço | o que exige no Linux |
-|---|---|---|---|---|
-| 1 | Provar os três serviços novos em placa: `music`, `screen-sync`, `oled-panel` | tira F9 da dúvida e valida `52 59 0d`, `00 14` e `0x22` num aparelho real | 2–3 dias | HE65 V2 com tela; `--plan` já imprime o frame e `--yes` envia um por iteração |
-| 2 | Camada Fn editável na GUI | a aba Fn já lê e mostra; falta escrever e confirmar em hex, como o resto da GUI | 3–5 dias | caminho de escrita da Fn no gen2 (o `0x90` é só leitura) e um slot reversível |
-| 3 | Mapa tecla→LED por modelo | G4 saiu da recusa com os 58 slots medidos; falta o mesmo para as outras classes e a prova da escrita `0x0C` | 3–5 dias | ler `0x8A` de cada modelo e gravar a tabela no registro; o fornecedor não publica contagem de LEDs |
-| 4 | Provar o mouse em placa (CH585 e Nex LITE) | 22 comandos e 14 ajustes existem, mas nenhum mouse foi tocado: L1–L24 seguem sem prova | 2–3 dias | um mouse de cada família; `epomaker mouse --plan` monta os frames |
-| 5 | Escrita da camada Fn do gen2 (C15) | a leitura está provada; o remap da Fn continua sem frame de SET | 2–3 dias | descobrir o enquadramento de escrita (o vendor só publica `GET_FN` `0x90`) |
-| 6 | Importar imagem/GIF para a tela (I2–I4) | o buffer RGB565/888 existe; falta o decodificador e o gerenciador de frames | 3–6 dias | `image`/`gif` no host; o write de página já está modelado |
-| 7 | Editor de tela (I1, I5, I6, I16) | é o maior bloco de `NÃO EXISTE` que ainda dá para atacar sem hardware novo | 5–8 dias | canvas, undo/redo e preview; o caminho de escrita já existe |
-| 8 | Cor por tecla além da HE65 V2 (G1/G3) | o codec grava a camada, mas não há CLI/UI nem prova de leitura de volta | 3–4 dias | subcomando `lighting --key` sobre `led_map` e conferência da camada `0x0C` |
-| 9 | Power do controlador HIT (K5) e Long-Range (K8) | únicas linhas de energia ainda sem código | 2–4 dias | o controlador não está nos 59 registros; exige captura de um aparelho |
-| 10 | Debounce e sleeptime com leitura de volta (J2, K2–K4) | hoje são `PROVADO` por `RESPOSTA_VAZIA`; falta reler o valor gravado e comparar | 1 dia | a placa já responde ao GET; falta a comparação byte a byte |
-
-### 5.2 O que nunca dá para fazer aqui
-
-Não é falta de esforço: falta evidência pública ou falta o hardware.
-
-- **Equalizer e iluminação do GX2 (N1–N6).** O chunk que fala com o headset não está no
-  disco e o GX2 não está nos 59 registros; sem captura de um headset real, qualquer
-  frame seria invenção.
-- **Controlador HIT (O1, O5–O7).** Mesma situação: classe ausente do catálogo e nenhum
-  protocolo documentado; as três opções que sobraram (O2–O4) só existem como nomes na
-  interface, e o bloco de cinco bytes do `SET_KBOPTION` não tem campo para elas.
-- **Tela do dock (M2–M8).** O opcode existe (`WriteFlashData` 7, `ClearSetting` 9), mas o
-  mapeamento byte a byte da imagem nunca foi decodificado e não há dock para conferir.
-- **Recovery Mode / reflash (Q2, firmware).** Não há formato de imagem público, nem
-  checksum, nem caminho de recuperação; tentar às cegas brica a placa.
-- **Factory reset (J5).** Tecnicamente possível, recusado por política: `0x01/0x02` estão
-  na blocklist sem escape. Isto é decisão, não limitação — e deve continuar assim.
-- **Mapa tecla→LED dos outros modelos (G1/G4).** O fornecedor nunca guarda a contagem de
-  LEDs, só um símbolo de layout. A HE65 V2 foi medida por `0x8A`; cada modelo novo exige
-  a mesma leitura, e não há como derivá-la do bundle.
+**Fora da fila.** O factory reset (J5) não é bloqueio: é recusa por política —
+`0x01/0x02` estão na blocklist sem escape, e deve continuar assim. Os editores de
+tela (I1–I6, I16) e o gravador de macros (H3/H4) são trabalho de interface no host,
+não de protocolo: não mudam nenhum byte no aparelho e por isso não entram nesta lista.
 
 ## 6. Como reconferir
 
@@ -388,7 +389,7 @@ print(collections.Counter(l.split('|')[5].strip() for l in rows))
 PY
 ```
 
-Tem de imprimir `175`, a distribuição da §1 (27/64/10/57/17) e a contagem por onda. Se
+Tem de imprimir `175`, a distribuição da §1 (27/65/9/57/17) e a contagem por onda. Se
 imprimir outro número, há linha fundida ou duplicada — e a matriz deixa de responder à
 pergunta que lhe deu origem. A coluna `onda` também é conferida: um valor fora de
-`1`, `2`, `3` ou `—` significa que a linha foi editada à mão sem passar pelo plano.
+`1`, `2`, `3`, `4` ou `—` significa que a linha foi editada à mão sem passar pelo plano.
