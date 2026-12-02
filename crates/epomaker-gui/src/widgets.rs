@@ -49,18 +49,23 @@ pub fn muted(theme: &Theme, text: impl Into<String>) -> RichText {
         .color(theme.palette.text_muted)
 }
 
-/// Page header: eyebrow (section path), title, one-line description.
+/// Page header: section path, title, one-line description.
 pub fn section_header(ui: &mut Ui, theme: &Theme, eyebrow: &str, title: &str, subtitle: &str) {
-    ui.label(
-        RichText::new(eyebrow.to_uppercase())
-            .size(theme.type_scale.micro)
-            .color(theme.palette.text_muted)
-            .strong(),
-    );
-    ui.add_space(theme.spacing.xs);
+    if !eyebrow.is_empty() {
+        ui.label(
+            RichText::new(eyebrow)
+                .size(theme.type_scale.small)
+                .color(theme.palette.text_muted)
+                .font(FontId::new(
+                    theme.type_scale.small,
+                    FontFamily::Name(theme.fonts.strong.into()),
+                )),
+        );
+    }
+    ui.add_space(2.0);
     ui.label(strong(theme, title, theme.type_scale.display));
     if !subtitle.is_empty() {
-        ui.add_space(theme.spacing.xs * 0.5);
+        ui.add_space(2.0);
         ui.label(
             RichText::new(subtitle)
                 .size(theme.type_scale.body)
@@ -80,7 +85,7 @@ pub fn card_frame(theme: &Theme) -> egui::Frame {
         .stroke(Stroke::new(1.0_f32, theme.palette.border))
         .corner_radius(theme.radius.lg())
         .shadow(theme.shadows.card.to_egui())
-        .inner_margin(theme.spacing.lg)
+        .inner_margin(theme.spacing.md)
 }
 
 /// Title, optional subtitle, right-aligned actions, then a hairline.
@@ -435,6 +440,116 @@ fn segment_width(theme: &Theme, labels: &[&str]) -> f32 {
         .map(|label| label.chars().count() as f32 * theme.type_scale.small * 0.7 + 28.0)
         .sum::<f32>()
         + 4.0
+}
+
+/// The editor tab row: white active tab with its top corners rounded, quiet
+/// inactive labels, exactly the shape the vendor app uses over its panel.
+pub fn tab_strip(ui: &mut Ui, theme: &Theme, labels: &[&str], current: usize) -> Option<usize> {
+    let mut clicked = None;
+    let height = 40.0;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        for (index, label) in labels.iter().enumerate() {
+            let width = estimate_width(label, theme.type_scale.button) + 32.0;
+            let (rect, response) =
+                ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
+            let active = index == current;
+            if active {
+                ui.painter().rect_filled(
+                    rect,
+                    CornerRadius {
+                        nw: theme.radius.md,
+                        ne: theme.radius.md,
+                        sw: 0,
+                        se: 0,
+                    },
+                    theme.palette.surface,
+                );
+                // A 2 px mint rule marks the active tab without shouting.
+                ui.painter().rect_filled(
+                    Rect::from_min_size(
+                        egui::pos2(rect.left() + 12.0, rect.bottom() - 2.0),
+                        Vec2::new(rect.width() - 24.0, 2.0),
+                    ),
+                    CornerRadius::same(1),
+                    theme.palette.accent,
+                );
+            } else if response.hovered() {
+                ui.painter().rect_filled(
+                    rect.shrink2(Vec2::new(0.0, 6.0)),
+                    CornerRadius {
+                        nw: theme.radius.sm,
+                        ne: theme.radius.sm,
+                        sw: 0,
+                        se: 0,
+                    },
+                    theme.palette.surface_sunken,
+                );
+            }
+            ui.painter().text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                *label,
+                FontId::new(
+                    theme.type_scale.button,
+                    if active {
+                        FontFamily::Name(theme.fonts.strong.into())
+                    } else {
+                        FontFamily::Proportional
+                    },
+                ),
+                if active {
+                    theme.palette.text
+                } else {
+                    theme.palette.text_muted
+                },
+            );
+            if response.clicked() {
+                clicked = Some(index);
+            }
+        }
+    });
+    clicked
+}
+
+/// One cap of the character grid: a small key the operator can assign.
+pub fn keycap(ui: &mut Ui, theme: &Theme, label: &str, selected: bool) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(42.0, 30.0), Sense::click());
+    let (fill, stroke, ink) = if selected {
+        (
+            theme.palette.accent,
+            theme.palette.accent_hover,
+            theme.palette.text,
+        )
+    } else if response.hovered() {
+        (
+            theme.palette.accent_soft,
+            theme.palette.accent_hover,
+            theme.palette.text,
+        )
+    } else {
+        (
+            theme.palette.surface_sunken,
+            theme.palette.border,
+            theme.palette.text,
+        )
+    };
+    ui.painter()
+        .rect_filled(rect, theme.radius.sm(), fill);
+    ui.painter().rect_stroke(
+        rect,
+        theme.radius.sm(),
+        Stroke::new(1.0_f32, stroke),
+        StrokeKind::Inside,
+    );
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(theme.type_scale.small),
+        ink,
+    );
+    response
 }
 
 /// A drawn icon, 18×18 by default: strokes only, so it scales with `rect`.

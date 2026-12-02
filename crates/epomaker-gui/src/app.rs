@@ -127,6 +127,27 @@ impl Tab {
     }
 }
 
+/// The three tabs under the keyboard, laid out like the vendor app: the remap
+/// editor, the advanced inventory, and the session/read-out details.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EditorTab {
+    Custom,
+    Advanced,
+    Other,
+}
+
+impl EditorTab {
+    const ALL: [EditorTab; 3] = [EditorTab::Custom, EditorTab::Advanced, EditorTab::Other];
+
+    fn label(self) -> &'static str {
+        match self {
+            EditorTab::Custom => "Custom Keys",
+            EditorTab::Advanced => "Avançado",
+            EditorTab::Other => "Outras",
+        }
+    }
+}
+
 /// One loaded layer plus the values it had when it was read.
 #[derive(Clone, Debug)]
 struct LayerView {
@@ -573,6 +594,8 @@ pub struct GuiApp {
     boards: Vec<BoardInfo>,
     selection: Option<Selection>,
     tab: Tab,
+    /// Which editor tab is open under the keyboard.
+    editor_tab: EditorTab,
     job: Option<Job>,
     status: Vec<(bool, String)>,
     layer: Option<LayerView>,
@@ -623,6 +646,7 @@ impl GuiApp {
             boards,
             selection: None,
             tab: Tab::Keymap,
+            editor_tab: EditorTab::Custom,
             job: None,
             status: Vec::new(),
             layer: None,
@@ -700,6 +724,14 @@ impl GuiApp {
                 // old screenshot flag working.
                 "advanced" | "avancado" => Tab::About,
                 _ => Tab::Keymap,
+            };
+        }
+        // Deterministic editor tab under the keyboard, for screenshots.
+        if let Ok(tab) = std::env::var("EPOMAKER_GUI_EDITOR_TAB") {
+            self.editor_tab = match tab.as_str() {
+                "avancado" | "advanced" => EditorTab::Advanced,
+                "outras" | "other" => EditorTab::Other,
+                _ => EditorTab::Custom,
             };
         }
         // Deterministic screenshot state: the editor open on one slot.
@@ -1843,11 +1875,10 @@ impl GuiApp {
             .inner_margin(egui::Margin {
                 left: 20,
                 right: 20,
-                top: 14,
-                bottom: 12,
+                top: 10,
+                bottom: 8,
             });
         egui::TopBottomPanel::top("topbar")
-            .exact_height(62.0)
             .frame(frame)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -1904,8 +1935,8 @@ impl GuiApp {
         let mut pick: Option<Selection> = None;
         ui.vertical(|ui| {
             ui.label(
-                RichText::new("DISPOSITIVO ATIVO")
-                    .size(theme.type_scale.micro)
+                RichText::new("Dispositivo")
+                    .size(theme.type_scale.small)
                     .color(theme.palette.text_muted)
                     .strong(),
             );
@@ -1970,8 +2001,8 @@ impl GuiApp {
         let demo = self.is_demo();
         ui.vertical(|ui| {
             ui.label(
-                RichText::new("MODO")
-                    .size(theme.type_scale.micro)
+                RichText::new("Modo")
+                    .size(theme.type_scale.small)
                     .color(p.text_muted)
                     .strong(),
             );
@@ -2045,13 +2076,13 @@ impl GuiApp {
         let frame = egui::Frame::new()
             .fill(p.sidebar_bg)
             .inner_margin(egui::Margin {
-                left: 12,
-                right: 12,
-                top: 16,
+                left: 14,
+                right: 14,
+                top: 14,
                 bottom: 12,
             });
         egui::SidePanel::left("nav")
-            .exact_width(236.0)
+            .exact_width(264.0)
             .resizable(false)
             .frame(frame)
             .show(ctx, |ui| {
@@ -2066,20 +2097,18 @@ impl GuiApp {
                     }))
                     .show_inside(ui, |ui| {
                         self.device_card(ui);
-                        ui.add_space(theme.spacing.sm);
-                        ui.label(
-                            RichText::new("um slot por vez · releitura comparada")
-                                .size(theme.type_scale.micro)
-                                .color(p.text_faint),
-                        );
                     });
+                ui.add_space(8.0);
                 ui.label(
-                    RichText::new("SEÇÕES")
-                        .size(theme.type_scale.micro)
-                        .color(p.text_faint)
-                        .strong(),
+                    RichText::new("Seções")
+                        .size(theme.type_scale.small)
+                        .color(Color32::from_white_alpha(140))
+                        .font(FontId::new(
+                            theme.type_scale.small,
+                            FontFamily::Name(theme.fonts.strong.into()),
+                        )),
                 );
-                ui.add_space(theme.spacing.sm);
+                ui.add_space(6.0);
                 let board = self.board();
                 for tab in Tab::NAV {
                     let applicable = match tab {
@@ -2115,61 +2144,111 @@ impl GuiApp {
                     }
                     ui.add_space(2.0);
                 }
-
             });
     }
 
-    /// The bottom card: what the selected board actually is.
+    /// The bottom card: what the selected board actually is, in the vendor
+    /// card's language — big name, a mint keyboard thumbnail, a model badge.
     fn device_card(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
         let board = self.board();
+        let (name, detail, model, usb) = match (&board, self.selection) {
+            (Some(board), _) => match board.model.split_once(" — ") {
+                Some((name, tail)) => (
+                    short_model(name),
+                    tail.to_string(),
+                    short_model(name),
+                    board.usb(),
+                ),
+                None => (
+                    short_model(&board.model),
+                    board.family.clone(),
+                    short_model(&board.model),
+                    board.usb(),
+                ),
+            },
+            (None, Some(Selection::Demo)) => (
+                "HE65 V2".to_string(),
+                "captura real · nenhum HID aberto".to_string(),
+                "HE65 V2".to_string(),
+                "3151:5030".to_string(),
+            ),
+            (None, Some(Selection::MouseDemo)) => (
+                "CH585".to_string(),
+                "fixture · valores de exemplo".to_string(),
+                "CH585".to_string(),
+                "—".to_string(),
+            ),
+            _ => (
+                "Nenhum".to_string(),
+                "nenhuma placa selecionada".to_string(),
+                "—".to_string(),
+                "—".to_string(),
+            ),
+        };
         egui::Frame::new()
             .fill(p.surface_inverse)
             .stroke(Stroke::new(1.0_f32, p.surface_inverse))
             .corner_radius(theme.radius.md())
-            .inner_margin(theme.spacing.md)
+            .inner_margin(egui::Margin::same(15))
             .show(ui, |ui| {
-                // The frame inherits the panel's bottom-up layout; force a
-                // top-down column so the card reads title first.
                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(
-                        RichText::new("DISPOSITIVO")
-                            .size(theme.type_scale.micro)
-                            .color(p.key_text_muted)
-                            .strong(),
-                    );
-                    let (name, detail) = match (&board, self.selection) {
-                        (Some(board), _) => match board.model.split_once(" — ") {
-                            Some((name, tail)) => (name.to_string(), tail.to_string()),
-                            None => (board.model.clone(), board.family.clone()),
-                        },
-                        (None, Some(Selection::Demo)) => (
-                            "HE65 V2 · captura real".to_string(),
-                            "nenhum HID aberto".to_string(),
-                        ),
-                        (None, Some(Selection::MouseDemo)) => (
-                            "Mouse CH585 · fixture".to_string(),
-                            "valores de exemplo".to_string(),
-                        ),
-                        _ => ("nenhum".to_string(), "—".to_string()),
-                    };
-                    ui.add_space(2.0);
-                    ui.label(widgets::strong(&theme, name, theme.type_scale.heading).color(p.key_text));
-                    ui.label(
-                        RichText::new(detail)
-                            .size(theme.type_scale.small)
-                            .color(p.key_text_muted),
-                    );
-                    ui.add_space(theme.spacing.sm);
-                    let (divider, _) =
-                        ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+                    // Big name on the left, mint keyboard thumbnail on the right,
+                    // in the same order and size as the vendor's device card.
+                    let text_width = (ui.available_width() - 56.0).max(80.0);
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.set_max_width(text_width);
+                            ui.label(
+                                RichText::new(&name)
+                                    .font(FontId::new(
+                                        theme.type_scale.device,
+                                        FontFamily::Name(theme.fonts.strong.into()),
+                                    ))
+                                    .color(p.key_text),
+                            );
+                            ui.label(
+                                RichText::new(&detail)
+                                    .size(theme.type_scale.small)
+                                    .color(p.key_text_muted),
+                            );
+                        });
+                        let (thumb, _) =
+                            ui.allocate_exact_size(Vec2::splat(44.0), Sense::hover());
+                        widgets::draw_icon(ui.painter(), Icon::Keyboard, thumb, p.accent);
+                    });
+                    ui.add_space(10.0);
+                    let (divider, _) = ui
+                        .allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
                     ui.painter()
                         .rect_filled(divider, CornerRadius::ZERO, p.inverse_border);
-                    ui.add_space(theme.spacing.sm);
+                    ui.add_space(8.0);
+                    // Model badge: the pill language of the top bar, on dark.
+                    let pill = Rect::from_min_size(
+                        ui.cursor().min,
+                        Vec2::new(
+                            widgets::estimate_width(&model, theme.type_scale.small) + 20.0,
+                            20.0,
+                        ),
+                    );
+                    ui.advance_cursor_after_rect(pill);
+                    ui.painter()
+                        .rect_filled(pill, CornerRadius::same(10), p.accent);
+                    ui.painter().text(
+                        pill.center(),
+                        Align2::CENTER_CENTER,
+                        &model,
+                        FontId::new(
+                            theme.type_scale.small,
+                            FontFamily::Name(theme.fonts.strong.into()),
+                        ),
+                        p.text,
+                    );
+                    ui.add_space(8.0);
+                    widgets::key_value_on_dark(ui, &theme, "USB", &usb, None);
                     if let Some(board) = &board {
-                        widgets::key_value_on_dark(ui, &theme, "USB", &board.usb(), None);
                         widgets::key_value_on_dark(
                             ui,
                             &theme,
@@ -2193,13 +2272,12 @@ impl GuiApp {
                             Some(if board.config_collection { p.ok } else { p.warn }),
                         );
                         if board.records > 1 {
-                            ui.add_space(theme.spacing.xs);
                             ui.label(
                                 RichText::new(format!(
                                     "{} registros no catálogo",
                                     board.records
                                 ))
-                                .size(theme.type_scale.micro)
+                                .size(theme.type_scale.small)
                                 .color(p.warn),
                             );
                         }
@@ -2279,145 +2357,148 @@ impl GuiApp {
         });
     }
 
-    fn editor_panel(&mut self, ctx: &egui::Context) {
+    /// The area under the keyboard: tabs plus the panel they open, exactly the
+    /// shape of the vendor app (keyboard on top, editor below in tabs).
+    fn editor_tabs(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
-        let panel = egui::Frame::new()
-            .fill(theme.palette.surface)
-            .stroke(Stroke::new(1.0_f32, theme.palette.border))
-            .inner_margin(egui::Margin::symmetric(16, 4));
-        egui::SidePanel::right("editor")
-            .default_width(360.0)
-            .width_range(320.0..=520.0)
-            .frame(panel)
-            .show(ctx, |ui| {
-                let theme = self.theme;
-                ui.add_space(theme.spacing.md);
-                ui.label(
-                    RichText::new("EDITOR")
-                        .size(theme.type_scale.micro)
-                        .color(theme.palette.text_muted)
-                        .strong(),
-                );
-                ui.label(widgets::strong(&theme, "Tecla", theme.type_scale.title));
-                ui.add_space(theme.spacing.sm);
-                let Some(slot) = self.selected_slot else {
-                    ui.label(
-                        RichText::new("clique numa tecla do desenho, ou num slot da matriz, \
-                             para editar um slot por vez")
-                            .size(theme.type_scale.small)
-                            .color(theme.palette.text_muted),
-                    );
-                    ui.add_space(theme.spacing.lg);
-                    ui.label(
-                        RichText::new("COMO A ESCRITA ANDA")
-                            .size(theme.type_scale.micro)
-                            .color(theme.palette.text_muted)
-                            .strong(),
-                    );
-                    ui.add_space(theme.spacing.xs);
-                    for (index, step) in [
-                        "ler a camada (8 páginas de 64 bytes)",
-                        "escolher o usage novo na lista",
-                        "confirmar o frame exato em hex",
-                        "reler a página e comparar com o enviado",
-                    ]
-                    .iter()
-                    .enumerate()
-                    {
-                        ui.horizontal(|ui| {
-                            widgets::pill(
-                                ui,
-                                &theme,
-                                &format!("{}", index + 1),
-                                PillTone::Muted,
-                            );
-                            ui.label(
-                                RichText::new(*step)
-                                    .size(theme.type_scale.small)
-                                    .color(theme.palette.text_muted),
-                            );
-                        });
-                        ui.add_space(theme.spacing.xs);
-                    }
-                    ui.add_space(theme.spacing.md);
-                    ui.separator();
-                    ui.add_space(theme.spacing.sm);
-                    self.write_report_ui(ui);
-                    return;
-                };
-                let (current, geo) = match self.layer.as_ref() {
-                    Some(layer) => (
-                        layer.slots[slot as usize],
-                        layout::key_for_slot(slot).copied(),
-                    ),
-                    None => (KeySlot::None, None),
-                };
-                ui.label(
-                    RichText::new(format!(
-                        "slot {slot}{}",
-                        geo.map(|g| format!(" — tecla {}", g.name)).unwrap_or_default()
-                    ))
-                    .strong(),
-                );
-                ui.label(
-                    RichText::new(format!(
-                        "atual: {}  ·  bytes {}",
-                        usage::slot_label(current),
-                        frame::hex(&current.encode())
-                    ))
-                    .monospace(),
-                );
-                ui.add_space(6.0);
+        let p = theme.palette;
+        let labels: Vec<&str> = EditorTab::ALL.iter().map(|tab| tab.label()).collect();
+        let current = EditorTab::ALL
+            .iter()
+            .position(|tab| *tab == self.editor_tab)
+            .unwrap_or(0);
+        if let Some(index) = widgets::tab_strip(ui, &theme, &labels, current) {
+            self.editor_tab = EditorTab::ALL[index];
+        }
+        // The panel hangs from the tab row: flat top, rounded bottom, hairline.
+        egui::Frame::new()
+            .fill(p.surface)
+            .stroke(Stroke::new(1.0_f32, p.border))
+            .corner_radius(CornerRadius {
+                nw: 0,
+                ne: theme.radius.md,
+                sw: theme.radius.md,
+                se: theme.radius.md,
+            })
+            .inner_margin(theme.spacing.md)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                match self.editor_tab {
+                    EditorTab::Custom => self.slot_editor(ui),
+                    EditorTab::Advanced => self.advanced_editor(ui),
+                    EditorTab::Other => self.other_editor(ui),
+                }
+            });
+    }
 
+    /// The remap editor: the selected slot on the left, the character grid on
+    /// the right, Confirmar and Descartar underneath.
+    fn slot_editor(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let Some(slot) = self.selected_slot else {
+            ui.label(
+                RichText::new("Selecione uma tecla do teclado para editar um slot por vez.")
+                    .size(theme.type_scale.body)
+                    .color(p.text_muted),
+            );
+            return;
+        };
+        let (current, geo) = match self.layer.as_ref() {
+            Some(layer) => (
+                layer.slots[slot as usize],
+                layout::key_for_slot(slot).copied(),
+            ),
+            None => (KeySlot::None, None),
+        };
+        let before = current.encode();
+        let after = self.choice.bytes();
+        let can_write = after != before;
+
+        ui.horizontal_top(|ui| {
+            // ------------------------------------------------- left: the slot
+            ui.vertical(|ui| {
+                ui.set_width(300.0);
+                ui.label(
+                    RichText::new(format!(
+                        "Slot {slot}{}",
+                        geo.map(|g| format!("  ·  {}", g.name)).unwrap_or_default()
+                    ))
+                    .font(FontId::new(
+                        theme.type_scale.heading,
+                        FontFamily::Name(theme.fonts.strong.into()),
+                    ))
+                    .color(p.text),
+                );
+                ui.add_space(2.0);
+                ui.label(
+                    RichText::new(format!(
+                        "atual: {}  ·  {}",
+                        usage::slot_label(current),
+                        frame::hex(&before)
+                    ))
+                    .monospace()
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
                 if UsageCode::from_slot(current).is_none() {
+                    ui.add_space(4.0);
                     ui.label(
                         RichText::new(
-                            "este slot guarda um valor que o editor não produz (macro, combo, mouse). \
-                             Escolher uma tecla abaixo o substitui.",
+                            "este slot guarda um valor que o editor não produz (macro, combo, mouse); \
+                             escolher uma tecla abaixo o substitui.",
                         )
-                        .small()
+                        .size(theme.type_scale.small)
                         .color(WARN),
                     );
                 }
-                ui.label(RichText::new("nova tecla").small().color(MUTED));
-                let selected_text = self.choice.full();
+                ui.add_space(8.0);
+                ui.label(
+                    RichText::new("Nova tecla")
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+                ui.add_space(2.0);
                 egui::ComboBox::from_id_salt("catalogo")
-                    .selected_text(selected_text)
-                    .width(ui.available_width() - 8.0)
+                    .selected_text(
+                        RichText::new(self.choice.full()).size(theme.type_scale.small),
+                    )
+                    .width(280.0)
                     .show_ui(ui, |ui| {
                         for group in usage::groups() {
-                            ui.label(RichText::new(group).small().strong());
+                            ui.label(
+                                RichText::new(group)
+                                    .size(theme.type_scale.small)
+                                    .color(p.text_muted),
+                            );
                             for option in usage::CATALOG.iter().filter(|o| o.group == group) {
                                 ui.selectable_value(&mut self.choice, option.code, option.label);
                             }
                             ui.separator();
                         }
                     });
-
                 ui.add_space(8.0);
-                let after = self.choice.bytes();
-                let before = current.encode();
                 ui.label(
                     RichText::new(format!(
-                        "antes {}   →   depois {}",
+                        "antes {}  →  depois {}",
                         frame::hex(&before),
                         frame::hex(&after)
                     ))
                     .monospace()
-                    .small(),
+                    .size(theme.type_scale.small)
+                    .color(p.text),
                 );
-
-                ui.add_space(6.0);
+                ui.add_space(10.0);
                 ui.horizontal(|ui| {
                     let label = if self.dry_run || self.is_demo() {
-                        "Escrever (dry-run)…"
+                        "Confirmar"
                     } else {
-                        "Escrever slot…"
+                        "Confirmar"
                     };
                     if widgets::primary_button_enabled(
                         ui,
                         &theme,
-                        after != before,
+                        can_write,
                         label,
                         "a tecla já tem esse valor; escolha outro na lista",
                     )
@@ -2425,10 +2506,13 @@ impl GuiApp {
                     {
                         self.open_confirm_for_slot();
                     }
+                    ui.add_space(theme.spacing.sm);
                     if ui
                         .add_enabled(
                             self.layer.as_ref().map(|l| l.dirty()).unwrap_or(false),
-                            egui::Button::new("Descartar alterações"),
+                            egui::Button::new(
+                                RichText::new("Descartar").size(theme.type_scale.button),
+                            ),
                         )
                         .clicked()
                     {
@@ -2439,28 +2523,179 @@ impl GuiApp {
                     }
                 });
                 if self.is_demo() {
+                    ui.add_space(4.0);
                     ui.label(
                         RichText::new(
-                            "captura real: escrever aqui só simula, porque nenhum HID está aberto",
+                            "captura real: confirmar aqui só simula, porque nenhum HID está aberto",
                         )
-                        .small()
+                        .size(theme.type_scale.small)
                         .color(WARN),
                     );
                 }
-                if let Some(layer) = &self.layer {
-                    if layer.source == Source::Capture && !self.is_demo() {
+            });
+            ui.add_space(theme.spacing.lg);
+
+            // ------------------------------------------- right: character grid
+            ui.vertical(|ui| {
+                ui.label(
+                    RichText::new("Caracteres básicos")
+                        .font(FontId::new(
+                            theme.type_scale.heading,
+                            FontFamily::Name(theme.fonts.strong.into()),
+                        ))
+                        .color(p.text),
+                );
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new("letras, dígitos e símbolos")
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+                ui.add_space(4.0);
+                // One grid, four rows: the same "Basic Characters" block the
+                // vendor screen shows, not three stacks with their own rules.
+                egui::Grid::new("grade-caracteres")
+                    .num_columns(15)
+                    .spacing(Vec2::new(4.0, 4.0))
+                    .show(ui, |ui| {
+                        let mut column = 0;
+                        for group in ["Letras", "Dígitos", "Símbolos"] {
+                            for option in usage::CATALOG.iter().filter(|o| o.group == group) {
+                                if widgets::keycap(
+                                    ui,
+                                    &theme,
+                                    option.label,
+                                    self.choice == option.code,
+                                )
+                                .clicked()
+                                {
+                                    self.choice = option.code;
+                                }
+                                column += 1;
+                                if column == 15 {
+                                    ui.end_row();
+                                    column = 0;
+                                }
+                            }
+                        }
+                        if column != 0 {
+                            ui.end_row();
+                        }
+                    });
+            });
+        });
+    }
+
+    /// The advanced inventory: the keys the 65 % block does not draw and the
+    /// matrix slots that have no cap, where they used to live beside the
+    /// keyboard. Only reachable with the advanced switch on.
+    fn advanced_editor(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        ui.label(
+            RichText::new("Teclas fora do bloco")
+                .font(FontId::new(
+                    theme.type_scale.heading,
+                    FontFamily::Name(theme.fonts.strong.into()),
+                ))
+                .color(p.text),
+        );
+        ui.label(
+            RichText::new("três teclas que o firmware endereça mas o bloco 65% não desenha")
+                .size(theme.type_scale.small)
+                .color(p.text_muted),
+        );
+        ui.add_space(6.0);
+        self.media_cluster(ui);
+        ui.add_space(10.0);
+        ui.label(
+            RichText::new("Matriz")
+                .font(FontId::new(
+                    theme.type_scale.heading,
+                    FontFamily::Name(theme.fonts.strong.into()),
+                ))
+                .color(p.text),
+        );
+        ui.label(
+            RichText::new(format!(
+                "{} slots sem tecla física; clicar seleciona igual",
+                layout::unmapped_slots().len()
+            ))
+            .size(theme.type_scale.small)
+            .color(p.text_muted),
+        );
+        ui.add_space(4.0);
+        self.matrix_strip(ui);
+    }
+
+    /// The session read-out: what the last write did and where the grid came
+    /// from. This is the same report the old right-hand panel ended with.
+    fn other_editor(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let (source, profile) = match &self.layer {
+            Some(layer) => (
+                match layer.source {
+                    Source::Device => "lido da placa (HID)",
+                    Source::Capture => "captura real embutida",
+                },
+                layer.profile + 1,
+            ),
+            None => ("nenhuma leitura nesta sessão", 0),
+        };
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(300.0);
+                ui.label(
+                    RichText::new("Origem da grade")
+                        .font(FontId::new(
+                            theme.type_scale.heading,
+                            FontFamily::Name(theme.fonts.strong.into()),
+                        ))
+                        .color(p.text),
+                );
+                ui.add_space(4.0);
+                for (key, value) in [
+                    ("Fonte", source.to_string()),
+                    ("Perfil", profile.to_string()),
+                    (
+                        "Alterações pendentes",
+                        if self.layer.as_ref().map(|l| l.dirty()).unwrap_or(false) {
+                            "sim".to_string()
+                        } else {
+                            "não".to_string()
+                        },
+                    ),
+                    ("dry-run", sim(self.dry_run).to_string()),
+                ] {
+                    ui.horizontal(|ui| {
                         ui.label(
-                            RichText::new(
-                                "a grade mostra a captura real até você clicar em \"Ler da placa\"",
-                            )
-                            .small()
-                            .color(MUTED),
+                            RichText::new(key)
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
                         );
-                    }
+                        ui.label(
+                            RichText::new(value)
+                                .size(theme.type_scale.small)
+                                .color(p.text),
+                        );
+                    });
                 }
-                ui.separator();
+            });
+            ui.add_space(theme.spacing.lg);
+            ui.vertical(|ui| {
+                ui.label(
+                    RichText::new("Última escrita")
+                        .font(FontId::new(
+                            theme.type_scale.heading,
+                            FontFamily::Name(theme.fonts.strong.into()),
+                        ))
+                        .color(p.text),
+                );
+                ui.add_space(4.0);
                 self.write_report_ui(ui);
             });
+        });
     }
 
     fn write_report_ui(&mut self, ui: &mut egui::Ui) {
@@ -2512,7 +2747,7 @@ impl GuiApp {
             }
             Verdict::Mismatch { expected, got } => {
                 ui.label(
-                    RichText::new("A LEITURA DE VOLTA NÃO CONFERE")
+                    RichText::new("A leitura de volta não confere")
                         .strong()
                         .color(DANGER),
                 );
@@ -2545,25 +2780,32 @@ impl GuiApp {
             Some(layer) => (
                 layer.profile,
                 match layer.source {
-                    Source::Device => "lido da placa (HID)",
-                    Source::Capture => "captura real embutida",
+                    Source::Device => "lido da placa",
+                    Source::Capture => "captura real",
                 },
             ),
-            None => (0, "nenhuma leitura nesta sessão"),
+            None => (0, "não lido"),
         };
 
+        // One dense card: controls, the keyboard and its legend, no air.
         widgets::card_frame(&theme).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            widgets::card_header(
-                ui,
-                &theme,
-                "Layout",
-                Some("Common67_beat65 · 67 teclas · 128 slots por perfil"),
-                |ui| {
-                    if ui.button("Captura real").clicked() {
-                        want_capture = true;
-                    }
-                    ui.add_space(theme.spacing.sm);
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("Layout")
+                        .font(FontId::new(
+                            theme.type_scale.heading,
+                            FontFamily::Name(theme.fonts.strong.into()),
+                        ))
+                        .color(p.text),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new("Common67_beat65 · 66 teclas")
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if widgets::primary_button_enabled(
                         ui,
                         &theme,
@@ -2575,14 +2817,26 @@ impl GuiApp {
                     {
                         want_read = true;
                     }
-                },
-            );
+                    ui.add_space(theme.spacing.sm);
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("Captura real").size(theme.type_scale.small),
+                            )
+                            .min_size(Vec2::new(0.0, 28.0)),
+                        )
+                        .clicked()
+                    {
+                        want_capture = true;
+                    }
+                });
+            });
+            ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new("PERFIL")
-                        .size(theme.type_scale.micro)
-                        .color(p.text_muted)
-                        .strong(),
+                    RichText::new("Perfil")
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
                 );
                 if let Some(index) = widgets::segmented(
                     ui,
@@ -2595,44 +2849,19 @@ impl GuiApp {
                 }
                 ui.add_space(theme.spacing.sm);
                 ui.label(
-                    RichText::new(format!(
-                        "fonte: {source} · perfil {} · grade 65% (Common67_beat65)",
-                        profile + 1
-                    ))
-                    .size(theme.type_scale.small)
-                    .color(p.text_muted),
-                );
-            });
-            ui.add_space(theme.spacing.md);
-            self.keyboard(ui, None);
-            ui.add_space(theme.spacing.sm);
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(format!("66 teclas · eixo de {}u", keygrid::grid_width()))
-                        .size(theme.type_scale.micro)
+                    RichText::new(format!("{source} · perfil {}", profile + 1))
+                        .size(theme.type_scale.small)
                         .color(p.text_muted),
                 );
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    widgets::legend_chip(ui, &theme, p.key_bg, p.key_border, "repouso");
-                    widgets::legend_chip(ui, &theme, p.key_bg_selected, p.accent, "selecionada");
-                    widgets::legend_chip(ui, &theme, p.key_bg_dirty, p.warn, "alterada");
-                    widgets::legend_chip(ui, &theme, p.key_bg_fn, p.info, "camada Fn");
-                });
             });
+            ui.add_space(8.0);
+            self.keyboard(ui, None);
+            ui.add_space(6.0);
+            self.keyboard_legend(ui);
         });
 
-        ui.add_space(theme.spacing.xl);
-        let extra_hint = "três teclas que o firmware endereça mas o bloco 65% não desenha";
-        widgets::card(ui, &theme, "Teclas fora do bloco", Some(extra_hint), |ui| {
-            self.media_cluster(ui);
-        });
-
-        ui.add_space(theme.spacing.xl);
-        let unmapped = layout::unmapped_slots().len();
-        let matrix_hint = format!("{unmapped} slots sem tecla física; clicar seleciona igual");
-        widgets::card(ui, &theme, "Matriz", Some(&matrix_hint), |ui| {
-            self.matrix_strip(ui);
-        });
+        ui.add_space(8.0);
+        self.editor_tabs(ui);
 
         if want_read {
             self.read_layer();
@@ -2645,6 +2874,35 @@ impl GuiApp {
                 layer.profile = profile;
             }
         }
+    }
+
+    /// The colour legend directly under the keyboard, as in the vendor app:
+    /// mint = modified, yellow = disabled, grey = rest, bright mint = selected.
+    fn keyboard_legend(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(format!(
+                    "66 teclas · eixo de {}u",
+                    keygrid::grid_width()
+                ))
+                .size(theme.type_scale.small)
+                .color(p.text_muted),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                widgets::legend_chip(ui, &theme, p.key_bg, p.key_border_idle, "repouso");
+                widgets::legend_chip(ui, &theme, p.key_bg_selected, p.text, "selecionada");
+                widgets::legend_chip(
+                    ui,
+                    &theme,
+                    p.key_bg_forbidden,
+                    p.key_border_forbidden,
+                    "desabilitada",
+                );
+                widgets::legend_chip(ui, &theme, p.key_bg_dirty, p.key_bg_dirty, "alterada");
+            });
+        });
     }
 
     /// The keyboard. `fn_slots`, when an image was read, adds the Fn legend to
@@ -2660,7 +2918,7 @@ impl GuiApp {
             );
             return;
         };
-        let width = ui.available_width().min(1120.0).max(360.0);
+        let width = ui.available_width().min(980.0).max(360.0);
         let metrics = Metrics::for_width(width);
         let pad = theme.spacing.md;
         let (plate, _) = ui.allocate_exact_size(
@@ -2702,6 +2960,8 @@ impl GuiApp {
                 KeyLook::Selected
             } else if changed {
                 KeyLook::Dirty
+            } else if matches!(value, KeySlot::None) {
+                KeyLook::Disabled
             } else if overlay.is_some() {
                 KeyLook::FnLayer
             } else if response.hovered() {
@@ -2748,15 +3008,26 @@ impl GuiApp {
                 let mut button = egui::Button::new(
                     RichText::new(text)
                         .size(theme.type_scale.small)
-                        .color(p.key_text),
+                        .color(if changed { p.key_text } else { p.text })
+                        .font(FontId::new(
+                            theme.type_scale.small,
+                            FontFamily::Name(theme.fonts.strong.into()),
+                        )),
                 )
+                .corner_radius(theme.radius.sm())
                 .min_size(Vec2::new(150.0, 34.0));
                 button = if selected {
-                    button.fill(p.key_bg_selected).stroke(Stroke::new(1.0_f32, p.accent))
+                    button.fill(p.key_bg_selected).stroke(Stroke::new(2.0_f32, p.text))
                 } else if changed {
-                    button.fill(p.key_bg_dirty).stroke(Stroke::new(1.0_f32, p.warn))
+                    button.fill(p.key_bg_dirty).stroke(Stroke::new(1.0_f32, p.key_bg_dirty))
+                } else if matches!(value, KeySlot::None) {
+                    button
+                        .fill(p.key_bg_forbidden)
+                        .stroke(Stroke::new(1.0_f32, p.key_border_forbidden))
                 } else {
-                    button.fill(p.key_bg).stroke(Stroke::new(1.0_f32, p.key_border))
+                    button
+                        .fill(p.key_bg)
+                        .stroke(Stroke::new(1.0_f32, p.key_border_idle))
                 };
                 if ui.add(button).clicked() {
                     self.select_slot(*slot);
@@ -3160,7 +3431,7 @@ impl GuiApp {
                 got,
             } => {
                 ui.label(
-                    RichText::new("A RELEITURA DO MACRO NÃO CONFERE")
+                    RichText::new("A releitura do macro não confere")
                         .strong()
                         .color(DANGER),
                 );
@@ -4472,7 +4743,7 @@ impl GuiApp {
                             ("fonte de hex", theme.fonts.mono),
                             (
                                 "paleta",
-                                "provisória: neutra escura (re/analysis/ui/DESIGN.md ausente)",
+                                "tema claro do app oficial (re/analysis/ui/DESIGN.md)",
                             ),
                             ("caminho verificado", "um slot por vez, com releitura comparada"),
                         ];
@@ -4673,7 +4944,7 @@ impl GuiApp {
                     }
                     ui.label(
                         RichText::new(
-                            "NÃO VERIFICADO EM HARDWARE: a escrita de macro nunca foi provada \
+                            "Não verificado em hardware: a escrita de macro nunca foi provada \
                              nesta placa; o que for enviado fica até ser sobrescrito.",
                         )
                         .strong()
@@ -4745,7 +5016,7 @@ impl GuiApp {
                     }
                     ui.label(
                         RichText::new(
-                            "NÃO VERIFICADO EM HARDWARE: os frames vêm do codec CH585, não de \
+                            "Não verificado em hardware: os frames vêm do codec CH585, não de \
                              uma escrita provada nesta placa.",
                         )
                         .strong()
@@ -4819,7 +5090,7 @@ impl GuiApp {
                     }
                     ui.label(
                         RichText::new(
-                            "NÃO VERIFICADO EM HARDWARE: os frames vêm do codec da família, não \
+                            "Não verificado em hardware: os frames vêm do codec da família, não \
                              de uma escrita provada nesta placa.",
                         )
                         .strong()
@@ -4898,7 +5169,7 @@ impl GuiApp {
                     }
                     ui.label(
                         RichText::new(
-                            "NÃO VERIFICADO EM HARDWARE: reescreve regiões inteiras em lote. \
+                            "Não verificado em hardware: reescreve regiões inteiras em lote. \
                              A conferência é feita relendo cada região depois da escrita.",
                         )
                         .strong()
@@ -5042,23 +5313,20 @@ impl eframe::App for GuiApp {
         self.poll(ctx);
         self.top_bar(ctx);
         self.nav_panel(ctx);
-        if self.tab == Tab::Keymap {
-            self.editor_panel(ctx);
-        }
         self.status_panel(ctx);
 
         let theme = self.theme;
         let frame = egui::Frame::new()
             .fill(theme.palette.app_bg)
             .inner_margin(egui::Margin {
-                left: 24,
-                right: 24,
-                top: 20,
-                bottom: 16,
+                left: 20,
+                right: 20,
+                top: 14,
+                bottom: 12,
             });
         egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
             self.content_header(ui);
-            ui.add_space(theme.spacing.lg);
+            ui.add_space(theme.spacing.md);
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
@@ -5078,6 +5346,12 @@ impl eframe::App for GuiApp {
 
         self.confirmation(ctx);
     }
+}
+
+/// Drop the vendor prefix the rail card does not show: the official card reads
+/// "HE65 V2", while the catalogue row is "EPOMAKER HE65 V2".
+fn short_model(model: &str) -> String {
+    model.strip_prefix("EPOMAKER ").unwrap_or(model).to_string()
 }
 
 /// Truncate a key label so it fits a key of `w` units.
@@ -5183,7 +5457,7 @@ fn mouse_outcome_ui(ui: &mut egui::Ui, outcome: Option<&(MousePlan, MouseOutcome
         }
         MouseVerdict::Mismatch { expected, got } => {
             ui.label(
-                RichText::new("A LEITURA DE VOLTA NÃO CONFERE")
+                RichText::new("A leitura de volta não confere")
                     .strong()
                     .color(DANGER),
             );
@@ -5271,7 +5545,7 @@ fn setting_outcome_ui(ui: &mut egui::Ui, outcome: Option<&(SettingPlan, SettingO
         }
         SettingVerdict::Mismatch { expected, got } => {
             ui.label(
-                RichText::new("A LEITURA DE VOLTA NÃO CONFERE")
+                RichText::new("A leitura de volta não confere")
                     .strong()
                     .color(DANGER),
             );

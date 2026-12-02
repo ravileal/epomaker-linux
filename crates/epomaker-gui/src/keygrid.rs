@@ -106,9 +106,10 @@ impl Metrics {
         (self.pitch - self.gap).max(1.0)
     }
 
-    /// Height of a row.
+    /// Height of a row. The vendor's caps are wider than tall; without the
+    /// ceiling the grid grows with the window and eats the editor below it.
     pub fn row_height(&self) -> f32 {
-        self.unit().max(MIN_KEY_HEIGHT)
+        self.unit().clamp(MIN_KEY_HEIGHT, 46.0)
     }
 
     /// Height of the whole grid.
@@ -133,12 +134,12 @@ impl Metrics {
     /// Font for a key's main legend: scales with the cap, clamped to a legible
     /// band so a 1u key and a 6.25u Space stay readable.
     pub fn legend(&self) -> FontId {
-        FontId::proportional((self.unit() * 0.34).clamp(10.0, 16.0))
+        FontId::proportional((self.unit() * 0.28).clamp(9.0, 13.0))
     }
 
     /// Font for the small legends (slot id, Fn value).
     pub fn small_legend(&self) -> FontId {
-        FontId::monospace((self.unit() * 0.21).clamp(8.0, 10.0))
+        FontId::monospace((self.unit() * 0.18).clamp(7.0, 10.0))
     }
 }
 
@@ -153,6 +154,8 @@ pub enum KeyLook {
     Selected,
     /// The value differs from what was read.
     Dirty,
+    /// The slot is dead (all-zero on the base layer): drawn yellow.
+    Disabled,
     /// The Fn layer has a value for this key and the Fn overlay is on.
     FnLayer,
 }
@@ -173,18 +176,28 @@ pub struct KeyVisual<'a> {
 /// Paint one key cap.
 pub fn draw_key(painter: &Painter, theme: &Theme, metrics: &Metrics, rect: Rect, visual: &KeyVisual) {
     let p = theme.palette;
-    // States as the official key face defines them (§7 of DESIGN.md): dark at
-    // rest, mint when selected (with dark ink), teal when changed, red on the
-    // Fn layer. Only the selected face is light enough to need dark ink.
+    // The official remap screen colours a cap by what the slot is: light grey
+    // with dark ink at rest, mint when the slot was modified, yellow when the
+    // key is disabled, red on the Fn layer, and the bright mint for the slot
+    // the editor is showing.
     let (fill, stroke, stroke_width, ink): (Color32, Color32, f32, Color32) = match visual.look {
-        KeyLook::Rest => (p.key_bg, p.key_border, 1.0, p.key_text),
-        KeyLook::Hover => (p.key_bg_hover, p.key_border, 1.0, p.key_text),
-        KeyLook::Selected => (p.key_bg_selected, p.accent_hover, 1.5, p.text),
+        KeyLook::Rest => (p.key_bg, p.key_border_idle, 1.0, p.text),
+        KeyLook::Hover => (p.key_bg_hover, p.accent_hover, 1.0, p.text),
+        KeyLook::Selected => (p.key_bg_selected, p.text, 2.0, p.text),
         KeyLook::Dirty => (p.key_bg_dirty, p.key_bg_dirty, 1.0, p.key_text),
+        KeyLook::Disabled => (
+            p.key_bg_forbidden,
+            p.key_border_forbidden,
+            1.0,
+            p.text,
+        ),
         KeyLook::FnLayer => (p.key_bg_fn, p.key_bg_fn, 1.0, p.key_text),
     };
-    let bevel = if matches!(visual.look, KeyLook::Selected) {
-        Color32::from_black_alpha(24)
+    let bevel = if matches!(
+        visual.look,
+        KeyLook::Rest | KeyLook::Hover | KeyLook::Selected | KeyLook::Disabled
+    ) {
+        Color32::from_black_alpha(16)
     } else {
         Color32::from_white_alpha(24)
     };
@@ -208,7 +221,16 @@ pub fn draw_key(painter: &Painter, theme: &Theme, metrics: &Metrics, rect: Rect,
     } else {
         ink
     };
-    let sub_color = if visual.dim { p.text_muted } else { p.key_text_muted };
+    let sub_color = if visual.dim {
+        p.text_muted
+    } else if matches!(
+        visual.look,
+        KeyLook::Rest | KeyLook::Hover | KeyLook::Selected | KeyLook::Disabled
+    ) {
+        p.text_muted
+    } else {
+        p.key_text_muted
+    };
 
     let label = fit(visual.label, rect.width() - 6.0, &metrics.legend());
     if visual.fn_label.is_some() {

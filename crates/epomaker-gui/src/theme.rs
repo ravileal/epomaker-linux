@@ -89,10 +89,17 @@ pub struct Palette {
     pub warn: Color32,
     /// Error / system key (`--color-key-system`).
     pub danger: Color32,
-    /// Key face at rest (`--color-key-background-default`).
+    /// Key face at rest (the unmodified key in the official remap screen: a
+    /// light cap with dark ink, not the dark face the token set suggests).
     pub key_bg: Color32,
     /// Key face under the pointer — derived, the app has no such rule.
     pub key_bg_hover: Color32,
+    /// Border of an unmodified key.
+    pub key_border_idle: Color32,
+    /// Key face of a disabled slot (`--color-key-background-forbidden`).
+    pub key_bg_forbidden: Color32,
+    /// Border of a disabled slot (`--color-key-forbidden`).
+    pub key_border_forbidden: Color32,
     /// Key face when selected (`--color-background-selected`).
     pub key_bg_selected: Color32,
     /// Key face when the slot differs from what was read.
@@ -192,6 +199,8 @@ pub struct Shadows {
 pub struct TypeScale {
     /// Page title (20, `--font-size-xxlarge`).
     pub display: f32,
+    /// Device name in the rail card (24, measured outside the ramp).
+    pub device: f32,
     /// Panel title (18, `--font-size-xlarge`).
     pub title: f32,
     /// Card title (16, `--font-size-large`).
@@ -292,8 +301,11 @@ impl Theme {
                 ok: Color32::from_rgb(0x58, 0xBA, 0xA8),
                 warn: Color32::from_rgb(0xFF, 0x55, 0x55),
                 danger: Color32::from_rgb(0xFE, 0x45, 0x45),
-                key_bg: Color32::from_rgb(0x3E, 0x3E, 0x3E),
-                key_bg_hover: Color32::from_rgb(0x4E, 0x4E, 0x4E),
+                key_bg: Color32::from_rgb(0xEC, 0xEC, 0xEC),
+                key_bg_hover: Color32::from_rgb(0xF6, 0xF6, 0xF6),
+                key_border_idle: Color32::from_rgb(0xD5, 0xD5, 0xD5),
+                key_bg_forbidden: Color32::from_rgb(0xB9, 0xBC, 0x23),
+                key_border_forbidden: Color32::from_rgb(0x8F, 0x92, 0x12),
                 key_bg_selected: Color32::from_rgb(0x74, 0xEB, 0xD5),
                 key_bg_dirty: Color32::from_rgb(0x58, 0xBA, 0xA8),
                 key_bg_fn: Color32::from_rgb(0xFE, 0x45, 0x45),
@@ -334,6 +346,7 @@ impl Theme {
             },
             type_scale: TypeScale {
                 display: 20.0,
+                device: 24.0,
                 title: 18.0,
                 heading: 16.0,
                 body: 12.0,
@@ -534,9 +547,11 @@ mod tests {
         assert_eq!(p.accent, Color32::from_rgb(0x74, 0xEB, 0xD5));
         assert_eq!(p.accent_hover, Color32::from_rgb(0x58, 0xBA, 0xA8));
         assert_eq!(p.danger, Color32::from_rgb(0xFE, 0x45, 0x45));
-        assert_eq!(p.key_bg, Color32::from_rgb(0x3E, 0x3E, 0x3E));
+        assert_eq!(p.key_bg, Color32::from_rgb(0xEC, 0xEC, 0xEC));
+        assert_eq!(p.key_bg_forbidden, Color32::from_rgb(0xB9, 0xBC, 0x23));
         assert_eq!(p.key_bg_selected, p.accent);
         assert_eq!(p.key_bg_dirty, Color32::from_rgb(0x58, 0xBA, 0xA8));
+        assert_eq!(theme.type_scale.device, 24.0);
         assert_eq!(theme, Theme::default(), "default is the official theme");
     }
 
