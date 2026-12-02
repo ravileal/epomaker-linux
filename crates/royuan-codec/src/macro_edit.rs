@@ -1164,26 +1164,38 @@ impl MacroBlock {
     /// The page reports that write slot `index`, ready to be sent one at a
     /// time: 10 ms before the first, 100 ms after each, no reply expected.
     ///
-    /// gen2 addresses the page by profile with `0xFF` at byte 2 and a payload
-    /// length at byte 4; its header carries no slot, so `index` chooses which
-    /// slot's bytes go into the payload. yc500 addresses it by slot and flags
-    /// the final page in byte 4.
+    /// Both family headers come from the vendor's own `_setMacro`, byte for
+    /// byte; the earlier shape here had them swapped (it sent the gen2 header
+    /// with `0xFF`/length and the yc500 header with a last-page flag), which
+    /// neither vendor writes.
+    ///
+    /// * gen2 — `base_1ce4de03.pretty.js:718-731`:
+    ///   `[0x0B, slot, page, 56, last, 0, 0, ck]`, and only the pages that
+    ///   carry a non-zero byte are sent (`t.slice(…).some(a => a !== 0)`).
+    /// * yc500 — `ycbase_f756a515.pretty.js:44-55`:
+    ///   `[0x0B, slot, 0, 1, page, 0, 0, ck]`, **always five pages**, zeros
+    ///   included, and no last-page flag.
+    ///
+    /// `profile` is not part of either macro header; the slot comes first.
     pub fn page_frames(
         &self,
         family: Family,
-        profile: u8,
+        _profile: u8,
         index: usize,
     ) -> Result<Vec<Report>, MacroError> {
         let slot = self.slot_bytes(index)?;
-        let used_pages = (0..PAGES)
-            .rev()
-            .find(|page| {
-                let start = page * PAGE_PAYLOAD;
-                let end = (start + PAGE_PAYLOAD).min(SLOT_BYTES);
-                slot[start..end].iter().any(|byte| *byte != 0)
-            })
-            .map(|page| page + 1)
-            .unwrap_or(1);
+        let used_pages = match family {
+            Family::Gen2 => (0..PAGES)
+                .rev()
+                .find(|page| {
+                    let start = page * PAGE_PAYLOAD;
+                    let end = (start + PAGE_PAYLOAD).min(SLOT_BYTES);
+                    slot[start..end].iter().any(|byte| *byte != 0)
+                })
+                .map(|page| page + 1)
+                .unwrap_or(1),
+            Family::Yc500 => PAGES,
+        };
         let mut frames = Vec::with_capacity(used_pages);
         for page in 0..used_pages {
             let start = page * PAGE_PAYLOAD;
@@ -1192,18 +1204,17 @@ impl MacroBlock {
             let last = page + 1 == used_pages;
             let mut report = [0u8; REPORT_LEN];
             report[0] = family.macro_set();
+            report[1] = index as u8;
             match family {
                 Family::Gen2 => {
-                    report[1] = profile;
-                    report[2] = 0xFF;
-                    report[3] = page as u8;
-                    report[4] = payload.len() as u8;
-                }
-                Family::Yc500 => {
-                    report[1] = index as u8;
                     report[2] = page as u8;
                     report[3] = payload.len() as u8;
                     report[4] = u8::from(last);
+                }
+                Family::Yc500 => {
+                    report[2] = 0;
+                    report[3] = 1;
+                    report[4] = page as u8;
                 }
             }
             report[7] = checksum_bit7(&report);
@@ -1211,5 +1222,34 @@ impl MacroBlock {
             frames.push(report);
         }
         Ok(frames)
+    }
+
+    /// Frames that delete macro slot `index`: **none**.
+    ///
+    /// Deleting a macro is not a wire operation in this family. The vendor app
+    /// deletes from local storage (or the IoT DB) and never calls the board —
+    /// `index.e985458e.js:1591525` (`deleteMacro` → `s.removeLocal`/`s.remove`,
+    /// with no `sendMsg`), and the only writer it has, `_setMacro`
+    /// (`base_1ce4de03.pretty.js:718-731`), sends *nothing* for an all-zero
+    /// slot: it counts non-zero 56-byte pages and loops that many times, so an
+    /// empty macro yields zero frames. The hub goes further and refuses the
+    /// operation outright (`bundle.pretty.js:850054`:
+    /// `async deleteMacro(e) { R.info(z('macro.macroDeleteFixed')) }`).
+    ///
+    /// This method therefore drops the slot from the editable model and returns
+    /// an empty vector, so a caller can never believe it erased flash. What the
+    /// device still holds stays until a later write overwrites the pages, and
+    /// that is recorded as **not supported on this board** rather than guessed
+    /// at with a zero-page write.
+    pub fn delete(&mut self, index: usize) -> Result<Vec<Report>, MacroError> {
+        if index >= MACRO_SLOTS {
+            return Err(MacroError::Slot {
+                index,
+                limit: MACRO_SLOTS,
+                over: index + 1 - MACRO_SLOTS,
+            });
+        }
+        self.slots[index] = None;
+        Ok(Vec::new())
     }
 }

@@ -286,3 +286,174 @@ Novos:
 Alterado:
 
 - `src/lib.rs` — três `pub mod` e reexportações; nenhum item existente mudou.
+
+## 9. Tela do fornecedor (`0x22`, `0x25`, `0x27`, `0x28`, `0x29`, `0x2B`, `0x2E`, `0xAC`, `0xAD`)
+
+Módulo: `src/screen.rs`; vetores: `tests/screen_vectors.rs` e o bloco sonix de
+`crates/conformance-vectors`.
+
+Este é um caminho **diferente** do upload TFT de `src/lcd.rs`. O `lcd.rs`
+modela o firmware da família B (`0xFF68`, páginas de 4096, cabeçalho
+`04 72 <slot>`). O serviço abaixo é o que o app chama para a tela/OLED:
+relatório de 64 bytes, comando no byte 0, **checksum no byte 7** e payload em
+8..64. Os dois convivem no crate sem compartilhar formato.
+
+### 9.1 Enquadramento e checksum
+
+```
+0        comando
+1..6     campos do comando
+7        checksum = 0xFF - (soma dos bytes 0..=6 & 0xFF)
+8..63    payload (zeros quando o comando não usa)
+```
+
+`re/vendor/bundle.pretty.js:38522-38530` (`buildPacket`, `sum_complement`,
+`startIndex 0`, `endIndex 7`, `checksumIndex 7`) e
+`re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:1` (`___encodeCmd`:
+`a[7] = 255 - (n & 255)`). O mesmo byte 7 é reescrito nos dois caminhos, então
+não é campo reservado nem terminador.
+
+### 9.2 Imagem e animação (`0x25` / `0x29`)
+
+Cabeçalho de cada página (`re/analysis/js/c1ce4de03.js:279-293`;
+`re/vendor/bundle.pretty.js:43589-43595`):
+
+```
+0 = 0x25 (RGB565) ou 0x29 (RGB888)
+1 = índice do frame (0-based)
+2 = quantidade de frames
+3 = atraso do frame em ms (0 na imagem estática)
+4..5 = índice da página, LE u16
+6 = bytes desta página (56, exceto a última)
+7 = checksum
+8..63 = até 56 bytes de pixel, completados com zero
+```
+
+- **Resolução e bytes por pixel são configuração, não constante de fio.** O
+  codec recebe um `ScreenPanel`; os presets vêm do app: HIT 320×172, 27
+  frames, 5 camadas (`bundle:70143,70149-70154`), padrão de teclado 320×172,
+  50 frames (`bundle:68126-68130`), 394×142 (`:68178`) e 240×240
+  (`:68186,68327`).
+- **RGB565 é big-endian**: `bundle:43494-43495` empurra `p >> 8` antes de
+  `p & 255`. RGB888 (0x29) passa os bytes como estão (`c1ce:282`); a ordem de
+  canal não está publicada.
+- **Chunk de 56 bytes**, página = `ceil(frame_bytes / 56)`. Em 320×172 RGB565
+  são 110080 bytes → **1966 páginas**; a última leva 40 bytes.
+- **Sem terminador e sem checksum de frame**: o fim é a última página
+  (`ceil(len/56)`). O checksum existe por página, no byte 7.
+- **Sem ACK por página** no caminho de escrita: `waitForResponse: !1`
+  (`bundle:43596-43599`), com pausa de 5 ms (2 ms no macOS)
+  (`c1ce:283,289`). O ack existe na leitura (0xA5) e no erase.
+- **Animação**: até `max_frames` do painel (27 no HIT, 50 no padrão). O atraso
+  é um byte em milissegundos, faixa 1..255 (`bundle:68132-68134`); a imagem
+  estática grava 0 (`bundle:43524`). Não há “quantos frames cabem” no fio além
+  do byte 2 e do limite de flash da configuração.
+- Validação do app: frame count, geometria exata e camada 1..N
+  (`bundle:43465`). O codec recusa com erro tipado: pixel buffer diferente de
+  `w*h*bpp`, contagem fora de 1..=max, atraso 0 numa animação, atraso ≠ 0 numa
+  imagem estática, camada fora de 1..=camadas, padding não-zero e checksum
+  errado.
+
+### 9.3 Relógio (`0x28`)
+
+`bundle:43346-43356` e `c1ce:294-313`:
+
+```
+0 = 0x28
+8..9 = ano, big-endian u16 (2026 = 07 EA)
+10 = mês | 11 = dia | 12 = hora | 13 = minuto | 14 = segundo
+7 = checksum
+```
+
+É **outro** relógio: a família B usa `04 28` + `00 01 5A YY MM DD hh mm ss`
+([`crate::feature_settings::clock_data_packet`]). O codec valida data real
+(mês, dia, bissexto) reutilizando `Clock`.
+
+### 9.4 Limpar a tela (`0xAC`)
+
+`bundle:43386-43389` envia `[172, 0…]`; a resposta positiva é exatamente
+`AC AA AA 55 55` (`bundle:43398`, `c1ce:330-335`). O nome do enum oscila entre
+`SET_FLASHCHIPERASE` (44) e `GET_FLASHCHIPERASE` (172), mas o byte de fio é
+172. `ClearAck::parse` aceita só os cinco bytes e recusa o resto.
+
+### 9.5 Idioma (`0x27`), brilho (`0x2E`) e efeito (`0x2B`)
+
+- Idioma: `[0x27, código]`, `0 = chinês`, `1 = inglês`, `2 = japonês`
+  (`bundle:43277,43291,70166-70177`); código 3 é recusado.
+- Brilho: `[0x2E, nível]`, 0..100 passo 1 (`bundle:43328,70159-70163`);
+  101 é recusado antes de virar byte.
+- Efeito: `[0x2B, valor]` (`bundle:43704`) e leitura `0xAB`
+  (`bundle:43737`). O artefato passa o valor cru, sem tabela: o codec expõe
+  `u8`, não inventa enum.
+
+### 9.6 Versão da tela (`0xAD`)
+
+`bundle:41600-41627` (e a forma curta em `c1ce:153-160`): versão da tela LE u16
+em 1–2, versão de flash LE u16 em 3–4, flash externo = byte 5 == 1, product
+number LE u32 em 8–11 (3918 no HIT, `bundle:43663-43665`), modo no byte 12 e
+modelo ASCII em 13–25. O codec só decodifica: não há caminho de escrita nem
+upgrade de firmware da tela.
+
+### 9.7 Painel de system info (`0x22`)
+
+`c1ce:315-327`; 64 bytes, tudo a partir do byte 8:
+
+| offset | campo | codificação |
+|---|---|---|
+| 8..10 | disco disponível | LE u16, GiB arredondado |
+| 10..12 | disco total | LE u16, GiB |
+| 12..14 | memória usada | LE u16, GiB |
+| 14..16 | memória total | LE u16, GiB |
+| 16 | uso de CPU | u8, % |
+| 17 | temperatura da CPU | u8, °C |
+| 18..20 | rede enviada | LE u16, GiB |
+| 20..22 | rede recebida | LE u16, GiB |
+
+O app converte bytes → GiB com `Math.round(x / 1024³)`
+(`c1ce:317-324`); `gb_from_bytes` faz o mesmo arredondamento meio-para-cima em
+inteiros e satura em `u16::MAX`. Não há leitura de volta documentada para esse
+painel: o enum tem `GET_OLEDOPTION` (162), mas nenhum chamador nos artefatos.
+
+### 9.8 O que não foi provado
+
+1. **Camada de destino na escrita** — o app valida `layerIndex` 1..5
+   (`bundle:43465`), mas o cabeçalho `0x25` não carrega camada; só o comando
+   de leitura tem o byte 18. Como o firmware escolhe a camada no write não
+   está estabelecido.
+2. **Vocabulário do efeito `0x2B`** — nenhum artefato lista os valores; só o
+   byte cru.
+3. **Ordem de canal no RGB888 (0x29)** — os bytes passam sem conversão; R/G/B
+   não é afirmado.
+4. **Rotação/orientação** — `oledDirection`/bounding box existem na config
+   (`bundle:68136`, `43551-43560`), mas o caminho de escrita usa o frame
+   inteiro; rotação não foi modelada.
+5. **ACK/ritmo de página** — a escrita não espera resposta e usa 5 ms fixos;
+   o comportamento em firmware real não foi observado.
+6. **Hardware** — nada foi enviado a uma tela. Todos os vetores são bytes do
+   artefato, não captura de placa.
+7. **Editor, GIF e frames da UI (I1–I6, I16)** — são interface, não fio; só o
+   formato de imagem/animação foi modelado.
+8. **Autorização da tela (I17)** — é `navigator.hid.requestDevice` /
+   `getDevices` (`bundle:70086-70116`), camada WebHID; não existe byte de
+   protocolo para modelar no codec.
+9. **Firmware/upgrade da tela** — `oledUpgrade` usa a classe de upgrade
+   (`bundle:43658+`, `HD`), fora do escopo desta tarefa.
+10. **Leitura de idioma/brilho (I14)** — `GET_OLEDOPTION` 162 existe no enum
+    (`cfde61d29.js:60`), mas nenhum chamador foi encontrado; não foi inventado
+    um formato de resposta.
+
+### 9.9 Arquivos desta seção
+
+Novos:
+
+- `src/screen.rs` — opcodes, checksum, painéis, imagem/animação, relógio,
+  limpar, idioma, brilho, efeito, versão e system info.
+- `tests/screen_vectors.rs` — 14 testes, incluindo imagem estática de 1966
+  páginas e animação de 2 frames com atrasos 120/40 ms.
+
+Alterados:
+
+- `src/error.rs` — `ScreenContract` e `ScreenChecksum`.
+- `src/lib.rs` — `pub mod screen` e reexportações.
+- `crates/conformance-vectors/src/families/sonix.rs` — nove vetores `SCREEN.*`.
+

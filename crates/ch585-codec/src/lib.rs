@@ -51,6 +51,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod buttons;
 pub mod dongle;
 pub mod dpi;
 pub mod error;
@@ -58,11 +59,14 @@ pub mod frame;
 pub mod info;
 pub mod macro_slots;
 pub mod opcodes;
+pub mod performance;
 pub mod receiver_led;
 pub mod report_rate;
+pub mod sensor;
 pub mod transport;
 pub mod unsupported;
 
+pub use buttons::{Action, KEYCODE_LEN, KEY_COUNT};
 pub use dongle::{Dongle, DongleStatus};
 pub use dpi::{DpiBlock, DpiRange, DpiSlot};
 pub use error::Error;
@@ -72,8 +76,10 @@ pub use frame::{
 };
 pub use info::{DeviceInfo, BOOTLOADER_MAGIC};
 pub use opcodes::Opcode;
+pub use performance::KeyResponse;
 pub use receiver_led::{DongleReceiverLed, ReceiverLed};
 pub use report_rate::{PollingRate, RatePolicy};
+pub use sensor::SensorProfile;
 pub use transport::{Device, Transport};
 pub use unsupported::{Unsupported, ALL as UNSUPPORTED};
 

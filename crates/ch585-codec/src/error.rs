@@ -100,6 +100,25 @@ pub enum Error {
         max: u8,
     },
 
+    /// Índice de tecla fora da tabela de 16 botões (`kA = 16` —
+    /// `re/vendor/bundle.pretty.js:75260`).
+    #[error("tecla {0} fora de 0..=15")]
+    KeyOutOfRange(u8),
+
+    /// Valor de um byte de ajuste fora da faixa que o vendor valida no
+    /// `setter` citado no item correspondente.
+    #[error("{field} = {value} fora de {min}..={max}")]
+    ValueOutOfRange {
+        /// Nome do campo.
+        field: &'static str,
+        /// Valor recebido.
+        value: i32,
+        /// Menor valor aceito.
+        min: i32,
+        /// Maior valor aceito.
+        max: i32,
+    },
+
     /// Erro devolvido pela implementação de [`crate::Transport`].
     #[error("transporte: {0}")]
     Transport(String),

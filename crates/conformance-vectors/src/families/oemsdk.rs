@@ -44,7 +44,16 @@ const IMPLEMENTED: &[&str] = &[
     "NEX_LITE 0x81 ConnectInfo",
     "Nex LITE macro block",
     "BUTTON",
+    "BUTTON.action",
+    "BUTTON.shortcut",
+    "SHORTCUT.combination",
+    "BUTTONS.reset",
     "DPI.SLOT",
+    "DPI.RESET",
+    "LOD.index",
+    "SENSOR.capabilities",
+    "ANGLE.range",
+    "SENSOR_MODE.corded",
     "PCDriverStatus",
     "PAW3955 6-byte stage",
     "battery voltage (mV)",
@@ -57,6 +66,7 @@ pub fn run() -> FamilyReport {
     nex_lite_frames(&mut h);
     macro_block(&mut h);
     values(&mut h);
+    mouse_area(&mut h);
     documented_commands(&mut h);
     closed_paths(&mut h);
 
@@ -78,8 +88,8 @@ fn documented_commands(h: &mut Harness) {
     let mut expected_pair = [0u8; 16];
     expected_pair[..8].copy_from_slice(&[0x05, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x3E]);
     expected_pair[15] = 0x08; // (0x55 - sum(0..15) - 0x08) & 0xFF
-    // The generic builder would declare len = 3; the vendor does not, so the
-    // literal encoder is the one under test.
+                              // The generic builder would declare len = 3; the vendor does not, so the
+                              // literal encoder is the one under test.
     let generic = Request::with_payload(Cmd::DongleEnterPair, 0, vec![0, 0, 0x3E])
         .encode()
         .expect("generic pair");
@@ -137,7 +147,11 @@ fn documented_commands(h: &mut Harness) {
         dpi::paw3955_stage_addr(0) == Ok(0x1B00)
             && dpi::paw3955_stage_addr(7) == Ok(0x1B2A)
             && stage == [0x1F, 0x4E, 0x1F, 0x4E, 0x11, 0x6A]
-            && decoded == dpi::Slot { x: 40_000, y: 40_000 }
+            && decoded
+                == dpi::Slot {
+                    x: 40_000,
+                    y: 40_000,
+                }
             && dpi::decode_paw3955_stage(&dpi::encode_paw3955_stage(800, 1_600).unwrap())
                 == Ok(dpi::Slot { x: 800, y: 1_600 }),
         // An odd DPI above the threshold has no exact doubled encoding.
@@ -518,7 +532,9 @@ fn macro_block(h: &mut Harness) {
         .expect("frames de macro");
     // `keyID = 1` → addr 4; `macroID = 2` no registrador da página.
     let key_ok = frames[0].as_bytes()
-        == &[0x00, 0x00, 0x04, 0x00, 0x00, 0x04, 0x00, 0x04, 0x0a, 0x00, 0x02, 0x05][..];
+        == &[
+            0x00, 0x00, 0x04, 0x00, 0x00, 0x04, 0x00, 0x04, 0x0a, 0x00, 0x02, 0x05,
+        ][..];
     let page_ok = &frames[1].as_bytes()[..8] == &[0x00, 0x00, 0x08, 0x00, 0x02, 0x00, 0x00, 0x0a];
 
     let decoded = Macro::decode(&gold_blob).expect("decodifica o blob do vendor");
@@ -550,7 +566,11 @@ impl nex_lite::FeatureTransport for NoTransport {
         Err(oemsdk_codec::Error::Transport("sem hardware".into()))
     }
 
-    fn recv_feature(&mut self, _report_id: u8, _len: usize) -> Result<Vec<u8>, oemsdk_codec::Error> {
+    fn recv_feature(
+        &mut self,
+        _report_id: u8,
+        _len: usize,
+    ) -> Result<Vec<u8>, oemsdk_codec::Error> {
         Err(oemsdk_codec::Error::Transport("sem hardware".into()))
     }
 }
@@ -588,6 +608,195 @@ fn next_lite_led_limits() -> bool {
     over.speed = 0;
     over.direct = 2;
     over.encode().is_err() && bright_refused && speed_refused
+}
+
+/// A área L do Nex Pro: teclas, combinação de 3 no bloco de 32 bytes, reset de
+/// botões, reset de DPI, LOD como índice e as capacidades do sensor.
+///
+/// Todas as provas vêm de `re/vendor/bundle.pretty.js`: `bj`/`$j`/`eM` para os
+/// botões e o bloco (`:77107-77131`, `:78937-78982`), `buildButtonState` para a
+/// leitura (`:79245-79280`), a tela de ponteiro para o reset de DPI
+/// (`:149812-149870`) e `nC` para as capacidades (`:48630-48710`).
+fn mouse_area(h: &mut Harness) {
+    use oemsdk_codec::buttons::{self, Action};
+    use oemsdk_codec::dpi::{self, Sensor, SensorCapabilities, Slot};
+    use oemsdk_codec::shortcut;
+    use oemsdk_codec::tuning;
+
+    // Ação de botão: tipo 4 (fire key) lido de volta com os dois campos.
+    let fire = Button::fire_key(10, 2);
+    let decoded = Action::decode(&fire.encode()[..3]).expect("action");
+    h.record(
+        "BUTTON.action",
+        &["re/vendor/bundle.pretty.js:79236-79266 (buildButtonState: tipo 4 = fireKey)"],
+        fire.encode() == [4, 10, 2, 69]
+            && decoded
+                == Action::FireKey {
+                    delay_ms: 10,
+                    repeat: 2,
+                },
+        decoded
+            == (Action::FireKey {
+                delay_ms: 10,
+                repeat: 2,
+            }),
+        "[4, ms, repetições, 85 - soma]: o vendor lê os mesmos dois bytes como delay e repeat",
+    );
+
+    // Tipo 5: o índice do bloco é o próprio número da tecla, não um campo.
+    let shortcut_button = Button::shortcut();
+    h.record(
+        "BUTTON.shortcut",
+        &[
+            "re/vendor/bundle.pretty.js:77122-77124 (shortcutKey grava r = 0, i = 0)",
+            "re/vendor/bundle.pretty.js:79425 (bloco em ShortcutBase + keyNo * 32)",
+        ],
+        shortcut_button.encode() == [5, 0, 0, 80],
+        Action::decode(&shortcut_button.encode()[..3]).expect("action") == Action::Shortcut,
+        "[5, 0, 0, 0x50]: o índice do bloco é a tecla, não um byte do botão",
+    );
+
+    // Combinação de três teclas com modificador, na ordem do vendor.
+    let block = shortcut::combination(
+        &[(shortcut::kind::KEYBOARD, 0x04)],
+        shortcut::modifier::LCTRL,
+    )
+    .expect("shortcut block");
+    #[rustfmt::skip]
+    let expected: [u8; shortcut::BLOCK_LEN] = [
+        0x04,
+        0x80, 0x01, 0x00,
+        0x81, 0x04, 0x00,
+        0x41, 0x04, 0x00,
+        0x40, 0x01, 0x00,
+        0xC5,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00,
+    ];
+    let events = shortcut::decode_block(&expected).expect("decode block");
+    h.record(
+        "SHORTCUT.combination",
+        &[
+            "re/vendor/bundle.pretty.js:78937-78953 ($j: contagem, triplas, 85 - soma)",
+            "re/vendor/bundle.pretty.js:79315-79330 (modificador down, teclas down, teclas up, modificador up)",
+        ],
+        block == expected,
+        events.len() == 4
+            && events[0] == shortcut::Event::down(shortcut::kind::MODIFIER, 1)
+            && events[3] == shortcut::Event::up(shortcut::kind::MODIFIER, 1),
+        "Ctrl+tecla: quatro eventos em 13 bytes, checksum 0xC5 no 13º",
+    );
+
+    // Reset de botões: 12 escritas de 4 bytes, uma por tecla de 96 em 96.
+    let mut defaults = [Button::DISABLED; 12];
+    defaults[0] = Button {
+        kind: 1,
+        param_hi: 1,
+        param_lo: 0,
+    };
+    let plan = buttons::reset_plan(&defaults);
+    h.record(
+        "BUTTONS.reset",
+        &[
+            "re/vendor/bundle.pretty.js:79354-79375 (resetAllButtons percorre as 12)",
+            "re/vendor/bundle.pretty.js:79783 (fallback [0, 0, 0, 85])",
+        ],
+        plan.len() == 12
+            && plan[0].0 == 96
+            && plan[1].0 == 100
+            && plan[0].1 == [1, 1, 0, 83]
+            && plan[11].1 == [0, 0, 0, 85],
+        plan[11].1 == Button::DISABLED.encode(),
+        "offsets 96, 100, …; a tecla 0 recebe [1, 1, 0, 83] e as demais o desligado",
+    );
+
+    // Reset de DPI: os valores de reset substituem os slots, o vazio fica.
+    let slots = vec![Slot { x: 1_200, y: 1_200 }; 8];
+    let (current, after) = dpi::reset_slots(
+        &slots,
+        6,
+        2,
+        &[800, 1_600, 3_200, 6_400, 12_000, 400],
+        Some(1),
+        Sensor::Paw3395,
+    )
+    .expect("reset slots");
+    let empty = dpi::reset_slots(
+        &[
+            Slot { x: 1_200, y: 1_200 },
+            Slot { x: 0, y: 0 },
+            Slot { x: 800, y: 800 },
+        ],
+        3,
+        0,
+        &[800, 1_600, 3_200],
+        None,
+        Sensor::Paw3395,
+    )
+    .expect("reset with empty slot");
+    h.record(
+        "DPI.RESET",
+        &[
+            "re/vendor/bundle.pretty.js:149812-149870 (resetValues, slot vazio preservado, resetCurrentDpi)",
+            "re/vendor/bundle.pretty.js:73778-73784 (resetValues do EM5 PRO)",
+        ],
+        current == 1 && after[0].x == 800 && after[5].x == 400 && after[6].x == 1_200,
+        empty.1[1].x == 0,
+        "current vai para 1; slots 0..6 recebem os valores; o slot vazio fora do current fica zero",
+    );
+
+    // LOD: o byte é o índice na tabela do sensor, não o mm.
+    let caps: SensorCapabilities = Sensor::Paw3950.capabilities().expect("paw3950");
+    h.record(
+        "LOD.index",
+        &[
+            "re/vendor/bundle.pretty.js:48784-48790 (liftCutoffLevels.map((mm, value)))",
+            "re/vendor/bundle.pretty.js:48686 (PAW3950: [0.7, 1, 2])",
+            "re/vendor/bundle.pretty.js:78403-78410 (setLiftCutoff 0..=255)",
+        ],
+        tuning::lod_index(&caps, 0.7).ok() == Some(0)
+            && tuning::lod_mm(&caps, 2).ok() == Some(2.0)
+            && tuning::lod_byte(0).is_ok()
+            && tuning::lod_byte(3).is_err(),
+        tuning::lod_index(&Sensor::Paw3395.capabilities().expect("3395"), 2.0).ok() == Some(1),
+        "0,7 mm = índice 0 no PAW3950; 2 mm = índice 1 no PAW3395; índice 3 recusado",
+    );
+
+    h.record(
+        "SENSOR.capabilities",
+        &["re/vendor/bundle.pretty.js:48630-48710 (tabela nC)"],
+        Sensor::Paw3395
+            .capabilities()
+            .map(|c| c.motion_sync && c.fps_20000 && c.angle_tune && c.lift_levels.len() == 2)
+            .unwrap_or(false),
+        Sensor::Paw3370.capabilities().is_none(),
+        "PAW3395 declara tudo menos LOD de 3 níveis; o PAW3370 não está em nC e devolve None",
+    );
+
+    h.record(
+        "ANGLE.range",
+        &[
+            "re/vendor/bundle.pretty.js:76215-76223 (|ângulo| > 90 recusado)",
+            "re/vendor/bundle.pretty.js:78530 (complemento de dois)",
+        ],
+        tuning::angle_to_byte_checked(-90).ok() == Some(0xA6)
+            && tuning::angle_to_byte_checked(90).ok() == Some(90)
+            && tuning::angle_to_byte_checked(91).is_err(),
+        tuning::angle_from_byte(0xA6) == -90,
+        "−90° → 0xA6, +90° → 0x5A, 91 recusado; o byte é complemento de dois",
+    );
+
+    h.record(
+        "SENSOR_MODE.corded",
+        &[
+            "re/vendor/bundle.pretty.js:78486-78500 (SensorMode 0/1 apenas)",
+            "re/vendor/bundle.pretty.js:4890-4894 (Corded é derivado: cabo, 20K ou ≥2000 Hz)",
+        ],
+        tuning::SensorMode::from_u8(0).is_ok() && tuning::SensorMode::from_u8(2).is_err(),
+        tuning::SensorMode::from_u8(1).map(|m| m.label()) == Ok("HP"),
+        "só 0 (LP) e 1 (HP) existem no fio; 2 = Corded é recusado como byte",
+    );
 }
 
 fn values(h: &mut Harness) {

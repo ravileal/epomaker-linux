@@ -894,7 +894,9 @@ impl Macro {
         let body_len = usize::from(u16::from_le_bytes([bytes[2], bytes[3]]));
         let body = bytes
             .get(MACRO_HEADER_LEN..MACRO_HEADER_LEN + body_len)
-            .ok_or(Error::MacroBlock("bloco mais curto que o comprimento declarado"))?;
+            .ok_or(Error::MacroBlock(
+                "bloco mais curto que o comprimento declarado",
+            ))?;
         let mut events = Vec::new();
         let mut at = 0;
         while at < body.len() {
@@ -944,10 +946,7 @@ impl Default for MacroBinding {
 
 impl MacroBinding {
     fn validate(&self) -> Result<(), Error> {
-        for (field, value) in [
-            ("keyID", self.key_id),
-            ("macroID", self.macro_id),
-        ] {
+        for (field, value) in [("keyID", self.key_id), ("macroID", self.macro_id)] {
             if value >= MACRO_SLOTS {
                 return Err(Error::MacroRange {
                     field,
@@ -1001,7 +1000,12 @@ impl MacroBinding {
         let mut frames = Vec::new();
         for (index, chunk) in block.chunks(usize::from(EEP_PAGE_LEN)).enumerate() {
             let offset = (index * usize::from(EEP_PAGE_LEN)) as u16;
-            frames.push(Frame::encode(CMD_MACRO_BLOCK, self.macro_id, offset, chunk)?);
+            frames.push(Frame::encode(
+                CMD_MACRO_BLOCK,
+                self.macro_id,
+                offset,
+                chunk,
+            )?);
         }
         Ok(frames)
     }
@@ -1300,10 +1304,7 @@ impl<T: FeatureTransport> Device<T> {
 
     /// Frames que [`Device::set_macro`] mandaria, sem transporte — o mesmo que
     /// a captura do SDK registra.
-    pub fn macro_frames(
-        binding: &MacroBinding,
-        mac: &Macro,
-    ) -> Result<Vec<Frame>, Error> {
+    pub fn macro_frames(binding: &MacroBinding, mac: &Macro) -> Result<Vec<Frame>, Error> {
         let mut frames = vec![binding.key_frame(mac)?];
         frames.extend(binding.block_frames(&mac.encode()?)?);
         Ok(frames)
@@ -1974,7 +1975,10 @@ mod tests {
             random_delay: 5,
         };
         let frames = Device::<Recorder>::macro_frames(&binding, &captured_macro()).unwrap();
-        assert_eq!(hex(frames[0].as_bytes()), "00 00 04 00 00 04 00 04 0a 00 02 05");
+        assert_eq!(
+            hex(frames[0].as_bytes()),
+            "00 00 04 00 00 04 00 04 0a 00 02 05"
+        );
         assert_eq!(hex(&frames[1].as_bytes()[..8]), "00 00 08 00 02 00 00 0a");
     }
 
@@ -2041,10 +2045,7 @@ mod tests {
         };
         let block = mac.encode().unwrap();
         assert_eq!(block.len(), 84);
-        assert_eq!(
-            hex(&block[..12]),
-            "01 00 50 00 04 0a 05 8b 06 0c 07 8d"
-        );
+        assert_eq!(hex(&block[..12]), "01 00 50 00 04 0a 05 8b 06 0c 07 8d");
         let binding = MacroBinding {
             key_id: 11,
             macro_id: 5,
@@ -2052,7 +2053,10 @@ mod tests {
         };
         let frames = Device::<Recorder>::macro_frames(&binding, &mac).unwrap();
         assert_eq!(frames.len(), 4, "chave + três páginas");
-        assert_eq!(hex(frames[0].as_bytes()), "00 00 04 00 00 2c 00 04 0a 00 05 05");
+        assert_eq!(
+            hex(frames[0].as_bytes()),
+            "00 00 04 00 00 2c 00 04 0a 00 05 05"
+        );
         assert_eq!(hex(&frames[1].as_bytes()[..8]), "00 00 08 00 05 00 00 20");
         assert_eq!(hex(&frames[2].as_bytes()[..8]), "00 00 08 00 05 20 00 20");
         assert_eq!(hex(&frames[3].as_bytes()[..8]), "00 00 08 00 05 40 00 14");
@@ -2071,7 +2075,10 @@ mod tests {
             rpt_times: 1,
             events: vec![MacroEvent::key_with(false, 2000, 128)],
         };
-        assert_eq!(hex(&long.encode().unwrap()), "01 00 06 00 04 00 ff 80 00 00");
+        assert_eq!(
+            hex(&long.encode().unwrap()),
+            "01 00 06 00 04 00 ff 80 00 00"
+        );
         let big = Macro {
             rpt_type: 0,
             rpt_times: 1,
@@ -2154,7 +2161,13 @@ mod tests {
             rpt_times: 1,
             events: vec![],
         };
-        assert!(matches!(bad.encode(), Err(Error::MacroRange { field: "rptType", .. })));
+        assert!(matches!(
+            bad.encode(),
+            Err(Error::MacroRange {
+                field: "rptType",
+                ..
+            })
+        ));
         let zero_times = Macro {
             rpt_type: 0,
             rpt_times: 0,
@@ -2162,7 +2175,10 @@ mod tests {
         };
         assert!(matches!(
             zero_times.encode(),
-            Err(Error::MacroRange { field: "rptTimes", .. })
+            Err(Error::MacroRange {
+                field: "rptTimes",
+                ..
+            })
         ));
         let bad_val = Macro {
             rpt_type: 0,
@@ -2171,7 +2187,10 @@ mod tests {
         };
         assert!(matches!(
             bad_val.encode(),
-            Err(Error::MacroRange { field: "macVal", .. })
+            Err(Error::MacroRange {
+                field: "macVal",
+                ..
+            })
         ));
         let bad_delay = Macro {
             rpt_type: 0,
@@ -2180,7 +2199,10 @@ mod tests {
         };
         assert!(matches!(
             bad_delay.encode(),
-            Err(Error::MacroRange { field: "macDly", .. })
+            Err(Error::MacroRange {
+                field: "macDly",
+                ..
+            })
         ));
         let bad_binding = MacroBinding {
             macro_id: 12,
@@ -2188,7 +2210,10 @@ mod tests {
         };
         assert!(matches!(
             bad_binding.key_frame(&captured_macro()),
-            Err(Error::MacroRange { field: "macroID", .. })
+            Err(Error::MacroRange {
+                field: "macroID",
+                ..
+            })
         ));
         let bad_random = MacroBinding {
             random_delay: 4,
@@ -2196,7 +2221,10 @@ mod tests {
         };
         assert!(matches!(
             bad_random.key_frame(&captured_macro()),
-            Err(Error::MacroRange { field: "randomDelay", .. })
+            Err(Error::MacroRange {
+                field: "randomDelay",
+                ..
+            })
         ));
     }
 
@@ -2236,10 +2264,7 @@ mod tests {
         assert_eq!(read.events, mac.events);
         assert_eq!(read.rpt_times, mac.rpt_times);
         let transport = device.into_transport();
-        assert_eq!(
-            hex(&transport.sent[0][..8]),
-            "00 00 88 00 00 00 00 20"
-        );
+        assert_eq!(hex(&transport.sent[0][..8]), "00 00 88 00 00 00 00 20");
     }
 
     #[test]
@@ -2254,7 +2279,10 @@ mod tests {
         );
         assert!(matches!(
             macro_page_request(12, 0),
-            Err(Error::MacroRange { field: "macroID", .. })
+            Err(Error::MacroRange {
+                field: "macroID",
+                ..
+            })
         ));
     }
 }

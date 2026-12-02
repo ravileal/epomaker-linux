@@ -4,9 +4,7 @@
 //! vendor usa exatamente os mesmos IDs (`command.rs:1-10`,
 //! `re/vendor/bundle.pretty.js:28081`), então a proveniência é o documento.
 
-use via_codec::{
-    ChannelId, CommandId, Keycode, KeyboardValueId, Report, Request, REPORT_LEN,
-};
+use via_codec::{ChannelId, CommandId, KeyboardValueId, Keycode, Report, Request, REPORT_LEN};
 
 use crate::{FamilyReport, Harness};
 

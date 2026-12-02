@@ -113,8 +113,7 @@ impl Request {
         frame[2] = (self.addr >> 8) as u8;
         frame[3] = self.addr as u8;
         frame[4] = self.payload.len() as u8;
-        frame[PAYLOAD_OFFSET..PAYLOAD_OFFSET + self.payload.len()]
-            .copy_from_slice(&self.payload);
+        frame[PAYLOAD_OFFSET..PAYLOAD_OFFSET + self.payload.len()].copy_from_slice(&self.payload);
         Ok(seal(frame))
     }
 }

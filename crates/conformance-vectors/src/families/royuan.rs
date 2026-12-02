@@ -47,8 +47,7 @@ const FRAME: &[&str] = &["royuan-codec/src/frame.rs:14-64 (checksum do protocolo
 
 // Cite each vendor shape by the line the reader can open. gen2 comes from the
 // base class the HE65 V2 inherits; yc500 from its older base plus the app bundle.
-const BASE_LINE_120: &str =
-    "re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:120-126 (reset)";
+const BASE_LINE_120: &str = "re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:120-126 (reset)";
 const BASE_LINE_128: &str =
     "re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:128-135 (getUSBVersion)";
 const BASE_LINE_137: &str =
@@ -65,8 +64,7 @@ const BASE_LINE_187: &str =
     "re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:187-196 (setSleepTime)";
 const BASE_LINE_199: &str =
     "re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:199-214 (getSleepTime)";
-const BASE_LINE_566: &str =
-    "re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:566-573 (getMacro)";
+const BASE_LINE_566: &str = "re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:566-573 (getMacro)";
 const BASE_LINE_643: &str =
     "re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js:643-653 (_getKeyMatrix)";
 const BASE_LINE_1230: &str =
@@ -96,8 +94,7 @@ const YCBASE_LINE_286: &str =
     "re/analysis/he65v2/js/raw/ycbase_f756a515.pretty.js:283-287 (setCurrentProfile)";
 const YCBASE_LINE_302: &str =
     "re/analysis/he65v2/js/raw/ycbase_f756a515.pretty.js:302-311 (_getFnKeyMatrix)";
-const YCBASE_LINE_416: &str =
-    "re/analysis/he65v2/js/raw/ycbase_f756a515.pretty.js:416-419 (reset)";
+const YCBASE_LINE_416: &str = "re/analysis/he65v2/js/raw/ycbase_f756a515.pretty.js:416-419 (reset)";
 const YCBASE_LINE_177: &str =
     "re/analysis/he65v2/js/raw/ycbase_f756a515.pretty.js:177-188 (_setLightPic, 0x0C)";
 const YCBASE_LINE_202: &str =
@@ -295,8 +292,16 @@ fn macros(h: &mut Harness) {
     let mac = Macro::new(
         1,
         vec![
-            MacroStep::Key { code: 0x04, down: true, delay_ms: 0 },
-            MacroStep::Key { code: 0x04, down: false, delay_ms: 10 },
+            MacroStep::Key {
+                code: 0x04,
+                down: true,
+                delay_ms: 0,
+            },
+            MacroStep::Key {
+                code: 0x04,
+                down: false,
+                delay_ms: 10,
+            },
         ],
     );
     let blob = mac.encode_padded().expect("macro blob");
@@ -442,9 +447,21 @@ fn status_and_slots(h: &mut Harness) {
     );
 
     let cases = [
-        (KeySlot::Consumer { usage: 0x00E9 }, [0x03, 0x00, 0xE9, 0x00]),
-        (KeySlot::Macro { mode: royuan_codec::MacroMode::Repeat, index: 7 }, [0x09, 0x00, 0x07, 0x00]),
-        (KeySlot::Special(royuan_codec::Special::Fn), [0x0A, 0x01, 0x00, 0x00]),
+        (
+            KeySlot::Consumer { usage: 0x00E9 },
+            [0x03, 0x00, 0xE9, 0x00],
+        ),
+        (
+            KeySlot::Macro {
+                mode: royuan_codec::MacroMode::Repeat,
+                index: 7,
+            },
+            [0x09, 0x00, 0x07, 0x00],
+        ),
+        (
+            KeySlot::Special(royuan_codec::Special::Fn),
+            [0x0A, 0x01, 0x00, 0x00],
+        ),
         (KeySlot::MouseButton { button: 1 }, [0x01, 0x01, 0x00, 0x00]),
     ];
     let mut ok = true;
@@ -469,9 +486,7 @@ fn checksums(h: &mut Harness) {
     h.record(
         "CHECKSUM",
         FRAME,
-        checksum_bit7(&frame) == 0x5F
-            && checksum_bit8(&frame) == 0x5E
-            && sealed[7] == 0x5F,
+        checksum_bit7(&frame) == 0x5F && checksum_bit8(&frame) == 0x5E && sealed[7] == 0x5F,
         royuan_codec::frame::verify(&sealed, ChecksumSlot::Byte7).is_ok(),
         "bit7 cobre 0..6; bit8 cobre 0..7 e vale no SET_LEDPARAM",
     );
@@ -551,10 +566,7 @@ fn fn_read(h: &mut Harness) {
         &[BASE_LINE_1338],
         &[0x90, 0x00, 0x00, 0xFF, 0x00, 0, 0, 0x70],
         &gen2,
-        layer.answered()
-            && layer.image.len() == 512
-            && layer.echoed_pages == 0
-            && pages[7][4] == 7,
+        layer.answered() && layer.image.len() == 512 && layer.echoed_pages == 0 && pages[7][4] == 7,
         "gen2: [os, perfil, 0xFF, página]; oito páginas viram 512 bytes",
     );
 
@@ -835,9 +847,7 @@ fn revision_and_reset(h: &mut Harness) {
         &[BASE_LINE_120, YCBASE_LINE_416],
         &[0x01, 0, 0, 0, 0, 0, 0, 0xFE],
         &gen2,
-        yc500[0] == 0x02
-            && yc500[7] == 0xFD
-            && yc500[1..7].iter().all(|b| *b == 0),
+        yc500[0] == 0x02 && yc500[7] == 0xFD && yc500[1..7].iter().all(|b| *b == 0),
         "gen2 0x01 / yc500 0x02, resto zero, checksum em 7",
     );
 }

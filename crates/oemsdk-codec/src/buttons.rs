@@ -7,7 +7,7 @@
 //!
 //! A tecla desligada é literalmente `[0, 0, 0, 85]` no código do vendor — é o
 //! `defaultKeymap` de reserva (`Array.from({length: 12}, () => [0, 0, 0, 85])`,
-//! `:79781`) e o valor de `resetButton` (`:79214`).
+//! `:79783`) e o valor de `resetButton` (`:79214`, com o fallback `[0, 0, 0, 85]` em `:79217`).
 
 use crate::error::Error;
 use crate::frame::struct_crc;
@@ -98,12 +98,29 @@ impl Button {
         }
     }
 
-    /// Botão de fire key (`n === 4` → `{delayMs: r, repeat: i}` — `:79252`).
+    /// Botão de fire key: tipo 4, `param_hi = intervalMs`, `param_lo = clicks`
+    /// (`bj`, `:77120-77121`: intervalo saturado em **10..=255** e repetições
+    /// em 0..=3 — não 1..=255).
     pub fn fire_key(delay_ms: u8, repeat: u8) -> Button {
         Button {
             kind: Kind::FireKey.as_u8(),
             param_hi: delay_ms,
             param_lo: repeat,
+        }
+    }
+
+    /// Botão de atalho: tipo 5 e **os dois parâmetros zero**.
+    ///
+    /// `bj` não põe o índice no botão — `shortcutKey` só grava
+    /// `n = ej.ShortcutKey, r = 0, i = 0` e avisa em console se
+    /// `shortcutIndex !== keyNo` (`:77122-77124`). O bloco mora em
+    /// `$A.ShortcutBase + keyNo * 32` (`:79425`), por isso o índice é o próprio
+    /// número da tecla: ver [`crate::shortcut`].
+    pub fn shortcut() -> Button {
+        Button {
+            kind: Kind::ShortcutKey.as_u8(),
+            param_hi: 0,
+            param_lo: 0,
         }
     }
 
@@ -150,4 +167,102 @@ impl Button {
         }
         Ok(regs::button_offset(index))
     }
+}
+
+/// O que o vendor decodifica de um botão, e só isso.
+///
+/// `buildButtonState` (`re/vendor/bundle.pretty.js:79236-79266`) só dá `action`
+/// para três casos: todos os três bytes zero (`disabled`), tipo 4
+/// (`fireKey`, com `delayMs = byte[1]` e `repeat = byte[2]`) e tipo 6
+/// (`macro`, com `macroId = byte[1]` e `loopCount = byte[2]`). Tipo 5 é atalho
+/// e o conteúdo mora no bloco de 32 bytes em `$A.ShortcutBase` (`:79264`), não
+/// nos 4 bytes; qualquer outro tipo o vendor devolve sem ação — aqui vira
+/// [`Action::Raw`], com os bytes, nunca um significado inventado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    /// `[0, 0, 0]` — tecla desligada (`isDisabled`, `:79250`).
+    Disabled,
+    /// Tipo 4: fire key.
+    FireKey {
+        /// Intervalo em ms (`delayMs`).
+        delay_ms: u8,
+        /// Repetições (`repeat`).
+        repeat: u8,
+    },
+    /// Tipo 6: macro do slot `id`, com contagem de loop.
+    Macro {
+        /// Id da macro (`macroId`).
+        id: u8,
+        /// Repetições (`loopCount`).
+        loop_count: u8,
+    },
+    /// Tipo 5: atalho, cujo conteúdo está no bloco de 32 bytes — fora dos 4
+    /// bytes do botão (`loadAllShortcuts`, `$A.ShortcutBase`, `:79264-79272`).
+    Shortcut,
+    /// Tipo que o vendor não decodifica: os três bytes, sem semântica.
+    Raw {
+        /// Byte de tipo.
+        kind: u8,
+        /// Byte 1.
+        param_hi: u8,
+        /// Byte 2.
+        param_lo: u8,
+    },
+}
+
+impl Action {
+    /// Ação a partir dos três bytes de função (sem o checksum).
+    pub fn decode(bytes: &[u8]) -> Result<Action, Error> {
+        if bytes.len() < 3 {
+            return Err(Error::ShortResponse {
+                got: bytes.len(),
+                need: 3,
+            });
+        }
+        let (kind, hi, lo) = (bytes[0], bytes[1], bytes[2]);
+        Ok(match kind {
+            0 if hi == 0 && lo == 0 => Action::Disabled,
+            k if k == Kind::FireKey as u8 => Action::FireKey {
+                delay_ms: hi,
+                repeat: lo,
+            },
+            k if k == Kind::Macro as u8 => Action::Macro {
+                id: hi,
+                loop_count: lo,
+            },
+            k if k == Kind::ShortcutKey as u8 => Action::Shortcut,
+            other => Action::Raw {
+                kind: other,
+                param_hi: hi,
+                param_lo: lo,
+            },
+        })
+    }
+
+    /// Ação de um [`Button`] já lido do registrador.
+    pub fn of(button: &Button) -> Action {
+        Action::decode(&[button.kind, button.param_hi, button.param_lo]).unwrap_or(Action::Raw {
+            kind: button.kind,
+            param_hi: button.param_hi,
+            param_lo: button.param_lo,
+        })
+    }
+}
+
+/// "Reset All Keys" / "Reset Key" como o vendor os faz: **não** há comando de
+/// reset de botões.
+///
+/// `resetButton` reescreve o padrão daquela tecla (`:79214`, com o fallback `[0, 0, 0, 85]` em `:79217`) e `resetAllButtons`
+/// percorre as 12 chamando isso (`:79354-79375`); o `write_page` de cada uma é
+/// o que o transporte faz. [`reset_plan`] devolve `(offset, 4 bytes)` para cada
+/// tecla, pronto para `write_page(offset, bytes)`.
+pub fn reset_plan(defaults: &[Button; regs::BUTTONS as usize]) -> Vec<(u16, [u8; 4])> {
+    defaults
+        .iter()
+        .enumerate()
+        .map(|(i, button)| {
+            let offset = regs::button_offset(i as u8);
+            (offset, button.encode())
+        })
+        .collect()
 }

@@ -148,7 +148,9 @@ fn opcode_names_come_from_the_vendor_tables() {
     assert_eq!(Opcode::SetPollingRate.wire(), 8);
     assert_eq!(Opcode::SetPollingRate.vendor_table(), "Gk");
     assert_eq!(Opcode::from_wire(0x90), Some(Opcode::GetSensorDpi));
-    assert_eq!(Opcode::from_wire(0x91), None);
+    // 0x91 era "desconhecido" até a área L: é GET_LIFT_CUTOFF (`Kk`, `:73822`).
+    assert_eq!(Opcode::from_wire(0x91), Some(Opcode::GetLiftCutoff));
+    assert_eq!(Opcode::from_wire(0x9A), None);
 }
 
 // ---------------------------------------------------------------------------

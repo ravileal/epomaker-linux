@@ -61,7 +61,10 @@ fn dongle_and_firmware_version_requests_are_byte_exact() {
         expect(18, 0, &[])
     );
     // 0x1D = 29 e 0x12 = 18, com o checksum de 15 bytes de zeros.
-    assert_eq!(Request::new(Cmd::GetDongleVersion).encode().unwrap()[15], 0x30);
+    assert_eq!(
+        Request::new(Cmd::GetDongleVersion).encode().unwrap()[15],
+        0x30
+    );
     assert_eq!(Request::new(Cmd::ReadVersionID).encode().unwrap()[15], 0x3B);
 }
 
@@ -150,10 +153,7 @@ fn disabled_button_record_is_the_vendor_literal() {
 #[test]
 fn macro_button_encodes_kind_hi_lo_and_checksum() {
     // `n === 6` → `{macroId: r, loopCount: i}` — :79244
-    assert_eq!(
-        Button::macro_slot(3, 5).encode(),
-        [6, 3, 5, 85 - 6 - 3 - 5]
-    );
+    assert_eq!(Button::macro_slot(3, 5).encode(), [6, 3, 5, 85 - 6 - 3 - 5]);
 }
 
 #[test]

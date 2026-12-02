@@ -115,6 +115,52 @@ impl DpiBlock {
         }
     }
 
+    /// "Reset DPI" como o vendor o faz: reescreve o bloco com
+    /// `dpiConfig.resetValues`, preservando slot desligado e o slot atual.
+    ///
+    /// O algoritmo está na tela de ponteiro (`re/vendor/bundle.pretty.js:
+    /// 149812-149870`):
+    ///
+    /// 1. `resetValues` só vale se tiver exatamente `dpiMax` entradas e todas
+    ///    couberem na faixa do modelo (`ce`, `:149812-149820`).
+    /// 2. Lê o bloco atual e, para cada slot `t < dpiMax`, mantém o slot quando
+    ///    ele está vazio **e** não é o slot atual, ou quando não há valor de
+    ///    reset; senão grava `x = y = resetValues[t]` (`:149843-149852`).
+    /// 3. `currentDpi = resetCurrentDpi` quando é um índice válido
+    ///    (`:149853-149856`).
+    ///
+    /// Os valores por modelo vêm de `mouseConfig.dpiConfig` — no EM5 PRO
+    /// `[800, 1600, 3600, 8000, 12000, 40000]` com `resetCurrentDpi: 1`
+    /// (`:73778-73784`).
+    pub fn reset(
+        current: &DpiBlock,
+        reset_values: &[u16],
+        reset_current: Option<u8>,
+        range: &DpiRange,
+    ) -> Result<DpiBlock, Error> {
+        let count = usize::from(current.count);
+        if reset_values.len() != count {
+            return Err(Error::SlotCountOutOfRange(current.count));
+        }
+        for value in reset_values {
+            range.validate(*value)?;
+        }
+        let kept_current = reset_current
+            .filter(|c| (*c as usize) < count)
+            .unwrap_or(current.current);
+        let mut out = *current;
+        for (i, value) in reset_values.iter().enumerate() {
+            let slot = current.slots[i];
+            let keep = slot.x == 0 && i != usize::from(kept_current);
+            if keep {
+                continue;
+            }
+            out.slots[i] = DpiSlot::symmetric(*value, slot.rgb);
+        }
+        out.current = kept_current;
+        Ok(out)
+    }
+
     /// Valida índices e, opcionalmente, cada slot ativo contra a faixa.
     ///
     /// O vendor **não** valida na escrita (só satura `current` e `count` com

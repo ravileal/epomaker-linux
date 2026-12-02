@@ -40,6 +40,33 @@ const IMPLEMENTED: &[&str] = &[
     "F7 status poll",
     "FC fetch response",
     "header 4..6 reserved-zero",
+    // Área L — mouse (opcodes de `Gk`/`Kk`, 0x00..0x18 e 0x80..0x98).
+    "SET_BUTTON",
+    "GET_ALL_BUTTONS",
+    "RESET_ALL_KEYS",
+    "SET_DEBOUNCE",
+    "GET_DEBOUNCE",
+    "SET_WHEEL_RELEASE_TIME",
+    "GET_WHEEL_RELEASE_TIME",
+    "SET_DOWNCOUNT",
+    "GET_DOWNCOUNT",
+    "SET_KEY_RESPONSE",
+    "GET_KEY_RESPONSE",
+    "SET_LIFT_CUTOFF",
+    "GET_LIFT_CUTOFF",
+    "SET_LINE_CORRECTION",
+    "GET_LINE_CORRECTION",
+    "SET_RIPPLE_CONTROL",
+    "GET_RIPPLE_CONTROL",
+    "SET_MOTION_SYNC",
+    "GET_MOTION_SYNC",
+    "SET_FPS_20000",
+    "GET_FPS_20000",
+    "SET_ANGLE_TUNE",
+    "GET_ANGLE_TUNE",
+    "RESET_DPI",
+    "SET_SENSOR_MODE (recusa)",
+    "POINTER_SENSITIVITY (recusa)",
 ];
 
 pub fn run() -> FamilyReport {
@@ -53,6 +80,11 @@ pub fn run() -> FamilyReport {
     dongle_frames(&mut h);
     envelope_only(&mut h);
     reserved_header(&mut h);
+    mouse_buttons(&mut h);
+    mouse_performance(&mut h);
+    mouse_sensor(&mut h);
+    reset_dpi(&mut h);
+    mouse_refusals(&mut h);
     closed_paths(&mut h);
 
     h.finish()
@@ -179,7 +211,10 @@ fn receiver_led(h: &mut Harness) {
             "re/vendor/bundle.pretty.js:73658-73685 (Fk/Ik/Lk do receptor)",
             "re/vendor/bundle.pretty.js:76309-76370 (ReceiverProtocol do EM5 PRO)",
         ],
-        &[0x19, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xE6, 0x00, 0x03, 0x02, 0x04, 0x07, 0xFF, 0x80, 0x00],
+        &[
+            0x19, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xE6, 0x00, 0x03, 0x02, 0x04, 0x07, 0xFF,
+            0x80, 0x00,
+        ],
         frame.report(),
         ReceiverLed::decode(&{
             let mut reply = [0u8; REPORT_LEN];
@@ -401,9 +436,409 @@ fn reserved_header(h: &mut Harness) {
             "re/vendor/bundle.pretty.js:38531-38542 (buildPacket preenche com zero)",
             "re/vendor/bundle.pretty.js:75940 (DPI usa 1..=3)",
         ],
-        all_zero && known == 20 && checksum_ok,
+        all_zero && known == 44 && checksum_ok,
         true,
-        "20 opcodes conhecidos, todos com 4..=6 zerados e checksum válido",
+        "44 opcodes conhecidos (20 anteriores + 24 da área L), todos com 4..=6 zerados e checksum válido",
+    );
+}
+
+/// Teclas: `SET_BUTTON` (0x00), `GET_ALL_BUTTONS` (0x81) e o reset, que o
+/// vendor faz tecla a tecla.
+///
+/// `setButton` monta `[0x00, keyNo, 0×6, k0, k1, k2, k3]`
+/// (`re/vendor/bundle.pretty.js:75460-75473`) e o código de 4 bytes vem de
+/// `$k` (`:74110-74131`).
+fn mouse_buttons(h: &mut Harness) {
+    use ch585_codec::buttons::{self, Action, DEFAULT_LEFT, KEY_COUNT};
+
+    let fire = Action::FireKey {
+        target: 0xF1,
+        delay_ms: 20,
+        repeat: 2,
+    };
+    let frame = buttons::set_key(0, 3, &fire).expect("set button");
+    h.exact(
+        "SET_BUTTON",
+        &[
+            "re/vendor/bundle.pretty.js:75313 (setButton)",
+            "re/vendor/bundle.pretty.js:74125-74127 ($k.fireKey)",
+        ],
+        &sealed(&[0x00, 0x03, 0, 0, 0, 0, 0, 0, 0x0B, 0xF1, 0x14, 0x02]),
+        frame.report(),
+        Action::decode(&frame.report()[8..12]).expect("decode") == fire,
+        "[1]=tecla 3, [7]=checksum, [8..12]=0B F1 14 02 (tipo, alvo, ms, repeat)",
+    );
+
+    let combo = Action::Combination([0x05, 0x06, 0x00]);
+    let frame = buttons::set_key(0, 0, &combo).expect("set combination");
+    h.exact(
+        "SET_BUTTON.combination",
+        &["re/vendor/bundle.pretty.js:74114-74118 ($k.combination, até 3)"],
+        &sealed(&[0x00, 0x00, 0, 0, 0, 0, 0, 0, 0x00, 0x05, 0x06, 0x00]),
+        frame.report(),
+        Action::decode(&frame.report()[8..12]).expect("decode") == combo,
+        "tipo 0 com até três códigos em [9..12]",
+    );
+
+    let macro_action = Action::Macro {
+        id: 0x0102,
+        mode: ch585_codec::buttons::macro_mode::REPEAT,
+    };
+    let frame = buttons::set_key(0, 1, &macro_action).expect("set macro");
+    h.exact(
+        "SET_BUTTON.macro",
+        &["re/vendor/bundle.pretty.js:74122-74124 ($k.macro)"],
+        &sealed(&[0x00, 0x01, 0, 0, 0, 0, 0, 0, 0x09, 0x00, 0x02, 0x01]),
+        frame.report(),
+        Action::decode(&frame.report()[8..12]).expect("decode") == macro_action,
+        "tipo 9: modo em [9], id little-endian em [10..12]",
+    );
+
+    let query = buttons::query_all(2).expect("get all");
+    h.exact(
+        "GET_ALL_BUTTONS",
+        &["re/vendor/bundle.pretty.js:75447-75449 (getAllButtonsRaw)"],
+        &sealed(&[0x81, 0x02, 0x01]),
+        query.report(),
+        buttons::query_all(0).expect("q").report()[1] == 0,
+        "[1]=perfil, [2]=1; resposta com 16 teclas de 4 bytes a partir de 0",
+    );
+
+    let mut defaults = [[0u8; 4]; KEY_COUNT];
+    for slot in defaults.iter_mut() {
+        *slot = DEFAULT_LEFT;
+    }
+    defaults[2] = [0x00, 0x00, 0x00, 0x00];
+    let plan = buttons::reset_all(0, &defaults).expect("reset all");
+    let expected_first = buttons::set_key(0, 0, &Action::decode(&DEFAULT_LEFT).expect("decode"))
+        .expect("set")
+        .report()
+        .to_owned();
+    h.record(
+        "RESET_ALL_KEYS",
+        &[
+            "re/vendor/bundle.pretty.js:75487-75506 (resetAllButtons percorre as 16)",
+            "re/vendor/bundle.pretty.js:75268 (DA = [1, 0, 240, 0], o padrão do botão esquerdo)",
+        ],
+        plan.len() == KEY_COUNT && plan[0].report() == &expected_first,
+        plan[2].report()[8..12] == [0, 0, 0, 0],
+        "16 frames SET_BUTTON, um por tecla; a tecla 2 do plano fica desligada",
+    );
+}
+
+/// Desempenho: debounce, atraso da roda, Always Fire e resposta do botão.
+///
+/// Todos são `[opcode, valor]` com checksum em 7 (`sendByte`,
+/// `re/vendor/bundle.pretty.js:75784-75799`).
+fn mouse_performance(h: &mut Harness) {
+    use ch585_codec::performance::{self, KeyResponse};
+
+    let debounce = performance::set_debounce(8).expect("debounce");
+    h.exact(
+        "SET_DEBOUNCE",
+        &["re/vendor/bundle.pretty.js:75696-75699 (sendByte SET_DEBOUNCE)"],
+        &sealed(&[0x04, 0x08]),
+        debounce.report(),
+        performance::parse_debounce(&sealed(&[0x84, 0x08])).expect("parse") == 8,
+        "[0x04, ms]; resposta [0x84, ms]",
+    );
+
+    let get = performance::query_byte(Opcode::GetDebounce).expect("get debounce");
+    h.exact(
+        "GET_DEBOUNCE",
+        &["re/vendor/bundle.pretty.js:75803-75820 (queryByte)"],
+        &sealed(&[0x84]),
+        get.report(),
+        get.report()[7] == 0x7B,
+        "só o opcode; valor no byte 1 da resposta",
+    );
+
+    let wheel = performance::set_wheel_release(50).expect("wheel");
+    h.exact(
+        "SET_WHEEL_RELEASE_TIME",
+        &["re/vendor/bundle.pretty.js:75705-75707"],
+        &sealed(&[0x05, 0x32]),
+        wheel.report(),
+        performance::parse_wheel_release(&sealed(&[0x85, 0x32])).expect("parse") == 50,
+        "[0x05, 50] — a UI chama de Wheel Release Delay",
+    );
+
+    let get = performance::query_byte(Opcode::GetWheelReleaseTime).expect("get wheel");
+    h.exact(
+        "GET_WHEEL_RELEASE_TIME",
+        &["re/vendor/bundle.pretty.js:75700 (queryByte 133)"],
+        &sealed(&[0x85]),
+        get.report(),
+        get.report()[7] == 0x7A,
+        "0x85 sem payload",
+    );
+
+    let always = performance::set_always_fire_seconds(120).expect("downcount");
+    h.exact(
+        "SET_DOWNCOUNT",
+        &[
+            "re/vendor/bundle.pretty.js:75768-75770 (setDownCount, 1..=255)",
+            "re/vendor/bundle.pretty.js:4951-4954 (Always Fire na UI)",
+        ],
+        &sealed(&[0x0B, 0x78]),
+        always.report(),
+        performance::parse_always_fire_seconds(&sealed(&[0x8B, 0x78])).expect("parse") == 120,
+        "[0x0B, segundos] — o byte é o tempo, não um booleano",
+    );
+
+    let get = performance::query_byte(Opcode::GetDowncount).expect("get downcount");
+    h.exact(
+        "GET_DOWNCOUNT",
+        &["re/vendor/bundle.pretty.js:75763 (getDownCount)"],
+        &sealed(&[0x8B]),
+        get.report(),
+        get.report()[7] == 0x74,
+        "0x8B sem payload",
+    );
+
+    let response = performance::set_key_response(KeyResponse::Extreme).expect("key response");
+    h.exact(
+        "SET_KEY_RESPONSE",
+        &["re/vendor/bundle.pretty.js:75777-75779 (1 = Extreme, 0 = Stable)"],
+        &sealed(&[0x0C, 0x01]),
+        response.report(),
+        performance::parse_key_response(&sealed(&[0x8C, 0x01])).expect("parse")
+            == KeyResponse::Extreme
+            && performance::parse_key_response(&sealed(&[0x8C, 0x00])).expect("parse")
+                == KeyResponse::Stable,
+        "[0x0C, 1|0]; 1 = Extreme, 0 = Stable",
+    );
+
+    let get = performance::query_byte(Opcode::GetKeyResponse).expect("get response");
+    h.exact(
+        "GET_KEY_RESPONSE",
+        &["re/vendor/bundle.pretty.js:75772-75774"],
+        &sealed(&[0x8C]),
+        get.report(),
+        get.report()[7] == 0x73,
+        "0x8C sem payload",
+    );
+}
+
+/// Sensor: lift-off, correção de linha, ripple, motion sync, 20K FPS/Kill Mode
+/// e angle tune.
+///
+/// Frames de `UA` (`re/vendor/bundle.pretty.js:76155-76230`) e `LA`
+/// (`:75818-75870`), com os mesmos números de `Gk`/`Kk`.
+fn mouse_sensor(h: &mut Harness) {
+    use ch585_codec::sensor::{self, SensorProfile};
+
+    let lod = sensor::set_lift_cutoff(&SensorProfile::PAW3395, 0).expect("lod");
+    h.exact(
+        "SET_LIFT_CUTOFF",
+        &[
+            "re/vendor/bundle.pretty.js:76178-76184 (set(17, e), [0,1,2])",
+            "re/vendor/bundle.pretty.js:48784-48790 (índice de liftCutoffLevels, não mm)",
+        ],
+        &sealed(&[0x11, 0x00]),
+        lod.report(),
+        sensor::parse_lift_cutoff(&sealed(&[0x91, 0x00])).expect("parse") == 0
+            && SensorProfile::PAW3950.lift_cutoff_mm(0) == Some(0.7),
+        "[0x11, índice]: 0 no PAW3395 = 1 mm e no PAW3950 = 0,7 mm",
+    );
+
+    let get = sensor::query(Opcode::GetLiftCutoff).expect("get lod");
+    h.exact(
+        "GET_LIFT_CUTOFF",
+        &["re/vendor/bundle.pretty.js:76175-76177 (query(145, 'level'))"],
+        &sealed(&[0x91]),
+        get.report(),
+        get.report()[7] == 0x6E,
+        "0x91 sem payload",
+    );
+
+    let line = sensor::set_line_correction(Some(&SensorProfile::PAW3395), true).expect("line");
+    h.exact(
+        "SET_LINE_CORRECTION",
+        &["re/vendor/bundle.pretty.js:75834-75835 (sendBool)"],
+        &sealed(&[0x12, 0x01]),
+        line.report(),
+        sensor::parse_bool(Opcode::GetLineCorrection, &sealed(&[0x92, 0x01])).expect("parse"),
+        "[0x12, 1|0]",
+    );
+
+    let get = sensor::query(Opcode::GetLineCorrection).expect("get line");
+    h.exact(
+        "GET_LINE_CORRECTION",
+        &["re/vendor/bundle.pretty.js:75865-75870 (queryBool)"],
+        &sealed(&[0x92]),
+        get.report(),
+        !sensor::parse_bool(Opcode::GetLineCorrection, &sealed(&[0x92, 0x00])).expect("parse"),
+        "0x92; resposta [1] ≠ 0 = ligado",
+    );
+
+    let ripple = sensor::set_ripple_control(Some(&SensorProfile::PAW3395), true).expect("ripple");
+    h.exact(
+        "SET_RIPPLE_CONTROL",
+        &["re/vendor/bundle.pretty.js:75840-75841"],
+        &sealed(&[0x13, 0x01]),
+        ripple.report(),
+        sensor::parse_bool(Opcode::GetRippleControl, &sealed(&[0x93, 0x01])).expect("parse"),
+        "[0x13, 1|0]",
+    );
+
+    let get = sensor::query(Opcode::GetRippleControl).expect("get ripple");
+    h.exact(
+        "GET_RIPPLE_CONTROL",
+        &["re/vendor/bundle.pretty.js:75822-75831"],
+        &sealed(&[0x93]),
+        get.report(),
+        get.report()[7] == 0x6C,
+        "0x93 sem payload",
+    );
+
+    let sync_off = sensor::set_motion_sync(Some(&SensorProfile::PAW3395), false).expect("sync");
+    h.exact(
+        "SET_MOTION_SYNC",
+        &["re/vendor/bundle.pretty.js:76188-76190 (set(20, e?1:0))"],
+        &sealed(&[0x14, 0x00]),
+        sync_off.report(),
+        !sensor::parse_bool(Opcode::GetMotionSync, &sealed(&[0x94, 0x00])).expect("parse"),
+        "[0x14, 1|0]",
+    );
+
+    let get = sensor::query(Opcode::GetMotionSync).expect("get sync");
+    h.exact(
+        "GET_MOTION_SYNC",
+        &["re/vendor/bundle.pretty.js:76185-76187"],
+        &sealed(&[0x94]),
+        get.report(),
+        get.report()[7] == 0x6B,
+        "0x94 sem payload",
+    );
+
+    let fps = sensor::set_fps_20000(Some(&SensorProfile::PAW3395), true).expect("fps");
+    let kill = sensor::set_kill_mode(true).expect("kill");
+    h.exact(
+        "SET_FPS_20000",
+        &[
+            "re/vendor/bundle.pretty.js:76194-76196 (set(21, e?1:0))",
+            "re/vendor/bundle.pretty.js:73750-73757 (fps20K.labelKey = mouse.em5Pro.killMode)",
+        ],
+        &sealed(&[0x15, 0x01]),
+        fps.report(),
+        kill.report() == fps.report()
+            && sensor::parse_bool(Opcode::GetFps20000, &sealed(&[0x95, 0x01])).expect("parse"),
+        "[0x15, 1|0]; Kill Mode do EM5 PRO é o mesmo frame, sem opcode próprio",
+    );
+
+    let get = sensor::query(Opcode::GetFps20000).expect("get fps");
+    h.exact(
+        "GET_FPS_20000",
+        &["re/vendor/bundle.pretty.js:76191-76193"],
+        &sealed(&[0x95]),
+        get.report(),
+        get.report()[7] == 0x6A,
+        "0x95 sem payload",
+    );
+
+    let angle = sensor::set_angle_tune(-15).expect("angle");
+    h.exact(
+        "SET_ANGLE_TUNE",
+        &["re/vendor/bundle.pretty.js:76215-76223 (complemento de dois, ±90)"],
+        &sealed(&[0x18, 0xF1]),
+        angle.report(),
+        sensor::parse_angle(&sealed(&[0x98, 0xF1])).expect("parse") == -15,
+        "[0x18, 0xF1] = −15°; a resposta repete o byte assinado",
+    );
+
+    let get = sensor::query(Opcode::GetAngleTune).expect("get angle");
+    h.exact(
+        "GET_ANGLE_TUNE",
+        &["re/vendor/bundle.pretty.js:76197-76202 (query(152, 'encoded'))"],
+        &sealed(&[0x98]),
+        get.report(),
+        get.report()[7] == 0x67,
+        "0x98 sem payload",
+    );
+}
+
+/// Reset DPI: o bloco reescrito com `resetValues`, não um opcode novo.
+///
+/// O algoritmo está na tela de ponteiro
+/// (`re/vendor/bundle.pretty.js:149812-149870`) e é o mesmo para as duas
+/// famílias; aqui o vetor fixa os 64 bytes do `SET_SENSOR_DPI` resultante.
+fn reset_dpi(h: &mut Harness) {
+    let mut before = DpiBlock {
+        current: 2,
+        count: 6,
+        ..DpiBlock::default()
+    };
+    for (i, slot) in before.slots.iter_mut().take(6).enumerate() {
+        *slot = DpiSlot::symmetric(1_000 + i as u16 * 100, [0, 0, 0]);
+    }
+    let reset_values = [800u16, 1_600, 3_200, 6_400, 12_000, 400];
+    let after = DpiBlock::reset(&before, &reset_values, Some(1), &DpiRange::CH585_CLICK)
+        .expect("reset dpi");
+    let frame = dpi::set(0, &after, Some(&DpiRange::CH585_CLICK)).expect("set");
+    #[rustfmt::skip]
+    let expected: [u8; REPORT_LEN] = [
+        0x10, 0x00, 0x01, 0x06, 0x00, 0x00, 0x00, 0xE8,
+        0x20, 0x03, 0x40, 0x06, 0x80, 0x0C, 0x00, 0x19,
+        0xE0, 0x2E, 0x90, 0x01, 0x00, 0x00, 0x00, 0x00,
+        0x20, 0x03, 0x40, 0x06, 0x80, 0x0C, 0x00, 0x19,
+        0xE0, 0x2E, 0x90, 0x01, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ];
+    h.exact(
+        "RESET_DPI",
+        &[
+            "re/vendor/bundle.pretty.js:149812-149870 (reset: resetValues, slot vazio preservado, resetCurrentDpi)",
+            "re/vendor/bundle.pretty.js:73778-73784 (resetValues do EM5 PRO e resetCurrentDpi = 1)",
+        ],
+        &expected,
+        frame.report(),
+        after.current == 1 && after.slots[0].x == 800 && after.slots[5].x == 400,
+        "slots 0..6 reescritos com os valores de reset, current = 1, RGB preservado",
+    );
+}
+
+/// As duas recusas da área L no CH585: modo do sensor e sensibilidade.
+fn mouse_refusals(h: &mut Harness) {
+    use ch585_codec::sensor;
+
+    let mode = sensor::set_sensor_mode(1);
+    let refused = matches!(mode, Err(ch585_codec::Error::Unsupported(_)));
+    h.closed(
+        "SET_SENSOR_MODE (recusa)",
+        "Gk/Kk não têm SET_SENSOR_MODE e IA/LA/UA não definem setSensorMode \
+         (re/vendor/bundle.pretty.js:73819-73822, :75690-76230); o LP/HP só é gravado no Nex de \
+         16 bytes, em QA.SensorMode = 185 (:78486-78500)",
+    );
+    h.record(
+        "SET_SENSOR_MODE (recusa)",
+        &[
+            "re/vendor/bundle.pretty.js:73819-73822 (Gk/Kk sem SET_SENSOR_MODE)",
+            "re/vendor/bundle.pretty.js:78486-78500 (setSensorMode do Nex, QA.SensorMode = 185)",
+        ],
+        refused,
+        matches!(mode, Err(ch585_codec::Error::Unsupported(_))),
+        "recusa tipada: a família não tem o comando",
+    );
+
+    let sensitivity = sensor::set_sensitivity(50, 50);
+    h.closed(
+        "POINTER_SENSITIVITY (recusa)",
+        "a camada v2-real devolve 'Sensitivity not supported on Click v2 protocol' \
+         (re/vendor/bundle.pretty.js:75672-75681): é velocidade de cursor do sistema operacional, \
+         não um byte do mouse",
+    );
+    h.record(
+        "POINTER_SENSITIVITY (recusa)",
+        &[
+            "re/vendor/bundle.pretty.js:75660-75668 (getSensitivity/setSensitivity recusam)",
+            "re/vendor/bundle.pretty.js:4899-4900 (texto da UI: multiplicador do sistema)",
+        ],
+        matches!(sensitivity, Err(ch585_codec::Error::Unsupported(_))),
+        matches!(sensitivity, Err(ch585_codec::Error::Unsupported(_))),
+        "recusa tipada: não existe comando de dispositivo",
     );
 }
 

@@ -52,6 +52,7 @@ pub mod lcd;
 pub mod lighting;
 pub mod perkey;
 pub mod profile;
+pub mod screen;
 pub mod session;
 pub mod transport;
 pub mod unsupported;
@@ -70,6 +71,13 @@ pub use frame::{ControlFrame, Trailer, WebFrame, HEADER_LEN, PACKET_LEN, PAYLOAD
 pub use lighting::{Direction, LedMode, LedParam, Rgb};
 pub use perkey::{BankFlavour, ColorPagePlan, KeyColor};
 pub use profile::{resolve, InterfaceDescriptor, Profile, ResolvedProfile, CONTROL_USAGE_PAGES};
+pub use screen::{
+    brightness_packet, checksum as screen_checksum, clear_screen_packet, clock_packet,
+    decode_clock_packet, decode_image_chunk, decode_language_packet, decode_version,
+    effect_packet, effect_query_packet, language_packet, ClearAck, ImageChunk, PixelFormat,
+    ScreenFrame, ScreenImage, ScreenLanguage, ScreenPanel, ScreenVersion, SystemInfo,
+    MAX_BRIGHTNESS,
+};
 pub use session::FeatureSession;
 pub use transport::{
     feature_w_value, ControlRequest, HidTransport, Pacing, ReportType, BM_REQUEST_TYPE_GET_REPORT,

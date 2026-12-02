@@ -348,9 +348,18 @@ mod tests {
     #[test]
     fn out_of_range_fields_are_refused() {
         for led in [
-            ReceiverLed { mode: 6, ..ReceiverLed::default() },
-            ReceiverLed { speed: 5, ..ReceiverLed::default() },
-            ReceiverLed { brightness: 5, ..ReceiverLed::default() },
+            ReceiverLed {
+                mode: 6,
+                ..ReceiverLed::default()
+            },
+            ReceiverLed {
+                speed: 5,
+                ..ReceiverLed::default()
+            },
+            ReceiverLed {
+                brightness: 5,
+                ..ReceiverLed::default()
+            },
         ] {
             assert!(matches!(
                 led.encode(),
@@ -362,7 +371,10 @@ mod tests {
         report[REPLY_ENABLED] = 2;
         assert!(matches!(
             ReceiverLed::decode(&report),
-            Err(Error::ReceiverLedOutOfRange { field: "enabled", .. })
+            Err(Error::ReceiverLedOutOfRange {
+                field: "enabled",
+                ..
+            })
         ));
     }
 
@@ -413,14 +425,20 @@ mod tests {
         };
         assert!(matches!(
             led.encode(),
-            Err(Error::ReceiverLedOutOfRange { field: "effect", .. })
+            Err(Error::ReceiverLedOutOfRange {
+                field: "effect",
+                ..
+            })
         ));
         let mut report = [0u8; REPORT_LEN];
         report[0] = 0x99;
         report[REPLY_OPTION] = 0x05;
         assert!(matches!(
             DongleReceiverLed::decode(&report),
-            Err(Error::ReceiverLedOutOfRange { field: "effect", .. })
+            Err(Error::ReceiverLedOutOfRange {
+                field: "effect",
+                ..
+            })
         ));
     }
 
@@ -431,6 +449,9 @@ mod tests {
         let report = reset_request().into_report();
         assert_eq!(report[0], 0x1A);
         assert!(report[1..].iter().all(|b| *b == 0));
-        assert!(crate::frame::verify(&report).is_err(), "o zero é fiel ao vendor");
+        assert!(
+            crate::frame::verify(&report).is_err(),
+            "o zero é fiel ao vendor"
+        );
     }
 }

@@ -76,7 +76,14 @@ pub fn run(vid: u16, pid: u16, profile: u8, son: u8, gap_ms: u64) -> Result<(), 
             format!("{slot:?}")
         };
         if index < 32 || !slot.is_none() {
-            println!("  slot {index:3} = {:02x?}  {meaning}", raw);
+            // O LED de uma tecla é o próprio slot: 3 bytes por slot na camada
+            // 0x0C (base_1ce4de03.pretty.js:226-238, ver `royuan_codec::led_map`).
+            match royuan_codec::led_byte_range(index as u8) {
+                Some(range) => println!(
+                    "  slot {index:3} = {raw:02x?}  {meaning}  led {range:?}"
+                ),
+                None => println!("  slot {index:3} = {:02x?}  {meaning}", raw),
+            }
         }
     }
     Ok(())

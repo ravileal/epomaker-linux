@@ -210,6 +210,22 @@ impl Request {
         })
     }
 
+    /// Whether the frame's byte 7 is the checksum the firmware expects.
+    ///
+    /// A hand-built `--frame` that stops before byte 7 sends `0` there, and the
+    /// board answers it with the frame itself — indistinguishable from "the
+    /// opcode is not supported". Measured on the HE65 V2: `8a 00 ff 00 00`
+    /// echoes, while the same five bytes with byte 7 `0x76` answer with the
+    /// keymap page. `0x90` and `0x84` behave the same way.
+    pub fn is_sealed(&self) -> bool {
+        self.frame[7] == epomaker_hid::checksum_bit7(&self.frame)
+    }
+
+    /// The checksum byte this frame should carry.
+    pub fn expected_checksum(&self) -> u8 {
+        epomaker_hid::checksum_bit7(&self.frame)
+    }
+
     /// Whether the allowlist lets this frame out.
     pub fn is_read(&self) -> bool {
         is_read_opcode(self.opcode)

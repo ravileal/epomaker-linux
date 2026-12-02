@@ -331,7 +331,10 @@ fn every_rate_round_trips_through_its_code() {
 
 #[test]
 fn unknown_report_rate_is_refused() {
-    assert_eq!(Rate::from_hz(3000), Err(Error::UnsupportedRate { hz: 3000 }));
+    assert_eq!(
+        Rate::from_hz(3000),
+        Err(Error::UnsupportedRate { hz: 3000 })
+    );
     assert_eq!(Rate::from_hz(750), Err(Error::UnsupportedRate { hz: 750 }));
     assert_eq!(Rate::from_code(3), Err(Error::UnknownRateCode(3)));
     assert_eq!(Rate::from_code(0x80), Err(Error::UnknownRateCode(0x80)));
@@ -365,15 +368,33 @@ fn polling_rate_reads_the_first_config_byte() {
 #[test]
 fn dpi_slots_are_byte_exact_from_the_vendor_formula() {
     // `Fj.encodeSlotXY` — :77885
-    assert_eq!(dpi::encode_slot(Sensor::Paw3395, 400, 400).unwrap(), [0x07, 0x07, 0x00, 0x47]);
-    assert_eq!(dpi::encode_slot(Sensor::Paw3395, 800, 800).unwrap(), [0x0F, 0x0F, 0x00, 0x37]);
-    assert_eq!(dpi::encode_slot(Sensor::Paw3395, 1600, 1600).unwrap(), [0x1F, 0x1F, 0x00, 0x17]);
+    assert_eq!(
+        dpi::encode_slot(Sensor::Paw3395, 400, 400).unwrap(),
+        [0x07, 0x07, 0x00, 0x47]
+    );
+    assert_eq!(
+        dpi::encode_slot(Sensor::Paw3395, 800, 800).unwrap(),
+        [0x0F, 0x0F, 0x00, 0x37]
+    );
+    assert_eq!(
+        dpi::encode_slot(Sensor::Paw3395, 1600, 1600).unwrap(),
+        [0x1F, 0x1F, 0x00, 0x17]
+    );
     // 26 000 é o fim da primeira faixa (passo 50, DPIex 0)
-    assert_eq!(dpi::encode_slot(Sensor::Paw3395, 26_000, 26_000).unwrap(), [0x07, 0x07, 0x88, 0xBF]);
+    assert_eq!(
+        dpi::encode_slot(Sensor::Paw3395, 26_000, 26_000).unwrap(),
+        [0x07, 0x07, 0x88, 0xBF]
+    );
     // 26 100 abre a segunda faixa (DPIex 17 → dois bits de escala)
-    assert_eq!(dpi::encode_slot(Sensor::Paw3395, 26_100, 26_100).unwrap(), [0x04, 0x04, 0x55, 0xF8]);
+    assert_eq!(
+        dpi::encode_slot(Sensor::Paw3395, 26_100, 26_100).unwrap(),
+        [0x04, 0x04, 0x55, 0xF8]
+    );
     // e o topo do sensor
-    assert_eq!(dpi::encode_slot(Sensor::Paw3395, 52_000, 52_000).unwrap(), [0x07, 0x07, 0x99, 0xAE]);
+    assert_eq!(
+        dpi::encode_slot(Sensor::Paw3395, 52_000, 52_000).unwrap(),
+        [0x07, 0x07, 0x99, 0xAE]
+    );
 }
 
 #[test]
@@ -479,7 +500,15 @@ fn dpi_slot_read_and_write_use_the_right_offsets() {
     let mut mock = Mock::new();
     mock.reply(Cmd::WriteFlashData, 0, 0x18, &[]);
     let mut device = Device::new(mock);
-    device.set_dpi_slot(3, Slot { x: 26_100, y: 26_100 }).unwrap();
+    device
+        .set_dpi_slot(
+            3,
+            Slot {
+                x: 26_100,
+                y: 26_100,
+            },
+        )
+        .unwrap();
     let sent = device.transport().last();
     // 12 + 3 * 4 = 24 = 0x18
     assert_eq!(&sent[0..5], &[0x07, 0x00, 0x00, 0x18, 0x04]);
@@ -749,9 +778,11 @@ fn angle_tune_reads_a_signed_byte_and_enables_the_state() {
 }
 
 #[test]
-fn lod_accepts_only_the_three_ui_values() {
-    // `liftCutoffOptions` da UI: 0,7 mm → 3, 1 mm → 1, 2 mm → 2 (:77524)
-    for value in [1u8, 2, 3] {
+fn lod_is_a_level_index_not_a_millimetre_count() {
+    // `liftCutoffOptions` vem de `liftCutoffLevels.map((mm, value) => ({mm, value}))`
+    // (`re/vendor/bundle.pretty.js:48784-48790`): o byte é o índice 0, 1 ou 2.
+    // PAW3950 `[0.7, 1, 2]` → 0 = 0,7 mm (`:48686`); PAW3395 `[1, 2]` → 0 = 1 mm.
+    for value in [0u8, 1, 2] {
         let mut mock = Mock::new();
         mock.reply(Cmd::WriteFlashData, 0, 0, &[]);
         let mut device = Device::new(mock);
@@ -761,12 +792,12 @@ fn lod_accepts_only_the_three_ui_values() {
 
     let mut device = Device::new(Mock::new());
     assert_eq!(
-        device.set_lod(9),
+        device.set_lod(3),
         Err(Error::Level {
             field: "lod",
-            value: 9,
-            min: 1,
-            max: 3
+            value: 3,
+            min: 0,
+            max: 2
         })
     );
     assert!(device.transport().sent.is_empty());
@@ -824,7 +855,10 @@ fn query_rejects_a_reply_with_the_wrong_echo() {
     let mut device = Device::new(mock);
     assert!(matches!(
         device.online(),
-        Err(Error::UnexpectedCmd { expected: 3, found: 4 })
+        Err(Error::UnexpectedCmd {
+            expected: 3,
+            found: 4
+        })
     ));
 }
 

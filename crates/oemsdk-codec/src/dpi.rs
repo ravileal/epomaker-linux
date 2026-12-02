@@ -27,8 +27,8 @@
 //! Quatro bytes em `QA.DpiColorBase + i * 4`: `[r, g, b, 85 - r - g - b]`
 //! (`writeSlot`, `:78214`).
 
-use crate::frame::struct_crc;
 use crate::error::Error;
+use crate::frame::struct_crc;
 
 /// Bytes of one PAW3955 DPI stage.
 ///
@@ -138,11 +138,7 @@ pub fn decode_paw3955_stage(bytes: &[u8]) -> Result<Slot, Error> {
             need: PAW3955_STAGE_BYTES,
         });
     }
-    let expected = 0x55u8.wrapping_sub(
-        bytes[..5]
-            .iter()
-            .fold(0u8, |acc, b| acc.wrapping_add(*b)),
-    );
+    let expected = 0x55u8.wrapping_sub(bytes[..5].iter().fold(0u8, |acc, b| acc.wrapping_add(*b)));
     if bytes[5] != expected {
         return Err(Error::Checksum {
             expected,
@@ -152,8 +148,18 @@ pub fn decode_paw3955_stage(bytes: &[u8]) -> Result<Slot, Error> {
     let flags = bytes[4];
     let x_val = u16::from_le_bytes([bytes[0], bytes[1]]);
     let y_val = u16::from_le_bytes([bytes[2], bytes[3]]);
-    let x = (u32::from(x_val) + 1) * if flags & PAW3955_FLAG_X_DOUBLE != 0 { 2 } else { 1 };
-    let y = (u32::from(y_val) + 1) * if flags & PAW3955_FLAG_Y_DOUBLE != 0 { 2 } else { 1 };
+    let x = (u32::from(x_val) + 1)
+        * if flags & PAW3955_FLAG_X_DOUBLE != 0 {
+            2
+        } else {
+            1
+        };
+    let y = (u32::from(y_val) + 1)
+        * if flags & PAW3955_FLAG_Y_DOUBLE != 0 {
+            2
+        } else {
+            1
+        };
     Ok(Slot {
         x: x.min(u32::from(u16::MAX)) as u16,
         y: y.min(u32::from(u16::MAX)) as u16,
@@ -190,18 +196,58 @@ impl Sensor {
     pub fn ranges(self) -> &'static [Range] {
         match self {
             Sensor::Paw3395 => &[
-                Range { min: 50, max: 26_000, step: 50, ex: 0 },
-                Range { min: 26_100, max: 52_000, step: 100, ex: 17 },
+                Range {
+                    min: 50,
+                    max: 26_000,
+                    step: 50,
+                    ex: 0,
+                },
+                Range {
+                    min: 26_100,
+                    max: 52_000,
+                    step: 100,
+                    ex: 17,
+                },
             ],
             Sensor::Paw3370 => &[
-                Range { min: 50, max: 10_000, step: 50, ex: 0 },
-                Range { min: 10_100, max: 19_000, step: 100, ex: 34 },
-                Range { min: 19_100, max: 20_000, step: 100, ex: 17 },
-                Range { min: 20_200, max: 38_000, step: 200, ex: 51 },
+                Range {
+                    min: 50,
+                    max: 10_000,
+                    step: 50,
+                    ex: 0,
+                },
+                Range {
+                    min: 10_100,
+                    max: 19_000,
+                    step: 100,
+                    ex: 34,
+                },
+                Range {
+                    min: 19_100,
+                    max: 20_000,
+                    step: 100,
+                    ex: 17,
+                },
+                Range {
+                    min: 20_200,
+                    max: 38_000,
+                    step: 200,
+                    ex: 51,
+                },
             ],
             Sensor::Paw3950 => &[
-                Range { min: 50, max: 30_000, step: 50, ex: 0 },
-                Range { min: 30_100, max: 60_000, step: 100, ex: 17 },
+                Range {
+                    min: 50,
+                    max: 30_000,
+                    step: 50,
+                    ex: 0,
+                },
+                Range {
+                    min: 30_100,
+                    max: 60_000,
+                    step: 100,
+                    ex: 17,
+                },
             ],
         }
     }
@@ -240,6 +286,60 @@ impl Sensor {
     pub fn max_dpi(self) -> u16 {
         self.ranges().last().expect("todo sensor tem faixa").max
     }
+
+    /// Capacidades do sensor como o vendor as declara em `nC`
+    /// (`re/vendor/bundle.pretty.js:48630-48710`).
+    ///
+    /// Devolve `None` para o PAW3370: a tabela `nC` lista PAW3311, PAW3395,
+    /// PAW3399, PAW3950 e S205, e **não** o 3370 — então os níveis de LOD e os
+    /// bits de motion sync/20K/angle tune desse sensor não estão estabelecidos.
+    pub fn capabilities(self) -> Option<SensorCapabilities> {
+        match self {
+            Sensor::Paw3395 => Some(SensorCapabilities {
+                name: "PAW3395",
+                lift_levels: &[1.0, 2.0],
+                line_correction: true,
+                ripple_control: true,
+                motion_sync: true,
+                fps_20000: true,
+                angle_tune: true,
+            }),
+            Sensor::Paw3950 => Some(SensorCapabilities {
+                name: "PAW3950",
+                lift_levels: &[0.7, 1.0, 2.0],
+                line_correction: true,
+                ripple_control: true,
+                motion_sync: true,
+                fps_20000: true,
+                angle_tune: true,
+            }),
+            Sensor::Paw3370 => None,
+        }
+    }
+}
+
+/// O que o sensor declara em `nC` — as mesmas colunas do vendor.
+///
+/// Cada `false` é o que a UI do fornecedor usa para esconder o controle
+/// (`supportMotionSync`, `supportFps20K`, `supportLineCorrection`,
+/// `supportRippleControl`, `supportAngleTune` — `:150520-150545`), não uma
+/// limitação nossa.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SensorCapabilities {
+    /// `displayName` sem o prefixo PixArt.
+    pub name: &'static str,
+    /// `liftCutoffLevels` em mm; vazio = sensor sem LOD (`null` no vendor).
+    pub lift_levels: &'static [f32],
+    /// `lineCorrection`.
+    pub line_correction: bool,
+    /// `rippleControl`.
+    pub ripple_control: bool,
+    /// `motionSync`.
+    pub motion_sync: bool,
+    /// `fps20000`.
+    pub fps_20000: bool,
+    /// `angleTune`.
+    pub angle_tune: bool,
 }
 
 /// Um slot de DPI (X e Y independentes; o vendor grava sempre X = Y pela
@@ -250,6 +350,61 @@ pub struct Slot {
     pub x: u16,
     /// DPI do eixo Y.
     pub y: u16,
+}
+
+/// "Reset DPI" como o fornecedor o aplica: os valores de
+/// `mouseConfig.dpiConfig.resetValues`, preservando slot desligado.
+///
+/// A tela de ponteiro (`re/vendor/bundle.pretty.js:149812-149870`) é a mesma
+/// para as duas famílias de mouse:
+///
+/// 1. `resetValues` só vale quando tem exatamente `dpiMax` entradas e todas
+///    cabem na faixa do modelo (`:149812-149820`).
+/// 2. Para cada slot `i < dpiMax`: mantém o slot quando ele está vazio e não é
+///    o slot atual (`:149843-149851`); senão `x = y = resetValues[i]`.
+/// 3. `currentDpi = resetCurrentDpi` quando é índice válido (`:149853-149856`).
+///
+/// Os valores do EM5 PRO são `[800, 1600, 3600, 8000, 12000, 40000]` com
+/// `resetCurrentDpi: 1` (`:73778-73784`).
+pub fn reset_slots(
+    slots: &[Slot],
+    count: u8,
+    current: u8,
+    reset_values: &[u16],
+    reset_current: Option<u8>,
+    sensor: Sensor,
+) -> Result<(u8, Vec<Slot>), Error> {
+    let visible = usize::from(count);
+    if visible == 0 || visible > slots.len() || reset_values.len() != visible {
+        return Err(Error::SlotOutOfRange(count));
+    }
+    if current as usize >= visible {
+        return Err(Error::SlotOutOfRange(current));
+    }
+    for value in reset_values {
+        if *value < sensor.min_dpi() || *value > sensor.max_dpi() {
+            return Err(Error::DpiOutOfRange {
+                value: *value,
+                min: sensor.min_dpi(),
+                max: sensor.max_dpi(),
+            });
+        }
+    }
+    let kept_current = reset_current
+        .filter(|c| (*c as usize) < visible)
+        .unwrap_or(current);
+    let mut out = slots.to_vec();
+    for (i, value) in reset_values.iter().enumerate() {
+        let slot = slots[i];
+        if slot.x == 0 && i != usize::from(kept_current) {
+            continue;
+        }
+        out[i] = Slot {
+            x: *value,
+            y: *value,
+        };
+    }
+    Ok((kept_current, out))
 }
 
 /// Cor de um slot, 0..=255 por canal.
@@ -415,7 +570,10 @@ mod paw3955_tests {
     fn below_40000_uses_dpi_minus_one() {
         let stage = encode_paw3955_stage(800, 800).unwrap();
         assert_eq!(stage, [0x1F, 0x03, 0x1F, 0x03, 0x00, 0x11]);
-        assert_eq!(decode_paw3955_stage(&stage).unwrap(), Slot { x: 800, y: 800 });
+        assert_eq!(
+            decode_paw3955_stage(&stage).unwrap(),
+            Slot { x: 800, y: 800 }
+        );
     }
 
     #[test]
@@ -424,14 +582,20 @@ mod paw3955_tests {
         assert_eq!(stage, [0x1F, 0x4E, 0x1F, 0x4E, 0x11, 0x6A]);
         assert_eq!(
             decode_paw3955_stage(&stage).unwrap(),
-            Slot { x: 40_000, y: 40_000 }
+            Slot {
+                x: 40_000,
+                y: 40_000
+            }
         );
         // One axis doubled, the other not: only bit 0.
         let mixed = encode_paw3955_stage(50_000, 1_600).unwrap();
         assert_eq!(mixed[4], PAW3955_FLAG_X_DOUBLE);
         assert_eq!(
             decode_paw3955_stage(&mixed).unwrap(),
-            Slot { x: 50_000, y: 1_600 }
+            Slot {
+                x: 50_000,
+                y: 1_600
+            }
         );
     }
 

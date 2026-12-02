@@ -462,11 +462,12 @@ fn gen2_pages_carry_the_board_header_and_five_pages_cover_a_slot() {
     let frames = block.page_frames(Family::Gen2, 0x02, 0).unwrap();
     assert_eq!(frames.len(), PAGES);
     for (page, frame) in frames.iter().enumerate() {
+        // base_1ce4de03.pretty.js:718-731 — [0x0B, slot, page, 56, last, 0, 0, ck]
         assert_eq!(frame[0], 0x0B, "SET_MACRO on gen2");
-        assert_eq!(frame[1], 0x02, "perfil");
-        assert_eq!(frame[2], 0xFF);
-        assert_eq!(frame[3], page as u8, "página");
-        assert_eq!(frame[4], if page + 1 == PAGES { 32 } else { 56 });
+        assert_eq!(frame[1], 0x00, "slot primeiro, sem perfil no header");
+        assert_eq!(frame[2], page as u8, "página");
+        assert_eq!(frame[3], if page + 1 == PAGES { 32 } else { 56 }, "len");
+        assert_eq!(frame[4], u8::from(page + 1 == PAGES), "last");
         assert_eq!(&frame[5..7], &[0, 0]);
         // Checksum covers bytes 0..=6.
         let sum = frame[..7].iter().fold(0u8, |a, b| a.wrapping_add(*b));
@@ -489,13 +490,39 @@ fn gen2_pages_carry_the_board_header_and_five_pages_cover_a_slot() {
         )
         .unwrap();
     let yc = block.page_frames(Family::Yc500, 0x00, 3).unwrap();
-    assert_eq!(yc[0][0], 0x16);
-    assert_eq!(yc[0][1], 3);
-    assert_eq!(yc[0][2], 0);
-    assert_eq!(yc[0][3], 56);
-    assert_eq!(yc[0][4], 0);
-    assert_eq!(yc[PAGES - 1][4], 1, "last page flag on yc500");
+    // ycbase_f756a515.pretty.js:44-55 — [0x0B, slot, 0, 1, page, 0, 0, ck],
+    // sempre cinco páginas, sem flag de última.
+    assert_eq!(yc.len(), PAGES);
+    for (page, frame) in yc.iter().enumerate() {
+        assert_eq!(frame[0], Family::Yc500.macro_set());
+        assert_eq!(frame[1], 3, "slot");
+        assert_eq!(frame[2], 0);
+        assert_eq!(frame[3], 1);
+        assert_eq!(frame[4], page as u8, "página no byte 4");
+    }
     assert_eq!((WRITE_LEAD_MS, WRITE_GAP_MS), (10, 100));
+}
+
+#[test]
+fn deleting_a_macro_sends_no_bytes_at_all() {
+    // O vendor não apaga no fio: deleteMacro só mexe no armazenamento local
+    // (index.e985458e.js:1591525) e _setMacro manda zero páginas para um slot
+    // todo zero (base_1ce4de03.pretty.js:718-731).
+    let mut block = MacroBlock::new();
+    block
+        .replace(
+            1,
+            Macro {
+                name: "some".into(),
+                repeat: 2,
+                events: vec![MacroEvent::press(0x04)],
+            },
+        )
+        .unwrap();
+    let frames = block.delete(1).unwrap();
+    assert!(frames.is_empty(), "apagar macro não vai ao fio");
+    assert!(block.get(1).is_none(), "some do modelo editável");
+    assert!(block.delete(999).is_err(), "slot fora do bloco é erro");
 }
 
 #[test]

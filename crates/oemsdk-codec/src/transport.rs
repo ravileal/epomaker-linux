@@ -34,13 +34,11 @@ use crate::buttons::Button;
 use crate::dpi::{self, Color, Sensor, Slot};
 use crate::error::Error;
 use crate::frame::{Frame, Request, Response};
-use crate::lighting::{DpiLight, DongleRgb};
+use crate::lighting::{DongleRgb, DpiLight};
 use crate::opcodes::Cmd;
 use crate::rate::{mirrored_bytes, Rate};
 use crate::regs;
-use crate::status::{
-    self, Battery, Identity, Online, Pairing, Profile, StatusPush, Version,
-};
+use crate::status::{self, Battery, Identity, Online, Pairing, Profile, StatusPush, Version};
 use crate::tuning::{self, SensorMode};
 
 /// Um canal de 16 bytes nos dois sentidos (report ID 8 no vendor).
@@ -272,11 +270,7 @@ impl<T: Transport> Device<T> {
         if profile >= regs::PROFILES {
             return Err(Error::ProfileOutOfRange(profile));
         }
-        self.query(Request::with_payload(
-            Cmd::SetCurrentConfig,
-            0,
-            [profile],
-        ))?;
+        self.query(Request::with_payload(Cmd::SetCurrentConfig, 0, [profile]))?;
         Ok(())
     }
 
@@ -396,12 +390,7 @@ impl<T: Transport> Device<T> {
     }
 
     /// `writeSlot` (`:78214`): DPI e cor do mesmo slot.
-    pub fn set_dpi_slot_full(
-        &mut self,
-        index: u8,
-        slot: Slot,
-        color: Color,
-    ) -> Result<(), Error> {
+    pub fn set_dpi_slot_full(&mut self, index: u8, slot: Slot, color: Color) -> Result<(), Error> {
         self.set_dpi_slot(index, slot)?;
         self.set_dpi_color(index, color)
     }
@@ -467,10 +456,7 @@ impl<T: Transport> Device<T> {
         self.write_byte_mirrored(regs::DPI_LIGHT_MODE, mode)?;
         self.write_byte_mirrored(regs::DPI_LIGHT_BRIGHTNESS, brightness)?;
         self.write_byte_mirrored(regs::DPI_LIGHT_SPEED, speed)?;
-        self.write_byte_mirrored(
-            regs::DPI_LIGHT_SWITCH,
-            tuning::bool_byte(light.enabled),
-        )
+        self.write_byte_mirrored(regs::DPI_LIGHT_SWITCH, tuning::bool_byte(light.enabled))
     }
 
     // ---- desempenho e sensor --------------------------------------------
@@ -506,10 +492,7 @@ impl<T: Transport> Device<T> {
 
     /// Liga/desliga o always-fire.
     pub fn set_always_fire(&mut self, enabled: bool) -> Result<(), Error> {
-        self.write_byte_mirrored(
-            regs::PERFORMANCE_STATE,
-            tuning::bool_byte(enabled),
-        )
+        self.write_byte_mirrored(regs::PERFORMANCE_STATE, tuning::bool_byte(enabled))
     }
 
     /// Tempo do always-fire, em segundos (byte × 10).
@@ -564,17 +547,12 @@ impl<T: Transport> Device<T> {
 
     /// Liga/desliga a correção de ângulo.
     pub fn set_angle_correction(&mut self, enabled: bool) -> Result<(), Error> {
-        self.write_byte_mirrored(
-            regs::ANGLE_CORRECTION,
-            tuning::bool_byte(enabled),
-        )
+        self.write_byte_mirrored(regs::ANGLE_CORRECTION, tuning::bool_byte(enabled))
     }
 
     /// Sensor a 20 000 fps (`QA.SensorFPS20K`).
     pub fn fps_20k(&mut self) -> Result<bool, Error> {
-        Ok(tuning::byte_to_bool(
-            self.read_byte(regs::SENSOR_FPS_20K)?,
-        ))
+        Ok(tuning::byte_to_bool(self.read_byte(regs::SENSOR_FPS_20K)?))
     }
 
     /// Liga/desliga o modo 20 kfps.

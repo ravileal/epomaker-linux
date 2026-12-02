@@ -27,6 +27,7 @@ pub mod frame;
 pub mod json;
 pub mod keymap;
 pub mod led;
+pub mod led_map;
 pub mod macro_blob;
 pub mod macro_edit;
 pub mod opcodes;
@@ -49,6 +50,10 @@ pub use keymap::{
     KeySlot, KeymapPage, Layer, LayerKind, MacroMode, Special, SlotMeaning, GEN2_READ_PAGES,
 };
 pub use led::{LedFlags, LedParam, Rgb, Speed};
+pub use led_map::{
+    byte_range as led_byte_range, slot_for_label, slot_for_usage, LedSlot, SlotKind,
+    HE65_V2_SLOTS, LED_BYTES_PER_KEY, LED_LAYER_BYTES, LED_SLOTS,
+};
 pub use macro_blob::{
     encode_macro_read, join_macro_pages, macro_page_is_terminal, macro_read_frames, Macro,
     MacroPage, MacroRead, MacroStep, MACRO_READ_PAGES,

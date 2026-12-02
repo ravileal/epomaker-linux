@@ -8,6 +8,7 @@
 //! A unidade de tempo é 10 s (`var Vj = 10` — `:78235`): o vendor divide os
 //! segundos por 10 antes de gravar (`Math.floor(e / Vj)`, `:78344`).
 
+use crate::dpi::SensorCapabilities;
 use crate::error::Error;
 
 /// Segundos por unidade do byte de sleep / always-fire (`Vj = 10`, `:78235`).
@@ -18,6 +19,12 @@ pub const TIME_UNIT: u32 = 10;
 pub const TIME_MAX_SECONDS: u32 = 255 * TIME_UNIT;
 
 /// Modo do sensor (`SensorMode must be 0 (LP) or 1 (HP)` — `:78489`).
+///
+/// Só existem dois bytes. O terceiro rótulo da UI, **Corded**, não é um valor
+/// gravado: o texto do fornecedor diz que ele é forçado quando o cabo está
+/// ligado, quando o 20K FPS está ligado ou quando o polling wireless é ≥ 2000 Hz
+/// (`sensorModeHelp`, `re/vendor/bundle.pretty.js:4890-4894`) — é estado
+/// derivado, não comando.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SensorMode {
     /// 0 — low power.
@@ -98,19 +105,83 @@ pub fn angle_to_byte(angle: i8) -> u8 {
     angle as u8
 }
 
-/// LOD só é validado como byte (`0..255`) — `setLiftCutoff`, `:78404`. A UI
-/// oferece três valores (0,7 mm = 3, 1 mm = 1, 2 mm = 2) em
-/// `liftCutoffOptions` (`:77489`).
-pub fn lod_byte(mm_value: u8) -> Result<u8, Error> {
-    match mm_value {
-        1..=3 => Ok(mm_value),
-        other => Err(Error::Level {
+/// LOD é o **índice** na tabela `liftCutoffLevels` do sensor — não o mm e não
+/// um valor de 1..=3.
+///
+/// O `setLiftCutoff` do Nex valida só `0..=255` (`:78404`), e quem monta as
+/// opções é a UI, a partir do sensor: `liftCutoffLevels.map((mm, value) =>
+/// ({mm, value}))` (`re/vendor/bundle.pretty.js:48784-48790`). No PAW3395 a
+/// tabela é `[1, 2]` (`:48654`), então índice 0 = 1 mm e 1 = 2 mm; no PAW3950,
+/// `[0.7, 1, 2]` (`:48686`), índice 0 = 0,7 mm. Sensor sem LOD
+/// (`liftCutoffLevels: null` — PAW3311 `:48638`, S205 `:48702`) não aceita
+/// índice nenhum.
+///
+/// A faixa é 0..=2 porque é o maior `liftCutoffLevels` que o vendor declara
+/// (PAW3399, `:48670`).
+pub fn lod_byte(index: u8) -> Result<u8, Error> {
+    if index > 2 {
+        return Err(Error::Level {
             field: "lod",
-            value: other,
-            min: 1,
-            max: 3,
-        }),
+            value: index,
+            min: 0,
+            max: 2,
+        });
     }
+    Ok(index)
+}
+
+/// Índice do LOD a partir do mm, usando a tabela do sensor.
+pub fn lod_index(capabilities: &SensorCapabilities, mm: f32) -> Result<u8, Error> {
+    if capabilities.lift_levels.is_empty() {
+        return Err(Error::NotSupported(
+            "sensor sem LOD: liftCutoffLevels é null em nC (bundle.pretty.js:48638, :48702)",
+        ));
+    }
+    capabilities
+        .lift_levels
+        .iter()
+        .position(|level| (*level - mm).abs() < f32::EPSILON)
+        .map(|i| i as u8)
+        .ok_or(Error::Level {
+            field: "lod",
+            value: mm.round() as u8,
+            min: capabilities.lift_levels[0] as u8,
+            max: capabilities.lift_levels[capabilities.lift_levels.len() - 1] as u8,
+        })
+}
+
+/// mm de um índice de LOD do sensor.
+pub fn lod_mm(capabilities: &SensorCapabilities, index: u8) -> Result<f32, Error> {
+    capabilities
+        .lift_levels
+        .get(index as usize)
+        .copied()
+        .ok_or(Error::Level {
+            field: "lod",
+            value: index,
+            min: 0,
+            max: capabilities.lift_levels.len().saturating_sub(1) as u8,
+        })
+}
+
+/// Maior ângulo aceito pelo `setAngleTune` das duas famílias.
+///
+/// O Nex grava o byte e a UI limita por `angleTuneRange` (−90..=90 no EM5 PRO,
+/// `:73761-73764`); a camada CH585 converte para assinado e recusa
+/// `|ângulo| > 90` (`:76217`).
+pub const ANGLE_MAX_DEGREES: i8 = 90;
+
+/// Ângulo → byte validado. O byte é complemento de dois (`Wj`, `:78530`).
+pub fn angle_to_byte_checked(angle: i8) -> Result<u8, Error> {
+    if angle < -ANGLE_MAX_DEGREES || angle > ANGLE_MAX_DEGREES {
+        return Err(Error::Level {
+            field: "angle",
+            value: angle as u8,
+            min: 0,
+            max: ANGLE_MAX_DEGREES as u8,
+        });
+    }
+    Ok(angle as u8)
 }
 
 /// Debounce em ms, limitado ao byte do registrador

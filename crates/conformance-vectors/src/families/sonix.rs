@@ -7,7 +7,7 @@
 
 use sonix_codec::ack::ControlAck;
 use sonix_codec::feature_keymap::{
-    decode_ansi_keymap, encode_ansi_keymap, decode_remap_table, encode_remap_table,
+    decode_ansi_keymap, decode_remap_table, encode_ansi_keymap, encode_remap_table,
     FeatureKeyAction, RemapLayer, FEATURE_REMAP_BYTES,
 };
 use sonix_codec::feature_macro::{
@@ -52,6 +52,15 @@ const IMPLEMENTED: &[&str] = &[
     "LCD.web-chunk-header",
     "LCD.animation",
     "LCD.image-header(0x04 0x72)",
+    "SCREEN.image(0x25)",
+    "SCREEN.animation(0x25)",
+    "SCREEN.clock(0x28)",
+    "SCREEN.clear(0xAC)",
+    "SCREEN.language(0x27)",
+    "SCREEN.brightness(0x2E)",
+    "SCREEN.effect(0x2B)",
+    "SCREEN.version(0xAD)",
+    "SCREEN.system-info(0x22)",
     "ACK",
     "2.4 GHz lighting(0x05)",
     "2.4 GHz macro(0x09)",
@@ -67,6 +76,7 @@ pub fn run() -> FamilyReport {
     macros_settings(&mut h);
     ack_and_lcd(&mut h);
     lcd_animation(&mut h);
+    screen(&mut h);
     wireless(&mut h);
     feature_keymap(&mut h);
     closed_paths(&mut h);
@@ -294,6 +304,189 @@ fn lcd_animation(h: &mut Harness) {
         bytes[..5] == [0x04, 0x72, 0x01, 0x00, 0x00],
         image_header_packet(0, 16).is_err() && image_header_packet(4, 16).is_err(),
         "0x04 0x72 + slot; páginas em 8..10; slot fora de 1..3 recusa",
+    );
+}
+
+/// The vendor screen service: image/animation chunks, clock, clear, language,
+/// brightness, effect, version and the `0x22` system-info panel.
+fn screen(h: &mut Harness) {
+    use sonix_codec::feature_settings::Clock;
+    use sonix_codec::frame::PACKET_LEN;
+    use sonix_codec::screen::{
+        brightness_packet, clear_screen_packet, clock_packet, decode_clock_packet,
+        decode_image_chunk, decode_language_packet, decode_version, effect_packet,
+        effect_query_packet, language_packet, ClearAck, PixelFormat, ScreenFrame, ScreenImage,
+        ScreenLanguage, ScreenPanel, SystemInfo,
+    };
+
+    const PANEL: ScreenPanel = ScreenPanel::HIT_320X172;
+    const FRAME_BYTES: usize = 320 * 172 * 2;
+    const PAGES: usize = 1966;
+
+    let image = ScreenImage::static_image(PANEL, PixelFormat::Rgb565, 1, vec![0x5A; FRAME_BYTES])
+        .expect("imagem");
+    let packets = image.encode().expect("chunks");
+    let first = &packets[0];
+    let last = &packets[PAGES - 1];
+    let decoded = decode_image_chunk(first).expect("chunk");
+    h.record(
+        "SCREEN.image(0x25)",
+        &[
+            "re/analysis/js/c1ce4de03.js:279-293 (0x25 + frame/frameCount/delay + página LE + len; chunks de 56)",
+            "re/vendor/bundle.pretty.js:43494-43495 (RGB565 big-endian), :43515,43525-43528 (páginas de 56), :38522-38530 (checksum no byte 7)",
+        ],
+        packets.len() == PAGES
+            && first[..8] == [0x25, 0x00, 0x01, 0x00, 0x00, 0x00, 56, 0xA1]
+            && last[..8] == [0x25, 0x00, 0x01, 0x00, 0xAD, 0x07, 40, 0xFD]
+            && last[48..].iter().all(|b| *b == 0),
+        decoded.frame_count == 1 && decoded.delay_ms == 0 && decoded.page_index == 0,
+        "320x172 RGB565 = 110080 bytes = 1966 páginas de 56; cabeçalho 0x25 frame/frameCount/delay/página/len/checksum",
+    );
+
+    let frames = vec![
+        ScreenFrame {
+            pixels: vec![0x11; FRAME_BYTES],
+            delay_ms: 120,
+        },
+        ScreenFrame {
+            pixels: vec![0x22; FRAME_BYTES],
+            delay_ms: 40,
+        },
+    ];
+    let animation =
+        ScreenImage::animation(PANEL, PixelFormat::Rgb565, 1, frames).expect("animação");
+    let animated = animation.encode().expect("chunks da animação");
+    let frame_one = decode_image_chunk(&animated[PAGES]).expect("chunk do frame 1");
+    h.record(
+        "SCREEN.animation(0x25)",
+        &[
+            "re/vendor/bundle.pretty.js:43443-43447 (writeStaticImage/writeAnimation)",
+            "re/vendor/bundle.pretty.js:43524 (atraso do frame no byte 3; estático = 0)",
+            "re/vendor/bundle.pretty.js:68129-68134 (atraso padrão 50 ms, faixa 1..255)",
+        ],
+        animated.len() == PAGES * 2
+            && animated[0][..8] == [0x25, 0x00, 0x02, 0x78, 0x00, 0x00, 56, 0x28]
+            && animated[PAGES][..8] == [0x25, 0x01, 0x02, 0x28, 0x00, 0x00, 56, 0x77]
+            && animated[2 * PAGES - 1][7] == 0xD3,
+        frame_one.frame_index == 1 && frame_one.frame_count == 2 && frame_one.delay_ms == 40,
+        "dois frames, atraso em ms no byte 3 (120 e 40), índice/contagem de frame no cabeçalho",
+    );
+
+    let clock = Clock::new(2026, 12, 2, 9, 8, 7).expect("relógio");
+    let clock_bytes = clock_packet(&clock).expect("pacote de relógio");
+    h.exact(
+        "SCREEN.clock(0x28)",
+        &[
+            "re/vendor/bundle.pretty.js:43346-43356 (0x28; ano big-endian em 8-9, mês..segundo em 10-14)",
+            "re/analysis/js/c1ce4de03.js:294-313 (mesma ordem)",
+        ],
+        &[0x28, 0, 0, 0, 0, 0, 0, 0xD7, 0x07, 0xEA, 12, 2, 9, 8, 7],
+        &clock_bytes,
+        decode_clock_packet(&clock_bytes) == Ok(clock),
+        "2026-12-02 09:08:07 → ano 07EA, mês 12, dia 2, 09:08:07; sem o prefixo 5A do relógio da família B",
+    );
+
+    let clear = clear_screen_packet();
+    h.exact(
+        "SCREEN.clear(0xAC)",
+        &[
+            "re/vendor/bundle.pretty.js:43386-43389 (0xAC dispara o erase)",
+            "re/vendor/bundle.pretty.js:43398 (resposta AC AA AA 55 55)",
+        ],
+        &[0xAC, 0, 0, 0, 0, 0, 0, 0x53],
+        &clear,
+        ClearAck::parse(&[0xAC, 0xAA, 0xAA, 0x55, 0x55]).is_ok()
+            && ClearAck::parse(&[0xAC, 0xAA, 0xAA, 0x55, 0x54]).is_err(),
+        "0xAC + checksum; ack positivo AC AA AA 55 55, qualquer outro byte recusado",
+    );
+
+    let language = language_packet(ScreenLanguage::English);
+    h.exact(
+        "SCREEN.language(0x27)",
+        &[
+            "re/vendor/bundle.pretty.js:43277 (CHINESE=0, ENGLISH=1, JAPANESE=2)",
+            "re/vendor/bundle.pretty.js:43291 (0x27 + código)",
+        ],
+        &[0x27, 0x01, 0, 0, 0, 0, 0, 0xD7],
+        &language,
+        decode_language_packet(&language) == Ok(ScreenLanguage::English)
+            && ScreenLanguage::from_code(3).is_err(),
+        "0x27 + código (0 zh, 1 en, 2 ja); código 3 recusado",
+    );
+
+    let brightness = brightness_packet(80).expect("brilho");
+    h.exact(
+        "SCREEN.brightness(0x2E)",
+        &[
+            "re/vendor/bundle.pretty.js:43328 ([46, nível, 0…])",
+            "re/vendor/bundle.pretty.js:70159-70163 (0..100, passo 1)",
+        ],
+        &[0x2E, 80, 0, 0, 0, 0, 0, 0x81],
+        &brightness,
+        brightness_packet(101).is_err(),
+        "0x2E + nível; 101 recusado antes de virar byte",
+    );
+
+    let effect = effect_packet(3);
+    h.exact(
+        "SCREEN.effect(0x2B)",
+        &[
+            "re/vendor/bundle.pretty.js:43701-43704 (0x2B + efeito)",
+            "re/vendor/bundle.pretty.js:43734-43737 (leitura 0xAB)",
+        ],
+        &[0x2B, 3, 0, 0, 0, 0, 0, 0xD1],
+        &effect,
+        effect_query_packet()[0] == 0xAB && effect_query_packet()[7] == 0x54,
+        "0x2B + efeito cru (o artefato não publica tabela); leitura 0xAB",
+    );
+
+    let mut version_reply = [0u8; PACKET_LEN];
+    version_reply[0] = 0xAD;
+    version_reply[1] = 5;
+    version_reply[3] = 9;
+    version_reply[5] = 1;
+    version_reply[8..12].copy_from_slice(&3918u32.to_le_bytes());
+    version_reply[12] = 2;
+    version_reply[13..16].copy_from_slice(b"HIT");
+    let version = decode_version(&version_reply).expect("versão");
+    h.record(
+        "SCREEN.version(0xAD)",
+        &[
+            "re/vendor/bundle.pretty.js:41600-41627 (versões LE16, flash externo, product number LE32, modelo ASCII)",
+            "re/vendor/bundle.pretty.js:43663-43665 (produto 3918 no HIT)",
+            "re/analysis/js/c1ce4de03.js:153-160 (versões LE16)",
+        ],
+        version.screen == 5
+            && version.flash == 9
+            && version.external_flash
+            && version.product_number == 3918
+            && version.mode == 2
+            && version.model == "HIT",
+        version.model == "HIT",
+        "0xAD: tela 5, flash 9, flash externo, produto 3918, modo 2, modelo HIT",
+    );
+
+    let info = SystemInfo {
+        disk_available_gb: 100,
+        disk_total_gb: 500,
+        mem_used_gb: 8,
+        mem_total_gb: 32,
+        cpu_usage_percent: 37,
+        cpu_temperature_c: 65,
+        net_up_gb: 12,
+        net_down_gb: 34,
+    };
+    let info_bytes = info.encode();
+    h.exact(
+        "SCREEN.system-info(0x22)",
+        &["re/analysis/js/c1ce4de03.js:315-326 (0x22; GiB LE16 em 8-15 e 18-21, % e °C em 16-17)"],
+        &[
+            0x22, 0, 0, 0, 0, 0, 0, 0xDD, 0x64, 0x00, 0xF4, 0x01, 0x08, 0x00, 0x20, 0x00, 0x25,
+            0x41, 0x0C, 0x00, 0x22, 0x00,
+        ],
+        &info_bytes,
+        SystemInfo::decode(&info_bytes) == Ok(info),
+        "disco 100/500 GiB, memória 8/32 GiB, CPU 37 %, 65 °C, rede 12/34 GiB",
     );
 }
 
@@ -556,4 +749,21 @@ fn ack_and_lcd(h: &mut Harness) {
         header[0] == 0xAA && header[7] == 0x06,
         "cabeçalho de 8 bytes: índice/total LE, magia 50 06",
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The sonix catalogue on its own: another family's in-progress vector must
+    /// not hide a sonix failure, so this asserts the block independently.
+    #[test]
+    fn sonix_family_has_no_failures_and_no_uncovered_command() {
+        let report = run();
+        assert!(report.failures().is_empty(), "{:?}", report.failures());
+        assert!(report.uncovered().is_empty(), "{:?}", report.uncovered());
+        assert_eq!(report.vectors.len(), 34);
+        assert_eq!(report.implemented.len(), 29);
+        assert_eq!(report.declared_gaps(), 3);
+    }
 }

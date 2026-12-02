@@ -29,7 +29,11 @@ fn every_vector_passes_and_every_implemented_command_is_covered() {
     assert!(all_green(&reports));
 
     // Catálogo não pode ficar vazio nem perder uma família.
-    assert_eq!(reports.len(), 6, "seis famílias: royuan, via, sonix, ruilianwei, ch585, oemsdk");
+    assert_eq!(
+        reports.len(),
+        6,
+        "seis famílias: royuan, via, sonix, ruilianwei, ch585, oemsdk"
+    );
     for report in &reports {
         assert!(
             !report.vectors.is_empty(),
@@ -46,7 +50,8 @@ fn report_md_is_generated_from_the_catalog() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("REPORT.md");
     std::fs::write(&path, &markdown).expect("escreve REPORT.md");
 
-    assert!(markdown.contains("| família | comandos implementados | vetores | proveniência | lacunas |"));
+    assert!(markdown
+        .contains("| família | comandos implementados | vetores | proveniência | lacunas |"));
     for report in &reports {
         assert!(markdown.contains(&format!("`{}`", report.family)));
     }

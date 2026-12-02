@@ -2,14 +2,33 @@
 //!
 //! Until now this crate only knew how to *write* gen2 (bulk keymap pages,
 //! LEDPARAM, macro, per-key RGB); every `GET_*` was either absent or inherited
-//! from the yc500 numbering. The HE65 V2 answers `0x8F` and echoes everything
-//! else, so the read side needs three things this module supplies:
+//! from the yc500 numbering. The read side needs three things this module
+//! supplies:
 //!
 //! 1. the request bytes the vendor's own JS sends, per command;
 //! 2. a second framing (a `0xAA` prefix) that the same vendor uses elsewhere in
 //!    the same firmware family, so a probe can try both;
 //! 3. an ordered candidate list per command, so a probe stops at the first
 //!    answer that is not an echo of its own request.
+//!
+//! # Measured on the HE65 V2 (3151:5030, gen2)
+//!
+//! The old blanket statement "answers `0x8F` and echoes everything else" is
+//! wrong, and the mistake was ours: a hand-built frame that stops before byte 7
+//! carries `0` there, the checksum fails, and the board hands the frame back —
+//! exactly the shape of "not understood". With byte 7 = `0xFF - sum(0..=6)` the
+//! same board answers `0x8A`, `0x84` and `0x90`:
+//!
+//! | request (sealed) | reply |
+//! |---|---|
+//! | `84 01 00 00 00 00 00 7A` | `84 00 … 7A` — current profile in byte 1 |
+//! | `90 00 00 FF 00 00 00 70` | the Fn layer page 0 (`00 00 00 00 0A 02 …`) |
+//! | `8A 00 FF 00 00 00 00 76` | the keymap page 0 |
+//!
+//! `0x84` has one trap: byte 1 of the reply is the *current profile*, so for
+//! profile 0 the answer is byte-identical to a bare request and any echo test
+//! calls it an echo. Send it with a non-zero byte 1 to see the difference.
+
 //!
 //! # Where the shapes come from
 //!

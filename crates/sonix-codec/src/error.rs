@@ -95,4 +95,20 @@ pub enum Error {
         /// Capacity of one report.
         max: usize,
     },
+
+    /// A vendor screen packet violates the contract established from the app
+    /// artifacts (wrong payload size, delay zero inside an animation, a header
+    /// whose fields contradict each other, non-zero padding).
+    #[error("screen packet contract: {0}")]
+    ScreenContract(String),
+
+    /// The byte-7 checksum of a vendor screen packet does not match the
+    /// `sum_complement` of bytes 0..=6.
+    #[error("screen checksum 0x{found:02X}, expected 0x{expected:02X}")]
+    ScreenChecksum {
+        /// Computed complement.
+        expected: u8,
+        /// Byte 7 as received.
+        found: u8,
+    },
 }

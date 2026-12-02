@@ -71,13 +71,14 @@ pub mod opcodes;
 pub mod pairing;
 pub mod rate;
 pub mod regs;
+pub mod shortcut;
 pub mod status;
 pub mod transport;
 pub mod tuning;
 pub mod unsupported;
 
-pub use buttons::{Button, Kind};
-pub use dpi::{Color, Range, Sensor, Slot};
+pub use buttons::{Action as ButtonAction, Button, Kind};
+pub use dpi::{Color, Range, Sensor, SensorCapabilities, Slot};
 pub use error::Error;
 pub use frame::{
     checksum, struct_crc, Frame, Request, Response, FRAME_LEN, MAX_PAYLOAD, REPORT_ID,
@@ -90,9 +91,7 @@ pub use nex_lite::{
 pub use opcodes::{status_flags, Cmd};
 pub use pairing::{decode_pair_state, enter_pair, enter_pair_any, pair_state_request};
 pub use rate::Rate;
-pub use status::{
-    Battery, DriverStatus, Identity, Online, Pairing, Profile, StatusPush, Version,
-};
+pub use status::{Battery, DriverStatus, Identity, Online, Pairing, Profile, StatusPush, Version};
 pub use transport::{Device, Transport};
 pub use tuning::SensorMode;
 pub use unsupported::{
@@ -114,7 +113,6 @@ pub const UNKNOWNS: &[&str] = &[
      GetDongle3RGB (45): só existem na enumeração XA",
     "registradores declarados e nunca lidos/escritos pelo bundle: DecorLightBase (160), \
      DecorLightSwitch (167), MovingOff (179), WheelDebounceTime (227), DebounceReleaseTime (229)",
-    "layout interno dos blocos de atalho (256 + tecla * 32, 32 bytes) além do fato de existirem",
     "se o dongle valida o checksum dos frames que encaminha",
     "por que a UI oferece 6 estágios de DPI (dpiConfig.maxStages) e o protocolo tem 8 slots",
     "sensores com tabela `values` (3311 e 3335): a codificação não é linear e não foi transcrita",

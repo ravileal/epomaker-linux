@@ -55,8 +55,28 @@ pub const DONGLE_3_RGB: Unsupported = Unsupported {
     evidence: &["re/vendor/bundle.pretty.js:76682 (SetDongle3RGB = 44, GetDongle3RGB = 45)"],
 };
 
+/// Sensibilidade do ponteiro (1..=100) com trava de eixo: não é comando de
+/// dispositivo.
+///
+/// A enumeração `XA` (`re/vendor/bundle.pretty.js:76682`) não tem nome para
+/// isso e nenhum protocolo do Nex (`nex-performance-v1`, `nex-sensor-v1`,
+/// `nex-pointer-v1`) grava um byte de sensibilidade. No Nex LITE o caminho do
+/// SDK devolve um valor fixo — `getSensitivity()` → `{x: 50, y: 50}` e
+/// `setSensitivity()` → sucesso sem escrita
+/// (`re/vendor/bundle.pretty.js:80936-80941`). É multiplicador de cursor do
+/// sistema operacional, não estado do mouse.
+pub const POINTER_SENSITIVITY: Unsupported = Unsupported {
+    command: "Pointer Sensitivity (1-100, Lock X/Y)",
+    why: "não existe opcode: XA não nomeia sensibilidade e o protocolo do Nex LITE devolve {x:50,y:50} \
+          fixo ao ler e um sucesso vazio ao gravar — o controle é multiplicador de cursor do SO",
+    evidence: &[
+        "re/vendor/bundle.pretty.js:76682 (enumeração XA, sem sensibilidade)",
+        "re/vendor/bundle.pretty.js:80936-80941 (getSensitivity/setSensitivity do Nex LITE)",
+    ],
+};
+
 /// Todas as lacunas encerradas da família, na ordem do relatório.
-pub const ALL: &[Unsupported] = &[DONGLE_RGB_BAR, DONGLE_3_RGB];
+pub const ALL: &[Unsupported] = &[DONGLE_RGB_BAR, DONGLE_3_RGB, POINTER_SENSITIVITY];
 
 /// Frame de um comando que só existe na enumeração — sempre
 /// [`Error::NotSupported`].
@@ -90,8 +110,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tabela_tem_duas_lacunas_e_todas_tem_prova() {
-        assert_eq!(ALL.len(), 2);
+    fn tabela_tem_tres_lacunas_e_todas_tem_prova() {
+        assert_eq!(ALL.len(), 3);
         for entry in ALL {
             assert!(!entry.command.is_empty());
             assert!(!entry.why.is_empty());

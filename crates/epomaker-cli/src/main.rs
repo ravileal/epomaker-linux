@@ -833,6 +833,14 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
 
     let requests: Vec<probe::Request> = match &single {
         Some(request) => {
+            if !request.is_sealed() {
+                eprintln!(
+                    "aviso: byte 7 do frame é 0x{:02x}, mas o checksum de bytes 0..=6 é 0x{:02x}: \
+                     a placa devolve o próprio eco e o resultado parece \"não suportado\"",
+                    request.frame[7],
+                    request.expected_checksum()
+                );
+            }
             eprintln!("frame avulso: 0x{:02x} {}", request.opcode, request.hex());
             vec![request.clone()]
         }
