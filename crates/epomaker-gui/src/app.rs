@@ -127,23 +127,57 @@ impl Tab {
     }
 }
 
-/// The three tabs under the keyboard, laid out like the vendor app: the remap
-/// editor, the advanced inventory, and the session/read-out details.
+/// The four tabs under the keyboard, in the vendor app's order and wording.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum EditorTab {
     Custom,
+    Magnetic,
     Advanced,
     Other,
 }
 
 impl EditorTab {
-    const ALL: [EditorTab; 3] = [EditorTab::Custom, EditorTab::Advanced, EditorTab::Other];
+    const ALL: [EditorTab; 4] = [
+        EditorTab::Custom,
+        EditorTab::Magnetic,
+        EditorTab::Advanced,
+        EditorTab::Other,
+    ];
 
     fn label(self) -> &'static str {
         match self {
             EditorTab::Custom => "Custom Keys",
-            EditorTab::Advanced => "Avançado",
-            EditorTab::Other => "Outras",
+            EditorTab::Magnetic => "Magnetic Switch Settings",
+            EditorTab::Advanced => "Advanced Key Settings",
+            EditorTab::Other => "Other Settings",
+        }
+    }
+}
+
+/// The secondary, vertical navigation inside Custom Keys — the same four rows
+/// the vendor app stacks down the left edge of the content card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CustomSub {
+    CustomKeys,
+    KeyScheme,
+    Functions,
+    DualKey,
+}
+
+impl CustomSub {
+    const ALL: [CustomSub; 4] = [
+        CustomSub::CustomKeys,
+        CustomSub::KeyScheme,
+        CustomSub::Functions,
+        CustomSub::DualKey,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            CustomSub::CustomKeys => "Custom Keys",
+            CustomSub::KeyScheme => "Key Scheme",
+            CustomSub::Functions => "Functions",
+            CustomSub::DualKey => "Dual-Key",
         }
     }
 }
@@ -596,6 +630,8 @@ pub struct GuiApp {
     tab: Tab,
     /// Which editor tab is open under the keyboard.
     editor_tab: EditorTab,
+    /// Which row of the Custom Keys secondary navigation is open.
+    custom_sub: CustomSub,
     job: Option<Job>,
     status: Vec<(bool, String)>,
     layer: Option<LayerView>,
@@ -647,6 +683,7 @@ impl GuiApp {
             selection: None,
             tab: Tab::Keymap,
             editor_tab: EditorTab::Custom,
+            custom_sub: CustomSub::CustomKeys,
             job: None,
             status: Vec::new(),
             layer: None,
@@ -729,9 +766,19 @@ impl GuiApp {
         // Deterministic editor tab under the keyboard, for screenshots.
         if let Ok(tab) = std::env::var("EPOMAKER_GUI_EDITOR_TAB") {
             self.editor_tab = match tab.as_str() {
+                "magnetic" | "switch" | "magnetica" => EditorTab::Magnetic,
                 "avancado" | "advanced" => EditorTab::Advanced,
                 "outras" | "other" => EditorTab::Other,
                 _ => EditorTab::Custom,
+            };
+        }
+        // Deterministic secondary row inside Custom Keys.
+        if let Ok(sub) = std::env::var("EPOMAKER_GUI_SUB") {
+            self.custom_sub = match sub.as_str() {
+                "scheme" | "key-scheme" => CustomSub::KeyScheme,
+                "functions" | "fn" => CustomSub::Functions,
+                "dual" | "dual-key" => CustomSub::DualKey,
+                _ => CustomSub::CustomKeys,
             };
         }
         // Deterministic screenshot state: the editor open on one slot.
@@ -1821,26 +1868,22 @@ impl GuiApp {
 
     // ------------------------------------------------------------ top chrome
 
-    /// The wordmark: a drawn mark plus the product name, no image asset.
+    /// The mark: a white tile with three mint caps plus the wordmark. It lives
+    /// inside the dark rail, at the very top, exactly like the vendor app.
     fn wordmark(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(240.0, 34.0), Sense::hover());
-        let mark = Rect::from_min_size(rect.min + Vec2::new(0.0, 2.0), Vec2::splat(30.0));
-        ui.painter().rect_filled(mark, theme.radius.sm(), p.accent_soft);
-        ui.painter().rect_stroke(
-            mark,
-            theme.radius.sm(),
-            Stroke::new(1.0_f32, p.accent),
-            StrokeKind::Inside,
-        );
+        let width = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 40.0), Sense::hover());
+        let mark = Rect::from_min_size(rect.min + Vec2::new(0.0, 5.0), Vec2::splat(30.0));
+        ui.painter().rect_filled(mark, theme.radius.sm(), p.surface);
         // A tiny 3-key cluster, so the mark reads as a keyboard at 30 px.
         for (index, w) in [7.0f32, 7.0, 7.0].into_iter().enumerate() {
             let x = mark.left() + 4.5 + index as f32 * 8.0;
             ui.painter().rect_filled(
                 Rect::from_min_size(egui::pos2(x, mark.top() + 9.0), Vec2::new(w, 5.0)),
                 CornerRadius::same(1),
-                p.accent,
+                p.accent_hover,
             );
         }
         ui.painter().rect_filled(
@@ -1849,77 +1892,80 @@ impl GuiApp {
                 Vec2::new(14.0, 4.0),
             ),
             CornerRadius::same(1),
-            p.accent,
+            p.accent_hover,
         );
         ui.painter().text(
-            egui::pos2(mark.right() + 10.0, mark.top() + 8.0),
+            egui::pos2(mark.right() + 9.0, mark.top() + 8.0),
             Align2::LEFT_CENTER,
             "EPOMAKER",
             FontId::new(15.0, egui::FontFamily::Name(theme.fonts.strong.into())),
-            p.text,
+            p.key_text,
         );
         ui.painter().text(
-            egui::pos2(mark.right() + 10.0, mark.top() + 24.0),
+            egui::pos2(mark.right() + 9.0, mark.top() + 22.0),
             Align2::LEFT_CENTER,
             "configurador Linux",
             FontId::proportional(theme.type_scale.micro),
-            p.text_muted,
+            p.key_text_muted,
         );
     }
 
-    fn top_bar(&mut self, ctx: &egui::Context) {
+    /// The thin control strip embedded at the top of the content area: device,
+    /// mode, profile and the toggles on one line. It is a flat band with a
+    /// hairline, not a floating bar, so the window silhouette matches the
+    /// vendor app (whose header sits on the same white workspace).
+    fn control_strip(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
-        let frame = egui::Frame::new()
-            .fill(p.topbar_bg)
-            .inner_margin(egui::Margin {
-                left: 20,
-                right: 20,
-                top: 10,
-                bottom: 8,
+        let mut refresh = false;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            self.device_selector(ui);
+            self.strip_rule(ui);
+            self.mode_indicator(ui);
+            self.strip_rule(ui);
+            self.profile_selector(ui);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new("Procurar placas")
+                                .size(theme.type_scale.small)
+                                .color(p.text),
+                        )
+                        .min_size(Vec2::new(0.0, 24.0)),
+                    )
+                    .on_hover_text("relê o HID e o catálogo do fabricante")
+                    .clicked()
+                {
+                    refresh = true;
+                }
+                ui.add_space(theme.spacing.sm);
+                widgets::switch(ui, &theme, &mut self.dry_run, "dry-run");
+                ui.add_space(theme.spacing.sm);
+                const ADVANCED_TIP: &str =
+                    "libera os caminhos que nunca foram provados no hardware";
+                widgets::switch(ui, &theme, &mut self.advanced, "avançado")
+                    .on_hover_text(ADVANCED_TIP);
             });
-        egui::TopBottomPanel::top("topbar")
-            .frame(frame)
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    self.wordmark(ui);
-                    ui.add_space(theme.spacing.md);
-                    let (rule, _) = ui.allocate_exact_size(Vec2::new(1.0, 30.0), Sense::hover());
-                    ui.painter().rect_filled(rule, CornerRadius::ZERO, p.border);
-                    ui.add_space(theme.spacing.md);
-                    self.device_selector(ui);
-                    ui.add_space(theme.spacing.lg);
-                    self.mode_indicator(ui);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let mut refresh = false;
-                        if ui
-                            .add(egui::Button::new(
-                                RichText::new("Procurar placas")
-                                    .size(theme.type_scale.small)
-                                    .color(p.text),
-                            ))
-                            .on_hover_text("relê o HID e o catálogo do fabricante")
-                            .clicked()
-                        {
-                            refresh = true;
-                        }
-                        ui.add_space(theme.spacing.sm);
-                        widgets::switch(ui, &theme, &mut self.dry_run, "dry-run");
-                        ui.add_space(theme.spacing.md);
-                        const ADVANCED_TIP: &str =
-                            "libera os caminhos que nunca foram provados no hardware";
-                        widgets::switch(ui, &theme, &mut self.advanced, "avançado")
-                            .on_hover_text(ADVANCED_TIP);
-                        if refresh {
-                            self.refresh_boards();
-                        }
-                    });
-                });
-            });
+        });
+        ui.add_space(3.0);
+        let (rule, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+        ui.painter().rect_filled(rule, CornerRadius::ZERO, p.border);
+        if refresh {
+            self.refresh_boards();
+        }
     }
 
-    /// The active device, as a dropdown: every board HID found plus the two
-    /// local fixtures.
+    /// The 1 px rule that separates two groups of the strip.
+    fn strip_rule(&self, ui: &mut egui::Ui) {
+        let (rule, _) = ui.allocate_exact_size(Vec2::new(1.0, 18.0), Sense::hover());
+        ui.painter()
+            .rect_filled(rule, CornerRadius::ZERO, self.theme.palette.border);
+    }
+
+    /// The active device, as a dropdown on the strip: every board HID found
+    /// plus the two local fixtures.
     fn device_selector(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let label = match self.selection {
@@ -1933,52 +1979,50 @@ impl GuiApp {
             None => "Nenhum dispositivo".to_string(),
         };
         let mut pick: Option<Selection> = None;
-        ui.vertical(|ui| {
-            ui.label(
-                RichText::new("Dispositivo")
+        ui.label(
+            RichText::new("Dispositivo")
+                .size(theme.type_scale.small)
+                .color(theme.palette.text_muted)
+                .strong(),
+        );
+        egui::ComboBox::from_id_salt("seletor-placa")
+            .selected_text(
+                RichText::new(label)
                     .size(theme.type_scale.small)
-                    .color(theme.palette.text_muted)
-                    .strong(),
-            );
-            egui::ComboBox::from_id_salt("seletor-placa")
-                .selected_text(
-                    RichText::new(label)
-                        .size(theme.type_scale.body)
-                        .color(theme.palette.text),
-                )
-                .width(258.0)
-                .show_ui(ui, |ui| {
-                    for (index, board) in self.boards.iter().enumerate() {
-                        let selected = self.selection == Some(Selection::Device(index));
-                        let text = format!("{} — {}", board.usb(), board.model);
-                        if ui.selectable_label(selected, text).clicked() {
-                            pick = Some(Selection::Device(index));
-                        }
+                    .color(theme.palette.text),
+            )
+            .width(210.0)
+            .show_ui(ui, |ui| {
+                for (index, board) in self.boards.iter().enumerate() {
+                    let selected = self.selection == Some(Selection::Device(index));
+                    let text = format!("{} — {}", board.usb(), board.model);
+                    if ui.selectable_label(selected, text).clicked() {
+                        pick = Some(Selection::Device(index));
                     }
-                    if self.boards.is_empty() {
-                        ui.label(RichText::new("nenhuma placa conhecida no HID").small());
-                    }
-                    ui.separator();
-                    if ui
-                        .selectable_label(
-                            self.selection == Some(Selection::Demo),
-                            "Captura real da placa (sem HID)",
-                        )
-                        .clicked()
-                    {
-                        pick = Some(Selection::Demo);
-                    }
-                    if ui
-                        .selectable_label(
-                            self.selection == Some(Selection::MouseDemo),
-                            "Mouse CH585 (fixture, sem HID)",
-                        )
-                        .clicked()
-                    {
-                        pick = Some(Selection::MouseDemo);
-                    }
-                });
-        });
+                }
+                if self.boards.is_empty() {
+                    ui.label(RichText::new("nenhuma placa conhecida no HID").small());
+                }
+                ui.separator();
+                if ui
+                    .selectable_label(
+                        self.selection == Some(Selection::Demo),
+                        "Captura real da placa (sem HID)",
+                    )
+                    .clicked()
+                {
+                    pick = Some(Selection::Demo);
+                }
+                if ui
+                    .selectable_label(
+                        self.selection == Some(Selection::MouseDemo),
+                        "Mouse CH585 (fixture, sem HID)",
+                    )
+                    .clicked()
+                {
+                    pick = Some(Selection::MouseDemo);
+                }
+            });
         if let Some(pick) = pick {
             match pick {
                 Selection::Device(index) => self.select_device(index),
@@ -1999,74 +2043,102 @@ impl GuiApp {
         let p = theme.palette;
         let live = self.board().is_some();
         let demo = self.is_demo();
-        ui.vertical(|ui| {
-            ui.label(
-                RichText::new("Modo")
-                    .size(theme.type_scale.small)
-                    .color(p.text_muted)
-                    .strong(),
+        ui.label(
+            RichText::new("Modo")
+                .size(theme.type_scale.small)
+                .color(p.text_muted)
+                .strong(),
+        );
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(132.0, 24.0), Sense::hover());
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(12), p.surface_sunken);
+        ui.painter().rect_stroke(
+            rect,
+            CornerRadius::same(12),
+            Stroke::new(1.0_f32, p.border),
+            StrokeKind::Inside,
+        );
+        let usb_tip = if demo {
+            "USB: o par 3151:5030 é USB; nesta sessão a grade vem da captura, sem HID aberto"
+        } else {
+            "wired: é este o caminho que a janela fala"
+        };
+        let modes = [
+            ("USB", live, usb_tip),
+            (
+                "2.4G",
+                false,
+                "não verificado: nada neste build fala com o receptor",
+            ),
+            ("BT", false, "não verificado: nenhum frame Bluetooth aqui"),
+        ];
+        let width = (rect.width() - 6.0) / 3.0;
+        for (index, (label, active, tip)) in modes.iter().enumerate() {
+            let cell = Rect::from_min_size(
+                egui::pos2(rect.left() + 3.0 + index as f32 * width, rect.top() + 3.0),
+                Vec2::new(width, rect.height() - 6.0),
             );
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(196.0, 24.0), Sense::hover());
-            ui.painter()
-                .rect_filled(rect, CornerRadius::same(12), p.surface_sunken);
-            ui.painter().rect_stroke(
-                rect,
-                CornerRadius::same(12),
-                Stroke::new(1.0_f32, p.border),
-                StrokeKind::Inside,
-            );
-            let usb_tip = if demo {
-                "USB: o par 3151:5030 é USB; nesta sessão a grade vem da captura, sem HID aberto"
-            } else {
-                "wired: é este o caminho que a janela fala"
-            };
-            let modes = [
-                ("USB", live, usb_tip),
-                (
-                    "2.4G",
-                    false,
-                    "não verificado: nada neste build fala com o receptor",
-                ),
-                ("BT", false, "não verificado: nenhum frame Bluetooth aqui"),
-            ];
-            let width = (rect.width() - 6.0) / 3.0;
-            for (index, (label, active, tip)) in modes.iter().enumerate() {
-                let cell = Rect::from_min_size(
-                    egui::pos2(rect.left() + 3.0 + index as f32 * width, rect.top() + 3.0),
-                    Vec2::new(width, rect.height() - 6.0),
+            let response = ui.interact(cell, ui.id().with(("modo", index)), Sense::hover());
+            if *active {
+                // Mint pill with dark ink, exactly like the rail's active row.
+                ui.painter()
+                    .rect_filled(cell, CornerRadius::same(9), p.accent);
+                ui.painter().circle_filled(
+                    egui::pos2(cell.left() + 9.0, cell.center().y),
+                    2.8,
+                    p.accent_hover,
                 );
-                let response = ui.interact(cell, ui.id().with(("modo", index)), Sense::hover());
-                if *active {
-                    // Mint pill with dark ink, exactly like the rail's active row.
-                    ui.painter()
-                        .rect_filled(cell, CornerRadius::same(9), p.accent);
-                    ui.painter().circle_filled(
-                        egui::pos2(cell.left() + 11.0, cell.center().y),
-                        3.2,
-                        p.accent_hover,
-                    );
-                }
-                ui.painter().text(
-                    egui::pos2(
-                        cell.center().x + if *active { 5.0 } else { 0.0 },
-                        cell.center().y,
-                    ),
-                    Align2::CENTER_CENTER,
-                    *label,
-                    FontId::new(
-                        theme.type_scale.micro,
-                        if *active {
-                            FontFamily::Name(theme.fonts.strong.into())
-                        } else {
-                            FontFamily::Proportional
-                        },
-                    ),
-                    if *active { p.text } else { p.text_muted },
-                );
-                response.on_hover_text(*tip);
             }
-        });
+            ui.painter().text(
+                egui::pos2(
+                    cell.center().x + if *active { 4.0 } else { 0.0 },
+                    cell.center().y,
+                ),
+                Align2::CENTER_CENTER,
+                *label,
+                FontId::new(
+                    theme.type_scale.micro,
+                    if *active {
+                        FontFamily::Name(theme.fonts.strong.into())
+                    } else {
+                        FontFamily::Proportional
+                    },
+                ),
+                if *active { p.text } else { p.text_muted },
+            );
+            response.on_hover_text(*tip);
+        }
     }
+
+    /// Profile 1–4 on the strip. Clicking only moves the cursor: nothing is
+    /// read until "Ler da placa", so the grid always shows what was read.
+    fn profile_selector(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let profile = self.layer.as_ref().map(|layer| layer.profile).unwrap_or(0);
+        let mut pick: Option<u8> = None;
+        ui.label(
+            RichText::new("Perfil")
+                .size(theme.type_scale.small)
+                .color(theme.palette.text_muted)
+                .strong(),
+        );
+        if let Some(index) = widgets::segmented_h(
+            ui,
+            &theme,
+            "perfil-strip",
+            &["1", "2", "3", "4"],
+            profile as usize,
+            24.0,
+        ) {
+            pick = Some(index as u8);
+        }
+        if let Some(profile) = pick {
+            if let Some(layer) = self.layer.as_mut() {
+                layer.profile = profile;
+            }
+        }
+    }
+
 
     // ------------------------------------------------------------- sidebar
 
@@ -2098,7 +2170,17 @@ impl GuiApp {
                     .show_inside(ui, |ui| {
                         self.device_card(ui);
                     });
-                ui.add_space(8.0);
+                // The brand lives inside the dark rail, at its very top, like
+                // the vendor app: no separate light title bar above the app.
+                self.wordmark(ui);
+                let (rule, _) = ui
+                    .allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+                ui.painter().rect_filled(
+                    rule,
+                    CornerRadius::ZERO,
+                    Color32::from_white_alpha(28),
+                );
+                ui.add_space(10.0);
                 ui.label(
                     RichText::new("Seções")
                         .size(theme.type_scale.small)
@@ -2357,8 +2439,8 @@ impl GuiApp {
         });
     }
 
-    /// The area under the keyboard: tabs plus the panel they open, exactly the
-    /// shape of the vendor app (keyboard on top, editor below in tabs).
+    /// The area under the keyboard: four tabs plus the panel they open, exactly
+    /// the shape of the vendor app (keyboard on top, editor below in tabs).
     fn editor_tabs(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
@@ -2371,6 +2453,9 @@ impl GuiApp {
             self.editor_tab = EditorTab::ALL[index];
         }
         // The panel hangs from the tab row: flat top, rounded bottom, hairline.
+        // It fills the rest of the window so the silhouette matches the vendor
+        // card, which reaches almost to the bottom bar.
+        let fill_height = (ui.available_height() - 26.0).max(200.0);
         egui::Frame::new()
             .fill(p.surface)
             .stroke(Stroke::new(1.0_f32, p.border))
@@ -2383,13 +2468,231 @@ impl GuiApp {
             .inner_margin(theme.spacing.md)
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                ui.set_min_height(fill_height);
                 match self.editor_tab {
-                    EditorTab::Custom => self.slot_editor(ui),
+                    EditorTab::Custom => {
+                        // The secondary, vertical rail on the left edge of the
+                        // card, exactly where the vendor app puts it.
+                        ui.horizontal_top(|ui| {
+                            self.custom_sub_nav(ui);
+                            let (line, _) = ui.allocate_exact_size(
+                                Vec2::new(1.0, ui.available_height().max(180.0)),
+                                Sense::hover(),
+                            );
+                            ui.painter().rect_filled(line, CornerRadius::ZERO, p.border);
+                            ui.add_space(theme.spacing.md);
+                            ui.vertical(|ui| {
+                                ui.set_width(ui.available_width());
+                                match self.custom_sub {
+                                    CustomSub::CustomKeys => self.slot_editor(ui),
+                                    CustomSub::KeyScheme => self.key_scheme_page(ui),
+                                    CustomSub::Functions => self.functions_page(ui),
+                                    CustomSub::DualKey => self.dual_key_page(ui),
+                                }
+                            });
+                        });
+                    }
+                    EditorTab::Magnetic => self.magnetic_page(ui),
                     EditorTab::Advanced => self.advanced_editor(ui),
                     EditorTab::Other => self.other_editor(ui),
                 }
             });
     }
+
+    /// The four rows of the Custom Keys sub-navigation, on a dark rail like
+    /// the vendor app: minted active row, quiet white labels.
+    fn custom_sub_nav(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        egui::Frame::new()
+            .fill(p.surface_inverse)
+            .corner_radius(theme.radius.md())
+            .inner_margin(egui::Margin::same(6))
+            .show(ui, |ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(140.0);
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    for sub in CustomSub::ALL {
+                        let (rect, response) =
+                            ui.allocate_exact_size(Vec2::new(140.0, 30.0), Sense::click());
+                        let active = self.custom_sub == sub;
+                        if active {
+                            ui.painter()
+                                .rect_filled(rect, theme.radius.sm(), p.accent);
+                        } else if response.hovered() {
+                            ui.painter().rect_filled(
+                                rect,
+                                theme.radius.sm(),
+                                Color32::from_white_alpha(22),
+                            );
+                        }
+                        ui.painter().text(
+                            egui::pos2(rect.left() + 12.0, rect.center().y),
+                            Align2::LEFT_CENTER,
+                            sub.label(),
+                            FontId::new(
+                                theme.type_scale.small,
+                                if active {
+                                    FontFamily::Name(theme.fonts.strong.into())
+                                } else {
+                                    FontFamily::Proportional
+                                },
+                            ),
+                            if active {
+                                p.text
+                            } else {
+                                Color32::from_white_alpha(210)
+                            },
+                        );
+                        if response.clicked() {
+                            self.custom_sub = sub;
+                        }
+                    }
+                });
+            });
+    }
+
+    /// A page for one of the paths this build does not implement: the title,
+    /// a one-line lead and an inventory of what is missing, each row marked
+    /// "não existe" instead of pretending to be a control.
+    fn honest_page(&mut self, ui: &mut egui::Ui, title: &str, lead: &str, rows: &[(&str, &str)]) {
+        let theme = self.theme;
+        let p = theme.palette;
+        ui.label(
+            RichText::new(title)
+                .font(FontId::new(
+                    theme.type_scale.heading,
+                    FontFamily::Name(theme.fonts.strong.into()),
+                ))
+                .color(p.text),
+        );
+        ui.add_space(2.0);
+        ui.label(RichText::new(lead).size(theme.type_scale.small).color(p.text_muted));
+        ui.add_space(8.0);
+        for (name, why) in rows {
+            ui.horizontal_top(|ui| {
+                ui.allocate_ui_with_layout(
+                    Vec2::new(260.0, 20.0),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.label(
+                            RichText::new(*name)
+                                .size(theme.type_scale.small)
+                                .color(p.text)
+                                .strong(),
+                        );
+                    },
+                );
+                widgets::pill(ui, &theme, "não existe", PillTone::Warn);
+                ui.add_space(6.0);
+                ui.label(RichText::new(*why).size(theme.type_scale.small).color(p.text_muted));
+            });
+            ui.add_space(4.0);
+        }
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new(
+                "nada nesta página escreve na placa; os caminhos provados continuam em Custom Keys.",
+            )
+            .size(theme.type_scale.micro)
+            .color(p.text_muted),
+        );
+    }
+
+    /// Key Scheme: the vendor library of ready-made layouts. This build has
+    /// the measured layout only, so the page lists what it would need.
+    fn key_scheme_page(&mut self, ui: &mut egui::Ui) {
+        self.honest_page(
+            ui,
+            "Key Scheme",
+            "layouts prontos do fabricante (QWERTY, Colemak, Dvorak…) trocados de uma vez.",
+            &[
+                (
+                    "biblioteca de layouts",
+                    "o catálogo do fabricante não traz os mapas; só o Common67_beat65 foi medido.",
+                ),
+                (
+                    "aplicar em bloco",
+                    "não há frame provado que escreva 66 slots numa passada.",
+                ),
+                (
+                    "pré-visualização",
+                    "sem os mapas, uma prévia seria invenção — a grade real está em Custom Keys.",
+                ),
+            ],
+        );
+    }
+
+    /// Functions: the vendor's list of special actions (media, macro, layer).
+    fn functions_page(&mut self, ui: &mut egui::Ui) {
+        self.honest_page(
+            ui,
+            "Functions",
+            "atalhos prontos por função (mídia, brilho, camada, macro) em um clique.",
+            &[
+                (
+                    "mídia e brilho",
+                    "existem como códigos no catálogo de Custom Keys; aqui ainda não há atalho.",
+                ),
+                (
+                    "camada Fn",
+                    "a camada Fn tem tela própria (Fn) e leitura 0x90; não é esta página.",
+                ),
+                (
+                    "macro",
+                    "macros são slots de 256 bytes na tela Macro, não um valor de tecla.",
+                ),
+            ],
+        );
+    }
+
+    /// Dual-Key: two actions on one key (tap / hold), a vendor-only feature.
+    fn dual_key_page(&mut self, ui: &mut egui::Ui) {
+        self.honest_page(
+            ui,
+            "Dual-Key",
+            "duas funções numa tecla, separadas por toque curto e toque longo.",
+            &[
+                (
+                    "tap / hold",
+                    "o codec conhece um valor por slot; não há campo duplo decodificado.",
+                ),
+                (
+                    "gravação",
+                    "nenhum frame dual-key foi capturado ou provado no hardware.",
+                ),
+                (
+                    "leitura",
+                    "um slot dual lido hoje aparece como valor que o editor não produz.",
+                ),
+            ],
+        );
+    }
+
+    /// Magnetic Switch Settings: the HIT controller screens the vendor app
+    /// shows. Outside the 59 catalogued records, so an honest empty page.
+    fn magnetic_page(&mut self, ui: &mut egui::Ui) {
+        self.honest_page(
+            ui,
+            "Magnetic Switch Settings",
+            "curso de atuação, ponto de gatilho e histerese dos switches magnéticos (controlador HIT).",
+            &[
+                (
+                    "controlador HIT",
+                    "fora dos 59 registros do catálogo; nenhum destes quadros está mapeado.",
+                ),
+                (
+                    "curso de atuação",
+                    "sem protocolo lido, um slider aqui só simularia um número.",
+                ),
+                (
+                    "calibração",
+                    "a tela do fornecedor existe na referência; o frame não.",
+                ),
+            ],
+        );
+    }
+
 
     /// The remap editor: the selected slot on the left, the character grid on
     /// the right, Confirmar and Descartar underneath.
@@ -2770,97 +3073,60 @@ impl GuiApp {
         }
     }
 
-    fn keymap_tab(&mut self, ui: &mut egui::Ui) {
+    fn keymap_page(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
-        let p = theme.palette;
         let mut want_read = false;
         let mut want_capture = false;
-        let mut pick_profile: Option<u8> = None;
-        let (profile, source) = match &self.layer {
-            Some(layer) => (
-                layer.profile,
-                match layer.source {
-                    Source::Device => "lido da placa",
-                    Source::Capture => "captura real",
-                },
-            ),
-            None => (0, "não lido"),
-        };
 
-        // One dense card: controls, the keyboard and its legend, no air.
-        widgets::card_frame(&theme).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("Layout")
-                        .font(FontId::new(
-                            theme.type_scale.heading,
-                            FontFamily::Name(theme.fonts.strong.into()),
-                        ))
-                        .color(p.text),
-                );
-                ui.add_space(6.0);
-                ui.label(
-                    RichText::new("Common67_beat65 · 66 teclas")
-                        .size(theme.type_scale.small)
-                        .color(p.text_muted),
-                );
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if widgets::primary_button_enabled(
-                        ui,
-                        &theme,
-                        self.job.is_none(),
-                        "Ler da placa",
-                        "uma leitura já está em andamento",
-                    )
-                    .clicked()
-                    {
-                        want_read = true;
-                    }
-                    ui.add_space(theme.spacing.sm);
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new("Captura real").size(theme.type_scale.small),
-                            )
-                            .min_size(Vec2::new(0.0, 28.0)),
-                        )
-                        .clicked()
-                    {
-                        want_capture = true;
-                    }
-                });
+        // The dense strip (device, mode, profile, toggles) is the only chrome
+        // above the keyboard: one line, embedded in the content area.
+        self.control_strip(ui);
+        ui.add_space(6.0);
+
+        // Keyboard on the left, the state legend in a vertical column on its
+        // right, drawn straight on the workspace like the vendor app — no
+        // extra card around them.
+        ui.add_space(2.0);
+        ui.horizontal_top(|ui| {
+            let legend_width = 164.0;
+            let keyboard_width =
+                (ui.available_width() - legend_width - theme.spacing.lg).clamp(420.0, 700.0);
+            ui.vertical(|ui| {
+                ui.set_width(keyboard_width);
+                self.keyboard(ui, None, keyboard_width);
             });
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("Perfil")
-                        .size(theme.type_scale.small)
-                        .color(p.text_muted),
-                );
-                if let Some(index) = widgets::segmented(
+            ui.add_space(theme.spacing.lg);
+            ui.vertical(|ui| {
+                ui.set_width(legend_width);
+                if widgets::primary_button_enabled(
                     ui,
                     &theme,
-                    "perfil",
-                    &["1", "2", "3", "4"],
-                    profile as usize,
-                ) {
-                    pick_profile = Some(index as u8);
+                    self.job.is_none(),
+                    "Ler da placa",
+                    "uma leitura já está em andamento",
+                )
+                .clicked()
+                {
+                    want_read = true;
                 }
-                ui.add_space(theme.spacing.sm);
-                ui.label(
-                    RichText::new(format!("{source} · perfil {}", profile + 1))
-                        .size(theme.type_scale.small)
-                        .color(p.text_muted),
-                );
+                ui.add_space(4.0);
+                if ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new("Captura real").size(theme.type_scale.small),
+                        )
+                        .min_size(Vec2::new(0.0, 24.0)),
+                    )
+                    .clicked()
+                {
+                    want_capture = true;
+                }
+                ui.add_space(6.0);
+                self.keyboard_legend(ui);
             });
-            ui.add_space(8.0);
-            self.keyboard(ui, None);
-            ui.add_space(6.0);
-            self.keyboard_legend(ui);
         });
 
-        ui.add_space(8.0);
+        ui.add_space(6.0);
         self.editor_tabs(ui);
 
         if want_read {
@@ -2869,45 +3135,67 @@ impl GuiApp {
         if want_capture {
             self.enter_demo();
         }
-        if let Some(profile) = pick_profile {
-            if let Some(layer) = self.layer.as_mut() {
-                layer.profile = profile;
-            }
-        }
     }
 
-    /// The colour legend directly under the keyboard, as in the vendor app:
-    /// mint = modified, yellow = disabled, grey = rest, bright mint = selected.
+    /// The colour legend as a compact vertical column to the right of the
+    /// keyboard, the way the vendor app stacks it: four chips plus the block's
+    /// name and the source of what is on screen.
     fn keyboard_legend(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!(
-                    "66 teclas · eixo de {}u",
-                    keygrid::grid_width()
-                ))
-                .size(theme.type_scale.small)
+        ui.label(
+            RichText::new("Estados")
+                .size(theme.type_scale.micro)
+                .color(p.text_muted)
+                .strong(),
+        );
+        ui.add_space(2.0);
+        widgets::legend_chip(ui, &theme, p.key_bg, p.key_border_idle, "repouso");
+        widgets::legend_chip(ui, &theme, p.key_bg_selected, p.text, "selecionada");
+        widgets::legend_chip(
+            ui,
+            &theme,
+            p.key_bg_forbidden,
+            p.key_border_forbidden,
+            "desabilitada",
+        );
+        widgets::legend_chip(ui, &theme, p.key_bg_dirty, p.key_bg_dirty, "alterada");
+        ui.add_space(6.0);
+        let (rule, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+        ui.painter().rect_filled(rule, CornerRadius::ZERO, p.border);
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new("Common67_beat65")
+                .size(theme.type_scale.micro)
+                .color(p.text)
+                .strong(),
+        );
+        ui.label(
+            RichText::new(format!("66 teclas · eixo de {}u", keygrid::grid_width()))
+                .size(theme.type_scale.micro)
                 .color(p.text_muted),
-            );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                widgets::legend_chip(ui, &theme, p.key_bg, p.key_border_idle, "repouso");
-                widgets::legend_chip(ui, &theme, p.key_bg_selected, p.text, "selecionada");
-                widgets::legend_chip(
-                    ui,
-                    &theme,
-                    p.key_bg_forbidden,
-                    p.key_border_forbidden,
-                    "desabilitada",
-                );
-                widgets::legend_chip(ui, &theme, p.key_bg_dirty, p.key_bg_dirty, "alterada");
-            });
-        });
+        );
+        ui.add_space(2.0);
+        let (source, profile) = match &self.layer {
+            Some(layer) => (
+                match layer.source {
+                    Source::Device => "lido da placa",
+                    Source::Capture => "captura real",
+                },
+                layer.profile + 1,
+            ),
+            None => ("não lido", 0),
+        };
+        ui.label(
+            RichText::new(format!("{source} · perfil {profile}"))
+                .size(theme.type_scale.micro)
+                .color(p.text_muted),
+        );
     }
 
     /// The keyboard. `fn_slots`, when an image was read, adds the Fn legend to
     /// every key that the Fn layer overrides.
-    fn keyboard(&mut self, ui: &mut egui::Ui, fn_slots: Option<&[KeySlot]>) {
+    fn keyboard(&mut self, ui: &mut egui::Ui, fn_slots: Option<&[KeySlot]>, width_cap: f32) {
         let theme = self.theme;
         let p = theme.palette;
         let Some(layer) = self.layer.clone() else {
@@ -2918,7 +3206,7 @@ impl GuiApp {
             );
             return;
         };
-        let width = ui.available_width().min(980.0).max(360.0);
+        let width = ui.available_width().min(width_cap).max(360.0);
         let metrics = Metrics::for_width(width);
         let pad = theme.spacing.md;
         let (plate, _) = ui.allocate_exact_size(
@@ -3627,7 +3915,7 @@ impl GuiApp {
         if read {
             // The same caps as the keymap grid, with the Fn value as the
             // second legend; keys the Fn layer overrides get the fn tint.
-            self.keyboard(ui, func_slots.as_deref());
+            self.keyboard(ui, func_slots.as_deref(), 980.0);
             ui.add_space(theme.spacing.sm);
         }
         egui::CollapsingHeader::new("grade lado a lado (tecla · base · Fn · slot)")
@@ -5262,7 +5550,7 @@ impl GuiApp {
                 bottom: 6,
             });
         egui::TopBottomPanel::bottom("log")
-            .exact_height(58.0)
+            .exact_height(44.0)
             .frame(frame)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -5285,25 +5573,6 @@ impl GuiApp {
                         );
                     });
                 });
-                ui.add_space(2.0);
-                egui::ScrollArea::vertical()
-                    .max_height(30.0)
-                    .stick_to_bottom(true)
-                    .show(ui, |ui| {
-                        // The newest line is already shown above; the scroll
-                        // keeps the rest of the session without repeating it.
-                        let older = self.status.len().saturating_sub(1);
-                        for (ok, line) in self.status.iter().take(older) {
-                            ui.label(
-                                RichText::new(format!(
-                                    "{} {line}",
-                                    if *ok { "·" } else { "!" }
-                                ))
-                                .size(theme.type_scale.micro)
-                                .color(if *ok { p.text_muted } else { p.danger }),
-                            );
-                        }
-                    });
             });
     }
 }
@@ -5311,20 +5580,31 @@ impl GuiApp {
 impl eframe::App for GuiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll(ctx);
-        self.top_bar(ctx);
         self.nav_panel(ctx);
         self.status_panel(ctx);
 
         let theme = self.theme;
         let frame = egui::Frame::new()
-            .fill(theme.palette.app_bg)
+            .fill(if self.tab == Tab::Keymap {
+                // The keyboard page sits on one white workspace, like the
+                // vendor app; the other sections keep the tinted shell.
+                theme.palette.surface
+            } else {
+                theme.palette.app_bg
+            })
             .inner_margin(egui::Margin {
-                left: 20,
-                right: 20,
-                top: 14,
-                bottom: 12,
+                left: 16,
+                right: 16,
+                top: 10,
+                bottom: 8,
             });
         egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
+            if self.tab == Tab::Keymap {
+                // The keyboard page owns its own chrome (the strip) and must
+                // fit without scrolling along the main axis.
+                self.keymap_page(ui);
+                return;
+            }
             self.content_header(ui);
             ui.add_space(theme.spacing.md);
             egui::ScrollArea::vertical()
@@ -5332,7 +5612,7 @@ impl eframe::App for GuiApp {
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     match self.tab {
-                        Tab::Keymap => self.keymap_tab(ui),
+                        Tab::Keymap => {}
                         Tab::Macro => self.macro_tab(ui),
                         Tab::Fn => self.fn_tab(ui),
                         Tab::Mouse => self.mouse_tab(ui),
@@ -5694,6 +5974,22 @@ mod tests {
             labels,
             ["Teclado", "Mouse", "Macro", "Fn", "Ajustes", "Tela", "Backup", "Sobre"]
         );
+    }
+
+    #[test]
+    fn the_editor_has_four_tabs_and_four_sub_rows_in_the_vendor_order() {
+        let tabs: Vec<&str> = EditorTab::ALL.iter().map(|tab| tab.label()).collect();
+        assert_eq!(
+            tabs,
+            [
+                "Custom Keys",
+                "Magnetic Switch Settings",
+                "Advanced Key Settings",
+                "Other Settings",
+            ]
+        );
+        let subs: Vec<&str> = CustomSub::ALL.iter().map(|sub| sub.label()).collect();
+        assert_eq!(subs, ["Custom Keys", "Key Scheme", "Functions", "Dual-Key"]);
     }
 
     #[test]

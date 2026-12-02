@@ -382,9 +382,24 @@ pub enum PillTone {
 /// A segmented control: a sunken track with one raised, accent-tinted segment.
 /// Returns the index the operator clicked, if any.
 pub fn segmented(ui: &mut Ui, theme: &Theme, id: &str, labels: &[&str], current: usize) -> Option<usize> {
+    segmented_h(ui, theme, id, labels, current, 30.0)
+}
+
+/// [`segmented`] with an explicit height, for the dense control strip.
+pub fn segmented_h(
+    ui: &mut Ui,
+    theme: &Theme,
+    id: &str,
+    labels: &[&str],
+    current: usize,
+    height: f32,
+) -> Option<usize> {
     let mut clicked = None;
     let (rect, response) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width().min(segment_width(theme, labels)), 30.0),
+        Vec2::new(
+            ui.available_width().min(segment_width(theme, labels)),
+            height,
+        ),
         Sense::hover(),
     );
     ui.painter()
@@ -446,7 +461,7 @@ fn segment_width(theme: &Theme, labels: &[&str]) -> f32 {
 /// inactive labels, exactly the shape the vendor app uses over its panel.
 pub fn tab_strip(ui: &mut Ui, theme: &Theme, labels: &[&str], current: usize) -> Option<usize> {
     let mut clicked = None;
-    let height = 40.0;
+    let height = 34.0;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         for (index, label) in labels.iter().enumerate() {

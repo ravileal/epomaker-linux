@@ -63,4 +63,8 @@ shot 09-confirmacao-ajuste    EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_TAB=settings EPOM
 shot 10-backup                EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_TAB=backup
 shot 11-tela                  EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_TAB=tela
 shot 12-sobre                 EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_TAB=sobre EPOMAKER_GUI_ADVANCED=1
+shot 13-key-scheme           EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_SELECT=41 EPOMAKER_GUI_SUB=key-scheme
+shot 14-functions            EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_SELECT=41 EPOMAKER_GUI_SUB=functions
+shot 15-dual-key             EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_SELECT=41 EPOMAKER_GUI_SUB=dual-key
+shot 16-magnetic-switch      EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_EDITOR_TAB=magnetic
 echo "pronto"
