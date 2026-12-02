@@ -1,0 +1,43 @@
+{
+  "captured_unix_s": 1796190328,
+  "mount": "/",
+  "frame_hex": "22000000000000dd2b002b0109001f000f3509001d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "panel": {
+    "cpu_temperature_c": 53,
+    "cpu_usage_percent": 15,
+    "disk_available_gb": 43,
+    "disk_total_gb": 299,
+    "mem_total_gb": 31,
+    "mem_used_gb": 9,
+    "net_down_gb": 29,
+    "net_up_gb": 9
+  },
+  "metrics": {
+    "cpu_temperature_c": 52.5,
+    "cpu_temperature_source": "k10temp Tctl",
+    "cpu_usage_percent": 15.449914932250977,
+    "disk": {
+      "available_bytes": 46512590848,
+      "path": "/",
+      "total_bytes": 321046708224
+    },
+    "gpu": {
+      "index": 0,
+      "temperature_c": 38,
+      "utilization_percent": 0
+    },
+    "memory": {
+      "available_bytes": 23515873280,
+      "total_bytes": 33551904768,
+      "used_bytes": 10036031488
+    },
+    "net": {
+      "interfaces": [
+        "enp6s0"
+      ],
+      "rx_bytes": 31139139496,
+      "tx_bytes": 10161780650
+    }
+  },
+  "unavailable": []
+}

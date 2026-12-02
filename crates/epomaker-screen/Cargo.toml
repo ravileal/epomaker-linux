@@ -1,0 +1,16 @@
+[package]
+name = "epomaker-screen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Captura de tela (portal ScreenCast / X11 XShm) -> cor média -> frame de cor de tela 0x1400 (64/65 bytes)"
+publish = false
+
+[dependencies]
+thiserror = { workspace = true }
+libc = { workspace = true }
+ashpd = { version = "0.14", features = ["screencast"] }
+pipewire = "0.10"
+x11rb = { version = "0.13", features = ["randr", "shm"] }
+tokio = { version = "1", features = ["rt", "time"] }
+zbus = "6"

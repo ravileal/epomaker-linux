@@ -1,0 +1,28 @@
+[package]
+name = "epomaker-sensors"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Linux system metrics (hwmon, /proc, statvfs, NVML) packed into the 0x22 OLED system panel"
+keywords = ["hid", "keyboard", "epomaker", "sensors", "oled"]
+categories = ["hardware-support"]
+
+[features]
+default = []
+# Read GPU temperature/utilization from libnvidia-ml.so.1 via dlopen.
+# Compile-time only: without the feature the crate never looks at the GPU.
+nvml = []
+
+[dependencies]
+libc = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[[bin]]
+name = "epomaker-sensors"
+path = "src/bin/epomaker-sensors.rs"
+required-features = []
+
+[dev-dependencies]
+serde_json = { workspace = true }

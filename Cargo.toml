@@ -22,6 +22,9 @@ members = [
     "crates/codec-fuzz",
     "crates/conformance-vectors",
     "crates/epomaker-gui",
+    "crates/epomaker-music",
+    "crates/epomaker-sensors",
+    "crates/epomaker-screen",
 ]
 
 [workspace.package]

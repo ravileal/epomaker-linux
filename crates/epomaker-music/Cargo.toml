@@ -1,0 +1,23 @@
+[package]
+name = "epomaker-music"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Audio spectrum to 21-band rhythm frames (RY / command 0x000D) for Epomaker keyboards"
+
+# A crate só monta os 64 bytes do relatório de ritmo; quem escreve no HID é a
+# CLI. A captura usa o motor do `parec` (libpulse-simple) e cai para o binário
+# `parec` quando o socket do Pulse/PipeWire não responde.
+[features]
+default = ["pulse"]
+pulse = ["dep:libpulse-binding", "dep:libpulse-simple-binding"]
+
+[dependencies]
+thiserror = { workspace = true }
+rustfft = "6"
+
+libpulse-binding = { version = "2", optional = true, default-features = false }
+libpulse-simple-binding = { version = "2", optional = true }
+
+[dev-dependencies]
+# nada além do próprio crate: os testes são sintéticos e não tocam áudio.
