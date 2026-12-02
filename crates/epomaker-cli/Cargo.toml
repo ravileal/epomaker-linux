@@ -19,6 +19,9 @@ epomaker-registry = { path = "../epomaker-registry" }
 epomaker-ops = { path = "../epomaker-ops" }
 epomaker-backup = { path = "../epomaker-backup" }
 epomaker-hw = { path = "../epomaker-hw" }
+epomaker-music = { path = "../epomaker-music" }
+epomaker-screen = { path = "../epomaker-screen" }
+epomaker-sensors = { path = "../epomaker-sensors" }
 royuan-codec = { path = "../royuan-codec" }
 ch585-codec = { path = "../ch585-codec" }
 ruilianwei-codec = { path = "../ruilianwei-codec" }

@@ -29,6 +29,7 @@ mod mouse_cmd;
 mod profile_cmd;
 mod settings_cmd;
 mod slotwrite;
+mod stream_cmd;
 mod region_path;
 mod snapshot;
 mod write_path;
@@ -107,6 +108,20 @@ USAGE:
                              [--family F] [--plan]
                                   read the Fn layer with the sealed 0x90 frame and
                                   print the decoded slots
+    epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]
+                           [--plan|--yes] [--json]
+                                  capture the sink monitor and send rhythm frames
+                                  (52 59 0D, 64 B) until --duration; without --yes
+                                  shows the first frame and writes nothing
+    epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]
+                                 [--plan|--yes]
+                                  capture the screen, reduce it to the average
+                                  colour and send the 14 01 frame; reports the
+                                  portal/X11 backend and the effective rate
+    epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]
+                                [--plan|--yes] [--json]
+                                  sample CPU/RAM/disk/net/temperature into the
+                                  0x22 panel frame; --once measures and exits
     epomaker regions              region-by-family matrix (supported/why not)
 
 --plan always wins over --yes: it names each region and each opcode and writes
@@ -168,6 +183,9 @@ fn main() -> ExitCode {
         "mouse" => mouse_cmd::cli(&args[1..]),
         "macro" => royuan_cmd(&args[1..], macro_cmd::cli),
         "fn-read" => royuan_cmd(&args[1..], fnread::cli),
+        "music" => stream_cmd::music_cmd(&args[1..]),
+        "screen-sync" => stream_cmd::screen_cmd(&args[1..]),
+        "oled-panel" => stream_cmd::oled_cmd(&args[1..]),
         "regions" => {
             print!("{}", epomaker_ops::region_matrix());
             ExitCode::SUCCESS
