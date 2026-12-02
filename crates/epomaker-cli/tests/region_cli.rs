@@ -171,8 +171,13 @@ fn cycle(
             ],
         );
         assert_eq!(code, EXIT_OK, "restore {round}: {out}\n{err}");
-        assert!(out.contains("restore por região aplicado"), "{out}");
+        assert!(out.contains("restore por região"), "{out}");
+        assert!(out.contains("restaurada e conferida"), "{out}");
         assert!(out.contains("escrita(s)"), "{out}");
+        assert!(
+            out.contains("veredito:") && out.contains("restore completo"),
+            "o veredito tem de fechar o relatório: {out}"
+        );
         assert!(safety(&dir, ids).exists(), "restore tem de gravar a segurança");
     }
 

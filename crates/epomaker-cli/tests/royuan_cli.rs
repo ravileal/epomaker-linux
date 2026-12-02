@@ -193,7 +193,12 @@ fn restore_and_diff_round_trip_the_royuan_regions() {
         );
         assert_eq!(code, 0, "restore {round}: {out}\n{err}");
         assert!(out.contains("caminho: região (ROYUAN gen2)"), "{out}");
-        assert!(out.contains("restore por região aplicado"), "{out}");
+        assert!(out.contains("restore por região"), "{out}");
+        assert!(
+            out.contains("macros           restaurada e conferida"),
+            "macros tem de aparecer conferida no relatório: {out}"
+        );
+        assert!(out.contains("veredito:") && out.contains("restore completo"), "{out}");
         assert!(dir.join(safety_file(gen2)).exists());
     }
 

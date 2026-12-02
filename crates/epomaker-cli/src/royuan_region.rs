@@ -21,7 +21,12 @@
 //! * `macros` — `GET_MACRO` (0x8B) responde 64 bytes crus por `[slot, página]`,
 //!   páginas 0..3; a escrita devolve páginas de 56 em `SET_MACRO` (`0x16` no
 //!   yc500, `0x0B` no gen2), `re/analysis/he65v2/web/_src/PROTOCOL.md`
-//!   ("Macros", 50 slots × 256 bytes);
+//!   ("Macros", 50 slots × 256 bytes). Cada slot são cinco páginas de escrita:
+//!   quatro de 56 e a última com os 32 bytes que sobram — o `len` do cabeçalho
+//!   é o tamanho real, e nenhum byte fora da região é inventado. Na HE65 V2
+//!   esta placa só responde à leitura quando o control endpoint está livre: a
+//!   primeira página depois da rajada de escrita volta como eco do pedido e a
+//!   leitura é repetida com espera; ver [`RoyuanRegion::read_macros`];
 //! * `per_key_lighting` — `LOAD_CUSTOM_LAYER` (0x8C) lê sete páginas de 56 e
 //!   `SAVE_CUSTOM_LAYER` (0x0C) devolve as mesmas, com o cabeçalho v1/v2 que
 //!   `royuan_codec::per_key` já codifica (126 teclas × 3 bytes = 378);
@@ -108,8 +113,23 @@ const BULK_PAYLOAD: usize = 56;
 const BULK_OFFSET: usize = 8;
 /// Páginas de macro que a leitura devolve por slot (64 bytes crus cada).
 const MACRO_READ_PAGES: usize = MACRO_BYTES / REPORT_LEN;
-/// Páginas de macro que a escrita envia por slot (56 bytes úteis cada).
+/// Espera antes de repetir uma leitura de macro que voltou eco.
+///
+/// Medido na HE65 V2: a primeira leitura logo depois da rajada de escrita
+/// devolve o próprio pedido e a placa volta a responder segundos depois — o
+/// atraso é o save de flash dos 50 slots. As repetições esperam 250, 500 e
+/// 1000 ms.
+pub const MACRO_ECHO_RETRY_MS: u64 = 250;
+/// Repetições depois do primeiro eco (o total é `1 + MACRO_ECHO_RETRIES`).
+pub const MACRO_ECHO_RETRIES: u32 = 3;
+/// Páginas de macro que a escrita envia por slot.
+///
+/// 256 bytes em páginas de 56 dão cinco páginas: quatro de 56 e a última com
+/// os 32 que sobram (`ceil(256/56) = 5`). O `len` do cabeçalho é o tamanho
+/// real de cada uma — 56, 56, 56, 56, 32 —, nunca 56 fixo.
 const MACRO_WRITE_PAGES: usize = MACRO_BYTES.div_ceil(BULK_PAYLOAD);
+/// Bytes que a última página de um slot carrega (`256 - 4*56`).
+const MACRO_LAST_PAGE_BYTES: usize = MACRO_BYTES - (MACRO_WRITE_PAGES - 1) * BULK_PAYLOAD;
 /// Bytes do bloco de opções (`settings`).
 const SETTINGS_BYTES: usize = 8;
 
@@ -398,34 +418,90 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         Ok(epomaker_ops::keyboard::lighting_bytes(value, self.family).to_vec())
     }
 
+    /// Lê os macros na forma que a placa responde, página a página.
+    ///
+    /// O frame é `[0x8B, slot, página, 0, 0, 0, 0, ck]` — e para `slot 0,
+    /// página 0` são exatamente os oito bytes do pedido sem payload,
+    /// `8b 00 00 00 00 00 00 74`, o mesmo frame de
+    /// `epomaker raw 0x3151 0x5030 0x8b`. O payload de slot/página **não** é o
+    /// que esta placa recusa: a captura leu os 12 800 bytes com este frame, e
+    /// o backend de conferência usa o mesmo (4 páginas de 64 por slot, 50
+    /// slots), então o blob remontado é idêntico ao do backup.
+    ///
+    /// O que a placa recusa é a **primeira leitura logo depois da rajada de
+    /// escrita de macro**: o control endpoint devolve o último buffer de saída
+    /// — o nosso próprio pedido — em vez da página, e segundos depois responde
+    /// normal. Por isso as páginas são espaçadas por `read_gap` e um eco é
+    /// repetido com espera crescente. Eco que sobrevive às tentativas é erro
+    /// de leitura nomeando o slot e a página; nunca vira página aceita.
+    ///
+    /// Byte a byte, o pedido de slot 0/página 0 é `8b 00 00 00 00 00 00 74` e
+    /// o frame medido como respondido é `8b 00 00 00 00 00 00 75`: o único byte
+    /// que difere é o checksum (0x74 = `0xFF - soma`, o do codec; 0x75 = a
+    /// soma dos oito bytes dando zero). Esta placa **não** valida esse byte: a
+    /// captura leu 12 800 bytes com 0x74. Trocar a convenção por 0x75 seria
+    /// palpite contra a única leitura medida que funcionou.
     fn read_macros(&mut self) -> Result<Vec<u8>, OpError> {
-        let opcode = self.family.macro_get();
         let mut out = Vec::with_capacity(MACRO_SLOTS as usize * MACRO_BYTES);
         for slot in 0..MACRO_SLOTS {
-            for page in 0..MACRO_READ_PAGES {
-                let request = packet(opcode, &[slot, page as u8]);
-                let reply = self
-                    .io
+            for page in 0..MACRO_READ_PAGES as u8 {
+                let first = slot == 0 && page == 0;
+                let reply = self.macro_page(slot, page, first)?;
+                out.extend_from_slice(&reply);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Um `GET_MACRO` com espera entre páginas e repetição no eco.
+    ///
+    /// O primeiro login é o único que não espera: o `read_gap` existe para
+    /// espaçar a rajada, não para atrasar o começo.
+    fn macro_page(
+        &mut self,
+        slot: u8,
+        page: u8,
+        first: bool,
+    ) -> Result<[u8; REPORT_LEN], OpError> {
+        let opcode = self.family.macro_get();
+        let request = packet(opcode, &[slot, page]);
+        if !first {
+            let gap = self.read_gap;
+            (self.sleeper)(gap);
+        }
+        let mut attempt = 0u32;
+        loop {
+            let reply =
+                self.io
                     .exchange(&request, self.settle_ms)
                     .map_err(|reason| OpError::ReadFailed {
                         region: "macros".to_string(),
                         reason,
                     })?;
-                self.reads += 1;
-                // A resposta de macro é o blob cru (sem eco de opcode); só o
-                // eco literal do nosso pedido é recusado.
-                if reply == request {
-                    return Err(OpError::ReadFailed {
-                        region: "macros".to_string(),
-                        reason: format!(
-                            "0x{opcode:02x} slot {slot} página {page} voltou como eco do pedido"
-                        ),
-                    });
-                }
-                out.extend_from_slice(&reply);
+            self.reads += 1;
+            // A resposta de macro é o blob cru (sem eco de opcode); só o eco
+            // literal do nosso pedido é recusado.
+            if reply != request {
+                return Ok(reply);
             }
+            if attempt >= MACRO_ECHO_RETRIES {
+                let extra = if MACRO_ECHO_RETRIES == 1 {
+                    "1 nova tentativa".to_string()
+                } else {
+                    format!("{MACRO_ECHO_RETRIES} novas tentativas")
+                };
+                return Err(OpError::ReadFailed {
+                    region: "macros".to_string(),
+                    reason: format!(
+                        "0x{opcode:02x} slot {slot} página {page} voltou como eco do pedido \
+                         ({extra}, a partir de {MACRO_ECHO_RETRY_MS} ms); a placa não respondeu"
+                    ),
+                });
+            }
+            let wait = MACRO_ECHO_RETRY_MS << attempt;
+            (self.sleeper)(Duration::from_millis(wait));
+            attempt += 1;
         }
-        Ok(out)
     }
 
     fn read_per_key(&mut self) -> Result<Vec<u8>, OpError> {
@@ -694,6 +770,32 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         Ok(())
     }
 
+    /// Escreve o bloco de macros com a geometria real da região.
+    ///
+    /// 12 800 bytes = 50 slots × 256, cinco páginas de 56 por slot: quatro
+    /// cheias (0, 56, 112, 168) e a última com os 32 bytes que sobram em 224.
+    /// O cabeçalho é `[0x0B, slot, página, len, último, 0, 0]` e o byte 3 leva o
+    /// tamanho **real** do payload daquela página — 56 nas quatro primeiras, 32
+    /// na última — nunca 56 fixo com o resto zerado.
+    ///
+    /// A última página não é completada com zeros até 56: 256 não é múltiplo de
+    /// 56, então os 24 bytes que faltam cairiam em `slot*256+256..280`, o
+    /// começo do slot seguinte (e, no slot 49, em 12 800..12 824, já fora da
+    /// região). O vendor pode zerar porque reescreve todos os slots em ordem e
+    /// a página 0 do slot seguinte desfaz a sobra; um restore que grava só os
+    /// slots que mudaram não tem essa garantia — foi assim que uma sobra de
+    /// zeros virou corrupção medida. Aqui o payload de cada página é
+    /// exatamente `bytes[base..base+len]`: nenhum byte inventado, nenhum
+    /// preenchimento dentro da região.
+    ///
+    /// O preenchimento em si não tem volta: medido na HE65 V2 (3151:5030,
+    /// gen2), o firmware zera o `0xFF` que sobra depois do terminador
+    /// `0x00 0x00` do slot e não aceita guardar o `0xFF` de volta — reenviar o
+    /// backup e reler devolveu `0x00` em 1392 bytes (o primeiro em 1336, slot 5
+    /// byte 56), com o conteúdo batendo exatamente. A escrita continua mandando
+    /// o que o arquivo tem (nada é inventado aqui); quem separa conteúdo de
+    /// preenchimento é a conferência
+    /// ([`epomaker_ops::region::compare_region_readback`]).
     fn write_macros(&mut self, bytes: &[u8]) -> Result<(), OpError> {
         let region = "macros";
         let expected = MACRO_SLOTS as usize * MACRO_BYTES;
@@ -708,13 +810,25 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
             let slot_bytes = &bytes[slot as usize * MACRO_BYTES..(slot as usize + 1) * MACRO_BYTES];
             for page in 0..MACRO_WRITE_PAGES {
                 let start = page * BULK_PAYLOAD;
-                let len = (MACRO_BYTES - start).min(BULK_PAYLOAD);
                 let last = page + 1 == MACRO_WRITE_PAGES;
+                let len = if last {
+                    MACRO_LAST_PAGE_BYTES
+                } else {
+                    BULK_PAYLOAD
+                };
+                debug_assert!(
+                    if last {
+                        start + len == MACRO_BYTES
+                    } else {
+                        len == BULK_PAYLOAD && start + len <= MACRO_BYTES
+                    },
+                    "as {MACRO_WRITE_PAGES} páginas cobrem o slot exatamente, sem sobra"
+                );
                 let fields = [
                     opcode,
                     slot,
                     page as u8,
-                    BULK_PAYLOAD as u8,
+                    len as u8,
                     u8::from(last),
                     0,
                     0,
@@ -1532,5 +1646,142 @@ mod tests {
         assert_eq!(sent[19][5], 1, "commit no fim de cada lote de perfil");
         assert_eq!(sent[39][5], 1);
         assert_eq!(sent.iter().filter(|frame| frame[5] == 1).count(), 4);
+    }
+
+    // ------------------------------------------------------- leitura de macro
+
+    /// Firmware falso de macros: guarda os 12 800 bytes e devolve cada página.
+    /// `echo_left` simula a placa medida: as primeiras N leituras devolvem o
+    /// próprio pedido, como o hidraw faz quando o endpoint não atualizou.
+    struct MacroBoard {
+        blob: Vec<u8>,
+        sent: Vec<[u8; REPORT_LEN]>,
+        echo_left: usize,
+    }
+
+    impl MacroBoard {
+        fn new(blob: Vec<u8>) -> Self {
+            Self {
+                blob,
+                sent: Vec::new(),
+                echo_left: 0,
+            }
+        }
+    }
+
+    impl FrameIo for MacroBoard {
+        fn send_frame(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+            self.sent.push(*frame);
+            Ok(())
+        }
+
+        fn recv_frame(&mut self) -> Result<[u8; REPORT_LEN], String> {
+            Err("o dublê responde no exchange".to_string())
+        }
+
+        fn exchange(
+            &mut self,
+            frame: &[u8; REPORT_LEN],
+            _settle_ms: u64,
+        ) -> Result<[u8; REPORT_LEN], String> {
+            self.sent.push(*frame);
+            if self.echo_left > 0 {
+                self.echo_left -= 1;
+                return Ok(*frame);
+            }
+            if frame[0] != 0x8B {
+                return Err(format!("opcode {:#04x} sem resposta", frame[0]));
+            }
+            let slot = frame[1] as usize;
+            let page = frame[2] as usize;
+            let start = slot * MACRO_BYTES + page * REPORT_LEN;
+            let mut reply = [0u8; REPORT_LEN];
+            reply.copy_from_slice(&self.blob[start..start + REPORT_LEN]);
+            Ok(reply)
+        }
+    }
+
+    fn macro_blob() -> Vec<u8> {
+        (0..MACRO_SLOTS as usize * MACRO_BYTES)
+            .map(|index| (index as u8).wrapping_mul(11))
+            .collect()
+    }
+
+    #[test]
+    fn the_macro_read_frame_is_the_one_the_board_answers() {
+        // O frame do `backup`/conferência é `8b slot page 00 00 00 00 ck`. Para
+        // slot 0, página 0 ele é byte a byte o pedido sem payload — o mesmo de
+        // `epomaker raw 0x3151 0x5030 0x8b`, que esta placa responde.
+        assert_eq!(
+            packet(0x8B, &[0, 0]),
+            packet(0x8B, &[]),
+            "slot 0/página 0 não acrescenta payload nenhum ao pedido"
+        );
+        assert_eq!(
+            &packet(0x8B, &[0, 0])[..8],
+            &[0x8b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x74],
+            "o frame medido, byte a byte"
+        );
+
+        let blob = macro_blob();
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let sink = Rc::clone(&log);
+        let mut region = RoyuanRegion::new(MacroBoard::new(blob.clone()), Family::Gen2)
+            .with_sleeper(move |delay| sink.borrow_mut().push(delay.as_millis() as u64));
+        let read = region.read_region(RegionKind::Macros).unwrap();
+
+        assert_eq!(read, blob, "o blob remontado é o da placa");
+        assert_eq!(region.reads(), 200, "50 slots × 4 páginas de 64");
+        // O primeiro frame no fio é o do `raw`; o de slot 1/página 2 só troca os
+        // bytes de slot, página e o checksum.
+        assert_eq!(&region.io().sent[0][..8], &[0x8b, 0, 0, 0, 0, 0, 0, 0x74]);
+        assert_eq!(&region.io().sent[6][..8], &[0x8b, 1, 2, 0, 0, 0, 0, 0x71]);
+        // E a rajada é espaçada como a do keymap: 199 pausas, nunca antes da
+        // primeira página.
+        let gaps = log.borrow();
+        assert_eq!(gaps.len(), 199, "uma pausa entre páginas");
+        assert!(gaps.iter().all(|ms| *ms >= 30), "{gaps:?}");
+    }
+
+    #[test]
+    fn a_macro_page_that_echoes_is_retried_before_it_counts_as_a_failure() {
+        // A placa medida: a primeira leitura depois da rajada de escrita volta
+        // eco e volta a responder no instante seguinte.
+        let blob = macro_blob();
+        let mut board = MacroBoard::new(blob.clone());
+        board.echo_left = 2;
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let sink = Rc::clone(&log);
+        let mut region = RoyuanRegion::new(board, Family::Gen2)
+            .with_sleeper(move |delay| sink.borrow_mut().push(delay.as_millis() as u64));
+
+        let read = region.read_region(RegionKind::Macros).unwrap();
+        assert_eq!(read, blob);
+        assert_eq!(region.reads(), 202, "duas tentativas a mais, e o blob inteiro");
+        let waits = log.borrow();
+        assert_eq!(
+            &waits[..2],
+            &[MACRO_ECHO_RETRY_MS, MACRO_ECHO_RETRY_MS * 2],
+            "espera crescente antes de repetir"
+        );
+    }
+
+    #[test]
+    fn a_macro_read_that_only_echoes_is_a_read_failure_with_the_measured_reason() {
+        let mut board = MacroBoard::new(macro_blob());
+        board.echo_left = usize::MAX;
+        let mut region =
+            RoyuanRegion::new(board, Family::Gen2).with_sleeper(|_| {});
+
+        let error = region.read_region(RegionKind::Macros).unwrap_err();
+        let text = error.to_string();
+        assert!(text.contains("0x8b slot 0 página 0"), "{text}");
+        assert!(text.contains("voltou como eco do pedido"), "{text}");
+        assert!(text.contains("3 novas tentativas"), "{text}");
+        assert_eq!(
+            region.reads(),
+            1 + MACRO_ECHO_RETRIES as usize,
+            "desiste na primeira página: não percorre os 200 frames"
+        );
     }
 }

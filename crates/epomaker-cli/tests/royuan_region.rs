@@ -15,7 +15,8 @@ use epomaker_cli::royuan_region::{
 };
 use epomaker_hid::REPORT_LEN;
 use epomaker_ops::{
-    provider, restore_region_backup, BoardFamily, RegionBackup, RegionIdentity, RegionKind,
+    provider, restore_region_backup, restore_region_backup_report, BoardFamily, RegionBackend,
+    RegionBackup, RegionIdentity, RegionKind, RegionRestore,
 };
 use royuan_codec::per_key::{LayerHeader, LAYER_BYTES, PAGE_BYTES};
 use royuan_codec::{Family, LayerKind, LedFlags, LedParam, Rgb, Speed};
@@ -35,6 +36,13 @@ struct FakeBoard {
     macros: Vec<u8>,
     settings: [u8; 8],
     seen: Vec<u8>,
+    /// A placa medida que grava macro e não deixa reler: todo `GET_MACRO` volta
+    /// como eco do pedido (o hidraw devolve o último buffer de saída).
+    macro_echo: bool,
+    /// A placa medida que reescreve o preenchimento do slot de macro: ao gravar,
+    /// o que estava depois do terminador `0x00 0x00` vira `0x00` e o `0xFF` do
+    /// backup não volta (mesma medição do `macro_echo`, outra face dela).
+    macro_normalize_filler: bool,
 }
 
 impl FakeBoard {
@@ -63,6 +71,8 @@ impl FakeBoard {
                 .collect(),
             settings: [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88],
             seen: Vec::new(),
+            macro_echo: false,
+            macro_normalize_filler: false,
         }
     }
 
@@ -193,6 +203,9 @@ impl FakeBoard {
                 None
             }
             op if op == self.family.macro_get() => {
+                if self.macro_echo {
+                    return Some(*frame);
+                }
                 let slot = frame[1] as usize;
                 let page = frame[2] as usize;
                 let start = slot * 256 + page * REPORT_LEN;
@@ -203,8 +216,32 @@ impl FakeBoard {
                 let slot = frame[1] as usize;
                 let page = frame[2] as usize;
                 let start = slot * 256 + page * PAGE_BYTES;
-                let len = (256 - page * PAGE_BYTES).min(PAGE_BYTES);
+                // O byte 3 é o tamanho real do payload da página: 56 nas cheias
+                // e 32 na última, porque 256 não é múltiplo de 56. A placa não
+                // inventa bytes — uma página que declare mais do que o slot
+                // ainda tem seria a sobra de zeros que corrompia a região.
+                let len = frame[3] as usize;
+                assert!(
+                    len <= PAGE_BYTES && start + len <= (slot + 1) * 256,
+                    "página {page} do slot {slot} declara {len} bytes; o slot acaba em {}",
+                    (slot + 1) * 256
+                );
                 self.macros[start..start + len].copy_from_slice(&frame[8..8 + len]);
+                if self.macro_normalize_filler {
+                    // Medição na HE65 V2: o firmware não guarda o 0xFF de
+                    // preenchimento — depois do terminador do slot, o que
+                    // volta é 0x00.
+                    let slot_start = slot * 256;
+                    let slot_end = slot_start + 256;
+                    let used = epomaker_ops::region::macro_slot_content_len(
+                        &self.macros[slot_start..slot_end],
+                    );
+                    for byte in &mut self.macros[slot_start + used..slot_end] {
+                        if *byte == 0xFF {
+                            *byte = 0x00;
+                        }
+                    }
+                }
                 None
             }
             op if op == self.family.custom_layer_get() => {
@@ -418,4 +455,392 @@ fn the_generated_pages_reassemble_into_the_block() {
     assert_eq!(LAYER_BYTES, 378);
     assert_eq!(PAGE_BYTES, 56);
     assert_eq!((LAYER_BYTES + PAGE_BYTES - 1) / PAGE_BYTES, 7);
+}
+
+// ------------------------------------------------- leitura de macro em eco
+
+/// O caso medido na HE65 V2: a placa grava os macros e, na conferência, todo
+/// `GET_MACRO` volta como eco do pedido. O restore **não pode abortar** — e
+/// também não pode dizer que conferiu o que não leu.
+#[test]
+fn a_macro_read_that_echoes_is_unverifiable_and_does_not_abort_the_restore() {
+    let (royuan, pid) = family_board(BoardFamily::RoyuanGen2);
+    let mut backend = RoyuanRegion::new(FakeBoard::new(royuan, pid), royuan).with_sleeper(|_| {});
+    let prov = provider(BoardFamily::RoyuanGen2);
+    let backup = RegionBackup::capture(&mut backend, prov.as_ref(), identity(), "alvo").unwrap();
+    let macro_target = backup.region(RegionKind::Macros).unwrap().bytes.clone();
+    let keymap_target = backend.io().keymap.clone();
+
+    // Edição simulada e, então, a placa que só grava: `0x8b` sempre volta eco.
+    backend.io_mut().keymap[0..4].copy_from_slice(&[0x99, 0x99, 0x99, 0x99]);
+    backend.io_mut().macro_echo = true;
+    let macro_sets_before = backend
+        .io()
+        .seen
+        .iter()
+        .filter(|op| **op == royuan.macro_set())
+        .count();
+
+    let report = restore_region_backup_report(&mut backend, prov.as_ref(), &backup)
+        .expect("eco na conferência não aborta o restore");
+
+    // 1) macros: escrita saiu, leitura de volta não veio, motivo medido.
+    let macros = report.line(RegionKind::Macros).expect("linha dos macros");
+    match &macros.outcome {
+        RegionRestore::Unverifiable { reason } => {
+            assert!(
+                reason.contains("leitura de conferência falhou"),
+                "{reason}"
+            );
+            assert!(reason.contains("0x8b slot 0 página 0"), "{reason}");
+            assert!(reason.contains("voltou como eco do pedido"), "{reason}");
+        }
+        other => panic!("macros deveria ser não conferível, veio {other:?}"),
+    }
+    assert_eq!(macros.bytes, 50 * 256);
+    assert_eq!(
+        macros.writes, 250,
+        "5 páginas de 56 × 50 slots: a escrita não foi enfraquecida"
+    );
+    assert_eq!(
+        backend
+            .io()
+            .seen
+            .iter()
+            .filter(|op| **op == royuan.macro_set())
+            .count()
+            - macro_sets_before,
+        250,
+        "os 250 frames de SET_MACRO saíram mesmo com a releitura em eco"
+    );
+    assert_eq!(
+        backend.io().macros,
+        macro_target,
+        "o firmware falso recebeu o blob do backup"
+    );
+
+    // 2) keymap: restaurado **e** conferido.
+    assert_eq!(
+        report.line(RegionKind::KeymapLayers).unwrap().outcome,
+        RegionRestore::Restored
+    );
+    assert_eq!(backend.io().keymap, keymap_target, "a tecla editada voltou");
+
+    // 3) o resto seguiu o mesmo caminho do restore completo.
+    assert_eq!(
+        report.line(RegionKind::Lighting).unwrap().outcome,
+        RegionRestore::Restored
+    );
+    assert_eq!(
+        report.line(RegionKind::PerKeyLighting).unwrap().outcome,
+        RegionRestore::Restored
+    );
+    assert_eq!(
+        report.line(RegionKind::Settings).unwrap().outcome,
+        RegionRestore::Restored
+    );
+    assert_eq!(
+        report.line(RegionKind::Identity).unwrap().outcome,
+        RegionRestore::Verified,
+        "identidade é somente leitura: conferida, não restaurada"
+    );
+
+    // 4) o relatório distingue restaurado, pulado e não conferível — e o
+    //    veredito não afirma sucesso.
+    assert_eq!(report.restored(), 4, "keymap, luz, per-key e settings");
+    assert_eq!(report.skipped(), 0);
+    assert_eq!(report.unverifiable().len(), 1);
+    assert!(!report.is_complete());
+    let rendered = report.render().join("\n");
+    assert!(rendered.contains("macros           NÃO CONFERIDA"), "{rendered}");
+    assert!(
+        rendered.contains("keymap_layers    restaurada e conferida"),
+        "{rendered}"
+    );
+    let verdict = report.verdict();
+    assert!(verdict.contains("macros"), "{verdict}");
+    assert!(verdict.contains("NÃO conferida"), "{verdict}");
+    assert!(verdict.contains("restore parcial"), "{verdict}");
+    assert!(!verdict.contains("restore completo"), "{verdict}");
+}
+
+// ------------------------------- preenchimento de macro normalizado
+
+/// A outra face da mesma medição: a placa grava o conteúdo do macro e reescreve
+/// o preenchimento do slot (`0xFF` → `0x00`), recusando guardar o `0xFF` de
+/// volta. O restore não pode chamar isso de falha nem de restauração byte a
+/// byte: o conteúdo está conferido, o preenchimento é o que o firmware sabe
+/// guardar.
+#[test]
+fn a_macro_write_that_only_normalizes_the_filler_is_reported_as_content_verified() {
+    let (royuan, pid) = family_board(BoardFamily::RoyuanGen2);
+    let mut backend = RoyuanRegion::new(FakeBoard::new(royuan, pid), royuan).with_sleeper(|_| {});
+
+    // Região como a placa a entrega antes da primeira escrita: um macro curto no
+    // slot 0 e os outros 49 slots intocados, cheios de 0xFF.
+    let mut macros = vec![0xFFu8; 50 * 256];
+    macros[..6].copy_from_slice(&[0x05, 0x00, 0x04, 0x81, 0x00, 0x00]);
+    backend.io_mut().macros = macros;
+
+    let prov = provider(BoardFamily::RoyuanGen2);
+    let backup = RegionBackup::capture(&mut backend, prov.as_ref(), identity(), "alvo").unwrap();
+    let target = backup.region(RegionKind::Macros).unwrap().bytes.clone();
+
+    backend.io_mut().macro_normalize_filler = true;
+    let report = restore_region_backup_report(&mut backend, prov.as_ref(), &backup)
+        .expect("preenchimento normalizado pelo firmware não é falha de restore");
+
+    // 250 bytes no slot 0 (256 − 6 de conteúdo) e 49 slots inteiros.
+    let filler = (256 - 6) + 49 * 256;
+    let line = report.line(RegionKind::Macros).expect("linha dos macros");
+    assert_eq!(
+        line.outcome,
+        RegionRestore::FillerNormalized {
+            bytes: filler,
+            first_offset: 6,
+        }
+    );
+    assert_eq!(
+        line.bytes,
+        target.len(),
+        "a linha continua dizendo o tamanho da região"
+    );
+    assert!(line.writes > 0, "os frames de SET_MACRO saíram");
+    assert_eq!(
+        report.filler_normalized(),
+        vec![(RegionKind::Macros, filler)]
+    );
+    assert!(report.is_complete());
+    assert_eq!(report.unverifiable().len(), 0);
+
+    // O conteúdo do slot 0 está na placa; só o preenchimento virou 0x00.
+    let stored = backend.io().macros.clone();
+    assert_eq!(&stored[..6], &target[..6]);
+    assert!(
+        stored[6..].iter().all(|byte| *byte == 0x00),
+        "preenchimento 0x00"
+    );
+
+    let rendered = report.render().join("\n");
+    assert!(
+        rendered.contains(
+            "macros           conteúdo idêntico, preenchimento normalizado pelo firmware (0xFF -> 0x00)"
+        ),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains(&format!("{filler} byte(s) de preenchimento")),
+        "{rendered}"
+    );
+    assert!(rendered.contains("primeiro em 6"), "{rendered}");
+    let verdict = report.verdict();
+    assert!(verdict.contains("preenchimento normalizado"), "{verdict}");
+    assert!(verdict.contains("restore completo"), "{verdict}");
+
+    // E o caminho antigo continua devolvendo sucesso: o CLI sai com 0.
+    assert_eq!(
+        restore_region_backup(&mut backend, prov.as_ref(), &backup).unwrap(),
+        5,
+        "keymap, luz, macros, per-key e settings"
+    );
+}
+
+// ------------------------------------------- geometria da escrita de macro
+//
+// A região é 50 slots × 256 bytes = 12 800, e 256 não é múltiplo de 56: cinco
+// páginas de 56 dão 280 de espaço de endereço. A quinta página leva só os 32
+// bytes que existem (224..256) e declara `len = 32`; o que sobra não é
+// preenchido com zero, porque o zero cairia em `slot*256+256..280`, dentro do
+// slot seguinte. Os testes abaixo decodificam os frames com a mesma régua da
+// placa: página `p` do slot `s` começa em `s*256 + p*56`, e `len` (byte 3) diz
+// quantos bytes aquela página carrega.
+
+const MACRO_SLOTS: usize = 50;
+const MACRO_SLOT_BYTES: usize = 256;
+const MACRO_PAGE_BYTES: usize = 56;
+const MACRO_PAGES_PER_SLOT: usize = 5;
+const MACRO_REGION_BYTES: usize = MACRO_SLOTS * MACRO_SLOT_BYTES;
+
+/// Canal de escrita puro: guarda cada frame e não responde nada (a escrita de
+/// macro não espera resposta).
+#[derive(Default)]
+struct MacroSpy {
+    frames: Vec<[u8; REPORT_LEN]>,
+}
+
+impl FrameIo for MacroSpy {
+    fn send_frame(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+        self.frames.push(*frame);
+        Ok(())
+    }
+
+    fn recv_frame(&mut self) -> Result<[u8; REPORT_LEN], String> {
+        Err("SET_MACRO não espera resposta".to_string())
+    }
+}
+
+fn macro_frames(block: &[u8]) -> Vec<[u8; REPORT_LEN]> {
+    let mut region = RoyuanRegion::new(MacroSpy::default(), Family::Gen2).with_sleeper(|_| {});
+    region
+        .write_region(RegionKind::Macros, block)
+        .expect("a escrita de macro aceita a região inteira");
+    region.into_inner().frames
+}
+
+/// Decodifica os frames de `SET_MACRO` com a régua da placa, recusando qualquer
+/// página que declare mais bytes do que o slot ainda tem.
+fn decode_macro_frames(frames: &[[u8; REPORT_LEN]]) -> Vec<u8> {
+    let mut out = vec![0u8; MACRO_REGION_BYTES];
+    let mut seen = vec![[false; MACRO_PAGES_PER_SLOT]; MACRO_SLOTS];
+    for frame in frames {
+        assert_eq!(frame[0], 0x0B, "opcode SET_MACRO do gen2");
+        let slot = frame[1] as usize;
+        let page = frame[2] as usize;
+        let len = frame[3] as usize;
+        assert!(slot < MACRO_SLOTS, "slot {slot} fora da região");
+        assert!(page < MACRO_PAGES_PER_SLOT, "página {page} fora do slot");
+        assert!(
+            len <= MACRO_PAGE_BYTES,
+            "página {page} do slot {slot} declara {len} bytes; o máximo é {MACRO_PAGE_BYTES}"
+        );
+        assert_eq!(
+            frame[4],
+            u8::from(page + 1 == MACRO_PAGES_PER_SLOT),
+            "o flag de commit vai só na última página do slot"
+        );
+        assert_eq!((frame[5], frame[6]), (0, 0), "bytes 5 e 6 reservados");
+        let checksum = 0xFFu8.wrapping_sub(frame[..7].iter().fold(0u8, |a, b| a.wrapping_add(*b)));
+        assert_eq!(frame[7], checksum, "checksum 0xFF - soma(0..=6)");
+
+        let start = slot * MACRO_SLOT_BYTES + page * MACRO_PAGE_BYTES;
+        let slot_end = (slot + 1) * MACRO_SLOT_BYTES;
+        assert!(
+            start + len <= slot_end,
+            "página {page} do slot {slot} declara {len} bytes em {start}, \
+             passa dos {MACRO_SLOT_BYTES} do slot: a sobra cairia em {slot_end}..{}",
+            slot_end + (start + len - slot_end)
+        );
+        assert!(!seen[slot][page], "página {page} do slot {slot} repetida");
+        seen[slot][page] = true;
+        out[start..start + len].copy_from_slice(&frame[8..8 + len]);
+    }
+    for (slot, pages) in seen.iter().enumerate() {
+        assert!(
+            pages.iter().all(|page| *page),
+            "o slot {slot} não recebeu as {MACRO_PAGES_PER_SLOT} páginas"
+        );
+    }
+    out
+}
+
+/// A região `macros` da captura real da HE65 V2 (schema 2).
+fn real_macro_region() -> Vec<u8> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../proofs/he65v2-schema2.epbk"
+    );
+    let text = std::fs::read_to_string(path).expect("captura real da HE65 V2");
+    let doc: serde_json::Value = serde_json::from_str(&text).expect("captura em JSON");
+    let region = doc["regions"]
+        .as_array()
+        .expect("regions")
+        .iter()
+        .find(|region| region["kind"] == "macros")
+        .expect("região macros");
+    region["bytes"]
+        .as_array()
+        .expect("bytes da região")
+        .iter()
+        .map(|byte| byte.as_u64().expect("byte") as u8)
+        .collect()
+}
+
+fn assert_round_trip(block: &[u8]) -> Vec<[u8; REPORT_LEN]> {
+    let frames = macro_frames(block);
+    assert_eq!(
+        frames.len(),
+        MACRO_SLOTS * MACRO_PAGES_PER_SLOT,
+        "50 slots × 5 páginas"
+    );
+    let decoded = decode_macro_frames(&frames);
+    let diff: Vec<usize> = (0..block.len())
+        .filter(|index| decoded[*index] != block[*index])
+        .collect();
+    assert!(
+        diff.is_empty(),
+        "{} bytes divergem; primeiro em {} ({:#04x} no backup, {:#04x} no que a placa gravaria)",
+        diff.len(),
+        diff[0],
+        block[diff[0]],
+        decoded[diff[0]]
+    );
+    frames
+}
+
+#[test]
+fn the_real_schema2_backup_round_trips_through_macro_frames() {
+    let source = real_macro_region();
+    assert_eq!(source.len(), MACRO_REGION_BYTES, "12 800 bytes = 50 × 256");
+    // A área usada desta captura termina no slot 3; do byte 1024 até o fim o
+    // firmware preencheu com 0xFF. Era exatamente essa cauda que o restore
+    // transformava em 0x00.
+    assert!(
+        source[4 * MACRO_SLOT_BYTES..].iter().all(|byte| *byte == 0xFF),
+        "o filler de macro não usado é 0xFF"
+    );
+
+    let frames = assert_round_trip(&source);
+
+    // E a última página de cada slot carrega 32 bytes, não 56 com 24 zeros.
+    for slot in 0..MACRO_SLOTS {
+        let last = frames[slot * MACRO_PAGES_PER_SLOT + MACRO_PAGES_PER_SLOT - 1];
+        assert_eq!(last[1] as usize, slot);
+        assert_eq!(last[3], 32, "slot {slot}: a quinta página tem 32 bytes");
+        assert!(
+            last[8 + 32..].iter().all(|byte| *byte == 0),
+            "slot {slot}: nada é copiado para fora dos 32 bytes"
+        );
+    }
+}
+
+#[test]
+fn the_whole_12800_byte_block_round_trips_through_frames() {
+    // Todo valor de byte, inclusive os zeros legítimos de um macro curto.
+    let source: Vec<u8> = (0..MACRO_REGION_BYTES)
+        .map(|index| (index as u8).wrapping_mul(37).wrapping_add((index / 7) as u8))
+        .collect();
+    assert_round_trip(&source);
+}
+
+#[test]
+fn a_block_that_ends_in_ff_filler_survives_unchanged() {
+    let mut source = vec![0xFFu8; MACRO_REGION_BYTES];
+    // Dois slots usados, um deles com zeros de verdade no meio do macro.
+    for (index, byte) in source.iter_mut().enumerate().take(2 * MACRO_SLOT_BYTES) {
+        *byte = (index as u8).wrapping_mul(13).wrapping_add(5);
+    }
+    source[300..312].fill(0);
+
+    let frames = assert_round_trip(&source);
+
+    // Nenhum payload inventa zero onde o backup tem 0xFF: a cauda do slot 3 em
+    // diante continua 0xFF byte a byte.
+    let decoded = decode_macro_frames(&frames);
+    assert_eq!(&decoded[2 * MACRO_SLOT_BYTES..], &source[2 * MACRO_SLOT_BYTES..]);
+    assert!(decoded[3 * MACRO_SLOT_BYTES..].iter().all(|byte| *byte == 0xFF));
+}
+
+#[test]
+fn the_last_frame_of_the_region_stops_at_12800() {
+    let frames = macro_frames(&vec![0xFFu8; MACRO_REGION_BYTES]);
+    let last = frames.last().expect("250 frames");
+    let slot = last[1] as usize;
+    let page = last[2] as usize;
+    assert_eq!((slot, page), (MACRO_SLOTS - 1, MACRO_PAGES_PER_SLOT - 1));
+    let start = slot * MACRO_SLOT_BYTES + page * MACRO_PAGE_BYTES;
+    assert_eq!(
+        start + last[3] as usize,
+        MACRO_REGION_BYTES,
+        "a última página termina exatamente no fim da região; nada é escrito depois"
+    );
 }

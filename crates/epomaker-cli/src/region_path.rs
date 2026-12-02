@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 use epomaker_backup::{self as backup_store, BackupFile, ProtocolVariant};
 use epomaker_ops::region::{VIA_COLS, VIA_ROWS};
 use epomaker_ops::{
-    diff_region_backups, provider, render_restore_plan, restore_region_backup,
-    restore_region_backup_selected, BoardFamily, OpDirection, RegionBackend, RegionBackup,
-    RegionChange, RegionDump, RegionKind, RegionProvider, RegionStatus,
+    diff_region_backups, provider, render_restore_plan, restore_region_backup_report,
+    restore_region_backup_selected_report, BoardFamily, OpDirection, RegionBackend, RegionBackup,
+    RegionChange, RegionDump, RegionKind, RegionProvider, RegionStatus, RestoreReport,
 };
 
 use crate::board::Board;
@@ -262,10 +262,15 @@ pub fn plan_region_report_selected(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RegionApplied {
     pub writes: usize,
-    /// Regiões suportadas conferidas por releitura.
+    /// Regiões suportadas com prova de estado final (restauradas ou somente
+    /// leitura conferida).
     pub regions_verified: usize,
     /// Regiões não suportadas que ficaram registradas no backup.
     pub unsupported: Vec<String>,
+    /// Regiões escritas cuja releitura não voltou, com o motivo medido.
+    pub unverifiable: Vec<String>,
+    /// Relatório por região: restaurada, pulada ou não conferível.
+    pub report: RestoreReport,
 }
 
 #[derive(Clone, Debug)]
@@ -315,19 +320,22 @@ pub fn run_region_restore<B: RegionBackend + ?Sized>(
     )?;
     current.save(&safety)?;
 
-    let writes = restore_region_backup(backend, prov.as_ref(), &backup)?;
+    let restore = restore_region_backup_report(backend, prov.as_ref(), &backup)?;
     let unsupported = unsupported_names(&backup);
+    let applied = RegionApplied {
+        writes: restore.written_regions(),
+        regions_verified: restore.verified(),
+        unsupported,
+        unverifiable: restore
+            .unverifiable()
+            .into_iter()
+            .map(|(kind, reason)| format!("{}: {reason}", kind.name()))
+            .collect(),
+        report: restore,
+    };
     Ok(RegionRestoreOutcome {
         report,
-        applied: Some(RegionApplied {
-            writes,
-            regions_verified: prov
-                .regions()
-                .iter()
-                .filter(|spec| spec.is_supported())
-                .count(),
-            unsupported,
-        }),
+        applied: Some(applied),
         target: path.to_path_buf(),
         family,
     })
@@ -453,18 +461,29 @@ pub fn run_region_apply<B: RegionBackend + ?Sized>(
     )?;
     current.save(&safety)?;
 
-    let writes = restore_region_backup_selected(
+    let applied = restore_region_backup_selected_report(
         backend,
         prov.as_ref(),
         &target,
         Some(&[RegionKind::KeymapLayers]),
     )?;
+    // O apply continua estrito: sem leitura de volta não há como afirmar que a
+    // tecla entrou, e "0 conferidas" numa saída de sucesso seria uma mentira.
+    if let Some((kind, reason)) = applied.unverifiable().into_iter().next() {
+        return Err(CliError::Usage(format!(
+            "apply sem conferência em {}: {reason}; os frames de escrita saíram, mas a placa \
+             não deixou reler — rode de novo quando ela responder",
+            kind.name()
+        )));
+    }
     Ok(RegionApplyOutcome {
         report,
         applied: Some(RegionApplied {
-            writes,
-            regions_verified: 1,
+            writes: applied.written_regions(),
+            regions_verified: applied.verified(),
             unsupported: unsupported_names(&target),
+            unverifiable: Vec::new(),
+            report: applied,
         }),
     })
 }

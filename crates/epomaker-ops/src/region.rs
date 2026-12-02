@@ -1320,14 +1320,345 @@ fn first_diff(a: &[u8], b: &[u8]) -> Option<usize> {
         .or_else(|| (a.len() != b.len()).then(|| a.len().min(b.len())))
 }
 
+// ------------------------------------------------------ preenchimento de macro
+
+/// Até onde vai o conteúdo de um slot de macro; o resto do slot é preenchimento.
+///
+/// O fluxo de macro de um slot (256 bytes) é o contador de repetição seguido dos
+/// passos, e ele **termina no primeiro par `0x00 0x00`** — é onde o decodificador
+/// do `royuan-codec` para, e o documento do fornecedor só pede quatro zeros de
+/// folga. Depois do terminador não há conteúdo: é preenchimento do slot.
+///
+/// * slot que começa em `0x00 0x00` está vazio: nenhum byte é conteúdo;
+/// * slot sem terminador (todo `0xFF`, como o firmware deixa os slots nunca
+///   escritos) tem o rabo `0xFF`/`0x00` descontado, e o que sobra é conteúdo.
+pub fn macro_slot_content_len(slot: &[u8]) -> usize {
+    let len = slot.len().min(MACRO_BYTES);
+    if len < 2 {
+        return len;
+    }
+    if slot[0] == 0 && slot[1] == 0 {
+        return 0;
+    }
+    if let Some(at) = (0..len - 1).find(|&at| slot[at] == 0 && slot[at + 1] == 0) {
+        return at + 2;
+    }
+    let mut end = len;
+    while end > 0 && matches!(slot[end - 1], 0x00 | 0xFF) {
+        end -= 1;
+    }
+    end
+}
+
+/// Como a releitura de uma região se compara ao bloco que o backup mandou.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RegionReadback {
+    /// Byte a byte, exatamente o que o backup mandou.
+    Exact,
+    /// Conteúdo idêntico; só o preenchimento mudou porque o firmware o
+    /// reescreveu (`0xFF` → `0x00`). Não é restauração byte a byte e também
+    /// não é divergência de conteúdo.
+    FillerNormalized {
+        /// Bytes de preenchimento que voltaram diferentes.
+        bytes: usize,
+        /// Primeiro deles, no offset da região.
+        first_offset: usize,
+    },
+    /// O conteúdo difere (ou a leitura tem outro tamanho): não é preenchimento.
+    Differs {
+        /// Primeiro byte que diverge.
+        offset: usize,
+    },
+}
+
+/// Só a região de macro ROYUAN tem preenchimento que o firmware reescreve.
+///
+/// Medido na HE65 V2 (3151:5030, gen2) em 2026-12-01: a região de macro de
+/// 12 800 bytes (50 slots × 256) está cheia de `0xFF` nos slots nunca escritos;
+/// depois que um slot é gravado, o firmware zera o preenchimento do slot e não
+/// guarda `0xFF` de volta. Reenviar os `0xFF` do backup e reler devolveu `0x00`
+/// em 1392 bytes, o primeiro em 1336 (slot 5, byte 56) — os bytes de conteúdo
+/// bateram exatamente. Por isso a conferência desta região separa conteúdo de
+/// preenchimento; as outras regiões (keymap, luz, identidade, opções) não têm
+/// esse comportamento medido e continuam byte a byte.
+fn filler_may_normalize(family: BoardFamily, kind: RegionKind) -> bool {
+    kind == RegionKind::Macros && family.royuan().is_some()
+}
+
+/// Confere uma região relida contra o bloco do backup.
+///
+/// Fora da região de macro ROYUAN a comparação é byte a byte: um único bit
+/// trocado é [`RegionReadback::Differs`]. Na região de macro o conteúdo de cada
+/// slot (até o terminador `0x00 0x00`) é comparado estritamente no trecho que os
+/// dois lados declaram como conteúdo, e daí até o fim do slot só a troca de
+/// preenchimento `0xFF` → `0x00` é aceita — qualquer outra troca também é
+/// divergência.
+pub fn compare_region_readback(
+    family: BoardFamily,
+    kind: RegionKind,
+    expected: &[u8],
+    got: &[u8],
+) -> RegionReadback {
+    if expected == got {
+        return RegionReadback::Exact;
+    }
+    let Some(offset) = first_diff(expected, got) else {
+        return RegionReadback::Exact;
+    };
+    if expected.len() != got.len() || !filler_may_normalize(family, kind) {
+        return RegionReadback::Differs { offset };
+    }
+    let mut filler_bytes = 0usize;
+    let mut first_filler: Option<usize> = None;
+    for (index, (want, had)) in expected
+        .chunks(MACRO_BYTES)
+        .zip(got.chunks(MACRO_BYTES))
+        .enumerate()
+    {
+        let base = index * MACRO_BYTES;
+        let len = want.len().min(had.len());
+        // Conteúdo é o que os dois lados dizem que é conteúdo: o trecho comum
+        // antes do terminador de cada um. Se um lado não tem fluxo (slot nunca
+        // escrito, todo `0xFF`), o conteúdo é zero e tudo o que veio depois é
+        // preenchimento.
+        let common = macro_slot_content_len(want)
+            .min(macro_slot_content_len(had))
+            .min(len);
+        if let Some(at) = first_diff(&want[..common], &had[..common]) {
+            return RegionReadback::Differs { offset: base + at };
+        }
+        for at in common..len {
+            if want[at] == had[at] {
+                continue;
+            }
+            if want[at] == 0xFF && had[at] == 0x00 {
+                filler_bytes += 1;
+                first_filler.get_or_insert(base + at);
+            } else {
+                return RegionReadback::Differs { offset: base + at };
+            }
+        }
+    }
+    match first_filler {
+        Some(first_offset) => RegionReadback::FillerNormalized {
+            bytes: filler_bytes,
+            first_offset,
+        },
+        None => RegionReadback::Exact,
+    }
+}
+
 // ------------------------------------------------------------------- restore
+
+/// O que aconteceu com uma região num restore.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RegionRestore {
+    /// Os bytes do backup foram escritos e a releitura bateu byte a byte.
+    Restored,
+    /// Região somente leitura (identidade): foi conferida, nada foi escrito.
+    Verified,
+    /// Ficou de fora por escopo: não suportada pela placa ou pelo arquivo, ou
+    /// fora das regiões pedidas num apply pontual. Não foi escrita nem lida.
+    Skipped { reason: String },
+    /// A escrita saiu, mas a releitura não voltou — a placa devolveu o próprio
+    /// pedido (eco) e não há prova do que ficou gravado. Não é sucesso e não é
+    /// divergência: é ausência de leitura, com o motivo medido.
+    Unverifiable { reason: String },
+    /// O conteúdo do backup confere byte a byte, mas o preenchimento do slot não
+    /// voltou igual: o firmware o reescreveu (`0xFF` → `0x00`) e não aceita o
+    /// `0xFF` de volta. A placa está com o conteúdo certo — não é falha —, e
+    /// também não é restauração byte a byte, porque esses bytes não existem
+    /// mais no estado que o firmware sabe guardar.
+    FillerNormalized {
+        /// Quantos bytes de preenchimento voltaram diferentes.
+        bytes: usize,
+        /// Primeiro deles, no offset da região.
+        first_offset: usize,
+    },
+}
+
+impl RegionRestore {
+    /// Texto curto do estado, para o relatório.
+    pub fn label(&self) -> String {
+        match self {
+            RegionRestore::Restored => "restaurada e conferida".to_string(),
+            RegionRestore::Verified => "conferida (somente leitura)".to_string(),
+            RegionRestore::Skipped { reason } => format!("pulada — {reason}"),
+            RegionRestore::Unverifiable { reason } => format!("NÃO CONFERIDA — {reason}"),
+            RegionRestore::FillerNormalized {
+                bytes,
+                first_offset,
+            } => format!(
+                "conteúdo idêntico, preenchimento normalizado pelo firmware (0xFF -> 0x00) — \
+                 {bytes} byte(s) de preenchimento, primeiro em {first_offset}"
+            ),
+        }
+    }
+}
+
+/// Uma linha do relatório de restore: a região e o que aconteceu com ela.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RegionRestoreLine {
+    pub kind: RegionKind,
+    pub outcome: RegionRestore,
+    /// Frames de escrita que esta região enviou ao fio.
+    pub writes: usize,
+    /// Bytes escritos (o tamanho do bloco do backup; 0 quando pulada).
+    pub bytes: usize,
+}
+
+/// Relatório do restore: uma linha por região da grade, sem silêncios.
+///
+/// Existe para que "restaurado", "pulado" e "não conferível" nunca se
+/// confundam: um restore que gravou tudo mas não conseguiu reler uma região não
+/// é um restore completo, e o texto do veredito diz isso.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RestoreReport {
+    pub lines: Vec<RegionRestoreLine>,
+}
+
+impl RestoreReport {
+    /// Frames de escrita enviados no total.
+    pub fn frames(&self) -> usize {
+        self.lines.iter().map(|line| line.writes).sum()
+    }
+
+    /// Regiões que chegaram a escrever (conferidas ou não).
+    pub fn written_regions(&self) -> usize {
+        self.lines.iter().filter(|line| line.writes > 0).count()
+    }
+
+    /// Regiões escritas **e** conferidas.
+    pub fn restored(&self) -> usize {
+        self.lines
+            .iter()
+            .filter(|line| line.outcome == RegionRestore::Restored)
+            .count()
+    }
+
+    /// Regiões com prova de estado final: restauradas, somente leitura
+    /// conferidas e as que só tiveram o preenchimento normalizado — nestas o
+    /// conteúdo foi conferido byte a byte, que é o que o firmware guarda.
+    pub fn verified(&self) -> usize {
+        self.lines
+            .iter()
+            .filter(|line| {
+                matches!(
+                    line.outcome,
+                    RegionRestore::Restored
+                        | RegionRestore::Verified
+                        | RegionRestore::FillerNormalized { .. }
+                )
+            })
+            .count()
+    }
+
+    /// Regiões com conteúdo conferido e preenchimento normalizado pelo firmware,
+    /// com o número de bytes que voltaram diferentes.
+    pub fn filler_normalized(&self) -> Vec<(RegionKind, usize)> {
+        self.lines
+            .iter()
+            .filter_map(|line| match &line.outcome {
+                RegionRestore::FillerNormalized { bytes, .. } => Some((line.kind, *bytes)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Regiões que ficaram de fora.
+    pub fn skipped(&self) -> usize {
+        self.lines
+            .iter()
+            .filter(|line| matches!(line.outcome, RegionRestore::Skipped { .. }))
+            .count()
+    }
+
+    /// Regiões escritas sem leitura de volta, com o motivo medido.
+    pub fn unverifiable(&self) -> Vec<(RegionKind, String)> {
+        self.lines
+            .iter()
+            .filter_map(|line| match &line.outcome {
+                RegionRestore::Unverifiable { reason } => Some((line.kind, reason.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Um restore só é completo quando nada ficou sem conferência.
+    pub fn is_complete(&self) -> bool {
+        self.unverifiable().is_empty()
+    }
+
+    pub fn line(&self, kind: RegionKind) -> Option<&RegionRestoreLine> {
+        self.lines.iter().find(|line| line.kind == kind)
+    }
+
+    /// Uma linha por região, na ordem canônica.
+    pub fn render(&self) -> Vec<String> {
+        self.lines
+            .iter()
+            .map(|line| {
+                format!(
+                    "  {:<17}{} ({} bytes, {} frame(s) de escrita)",
+                    line.kind.name(),
+                    line.outcome.label(),
+                    line.bytes,
+                    line.writes
+                )
+            })
+            .collect()
+    }
+
+    /// Veredito de uma linha, com o que não foi conferido nomeado.
+    pub fn verdict(&self) -> String {
+        let unverifiable = self.unverifiable();
+        let normalized = self.filler_normalized();
+        let mut out = format!(
+            "veredito: {} restaurada(s) e conferida(s), {} pulada(s)",
+            self.restored(),
+            self.skipped()
+        );
+        if !normalized.is_empty() {
+            let names = normalized
+                .iter()
+                .map(|(kind, _)| kind.name())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let bytes: usize = normalized.iter().map(|(_, bytes)| *bytes).sum();
+            out.push_str(&format!(
+                ", {} com conteúdo conferido e preenchimento normalizado pelo firmware \
+                 ({names}: {bytes} byte(s) 0xFF -> 0x00 — não há como repor o 0xFF)",
+                normalized.len()
+            ));
+        }
+        if unverifiable.is_empty() {
+            out.push_str(" — restore completo");
+            return out;
+        }
+        let names = unverifiable
+            .iter()
+            .map(|(kind, _)| kind.name())
+            .collect::<Vec<_>>()
+            .join(", ");
+        out.push_str(&format!(
+            ", {} NÃO conferida(s) ({names}) — restore parcial, sem prova do que não foi relido",
+            unverifiable.len()
+        ));
+        out
+    }
+}
 
 /// Replica um backup no backend, na mesma ordem da captura.
 ///
 /// * Confere o conjunto de regiões antes de qualquer escrita.
 /// * Pula regiões não suportadas (elas estão no arquivo com o motivo, não são
 ///   silenciadas) e regiões somente leitura (identidade), mas relê ambas.
-/// * Em divergência, devolve o que já foi escrito e falha nomeando a região.
+/// * Em divergência de leitura, devolve o que já foi escrito e falha nomeando a
+///   região (é uma placa com outro estado, não uma placa surda).
+/// * Região cuja releitura **não responde** entra no relatório como
+///   [`RegionRestore::Unverifiable`] com o motivo medido, e o restore segue:
+///   uma leitura a menos não pode desfazer as outras regiões nem fingir que
+///   foram conferidas.
 ///
 /// É idempotente: os valores escritos vêm sempre do backup.
 pub fn restore_region_backup<B: RegionBackend + ?Sized>(
@@ -1335,7 +1666,16 @@ pub fn restore_region_backup<B: RegionBackend + ?Sized>(
     provider: &dyn RegionProvider,
     backup: &RegionBackup,
 ) -> Result<usize, OpError> {
-    restore_region_backup_selected(backend, provider, backup, None)
+    Ok(restore_region_backup_report(backend, provider, backup)?.written_regions())
+}
+
+/// Igual a [`restore_region_backup`], devolvendo o relatório por região.
+pub fn restore_region_backup_report<B: RegionBackend + ?Sized>(
+    backend: &mut B,
+    provider: &dyn RegionProvider,
+    backup: &RegionBackup,
+) -> Result<RestoreReport, OpError> {
+    restore_region_backup_selected_report(backend, provider, backup, None)
 }
 
 /// Igual a [`restore_region_backup`], mas só grava as regiões pedidas.
@@ -1345,6 +1685,16 @@ pub fn restore_region_backup_selected<B: RegionBackend + ?Sized>(
     backup: &RegionBackup,
     only: Option<&[RegionKind]>,
 ) -> Result<usize, OpError> {
+    Ok(restore_region_backup_selected_report(backend, provider, backup, only)?.written_regions())
+}
+
+/// Igual a [`restore_region_backup_selected`], devolvendo o relatório.
+pub fn restore_region_backup_selected_report<B: RegionBackend + ?Sized>(
+    backend: &mut B,
+    provider: &dyn RegionProvider,
+    backup: &RegionBackup,
+    only: Option<&[RegionKind]>,
+) -> Result<RestoreReport, OpError> {
     backup.verify_matches(provider)?;
     if backend.family() != provider.family() {
         return Err(OpError::RegionSetMismatch {
@@ -1356,7 +1706,7 @@ pub fn restore_region_backup_selected<B: RegionBackend + ?Sized>(
 
     let wanted = |kind: RegionKind| only.map(|list| list.contains(&kind)).unwrap_or(true);
     let mut undo: Vec<(RegionKind, Vec<u8>)> = Vec::new();
-    let mut writes = 0usize;
+    let mut report = RestoreReport::default();
 
     for spec in provider.regions() {
         let dump = backup
@@ -1364,7 +1714,20 @@ pub fn restore_region_backup_selected<B: RegionBackend + ?Sized>(
             .expect("verify_matches garantiu todas as regiões");
         // Região que a placa não declara suportada, ou que o backup não
         // conseguiu ler, não é escrita nem conferida: não há bytes para repor.
-        if !spec.is_supported() || !dump.status.is_supported() {
+        let unsupported = match (&spec.status, &dump.status) {
+            (RegionStatus::Unsupported { reason }, _) => Some(reason.clone()),
+            (_, RegionStatus::Unsupported { reason }) => Some(reason.clone()),
+            _ => None,
+        };
+        if let Some(reason) = unsupported {
+            report.lines.push(RegionRestoreLine {
+                kind: spec.kind,
+                outcome: RegionRestore::Skipped {
+                    reason: format!("não suportada — {reason}"),
+                },
+                writes: 0,
+                bytes: 0,
+            });
             continue;
         }
         let selected = wanted(spec.kind);
@@ -1372,6 +1735,14 @@ pub fn restore_region_backup_selected<B: RegionBackend + ?Sized>(
         // o alvo continua sendo o backup inteiro, mas só a região pedida é
         // tocada.
         if only.is_some() && !selected {
+            report.lines.push(RegionRestoreLine {
+                kind: spec.kind,
+                outcome: RegionRestore::Skipped {
+                    reason: "fora das regiões pedidas".to_string(),
+                },
+                writes: 0,
+                bytes: 0,
+            });
             continue;
         }
         if only.is_none() {
@@ -1385,27 +1756,41 @@ pub fn restore_region_backup_selected<B: RegionBackend + ?Sized>(
                     region: spec.kind.name().to_string(),
                     reason: format!("leitura antes da escrita falhou: {e}"),
                 })?;
-        if spec.write_opcode().is_some() && selected {
+        let writable = spec.write_opcode().is_some();
+        let writes_before = backend.writes();
+        if writable && selected {
             backend
                 .write_region(spec.kind, &dump.bytes)
                 .map_err(|e| OpError::RestoreFailed {
                     region: spec.kind.name().to_string(),
                     reason: e.to_string(),
                 })?;
-            writes += 1;
         }
-        let got = backend
-            .read_region(spec.kind)
-            .map_err(|e| OpError::RestoreFailed {
-                region: spec.kind.name().to_string(),
-                reason: format!("leitura de conferência falhou: {e}"),
-            })?;
-        if got != dump.bytes {
+        let frames = backend.writes().saturating_sub(writes_before);
+        // A conferência é tolerante de propósito: a placa que grava e não deixa
+        // reler (eco no control endpoint) não pode derrubar as outras regiões.
+        // O que ela **não** pode é ser contada como conferida.
+        let got = match backend.read_region(spec.kind) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                report.lines.push(RegionRestoreLine {
+                    kind: spec.kind,
+                    outcome: RegionRestore::Unverifiable {
+                        reason: format!("leitura de conferência falhou: {error}"),
+                    },
+                    writes: frames,
+                    bytes: dump.bytes.len(),
+                });
+                continue;
+            }
+        };
+        let readback = compare_region_readback(provider.family(), spec.kind, &dump.bytes, &got);
+        if let RegionReadback::Differs { offset } = readback {
             let detail = format!(
                 "esperado {} bytes, lido {}; primeiro byte diferente em {:?}",
                 dump.bytes.len(),
                 got.len(),
-                first_diff(&dump.bytes, &got)
+                Some(offset)
             );
             for (kind, bytes) in undo.iter().rev() {
                 let _ = backend.write_region(*kind, bytes);
@@ -1417,8 +1802,28 @@ pub fn restore_region_backup_selected<B: RegionBackend + ?Sized>(
             });
         }
         undo.push((spec.kind, before));
+        let outcome = match readback {
+            // Conteúdo certo, preenchimento reescrito pelo firmware: a placa
+            // não guarda o 0xFF de volta, então exigir o byte a byte aqui é
+            // exigir um estado que não existe (ver `filler_may_normalize`).
+            RegionReadback::FillerNormalized {
+                bytes,
+                first_offset,
+            } => RegionRestore::FillerNormalized {
+                bytes,
+                first_offset,
+            },
+            _ if writable => RegionRestore::Restored,
+            _ => RegionRestore::Verified,
+        };
+        report.lines.push(RegionRestoreLine {
+            kind: spec.kind,
+            outcome,
+            writes: frames,
+            bytes: dump.bytes.len(),
+        });
     }
-    Ok(writes)
+    Ok(report)
 }
 
 /// Uma linha do plano para uma região: estado, tamanho e opcodes nomeados.

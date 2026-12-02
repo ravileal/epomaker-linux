@@ -1485,8 +1485,11 @@ fn run_restore_cli(
     println!("caminho: região ({})", outcome.family.label());
     println!("{}", outcome.report.render_applied());
     if let Some(applied) = &outcome.applied {
+        for line in applied.report.render() {
+            println!("{line}");
+        }
         println!(
-            "restore por região aplicado ({}): {} escrita(s), {} região(ões) conferidas{}",
+            "restore por região ({}): {} escrita(s), {} região(ões) com prova{}",
             outcome.family.label(),
             applied.writes,
             applied.regions_verified,
@@ -1499,6 +1502,7 @@ fn run_restore_cli(
                 )
             }
         );
+        println!("{}", applied.report.verdict());
     }
     println!("alvo: {}", outcome.target.display());
     Ok(())

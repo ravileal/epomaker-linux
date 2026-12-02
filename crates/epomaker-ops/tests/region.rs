@@ -8,9 +8,10 @@
 use std::path::PathBuf;
 
 use epomaker_ops::{
-    diff_region_backups, provider, render_restore_plan, restore_region_backup, BoardFamily,
-    RegionBackend, RegionBackup, RegionFault, RegionIdentity, RegionKind, RegionSim, RegionStatus,
-    SimulatedKeyboard, FAMILIES, REGIONS,
+    diff_region_backups, provider, render_restore_plan, restore_region_backup,
+    restore_region_backup_report, BoardFamily, OpError, RegionBackend, RegionBackup, RegionFault,
+    RegionIdentity, RegionKind, RegionRestore, RegionSim, RegionStatus, SimulatedKeyboard, FAMILIES,
+    REGIONS,
 };
 use epomaker_ops::{Fault, Slot};
 use royuan_codec::{KeySlot, LayerKind};
@@ -547,5 +548,401 @@ fn the_gen2_keymap_region_is_four_base_layers_of_512_bytes() {
         epomaker_ops::royuan_layers(royuan_codec::Family::Gen2),
         1,
         "a Fn não é capturada no gen2"
+    );
+}
+
+// -------------------------------------- região que grava e não deixa reler
+
+/// Backend que grava tudo e, opcionalmente, não deixa reler a região de macro.
+///
+/// É o caso medido na HE65 V2 sem HID no meio: o `GET_MACRO` de conferência
+/// volta como eco do pedido. A leitura antes da escrita devolve o próprio alvo,
+/// como o backend ROYUAN gen2, para que o teste isole a **conferência**.
+struct BlindMacros {
+    inner: RegionSim,
+    blind: bool,
+}
+
+impl RegionBackend for BlindMacros {
+    fn family(&self) -> BoardFamily {
+        self.inner.family()
+    }
+
+    fn read_region(&mut self, kind: RegionKind) -> Result<Vec<u8>, OpError> {
+        if self.blind && kind == RegionKind::Macros {
+            return Err(OpError::ReadFailed {
+                region: "macros".to_string(),
+                reason: "0x8b slot 0 página 0 voltou como eco do pedido".to_string(),
+            });
+        }
+        self.inner.read_region(kind)
+    }
+
+    fn write_region(&mut self, kind: RegionKind, bytes: &[u8]) -> Result<(), OpError> {
+        self.inner.write_region(kind, bytes)
+    }
+
+    fn undo_image(&mut self, _kind: RegionKind, target: &[u8]) -> Result<Vec<u8>, OpError> {
+        Ok(target.to_vec())
+    }
+
+    fn writes(&self) -> usize {
+        self.inner.writes()
+    }
+}
+
+#[test]
+fn a_region_that_cannot_be_read_back_is_unverifiable_and_the_rest_still_restores() {
+    let family = BoardFamily::RoyuanGen2;
+    let prov = provider(family);
+    let mut dev = BlindMacros {
+        inner: RegionSim::new(family),
+        blind: false,
+    };
+    let backup = RegionBackup::capture(&mut dev, prov.as_ref(), identity(family), "alvo").unwrap();
+    let target = backup.image();
+    dev.inner.poke(RegionKind::KeymapLayers).unwrap();
+    dev.inner.poke(RegionKind::Macros).unwrap();
+    // A placa passa a gravar sem deixar reler os macros.
+    dev.blind = true;
+
+    let report = restore_region_backup_report(&mut dev, prov.as_ref(), &backup)
+        .expect("leitura de conferência em eco não aborta o restore");
+
+    let macros = report.line(RegionKind::Macros).expect("linha dos macros");
+    assert_eq!(macros.bytes, epomaker_ops::region::ROYUAN_MACROS);
+    assert!(
+        macros.writes > 0,
+        "os frames de escrita saíram mesmo sem poder reler"
+    );
+    match &macros.outcome {
+        RegionRestore::Unverifiable { reason } => {
+            assert!(reason.contains("leitura de conferência falhou"), "{reason}");
+            assert!(
+                reason.contains("0x8b slot 0 página 0 voltou como eco do pedido"),
+                "{reason}"
+            );
+        }
+        other => panic!("macros deveria ser não conferível, veio {other:?}"),
+    }
+
+    // O resto do restore foi até o fim e cada região tem sua prova.
+    for kind in [
+        RegionKind::KeymapLayers,
+        RegionKind::Lighting,
+        RegionKind::PerKeyLighting,
+        RegionKind::Settings,
+    ] {
+        assert_eq!(
+            report.line(kind).unwrap().outcome,
+            RegionRestore::Restored,
+            "{} não foi restaurada",
+            kind.name()
+        );
+    }
+    assert_eq!(
+        report.line(RegionKind::Identity).unwrap().outcome,
+        RegionRestore::Verified
+    );
+
+    // O relatório separa restaurado, pulado e não conferível, e não mente no
+    // veredito.
+    assert_eq!(report.restored(), 4);
+    assert_eq!(report.verified(), 5);
+    assert_eq!(report.skipped(), 0);
+    assert_eq!(report.unverifiable().len(), 1);
+    assert!(!report.is_complete());
+    let verdict = report.verdict();
+    assert!(verdict.contains("restore parcial"), "{verdict}");
+    assert!(verdict.contains("macros"), "{verdict}");
+    assert!(verdict.contains("NÃO conferida"), "{verdict}");
+    assert!(!verdict.contains("restore completo"), "{verdict}");
+
+    // O estado da placa voltou ao backup em tudo o que pôde ser conferido.
+    dev.blind = false;
+    let after = RegionBackup::capture(&mut dev, prov.as_ref(), identity(family), "depois").unwrap();
+    assert_eq!(after.image(), target);
+
+    // A contagem antiga continua sendo a de regiões escritas, não de frames.
+    assert_eq!(
+        restore_region_backup(&mut dev, prov.as_ref(), &backup).unwrap(),
+        5,
+        "keymap, luz, macros, per-key e settings"
+    );
+}
+
+// ----------------------------- preenchimento de macro normalizado pelo firmware
+//
+// Medição na HE65 V2 (3151:5030, gen2) em 2026-12-01: a região de macro tem
+// 12 800 bytes (50 slots × 256) e os slots nunca escritos ficam cheios de 0xFF.
+// Depois que um slot é gravado, o firmware zera o preenchimento do slot e não
+// guarda o 0xFF de volta: reenviar o backup e reler devolveu 0x00 em 1392 bytes,
+// o primeiro em 1336 (slot 5, byte 56), com o conteúdo batendo exatamente. O
+// dublê abaixo reproduz esse firmware para provar que o restore não mente nem
+// falha por causa disso.
+
+const MACRO_SLOT: usize = 256;
+const MACRO_SLOTS: usize = 50;
+
+/// Região de macro como a placa a entrega: slot 0 com um macro curto e os
+/// outros 49 nunca escritos, cheios de 0xFF.
+fn macro_blob_with_ff_filler() -> Vec<u8> {
+    let mut blob = vec![0xFF; MACRO_SLOTS * MACRO_SLOT];
+    // repetição 5, um passo (código 0x04, tecla pressionada, atraso 1) e o
+    // terminador 0x00 0x00 que fecha o conteúdo em 6 bytes.
+    blob[..6].copy_from_slice(&[0x05, 0x00, 0x04, 0x81, 0x00, 0x00]);
+    blob
+}
+
+/// Firmware que grava e normaliza o preenchimento de macro como a HE65 V2.
+struct NormalizingFirmware {
+    inner: RegionSim,
+    /// Estraga um byte de conteúdo do slot 0 de macro (offset na região).
+    corrupt_macro: Option<(usize, u8)>,
+    /// Estraga o primeiro byte do keymap na gravação.
+    corrupt_keymap: bool,
+}
+
+impl NormalizingFirmware {
+    fn new(family: BoardFamily) -> Self {
+        Self {
+            inner: RegionSim::new(family),
+            corrupt_macro: None,
+            corrupt_keymap: false,
+        }
+    }
+
+    /// O que a placa guarda: o conteúdo do slot fica, o preenchimento vira 0x00.
+    fn as_stored(kind: RegionKind, bytes: &[u8]) -> Vec<u8> {
+        if kind != RegionKind::Macros {
+            return bytes.to_vec();
+        }
+        let mut out = bytes.to_vec();
+        for slot in out.chunks_mut(MACRO_SLOT) {
+            let used = epomaker_ops::region::macro_slot_content_len(slot);
+            for byte in &mut slot[used..] {
+                if *byte == 0xFF {
+                    *byte = 0x00;
+                }
+            }
+        }
+        out
+    }
+}
+
+impl RegionBackend for NormalizingFirmware {
+    fn family(&self) -> BoardFamily {
+        self.inner.family()
+    }
+
+    fn read_region(&mut self, kind: RegionKind) -> Result<Vec<u8>, OpError> {
+        self.inner.read_region(kind)
+    }
+
+    fn write_region(&mut self, kind: RegionKind, bytes: &[u8]) -> Result<(), OpError> {
+        let mut stored = Self::as_stored(kind, bytes);
+        if kind == RegionKind::Macros {
+            if let Some((at, value)) = self.corrupt_macro {
+                stored[at] = value;
+            }
+        }
+        if kind == RegionKind::KeymapLayers && self.corrupt_keymap {
+            stored[0] ^= 0x01;
+        }
+        self.inner.write_region(kind, &stored)
+    }
+
+    fn writes(&self) -> usize {
+        self.inner.writes()
+    }
+}
+
+#[test]
+fn a_macro_region_that_only_differs_in_filler_is_not_a_failure() {
+    let family = BoardFamily::RoyuanGen2;
+    let prov = provider(family);
+    let mut board = NormalizingFirmware::new(family);
+    let mut backup =
+        RegionBackup::capture(&mut board, prov.as_ref(), identity(family), "medido").unwrap();
+    backup.region_mut(RegionKind::Macros).unwrap().bytes = macro_blob_with_ff_filler();
+
+    let report = restore_region_backup_report(&mut board, prov.as_ref(), &backup)
+        .expect("preenchimento normalizado pelo firmware não é falha de restore");
+
+    // 250 bytes no slot 0 (256 − 6 de conteúdo) e 49 slots inteiros.
+    let expected_filler = (MACRO_SLOT - 6) + (MACRO_SLOTS - 1) * MACRO_SLOT;
+    let macros = report.line(RegionKind::Macros).expect("linha dos macros");
+    assert_eq!(
+        macros.outcome,
+        RegionRestore::FillerNormalized {
+            bytes: expected_filler,
+            first_offset: 6,
+        }
+    );
+    assert!(macros.writes > 0, "a escrita saiu de verdade");
+    assert_eq!(
+        report.filler_normalized(),
+        vec![(RegionKind::Macros, expected_filler)]
+    );
+    assert!(report.is_complete(), "nada ficou sem conferência");
+    // O conteúdo do slot 0 está na placa; só o preenchimento voltou 0x00.
+    let on_board = board.inner.region(RegionKind::Macros).unwrap();
+    assert_eq!(&on_board[..6], &[0x05, 0x00, 0x04, 0x81, 0x00, 0x00]);
+    assert!(
+        on_board[6..].iter().all(|byte| *byte == 0x00),
+        "o firmware normalizou o preenchimento"
+    );
+
+    // O relatório diz o que aconteceu, com a contagem e o primeiro offset.
+    let rendered = report.render().join("\n");
+    assert!(
+        rendered
+            .contains("conteúdo idêntico, preenchimento normalizado pelo firmware (0xFF -> 0x00)"),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains(&format!("{expected_filler} byte(s)")),
+        "{rendered}"
+    );
+    assert!(rendered.contains("primeiro em 6"), "{rendered}");
+    let verdict = report.verdict();
+    assert!(verdict.contains("preenchimento normalizado"), "{verdict}");
+    assert!(verdict.contains("restore completo"), "{verdict}");
+    assert!(!verdict.contains("NÃO conferida"), "{verdict}");
+
+    // As outras regiões continuam byte a byte: quatro restauradas, a
+    // identidade só conferida, e os macros com conteúdo conferido.
+    assert_eq!(report.restored(), 4);
+    assert_eq!(report.verified(), 6);
+    assert_eq!(report.unverifiable().len(), 0);
+
+    // E o restore segue devolvendo sucesso na contagem antiga — o exit code
+    // do CLI é 0, porque não há erro nenhum.
+    assert_eq!(
+        restore_region_backup(&mut board, prov.as_ref(), &backup).unwrap(),
+        5,
+        "keymap, luz, macros, per-key e settings"
+    );
+}
+
+#[test]
+fn a_macro_region_whose_content_differs_still_fails() {
+    let family = BoardFamily::RoyuanGen2;
+    let prov = provider(family);
+    let mut board = NormalizingFirmware::new(family);
+    let mut backup =
+        RegionBackup::capture(&mut board, prov.as_ref(), identity(family), "conteúdo").unwrap();
+    backup.region_mut(RegionKind::Macros).unwrap().bytes = macro_blob_with_ff_filler();
+    // O firmware grava outro byte no meio do conteúdo do slot 0.
+    board.corrupt_macro = Some((3, 0xEE));
+
+    let error = restore_region_backup_report(&mut board, prov.as_ref(), &backup)
+        .expect_err("byte de conteúdo diferente do backup tem de falhar");
+    let text = format!("{error}");
+    assert!(text.contains("macros"), "{text}");
+    assert!(
+        text.contains("primeiro byte diferente em Some(3)"),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_filler_rule_never_weakens_the_other_regions() {
+    let family = BoardFamily::RoyuanGen2;
+    use epomaker_ops::region::{compare_region_readback, macro_slot_content_len, RegionReadback};
+
+    // Fora de macro, um único 0xFF → 0x00 é divergência — a regra do
+    // preenchimento não vale para keymap, luz, identidade nem opções.
+    let want = vec![0xFFu8; 32];
+    for kind in [
+        RegionKind::Identity,
+        RegionKind::KeymapLayers,
+        RegionKind::Lighting,
+        RegionKind::PerKeyLighting,
+        RegionKind::Settings,
+    ] {
+        let mut got = want.clone();
+        got[7] = 0x00;
+        assert_eq!(
+            compare_region_readback(family, kind, &want, &got),
+            RegionReadback::Differs { offset: 7 },
+            "{}",
+            kind.name()
+        );
+    }
+
+    // Na macro, só a troca de preenchimento 0xFF → 0x00 é aceita; qualquer
+    // outra troca no preenchimento continua sendo divergência.
+    let mut stored = macro_blob_with_ff_filler();
+    stored[100] = 0xAB;
+    assert_eq!(
+        compare_region_readback(
+            family,
+            RegionKind::Macros,
+            &macro_blob_with_ff_filler(),
+            &stored
+        ),
+        RegionReadback::Differs { offset: 100 }
+    );
+
+    // O limite do conteúdo vem do terminador 0x00 0x00.
+    assert_eq!(macro_slot_content_len(&[0u8; MACRO_SLOT]), 0);
+    assert_eq!(macro_slot_content_len(&[0xFFu8; MACRO_SLOT]), 0);
+    let mut measured = vec![0xFFu8; MACRO_SLOT];
+    measured[56] = 0x00;
+    measured[57] = 0x00;
+    assert_eq!(
+        macro_slot_content_len(&measured),
+        58,
+        "o slot 5 medido fecha o conteúdo no byte 56"
+    );
+    let short = macro_blob_with_ff_filler();
+    assert_eq!(macro_slot_content_len(&short[..MACRO_SLOT]), 6);
+
+    // E o caminho de restore continua abortando quando o keymap muda.
+    let prov = provider(family);
+    let mut board = NormalizingFirmware::new(family);
+    let backup =
+        RegionBackup::capture(&mut board, prov.as_ref(), identity(family), "keymap").unwrap();
+    board.corrupt_keymap = true;
+    let error = restore_region_backup_report(&mut board, prov.as_ref(), &backup)
+        .expect_err("keymap diferente do backup tem de falhar");
+    assert!(format!("{error}").contains("keymap_layers"), "{error}");
+}
+
+#[test]
+fn the_measured_slot_shape_stays_filler_even_with_a_zero_run_inside() {
+    // O slot 5 medido na HE65 V2: inteiro 0xFF no backup e, depois da escrita,
+    // uma página de 56 zeros a partir do byte 56 e mais um par de zeros em 201
+    // — 58 bytes de preenchimento normalizado, nenhum byte de conteúdo.
+    let family = BoardFamily::RoyuanGen2;
+    use epomaker_ops::region::{compare_region_readback, RegionReadback};
+    let want = vec![0xFFu8; MACRO_SLOT];
+    let mut had = want.clone();
+    for byte in &mut had[56..112] {
+        *byte = 0x00;
+    }
+    had[201] = 0x00;
+    had[202] = 0x00;
+    assert_eq!(
+        compare_region_readback(family, RegionKind::Macros, &want, &had),
+        RegionReadback::FillerNormalized {
+            bytes: 58,
+            first_offset: 56,
+        }
+    );
+
+    // Mas um byte de conteúdo que muda de verdade continua divergindo, mesmo
+    // vizinho do preenchimento.
+    let mut want = vec![0xFFu8; MACRO_SLOT];
+    want[..6].copy_from_slice(&[0x05, 0x00, 0x04, 0x81, 0x00, 0x00]);
+    let mut had = want.clone();
+    had[3] = 0xEE;
+    for byte in &mut had[6..] {
+        *byte = 0x00;
+    }
+    assert_eq!(
+        compare_region_readback(family, RegionKind::Macros, &want, &had),
+        RegionReadback::Differs { offset: 3 }
     );
 }
