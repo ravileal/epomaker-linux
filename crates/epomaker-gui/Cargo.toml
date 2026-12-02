@@ -22,3 +22,4 @@ epomaker-ops = { path = "../epomaker-ops" }
 epomaker-backup = { path = "../epomaker-backup" }
 epomaker-cli = { path = "../epomaker-cli" }
 royuan-codec = { path = "../royuan-codec" }
+ch585-codec = { path = "../ch585-codec" }

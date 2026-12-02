@@ -19,6 +19,8 @@ use serde_json::Value;
 
 use crate::board::{registry_family_name, variant_of, Board};
 use crate::rpc::RpcError;
+use crate::simwire::SimWire;
+use crate::wire::{HidWire, Wire};
 
 /// Opcode de identificação que toda placa ROYUAN responde.
 pub const IDENTIFY: u8 = 0x8F;
@@ -99,7 +101,11 @@ impl ProbeReport {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ")
+    bytes
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// A fonte de teclados, como enum e não `dyn`: `with_keyboard` é genérico no
@@ -143,6 +149,22 @@ impl Source {
         match self {
             Source::Real(source) => source.with_keyboard(board, f),
             Source::Sim(source) => source.with_keyboard(board, f),
+        }
+    }
+
+    /// Executa `f` com o canal cru de 64 bytes do par USB.
+    ///
+    /// É o caminho de perfil, settings, Fn, macro e mouse: frames avulsos que o
+    /// trait `Keyboard` não representa.
+    pub fn with_wire<T>(
+        &self,
+        vendor_id: u16,
+        product_id: u16,
+        f: &mut dyn FnMut(&mut dyn Wire) -> Result<T, RpcError>,
+    ) -> Result<T, RpcError> {
+        match self {
+            Source::Real(source) => source.with_wire(vendor_id, product_id, f),
+            Source::Sim(source) => source.with_wire(vendor_id, product_id, f),
         }
     }
 }
@@ -273,18 +295,38 @@ impl RealSource {
             .map_err(|err| RpcError::device(err.to_string()))?;
         f(&mut keyboard)
     }
+
+    pub fn with_wire<T>(
+        &self,
+        vendor_id: u16,
+        product_id: u16,
+        f: &mut dyn FnMut(&mut dyn Wire) -> Result<T, RpcError>,
+    ) -> Result<T, RpcError> {
+        let mut wire = HidWire::open(vendor_id, product_id)?;
+        f(&mut wire)
+    }
 }
 
 // ------------------------------------------------------------------ simulado
 
 struct SimState {
     keyboards: BTreeMap<(u16, u16), SimulatedKeyboard>,
+    wires: BTreeMap<(u16, u16), SimWire>,
+}
+
+/// Um mouse simulado: só identidade (o estado mora no [`SimWire`]).
+#[derive(Clone, Debug)]
+pub struct SimMouseEntry {
+    pub vendor_id: u16,
+    pub product_id: u16,
+    pub model: String,
 }
 
 /// Fonte de teste: um teclado em memória por placa, com estado persistente
 /// entre requisições (senão um `apply` não poderia ser lido de volta).
 pub struct SimSource {
     boards: Vec<Board>,
+    mice: Vec<SimMouseEntry>,
     state: Mutex<SimState>,
     /// Atraso artificial por escrita, para o teste de concorrência conseguir
     /// duas sessões de escrita disputando o mutex.
@@ -294,21 +336,42 @@ pub struct SimSource {
 impl SimSource {
     pub fn new(boards: Vec<Board>, write_delay: Duration) -> Self {
         let mut keyboards = BTreeMap::new();
+        let mut wires = BTreeMap::new();
         for board in &boards {
-            keyboards.insert(
-                (board.vendor_id, board.product_id),
-                seed_keyboard(board),
-            );
+            keyboards.insert((board.vendor_id, board.product_id), seed_keyboard(board));
+            if let Some(family) = board.family() {
+                wires.insert(
+                    (board.vendor_id, board.product_id),
+                    SimWire::keyboard(family),
+                );
+            }
         }
         Self {
             boards,
-            state: Mutex::new(SimState { keyboards }),
+            mice: Vec::new(),
+            state: Mutex::new(SimState { keyboards, wires }),
             write_delay,
         }
     }
 
     pub fn single(board: Board, write_delay: Duration) -> Self {
         Self::new(vec![board], write_delay)
+    }
+
+    /// Acrescenta um mouse CH585 simulado (frames de DPI/perfil/sensor).
+    pub fn with_mouse(mut self, vendor_id: u16, product_id: u16, model: impl Into<String>) -> Self {
+        {
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            state
+                .wires
+                .insert((vendor_id, product_id), SimWire::mouse());
+        }
+        self.mice.push(SimMouseEntry {
+            vendor_id,
+            product_id,
+            model: model.into(),
+        });
+        self
     }
 }
 
@@ -390,7 +453,8 @@ impl Keyboard for Delayed<'_> {
 
 impl SimSource {
     pub fn devices(&self) -> Vec<DeviceEntry> {
-        self.boards
+        let mut entries: Vec<DeviceEntry> = self
+            .boards
             .iter()
             .map(|board| DeviceEntry {
                 vendor_id: board.vendor_id,
@@ -402,7 +466,20 @@ impl SimSource {
                 confidence: "simulated".to_string(),
                 attached: true,
             })
-            .collect()
+            .collect();
+        for mouse in &self.mice {
+            entries.push(DeviceEntry {
+                vendor_id: mouse.vendor_id,
+                product_id: mouse.product_id,
+                model: mouse.model.clone(),
+                family: "royuan-ch585",
+                variant: None,
+                scope: Some("ch585".to_string()),
+                confidence: "simulated".to_string(),
+                attached: true,
+            });
+        }
+        entries
     }
 
     pub fn probe(&self, vendor_id: u16, product_id: u16) -> Result<ProbeReport, RpcError> {
@@ -450,6 +527,24 @@ impl SimSource {
             };
             f(&mut delayed)
         }
+    }
+
+    pub fn with_wire<T>(
+        &self,
+        vendor_id: u16,
+        product_id: u16,
+        f: &mut dyn FnMut(&mut dyn Wire) -> Result<T, RpcError>,
+    ) -> Result<T, RpcError> {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let wire = state
+            .wires
+            .get_mut(&(vendor_id, product_id))
+            .ok_or_else(|| {
+                RpcError::no_device(format!(
+                    "{vendor_id:04x}:{product_id:04x} não está anexado (simulador)"
+                ))
+            })?;
+        f(wire)
     }
 }
 

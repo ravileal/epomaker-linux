@@ -23,6 +23,11 @@ epomaker-music = { path = "../epomaker-music" }
 epomaker-screen = { path = "../epomaker-screen" }
 epomaker-sensors = { path = "../epomaker-sensors" }
 royuan-codec = { path = "../royuan-codec" }
+sonix-codec = { path = "../sonix-codec" }
+via-codec = { path = "../via-codec" }
+via-registry = { path = "../via-registry" }
+image = { version = "0.25", default-features = false, features = ["png"] }
+libc = { workspace = true }
 ch585-codec = { path = "../ch585-codec" }
 ruilianwei-codec = { path = "../ruilianwei-codec" }
 protocol-variants = { path = "../protocol-variants" }

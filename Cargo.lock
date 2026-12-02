@@ -904,18 +904,24 @@ dependencies = [
  "epomaker-screen",
  "epomaker-sensors",
  "hidapi",
+ "image",
+ "libc",
  "protocol-variants",
  "royuan-codec",
  "ruilianwei-codec",
  "serde_json",
+ "sonix-codec",
  "thiserror 2.0.21",
  "uhid-sim",
+ "via-codec",
+ "via-registry",
 ]
 
 [[package]]
 name = "epomaker-daemon"
 version = "0.1.0"
 dependencies = [
+ "ch585-codec",
  "epomaker-backup",
  "epomaker-hid",
  "epomaker-hw",
@@ -933,6 +939,7 @@ dependencies = [
 name = "epomaker-gui"
 version = "0.1.0"
 dependencies = [
+ "ch585-codec",
  "eframe",
  "egui",
  "epomaker-backup",

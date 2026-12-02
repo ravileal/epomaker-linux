@@ -1,0 +1,379 @@
+.\" Man page for epomaker - generated and maintained by hand from the CLI's
+.\" own USAGE text (crates/epomaker-cli/src/main.rs). Keep in sync with
+.\" `epomaker --help`; packaging/gen-completions.py parses that same text.
+.TH EPOMAKER 1 "2026-12-02" "epomaker 0.1.0" "User Commands"
+.SH NAME
+epomaker \- read and write EPOMAKER / ROYUAN keyboards and mice over hidraw
+.SH SYNOPSIS
+.B epomaker
+.I command
+.RI [ arguments ]
+.br
+.B epomaker backup
+.I VID PID
+.B \-\-out
+.I PATH
+.RB [ \-\-plan ]
+.br
+.B epomaker slot\-write
+.I VID PID
+.B \-\-slot
+.I N
+.B \-\-value
+.I HEX4
+.B \-\-yes
+.SH DESCRIPTION
+.B epomaker
+talks to EPOMAKER keyboards and mice through the Linux
+.BR hidraw (4)
+interface. The device catalogue (vendor IDs, product IDs, protocol family and
+capabilities) is embedded in the binary; every USB pair is resolved against it,
+never guessed from a product string.
+.PP
+Reading is the default. Writing exists, is reversible, and never happens
+without
+.BR \-\-yes .
+A write command without
+.B \-\-yes
+prints the plan \(em which regions, which opcodes, how many bytes \(em and
+exits successfully without opening the device for writing.
+.B \-\-plan
+always wins over
+.BR \-\-yes :
+it names the same regions and writes nothing.
+.PP
+VID and PID accept hexadecimal with or without a
+.B 0x
+prefix, for example
+.B 3151 5030
+or
+.BR 0x3151 0x5030 .
+.SH COMMANDS
+.SS Reading
+.TP
+.BI "catalog [" family "]"
+List the embedded device registry, optionally filtered by family.
+.TP
+.B families
+Count devices per OEM protocol stack.
+.TP
+.B discover
+Enumerate HID interfaces and resolve every known model, including the
+candidate configuration collections and capabilities.
+.TP
+.B protocol
+Show the named command tables used by the codecs.
+.TP
+.B scan
+Enumerate HID devices and resolve them against the catalogue.
+.TP
+.BI "identify [" "VID PID" "]"
+Identify a board with the 0x8F frame, using the relay flow when the board is
+behind a 2.4\ GHz receiver.
+.TP
+.BI "status [" "VID PID" "]"
+Read the receiver status frame of a wireless dongle.
+.TP
+.BI "keymap\-read " "VID PID" " [\-\-profile " N "] [\-\-son " N "] [\-\-gap\-ms " N "]"
+Read the eight keymap pages of 64 bytes in one HID session, with a pause
+between pages. This is the measured read path for the gen2 family.
+.TP
+.BI "snapshot " "VID PID"
+Read every named GET and report the decoded result. Frames that come back as
+an echo of the request are refused and reported as unavailable, not as data.
+.TP
+.BI "variants"
+List protocol variants and their collisions. Use
+.B variants collisions
+to list name collisions and
+.B variants resolve
+.I variant name
+to resolve one name against one variant's command table.
+.TP
+.B regions
+Print the region-by-family matrix, including why a region is unsupported for a
+family.
+.TP
+.BI "raw " "VID PID OPCODE" " [" HEX "] [\-\-session] [\-\-report\-id " N "] [\-\-settle " MS "]"
+Send one frame and print the reply verbatim, flagging a frame that is only the
+echo of our own request.
+.TP
+.BI "probe\-sweep " "VID PID" " [options]"
+Read-only frame sweep. The opcode list comes from the gen2
+.B read_plan
+when the board is gen2, from the region model otherwise, and from the fixed
+catalogue list when the family is unknown.
+.B \-\-opcodes
+overrides the list,
+.B \-\-plan\-only
+prints it without touching HID,
+.B \-\-list\-candidates
+numbers every codec frame, and
+.B \-\-candidate
+.I N
+or
+.B \-\-frame
+.I HEX
+probes one frame.
+.B \-\-stop\-on\-deaf
+aborts on the echo signature, and
+.B \-\-resume\-after\-timeout
+waits for 0x8F again after a timeout.
+.TP
+.BI "watch [\-\-socket " PATH "] [\-\-json] [\-\-count " N "]"
+Subscribe to
+.BR epomakerd "'s"
+watch interface and print the snapshot and every event until Ctrl\-C or
+.I N
+events.
+.SS Writing (requires \-\-yes)
+.TP
+.BI "backup " "VID PID" " \-\-out " PATH " [\-\-note " TEXT "] [\-\-family " F "] [\-\-plan]"
+Capture every region into a backup file. Per-key lighting is one of the
+regions for ROYUAN boards. Prints the plan with
+.BR \-\-plan .
+.TP
+.BI "diff " "PATH_A PATH_B"
+Report semantic changes between two backups.
+.TP
+.BI "restore " "PATH" " [\-\-plan|\-\-yes] [" "VID PID" "] [\-\-family " F "]"
+Print the restore plan; apply it only with
+.BR \-\-yes .
+.TP
+.BI "apply \-\-keymap " "LAYER:INDEX:VALUE" " [\-\-profile " N "] [\-\-backup " PATH "] [\-\-plan|\-\-yes] [" "VID PID" "] [\-\-family " F "]"
+Remap one key. Value forms are
+.BR hid:04 ,
+.BR consumer:00E9 ,
+.BR macro:1,3
+and
+.BR raw:0A010000 .
+Dry run without
+.BR \-\-yes .
+.TP
+.BI "profile " "VID PID" " [\-\-set " N "] [\-\-plan|\-\-yes] [\-\-family " F "]"
+Read the active profile with GET_PROFILE, or switch it with one SET_PROFILE
+frame.
+.TP
+.BI "profile\-copy " "VID PID \-\-from " N " \-\-to " M " [\-\-plan|\-\-yes] [\-\-family " F "]"
+Copy the base keymap of one profile into another: eight reads, ten writes,
+then a byte\-by\-byte verification.
+.TP
+.BI "via\-export " "VID PID \-\-out " FILE.json " [\-\-family via]"
+Read the dynamic keymap of a QMK/VIA board and write a VIA\-loadable JSON,
+definition included.
+.TP
+.BI "settings " "VID PID" " [\-\-get] [\-\-set " "debounce=N" "] [\-\-sleeptime=" N "] [\-\-autoos=" N "] [\-\-kboption=" HEX "] [\-\-plan|\-\-yes] [\-\-family " F "]"
+Read and write debounce, sleep timers, auto\-OS and the KBOPTION block, one
+setting at a time.
+.TP
+.BI "lighting " "VID PID" " [\-\-get] [\-\-set " mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N] "] [\-\-plan|\-\-yes] [\-\-family " F "]"
+Read and write SET_LEDPARAM (mode, speed, brightness, colour) with one frame.
+.TP
+.BI "mouse " "VID PID" " [\-\-get] [\-\-set " CHAVE=VALOR " ...] [\-\-plan|\-\-yes] [\-\-profile " N "] [\-\-family " F "] [\-\-dpi\-max " N "] [\-\-dpi\-step " N "] [\-\-sensor " NAME "] [\-\-gap\-ms " N "]"
+Read and write DPI stages, polling rate, key response, motion sync, angle
+tune, always fire, lift\-off, debounce, wheel release, line correction, ripple,
+kill mode, receiver LED and the onboard profile \(em one frame per change.
+.TP
+.BI "macro " "VID PID" " [\-\-list] [\-\-show " N "] [\-\-set " "N \-\-text LINE" "] [\-\-delete " N "] [\-\-plan|\-\-yes] [\-\-profile " N "] [\-\-family " F "]"
+List, show, write and delete macros through the codec's text model.
+.B \-\-delete
+is local\-only: the vendor protocol has no erase frame.
+.TP
+.BI "fn\-read " "VID PID" " [\-\-profile " N "] [\-\-page " N "] [\-\-os " "win|mac|ios|android" "] [\-\-family " F "] [\-\-plan]"
+Read the Fn layer with the sealed 0x90 frame and print the decoded slots.
+.TP
+.BI "slot\-write " "VID PID" " \-\-slot " N " [\-\-profile " N "] [\-\-value " HEX4 "] [\-\-restore " HEX4 "] [\-\-yes]"
+Send one slot frame, wait 100\ ms, read the page back and compare. Refuses if
+the value did not reach the firmware.
+.B \-\-restore
+writes the old value back after the check.
+.SS Streaming (not verified on hardware)
+.TP
+.BI "music " "VID PID" " [\-\-family " F "] [\-\-duration " S "] [\-\-device " SINK "] [\-\-fps " N "] [\-\-plan|\-\-yes] [\-\-json]"
+Capture the sink monitor and send 64\-byte rhythm frames (52 59 0D) until
+.BR \-\-duration .
+Without
+.B \-\-yes
+it shows the first frame and writes nothing.
+.TP
+.BI "screen\-sync " "VID PID" " [\-\-monitor " N "] [\-\-fps " N "] [\-\-duration " S "] [\-\-plan|\-\-yes]"
+Capture the screen, reduce it to the average colour and send the 14 01 frame.
+Reports the portal or X11 backend and the effective rate.
+.TP
+.BI "oled\-panel " "VID PID" " [\-\-family " F "] [\-\-mount " PATH "] [\-\-once|\-\-interval " S "] [\-\-plan|\-\-yes] [\-\-json]"
+Sample CPU, RAM, disk, network and temperature into the 0x22 panel frame.
+.B \-\-once
+measures and exits.
+.TP
+.BI "screen " "VID PID \-\-image " PATH " [\-\-format " "rgb565|rgb888" "] [\-\-page\-ms " N "] [\-\-plan|\-\-yes]"
+Upload a still image to the 0x25/0x29 panel channel.
+.B \-\-animation
+.I DIR
+.B \-\-delay\-ms
+.I N
+uploads a frame sequence instead. One panel command can be sent alone:
+.BR \-\-clock ,
+.BR \-\-clear ,
+.BI \-\-language " zh|en|ja" ,
+.BI \-\-brightness " N
+or
+.BI \-\-effect " N .
+With
+.B \-\-plan
+the first and last pages are printed in hex and nothing is written.
+.SH OPTIONS
+.TP
+.B \-\-plan
+Print the exact regions and opcodes and write nothing. Wins over
+.BR \-\-yes .
+.TP
+.B \-\-yes
+Confirm a write. Every write path also requires a backup of the connected
+board on disk and prints the opcodes it will send.
+.TP
+.BI \-\-family " F"
+Override the protocol family when the catalogue is ambiguous. Accepted
+values:
+.BR yc500 ,
+.BR gen2 ,
+.B via
+and
+.BR ruilianwei .
+Without it, a board that resolves to more than one family is refused before
+anything is read or written.
+.TP
+.B \-h, \-\-help
+Print the command list and exit.
+.SH FILES
+.TP
+.I /etc/udev/rules.d/70\-epomaker.rules
+Grants the active session ACL access to the hidraw nodes of catalogue devices.
+Installed by
+.BR packaging/install.sh .
+.TP
+.I /usr/local/bin/epomaker
+The CLI.
+.TP
+.I /usr/local/share/man/man1/epomaker.1
+This page.
+.TP
+.I /usr/local/share/bash\-completion/completions/epomaker
+Bash completion.
+.TP
+.I /usr/local/share/zsh/site\-functions/_epomaker
+Zsh completion.
+.SH ENVIRONMENT
+.TP
+.B EPOMAKER_LEGACY_PAGES
+When set to
+.BR 1 ,
+use the old ROYUAN page path for backup, diff, restore and apply. That path
+never captures per\-key colour, and the command says which path it used.
+.TP
+.B XDG_RUNTIME_DIR
+Directory where
+.B epomakerd
+creates its Unix socket by default.
+.SH EXAMPLES
+Find the board:
+.PP
+.nf
+.RS
+epomaker discover
+epomaker identify 3151 5030
+.RE
+.fi
+.PP
+Back up before touching anything:
+.PP
+.nf
+.RS
+epomaker backup 3151 5030 \-\-out ~/he65v2.json
+.RE
+.fi
+.PP
+Read the keymap, then write one slot with read\-back:
+.PP
+.nf
+.RS
+epomaker keymap\-read 3151 5030 \-\-profile 0 \-\-son 0
+epomaker slot\-write 3151 5030 \-\-slot 12 \-\-value 00000500 \e
+    \-\-yes \-\-restore 00000000
+.RE
+.fi
+.SH EXIT STATUS
+.TP
+.B 0
+Success, including a dry run that printed a plan.
+.TP
+.B 1
+Usage error, unknown command, or an operation the device refused.
+.TP
+.B 2
+.BR probe\-sweep :
+a frame outside the read allowlist was requested.
+.TP
+.B 3
+.BR probe\-sweep :
+the board stopped answering (deaf). Unplug and replug the keyboard.
+.SH PERMISSIONS
+Without a udev rule the hidraw node is
+.B root:root 0600
+and every read fails with
+.BR "Permission denied" .
+Install
+.I /etc/udev/rules.d/70\-epomaker.rules
+and reload udev:
+.PP
+.nf
+.RS
+sudo udevadm control \-\-reload\-rules
+sudo udevadm trigger \-\-subsystem\-match=hidraw \-\-action=change
+.RE
+.fi
+.PP
+The rule sets
+.B MODE="0660"
+with group
+.B plugdev
+and
+.B TAG+="uaccess"
+so the active graphical session gets an ACL without any group change. A replug
+is still needed for a node that was already open when the rule changed.
+.SH LIMITATIONS
+Writing is proven on one board only: an EPOMAKER HE65 V2
+.RB ( 3151:5030 )
+on
+.IR /dev/hidraw7 ,
+where slot 12 went from 00 00 00 00 to 00 00 05 00 and back, with identical
+initial and final images.
+.PP
+.B music
+and
+.B screen\-sync
+and
+.B oled\-panel
+and
+.B screen
+have
+.B not been verified on hardware
+by this project. They build, encode the documented frames and refuse to write
+without
+.BR \-\-yes ,
+but no real board was driven with them. Treat their output as unproven.
+.PP
+The Fn layer cannot be read reliably on the HE65 V2: 0x90 comes back as an
+echo. Reading the whole keymap immediately before a write is also unsupported
+by the vendor flow; use
+.BR keymap\-read
+and
+.BR slot\-write
+as separate steps.
+.SH SEE ALSO
+.BR hidraw (4),
+.BR udev (7)
+.PP
+.I docs/INSTALL.md
+in the source tree has the build, install and first\-use walkthrough.
+.SH LICENSE
+GPL\-3.0\-or\-later.

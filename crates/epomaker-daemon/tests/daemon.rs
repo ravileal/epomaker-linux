@@ -826,7 +826,14 @@ fn watch_subscribe_streams_the_documented_events() {
         .collect();
     assert_eq!(
         events,
-        vec!["device-added", "device-removed", "backup-created", "write-applied"]
+        vec![
+            "device-added",
+            "device-removed",
+            "device-state",
+            "backup-created",
+            "write-applied",
+            "error"
+        ]
     );
     assert_eq!(result["devices"][0]["usb"], json!("3151:5041"));
 

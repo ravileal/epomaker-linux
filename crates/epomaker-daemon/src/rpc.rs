@@ -81,6 +81,25 @@ impl RpcError {
         .with_data("confirm-required", json!({ "plan": plan }))
     }
 
+    /// Escrita recusada sem confirmação, já com o token do plano.
+    ///
+    /// O cliente confirma com `"confirm": "yes"` **e** o `token` devolvido, ou
+    /// com `"confirm": "<token>"`. O token amarra a confirmação aos parâmetros:
+    /// mudar qualquer campo invalida o token.
+    pub fn confirm_required_with_token(method: &str, plan: Value, token: String) -> Self {
+        Self::new(
+            -32001,
+            format!(
+                "{method} escreve na placa e exige confirmação; nada foi escrito. \
+                 Repita com confirm: \"yes\" e token: \"{token}\""
+            ),
+        )
+        .with_data(
+            "confirm-required",
+            json!({ "plan": plan, "token": token, "confirm": "yes" }),
+        )
+    }
+
     /// Escrita recusada porque a placa não tem backup em disco.
     pub fn backup_required(path: &str) -> Self {
         Self::new(
@@ -141,6 +160,47 @@ impl RpcError {
     pub fn unsupported(message: impl Into<String>) -> Self {
         Self::new(-32009, message).with_data("unsupported", json!({}))
     }
+
+    /// A escrita trouxe `confirm`, mas o token não é o do plano.
+    pub fn token_mismatch(method: &str, plan: Value) -> Self {
+        Self::new(
+            -32010,
+            format!(
+                "{method}: token de confirmação inválido; nada foi escrito. \
+                 Peça o plano de novo e use o `token` devolvido"
+            ),
+        )
+        .with_data("token-mismatch", json!({ "plan": plan }))
+    }
+
+    /// A placa aceitou o frame e o valor relido não é o escrito.
+    pub fn verification_failed(
+        method: &str,
+        expected: impl Into<String>,
+        found: impl Into<String>,
+        extra: Value,
+    ) -> Self {
+        let expected = expected.into();
+        let found = found.into();
+        let mut data = json!({
+            "method": method,
+            "expected": expected,
+            "found": found,
+        });
+        if let (Some(map), Some(extra)) = (data.as_object_mut(), extra.as_object()) {
+            for (key, value) in extra {
+                map.insert(key.clone(), value.clone());
+            }
+        }
+        Self::new(
+            -32011,
+            format!(
+                "leitura de volta não confere em {method}: esperado {expected}, \
+                 lido {found}; nada foi reenviado"
+            ),
+        )
+        .with_data("verification-failed", data)
+    }
 }
 
 impl std::fmt::Display for RpcError {
@@ -191,7 +251,10 @@ pub enum Frame {
     /// Linha vazia: ignore, não é erro.
     Blank,
     /// A linha não é JSON-RPC válida. `id` é o que deu para salvar.
-    Invalid { id: Value, error: RpcError },
+    Invalid {
+        id: Value,
+        error: RpcError,
+    },
     /// Passou do limite; o chamador deve responder e fechar.
     Oversized(RpcError),
     Eof,

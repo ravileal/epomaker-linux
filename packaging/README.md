@@ -1,6 +1,20 @@
-# packaging — acesso ao HID sem root
+# packaging — instalação e acesso ao HID sem root
 
-O `epomaker` fala com o teclado por `/dev/hidrawN`. Sem regra de udev, esse nó
+Esta pasta reúne tudo que leva o projeto para uma máquina real:
+`install.sh` (build release + instalação com manifesto e `--uninstall`),
+`70-epomaker.rules` (regra udev), `epomaker.1` (manual) e `completions/`
+(bash e zsh, geradas por `gen-completions.py` a partir do `--help` do
+binário). O passo a passo — dependências, prefixo, primeiro uso e
+solução de problemas — está em [`../docs/INSTALL.md`](../docs/INSTALL.md).
+
+```sh
+./install.sh                              # /usr/local
+./install.sh --prefix "$HOME/.local"      # instalação de usuário
+sudo ./install.sh --uninstall             # remove pelo manifesto
+```
+
+O restante deste arquivo é a regra udev em detalhe. O `epomaker` fala com o
+teclado por `/dev/hidrawN`. Sem regra de udev, esse nó
 sai `root:root 0600` e toda leitura termina em `Permission denied`. Esta pasta
 traz a regra que libera **somente os VID/PID do catálogo** (`crates/epomaker-registry/data/*.json`,
 incluindo os receptores sem fio), não o hidraw inteiro.

@@ -21,10 +21,14 @@
 
 pub mod backup_store;
 pub mod board;
+pub mod mouse;
+pub mod royuan_api;
 pub mod rpc;
 pub mod service;
+pub mod simwire;
 pub mod socket;
 pub mod source;
+pub mod wire;
 
 pub use board::Board;
 pub use rpc::RpcError;

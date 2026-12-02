@@ -23,9 +23,13 @@ pub mod fnpage;
 pub mod frame;
 pub mod layout;
 pub mod macros;
+pub mod mouse;
 pub mod session;
+pub mod settings;
 pub mod usage;
 
 pub use app::GuiApp;
 pub use frame::WritePlan;
 pub use macros::{ConfirmedMacro, MacroRow, MacroWritePlan};
+pub use mouse::{ConfirmedMouse, MousePlan};
+pub use settings::{ConfirmedSetting, SettingPlan};

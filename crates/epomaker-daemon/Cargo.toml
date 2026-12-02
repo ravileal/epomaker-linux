@@ -15,6 +15,7 @@ epomaker-hid = { path = "../epomaker-hid" }
 epomaker-hw = { path = "../epomaker-hw" }
 epomaker-ops = { path = "../epomaker-ops" }
 epomaker-backup = { path = "../epomaker-backup" }
+ch585-codec = { path = "../ch585-codec" }
 protocol-variants = { path = "../protocol-variants" }
 royuan-codec = { path = "../royuan-codec" }
 serde = { workspace = true }

@@ -27,9 +27,11 @@ mod lighting_cmd;
 mod macro_cmd;
 mod mouse_cmd;
 mod profile_cmd;
+mod profile_ops;
 mod settings_cmd;
 mod slotwrite;
 mod stream_cmd;
+mod screen_cmd;
 mod region_path;
 mod snapshot;
 mod write_path;
@@ -82,6 +84,12 @@ USAGE:
     epomaker profile VID PID [--set N] [--plan|--yes] [--family F]
                                   read the active profile (GET_PROFILE) or switch
                                   it with one frame (SET_PROFILE)
+    epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]
+                                  copy the base keymap of one profile into another
+                                  (8 reads, 10 writes, verify byte by byte)
+    epomaker via-export VID PID --out FILE.json [--family via]
+                                  read the dynamic keymap of a QMK/VIA board and
+                                  write a VIA-loadable JSON, definition included
     epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N]
                     [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]
                                   read and write debounce, sleep timers, auto-OS
@@ -122,6 +130,14 @@ USAGE:
                                 [--plan|--yes] [--json]
                                   sample CPU/RAM/disk/net/temperature into the
                                   0x22 panel frame; --once measures and exits
+    epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]
+                          [--plan|--yes]
+    epomaker screen VID PID --animation DIR --delay-ms N [--plan|--yes]
+    epomaker screen VID PID --clock|--clear|--language zh|en|ja
+                          |--brightness N|--effect N [--plan|--yes]
+                                  upload an image or animation to the 0x25/0x29
+                                  panel channel, or send one panel command;
+                                  --plan prints the first and last pages in hex
     epomaker regions              region-by-family matrix (supported/why not)
 
 --plan always wins over --yes: it names each region and each opcode and writes
@@ -178,6 +194,8 @@ fn main() -> ExitCode {
         "restore" => restore_cmd(&args[1..]),
         "apply" => apply_cmd(&args[1..]),
         "profile" => profile_cmd_cli(&args[1..]),
+        "profile-copy" => profile_copy_cli(&args[1..]),
+        "via-export" => profile_ops::export_cli(&args[1..]),
         "settings" => settings_cmd_cli(&args[1..]),
         "lighting" => lighting_cmd_cli(&args[1..]),
         "mouse" => mouse_cmd::cli(&args[1..]),
@@ -186,6 +204,7 @@ fn main() -> ExitCode {
         "music" => stream_cmd::music_cmd(&args[1..]),
         "screen-sync" => stream_cmd::screen_cmd(&args[1..]),
         "oled-panel" => stream_cmd::oled_cmd(&args[1..]),
+        "screen" => screen_cmd::cli(&args[1..]),
         "regions" => {
             print!("{}", epomaker_ops::region_matrix());
             ExitCode::SUCCESS
@@ -608,6 +627,26 @@ fn profile_cmd_cli(args: &[String]) -> ExitCode {
         parsed.yes,
     ) {
         Ok(outcome) => cfg_exit(outcome),
+        Err(error) => cfg_fail(error),
+    }
+}
+
+/// `profile-copy`: a keymap de um perfil no outro, plano primeiro.
+fn profile_copy_cli(args: &[String]) -> ExitCode {
+    if has_flag(args, "--help") || has_flag(args, "-h") {
+        print!("{}", profile_ops::COPY_HELP);
+        return ExitCode::SUCCESS;
+    }
+    let parsed = match profile_ops::parse_copy(args) {
+        Ok(parsed) => parsed,
+        Err(error) => return cfg_fail(error),
+    };
+    let family = match royuan_family(parsed.vid, parsed.pid, args) {
+        Ok(family) => family,
+        Err(error) => return fail(error),
+    };
+    match profile_ops::run_copy(parsed.vid, parsed.pid, family, &parsed) {
+        Ok(_) => ExitCode::SUCCESS,
         Err(error) => cfg_fail(error),
     }
 }

@@ -82,7 +82,12 @@ fn run() -> i32 {
                 .unwrap_or(0),
         );
         epomaker_daemon::log("MODO SIMULADO: nenhum hardware será tocado");
-        Source::Sim(SimSource::single(board, delay))
+        let mut sim = SimSource::single(board, delay);
+        if env_flag("EPOMAKERD_SIM_MOUSE") || args.iter().any(|arg| arg == "--sim-mouse") {
+            let mouse_pid = env_u64("EPOMAKERD_SIM_MOUSE_PID").unwrap_or(0x5043) as u16;
+            sim = sim.with_mouse(0x3151, mouse_pid, "EPOMAKER Click (simulado)");
+        }
+        Source::Sim(sim)
     } else {
         Source::Real(RealSource::new(idle_timeout))
     };
@@ -170,14 +175,15 @@ const USAGE: &str = "\
 epomakerd — serviço local do EPOMAKER sobre socket Unix (sem rede)
 
 uso: epomakerd [--socket PATH] [--backup-dir PATH] [--idle-timeout-ms N]
-               [--watch-interval-ms N] [--simulated] [--sim-write-delay-ms N]
-               [--print-socket] [--version]
+               [--watch-interval-ms N] [--simulated] [--sim-mouse]
+               [--sim-write-delay-ms N] [--print-socket] [--version]
 
   --socket PATH            default: $XDG_RUNTIME_DIR/epomaker/epomakerd.sock
   --backup-dir PATH        default: $EPOMAKERD_BACKUP_DIR, $EPOMAKER_BACKUP_DIR,
                            $XDG_DATA_HOME/epomaker/backups
   --idle-timeout-ms N      espera máxima pelo dispositivo livre (default 30000)
   --simulated              teclado em memória; anuncia `backend: simulated`
+  --sim-mouse              com --simulated, acrescenta um mouse CH585 (3151:5043)
   --print-socket           imprime o caminho do socket e sai
 
 O processo roda em primeiro plano e não se instala em lugar nenhum.";

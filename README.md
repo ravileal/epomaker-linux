@@ -9,8 +9,20 @@ fornecedor ou em medição de placa real; o mapa completo fica em
 
 ## Instalar e usar
 
+Build e instalação em `/usr/local` (binários, regra udev, manual e completions),
+com `--prefix` para outro lugar e `--uninstall` para remover:
+
 ```bash
-cargo build --release
+./packaging/install.sh                  # /usr/local
+./packaging/install.sh --prefix "$HOME/.local"
+sudo ./packaging/install.sh --uninstall
+```
+
+O guia completo (dependências por distro, permissões, primeiro uso e
+solução de problemas) está em [`docs/INSTALL.md`](docs/INSTALL.md). Só compilar:
+
+```bash
+CARGO_BUILD_JOBS=3 nice -n 15 cargo build --release
 ./target/release/epomaker discover          # casa os HID conectados com o catálogo
 ./target/release/epomaker identify VID PID  # 0x8F direto, com fallback de relay
 ./target/release/epomaker snapshot VID PID  # todos os GET nomeados (recusa eco)
@@ -76,9 +88,18 @@ comando. Nesta placa `0x90` (GET_FN), `0x89` (GET_KBOPTION), `0x8C`, `0x33`,
 
 - **Ler**: `catalog`, `families`, `discover`, `scan`, `identify`, `status`,
   `protocol`, `variants`, `regions`, `snapshot`, `raw`, `probe-sweep` (só a
-  allowlist de leitura) e `keymap-read`.
+  allowlist de leitura), `keymap-read`, `fn-read` e `via-export` (keymap
+  dinâmico de placa QMK/VIA para JSON carregável no VIA).
 - **Escrever, um slot por vez**: `slot-write` com `--yes`, com read-back e
   `--restore` conferido por leitura. É o único caminho de escrita provado em placa.
+- **Ajustes por frame**: `profile`, `profile-copy`, `settings`, `lighting`,
+  `mouse` e `macro` leem e escrevem um conjunto por vez, imprimem o plano sem
+  `--yes` e exigem backup em disco. Existem e compilam; não foram provados na
+  HE65 V2.
+- **Streaming**: `music` (ritmo 52 59 0D), `screen-sync` (cor média, 14 01),
+  `oled-panel` (painel 0x22) e `screen` (imagem/animação no canal 0x25/0x29)
+  montam os frames documentados e não escrevem sem `--yes`. **Não foram
+  verificados em hardware.**
 - **Backup/diff/restore/apply**: existem, exigem backup em disco e variante
   resolvida, e imprimem o plano sem `--yes`. Não foram provados na HE65 V2.
 - **Serviço local**: `epomakerd` (socket Unix 0600) e `epomaker watch`.
@@ -90,7 +111,8 @@ em bootloader e reset continuam bloqueados por padrão.
 
 ## O que está verificado, e como
 
-- **1.208 testes** no workspace, 0 falhas.
+- **1.547 testes** no workspace, 0 falhas. O worktree atual, com os testes
+  novos de GUI e serviço, coleta **1.602** (`cargo test --workspace -- --list`).
 - **Score derivado dos artefatos**: implementação **95,8%**, conformidade
   **100,0%**, prova física **54,2%**, número geral **52,9%** — impressos por
   `python3 tools/ruler.py`, calculados a partir dos arquivos, sem peso escrito à mão.
@@ -124,7 +146,11 @@ física só se move com um proof novo de placa.
   `ch585-codec`, `oemsdk-codec` — um codec por stack, sem HID dentro.
 - `crates/epomaker-ops` + `epomaker-backup` — o invariante e o formato de backup.
 - `crates/epomaker-cli`, `epomaker-daemon`, `epomaker-acceptance`, `uhid-sim`,
-  `conformance-vectors`, `codec-fuzz`.
+  `conformance-vectors`, `codec-fuzz`, `epomaker-gui`, `epomaker-music`,
+  `epomaker-sensors`, `epomaker-screen`.
+- `packaging/` — `install.sh` (build release + instalação com manifesto),
+  regra udev `70-epomaker.rules`, `epomaker.1` e `completions/` geradas por
+  `packaging/gen-completions.py` a partir do `--help` real.
 - `re/tools/` — extratores re-executáveis; `re/vendor/` — artefatos do fornecedor
   (fora do git); `docs/HW-SESSION.md` — roteiro de sessão com hardware real.
 

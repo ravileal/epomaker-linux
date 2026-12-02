@@ -22,6 +22,12 @@ use royuan_codec::{Family, Os};
 
 use crate::frame::{self, NullIo, Outcome, SlotIo, WritePlan};
 use crate::macros::{self, ConfirmedMacro, MacroIo, MacroOutcome, MacroRow, NullMacroIo};
+use crate::mouse::{
+    ConfirmedMouse, MouseIo, MouseOutcome, MouseSnapshot,
+};
+use crate::settings::{
+    ConfirmedSetting, SettingIo, SettingOutcome, SettingsSnapshot,
+};
 
 /// Pages of 64 bytes that make one 512-byte layer.
 pub const READ_PAGES: u8 = 8;
@@ -328,6 +334,119 @@ pub fn read_fn(
     })
 }
 
+
+// ---------------------------------------------------------------------------
+// Mouse: CH585 feature reports, one field at a time
+// ---------------------------------------------------------------------------
+
+/// Live mouse channel: 64-byte feature reports, vendor cadence on writes.
+struct HidMouseIo {
+    transport: Transport,
+}
+
+impl HidMouseIo {
+    fn open(vendor_id: u16, product_id: u16) -> Result<Self, String> {
+        let transport =
+            Transport::open(vendor_id, product_id).map_err(|error| error.to_string())?;
+        Ok(Self { transport })
+    }
+}
+
+impl MouseIo for HidMouseIo {
+    fn read(&mut self, request: &[u8; REPORT_LEN]) -> Result<[u8; REPORT_LEN], String> {
+        self.transport
+            .exchange_raw(*request, 25)
+            .map_err(|error| error.to_string())
+    }
+
+    fn write(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+        std::thread::sleep(Duration::from_millis(10));
+        self.transport.send(frame).map_err(|error| error.to_string())?;
+        std::thread::sleep(Duration::from_millis(100));
+        Ok(())
+    }
+}
+
+/// Read all fourteen mouse fields, one GET each, in one open handle.
+pub fn read_mouse(
+    vendor_id: u16,
+    product_id: u16,
+    profile: u8,
+) -> Result<MouseSnapshot, String> {
+    let mut io = HidMouseIo::open(vendor_id, product_id)?;
+    std::thread::sleep(Duration::from_millis(10));
+    Ok(MouseSnapshot::read(&mut io, profile))
+}
+
+/// Run a confirmed mouse plan against the board.
+pub fn write_mouse(accepted: &ConfirmedMouse) -> Result<MouseOutcome, String> {
+    let plan = accepted.plan();
+    if plan.dry_run {
+        return Ok(crate::mouse::execute(&mut crate::mouse::NullMouseIo, accepted));
+    }
+    let mut io = HidMouseIo::open(plan.vendor_id, plan.product_id)?;
+    std::thread::sleep(Duration::from_millis(10));
+    Ok(crate::mouse::execute(&mut io, accepted))
+}
+
+// ---------------------------------------------------------------------------
+// Keyboard settings: GET/SET profile, debounce, sleep, auto-OS, KB option
+// ---------------------------------------------------------------------------
+
+/// Live settings channel: same one-frame discipline as the CLI.
+struct HidSettingIo {
+    transport: Transport,
+}
+
+impl HidSettingIo {
+    fn open(vendor_id: u16, product_id: u16) -> Result<Self, String> {
+        let transport =
+            Transport::open(vendor_id, product_id).map_err(|error| error.to_string())?;
+        Ok(Self { transport })
+    }
+}
+
+impl SettingIo for HidSettingIo {
+    fn read(&mut self, request: &[u8; REPORT_LEN]) -> Result<[u8; REPORT_LEN], String> {
+        self.transport
+            .exchange_raw(*request, 30)
+            .map_err(|error| error.to_string())
+    }
+
+    fn write(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+        std::thread::sleep(Duration::from_millis(10));
+        self.transport.send(frame).map_err(|error| error.to_string())?;
+        std::thread::sleep(Duration::from_millis(100));
+        Ok(())
+    }
+}
+
+/// Read the five settings blocks, one GET each.
+pub fn read_settings(
+    vendor_id: u16,
+    product_id: u16,
+    family: royuan_codec::Family,
+) -> Result<SettingsSnapshot, String> {
+    let mut io = HidSettingIo::open(vendor_id, product_id)?;
+    let _ = io.transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    Ok(SettingsSnapshot::read(&mut io, family))
+}
+
+/// Run a confirmed settings plan.
+pub fn write_setting(accepted: &ConfirmedSetting) -> Result<SettingOutcome, String> {
+    let plan = accepted.plan();
+    if plan.dry_run {
+        return Ok(crate::settings::execute(
+            &mut crate::settings::NullSettingIo,
+            accepted,
+        ));
+    }
+    let mut io = HidSettingIo::open(plan.vendor_id, plan.product_id)?;
+    let _ = io.transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    Ok(crate::settings::execute(&mut io, accepted))
+}
 
 /// One line of the region table the Backup tab shows.
 #[derive(Clone, Debug, PartialEq, Eq)]

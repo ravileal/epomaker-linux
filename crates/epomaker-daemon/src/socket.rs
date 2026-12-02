@@ -29,10 +29,16 @@ use crate::service::{Daemon, WATCH_METHOD};
 #[derive(Debug)]
 pub enum StartupError {
     /// Outro processo vivo já é dono do socket.
-    AlreadyRunning { path: PathBuf, pid: u32 },
+    AlreadyRunning {
+        path: PathBuf,
+        pid: u32,
+    },
     /// `XDG_RUNTIME_DIR` ausente: não se inventa um diretório mundial.
     NoRuntimeDir,
-    Io { path: PathBuf, reason: String },
+    Io {
+        path: PathBuf,
+        reason: String,
+    },
 }
 
 impl std::fmt::Display for StartupError {
@@ -90,11 +96,9 @@ pub fn prepare_dir(socket: &Path) -> Result<(), StartupError> {
         path: dir.to_path_buf(),
         reason: err.to_string(),
     })?;
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).map_err(|err| {
-        StartupError::Io {
-            path: dir.to_path_buf(),
-            reason: format!("não consigo aplicar 0700: {err}"),
-        }
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).map_err(|err| StartupError::Io {
+        path: dir.to_path_buf(),
+        reason: format!("não consigo aplicar 0700: {err}"),
     })
 }
 
@@ -245,12 +249,21 @@ pub fn handle_client(stream: UnixStream, daemon: &Daemon) -> io::Result<()> {
 fn subscribe(mut stream: UnixStream, daemon: &Daemon, id: Value) -> io::Result<()> {
     let snapshot = daemon.device_snapshot();
     let (subscriber, rx) = daemon.events.subscribe();
+    let devices: Vec<Value> = snapshot.iter().map(|(_, data)| data.clone()).collect();
     let reply = rpc::success(
         id,
         serde_json::json!({
             "subscribed": true,
             "watch": WATCH_METHOD,
-            "events": ["device-added", "device-removed", "backup-created", "write-applied"],
+            "events": [
+                "device-added",
+                "device-removed",
+                "device-state",
+                "backup-created",
+                "write-applied",
+                "error"
+            ],
+            "state": { "count": devices.len(), "devices": devices },
             "devices": snapshot.iter().map(|(_, data)| data.clone()).collect::<Vec<_>>(),
         }),
     );

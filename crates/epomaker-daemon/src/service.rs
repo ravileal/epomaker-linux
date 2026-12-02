@@ -18,17 +18,20 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use epomaker_ops::{apply, Backup, Keyboard, Plan, Slot};
+use epomaker_registry::{Family as RegistryFamily, Registry};
 use royuan_codec::{LayerKind, LedParam};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::backup_store;
 use crate::board::Board;
+use crate::royuan_api;
 use crate::rpc::RpcError;
 use crate::source::{ProbeReport, Source};
 
 /// Métodos que o serviço responde. `watch.subscribe` é tratado pela conexão,
 /// porque a resposta não termina: ela vira um fluxo de notificações.
-pub const METHODS: [&str; 11] = [
+pub const METHODS: [&str; 27] = [
     "ping",
     "version",
     "devices.list",
@@ -40,6 +43,22 @@ pub const METHODS: [&str; 11] = [
     "keymap.read",
     "lighting.read",
     "lighting.apply",
+    "lighting.apply.confirm",
+    "mouse.read",
+    "mouse.apply",
+    "mouse.apply.confirm",
+    "macro.list",
+    "macro.read",
+    "macro.apply",
+    "macro.apply.confirm",
+    "macro.delete",
+    "fn.read",
+    "settings.read",
+    "settings.apply",
+    "settings.apply.confirm",
+    "profile.read",
+    "profile.apply",
+    "profile.apply.confirm",
 ];
 
 /// Alias aceito para `lighting.apply` (mesmo comportamento, mesma exigência
@@ -121,6 +140,9 @@ pub struct Daemon {
     holder: Mutex<String>,
     pub events: EventBus,
     started: Instant,
+    /// Sal do token de confirmação: muda a cada processo, então um token de
+    /// uma execução anterior não confirma nada nesta.
+    nonce: String,
 }
 
 impl Daemon {
@@ -133,6 +155,7 @@ impl Daemon {
             holder: Mutex::new(String::new()),
             events: EventBus::default(),
             started: Instant::now(),
+            nonce: token_nonce(),
         }
     }
 
@@ -154,6 +177,17 @@ impl Daemon {
             "keymap.read" => self.keymap_read(params),
             "lighting.read" => self.lighting_read(params),
             "lighting.apply" | LIGHTING_APPLY_ALIAS => self.lighting_apply(params, method),
+            "profile.read" => self.profile_read(params),
+            "profile.apply" | "profile.apply.confirm" => self.profile_apply(params, method),
+            "settings.read" => self.settings_read(params),
+            "settings.apply" | "settings.apply.confirm" => self.settings_apply(params, method),
+            "fn.read" => self.fn_read(params),
+            "macro.list" => self.macro_list(params),
+            "macro.read" => self.macro_read(params),
+            "macro.apply" | "macro.apply.confirm" => self.macro_apply(params, method),
+            "macro.delete" => self.macro_delete(params),
+            "mouse.read" => self.mouse_read(params),
+            "mouse.apply" | "mouse.apply.confirm" => self.mouse_apply(params, method),
             other => Err(RpcError::method_not_found(other)),
         }
     }
@@ -209,10 +243,14 @@ impl Daemon {
             Some(text) => PathBuf::from(text),
             None => board.backup_path(&self.cfg.backup_dir),
         };
-        let file = self.with_hardware(&board, &format!("backup.create {}", board.usb()), |keyboard| {
-            let mut keyboard = backup_store::DynRef(keyboard);
-            backup_store::capture(&mut keyboard, &board, note)
-        })?;
+        let file = self.with_hardware(
+            &board,
+            &format!("backup.create {}", board.usb()),
+            |keyboard| {
+                let mut keyboard = backup_store::DynRef(keyboard);
+                backup_store::capture(&mut keyboard, &board, note)
+            },
+        )?;
         let sha256 = backup_store::write_file(&file, &path)?;
         let bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         let counts = backup_store::section_counts(&file);
@@ -256,15 +294,18 @@ impl Daemon {
         let family = profile.family();
 
         // O plano é calculado lendo o estado atual — nenhuma escrita ainda.
-        let (plan, changes) = self
-            .with_hardware(&board, &format!("backup.restore {} (planejamento)", board.usb()), |keyboard| {
+        let (plan, changes) = self.with_hardware(
+            &board,
+            &format!("backup.restore {} (planejamento)", board.usb()),
+            |keyboard| {
                 let current = Backup::capture(keyboard, &profile, "estado antes do restore")?;
-                let current_file = backup_store::file_from_ops(&current, &board, backup_store::now())?;
+                let current_file =
+                    backup_store::file_from_ops(&current, &board, backup_store::now())?;
                 let changes = epomaker_backup::diff(&current_file, &target);
                 Ok((backup_store::plan_from_changes(&changes), changes))
-            })?;
-        let plan_json =
-            backup_store::plan_json(&plan, family);
+            },
+        )?;
+        let plan_json = backup_store::plan_json(&plan, family);
         if !self.confirmed(params) {
             return Err(RpcError::confirm_required("backup.restore", plan_json));
         }
@@ -339,8 +380,7 @@ impl Daemon {
         let plan = Plan::new().and_slot(at, value);
         let plan_json = backup_store::plan_json(&plan, family);
         if file.is_none() {
-            let mut error =
-                RpcError::backup_required(&backup_path.display().to_string());
+            let mut error = RpcError::backup_required(&backup_path.display().to_string());
             if let Some(data) = error.data.as_mut() {
                 data["plan"] = plan_json;
             }
@@ -395,47 +435,51 @@ impl Daemon {
             )));
         }
 
-        let result = self.with_hardware(&board, &format!("keymap.read {}", board.usb()), |keyboard| {
-            let mut pages_json = Vec::new();
-            for page in from..=to {
-                let at = epomaker_ops::Page::new(layer, key_profile, page);
-                let bytes = match layer {
-                    LayerKind::Base => keyboard.read_keymap_page(at)?,
-                    LayerKind::Fn => keyboard.read_fn_page(at)?,
-                };
-                let mut slots = Vec::new();
-                let first_slot = page as usize * 14;
-                for (index, chunk) in bytes.chunks_exact(4).enumerate() {
-                    let slot_index = first_slot + index;
-                    if slot_index >= epomaker_backup::SLOTS_PER_LAYER {
-                        break;
+        let result = self.with_hardware(
+            &board,
+            &format!("keymap.read {}", board.usb()),
+            |keyboard| {
+                let mut pages_json = Vec::new();
+                for page in from..=to {
+                    let at = epomaker_ops::Page::new(layer, key_profile, page);
+                    let bytes = match layer {
+                        LayerKind::Base => keyboard.read_keymap_page(at)?,
+                        LayerKind::Fn => keyboard.read_fn_page(at)?,
+                    };
+                    let mut slots = Vec::new();
+                    let first_slot = page as usize * 14;
+                    for (index, chunk) in bytes.chunks_exact(4).enumerate() {
+                        let slot_index = first_slot + index;
+                        if slot_index >= epomaker_backup::SLOTS_PER_LAYER {
+                            break;
+                        }
+                        let mut raw = [0u8; 4];
+                        raw.copy_from_slice(chunk);
+                        slots.push(json!({
+                            "slot": slot_index,
+                            "bytes": backup_store::hex_bytes(&raw),
+                        }));
                     }
-                    let mut raw = [0u8; 4];
-                    raw.copy_from_slice(chunk);
-                    slots.push(json!({
-                        "slot": slot_index,
-                        "bytes": backup_store::hex_bytes(&raw),
+                    pages_json.push(json!({
+                        "layer": match layer { LayerKind::Base => "base", LayerKind::Fn => "fn" },
+                        "profile": key_profile,
+                        "page": page,
+                        "length": bytes.len(),
+                        "bytes": backup_store::hex_bytes(&bytes),
+                        "slots": slots,
                     }));
                 }
-                pages_json.push(json!({
+                Ok(json!({
+                    "usb": board.usb(),
+                    "family": board.family_name(),
                     "layer": match layer { LayerKind::Base => "base", LayerKind::Fn => "fn" },
                     "profile": key_profile,
-                    "page": page,
-                    "length": bytes.len(),
-                    "bytes": backup_store::hex_bytes(&bytes),
-                    "slots": slots,
-                }));
-            }
-            Ok(json!({
-                "usb": board.usb(),
-                "family": board.family_name(),
-                "layer": match layer { LayerKind::Base => "base", LayerKind::Fn => "fn" },
-                "profile": key_profile,
-                "page_from": from,
-                "page_to": to,
-                "pages": pages_json,
-            }))
-        })?;
+                    "page_from": from,
+                    "page_to": to,
+                    "pages": pages_json,
+                }))
+            },
+        )?;
         Ok(result)
     }
 
@@ -443,10 +487,14 @@ impl Daemon {
 
     fn lighting_read(&self, params: &Value) -> Result<Value, RpcError> {
         let board = self.board_from(params)?;
-        self.with_hardware(&board, &format!("lighting.read {}", board.usb()), |keyboard| {
-            let light = keyboard.read_ledparam()?;
-            Ok(lighting_json(&light))
-        })
+        self.with_hardware(
+            &board,
+            &format!("lighting.read {}", board.usb()),
+            |keyboard| {
+                let light = keyboard.read_ledparam()?;
+                Ok(lighting_json(&light))
+            },
+        )
     }
 
     fn lighting_apply(&self, params: &Value, method: &str) -> Result<Value, RpcError> {
@@ -487,8 +535,349 @@ impl Daemon {
         }))
     }
 
-    // ------------------------------------------------------ escrita/auxílio
+    // --------------------------------------------- perfil/settings/fn/macro
 
+    fn family_of(&self, board: &Board) -> Result<royuan_codec::Family, RpcError> {
+        board.family().ok_or_else(|| {
+            RpcError::unsupported(format!(
+                "{} é {} e não fala a família ROYUAN de keymap",
+                board.usb(),
+                board.variant
+            ))
+        })
+    }
+
+    fn profile_read(&self, params: &Value) -> Result<Value, RpcError> {
+        let board = self.board_from(params)?;
+        let family = self.family_of(&board)?;
+        let mut value = self
+            .source
+            .with_wire(board.vendor_id, board.product_id, &mut |wire| {
+                royuan_api::profile_read(wire, family)
+            })?;
+        value["usb"] = json!(board.usb());
+        value["model"] = json!(board.model);
+        Ok(value)
+    }
+
+    fn profile_apply(&self, params: &Value, method: &str) -> Result<Value, RpcError> {
+        let board = self.board_from(params)?;
+        let family = self.family_of(&board)?;
+        let target = params
+            .get("profile")
+            .or_else(|| params.get("target"))
+            .and_then(Value::as_u64)
+            .ok_or_else(|| RpcError::invalid_params("campo `profile` obrigatório (0..7)"))?;
+        if target > 7 {
+            return Err(RpcError::invalid_params("perfil fora de 0..7"));
+        }
+        let plan = royuan_api::profile_plan(family, target as u8)?;
+        self.require_confirmation(method, &board.usb(), params, plan.clone())?;
+        let _write = self.claim_write(&board.usb())?;
+        let result = self
+            .source
+            .with_wire(board.vendor_id, board.product_id, &mut |wire| {
+                royuan_api::profile_apply(wire, family, target as u8)
+            });
+        match result {
+            Ok(mut value) => {
+                value["usb"] = json!(board.usb());
+                value["plan"] = plan;
+                self.publish_write(method, &board.usb(), 1);
+                Ok(value)
+            }
+            Err(error) => {
+                self.publish_error(method, &board.usb(), &error);
+                Err(error)
+            }
+        }
+    }
+
+    fn settings_read(&self, params: &Value) -> Result<Value, RpcError> {
+        let board = self.board_from(params)?;
+        let family = self.family_of(&board)?;
+        let mut value = self
+            .source
+            .with_wire(board.vendor_id, board.product_id, &mut |wire| {
+                royuan_api::settings_read(wire, family)
+            })?;
+        value["usb"] = json!(board.usb());
+        value["model"] = json!(board.model);
+        Ok(value)
+    }
+
+    fn settings_apply(&self, params: &Value, method: &str) -> Result<Value, RpcError> {
+        let board = self.board_from(params)?;
+        let family = self.family_of(&board)?;
+        let set = params
+            .get("set")
+            .ok_or_else(|| RpcError::invalid_params("campo `set` obrigatório"))?;
+        let changes = royuan_api::settings_parse(set)?;
+        let plan = royuan_api::settings_plan(family, &changes)?;
+        self.require_confirmation(method, &board.usb(), params, plan.clone())?;
+        let _write = self.claim_write(&board.usb())?;
+        let result = self
+            .source
+            .with_wire(board.vendor_id, board.product_id, &mut |wire| {
+                royuan_api::settings_apply(wire, family, &changes)
+            });
+        match result {
+            Ok(mut value) => {
+                value["usb"] = json!(board.usb());
+                value["plan"] = plan;
+                self.publish_write(method, &board.usb(), changes.len());
+                Ok(value)
+            }
+            Err(error) => {
+                self.publish_error(method, &board.usb(), &error);
+                Err(error)
+            }
+        }
+    }
+
+    fn fn_read(&self, params: &Value) -> Result<Value, RpcError> {
+        let board = self.board_from(params)?;
+        let family = self.family_of(&board)?;
+        let profile = self.optional_u8(params, "profile")?.unwrap_or(0);
+        let os = match params.get("os").and_then(Value::as_str) {
+            Some(text) => royuan_api::parse_os(text)?,
+            None => royuan_codec::Os::Win,
+        };
+        let page = self.optional_u8(params, "page")?;
+        let gap = params
+            .get("gap_ms")
+            .and_then(Value::as_u64)
+            .unwrap_or(royuan_api::FN_GAP_MS);
+        let mut value = self
+            .source
+            .with_wire(board.vendor_id, board.product_id, &mut |wire| {
+                royuan_api::fn_read(wire, family, profile, os, page, gap)
+            })?;
+        value["usb"] = json!(board.usb());
+        value["model"] = json!(board.model);
+        Ok(value)
+    }
+
+    fn macro_list(&self, params: &Value) -> Result<Value, RpcError> {
+        let board = self.board_from(params)?;
+        let family = self.family_of(&board)?;
+        let gap = params.get("gap_ms").and_then(Value::as_u64).unwrap_or(40);
+        let mut value = self
+            .source
+            .with_wire(board.vendor_id, board.product_id, &mut |wire| {
+                royuan_api::macro_list(wire, family, gap)
+            })?;
+        value["usb"] = json!(board.usb());
+        value["model"] = json!(board.model);
+        Ok(value)
+    }
+
+    fn macro_read(&self, params: &Value) -> Result<Value, RpcError> {
+        let board = self.board_from(params)?;
+        let family = self.family_of(&board)?;
+        let slot = self.u8_param(params, "slot")?;
+        let gap = params.get("gap_ms").and_then(Value::as_u64).unwrap_or(40);
+        let mut value = self
+            .source
+            .with_wire(board.vendor_id, board.product_id, &mut |wire| {
+                royuan_api::macro_read(wire, family, slot, gap)
+            })?;
+        value["usb"] = json!(board.usb());
+        value["model"] = json!(board.model);
+        Ok(value)
+    }
+
+    fn macro_apply(&self, params: &Value, method: &str) -> Result<Value, RpcError> {
+        let board = self.board_from(params)?;
+        let family = self.family_of(&board)?;
+        let slot = self.u8_param(params, "slot")?;
+        let profile = self.optional_u8(params, "profile")?.unwrap_or(0);
+        let text = params
+            .get("text")
+            .and_then(Value::as_str)
+            .ok_or_else(|| RpcError::invalid_params("campo `text` obrigatório"))?;
+        let gap = params.get("gap_ms").and_then(Value::as_u64).unwrap_or(40);
+        let (plan, macro_plan) = royuan_api::macro_plan(family, profile, slot, text)?;
+        self.require_confirmation(method, &board.usb(), params, plan.clone())?;
+        let _write = self.claim_write(&board.usb())?;
+        let result = self
+            .source
+            .with_wire(board.vendor_id, board.product_id, &mut |wire| {
+                royuan_api::macro_apply(wire, family, slot, &macro_plan, gap)
+            });
+        match result {
+            Ok(mut value) => {
+                value["usb"] = json!(board.usb());
+                value["plan"] = plan;
+                self.publish_write(method, &board.usb(), macro_plan.frames.len());
+                Ok(value)
+            }
+            Err(error) => {
+                self.publish_error(method, &board.usb(), &error);
+                Err(error)
+            }
+        }
+    }
+
+    fn macro_delete(&self, params: &Value) -> Result<Value, RpcError> {
+        let board = self.board_from(params)?;
+        let family = self.family_of(&board)?;
+        let slot = self.u8_param(params, "slot")?;
+        let gap = params.get("gap_ms").and_then(Value::as_u64).unwrap_or(40);
+        let mut value = self
+            .source
+            .with_wire(board.vendor_id, board.product_id, &mut |wire| {
+                royuan_api::macro_delete(wire, family, slot, gap)
+            })?;
+        value["usb"] = json!(board.usb());
+        value["model"] = json!(board.model);
+        Ok(value)
+    }
+
+    // ------------------------------------------------------------------ mouse
+
+    /// O par USB do mouse, recusando cedo um teclado que não é CH585.
+    fn mouse_ids(&self, params: &Value) -> Result<(u16, u16), RpcError> {
+        let (vendor_id, product_id) = self.ids_from(params)?;
+        if self.source.mode() != "simulated" {
+            let registry = Registry::embedded();
+            let records = registry.by_usb_ids(vendor_id, product_id);
+            if !records.is_empty()
+                && !records
+                    .iter()
+                    .any(|record| record.family() == RegistryFamily::RoyuanCh585)
+            {
+                return Err(RpcError::unsupported(format!(
+                    "{vendor_id:04x}:{product_id:04x} não é da família CH585; \
+                     os métodos mouse.* só dirigem esse codec"
+                )));
+            }
+        }
+        Ok((vendor_id, product_id))
+    }
+
+    fn mouse_read(&self, params: &Value) -> Result<Value, RpcError> {
+        let (vendor_id, product_id) = self.mouse_ids(params)?;
+        let profile = self.optional_u8(params, "profile")?;
+        let mut value = self.source.with_wire(vendor_id, product_id, &mut |wire| {
+            crate::mouse::mouse_read(wire, profile)
+        })?;
+        value["usb"] = json!(format!("{vendor_id:04x}:{product_id:04x}"));
+        Ok(value)
+    }
+
+    fn mouse_apply(&self, params: &Value, method: &str) -> Result<Value, RpcError> {
+        let (vendor_id, product_id) = self.mouse_ids(params)?;
+        let usb = format!("{vendor_id:04x}:{product_id:04x}");
+        let profile = self.optional_u8(params, "profile")?.unwrap_or(0);
+        let range = crate::mouse::dpi_range(params)?;
+        let set = params
+            .get("set")
+            .ok_or_else(|| RpcError::invalid_params("campo `set` obrigatório"))?;
+        let (plan, mouse_plan) = crate::mouse::mouse_plan(profile, range, set)?;
+        self.require_confirmation(method, &usb, params, plan.clone())?;
+        let _write = self.claim_write(&usb)?;
+        let result = self.source.with_wire(vendor_id, product_id, &mut |wire| {
+            crate::mouse::mouse_apply(wire, &mouse_plan)
+        });
+        match result {
+            Ok(mut value) => {
+                value["usb"] = json!(usb);
+                value["plan"] = plan;
+                self.publish_write(method, &usb, mouse_plan.changes.len());
+                Ok(value)
+            }
+            Err(error) => {
+                self.publish_error(method, &usb, &error);
+                Err(error)
+            }
+        }
+    }
+
+    /// Confere o token do plano contra os parâmetros atuais.
+    ///
+    /// O token amarra a confirmação ao pedido: qualquer campo diferente muda o
+    /// hash e a confirmação é recusada. Ele muda a cada processo (sal do
+    /// daemon), então não serve para confirmar depois de um restart.
+    fn require_confirmation(
+        &self,
+        method: &str,
+        usb: &str,
+        params: &Value,
+        plan: Value,
+    ) -> Result<(), RpcError> {
+        let token = self.confirmation_token(method, usb, params);
+        match params.get("confirm").and_then(Value::as_str) {
+            None => Err(RpcError::confirm_required_with_token(method, plan, token)),
+            Some(text) if text.eq_ignore_ascii_case("yes") => {
+                match params.get("token").and_then(Value::as_str) {
+                    Some(given) if given == token => Ok(()),
+                    _ => {
+                        let error = RpcError::token_mismatch(method, plan);
+                        self.publish_error(method, usb, &error);
+                        Err(error)
+                    }
+                }
+            }
+            Some(text) if text == token => Ok(()),
+            Some(_) => {
+                let error = RpcError::token_mismatch(method, plan);
+                self.publish_error(method, usb, &error);
+                Err(error)
+            }
+        }
+    }
+
+    fn confirmation_token(&self, method: &str, usb: &str, params: &Value) -> String {
+        let base = method.strip_suffix(".confirm").unwrap_or(method);
+        let mut object: Map<String, Value> = params.as_object().cloned().unwrap_or_else(Map::new);
+        object.remove("confirm");
+        object.remove("token");
+        let canonical = Value::Object(object).to_string();
+        let seed = format!("{}|{base}|{usb}|{canonical}", self.nonce);
+        epomaker_backup::hash::sha256_hex(seed.as_bytes())[..16].to_string()
+    }
+
+    fn publish_write(&self, method: &str, usb: &str, writes: usize) {
+        self.events.publish(
+            "write-applied",
+            json!({ "method": method, "usb": usb, "writes": writes, "verified": true }),
+        );
+        self.publish_state();
+    }
+
+    fn publish_error(&self, method: &str, usb: &str, error: &RpcError) {
+        let kind = error
+            .data
+            .as_ref()
+            .and_then(|data| data.get("kind"))
+            .and_then(Value::as_str)
+            .unwrap_or("error");
+        self.events.publish(
+            "error",
+            json!({
+                "method": method,
+                "usb": usb,
+                "code": error.code,
+                "kind": kind,
+                "message": error.message,
+            }),
+        );
+    }
+
+    fn publish_state(&self) {
+        let devices: Vec<Value> = self
+            .device_snapshot()
+            .into_iter()
+            .map(|(_, data)| data)
+            .collect();
+        self.events.publish(
+            "device-state",
+            json!({ "count": devices.len(), "devices": devices }),
+        );
+    }
+
+    // ------------------------------------------------------ escrita/auxílio
     /// Captura o estado atual em disco e chama a invariante de `epomaker-ops`.
     fn run_apply(
         &self,
@@ -499,7 +888,7 @@ impl Daemon {
         // Ordem fixa: sessão de escrita, depois o portão de hardware. Uma
         // leitura concorrente espera; uma segunda escrita recebe `busy` sem
         // esperar nada.
-        let _write = self.claim_write(board)?;
+        let _write = self.claim_write(&board.usb())?;
         let _hardware = self.lock_with_deadline(
             &self.hardware,
             self.cfg.idle_timeout,
@@ -540,8 +929,8 @@ impl Daemon {
 
     /// Reivindica a sessão de escrita. O guard libera no `Drop`, então nem um
     /// cliente que desconecta no meio deixa o dispositivo travado.
-    fn claim_write(&self, board: &Board) -> Result<WriteGuard<'_>, RpcError> {
-        let holder = format!("{}", board.usb());
+    fn claim_write(&self, holder: &str) -> Result<WriteGuard<'_>, RpcError> {
+        let holder = holder.to_string();
         if self
             .writing
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -606,7 +995,11 @@ impl Daemon {
             .unwrap_or(false)
     }
 
-    fn verify_identity(&self, file: &epomaker_backup::BackupFile, board: &Board) -> Result<(), RpcError> {
+    fn verify_identity(
+        &self,
+        file: &epomaker_backup::BackupFile,
+        board: &Board,
+    ) -> Result<(), RpcError> {
         let want = board.identity();
         if file.device.same_model(&want) {
             return Ok(());
@@ -661,9 +1054,7 @@ impl Daemon {
             None => {
                 let boards: Vec<Board> = addressable().collect();
                 match boards.len() {
-                    0 => Err(RpcError::no_device(
-                        "nenhuma placa anexada; passe vid/pid",
-                    )),
+                    0 => Err(RpcError::no_device("nenhuma placa anexada; passe vid/pid")),
                     1 => Ok(boards.into_iter().next().expect("uma placa")),
                     _ => Err(RpcError::invalid_params(
                         "mais de uma placa anexada; passe vid e pid",
@@ -678,10 +1069,12 @@ impl Daemon {
             if array.len() == 2 {
                 let vid = array[0]
                     .as_u64()
-                    .ok_or_else(|| RpcError::invalid_params("vid não numérico"))? as u16;
+                    .ok_or_else(|| RpcError::invalid_params("vid não numérico"))?
+                    as u16;
                 let pid = array[1]
                     .as_u64()
-                    .ok_or_else(|| RpcError::invalid_params("pid não numérico"))? as u16;
+                    .ok_or_else(|| RpcError::invalid_params("pid não numérico"))?
+                    as u16;
                 return Ok((vid, pid));
             }
         }
@@ -699,11 +1092,13 @@ impl Daemon {
         let vid = params
             .get("vid")
             .and_then(Value::as_u64)
-            .ok_or_else(|| RpcError::invalid_params("campo `vid` obrigatório"))? as u16;
+            .ok_or_else(|| RpcError::invalid_params("campo `vid` obrigatório"))?
+            as u16;
         let pid = params
             .get("pid")
             .and_then(Value::as_u64)
-            .ok_or_else(|| RpcError::invalid_params("campo `pid` obrigatório"))? as u16;
+            .ok_or_else(|| RpcError::invalid_params("campo `pid` obrigatório"))?
+            as u16;
         Ok((vid, pid))
     }
 
@@ -716,6 +1111,18 @@ impl Daemon {
                 u8::try_from(value)
                     .map_err(|_| RpcError::invalid_params(format!("`{name}` fora de 0..255")))
             })
+    }
+
+    fn optional_u8(&self, params: &Value, name: &str) -> Result<Option<u8>, RpcError> {
+        params
+            .get(name)
+            .map(|value| {
+                value
+                    .as_u64()
+                    .and_then(|value| u8::try_from(value).ok())
+                    .ok_or_else(|| RpcError::invalid_params(format!("`{name}` fora de 0..255")))
+            })
+            .transpose()
     }
 
     fn require_path(&self, params: &Value, name: &str) -> Result<PathBuf, RpcError> {
@@ -756,6 +1163,7 @@ impl Daemon {
                 daemon.events.publish("device-added", data);
                 crate::log(&format!("dispositivo anexado: {usb}"));
             }
+            daemon.publish_state();
             loop {
                 std::thread::sleep(interval);
                 let current: BTreeSet<String> = daemon
@@ -763,15 +1171,19 @@ impl Daemon {
                     .into_iter()
                     .map(|(usb, _)| usb)
                     .collect();
+                let mut changed = false;
                 for usb in current.difference(&seen) {
-                    daemon
-                        .events
-                        .publish("device-added", json!({ "usb": usb }));
+                    changed = true;
+                    daemon.events.publish("device-added", json!({ "usb": usb }));
                 }
                 for usb in seen.difference(&current) {
+                    changed = true;
                     daemon
                         .events
                         .publish("device-removed", json!({ "usb": usb }));
+                }
+                if changed {
+                    daemon.publish_state();
                 }
                 seen = current;
             }
@@ -808,6 +1220,17 @@ fn describe_identity(identity: &epomaker_backup::DeviceIdentity) -> String {
     )
 }
 
+/// Sal do token: pid, instante e endereço do processo. Não precisa ser
+/// criptográfico — o socket é `0600`; precisa só mudar entre execuções.
+fn token_nonce() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let seed = format!("{}|{nanos}", std::process::id());
+    epomaker_backup::hash::sha256_hex(seed.as_bytes())
+}
+
 pub fn lighting_json(light: &LedParam) -> Value {
     let rgb = light.rgb;
     json!({
@@ -826,10 +1249,7 @@ fn lighting_from_params(params: &Value) -> Result<LedParam, RpcError> {
         .get("mode")
         .and_then(Value::as_u64)
         .ok_or_else(|| RpcError::invalid_params("campo `mode` obrigatório"))? as u8;
-    let speed = params
-        .get("speed")
-        .and_then(Value::as_u64)
-        .unwrap_or(0) as u8;
+    let speed = params.get("speed").and_then(Value::as_u64).unwrap_or(0) as u8;
     let brightness = params
         .get("brightness")
         .and_then(Value::as_u64)

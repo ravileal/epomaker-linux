@@ -15,8 +15,12 @@ O que ele não tem, por decisão de projeto:
 * **nenhum TLS** — não há transporte remoto para proteger;
 * **nenhuma interface web** — o socket *é* o transporte inteiro.
 
-Cada método que escreve exige `confirm: "yes"` no pedido **e** um backup da
-placa em disco. Sem os dois, o dispositivo nem é aberto.
+Cada método que escreve exige confirmação explícita. As escritas de keymap,
+iluminação e restore exigem `confirm: "yes"` **e** um backup da placa em disco;
+as escritas de configuração (`profile`, `settings`), de macro e de mouse usam um
+**token** que amarra a confirmação ao plano (ver abaixo) e não exigem backup,
+porque são frames de NVRAM que já releem o valor para conferir. Sem a
+confirmação, o dispositivo nem é aberto.
 
 ---
 
@@ -53,6 +57,7 @@ $ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"ping","params":{}}' | socat -
 | `--watch-interval-ms N` | `EPOMAKERD_WATCH_INTERVAL_MS` | `2000` |
 | `--max-line N` | — | `1048576` |
 | `--simulated` | `EPOMAKERD_SIM=1` | desligado |
+| `--sim-mouse` | `EPOMAKERD_SIM_MOUSE=1` | desligado (com `--simulated`, acrescenta um mouse CH585 em `3151:5043`) |
 | `--sim-write-delay-ms N` | `EPOMAKERD_SIM_WRITE_DELAY_MS` | `0` |
 | `--print-socket` | — | imprime o caminho do socket e sai |
 
@@ -88,13 +93,39 @@ mesma conexão e manda notificações (`method: "watch.event"`).
 | `keymap.read` | não | `{layer, profile?, page_from?, page_to?}` | páginas em hex + slots decodificados |
 | `lighting.read` | não | `{}` | `mode`, `speed`, `brightness`, `option`, `flags`, `rgb` |
 | `lighting.apply` | **sim** | `{mode, speed?, brightness?, option?, flags?, color, confirm:"yes"}` | `applied`, `opcodes`, `lighting` |
-| `watch.subscribe` | — | `{}` | primeiro `result` com o snapshot; depois eventos |
+| `profile.read` | não | `{vid?,pid?}` | `profile`, `frames` |
+| `profile.apply` / `.confirm` | **sim (token)** | `{profile, confirm?, token?}` | plano em hex + `token`; confirmado: `profile`, `writes`, `read_back` |
+| `settings.read` | não | `{vid?,pid?}` | `debounce`, `sleeptime`, `autoos`, `kboption`, frames, `unsupported` |
+| `settings.apply` / `.confirm` | **sim (token)** | `{set:{debounce?,sleeptime?,autoos?,kboption?}, confirm?, token?}` | plano por frame; confirmado: `results` com antes/depois |
+| `fn.read` | não | `{profile?, page?, os?, gap_ms?}` | 1 ou 8 páginas de `0x90`, slots decodificados, `echoed_pages` |
+| `macro.list` | não | `{gap_ms?}` | slots ocupados com texto/repeat/eventos |
+| `macro.read` | não | `{slot, gap_ms?}` | páginas de `0x8B`, texto, `blank` |
+| `macro.apply` / `.confirm` | **sim (token)** | `{slot, text, profile?, gap_ms?, confirm?, token?}` | plano com um frame por página; confirmado: texto relido |
+| `macro.delete` | **não** | `{slot, gap_ms?}` | `deleted:false`, `wire_frames:0` — não existe frame de apagar |
+| `mouse.read` | não | `{vid,pid, profile?}` | 14 ajustes + frames + `unsupported` |
+| `mouse.apply` / `.confirm` | **sim (token)** | `{vid,pid, set:{...}, profile?, dpi_max?, dpi_step?, confirm?, token?}` | plano frame a frame; confirmado: `results` + `state` relido |
+| `watch.subscribe` | — | `{}` | primeiro `result` com `state`/`devices`; depois eventos |
 
 `lighting.apply.confirm` é aceito como alias de `lighting.apply`, com a mesma
 exigência de confirmação.
 
 `value` aceita `"hid:04"`, `"consumer:00E9"`, `"macro:0,3"`, `"raw:0A010000"`,
 oito dígitos hexadecimais crus, ou `{"kind":"hid","usage":4}`.
+
+### Confirmação por token
+
+Os métodos com sufixo `.apply` (perfil, settings, macro e mouse) seguem o
+desenho do `lighting.apply`, com um passo a mais: sem `confirm`, devolvem erro
+`-32001` (`data.kind: "confirm-required"`) com o **plano em hex** e um
+`data.token` de 16 hex. O cliente repete o **mesmo** pedido com
+`"confirm":"yes"` e `"token":"<o token>"` — ou passa o token direto em
+`"confirm"`. Qualquer campo diferente muda o token e a resposta é `-32010`
+(`token-mismatch`): um plano não pode ser confirmado para outro valor. O token
+muda a cada processo (sal do daemon), então não vale depois de reiniciar.
+
+O `.apply.confirm` é o mesmo método: aceitar o nome explícito deixa claro no
+log do cliente que ali houve confirmação. Depois de escrever, todo método relê
+o valor e compara; divergência é `-32011` (`verification-failed`), não aviso.
 
 ### Sessão de escrita e dispositivo
 
@@ -126,7 +157,7 @@ aparecem como o serviço os devolveu.
 
 ```json
 → {"jsonrpc":"2.0","id":2,"method":"version","params":{}}
-← {"id":2,"jsonrpc":"2.0","result":{"backend":"simulated","backup_dir":"/home/ravi/.hermes/cache/scratch/epomakerd-transcript/backups","framing":"newline-delimited","idle_timeout_ms":30000,"max_line":1048576,"methods":["ping","version","devices.list","devices.probe","backup.create","backup.diff","backup.restore","keymap.apply","keymap.read","lighting.read","lighting.apply"],"name":"epomakerd","protocol":"jsonrpc-2.0","socket":"/home/ravi/.hermes/cache/scratch/epomakerd-transcript/run/epomaker/epomakerd.sock","transport":"unix-socket","version":"0.1.0","watch":"watch.subscribe"}}
+← {"id":2,"jsonrpc":"2.0","result":{"backend":"simulated","backup_dir":"/home/ravi/.hermes/cache/scratch/epomakerd-transcript/backups","framing":"newline-delimited","idle_timeout_ms":30000,"max_line":1048576,"methods":["ping","version","devices.list","devices.probe","backup.create","backup.diff","backup.restore","keymap.apply","keymap.read","lighting.read","lighting.apply","lighting.apply.confirm","mouse.read","mouse.apply","mouse.apply.confirm","macro.list","macro.read","macro.apply","macro.apply.confirm","macro.delete","fn.read","settings.read","settings.apply","settings.apply.confirm","profile.read","profile.apply","profile.apply.confirm"],"name":"epomakerd","protocol":"jsonrpc-2.0","socket":"/home/ravi/.hermes/cache/scratch/epomakerd-transcript/run/epomaker/epomakerd.sock","transport":"unix-socket","version":"0.1.0","watch":"watch.subscribe"}}
 ```
 
 ### devices.list
@@ -187,6 +218,18 @@ aparecem como o serviço os devolveu.
 ← {"id":12,"jsonrpc":"2.0","result":{"applied":true,"backup":"/home/ravi/.hermes/cache/scratch/epomakerd-transcript/backups/3151-5041.epbk","lighting":{"brightness":200,"color":"ff0000","flags":7,"mode":4,"option":0,"rgb":[255,0,0],"speed":2},"opcodes":{"verify":["0x87"],"write":["0x07"]},"pages_verified":0,"usb":"3151:5041","writes":1}}
 ```
 
+### mouse.apply — plano sem escrita e confirmação
+
+Sessão real contra o simulador com mouse CH585 (`--simulated --sim-mouse`).
+O plano devolve o frame em hex e o token; o confirm repete os mesmos campos.
+
+```json
+→ {"jsonrpc":"2.0","id":2,"method":"mouse.apply","params":{"vid":12625,"pid":20547,"set":{"debounce":7}}}
+← {"error":{"code":-32001,"data":{"confirm":"yes","kind":"confirm-required","plan":{"dpi_profile":0,"dpi_range":{"max":12000,"min":50,"step":50},"kind":"mouse","opcodes":{"verify":["0x84"],"write":["0x04"]},"steps":[{"command":"SET_DEBOUNCE","frame":"04 07 00 00 00 00 00 f4","get_command":"GET_DEBOUNCE","get_frame":"84 00 00 00 00 00 00 7b","setting":"debounce=7","write_opcode":"0x04"}],"writes":1},"token":"72c9122afad59ef5"},"message":"mouse.apply escreve na placa e exige confirmação; nada foi escrito. Repita com confirm: \"yes\" e token: \"72c9122afad59ef5\""},"id":2,"jsonrpc":"2.0"}
+→ {"jsonrpc":"2.0","id":3,"method":"mouse.apply.confirm","params":{"vid":12625,"pid":20547,"set":{"debounce":7},"confirm":"yes","token":"72c9122afad59ef5"}}
+← {"id":3,"jsonrpc":"2.0","result":{"applied":true,"dpi_profile":0,"plan":{"dpi_profile":0,"dpi_range":{"max":12000,"min":50,"step":50},"kind":"mouse","opcodes":{"verify":["0x84"],"write":["0x04"]},"steps":[{"command":"SET_DEBOUNCE","frame":"04 07 00 00 00 00 00 f4","get_command":"GET_DEBOUNCE","get_frame":"84 00 00 00 00 00 00 7b","setting":"debounce=7","write_opcode":"0x04"}],"writes":1},"results":[{"after":7,"before":4,"command":"SET_DEBOUNCE","frame":"04 07 00 00 00 00 00 f4","setting":"debounce=7","verified":true}],"state":{"frames":{"GET_ANGLE_TUNE":"98 00 00 00 00 00 00 67","GET_DEBOUNCE":"84 00 00 00 00 00 00 7b","GET_DOWNCOUNT":"8b 00 00 00 00 00 00 74","GET_FPS_20000":"95 00 00 00 00 00 00 6a","GET_KEY_RESPONSE":"8c 00 00 00 00 00 00 73","GET_LIFT_CUTOFF":"91 00 00 00 00 00 00 6e","GET_LINE_CORRECTION":"92 00 00 00 00 00 00 6d","GET_MOTION_SYNC":"94 00 00 00 00 00 00 6b","GET_POLLING_RATE":"88 00 00 00 00 00 00 77","GET_RECEIVER_LED":"99 00 00 00 00 00 00 66","GET_RIPPLE_CONTROL":"93 00 00 00 00 00 00 6c","GET_SENSOR_DPI":"90 00 00 00 00 00 00 6f","GET_WHEEL_RELEASE_TIME":"85 00 00 00 00 00 00 7a"},"profile":1,"unsupported":{},"values":{"always_fire_s":60,"angle_tune":-5,"debounce_ms":7,"dpi":{"count":3,"current":0,"stages":[{"current":true,"dpi":800,"index":0,"rgb":"00 00 00","x":800,"y":800},{"current":false,"dpi":1600,"index":1,"rgb":"01 00 00","x":1600,"y":1600},{"current":false,"dpi":3200,"index":2,"rgb":"02 00 00","x":3200,"y":3200}]},"key_response":"extreme","kill_mode":true,"lift_off":1,"line_correction":true,"motion_sync":true,"polling_hz":1000,"profile":1,"receiver_led":{"brightness":3,"enabled":true,"mode":1,"option":0,"rgb":"ff 80 00","speed":2},"ripple":true,"wheel_release_ms":120}},"usb":"3151:5043","writes":1}}
+```
+
 ### backup.diff
 
 Dois arquivos: o "antes" (backup convencional) e o "depois", capturado após o
@@ -217,7 +260,10 @@ Dois arquivos: o "antes" (backup convencional) e o "depois", capturado após o
 ```
 
 `device-added`/`device-removed` vêm da sonda periódica de HID
-(`--watch-interval-ms`); `backup-created` e `write-applied` vêm dos métodos.
+(`--watch-interval-ms`); `device-state` traz o snapshot recontado sempre que a
+lista muda ou uma escrita é aplicada; `backup-created` e `write-applied` vêm dos
+métodos; `error` carrega `method`, `usb`, `code`, `kind` e `message` de uma
+escrita recusada (token inválido, dispositivo, conferência).
 
 ### Recusas e erros de protocolo
 
@@ -253,6 +299,8 @@ Dois arquivos: o "antes" (backup convencional) e o "depois", capturado após o
 | `-32007` | placa não anexada / não está no catálogo |
 | `-32008` | linha maior que `--max-line`; a conexão é encerrada |
 | `-32009` | placa sem caminho de escrita ROYUAN |
+| `-32010` | token de confirmação inválido (`data.kind: "token-mismatch"`); nada foi escrito |
+| `-32011` | leitura de volta diverge do escrito (`data.kind: "verification-failed"`); nada foi reenviado |
 
 ---
 
@@ -344,17 +392,38 @@ teste abre `/dev/hidraw`. Cobrem, por método, o caminho feliz e as recusas:
   opcodes e leitura de volta, idempotência, camada Fn, slot não endereçável);
 * `keymap.read` (faixa de páginas, faixa inválida);
 * `lighting.read` / `lighting.apply` (recusa e aplicação);
+* `profile.read`/`profile.apply` (plano, token, troca e leitura de volta);
+* `settings.read`/`settings.apply` (debounce/autoos, cada frame com antes/depois);
+* `fn.read` (página única e as oito páginas de `0x90`, slots decodificados);
+* `macro.list`/`macro.read`/`macro.apply` (texto do codec, páginas e releitura) e
+  `macro.delete` honesto (sem frame de apagar);
+* `mouse.read` (14 ajustes) e `mouse.apply`/`confirm` (plano sem escrita, token
+  inválido recusado `-32010`, confirmação com leitura de volta);
+* socket `0600` dentro de diretório `0700`;
 * duas escritas concorrentes → `busy`; cliente que cai no meio não trava;
 * JSON quebrado, método desconhecido, linha acima do limite;
-* `watch.subscribe` com `backup-created` e `write-applied` na mesma conexão;
+* `watch.subscribe` com `device-state`, `write-applied` e `error` na mesma conexão;
 * uma placa gen2 (`EPOMAKERD_SIM_VARIANT=gen2`): opcode `0x0a`, 10 páginas,
   última página com 8 bytes;
 * socket com daemon vivo (recusa) e socket órfão de pid morto (reclama).
 
 ## Limites conhecidos
 
-* Só as famílias ROYUAN yc500/gen2 têm caminho de escrita; o catálogo lista as
-  outras com `addressable: false` em vez de fingir suporte.
+* Só as famílias ROYUAN yc500/gen2 têm caminho de escrita de keymap; o catálogo
+  lista as outras com `addressable: false` em vez de fingir suporte. Os métodos
+  `mouse.*` são o caminho do CH585 e não usam keymap/backup.
+* As escritas de `profile`, `settings`, `macro` e `mouse` são frames de NVRAM,
+  não de keymap: exigem token e releitura, mas não um backup em disco (o backup
+  versionado não carrega o bloco de configuração nem o bloco de macros).
+* `macro.delete` não apaga a flash: o vendor não tem frame de apagar, então o
+  método relê o slot e diz `deleted:false`/`wire_frames:0`. O slot só sai da
+  placa quando outra macro for gravada por cima.
+* O mouse é o CH585 (`ch585-codec`); um par USB de teclado é recusado com
+  `-32009` em vez de receber frames de outro protocolo.
+* Um valor **0** lido de volta tem os mesmos bytes do pedido na hidraw; a CLI e
+  o daemon tratam isso como eco (não suportado/indeterminado), porque não há
+  como distinguir "valor 0" de "comando não entendido". A escrita não é
+  reenviada nesse caso.
 * Macros, RGB por tecla, imagens de TFT e eixos magnéticos não entram no
   backup (o formato versionado reserva a seção `macros`, mas o protocolo
   ROYUAN deste caminho não a escreve).

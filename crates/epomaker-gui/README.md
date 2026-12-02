@@ -5,8 +5,10 @@ Janela (egui/eframe) para configurar uma placa EPOMAKER no Linux, construída
 
 ```bash
 cargo build -p epomaker-gui
-./target/debug/epomaker-gui          # usa a placa conectada
-./target/debug/epomaker-gui --demo   # abre na captura real embutida, sem HID
+./target/debug/epomaker-gui              # usa a placa conectada
+./target/debug/epomaker-gui --demo       # abre na captura real embutida, sem HID
+./target/debug/epomaker-gui --mouse-demo --tab mouse --advanced
+                                         # tela de mouse com fixture, sem rato
 ```
 
 ## O que a janela faz
@@ -19,7 +21,9 @@ cargo build -p epomaker-gui
 | Escrever slot | um frame `0a perfil slot 00 00 01 00 ck` com o valor em 8..12, 10 ms antes, 100 ms depois, releitura da página e comparação | **sim** (`epomaker slot-write`, mesmo fluxo) |
 | Backup | API de regiões (schema 2) com captura tolerante: região recusada entra no arquivo com o motivo | **sim** (rodado pela GUI nesta placa) |
 | Restaurar | replica um backup pelo mesmo backend de regiões | não — atrás da chave "avançado" |
-| Keymap inteiro / iluminação / macros / configurações | existem no repositório, não na GUI; marcados "não verificado em hardware" e desligados | não |
+| Mouse | 14 ajustes do CH585 (DPI até 8 estágios, polling, key response, motion sync, angle tune, always fire, lift-off, debounce, roda, linha, ripple, kill mode, LED do receptor, perfil). A aba só aparece quando o catálogo resolve a placa como mouse CH585 | não — atrás de "avançado", etiqueta na tela |
+| Ajustes | perfil ativo, debounce, quatro temporizadores de sleep, auto-OS e KB option (OS/Fn/anti/RT/WASD), lidos por 0x84/0x86/0x89/0x91 | não — atrás de "avançado", etiqueta na tela |
+| Keymap inteiro / iluminação / macros | existem no repositório, não na GUI; marcados "não verificado em hardware" e desligados | não |
 
 ## Regras que a GUI não quebra
 
@@ -34,6 +38,12 @@ cargo build -p epomaker-gui
 * O keymap inteiro, iluminação, macros, configurações e a restauração por região
   ficam visivelmente marcados **não verificado em hardware** e só ligam com a
   chave `avançado`.
+* Mouse e Ajustes seguem o mesmo fluxo do slot: ler antes, diálogo com o frame
+  exato de 64 bytes, um frame só, 10 ms antes / 100 ms depois, releitura e
+  comparação. Um campo cujo `GET` voltou como eco fica **travado para escrita**
+  (sem o antes lido não há depois honesto) e aparece com o motivo na tela.
+* Em modo demo (`--demo` / `--mouse-demo`) todo valor de Mouse/Ajustes é um
+  fixture local, dito na tela; escrever abre o diálogo e simula, nunca envia.
 
 ## Grade e ordem dos slots
 
@@ -64,4 +74,9 @@ automatizado.
 
 `screenshots/` — janela principal (dry-run com o relatório da última escrita),
 diálogo de confirmação com o frame em hex, aba Backup com a tabela de regiões
-desta placa, e a aba Avançado com os caminhos não verificados.
+desta placa, a aba Avançado com os caminhos não verificados, a aba **Mouse**
+(14 ajustes, fixture), o diálogo de escrita do mouse, a aba **Ajustes do
+teclado** (perfil, debounce, sleep, auto-OS, KB option) e o diálogo de escrita
+de ajuste. As capturas novas saem de
+`xvfb-run` com `--mouse-demo --tab mouse --advanced` e
+`--demo --tab settings --advanced`; o diálogo usa `EPOMAKER_GUI_CONFIRM`.

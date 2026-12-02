@@ -1,10 +1,14 @@
-//! Launch the window: `epomaker-gui [--demo] [--tab macro|fn|keymap|backup|advanced] [--advanced]`.
+//! Launch the window: `epomaker-gui [--demo] [--mouse-demo]
+//! [--tab keymap|macro|fn|mouse|settings|backup|advanced] [--advanced]`.
 //!
 //! `--demo` starts on the embedded real capture instead of the live board; it
 //! is the same thing the window's "Captura real" entry does, just at startup —
 //! handy for screenshots and for looking at the grid with no keyboard attached.
-//! `--tab` opens straight on one screen and `--advanced` starts with the
-//! unverified paths unlocked, so a screenshot shows the same screen every time.
+//! `--mouse-demo` starts on the local CH585 fixture, which is the only way to
+//! reach the mouse screen with no mouse plugged in (values stay labelled as a
+//! fixture). `--tab` opens straight on one screen and `--advanced` starts with
+//! the unverified paths unlocked, so a screenshot shows the same screen every
+//! time.
 
 use eframe::egui;
 
@@ -14,6 +18,14 @@ fn main() -> eframe::Result<()> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--demo" => std::env::set_var("EPOMAKER_GUI_DEMO", "1"),
+            "--mouse-demo" | "--board=mouse" => {
+                std::env::set_var("EPOMAKER_GUI_MOUSE_DEMO", "1")
+            }
+            "--board" => {
+                if args.next().as_deref() == Some("mouse") {
+                    std::env::set_var("EPOMAKER_GUI_MOUSE_DEMO", "1");
+                }
+            }
             "--advanced" => std::env::set_var("EPOMAKER_GUI_ADVANCED", "1"),
             "--tab" => {
                 if let Some(value) = args.next() {

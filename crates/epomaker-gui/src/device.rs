@@ -10,6 +10,21 @@ use epomaker_hid::discovery::Interface;
 use epomaker_hid::{VENDOR_USAGE, VENDOR_USAGE_PAGE};
 use epomaker_registry::{Family, Registry};
 
+/// What the catalogue says about a mouse: the sensor and the ceilings it
+/// declares. Only present for the CH585 mouse lineage, so the UI can hide the
+/// mouse tab for every keyboard instead of guessing from the product name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MouseInfo {
+    /// Sensor model the vendor declares, when it declares one. Several CH585
+    /// rows leave it `null`; a missing model disables the sensor-dependent
+    /// controls rather than assuming a sensor.
+    pub sensor: Option<String>,
+    /// DPI ceiling the config class declares.
+    pub max_dpi: u16,
+    /// Report rates the model exposes, ascending.
+    pub polling_hz: Vec<u16>,
+}
+
 /// One board as the device panel shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BoardInfo {
@@ -31,6 +46,8 @@ pub struct BoardInfo {
     pub config_collection: bool,
     /// Number of HID interfaces the board exposes.
     pub interfaces: usize,
+    /// `Some` only for a mouse the catalogue resolves as CH585.
+    pub mouse: Option<MouseInfo>,
 }
 
 impl BoardInfo {
@@ -46,6 +63,16 @@ impl BoardInfo {
     /// The board can be addressed by the proven gen2 slot flow.
     pub fn supports_slot_write(&self) -> bool {
         self.family_key == Some("gen2") && self.config_collection
+    }
+
+    /// The catalogue resolved this pair as a CH585 mouse.
+    pub fn is_mouse(&self) -> bool {
+        self.mouse.is_some()
+    }
+
+    /// A keyboard this GUI can read settings from (gen2 / yc500).
+    pub fn is_keyboard(&self) -> bool {
+        matches!(self.family_key, Some("gen2") | Some("yc500"))
     }
 
     pub fn summary(&self) -> String {
@@ -66,6 +93,7 @@ pub fn family_key(family: Family) -> Option<&'static str> {
         Family::RoyuanYc500 => Some("yc500"),
         Family::QmkVia => Some("via"),
         Family::Ruilianwei => Some("ruilianwei"),
+        Family::RoyuanCh585 => Some("ch585"),
         _ => None,
     }
 }
@@ -122,6 +150,7 @@ pub fn resolve(interfaces: &[Interface]) -> Vec<BoardInfo> {
             .iter()
             .any(|i| i.is(VENDOR_USAGE_PAGE, VENDOR_USAGE));
         let product = own.iter().find_map(|i| i.product.clone());
+        let mouse = mouse_info(&registry, vendor_id, product_id, family);
         out.push(BoardInfo {
             vendor_id,
             product_id,
@@ -133,10 +162,56 @@ pub fn resolve(interfaces: &[Interface]) -> Vec<BoardInfo> {
             candidates,
             config_collection,
             interfaces: own.len(),
+            mouse,
         });
     }
     out.sort_by(|a, b| a.usb().cmp(&b.usb()));
     out
+}
+
+/// Mouse capabilities for a CH585 pair, from the catalogue's per-row record.
+///
+/// Only the CH585 lineage counts as a mouse here: the family enum already says
+/// so (`RoyuanCh585` is the 8 kHz mouse stack), and a row with a known sensor
+/// is treated the same way. Everything else stays `None`, so no keyboard ever
+/// grows a mouse tab.
+pub fn mouse_info(
+    registry: &Registry,
+    vendor_id: u16,
+    product_id: u16,
+    family: Family,
+) -> Option<MouseInfo> {
+    let rows = registry.capabilities_for_usb(vendor_id, product_id);
+    let ch585 = family == Family::RoyuanCh585
+        || rows.iter().any(|row| {
+            row.family
+                .as_deref()
+                .is_some_and(|name| name.eq_ignore_ascii_case("RoyuanCh585"))
+        });
+    if !ch585 {
+        return None;
+    }
+    let sensor = rows
+        .iter()
+        .find_map(|row| row.sensor.value.as_ref().and_then(|s| s.model.clone()))
+        .filter(|name| !name.is_empty());
+    let max_dpi = rows
+        .iter()
+        .filter_map(|row| row.sensor.value.as_ref().and_then(|s| s.max_dpi))
+        .max()
+        .unwrap_or(0);
+    let mut polling_hz: Vec<u16> = rows
+        .iter()
+        .filter_map(|row| row.polling_hz.value.clone())
+        .flatten()
+        .collect();
+    polling_hz.sort_unstable();
+    polling_hz.dedup();
+    Some(MouseInfo {
+        sensor,
+        max_dpi: max_dpi.min(u16::MAX as u32) as u16,
+        polling_hz,
+    })
 }
 
 /// Enumerate the live HID tree and resolve it.
@@ -211,5 +286,29 @@ mod tests {
             assert!(!family_label(family).is_empty());
         }
         assert_eq!(family_key(Family::Sonix), None);
+    }
+
+    #[test]
+    fn a_ch585_pair_resolves_as_a_mouse_with_its_catalogue_ceilings() {
+        let interfaces = vec![iface(0x3151, 0x503A, 0xFFFF, 0x02, Some("EM5 PRO"))];
+        let boards = resolve(&interfaces);
+        assert_eq!(boards.len(), 1);
+        let board = &boards[0];
+        assert_eq!(board.family_key, Some("ch585"));
+        assert!(board.is_mouse());
+        assert!(!board.is_keyboard());
+        let mouse = board.mouse.as_ref().expect("mouse resolvido");
+        assert_eq!(mouse.max_dpi, 40_000);
+        assert!(mouse.polling_hz.contains(&8_000), "{:?}", mouse.polling_hz);
+        assert_eq!(mouse.sensor.as_deref(), None, "o catálogo não declara o sensor do EM5 PRO");
+    }
+
+    #[test]
+    fn a_keyboard_pair_never_grows_a_mouse_tab() {
+        let interfaces = vec![iface(0x3151, 0x5030, 0xFFFF, 0x02, Some("HE65 V2"))];
+        let board = &resolve(&interfaces)[0];
+        assert!(!board.is_mouse());
+        assert!(board.mouse.is_none());
+        assert!(board.is_keyboard());
     }
 }
