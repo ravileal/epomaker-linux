@@ -20,6 +20,7 @@ use epomaker_ops::{
 use crate::board::Board;
 use crate::error::CliError;
 use crate::write_path::{DiffReport, PlanReport};
+use epomaker_cli::read_plan::ReplyClass;
 
 // ------------------------------------------------------------------- captura
 
@@ -31,7 +32,62 @@ pub struct RegionBackupReport {
     pub family: BoardFamily,
     pub regions: usize,
     pub supported: usize,
+    /// Regiões que não foram capturadas, cada linha com o veredito na frente
+    /// (`ECO` ou `FALHA DE LEITURA`) — uma resposta de valor 0 não entra aqui.
     pub unsupported: Vec<String>,
+    /// O veredito de cada região, na classificação de três vias: `RESPOSTA`,
+    /// `RESPOSTA_VAZIA` ou `ECO`.
+    pub answers: Vec<RegionAnswer>,
+}
+
+/// O veredito de uma região inteira.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RegionAnswer {
+    pub region: String,
+    pub verdict: ReplyClass,
+}
+
+impl RegionAnswer {
+    pub fn describe(&self) -> String {
+        format!("{}: {}", self.region, self.verdict.label())
+    }
+}
+
+impl RegionBackupReport {
+    /// Uma linha por região, com o veredito — o relatório que substitui o
+    /// antigo "não suportada nesta placa" binário.
+    pub fn verdict_lines(&self) -> Vec<String> {
+        self.answers.iter().map(RegionAnswer::describe).collect()
+    }
+}
+
+/// Uma região inteira de bytes zero é resposta de valor 0, não silêncio.
+fn verdict_of_dump(dump: &RegionDump) -> Option<ReplyClass> {
+    match &dump.status {
+        RegionStatus::Supported => Some(if dump.bytes.iter().all(|byte| *byte == 0) {
+            ReplyClass::EmptyAnswer
+        } else {
+            ReplyClass::Answer
+        }),
+        RegionStatus::Unsupported { reason } if reason_is_echo(reason) => Some(ReplyClass::Echo),
+        RegionStatus::Unsupported { .. } => None,
+    }
+}
+
+/// O motivo de uma leitura recusada diz se foi eco ou falha de transporte.
+fn reason_is_echo(reason: &str) -> bool {
+    reason.contains("voltou ECO")
+        || reason.contains("eco do pedido")
+        || reason.contains("voltou como eco")
+}
+
+fn unsupported_line(kind: &str, reason: &str) -> String {
+    let verdict = if reason_is_echo(reason) {
+        "ECO"
+    } else {
+        "FALHA DE LEITURA"
+    };
+    format!("{kind}: {verdict} — {reason}")
 }
 
 /// Captura todas as regiões e grava o arquivo, conferindo por releitura.
@@ -71,9 +127,19 @@ pub fn capture_region<B: RegionBackend + ?Sized>(
         .iter()
         .filter_map(|dump| match &dump.status {
             RegionStatus::Unsupported { reason } => {
-                Some(format!("{}: {}", dump.kind.name(), reason))
+                Some(unsupported_line(dump.kind.name(), reason))
             }
             RegionStatus::Supported => None,
+        })
+        .collect::<Vec<_>>();
+    let answers = backup
+        .regions
+        .iter()
+        .filter_map(|dump| {
+            verdict_of_dump(dump).map(|verdict| RegionAnswer {
+                region: dump.kind.name().to_string(),
+                verdict,
+            })
         })
         .collect::<Vec<_>>();
     Ok(RegionBackupReport {
@@ -87,6 +153,7 @@ pub fn capture_region<B: RegionBackend + ?Sized>(
             .filter(|dump| dump.status.is_supported())
             .count(),
         unsupported,
+        answers,
     })
 }
 
@@ -674,4 +741,53 @@ pub fn plan_only(path: &Path, board: &Board) -> Result<PlanReport, CliError> {
     let prov = provider(family);
     backup.verify_matches(prov.as_ref())?;
     plan_region_report(prov.as_ref(), &backup)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use epomaker_ops::{RegionDump, RegionStatus};
+
+    fn dump(status: RegionStatus, bytes: &[u8]) -> RegionDump {
+        RegionDump {
+            kind: RegionKind::Settings,
+            status,
+            bytes: bytes.to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_region_of_zeros_is_an_empty_answer_not_a_refusal() {
+        let answered = dump(RegionStatus::Supported, &[0u8; 8]);
+        assert_eq!(verdict_of_dump(&answered), Some(ReplyClass::EmptyAnswer));
+
+        let filled = dump(RegionStatus::Supported, &[1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(verdict_of_dump(&filled), Some(ReplyClass::Answer));
+    }
+
+    #[test]
+    fn only_an_echo_keeps_the_old_unsupported_wording() {
+        let echo = dump(
+            RegionStatus::Unsupported {
+                reason: "0x8c voltou ECO: frame idêntico ao pedido".to_string(),
+            },
+            &[],
+        );
+        assert_eq!(verdict_of_dump(&echo), Some(ReplyClass::Echo));
+        let line = unsupported_line("per_key_lighting", "0x8c voltou ECO: frame idêntico");
+        assert!(line.starts_with("per_key_lighting: ECO —"), "{line}");
+
+        let failed = dump(
+            RegionStatus::Unsupported {
+                reason: "leitura falhou nesta placa: timeout".to_string(),
+            },
+            &[],
+        );
+        assert_eq!(verdict_of_dump(&failed), None);
+        let line = unsupported_line("macros", "leitura falhou nesta placa: timeout");
+        assert!(
+            line.starts_with("macros: FALHA DE LEITURA —"),
+            "falha de transporte não é 'não suportado': {line}"
+        );
+    }
 }

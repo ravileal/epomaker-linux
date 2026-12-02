@@ -19,10 +19,13 @@
 
 pub mod app;
 pub mod device;
+pub mod fnpage;
 pub mod frame;
 pub mod layout;
+pub mod macros;
 pub mod session;
 pub mod usage;
 
 pub use app::GuiApp;
 pub use frame::WritePlan;
+pub use macros::{ConfirmedMacro, MacroRow, MacroWritePlan};

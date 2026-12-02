@@ -40,8 +40,15 @@
 //!   dos da escrita (`PROTOCOL.md`, "Sleep timers") e um restore cego poderia
 //!   zerar temporizadores que não foram lidos.
 //!
-//! Toda leitura recusa o eco do próprio pedido (a assinatura de placa surda) e
-//! todo frame de escrita passa pelo checksum `0xFF - sum` do `royuan_codec`.
+//! Toda leitura classifica a resposta em três vias — `RESPOSTA`, `RESPOSTA_VAZIA`
+//! e `ECO` ([`crate::read_plan::ReplyClass`]) — em vez da regra antiga "frame
+//! idêntico ao pedido = não suportado". Medido na HE65 V2 (`3151:5030`,
+//! 2026-12-02): `0x84` `GET_PROFILE`, `0x86` `GET_DEBOUNCE`, `0x89`
+//! `GET_KBOPTION` e `0x91` `GET_SLEEPTIME` respondem; o "eco" de antes era
+//! checksum inválido nos frames de sonda e a resposta de valor 0, que a placa
+//! devolve copiando o pedido (`89 01 … 75` → `89 00 … 75`). Só `0x8C` e `0x97`
+//! devolvem o pedido inteiro. Todo frame de escrita passa pelo checksum
+//! `0xFF - sum` do `royuan_codec`.
 //!
 //! # Geometria por família
 //!
@@ -86,6 +93,8 @@ use royuan_codec::per_key::{
     decode_layers, encode_layer_read, encode_layer_write, LayerHeader, LAYER_BYTES,
 };
 use royuan_codec::{frame, ChecksumSlot, Family, KeymapPage, LayerKind, LedParam, Os, Speed};
+
+use crate::read_plan::{classify_reply, ReplyClass};
 
 /// Espera padrão entre enviar e ler, igual à do transporte da CLI.
 pub const SETTLE_MS: u64 = 20;
@@ -132,6 +141,52 @@ const MACRO_WRITE_PAGES: usize = MACRO_BYTES.div_ceil(BULK_PAYLOAD);
 const MACRO_LAST_PAGE_BYTES: usize = MACRO_BYTES - (MACRO_WRITE_PAGES - 1) * BULK_PAYLOAD;
 /// Bytes do bloco de opções (`settings`).
 const SETTINGS_BYTES: usize = 8;
+/// Nonce do byte 1 nos GETs de configuração.
+///
+/// O pedido do fornecedor de um GET é só o opcode; o byte 1 nunca é campo de
+/// entrada. Medido na HE65 V2 (`3151:5030`, 2026-12-02): `89 01 00 00 00 00 00
+/// 75` volta `89 00 00 00 00 00 00 75` — payload `01` virou `00` e o checksum
+/// ficou igual. Com o nonce, resposta de valor 0 deixa de ser confundida com
+/// eco: o payload zerado difere do pedido.
+pub const SETTINGS_NONCE: u8 = 0x01;
+/// Segundo nonce, usado só quando o primeiro volta idêntico ao pedido.
+///
+/// Um valor que coincide com o nonce (perfil 1 com nonce 1) devolve um frame
+/// byte-idêntico ao pedido, indistinguível de eco. Repetir a sonda com outro
+/// nonce separa os dois: eco devolve o novo pedido inteiro; a resposta devolve
+/// o valor de novo (agora diferente do pedido).
+pub const SETTINGS_NONCE_ALT: u8 = 0x02;
+
+/// Os quatro GETs de configuração, cada um com o seu veredito.
+///
+/// O blob da região `settings` só tem oito bytes (seis do `KBOPTION`, o
+/// debounce e uma reserva), então perfil e temporizadores não cabem nele. Ler
+/// os quatro mesmo assim prova que eles respondem e é o que impede o relatório
+/// de chamar de "não suportada" uma placa que está respondendo valor 0.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettingsRegisters {
+    /// Perfil ativo (`GET_PROFILE`, 0x84 no gen2) — byte 1 da resposta.
+    pub profile: u8,
+    /// Seis bytes do bloco de opções (`GET_KBOPTION`), bytes 1..7.
+    pub options: [u8; 6],
+    /// Debounce em ms (`GET_DEBOUNCE`) — byte 1 no gen2, 2 no yc500.
+    pub debounce: u8,
+    /// Payload cru do `GET_SLEEPTIME`, bytes 1..7 (os offsets dependem da
+    /// família e da escrita; aqui não se interpreta).
+    pub sleep: [u8; 6],
+    /// Veredito de cada leitura, na ordem em que os frames saíram.
+    pub verdicts: [(&'static str, ReplyClass); 4],
+}
+
+impl SettingsRegisters {
+    /// Uma linha por veredito, para relatório: `GET_PROFILE RESPOSTA`.
+    pub fn render_verdicts(&self) -> Vec<String> {
+        self.verdicts
+            .iter()
+            .map(|(name, class)| format!("{name} {}", class.label()))
+            .collect()
+    }
+}
 
 /// Perfis que a família endereça (4 no gen2, 8 no yc500).
 pub fn royuan_profiles(family: Family) -> usize {
@@ -309,7 +364,29 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
 
     // ------------------------------------------------------------- primitivas
 
-    /// `GET`: envia e exige uma resposta que não seja o nosso próprio frame.
+    /// Envia um frame e conta a leitura; um `Err` é transporte, nunca
+    /// "sem resposta".
+    fn exchange(
+        &mut self,
+        request: &[u8; REPORT_LEN],
+        region: &str,
+    ) -> Result<[u8; REPORT_LEN], OpError> {
+        let reply = self
+            .io
+            .exchange(request, self.settle_ms)
+            .map_err(|reason| OpError::ReadFailed {
+                region: region.to_string(),
+                reason,
+            })?;
+        self.reads += 1;
+        Ok(reply)
+    }
+
+    /// `GET`: envia e classifica a resposta em três vias.
+    ///
+    /// Só `ECO` é falha — `RESPOSTA` e `RESPOSTA_VAZIA` (valor 0 legítimo) são
+    /// resposta. A regra antiga, "frame idêntico ao pedido = não suportado",
+    /// transformava a resposta de valor 0 em opcode inexistente.
     fn get(
         &mut self,
         opcode: u8,
@@ -317,21 +394,50 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         region: &str,
     ) -> Result<[u8; REPORT_LEN], OpError> {
         let request = packet(opcode, payload);
-        let reply = self
-            .io
-            .exchange(&request, self.settle_ms)
-            .map_err(|reason| OpError::ReadFailed {
+        let reply = self.exchange(&request, region)?;
+        match classify_reply(&request, &reply) {
+            ReplyClass::Echo => Err(OpError::ReadFailed {
                 region: region.to_string(),
-                reason,
-            })?;
-        self.reads += 1;
-        if reply == request {
+                reason: format!(
+                    "0x{opcode:02x} voltou ECO: o frame é idêntico ao pedido byte a byte; a placa \
+                     não respondeu"
+                ),
+            }),
+            ReplyClass::Answer | ReplyClass::EmptyAnswer => Ok(reply),
+        }
+    }
+
+    /// `GET` de configuração com nonce no byte 1.
+    ///
+    /// Devolve o frame e o veredito. Só quando o primeiro nonce volta
+    /// byte-idêntico ao pedido é que uma segunda sonda com outro nonce é feita:
+    /// um eco devolve o novo pedido inteiro; um valor que calhava de ser igual
+    /// ao nonce (perfil 1 com nonce 1) devolve o valor e vira `RESPOSTA`.
+    fn get_classified(
+        &mut self,
+        opcode: u8,
+        region: &str,
+    ) -> Result<([u8; REPORT_LEN], ReplyClass), OpError> {
+        let request = packet(opcode, &[SETTINGS_NONCE]);
+        let reply = self.exchange(&request, region)?;
+        let class = classify_reply(&request, &reply);
+        if class != ReplyClass::Echo {
+            return Ok((reply, class));
+        }
+        let alt = packet(opcode, &[SETTINGS_NONCE_ALT]);
+        let reply = self.exchange(&alt, region)?;
+        let class = classify_reply(&alt, &reply);
+        if class == ReplyClass::Echo {
             return Err(OpError::ReadFailed {
                 region: region.to_string(),
-                reason: format!("0x{opcode:02x} voltou como eco do pedido; a placa não respondeu"),
+                reason: format!(
+                    "0x{opcode:02x} voltou ECO: frame idêntico ao pedido nas duas sondas \
+                     (nonce 0x{SETTINGS_NONCE:02x} e 0x{SETTINGS_NONCE_ALT:02x}); a placa não \
+                     responde a este opcode"
+                ),
             });
         }
-        Ok(reply)
+        Ok((reply, class))
     }
 
     /// `SET`: um frame e nenhuma resposta esperada.
@@ -457,12 +563,7 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
     ///
     /// O primeiro login é o único que não espera: o `read_gap` existe para
     /// espaçar a rajada, não para atrasar o começo.
-    fn macro_page(
-        &mut self,
-        slot: u8,
-        page: u8,
-        first: bool,
-    ) -> Result<[u8; REPORT_LEN], OpError> {
+    fn macro_page(&mut self, slot: u8, page: u8, first: bool) -> Result<[u8; REPORT_LEN], OpError> {
         let opcode = self.family.macro_get();
         let request = packet(opcode, &[slot, page]);
         if !first {
@@ -471,17 +572,11 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         }
         let mut attempt = 0u32;
         loop {
-            let reply =
-                self.io
-                    .exchange(&request, self.settle_ms)
-                    .map_err(|reason| OpError::ReadFailed {
-                        region: "macros".to_string(),
-                        reason,
-                    })?;
-            self.reads += 1;
+            let reply = self.exchange(&request, "macros")?;
             // A resposta de macro é o blob cru (sem eco de opcode); só o eco
-            // literal do nosso pedido é recusado.
-            if reply != request {
+            // literal do nosso pedido é recusado — RESPOSTA e RESPOSTA_VAZIA
+            // (página toda zero) são páginas.
+            if classify_reply(&request, &reply).is_answer() {
                 return Ok(reply);
             }
             if attempt >= MACRO_ECHO_RETRIES {
@@ -513,18 +608,12 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
             })?;
         let mut replies = Vec::with_capacity(requests.len());
         for request in requests {
-            let reply = self
-                .io
-                .exchange(&request, self.settle_ms)
-                .map_err(|reason| OpError::ReadFailed {
-                    region: "per_key_lighting".to_string(),
-                    reason,
-                })?;
-            self.reads += 1;
-            if reply == request {
+            let reply = self.exchange(&request, "per_key_lighting")?;
+            if !classify_reply(&request, &reply).is_answer() {
                 return Err(OpError::ReadFailed {
                     region: "per_key_lighting".to_string(),
-                    reason: "0x8c voltou como eco do pedido; a placa não respondeu".to_string(),
+                    reason: "0x8c voltou ECO: frame idêntico ao pedido byte a byte; a placa não respondeu"
+                        .to_string(),
                 });
             }
             replies.push(reply);
@@ -537,13 +626,51 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         Ok(bytes)
     }
 
+    /// Lê os quatro GETs de configuração com a classificação de três vias.
+    ///
+    /// O blob da região só carrega o `KBOPTION` (seis bytes) e o debounce; o
+    /// perfil (`0x84`) e os temporizadores (`0x91`) não têm byte reservado, mas
+    /// são lidos de qualquer forma — é a leitura deles que prova que a placa
+    /// responde e que um valor zero é resposta, não eco.
+    pub fn read_settings_registers(&mut self) -> Result<SettingsRegisters, OpError> {
+        let (options, options_class) =
+            self.get_classified(self.family.options_get(), "settings (GET_KBOPTION)")?;
+        let mut option_bytes = [0u8; 6];
+        option_bytes.copy_from_slice(&options[1..7]);
+
+        let (debounce, debounce_class) =
+            self.get_classified(self.family.debounce_get(), "settings (GET_DEBOUNCE)")?;
+
+        let (profile, profile_class) =
+            self.get_classified(self.family.profile_get(), "settings (GET_PROFILE)")?;
+
+        let (sleep, sleep_class) =
+            self.get_classified(self.family.sleep_get(), "settings (GET_SLEEPTIME)")?;
+        let mut sleep_bytes = [0u8; 6];
+        sleep_bytes.copy_from_slice(&sleep[1..7]);
+
+        Ok(SettingsRegisters {
+            profile: profile[1],
+            options: option_bytes,
+            debounce: debounce[debounce_value_index(self.family)],
+            sleep: sleep_bytes,
+            verdicts: [
+                ("GET_KBOPTION", options_class),
+                ("GET_DEBOUNCE", debounce_class),
+                ("GET_PROFILE", profile_class),
+                ("GET_SLEEPTIME", sleep_class),
+            ],
+        })
+    }
+
     fn read_settings(&mut self) -> Result<Vec<u8>, OpError> {
-        let reply = self.get(self.family.options_get(), &[], "settings")?;
+        let values = self.read_settings_registers()?;
         // Seis bytes do bloco de opções cabem antes do checksum (byte 7); o
-        // debounce vem do seu próprio GET, e o oitavo byte é reserva.
-        let mut bytes = reply[1..7].to_vec();
-        let debounce = self.get(self.family.debounce_get(), &[], "settings")?;
-        bytes.push(debounce[debounce_value_index(self.family)]);
+        // debounce vem do seu próprio GET, e o oitavo byte é reserva — perfil
+        // e temporizadores não são escritos por esta região, então guardá-los
+        // aqui faria um backup antigo (byte 7 = 0) divergir na releitura.
+        let mut bytes = values.options.to_vec();
+        bytes.push(values.debounce);
         bytes.push(0);
         Ok(bytes)
     }
@@ -1783,5 +1910,167 @@ mod tests {
             1 + MACRO_ECHO_RETRIES as usize,
             "desiste na primeira página: não percorre os 200 frames"
         );
+    }
+
+    // ---------------------------------------- GETs de configuração (três vias)
+
+    /// Firmware falso dos quatro GETs de configuração.
+    ///
+    /// Como a placa medida, ele copia o pedido e sobrescreve só os bytes de
+    /// payload — o checksum do pedido fica igual. `echoing` lista os opcodes
+    /// que devolvem o pedido inteiro (não implementados).
+    struct SettingsBoard {
+        family: Family,
+        options: [u8; 6],
+        debounce: u8,
+        profile: u8,
+        sleep: [u8; 6],
+        echoing: Vec<u8>,
+        sent: Vec<[u8; REPORT_LEN]>,
+    }
+
+    impl SettingsBoard {
+        fn new(family: Family) -> Self {
+            Self {
+                family,
+                options: [0u8; 6],
+                debounce: 0,
+                profile: 0,
+                sleep: [0u8; 6],
+                echoing: Vec::new(),
+                sent: Vec::new(),
+            }
+        }
+
+        fn reply(&self, request: &[u8; REPORT_LEN]) -> [u8; REPORT_LEN] {
+            let op = request[0];
+            if self.echoing.contains(&op) {
+                return *request;
+            }
+            let mut reply = *request;
+            match op {
+                op if op == self.family.options_get() => reply[1..7].copy_from_slice(&self.options),
+                op if op == self.family.debounce_get() => {
+                    reply[debounce_value_index(self.family)] = self.debounce
+                }
+                op if op == self.family.profile_get() => reply[1] = self.profile,
+                op if op == self.family.sleep_get() => reply[1..7].copy_from_slice(&self.sleep),
+                _ => return *request,
+            }
+            reply
+        }
+
+        fn frames_for(&self, opcode: u8) -> usize {
+            self.sent.iter().filter(|frame| frame[0] == opcode).count()
+        }
+    }
+
+    impl FrameIo for SettingsBoard {
+        fn send_frame(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+            self.sent.push(*frame);
+            Ok(())
+        }
+
+        fn recv_frame(&mut self) -> Result<[u8; REPORT_LEN], String> {
+            Err("o dublê responde no exchange".to_string())
+        }
+
+        fn exchange(
+            &mut self,
+            frame: &[u8; REPORT_LEN],
+            _settle_ms: u64,
+        ) -> Result<[u8; REPORT_LEN], String> {
+            let reply = self.reply(frame);
+            self.sent.push(*frame);
+            Ok(reply)
+        }
+    }
+
+    #[test]
+    fn a_zero_value_register_is_an_empty_answer_not_an_echo() {
+        let mut region =
+            RoyuanRegion::new(SettingsBoard::new(Family::Gen2), Family::Gen2).with_sleeper(|_| {});
+        let values = region.read_settings_registers().unwrap();
+
+        assert_eq!(values.profile, 0);
+        assert_eq!(values.options, [0u8; 6]);
+        assert_eq!(values.debounce, 0);
+        assert_eq!(values.sleep, [0u8; 6]);
+        for (name, class) in values.verdicts {
+            assert_eq!(class, ReplyClass::EmptyAnswer, "{name}");
+            assert!(class.is_answer(), "{name}: valor 0 é resposta");
+        }
+        // O blob da região continua com a reserva zerada.
+        let blob = region.read_region(RegionKind::Settings).unwrap();
+        assert_eq!(blob, vec![0u8; SETTINGS_BYTES]);
+    }
+
+    #[test]
+    fn the_four_registers_answer_with_their_own_values() {
+        let mut board = SettingsBoard::new(Family::Gen2);
+        board.profile = 2;
+        board.debounce = 4;
+        board.options = [1, 2, 3, 4, 5, 6];
+        board.sleep = [0x0C, 0x1E, 0x78, 0x3C, 0, 0];
+        let mut region = RoyuanRegion::new(board, Family::Gen2).with_sleeper(|_| {});
+
+        // Primeiro o blob da região, depois os registradores sozinhos — assim
+        // a contagem de frames não soma as duas leituras.
+        let blob = region.read_region(RegionKind::Settings).unwrap();
+        assert_eq!(blob, vec![1, 2, 3, 4, 5, 6, 4, 0]);
+        region.io_mut().sent.clear();
+
+        let values = region.read_settings_registers().unwrap();
+        assert_eq!(values.profile, 2);
+        assert_eq!(values.options, [1, 2, 3, 4, 5, 6]);
+        assert_eq!(values.debounce, 4);
+        assert_eq!(values.sleep, [0x0C, 0x1E, 0x78, 0x3C, 0, 0]);
+        for (name, class) in values.verdicts {
+            assert_eq!(class, ReplyClass::Answer, "{name}");
+        }
+        // Uma sonda por registrador: nenhum retry quando a resposta difere.
+        for opcode in [
+            Family::Gen2.options_get(),
+            Family::Gen2.debounce_get(),
+            Family::Gen2.profile_get(),
+            Family::Gen2.sleep_get(),
+        ] {
+            assert_eq!(region.io().frames_for(opcode), 1, "0x{opcode:02x}");
+        }
+    }
+
+    #[test]
+    fn a_register_that_echoes_is_eco_and_fails_the_region() {
+        let mut board = SettingsBoard::new(Family::Gen2);
+        board.echoing.push(Family::Gen2.profile_get());
+        let mut region = RoyuanRegion::new(board, Family::Gen2).with_sleeper(|_| {});
+
+        let error = region.read_settings_registers().unwrap_err();
+        let text = error.to_string();
+        assert!(text.contains("0x84 voltou ECO"), "{text}");
+        assert!(text.contains("duas sondas"), "{text}");
+        assert_eq!(
+            region.io().frames_for(Family::Gen2.profile_get()),
+            2,
+            "uma sonda por nonce, e desiste"
+        );
+        // As leituras anteriores (opções e debounce) responderam normalmente.
+        assert_eq!(region.io().frames_for(Family::Gen2.options_get()), 1);
+    }
+
+    #[test]
+    fn a_value_that_equals_the_nonce_is_rescued_by_the_second_probe() {
+        // Perfil 1 com nonce 1: o frame de resposta é byte-idêntico ao pedido.
+        // A segunda sonda (nonce 2) devolve o mesmo valor e o veredito vira
+        // RESPOSTA — o opcode não é chamado de não suportado.
+        let mut board = SettingsBoard::new(Family::Gen2);
+        board.profile = SETTINGS_NONCE;
+        let mut region = RoyuanRegion::new(board, Family::Gen2).with_sleeper(|_| {});
+
+        let values = region.read_settings_registers().unwrap();
+        assert_eq!(values.profile, 1);
+        assert_eq!(values.verdicts[2].0, "GET_PROFILE");
+        assert_eq!(values.verdicts[2].1, ReplyClass::Answer);
+        assert_eq!(region.io().frames_for(Family::Gen2.profile_get()), 2);
     }
 }

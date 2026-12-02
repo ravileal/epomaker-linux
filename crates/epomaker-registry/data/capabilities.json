@@ -1,0 +1,5369 @@
+{
+ "note": "Per-model capabilities for every row of inventory.json. Every value carries the vendor source and a confidence: vendor_record (a per-model vendor record), class_inference (the config class the record instantiates) or unknown (no source on disk).",
+ "sources": {
+  "hub": "re/vendor/index-DOA6YhL7.js",
+  "hub_pretty": "re/vendor/bundle.pretty.js",
+  "app": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js",
+  "inventory": "crates/epomaker-registry/data/inventory.json"
+ },
+ "records": [
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "KiiBOOM Cybrix30",
+   "configClass": "PE",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": 4,
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 4230, field layer)",
+    "confidence": "vendor_record"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68264 (class PE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json wirelessVid/wirelessPid (0x3151:0x5026)",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": false,
+     "press_range_mm": [
+      0.1,
+      3.3
+     ],
+     "lift_range_mm": null,
+     "step_mm": 0.005
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 4230, other.travelSetting)",
+    "confidence": "vendor_record"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68264 (class PE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": {
+     "replaceable": true,
+     "switch_types": [
+      "云玉磁轴"
+     ]
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 4230, other.isSwitchReplaceable/supportedSwitchTypes)",
+    "confidence": "vendor_record"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "EPOMAKER RT85",
+   "configClass": "OE",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": {
+     "kind": "oled",
+     "width": 320,
+     "height": 172
+    },
+    "source": "re/vendor/bundle.pretty.js:68163 (class OE) oledConfig.isSupportOLED/oledWidth/oledHeight",
+    "confidence": "class_inference"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68163 (class OE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json wirelessVid/wirelessPid (0x3151:0x5006)",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68163 (class OE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68163 (class OE) oledConfig.isSupportLanguage",
+    "confidence": "class_inference"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "EPOMAKER Glyph",
+   "configClass": "AE",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": {
+     "kind": "oled",
+     "width": 394,
+     "height": 142
+    },
+    "source": "re/vendor/bundle.pretty.js:68176 (class AE) oledConfig.isSupportOLED/oledWidth/oledHeight",
+    "confidence": "class_inference"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68176 (class AE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68176 (class AE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68176 (class AE) oledConfig.isSupportLanguage",
+    "confidence": "class_inference"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "EPOMAKER RT100 Pro",
+   "configClass": "jE",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": {
+     "kind": "oled",
+     "width": 240,
+     "height": 240
+    },
+    "source": "re/vendor/bundle.pretty.js:68184 (class jE) oledConfig.isSupportOLED/oledWidth/oledHeight",
+    "confidence": "class_inference"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68184 (class jE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json wirelessVid/wirelessPid (0x3151:0x5006)",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68184 (class jE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68184 (class jE) oledConfig.isSupportLanguage",
+    "confidence": "class_inference"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "EPOMAKER RT75",
+   "configClass": "ME",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": {
+     "kind": "oled",
+     "width": 240,
+     "height": 240
+    },
+    "source": "re/vendor/bundle.pretty.js:68189 (class ME) oledConfig.isSupportOLED/oledWidth/oledHeight",
+    "confidence": "class_inference"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68189 (class ME) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json wirelessVid/wirelessPid (0x3151:0x5006)",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68189 (class ME) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68189 (class ME) oledConfig.isSupportLanguage",
+    "confidence": "class_inference"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "EPOMAKER G84 HE",
+   "configClass": "kD",
+   "family": "RoyuanGen2",
+   "layers": {
+    "value": 4,
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 2959, field layer)",
+    "confidence": "vendor_record"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68197 (class NE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json wirelessVid/wirelessPid (0x3151:0x5038)",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": null,
+     "press_range_mm": [
+      0.1,
+      3.3
+     ],
+     "lift_range_mm": null,
+     "step_mm": null
+    },
+    "source": "re/vendor/bundle.pretty.js:68197 (class NE) magneticAxisConfig.isSupportMagneticAxis/triggerKeyStroke",
+    "confidence": "class_inference"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68197 (class NE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:68197 (class NE) otherSettingsConfig.supportReportRate/reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": {
+     "replaceable": true,
+     "switch_types": []
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 2959, other.isSwitchReplaceable/supportedSwitchTypes)",
+    "confidence": "vendor_record"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "EPOMAKER HE65 V2 TMR",
+   "configClass": "ZE",
+   "family": "RoyuanGen2",
+   "layers": {
+    "value": 4,
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3417, field layer)",
+    "confidence": "vendor_record"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68479 (class ZE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": true,
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3417, other.knobKeyCodes)",
+    "confidence": "vendor_record"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json wirelessVid/wirelessPid (0x3151:0x5038)",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": null,
+     "press_range_mm": [
+      0.1,
+      3.3
+     ],
+     "lift_range_mm": null,
+     "step_mm": null
+    },
+    "source": "re/vendor/bundle.pretty.js:68479 (class ZE) magneticAxisConfig.isSupportMagneticAxis/triggerKeyStroke",
+    "confidence": "class_inference"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68479 (class ZE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:68479 (class ZE) otherSettingsConfig.supportReportRate/reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": {
+     "replaceable": true,
+     "switch_types": [
+      "云玉磁轴",
+      "磁玉",
+      "磁玉pro",
+      "磁玉gaming",
+      "天王",
+      "万磁王",
+      "机械轴"
+     ]
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3417, other.isSwitchReplaceable/supportedSwitchTypes)",
+    "confidence": "vendor_record"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "EPOMAKER HE75 V2 TMR",
+   "configClass": "$E",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": 2,
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3613, field layer)",
+    "confidence": "vendor_record"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68515 (class $E) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": true,
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3613, other.knobKeyCodes)",
+    "confidence": "vendor_record"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": false,
+     "press_range_mm": [
+      0.1,
+      3.3
+     ],
+     "lift_range_mm": null,
+     "step_mm": 0.01
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3613, other.travelSetting)",
+    "confidence": "vendor_record"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68515 (class $E) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:68515 (class $E) otherSettingsConfig.supportReportRate/reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": {
+     "replaceable": true,
+     "switch_types": [
+      "云玉磁轴",
+      "泰山轴",
+      "磁玉pro",
+      "万磁王"
+     ]
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3613, other.isSwitchReplaceable/supportedSwitchTypes)",
+    "confidence": "vendor_record"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20564,
+   "name": "EPOMAKER HE75 V2",
+   "configClass": "QE",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": 2,
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3518, field layer)",
+    "confidence": "vendor_record"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68495 (class QE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": true,
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3518, other.knobKeyCodes)",
+    "confidence": "vendor_record"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json wirelessVid/wirelessPid (0x3151:0x5038)",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": null,
+     "press_range_mm": [
+      0.1,
+      3.3
+     ],
+     "lift_range_mm": null,
+     "step_mm": null
+    },
+    "source": "re/vendor/bundle.pretty.js:68495 (class QE) magneticAxisConfig.isSupportMagneticAxis/triggerKeyStroke",
+    "confidence": "class_inference"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68495 (class QE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:68495 (class QE) otherSettingsConfig.supportReportRate/reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": {
+     "replaceable": true,
+     "switch_types": [
+      "灭霸轴",
+      "白星",
+      "云玉磁轴"
+     ]
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3518, other.isSwitchReplaceable/supportedSwitchTypes)",
+    "confidence": "vendor_record"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "EPOMAKER HE75 Mag",
+   "configClass": "IE",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": 4,
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 2520, field layer)",
+    "confidence": "vendor_record"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68294 (class IE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json wirelessVid/wirelessPid (0x3151:0x502b)",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": true,
+     "press_range_mm": [
+      0.01,
+      2
+     ],
+     "lift_range_mm": [
+      0.01,
+      2
+     ],
+     "step_mm": 0.02
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 2520, other.travelSetting)",
+    "confidence": "vendor_record"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68294 (class IE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:68294 (class IE) otherSettingsConfig.supportReportRate/reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": {
+     "replaceable": true,
+     "switch_types": [
+      "磁白轴",
+      "高特",
+      "磁玉",
+      "磁玉pro",
+      "磁玉gaming",
+      "天王",
+      "万磁王"
+     ]
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 2520, other.isSwitchReplaceable/supportedSwitchTypes)",
+    "confidence": "vendor_record"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "EPOMAKER HE75 Mag",
+   "configClass": "LE",
+   "family": "RoyuanGen2",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68302 (class LE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": null,
+     "press_range_mm": [
+      0.1,
+      3.3
+     ],
+     "lift_range_mm": null,
+     "step_mm": null
+    },
+    "source": "re/vendor/bundle.pretty.js:68302 (class LE) magneticAxisConfig.isSupportMagneticAxis/triggerKeyStroke",
+    "confidence": "class_inference"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68302 (class LE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Phantom 81 V4",
+   "configClass": "RE",
+   "family": "RoyuanGen2",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68320 (class RE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json description mentions a knob",
+    "confidence": "vendor_record"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68320 (class RE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Phantom 64",
+   "configClass": "zE",
+   "family": "RoyuanGen2",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": {
+     "kind": "oled",
+     "width": 240,
+     "height": 240
+    },
+    "source": "re/vendor/bundle.pretty.js:68325 (class zE) oledConfig.isSupportOLED/oledWidth/oledHeight",
+    "confidence": "class_inference"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68325 (class zE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68325 (class zE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68325 (class zE) oledConfig.isSupportLanguage",
+    "confidence": "class_inference"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Phantom 98",
+   "configClass": "BE",
+   "family": "RoyuanGen2",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68330 (class BE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json description mentions a knob",
+    "confidence": "vendor_record"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68330 (class BE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Phantom 68",
+   "configClass": "VE",
+   "family": "RoyuanGen2",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68335 (class VE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68335 (class VE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Phantom 21",
+   "configClass": "HE",
+   "family": "RoyuanGen2",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68340 (class HE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json description mentions a knob",
+    "confidence": "vendor_record"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68340 (class HE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Phantom 81 V2",
+   "configClass": "UE",
+   "family": "RoyuanGen2",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68345 (class UE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json description mentions a knob",
+    "confidence": "vendor_record"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68345 (class UE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Phantom 81 V3",
+   "configClass": "GE",
+   "family": "RoyuanGen2",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68355 (class GE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json description mentions a knob",
+    "confidence": "vendor_record"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68355 (class GE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "KiiBOOM Breeze 75",
+   "configClass": "WE",
+   "family": "RoyuanGen2",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68350 (class WE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json description mentions a knob",
+    "confidence": "vendor_record"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68350 (class WE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "EPOMAKER HE60 Wireless",
+   "configClass": "XE",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": 4,
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3692, field layer)",
+    "confidence": "vendor_record"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68423 (class XE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json wirelessVid/wirelessPid (0x3151:0x5038)",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": false,
+     "press_range_mm": [
+      0.1,
+      3.3
+     ],
+     "lift_range_mm": null,
+     "step_mm": 0.005
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3692, other.travelSetting)",
+    "confidence": "vendor_record"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68423 (class XE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": {
+     "replaceable": true,
+     "switch_types": [
+      "云玉磁轴",
+      "磁玉",
+      "磁玉pro",
+      "磁玉gaming",
+      "天王",
+      "万磁王"
+     ]
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3692, other.isSwitchReplaceable/supportedSwitchTypes)",
+    "confidence": "vendor_record"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "EPOMAKER HE60 Wireless",
+   "configClass": "XE",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": 4,
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3692, field layer)",
+    "confidence": "vendor_record"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68423 (class XE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": false,
+     "press_range_mm": [
+      0.1,
+      3.3
+     ],
+     "lift_range_mm": null,
+     "step_mm": 0.005
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3692, other.travelSetting)",
+    "confidence": "vendor_record"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68423 (class XE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": {
+     "replaceable": true,
+     "switch_types": [
+      "云玉磁轴",
+      "磁玉",
+      "磁玉pro",
+      "磁玉gaming",
+      "天王",
+      "万磁王"
+     ]
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3692, other.isSwitchReplaceable/supportedSwitchTypes)",
+    "confidence": "vendor_record"
+   }
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "EPOMAKER G84 HE JIS",
+   "configClass": "FE",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": 4,
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3703, field layer)",
+    "confidence": "vendor_record"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68274 (class FE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json wirelessVid/wirelessPid (0x3151:0x5038)",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": null,
+     "press_range_mm": [
+      0.1,
+      3.3
+     ],
+     "lift_range_mm": null,
+     "step_mm": null
+    },
+    "source": "re/vendor/bundle.pretty.js:68274 (class FE) magneticAxisConfig.isSupportMagneticAxis/triggerKeyStroke",
+    "confidence": "class_inference"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68274 (class FE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:68274 (class FE) otherSettingsConfig.supportReportRate/reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": {
+     "replaceable": true,
+     "switch_types": [
+      "高特",
+      "磁玉",
+      "磁玉pro",
+      "磁玉gaming",
+      "天王",
+      "万磁王"
+     ]
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3703, other.isSwitchReplaceable/supportedSwitchTypes)",
+    "confidence": "vendor_record"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "EPOMAKER HE108",
+   "configClass": "eD",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": 4,
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3365, field layer)",
+    "confidence": "vendor_record"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68549 (class eD) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json wirelessVid/wirelessPid (0x3151:0x5038)",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": false,
+     "press_range_mm": [
+      0.1,
+      3.3
+     ],
+     "lift_range_mm": null,
+     "step_mm": 0.005
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3365, other.travelSetting)",
+    "confidence": "vendor_record"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68549 (class eD) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:68549 (class eD) otherSettingsConfig.supportReportRate/reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": {
+     "replaceable": true,
+     "switch_types": [
+      "高特",
+      "磁玉",
+      "磁玉pro",
+      "磁玉gaming",
+      "天王",
+      "万磁王",
+      "高特静音磁轴",
+      "赤霄轴"
+     ]
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 3365, other.isSwitchReplaceable/supportedSwitchTypes)",
+    "confidence": "vendor_record"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20489,
+   "name": "KiiBOOM Cybrix 29",
+   "configClass": "KE",
+   "family": "RoyuanGen2",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68360 (class KE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json description mentions a knob",
+    "confidence": "vendor_record"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": null,
+     "press_range_mm": [
+      0.1,
+      3.3
+     ],
+     "lift_range_mm": null,
+     "step_mm": null
+    },
+    "source": "re/vendor/bundle.pretty.js:68360 (class KE) magneticAxisConfig.isSupportMagneticAxis/triggerKeyStroke",
+    "confidence": "class_inference"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68360 (class KE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "EPOMAKER HE68 Lite",
+   "configClass": "qE",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": 4,
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 2762, field layer)",
+    "confidence": "vendor_record"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68378 (class qE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": null,
+     "press_range_mm": [
+      0.1,
+      3.3
+     ],
+     "lift_range_mm": null,
+     "step_mm": null
+    },
+    "source": "re/vendor/bundle.pretty.js:68378 (class qE) magneticAxisConfig.isSupportMagneticAxis/triggerKeyStroke",
+    "confidence": "class_inference"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68378 (class qE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:68378 (class qE) otherSettingsConfig.supportReportRate/reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": {
+     "replaceable": true,
+     "switch_types": [
+      "高特",
+      "磁玉",
+      "磁玉pro",
+      "磁玉gaming",
+      "天王",
+      "万磁王",
+      "冰玉"
+     ]
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 2762, other.isSwitchReplaceable/supportedSwitchTypes)",
+    "confidence": "vendor_record"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "EPOMAKER HE68 Mag",
+   "configClass": "YE",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": 4,
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 2465, field layer)",
+    "confidence": "vendor_record"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68403 (class YE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": null,
+     "press_range_mm": [
+      0.1,
+      3.3
+     ],
+     "lift_range_mm": null,
+     "step_mm": null
+    },
+    "source": "re/vendor/bundle.pretty.js:68403 (class YE) magneticAxisConfig.isSupportMagneticAxis/triggerKeyStroke",
+    "confidence": "class_inference"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68403 (class YE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:68403 (class YE) otherSettingsConfig.supportReportRate/reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": {
+     "replaceable": true,
+     "switch_types": [
+      "高特",
+      "磁玉",
+      "磁玉pro",
+      "磁玉gaming",
+      "天王",
+      "万磁王",
+      "冰玉"
+     ]
+    },
+    "source": "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:365 (id 2465, other.isSwitchReplaceable/supportedSwitchTypes)",
+    "confidence": "vendor_record"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "EPOMAKER TH80 V2",
+   "configClass": "kE",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:68168 (class kE) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json wirelessVid/wirelessPid (0x3151:0x5052)",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:68168 (class kE) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20552,
+   "name": null,
+   "configClass": null,
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json (row has no configClass) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": null,
+    "source": "class carries no macroConfig",
+    "confidence": "unknown"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20554,
+   "name": null,
+   "configClass": null,
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json (row has no configClass) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": null,
+    "source": "class carries no macroConfig",
+    "confidence": "unknown"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "EPOMAKER EM5 PRO",
+   "configClass": "Wk",
+   "family": "RoyuanCh585",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": false,
+    "source": "re/vendor/bundle.pretty.js:73723 (class Wk) ledConfig.isSupportCustomLED=false (single-zone mouse)",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:73723 (class Wk) mouseConfig.isSupportBattery",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:73723 (class Wk) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:73723 (class Wk) mouseConfig.isSupport8KPolling / reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": {
+     "model": null,
+     "max_dpi": 40000
+    },
+    "source": "re/vendor/bundle.pretty.js:73723 (class Wk) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20544,
+   "name": "EPOMAKER EM5 PRO",
+   "configClass": "Wk",
+   "family": "RoyuanCh585",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": false,
+    "source": "re/vendor/bundle.pretty.js:73723 (class Wk) ledConfig.isSupportCustomLED=false (single-zone mouse)",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:73723 (class Wk) mouseConfig.isSupportBattery",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json connectionMode=receiver",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:73723 (class Wk) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:73723 (class Wk) mouseConfig.isSupport8KPolling / reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": {
+     "model": null,
+     "max_dpi": 40000
+    },
+    "source": "re/vendor/bundle.pretty.js:73723 (class Wk) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "EPOMAKER Click Lite",
+   "configClass": "yk",
+   "family": "RoyuanCh585",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": false,
+    "source": "re/vendor/bundle.pretty.js:72475 (class yk) ledConfig.isSupportCustomLED=false (single-zone mouse)",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:72475 (class yk) mouseConfig.isSupportBattery",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:72475 (class yk) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000
+    ],
+    "source": "re/vendor/bundle.pretty.js:72475 (class yk) mouseConfig.isSupport8KPolling / reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": {
+     "model": "PAW3311",
+     "max_dpi": 12000
+    },
+    "source": "re/vendor/bundle.pretty.js:72475 (class yk) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "EPOMAKER Click",
+   "configClass": "Ck",
+   "family": "RoyuanCh585",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": false,
+    "source": "re/vendor/bundle.pretty.js:72762 (class Ck) ledConfig.isSupportCustomLED=false (single-zone mouse)",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:72762 (class Ck) mouseConfig.isSupportBattery",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:72762 (class Ck) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000
+    ],
+    "source": "re/vendor/bundle.pretty.js:72762 (class Ck) mouseConfig.isSupport8KPolling / reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": {
+     "model": "PAW3311",
+     "max_dpi": 12000
+    },
+    "source": "re/vendor/bundle.pretty.js:72762 (class Ck) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20529,
+   "name": "EPOMAKER Click Lite",
+   "configClass": "yk",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:72475 (class yk) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json connectionMode=receiver",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:72475 (class yk) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": {
+     "model": "PAW3311",
+     "max_dpi": 12000
+    },
+    "source": "re/vendor/bundle.pretty.js:72475 (class yk) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20549,
+   "name": "EPOMAKER Click",
+   "configClass": "Ck",
+   "family": "RoyuanCh585",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": false,
+    "source": "re/vendor/bundle.pretty.js:72762 (class Ck) ledConfig.isSupportCustomLED=false (single-zone mouse)",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:72762 (class Ck) mouseConfig.isSupportBattery",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json connectionMode=receiver",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:72762 (class Ck) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000
+    ],
+    "source": "re/vendor/bundle.pretty.js:72762 (class Ck) mouseConfig.isSupport8KPolling / reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": {
+     "model": "PAW3311",
+     "max_dpi": 12000
+    },
+    "source": "re/vendor/bundle.pretty.js:72762 (class Ck) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16426,
+   "name": "EPOMAKER Click",
+   "configClass": "Ek",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:73017 (class Ek) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:73017 (class Ek) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": {
+     "model": "PAW3950",
+     "max_dpi": 42000
+    },
+    "source": "re/vendor/bundle.pretty.js:73017 (class Ek) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16429,
+   "name": "EPOMAKER Click",
+   "configClass": "Ek",
+   "family": "RoyuanYc500",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:73017 (class Ek) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json connectionMode=receiver",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:73017 (class Ek) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": {
+     "model": "PAW3950",
+     "max_dpi": 42000
+    },
+    "source": "re/vendor/bundle.pretty.js:73017 (class Ek) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "EPOMAKER EM3",
+   "configClass": "Ak",
+   "family": "RoyuanCh585",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": false,
+    "source": "re/vendor/bundle.pretty.js:73281 (class Ak) ledConfig.isSupportCustomLED=false (single-zone mouse)",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:73281 (class Ak) mouseConfig.isSupportBattery",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:73281 (class Ak) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000
+    ],
+    "source": "re/vendor/bundle.pretty.js:73281 (class Ak) mouseConfig.isSupport8KPolling / reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": {
+     "model": null,
+     "max_dpi": 32000
+    },
+    "source": "re/vendor/bundle.pretty.js:73281 (class Ak) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20549,
+   "name": "EPOMAKER EM3",
+   "configClass": "Ak",
+   "family": "RoyuanCh585",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": false,
+    "source": "re/vendor/bundle.pretty.js:73281 (class Ak) ledConfig.isSupportCustomLED=false (single-zone mouse)",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:73281 (class Ak) mouseConfig.isSupportBattery",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json connectionMode=receiver",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:73281 (class Ak) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000
+    ],
+    "source": "re/vendor/bundle.pretty.js:73281 (class Ak) mouseConfig.isSupport8KPolling / reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": {
+     "model": null,
+     "max_dpi": 32000
+    },
+    "source": "re/vendor/bundle.pretty.js:73281 (class Ak) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "EPOMAKER EM5",
+   "configClass": "Pk",
+   "family": "RoyuanCh585",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": false,
+    "source": "re/vendor/bundle.pretty.js:73536 (class Pk) ledConfig.isSupportCustomLED=false (single-zone mouse)",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:73536 (class Pk) mouseConfig.isSupportBattery",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:73536 (class Pk) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000
+    ],
+    "source": "re/vendor/bundle.pretty.js:73536 (class Pk) mouseConfig.isSupport8KPolling / reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": {
+     "model": null,
+     "max_dpi": 16000
+    },
+    "source": "re/vendor/bundle.pretty.js:73536 (class Pk) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20549,
+   "name": "EPOMAKER EM5",
+   "configClass": "Pk",
+   "family": "RoyuanCh585",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": false,
+    "source": "re/vendor/bundle.pretty.js:73536 (class Pk) ledConfig.isSupportCustomLED=false (single-zone mouse)",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:73536 (class Pk) mouseConfig.isSupportBattery",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json connectionMode=receiver",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:73536 (class Pk) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000
+    ],
+    "source": "re/vendor/bundle.pretty.js:73536 (class Pk) mouseConfig.isSupport8KPolling / reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": {
+     "model": null,
+     "max_dpi": 16000
+    },
+    "source": "re/vendor/bundle.pretty.js:73536 (class Pk) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 13652,
+   "productId": 62741,
+   "name": "Epomaker Nex Pro",
+   "configClass": "kj",
+   "family": "OemSdk",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": false,
+    "source": "re/vendor/bundle.pretty.js:77353 (class kj) ledConfig.isSupportCustomLED=false (single-zone mouse)",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:77353 (class kj) mouseConfig.isSupportBattery",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:77353 (class kj) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:77353 (class kj) mouseConfig.isSupport8KPolling / reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": {
+     "model": "PAW3395",
+     "max_dpi": 52000
+    },
+    "source": "re/vendor/bundle.pretty.js:77353 (class kj) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 13652,
+   "productId": 62743,
+   "name": "Epomaker Nex Pro",
+   "configClass": "kj",
+   "family": "OemSdk",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": false,
+    "source": "re/vendor/bundle.pretty.js:77353 (class kj) ledConfig.isSupportCustomLED=false (single-zone mouse)",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:77353 (class kj) mouseConfig.isSupportBattery",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json connectionMode=receiver",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:77353 (class kj) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:77353 (class kj) mouseConfig.isSupport8KPolling / reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": {
+     "model": "PAW3395",
+     "max_dpi": 52000
+    },
+    "source": "re/vendor/bundle.pretty.js:77353 (class kj) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 46756,
+   "productId": 16384,
+   "name": "EPOMAKER Nex LITE",
+   "configClass": "LN",
+   "family": "OemSdk",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": false,
+    "source": "re/vendor/bundle.pretty.js:81759 (class LN) ledConfig.isSupportCustomLED=false (single-zone mouse)",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:81759 (class LN) mouseConfig.isSupportBattery",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:81759 (class LN) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000
+    ],
+    "source": "re/vendor/bundle.pretty.js:81759 (class LN) mouseConfig.isSupport8KPolling / reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": {
+     "model": null,
+     "max_dpi": 12000
+    },
+    "source": "re/vendor/bundle.pretty.js:81759 (class LN) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 46756,
+   "productId": 16385,
+   "name": "EPOMAKER Nex LITE",
+   "configClass": "LN",
+   "family": "OemSdk",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": false,
+    "source": "re/vendor/bundle.pretty.js:81759 (class LN) ledConfig.isSupportCustomLED=false (single-zone mouse)",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:81759 (class LN) mouseConfig.isSupportBattery",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json connectionMode=receiver",
+    "confidence": "vendor_record"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 15,
+    "source": "re/vendor/bundle.pretty.js:81759 (class LN) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": [
+     125,
+     250,
+     500,
+     1000
+    ],
+    "source": "re/vendor/bundle.pretty.js:81759 (class LN) mouseConfig.isSupport8KPolling / reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": {
+     "model": null,
+     "max_dpi": 12000
+    },
+    "source": "re/vendor/bundle.pretty.js:81759 (class LN) mouseConfig.sensorType/dpiConfig.range.max",
+    "confidence": "class_inference"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 11836,
+   "productId": 50021,
+   "name": "HE60 Lite",
+   "configClass": "CL",
+   "family": "Ruilianwei",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:104678 (class CL) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": null,
+     "press_range_mm": [
+      0.1,
+      3.2
+     ],
+     "lift_range_mm": null,
+     "step_mm": null
+    },
+    "source": "re/vendor/bundle.pretty.js:104678 (class CL) magneticAxisConfig.isSupportMagneticAxis/triggerKeyStroke",
+    "confidence": "class_inference"
+   },
+   "macro_count": {
+    "value": 10,
+    "source": "re/vendor/bundle.pretty.js:104678 (class CL) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": "6kro_toggle",
+    "source": "crates/ruilianwei-codec/src/settings.rs (6-key/NKRO toggle in settings payload)",
+    "confidence": "class_inference"
+   },
+   "polling_hz": {
+    "value": [
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:104678 (class CL) otherSettingsConfig.supportReportRate/reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 11836,
+   "productId": 50024,
+   "name": "EPOMAKER HE30 PRO",
+   "configClass": "ML",
+   "family": "Ruilianwei",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:105608 (class ML) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": null,
+     "press_range_mm": [
+      0.1,
+      3.2
+     ],
+     "lift_range_mm": null,
+     "step_mm": null
+    },
+    "source": "re/vendor/bundle.pretty.js:105608 (class ML) magneticAxisConfig.isSupportMagneticAxis/triggerKeyStroke",
+    "confidence": "class_inference"
+   },
+   "macro_count": {
+    "value": 10,
+    "source": "re/vendor/bundle.pretty.js:105608 (class ML) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": "6kro_toggle",
+    "source": "crates/ruilianwei-codec/src/settings.rs (6-key/NKRO toggle in settings payload)",
+    "confidence": "class_inference"
+   },
+   "polling_hz": {
+    "value": [
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:105608 (class ML) otherSettingsConfig.supportReportRate/reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 11836,
+   "productId": 50022,
+   "name": "EPOMAKER HE30 PRO",
+   "configClass": "ML",
+   "family": "Ruilianwei",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:105608 (class ML) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": null,
+     "press_range_mm": [
+      0.1,
+      3.2
+     ],
+     "lift_range_mm": null,
+     "step_mm": null
+    },
+    "source": "re/vendor/bundle.pretty.js:105608 (class ML) magneticAxisConfig.isSupportMagneticAxis/triggerKeyStroke",
+    "confidence": "class_inference"
+   },
+   "macro_count": {
+    "value": 10,
+    "source": "re/vendor/bundle.pretty.js:105608 (class ML) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": "6kro_toggle",
+    "source": "crates/ruilianwei-codec/src/settings.rs (6-key/NKRO toggle in settings payload)",
+    "confidence": "class_inference"
+   },
+   "polling_hz": {
+    "value": [
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:105608 (class ML) otherSettingsConfig.supportReportRate/reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 11836,
+   "productId": 50023,
+   "name": "EPOMAKER HE30 PRO",
+   "configClass": "ML",
+   "family": "Ruilianwei",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:105608 (class ML) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": {
+     "supported": true,
+     "sublift": null,
+     "press_range_mm": [
+      0.1,
+      3.2
+     ],
+     "lift_range_mm": null,
+     "step_mm": null
+    },
+    "source": "re/vendor/bundle.pretty.js:105608 (class ML) magneticAxisConfig.isSupportMagneticAxis/triggerKeyStroke",
+    "confidence": "class_inference"
+   },
+   "macro_count": {
+    "value": 10,
+    "source": "re/vendor/bundle.pretty.js:105608 (class ML) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": "6kro_toggle",
+    "source": "crates/ruilianwei-codec/src/settings.rs (6-key/NKRO toggle in settings payload)",
+    "confidence": "class_inference"
+   },
+   "polling_hz": {
+    "value": [
+     1000,
+     2000,
+     4000,
+     8000
+    ],
+    "source": "re/vendor/bundle.pretty.js:105608 (class ML) otherSettingsConfig.supportReportRate/reportRateOptions",
+    "confidence": "class_inference"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58505,
+   "name": "Epomaker Galaxy100",
+   "configClass": "vU",
+   "family": "QmkVia",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:143372 (class vU) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json description mentions a knob",
+    "confidence": "vendor_record"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 16,
+    "source": "re/vendor/bundle.pretty.js:143372 (class vU) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58513,
+   "name": "Epomaker Split70",
+   "configClass": "kU",
+   "family": "QmkVia",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:143510 (class kU) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json description mentions a knob",
+    "confidence": "vendor_record"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 16,
+    "source": "re/vendor/bundle.pretty.js:143510 (class kU) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58578,
+   "name": "Epomaker Luma84",
+   "configClass": "AU",
+   "family": "QmkVia",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:143520 (class AU) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 16,
+    "source": "re/vendor/bundle.pretty.js:143520 (class AU) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58630,
+   "name": "Epomaker Luma100",
+   "configClass": "VU",
+   "family": "QmkVia",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:143688 (class VU) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": {
+     "band": "2.4GHz",
+     "profiles": 5
+    },
+    "source": "crates/epomaker-registry/data/inventory.json description (三模: BT ×5 / 2.4G / USB)",
+    "confidence": "vendor_record"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 16,
+    "source": "re/vendor/bundle.pretty.js:143688 (class VU) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58566,
+   "name": "EPOMAKER Split65",
+   "configClass": "jU",
+   "family": "QmkVia",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:143534 (class jU) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json description mentions a knob",
+    "confidence": "vendor_record"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 16,
+    "source": "re/vendor/bundle.pretty.js:143534 (class jU) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 21315,
+   "productId": 128,
+   "name": "Kiiboom Cybrix 16",
+   "configClass": "SU",
+   "family": "QmkVia",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:143416 (class SU) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json description mentions a knob",
+    "confidence": "vendor_record"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 16,
+    "source": "re/vendor/bundle.pretty.js:143416 (class SU) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58622,
+   "name": "KiiBOOM Jade75",
+   "configClass": "CU",
+   "family": "QmkVia",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:143428 (class CU) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": {
+     "band": "2.4GHz",
+     "profiles": null
+    },
+    "source": "crates/epomaker-registry/data/inventory.json description mentions BT",
+    "confidence": "vendor_record"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 16,
+    "source": "re/vendor/bundle.pretty.js:143428 (class CU) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58483,
+   "name": "KiiBOOM LOOP 65",
+   "configClass": "FU",
+   "family": "QmkVia",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:143606 (class FU) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 16,
+    "source": "re/vendor/bundle.pretty.js:143606 (class FU) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 13357,
+   "productId": 58482,
+   "name": "KiiBOOM LOOP 75",
+   "configClass": "RU",
+   "family": "QmkVia",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:143641 (class RU) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": true,
+    "source": "crates/epomaker-registry/data/inventory.json description mentions a knob",
+    "confidence": "vendor_record"
+   },
+   "bluetooth": {
+    "value": {
+     "band": "2.4GHz",
+     "profiles": null
+    },
+    "source": "crates/epomaker-registry/data/inventory.json description mentions BT",
+    "confidence": "vendor_record"
+   },
+   "battery": {
+    "value": true,
+    "source": "inventory.json wireless ids / connectionMode (wireless board implies a battery)",
+    "confidence": "class_inference"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 16,
+    "source": "re/vendor/bundle.pretty.js:143641 (class RU) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  },
+  {
+   "vendorId": 10473,
+   "productId": 12321,
+   "name": "KiiBOOM Moonshadow V2",
+   "configClass": "IU",
+   "family": "QmkVia",
+   "layers": {
+    "value": null,
+    "source": "desktop-app DB has no record for this productNum; class carries no layer count",
+    "confidence": "unknown"
+   },
+   "screen": {
+    "value": null,
+    "source": "class sets isSupportOLED=false and prose names no screen",
+    "confidence": "unknown"
+   },
+   "rgb_matrix_size": {
+    "value": null,
+    "source": "vendor stores only a layout symbol (lightLayout); no LED count in bundle, app DB or VIA assets",
+    "confidence": "unknown"
+   },
+   "rgb_per_key": {
+    "value": true,
+    "source": "re/vendor/bundle.pretty.js:143621 (class IU) ledConfig.isSupportCustomLED",
+    "confidence": "class_inference"
+   },
+   "knob": {
+    "value": null,
+    "source": "no knobKeyCodes in app DB and no knob in prose; the class flag is absent (model-config knob is unreliable)",
+    "confidence": "unknown"
+   },
+   "bluetooth": {
+    "value": null,
+    "source": "no BT radio in prose, USB ids or connectionMode (app sleepBT is a class-level timer, not radio evidence)",
+    "confidence": "unknown"
+   },
+   "battery": {
+    "value": null,
+    "source": "no per-model battery flag; batteryConfig default true is not evidence",
+    "confidence": "unknown"
+   },
+   "dongle": {
+    "value": null,
+    "source": "no receiver USB id and connectionMode is direct or absent",
+    "confidence": "unknown"
+   },
+   "rapid_trigger": {
+    "value": null,
+    "source": "not a magnetic class; no travel settings",
+    "confidence": "unknown"
+   },
+   "macro_count": {
+    "value": 16,
+    "source": "re/vendor/bundle.pretty.js:143621 (class IU) macroConfig.maxMacros",
+    "confidence": "class_inference"
+   },
+   "nkro": {
+    "value": null,
+    "source": "bundle has no NKRO flag; only the Ruilianwei settings module exposes a 6KRO/NKRO toggle",
+    "confidence": "unknown"
+   },
+   "polling_hz": {
+    "value": null,
+    "source": "class sets supportReportRate=false (yc500 base has no report-rate command)",
+    "confidence": "unknown"
+   },
+   "sensor": {
+    "value": null,
+    "source": "not a mouse class (or class declares no sensorType)",
+    "confidence": "unknown"
+   },
+   "display_language": {
+    "value": null,
+    "source": "no OLED/screen, so no display language",
+    "confidence": "unknown"
+   },
+   "hot_swap": {
+    "value": null,
+    "source": "no app record; class supportsShaftType is magnetic shaft calibration, not hot-swap",
+    "confidence": "unknown"
+   }
+  }
+ ]
+}

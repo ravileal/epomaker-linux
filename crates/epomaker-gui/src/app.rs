@@ -7,11 +7,15 @@ use std::time::Duration;
 use eframe::egui;
 use egui::{Align, Align2, Color32, FontId, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Vec2};
 use royuan_codec::keymap::KeySlot;
+use royuan_codec::macro_edit::{Macro, MacroBlock};
+use royuan_codec::Os;
 
 use crate::device::{self, BoardInfo};
+use crate::fnpage;
 use crate::frame::{self, Outcome, Verdict, WritePlan};
 use crate::layout;
-use crate::session::{self, BackupSummary, RestorePreview};
+use crate::macros::{self, MacroDraft, MacroOutcome, MacroRow, MacroVerdict, MacroWritePlan};
+use crate::session::{self, BackupSummary, FnReadResult, MacroReadReport, RestorePreview};
 use crate::usage::{self, UsageCode};
 
 /// Where the keymap in the view came from.
@@ -33,6 +37,8 @@ pub enum Selection {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tab {
     Keymap,
+    Macro,
+    Fn,
     Backup,
     Advanced,
 }
@@ -74,10 +80,41 @@ struct WriteReport {
     outcome: Outcome,
 }
 
+/// An open macro slot in the editor.
+#[derive(Clone, Debug)]
+struct MacroEditor {
+    slot: usize,
+    name: String,
+    text: String,
+    draft: Option<MacroDraft>,
+    error: Option<String>,
+    /// What the slot held when it was opened (empty for a free slot).
+    before_text: String,
+    before_bytes: [u8; 256],
+    /// `true` when the slot was free, i.e. this is an insert.
+    free_slot: bool,
+}
+
+/// A Fn layer read in this session.
+#[derive(Clone, Debug)]
+struct FnLayerView {
+    image: Vec<u8>,
+    echoed_pages: u8,
+    pages: u8,
+    profile: u8,
+    os: Os,
+}
+
 /// The pending confirmation; nothing is sent until it is answered.
 #[derive(Clone, Debug)]
 enum Confirm {
     Slot(WritePlan),
+    Macro(MacroWritePlan),
+    MacroDelete {
+        slot: u8,
+        name: String,
+        had_bytes: usize,
+    },
     Restore {
         preview: RestorePreview,
         keymap_only: bool,
@@ -88,6 +125,9 @@ enum Msg {
     Boards(Result<Vec<BoardInfo>, String>),
     Layer(Result<(u8, Vec<u8>), String>),
     Written(Result<Outcome, String>),
+    Macros(Result<MacroReadReport, String>),
+    MacroWritten(Result<MacroOutcome, String>),
+    Fn(Result<FnReadResult, String>),
     BackedUp(Result<BackupSummary, String>),
     Previewed(Result<RestorePreview, String>),
     Restored(Result<usize, String>),
@@ -128,6 +168,18 @@ pub struct GuiApp {
     backup: Option<BackupSummary>,
     restore_path: String,
     preview: Option<RestorePreview>,
+    macro_rows: Vec<MacroRow>,
+    macro_skipped: Vec<String>,
+    macro_echoed_pages: u8,
+    macro_empty_slots: usize,
+    macro_source: Option<Source>,
+    macro_editor: Option<MacroEditor>,
+    macro_outcome: Option<(u8, MacroOutcome)>,
+    pending_macro_slot: Option<u8>,
+    fn_layer: Option<FnLayerView>,
+    fn_reason: Option<String>,
+    fn_attempted: bool,
+    sample_loaded: bool,
 }
 
 impl GuiApp {
@@ -157,6 +209,18 @@ impl GuiApp {
             backup: None,
             restore_path: String::new(),
             preview: None,
+            macro_rows: Vec::new(),
+            macro_skipped: Vec::new(),
+            macro_echoed_pages: 0,
+            macro_empty_slots: 0,
+            macro_source: None,
+            macro_editor: None,
+            macro_outcome: None,
+            pending_macro_slot: None,
+            fn_layer: None,
+            fn_reason: None,
+            fn_attempted: false,
+            sample_loaded: false,
         };
         if app.boards.is_empty() || std::env::var_os("EPOMAKER_GUI_DEMO").is_some() {
             app.enter_demo();
@@ -176,7 +240,33 @@ impl GuiApp {
                 format!("{} placa(s) encontrada(s); keymap ainda não lido", app.boards.len()),
             );
         }
+        app.apply_startup_flags();
         app
+    }
+
+    /// `EPOMAKER_GUI_TAB` / `EPOMAKER_GUI_ADVANCED`: deterministic startup for
+    /// screenshots and for opening straight on one screen.
+    fn apply_startup_flags(&mut self) {
+        if std::env::var_os("EPOMAKER_GUI_ADVANCED").is_some() {
+            self.advanced = true;
+        }
+        if let Ok(tab) = std::env::var("EPOMAKER_GUI_TAB") {
+            self.tab = match tab.as_str() {
+                "macro" => Tab::Macro,
+                "fn" => Tab::Fn,
+                "backup" => Tab::Backup,
+                "advanced" | "avancado" => Tab::Advanced,
+                _ => Tab::Keymap,
+            };
+        }
+        if self.tab == Tab::Macro && self.is_demo() && self.advanced {
+            self.load_sample();
+            if std::env::var("EPOMAKER_GUI_CONFIRM").as_deref() == Ok("macro") {
+                // Screenshot path: opens the dialog the operator would see,
+                // with the dry-run plan, and sends nothing.
+                self.open_confirm_for_macro();
+            }
+        }
     }
 
     // ------------------------------------------------------------- helpers
@@ -229,6 +319,14 @@ impl GuiApp {
         self.backup = None;
         self.layer = None;
         self.selected_slot = None;
+        self.macro_rows.clear();
+        self.macro_skipped.clear();
+        self.macro_source = None;
+        self.macro_editor = None;
+        self.macro_outcome = None;
+        self.fn_layer = None;
+        self.fn_reason = None;
+        self.fn_attempted = false;
         self.preload_capture(0);
         if let Some(board) = self.board() {
             self.backup_path = session::default_backup_path(board.vendor_id, board.product_id)
@@ -316,6 +414,252 @@ impl GuiApp {
         self.pending_plan = Some(plan);
         self.start("enviando um frame de slot", rx);
     }
+
+    // ------------------------------------------------------------ macros
+
+    /// A local fixture, never device content: the editor needs something to
+    /// show when no board is attached.
+    fn load_sample(&mut self) {
+        let text = macros::example_text(0);
+        let draft = macros::draft_from_text(&text);
+        self.macro_editor = Some(MacroEditor {
+            slot: 0,
+            name: "Exemplo local".to_string(),
+            draft: draft.as_ref().ok().cloned(),
+            error: draft.err(),
+            before_text: String::new(),
+            before_bytes: [0u8; 256],
+            free_slot: true,
+            text,
+        });
+        self.sample_loaded = true;
+        self.note(
+            true,
+            "exemplo local carregado: fixture do repositório, não é conteúdo lido da placa",
+        );
+    }
+
+    fn open_macro_row(&mut self, row: &MacroRow) {
+        let draft = macros::draft_from_text(&row.text);
+        self.macro_editor = Some(MacroEditor {
+            slot: row.index,
+            name: row.name.clone(),
+            draft: draft.as_ref().ok().cloned(),
+            error: draft.err(),
+            before_text: row.text.clone(),
+            before_bytes: row.bytes,
+            free_slot: false,
+            text: row.text.clone(),
+        });
+    }
+
+    fn validate_macro_editor(&mut self) {
+        let Some(editor) = self.macro_editor.as_mut() else {
+            return;
+        };
+        match macros::draft_from_text(&editor.text) {
+            Ok(draft) => {
+                editor.draft = Some(draft);
+                editor.error = None;
+            }
+            Err(error) => {
+                editor.draft = None;
+                editor.error = Some(error);
+            }
+        }
+    }
+
+    fn read_macros(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if self.is_demo() {
+            self.note(
+                false,
+                "modo captura real: nenhum HID aberto, então os macros não foram lidos",
+            );
+            return;
+        }
+        if !board.supports_slot_write() {
+            self.note(false, "esta placa não expõe a coleção 0xFFFF/2; leitura de macro recusada");
+            return;
+        }
+        let Some(family) = board.family_key.and_then(royuan_family) else {
+            self.note(false, "família sem backend de macro nesta placa");
+            return;
+        };
+        let (tx, rx) = channel();
+        let (vid, pid) = (board.vendor_id, board.product_id);
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::Macros(session::read_macros(vid, pid, family)));
+        });
+        self.start("lendo 50 slots de macro (0x8B)", rx);
+    }
+
+    fn read_fn(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if self.is_demo() {
+            self.fn_attempted = true;
+            self.fn_reason = Some(
+                "modo captura real: nenhum HID aberto, então 0x90 não foi enviado; a grade \
+                 mostra a base com a coluna Fn marcada \"não lido\""
+                    .to_string(),
+            );
+            self.note(false, "0x90 não foi enviado: modo captura real");
+            return;
+        }
+        if !board.supports_slot_write() {
+            self.fn_attempted = true;
+            self.fn_reason = Some(
+                "esta placa não expõe a coleção 0xFFFF/2; o pedido 0x90 não tem por onde sair"
+                    .to_string(),
+            );
+            self.note(false, "leitura Fn recusada: sem coleção de configuração");
+            return;
+        }
+        let Some(family) = board.family_key.and_then(royuan_family) else {
+            self.fn_attempted = true;
+            self.fn_reason = Some("família sem leitura Fn nesta GUI".to_string());
+            return;
+        };
+        let profile = self.layer.as_ref().map(|layer| layer.profile).unwrap_or(0);
+        let (tx, rx) = channel();
+        let (vid, pid) = (board.vendor_id, board.product_id);
+        self.fn_attempted = true;
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::Fn(session::read_fn(vid, pid, family, profile, Os::Win)));
+        });
+        self.start("lendo a camada Fn (0x90, 8 páginas)", rx);
+    }
+
+    fn open_confirm_for_macro(&mut self) {
+        let Some(editor) = self.macro_editor.clone() else {
+            self.note(false, "abra um macro antes de salvar");
+            return;
+        };
+        let Some(_draft) = &editor.draft else {
+            self.note(
+                false,
+                format!(
+                    "corrija o texto antes de salvar: {}",
+                    editor.error.unwrap_or_else(|| "macro inválido".to_string())
+                ),
+            );
+            return;
+        };
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if board.family_key != Some("gen2") {
+            self.note(
+                false,
+                "salvar macro nesta versão usa as páginas do gen2 (0x0B); esta placa fala outra família",
+            );
+            return;
+        }
+        match MacroWritePlan::prepare(
+            board.vendor_id,
+            board.product_id,
+            &board.model,
+            editor.slot,
+            &editor.before_text,
+            &editor.text,
+            self.dry_run || self.is_demo(),
+        ) {
+            Ok(plan) => self.confirm = Some(Confirm::Macro(plan)),
+            Err(error) => self.note(false, format!("não dá para salvar: {error}")),
+        }
+    }
+
+    fn execute_macro_write(&mut self, plan: MacroWritePlan) {
+        let slot = plan.slot;
+        if plan.dry_run {
+            let accepted = plan.confirmed();
+            let outcome = macros::execute(&mut macros::NullMacroIo, &accepted);
+            self.macro_outcome = Some((slot, outcome));
+            self.note(true, "dry-run: nenhuma página de macro foi enviada");
+            return;
+        }
+        let (tx, rx) = channel();
+        let accepted = plan.confirmed();
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::MacroWritten(session::write_macro(&accepted)));
+        });
+        self.pending_macro_slot = Some(slot);
+        self.start(format!("enviando páginas do macro {slot}"), rx);
+    }
+
+    /// Drop the slot from the local model using `MacroBlock::delete`, which
+    /// returns no frames — the vendor has no delete command for a macro.
+    fn forget_macro(&mut self, slot: u8) -> Result<String, String> {
+        let row = self
+            .macro_rows
+            .iter()
+            .find(|row| row.index == slot as usize)
+            .cloned()
+            .ok_or_else(|| format!("o slot {slot} não está na lista"))?;
+        let mac = Macro::decode(&row.bytes, row.name.clone())
+            .map_err(|error| format!("não consigo reler o slot {slot}: {error}"))?;
+        let mut block = MacroBlock::new();
+        block
+            .replace(slot as usize, mac)
+            .map_err(|error| format!("slot {slot} recusado: {error}"))?;
+        let frames = block
+            .delete(slot as usize)
+            .map_err(|error| format!("apagar recusado: {error}"))?;
+        self.macro_rows.retain(|row| row.index != slot as usize);
+        if self.macro_editor.as_ref().map(|editor| editor.slot) == Some(slot as usize) {
+            self.macro_editor = None;
+        }
+        Ok(if frames.is_empty() {
+            format!(
+                "slot {slot} saiu da lista e nenhum frame foi enviado: o fornecedor não tem \
+                 comando de apagar macro, o slot continua na placa até ser sobrescrito"
+            )
+        } else {
+            format!("slot {slot}: {} frame(s) enviados", frames.len())
+        })
+    }
+
+    /// Keep the list in step with a slot that just landed.
+    fn upsert_macro_row(&mut self, slot: u8) {
+        let Some(editor) = self.macro_editor.clone() else {
+            return;
+        };
+        let Some(draft) = &editor.draft else {
+            return;
+        };
+        let Ok(bytes) = draft.macro_.encode_slot() else {
+            return;
+        };
+        let row = MacroRow {
+            index: slot as usize,
+            name: draft.macro_.name.clone(),
+            events: draft.macro_.events.len(),
+            wire_bytes: draft.wire_bytes,
+            text: draft.macro_.to_text(slot as usize),
+            bytes,
+        };
+        match self.macro_rows.iter_mut().find(|row| row.index == slot as usize) {
+            Some(existing) => *existing = row,
+            None => {
+                self.macro_rows.push(row);
+                self.macro_rows.sort_by_key(|row| row.index);
+            }
+        }
+        if let Some(editor) = self.macro_editor.as_mut() {
+            editor.before_text = editor.text.clone();
+            editor.before_bytes = bytes;
+            editor.free_slot = false;
+        }
+        self.macro_source = Some(Source::Device);
+    }
+
 
     fn start_backup(&mut self) {
         let Some(board) = self.board() else {
@@ -432,6 +776,86 @@ impl GuiApp {
             Msg::Written(Err(error)) => {
                 self.pending_plan = None;
                 self.note(false, format!("escrita falhou: {error}"));
+            }
+            Msg::Macros(Ok(report)) => {
+                let count = report.rows.len();
+                let empty = report.empty_slots;
+                let echoed = report.echoed_pages;
+                let skipped = report.skipped.len();
+                self.macro_rows = report.rows;
+                self.macro_skipped = report.skipped;
+                self.macro_echoed_pages = echoed;
+                self.macro_empty_slots = empty;
+                self.macro_source = Some(Source::Device);
+                self.macro_editor = None;
+                self.note(
+                    true,
+                    format!(
+                        "{count} macro(s) lido(s) de 50 slots, {empty} livre(s); \
+                         {echoed} página(s) voltaram como eco, {skipped} slot(s) não decodificaram"
+                    ),
+                );
+            }
+            Msg::Macros(Err(error)) => self.note(false, format!("leitura de macros falhou: {error}")),
+            Msg::MacroWritten(Ok(outcome)) => {
+                let slot = self.pending_macro_slot.take();
+                if let Some(slot) = slot {
+                    let landed = outcome.verdict == MacroVerdict::Landed;
+                    if landed {
+                        self.upsert_macro_row(slot);
+                        self.note(
+                            true,
+                            format!(
+                                "macro {slot} confirmado por leitura ({} bytes comparados)",
+                                outcome.compared
+                            ),
+                        );
+                    } else if let MacroVerdict::Failed(error) = &outcome.verdict {
+                        self.note(false, format!("macro {slot} falhou: {error}"));
+                    } else {
+                        self.note(false, format!("macro {slot}: a releitura não confere"));
+                    }
+                    self.macro_outcome = Some((slot, outcome));
+                }
+            }
+            Msg::MacroWritten(Err(error)) => {
+                self.pending_macro_slot = None;
+                self.note(false, format!("escrita de macro falhou: {error}"));
+            }
+            Msg::Fn(Ok(result)) => {
+                if result.answered {
+                    self.fn_layer = Some(FnLayerView {
+                        image: result.image,
+                        echoed_pages: result.echoed_pages,
+                        pages: result.pages,
+                        profile: result.profile,
+                        os: result.os,
+                    });
+                    match &result.reason {
+                        Some(reason) => self.note(false, reason.clone()),
+                        None => self.note(
+                            true,
+                            format!(
+                                "0x90 respondeu às 8 páginas; camada Fn do perfil {} lida",
+                                result.profile + 1
+                            ),
+                        ),
+                    }
+                } else {
+                    self.fn_layer = None;
+                    self.fn_reason = result.reason.clone();
+                    self.note(
+                        false,
+                        result
+                            .reason
+                            .unwrap_or_else(|| "0x90 não respondeu".to_string()),
+                    );
+                }
+            }
+            Msg::Fn(Err(error)) => {
+                self.fn_layer = None;
+                self.fn_reason = Some(error.clone());
+                self.note(false, format!("leitura Fn falhou: {error}"));
             }
             Msg::BackedUp(Ok(summary)) => {
                 self.note(
@@ -991,6 +1415,548 @@ impl GuiApp {
         }
     }
 
+    // ------------------------------------------------------------- macros UI
+
+    fn macro_tab(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.heading("Macros");
+            ui.label(
+                RichText::new("não verificado em hardware")
+                    .small()
+                    .color(DANGER)
+                    .background_color(Color32::from_rgb(0x3a, 0x1d, 0x1d)),
+            );
+            ui.label(RichText::new("50 slots × 256 bytes").small().color(MUTED));
+        });
+        ui.label(
+            RichText::new(
+                "Lista lida por GET_MACRO 0x8B; abrir um slot mostra o texto no formato do \
+                 macro_edit (press/release/delay), com sintaxe e limite de 256 bytes conferidos \
+                 antes de qualquer oferta de salvar.",
+            )
+            .small()
+            .color(MUTED),
+        );
+        ui.add_space(4.0);
+
+        if !self.advanced {
+            ui.label(
+                RichText::new(
+                    "Esta aba está atrás do switch \"avançado\": marque-o no topo para ler, \
+                     editar ou apagar. Sem ele, só a explicação aparece.",
+                )
+                .small()
+                .color(WARN),
+            );
+            ui.add_space(4.0);
+            return;
+        }
+
+        let can_read = self.advanced
+            && self.job.is_none()
+            && !self.is_demo()
+            && self
+                .board()
+                .map(|board| board.supports_slot_write())
+                .unwrap_or(false);
+        let mut want_read = false;
+        let mut want_sample = false;
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(can_read, egui::Button::new("Ler macros da placa"))
+                .on_disabled_hover_text(if self.is_demo() {
+                    "modo captura real não tem HID para enviar 0x8B"
+                } else {
+                    "precisa de avançado ligado e de uma placa com a coleção 0xFFFF/2"
+                })
+                .clicked()
+            {
+                want_read = true;
+            }
+            if ui
+                .add_enabled(
+                    self.advanced && self.job.is_none(),
+                    egui::Button::new("Exemplo local (fixture)"),
+                )
+                .on_disabled_hover_text("ligue \"avançado\" para abrir o exemplo de edição")
+                .clicked()
+            {
+                want_sample = true;
+            }
+            if self.is_demo() {
+                ui.label(
+                    RichText::new("modo captura real: sem HID, a lista fica vazia")
+                        .small()
+                        .color(WARN),
+                );
+            }
+        });
+        if want_read {
+            self.read_macros();
+        }
+        if want_sample {
+            self.load_sample();
+        }
+
+        if self.advanced {
+            match (&self.macro_source, self.macro_rows.len()) {
+                (Some(Source::Device), count) => ui.label(
+                    RichText::new(format!(
+                        "fonte: placa (HID) · {count} macro(s) ocupando slot · {} slot(s) livres · \
+                         {} página(s) em eco",
+                        self.macro_empty_slots, self.macro_echoed_pages
+                    ))
+                    .small()
+                    .color(MUTED),
+                ),
+                (Some(Source::Capture), count) => ui.label(
+                    RichText::new(format!("fonte: captura embutida · {count} linha(s)"))
+                        .small()
+                        .color(MUTED),
+                ),
+                (None, _) => ui.label(
+                    RichText::new(
+                        "nenhum macro lido nesta sessão; a lista aparece depois de \"Ler macros da placa\"",
+                    )
+                    .small()
+                    .color(MUTED),
+                ),
+            };
+            for skip in self.macro_skipped.clone() {
+                ui.label(RichText::new(format!("slot não decodificado · {skip}")).small().color(WARN));
+            }
+
+            if !self.macro_rows.is_empty() {
+                ui.add_space(4.0);
+                let rows = self.macro_rows.clone();
+                let mut open_row: Option<MacroRow> = None;
+                egui::Grid::new("macros-lista")
+                    .num_columns(4)
+                    .striped(true)
+                    .spacing([14.0, 3.0])
+                    .show(ui, |ui| {
+                        for header in ["slot", "nome", "eventos", "tamanho"] {
+                            ui.label(RichText::new(header).small().color(MUTED));
+                        }
+                        ui.end_row();
+                        for row in &rows {
+                            let selected = self
+                                .macro_editor
+                                .as_ref()
+                                .map(|editor| editor.slot)
+                                == Some(row.index);
+                            if ui
+                                .selectable_label(selected, format!("{:>2}", row.index))
+                                .clicked()
+                            {
+                                open_row = Some(row.clone());
+                            }
+                            ui.label(RichText::new(&row.name).small());
+                            ui.label(
+                                RichText::new(format!("{} eventos", row.events))
+                                    .small()
+                                    .monospace(),
+                            );
+                            ui.label(
+                                RichText::new(format!("{}/256 B", row.wire_bytes))
+                                    .small()
+                                    .monospace(),
+                            );
+                            ui.end_row();
+                        }
+                    });
+                if let Some(row) = open_row {
+                    self.open_macro_row(&row);
+                }
+            }
+        }
+
+        if let Some(editor) = self.macro_editor.clone() {
+            ui.add_space(8.0);
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(format!("slot {} · {}", editor.slot, editor.name)).strong(),
+                );
+                if editor.free_slot {
+                    ui.label(
+                        RichText::new("slot livre: este texto ainda não está na placa")
+                            .small()
+                            .color(WARN),
+                    );
+                } else {
+                    ui.label(RichText::new("lido da placa").small().color(MUTED));
+                }
+            });
+            let mut text = editor.text.clone();
+            let response = ui.add(
+                egui::TextEdit::multiline(&mut text)
+                    .code_editor()
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY),
+            );
+            if response.changed() {
+                if let Some(live) = self.macro_editor.as_mut() {
+                    live.text = text;
+                }
+                self.validate_macro_editor();
+            }
+            let editor = self.macro_editor.clone().unwrap_or(editor);
+            ui.label(
+                RichText::new(
+                    "formato: macro(N) name=\"…\" repeat=…: press(A, mods=lctrl) delay(30) release(A)",
+                )
+                .small()
+                .color(MUTED),
+            );
+
+            if let Some(error) = &editor.error {
+                ui.label(
+                    RichText::new(format!("texto inválido — {error}"))
+                        .small()
+                        .color(DANGER),
+                );
+            }
+            if let Some(draft) = &editor.draft {
+                ui.label(
+                    RichText::new(format!(
+                        "válido · {} eventos · {} registros no fio · {}/256 bytes · {} página(s) gen2",
+                        draft.macro_.events.len(),
+                        draft.records,
+                        draft.wire_bytes,
+                        draft.frames.len()
+                    ))
+                    .small()
+                    .color(OK),
+                );
+                ui.label(
+                    RichText::new(format!(
+                        "o save envia {} bytes e confere relendo o slot; o resto do slot não é tocado",
+                        draft.sent_bytes()
+                    ))
+                    .small()
+                    .color(MUTED),
+                );
+                egui::CollapsingHeader::new(format!(
+                    "frames de página ({} · header [0x0B, slot, page, 56, last, 0, 0, ck])",
+                    draft.frames.len()
+                ))
+                .default_open(true)
+                .show(ui, |ui| {
+                    for (page, head) in draft.head_hexes().iter().enumerate() {
+                        ui.label(
+                            RichText::new(format!("página {page}: {head} …"))
+                                .monospace()
+                                .small(),
+                        );
+                    }
+                });
+            }
+
+            let gen2 = self
+                .board()
+                .map(|board| board.family_key == Some("gen2"))
+                .unwrap_or(false);
+            let can_save = self.advanced
+                && editor.draft.is_some()
+                && !self.is_demo()
+                && self.job.is_none()
+                && gen2;
+            let can_delete = self.advanced
+                && !editor.free_slot
+                && !self.is_demo()
+                && self.job.is_none()
+                && self
+                    .macro_rows
+                    .iter()
+                    .any(|row| row.index == editor.slot);
+            let mut want_save = false;
+            let mut want_delete = false;
+            let mut want_close = false;
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(can_save, egui::Button::new("Salvar no slot…"))
+                    .on_disabled_hover_text(if self.is_demo() {
+                        "modo captura real: o HID não está aberto"
+                    } else if !gen2 {
+                        "esta versão salva com as páginas do gen2 (0x0B)"
+                    } else {
+                        "precisa de um texto válido, de avançado ligado e de uma placa gen2"
+                    })
+                    .clicked()
+                {
+                    want_save = true;
+                }
+                if ui
+                    .add_enabled(can_delete, egui::Button::new("Apagar macro…"))
+                    .on_disabled_hover_text(
+                        "só para um slot que veio da placa; apagar não tem frame no fornecedor",
+                    )
+                    .clicked()
+                {
+                    want_delete = true;
+                }
+                if ui.button("Fechar editor").clicked() {
+                    want_close = true;
+                }
+            });
+            if want_save {
+                self.open_confirm_for_macro();
+            }
+            if want_delete {
+                let row = self
+                    .macro_rows
+                    .iter()
+                    .find(|row| row.index == editor.slot);
+                if let Some(row) = row {
+                    self.confirm = Some(Confirm::MacroDelete {
+                        slot: editor.slot as u8,
+                        name: row.name.clone(),
+                        had_bytes: row.wire_bytes,
+                    });
+                }
+            }
+            if want_close {
+                self.macro_editor = None;
+            }
+        }
+
+        self.macro_outcome_ui(ui);
+    }
+
+    fn macro_outcome_ui(&mut self, ui: &mut egui::Ui) {
+        let Some((slot, outcome)) = self.macro_outcome.clone() else {
+            return;
+        };
+        ui.add_space(8.0);
+        ui.separator();
+        ui.label(RichText::new(format!("última escrita de macro · slot {slot}")).small().color(MUTED));
+        match &outcome.verdict {
+            MacroVerdict::Simulated => {
+                ui.label(
+                    RichText::new("dry-run: nenhuma página foi enviada; os frames estão acima")
+                        .color(ACCENT),
+                );
+            }
+            MacroVerdict::Landed => {
+                ui.label(
+                    RichText::new(format!(
+                        "read-back confere: {} página(s) enviadas, {} bytes relidos",
+                        outcome.sent, outcome.compared
+                    ))
+                    .color(OK),
+                );
+            }
+            MacroVerdict::Mismatch {
+                offset,
+                expected,
+                got,
+            } => {
+                ui.label(
+                    RichText::new("A RELEITURA DO MACRO NÃO CONFERE")
+                        .strong()
+                        .color(DANGER),
+                );
+                ui.label(
+                    RichText::new(format!(
+                        "byte {offset}: esperado {expected:02x}, lido {got:02x} ({} páginas enviadas)",
+                        outcome.sent
+                    ))
+                    .monospace()
+                    .small(),
+                );
+            }
+            MacroVerdict::Failed(error) => {
+                ui.label(RichText::new(format!("falhou: {error}")).color(DANGER));
+            }
+        }
+        if !outcome.read_back.is_empty() && outcome.verdict != MacroVerdict::Simulated {
+            let head: Vec<String> = outcome
+                .read_back
+                .iter()
+                .take(12)
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            ui.label(RichText::new(format!("relido: {} …", head.join(" "))).monospace().small());
+        }
+    }
+
+    // ----------------------------------------------------------------- Fn UI
+
+    fn fn_tab(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.heading("Camada Fn");
+            ui.label(
+                RichText::new("não verificado em hardware")
+                    .small()
+                    .color(DANGER)
+                    .background_color(Color32::from_rgb(0x3a, 0x1d, 0x1d)),
+            );
+            ui.label(RichText::new("somente leitura").small().color(MUTED));
+        });
+        ui.label(
+            RichText::new(
+                "GET_FN 0x90, oito páginas de 64 bytes: o pedido gen2 é \
+                 [0x90, os, perfil, 0xFF, página]. A grade põe a Fn ao lado da base; \
+                 um slot zerado na Fn cai para a tecla da base e aparece como —.",
+            )
+            .small()
+            .color(MUTED),
+        );
+        ui.add_space(4.0);
+        if !self.advanced {
+            ui.label(
+                RichText::new(
+                    "Leitura e grade ficam atrás do switch \"avançado\" enquanto 0x90 não estiver \
+                     provado nesta GUI.",
+                )
+                .small()
+                .color(WARN),
+            );
+            ui.add_space(4.0);
+            return;
+        }
+
+        let can_read = self.advanced
+            && self.job.is_none()
+            && !self.is_demo()
+            && self
+                .board()
+                .map(|board| board.supports_slot_write())
+                .unwrap_or(false);
+        let mut want_read = false;
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(can_read, egui::Button::new("Ler camada Fn (0x90)"))
+                .on_disabled_hover_text(if self.is_demo() {
+                    "modo captura real: nenhum HID aberto, 0x90 não sai"
+                } else {
+                    "precisa de avançado ligado e de uma placa gen2 com a coleção 0xFFFF/2"
+                })
+                .clicked()
+            {
+                want_read = true;
+            }
+            if let Some(view) = &self.fn_layer {
+                ui.label(
+                    RichText::new(format!(
+                        "medido agora: {}/{} páginas responderam · {} em eco · perfil {} · os {:?}",
+                        view.pages.saturating_sub(view.echoed_pages),
+                        view.pages,
+                        view.echoed_pages,
+                        view.profile + 1,
+                        view.os
+                    ))
+                    .small()
+                    .color(if view.echoed_pages == 0 { OK } else { WARN }),
+                );
+            }
+        });
+        if want_read {
+            self.read_fn();
+        }
+
+        if self.fn_layer.is_none() {
+            if self.is_demo() {
+                ui.label(
+                    RichText::new(
+                        "motivo medido: modo captura real — nenhum HID aberto, então o pedido \
+                         0x90 nunca saiu; os valores da coluna Fn não existem nesta sessão",
+                    )
+                    .small()
+                    .color(WARN),
+                );
+            }
+            match &self.fn_reason {
+                Some(reason) => {
+                    ui.label(RichText::new(format!("por que não há grade Fn: {reason}")).small().color(WARN));
+                }
+                None => {
+                    ui.label(
+                        RichText::new("nenhuma leitura de 0x90 nesta sessão")
+                            .small()
+                            .color(MUTED),
+                    );
+                }
+            }
+            ui.label(
+                RichText::new(
+                    "medido em bancada, fora desta sessão: 90 00 00 ff 00 00 00 70 respondeu \
+                     com 00 00 00 00 0a 02 00 00 …, e as páginas 6 e 7 vieram zeradas \
+                     (royuan-codec fn_layer). Não é leitura desta janela e não preenche a grade.",
+                )
+                .small()
+                .color(MUTED),
+            );
+        }
+
+        let base_slots: Vec<KeySlot> = self
+            .layer
+            .as_ref()
+            .map(|layer| layer.slots.clone())
+            .unwrap_or_else(|| vec![KeySlot::None; 128]);
+        let func_slots = self
+            .fn_layer
+            .as_ref()
+            .and_then(|view| fnpage::decode_image(&view.image).ok());
+        let cells = fnpage::grid(&base_slots, func_slots.as_deref());
+        let extras = fnpage::extras(&base_slots, func_slots.as_deref());
+        let changed = func_slots
+            .as_deref()
+            .map(|func| fnpage::changed_keys(&base_slots, func))
+            .unwrap_or(0);
+        let read = func_slots.is_some();
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(format!(
+                    "{} teclas desenhadas · {} com valor Fn diferente da base · \
+                     {} slot(s) fora do bloco 65%",
+                    cells.len() + extras.len(),
+                    changed,
+                    fnpage::unbound_slots()
+                ))
+                .small()
+                .color(MUTED),
+            );
+            if !read {
+                ui.label(
+                    RichText::new("coluna Fn marcada \"não lido\" de propósito")
+                        .small()
+                        .color(WARN),
+                );
+            }
+        });
+        ui.add_space(4.0);
+        egui::CollapsingHeader::new("grade lado a lado (tecla · base · Fn · slot)")
+            .default_open(true)
+            .show(ui, |ui| {
+                egui::Grid::new("fn-grade")
+                    .num_columns(4)
+                    .striped(true)
+                    .spacing([18.0, 3.0])
+                    .show(ui, |ui| {
+                        for header in ["tecla", "base", "Fn", "slot"] {
+                            ui.label(RichText::new(header).small().color(MUTED));
+                        }
+                        ui.end_row();
+                        for cell in cells.iter().chain(extras.iter()) {
+                            ui.label(RichText::new(cell.key).small());
+                            ui.label(RichText::new(&cell.base).small().color(MUTED));
+                            let color = match (&cell.func, cell.changed) {
+                                (None, _) => MUTED,
+                                (Some(_), true) => OK,
+                                (Some(_), false) => MUTED,
+                            };
+                            ui.label(RichText::new(cell.func_text()).small().color(color));
+                            ui.label(RichText::new(format!("{}", cell.slot)).small().monospace());
+                            ui.end_row();
+                        }
+                    });
+            });
+    }
+
     fn backup_tab(&mut self, ui: &mut egui::Ui) {
         ui.heading("Backup");
         ui.label(
@@ -1161,7 +2127,10 @@ impl GuiApp {
                 "aplica a região keymap_layers de um backup",
             ),
             ("Iluminação (LEDPARAM)", "sem caminho verificado nesta GUI"),
-            ("Macros", "sem caminho verificado nesta GUI"),
+            (
+                "Macros (SET_MACRO 0x0B, 5 páginas por slot)",
+                "aba Macro; só salva com confirmação mostrando os frames",
+            ),
             ("Configurações (debounce, sleep)", "sem caminho verificado nesta GUI"),
         ];
         for (index, (title, note)) in rows.iter().enumerate() {
@@ -1197,6 +2166,10 @@ impl GuiApp {
                             .small()
                             .color(MUTED),
                     );
+                }
+            } else if index == 2 {
+                if ui.button("Abrir a aba Macro").clicked() {
+                    self.tab = Tab::Macro;
                 }
             } else {
                 let _ = ui.add_enabled(false, egui::Button::new("indisponível nesta GUI"));
@@ -1271,6 +2244,137 @@ impl GuiApp {
                         }
                     });
                 }
+                Confirm::Macro(plan) => {
+                    ui.label(
+                        RichText::new(format!("{} — slot {} (macro)", plan.model, plan.slot))
+                            .small()
+                            .color(MUTED),
+                    );
+                    ui.add_space(6.0);
+                    egui::Grid::new("confirma-macro")
+                        .num_columns(2)
+                        .spacing([12.0, 4.0])
+                        .show(ui, |ui| {
+                            ui.label("placa");
+                            ui.label(format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id));
+                            ui.end_row();
+                            ui.label("slot");
+                            ui.label(format!("{}", plan.slot));
+                            ui.end_row();
+                            ui.label("antes");
+                            ui.label(
+                                RichText::new(if plan.before_text.is_empty() {
+                                    "(slot livre)"
+                                } else {
+                                    &plan.before_text
+                                })
+                                .monospace()
+                                .small(),
+                            );
+                            ui.end_row();
+                            ui.label("depois");
+                            ui.label(RichText::new(&plan.text).monospace().small());
+                            ui.end_row();
+                            ui.label("páginas");
+                            ui.label(format!(
+                                "{} · {} bytes comparados na releitura",
+                                plan.frames.len(),
+                                plan.compared_bytes()
+                            ));
+                            ui.end_row();
+                        });
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new(format!(
+                            "frames exatos ({} páginas de 64 bytes, header [0x0B, slot, page, 56, last, 0, 0, ck]):",
+                            plan.frames.len()
+                        ))
+                        .small(),
+                    );
+                    egui::ScrollArea::vertical()
+                        .max_height(150.0)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            for (page, hex) in plan.frame_hexes().iter().enumerate() {
+                                ui.label(
+                                    RichText::new(format!("página {page}: {hex}"))
+                                        .monospace()
+                                        .small(),
+                                );
+                            }
+                        });
+                    ui.label(
+                        RichText::new(
+                            "10 ms antes do primeiro frame · 100 ms depois de cada · sem resposta \
+                             esperada · releitura de 4 páginas por 0x8B para conferir",
+                        )
+                        .small()
+                        .color(MUTED),
+                    );
+                    if plan.dry_run {
+                        ui.label(
+                            RichText::new("dry-run ligado: estas páginas NÃO serão enviadas")
+                                .strong()
+                                .color(ACCENT),
+                        );
+                    }
+                    ui.label(
+                        RichText::new(
+                            "NÃO VERIFICADO EM HARDWARE: a escrita de macro nunca foi provada \
+                             nesta placa; o que for enviado fica até ser sobrescrito.",
+                        )
+                        .strong()
+                        .color(DANGER),
+                    );
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        let send = if plan.dry_run {
+                            "Simular (nada é enviado)".to_string()
+                        } else {
+                            format!("Enviar {} páginas", plan.frames.len())
+                        };
+                        if ui.button(send).clicked() {
+                            action = Some("macro");
+                        }
+                        if ui.button("Cancelar").clicked() {
+                            action = Some("cancel");
+                        }
+                    });
+                }
+                Confirm::MacroDelete {
+                    slot,
+                    name,
+                    had_bytes,
+                } => {
+                    ui.label(RichText::new(format!("macro({slot}) — {name}")).strong());
+                    ui.label(
+                        RichText::new(format!(
+                            "o slot ocupa {had_bytes} bytes na placa; a lista local vai esquecê-lo"
+                        ))
+                        .small()
+                        .color(MUTED),
+                    );
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new(
+                            "O fornecedor não tem frame de apagar macro: o app dele remove o \
+                             item do armazenamento local e o hub recusa a operação. Nenhum byte \
+                             será enviado — o slot continua na placa até uma escrita futura \
+                             sobrescrever as páginas.",
+                        )
+                        .small()
+                        .color(WARN),
+                    );
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Remover da lista (nenhum frame)").clicked() {
+                            action = Some("macro_delete");
+                        }
+                        if ui.button("Cancelar").clicked() {
+                            action = Some("cancel");
+                        }
+                    });
+                }
                 Confirm::Restore {
                     preview,
                     keymap_only,
@@ -1330,6 +2434,23 @@ impl GuiApp {
                     self.execute_slot_write(plan);
                 }
             }
+            Some("macro") => {
+                if let Confirm::Macro(plan) = &confirm {
+                    let plan = plan.clone();
+                    self.confirm = None;
+                    self.execute_macro_write(plan);
+                }
+            }
+            Some("macro_delete") => {
+                if let Confirm::MacroDelete { slot, .. } = &confirm {
+                    let slot = *slot;
+                    self.confirm = None;
+                    match self.forget_macro(slot) {
+                        Ok(text) => self.note(true, text),
+                        Err(error) => self.note(false, error),
+                    }
+                }
+            }
             Some("restore") => {
                 if let Confirm::Restore {
                     preview,
@@ -1377,6 +2498,8 @@ impl eframe::App for GuiApp {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut self.tab, Tab::Keymap, "Teclado");
+                ui.selectable_value(&mut self.tab, Tab::Macro, "Macro");
+                ui.selectable_value(&mut self.tab, Tab::Fn, "Fn");
                 ui.selectable_value(&mut self.tab, Tab::Backup, "Backup");
                 ui.selectable_value(&mut self.tab, Tab::Advanced, "Avançado");
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1392,6 +2515,8 @@ impl eframe::App for GuiApp {
                 .auto_shrink([false, false])
                 .show(ui, |ui| match self.tab {
                     Tab::Keymap => self.keymap_tab(ui),
+                    Tab::Macro => self.macro_tab(ui),
+                    Tab::Fn => self.fn_tab(ui),
                     Tab::Backup => self.backup_tab(ui),
                     Tab::Advanced => self.advanced_tab(ui),
                 });

@@ -776,6 +776,7 @@ dependencies = [
 name = "epomaker-cli"
 version = "0.1.0"
 dependencies = [
+ "ch585-codec",
  "epomaker-backup",
  "epomaker-hid",
  "epomaker-hw",

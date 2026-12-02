@@ -20,6 +20,7 @@ epomaker-ops = { path = "../epomaker-ops" }
 epomaker-backup = { path = "../epomaker-backup" }
 epomaker-hw = { path = "../epomaker-hw" }
 royuan-codec = { path = "../royuan-codec" }
+ch585-codec = { path = "../ch585-codec" }
 ruilianwei-codec = { path = "../ruilianwei-codec" }
 protocol-variants = { path = "../protocol-variants" }
 serde_json = { workspace = true }

@@ -274,6 +274,19 @@ impl FakeBoard {
                 self.settings[6] = frame[debounce_index(self.family)];
                 None
             }
+            // Medido na HE65 V2: 0x84 (perfil) e 0x91 (sleep) respondem. A
+            // placa copia o pedido e sobrescreve o payload, então o perfil 0
+            // volta como RESPOSTA_VAZIA (mesmo checksum, payload zerado).
+            op if op == self.family.profile_get() => {
+                let mut reply = *frame;
+                reply[1] = 0;
+                Some(reply)
+            }
+            op if op == self.family.sleep_get() => {
+                let mut reply = *frame;
+                reply[1..4].copy_from_slice(&[0x0C, 0x1E, 0x78]);
+                Some(reply)
+            }
             // Opcode desconhecido: o firmware devolve o pedido (eco).
             _ => Some(*frame),
         }

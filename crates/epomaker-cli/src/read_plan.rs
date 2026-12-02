@@ -24,6 +24,79 @@ use royuan_codec::{read_plan, Target};
 
 use crate::probe;
 
+// ---------------------------------------------------------------- veredito
+
+/// Veredito de uma resposta comparada ao pedido que a gerou.
+///
+/// A regra antiga era binária: "frame idêntico ao pedido = não suportado". A
+/// medição na HE65 V2 (`3151:5030`, 2026-12-02) mostrou que ela erra nos dois
+/// sentidos: `0x84`/`0x86`/`0x89`/`0x91` **respondem**, e a resposta de valor
+/// zero tem os mesmos bytes do pedido num GET sem payload. O pedido
+/// `89 01 00 00 00 00 00 75` volta `89 00 00 00 00 00 00 75` — payload `01`
+/// virou `00`, o checksum ficou igual porque a placa copia o frame e só
+/// sobrescreve o payload. As três leituras possíveis:
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ReplyClass {
+    /// O payload difere do pedido: a placa respondeu o valor.
+    Answer,
+    /// Payload todo zero com o mesmo checksum do pedido: resposta legítima
+    /// de valor 0 — não é silêncio e não é "não suportado".
+    EmptyAnswer,
+    /// Frame idêntico ao pedido, byte a byte: a placa devolveu o próprio
+    /// pedido e o opcode não é respondido.
+    Echo,
+}
+
+impl ReplyClass {
+    /// O rótulo que relatórios e tabelas usam.
+    pub fn label(self) -> &'static str {
+        match self {
+            ReplyClass::Answer => "RESPOSTA",
+            ReplyClass::EmptyAnswer => "RESPOSTA_VAZIA",
+            ReplyClass::Echo => "ECO",
+        }
+    }
+
+    /// `true` para tudo que a placa respondeu (inclusive o valor 0).
+    pub fn is_answer(self) -> bool {
+        !matches!(self, ReplyClass::Echo)
+    }
+}
+
+/// Classifica `reply` contra o `request` que o produziu.
+///
+/// A ordem importa: um frame idêntico é eco; só quando o payload veio zerado
+/// **e** o checksum do pedido foi preservado é que ele é resposta de valor 0.
+/// Um GET com payload zero não tem como distinguir as duas coisas no fio —
+/// por isso os GETs de configuração levam um nonce no byte 1
+/// ([`crate::royuan_region::SETTINGS_NONCE`]).
+pub fn classify_reply(request: &[u8; REPORT_LEN], reply: &[u8; REPORT_LEN]) -> ReplyClass {
+    if reply == request {
+        return ReplyClass::Echo;
+    }
+    let zero_payload = reply[1..7].iter().all(|byte| *byte == 0);
+    if zero_payload && reply[7] == request[7] {
+        ReplyClass::EmptyAnswer
+    } else {
+        ReplyClass::Answer
+    }
+}
+
+/// GETs de configuração do gen2 que a HE65 V2 respondeu, na ordem de sondagem.
+///
+/// O `read_plan` do codec cobre keymap, luz, macro e per-key; estes quatro
+/// ficavam de fora e o sweep os reportava como "não suportados" por causa da
+/// resposta de valor 0. Medição de 2026-12-02 (`3151:5030`):
+/// `0x84` `GET_PROFILE`, `0x86` `GET_DEBOUNCE`, `0x89` `GET_KBOPTION` e
+/// `0x91` `GET_SLEEPTIME` respondem com payload próprio; só `0x8C` e `0x97`
+/// continuam devolvendo o pedido inteiro.
+pub const GEN2_SETTINGS_GETS: &[(u8, &str)] = &[
+    (0x84, "GET_PROFILE"),
+    (0x86, "GET_DEBOUNCE"),
+    (0x89, "GET_KBOPTION"),
+    (0x91, "GET_SLEEPTIME"),
+];
+
 /// De onde saiu a lista de opcodes.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum PlanSource {
@@ -105,7 +178,16 @@ impl ReadPlan {
                 let Some(frame) = variant.frames.first() else {
                     continue;
                 };
-                plan.push(probe::opcode_of(frame), step.command.name(), "gen2/read_plan");
+                plan.push(
+                    probe::opcode_of(frame),
+                    step.command.name(),
+                    "gen2/read_plan",
+                );
+            }
+            // O plano do codec não lê a configuração; estes quatro foram
+            // medidos respondendo na HE65 V2 e entram com o nome do gen2.
+            for (opcode, fallback) in GEN2_SETTINGS_GETS {
+                plan.push(*opcode, fallback, "gen2/settings");
             }
         }
         for spec in specs_for(family) {
@@ -336,7 +418,10 @@ mod tests {
         assert!(opcodes.contains(&0x8C), "LOAD_CUSTOM_LAYER vem das regiões");
         assert!(opcodes.contains(&0x8B), "GET_MACRO vem das regiões");
         // 0x90 (GET_FN) volta eco na HE65 V2 e deixa a placa surda: fora do plano.
-        assert!(!opcodes.contains(&0x90), "0x90 não pode ir ao ar sem resposta medida");
+        assert!(
+            !opcodes.contains(&0x90),
+            "0x90 não pode ir ao ar sem resposta medida"
+        );
         // As leituras magnéticas e de identidade que a família documenta
         // entraram na allowlist (0xE5 foi medida respondendo na placa), então
         // o plano do codec as carrega em vez de descartá-las.
@@ -397,6 +482,112 @@ mod tests {
         assert_eq!(name(0x89), "GET_KBOPTION");
         assert_eq!(name(0x8A), "GET_KEYMATRIX");
         assert_eq!(name(0x91), "GET_SLEEPTIME");
+    }
+
+    /// A tabela que a medição de 2026-12-02 produz, byte a byte.
+    ///
+    /// `--nocapture` imprime as linhas; os asserts provam o veredito de cada
+    /// uma e impedem que a classificação volte a ser binária.
+    #[test]
+    fn the_measured_settings_gets_classify_three_ways() {
+        use epomaker_hid::packet;
+
+        let zero_reply = |request: &[u8; REPORT_LEN]| {
+            let mut reply = *request;
+            reply[1..7].fill(0);
+            reply
+        };
+        let answer = |request: &[u8; REPORT_LEN], payload: &[u8]| {
+            let mut reply = packet(request[0], payload);
+            reply[7] = request[7];
+            reply
+        };
+        let hex = |frame: &[u8; REPORT_LEN]| {
+            frame[..8]
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+
+        let mut rows: Vec<(
+            u8,
+            &'static str,
+            [u8; REPORT_LEN],
+            [u8; REPORT_LEN],
+            ReplyClass,
+        )> = Vec::new();
+        // 0x84/0x86/0x89/0x91 com valor 0: payload zerado e checksum preservado.
+        for (opcode, name) in GEN2_SETTINGS_GETS {
+            let request = packet(*opcode, &[0x01]);
+            let reply = zero_reply(&request);
+            rows.push((*opcode, name, request, reply, ReplyClass::EmptyAnswer));
+        }
+        // 0x84 com perfil 2: o payload difere do pedido.
+        let profile_request = packet(0x84, &[0x01]);
+        rows.push((
+            0x84,
+            "GET_PROFILE",
+            profile_request,
+            answer(&profile_request, &[0x02]),
+            ReplyClass::Answer,
+        ));
+        // 0x8C e 0x97 continuam devolvendo o pedido inteiro.
+        for (opcode, name) in [(0x8C, "LOAD_CUSTOM_LAYER"), (0x97, "GET_AUTOOS")] {
+            let request = packet(opcode, &[0x00]);
+            rows.push((opcode, name, request, request, ReplyClass::Echo));
+        }
+
+        println!("pedido                      resposta                    veredito");
+        for (_, _, request, reply, verdict) in &rows {
+            println!(
+                "{:<27} {:<27} {}",
+                hex(request),
+                hex(reply),
+                verdict.label()
+            );
+        }
+
+        for (opcode, name, request, reply, expected) in &rows {
+            assert_eq!(
+                classify_reply(request, reply),
+                *expected,
+                "0x{opcode:02x} {name}"
+            );
+        }
+        assert!(
+            !rows[5].4.is_answer() && !rows[6].4.is_answer(),
+            "ECO não é resposta"
+        );
+        assert!(
+            rows[1].4.is_answer(),
+            "RESPOSTA_VAZIA é resposta de valor 0"
+        );
+    }
+
+    #[test]
+    fn the_gen2_plan_carries_the_measured_configuration_gets() {
+        let plan = ReadPlan::for_family(BoardFamily::RoyuanGen2);
+        let opcodes = plan.opcodes();
+        for (opcode, _) in GEN2_SETTINGS_GETS {
+            assert!(
+                opcodes.contains(opcode),
+                "0x{opcode:02x} responde na HE65 V2 e tem de estar no plano: {opcodes:02x?}"
+            );
+        }
+        let profile = plan
+            .steps
+            .iter()
+            .find(|step| step.opcode == 0x84)
+            .expect("0x84 no plano do gen2");
+        assert_eq!(profile.name, "GET_PROFILE");
+        assert!(
+            profile.region == "gen2/read_plan" || profile.region == "gen2/settings",
+            "o 0x84 vem do plano do codec ou da lista de configuração: {}",
+            profile.region
+        );
+        // O 0x85 (nome de GET_PROFILE no catálogo neutro) não entra no gen2.
+        assert!(!opcodes.contains(&0x85));
     }
 
     #[test]

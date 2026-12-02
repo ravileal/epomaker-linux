@@ -14,8 +14,14 @@ use epomaker_ops::{
     provider, restore_region_backup, restore_region_backup_selected, BoardFamily, RegionBackup,
     RegionIdentity, RegionKind, RegionStatus,
 };
+use royuan_codec::fn_layer::{fn_read_frames, FN_BYTES, FN_PAGES};
+use royuan_codec::macro_blob::{encode_macro_read, join_macro_pages, MACRO_READ_PAGES};
+use royuan_codec::macro_edit::{Macro, MACRO_SLOTS, SLOT_BYTES};
+use royuan_codec::read::Framing;
+use royuan_codec::{Family, Os};
 
 use crate::frame::{self, NullIo, Outcome, SlotIo, WritePlan};
+use crate::macros::{self, ConfirmedMacro, MacroIo, MacroOutcome, MacroRow, NullMacroIo};
 
 /// Pages of 64 bytes that make one 512-byte layer.
 pub const READ_PAGES: u8 = 8;
@@ -103,6 +109,225 @@ pub fn write_slot(plan: &WritePlan) -> Result<Outcome, String> {
     std::thread::sleep(Duration::from_millis(10));
     Ok(frame::perform(&mut io, plan))
 }
+
+// ---------------------------------------------------------------------------
+// Macros: GET_MACRO 0x8B, SET_MACRO pages, read-back
+// ---------------------------------------------------------------------------
+
+/// What one "read the macros" pass produced.
+#[derive(Clone, Debug, Default)]
+pub struct MacroReadReport {
+    /// Decoded slots, index order.
+    pub rows: Vec<MacroRow>,
+    /// Slots that answered but did not decode, with the reason.
+    pub skipped: Vec<String>,
+    /// Pages that came back as the request itself.
+    pub echoed_pages: u8,
+    /// Slots whose page 0 was all zero (free), skipped without reading pages 1..3.
+    pub empty_slots: usize,
+}
+
+/// Read the whole macro block, one slot at a time.
+///
+/// Each slot is four `0x8B` requests of 64 bytes, exactly the vendor's
+/// `GET_MACRO`; a slot whose page 0 is all zero is left alone, which is the
+/// same stop condition the vendor uses (four zero bytes end the read).
+pub fn read_macros(
+    vendor_id: u16,
+    product_id: u16,
+    family: Family,
+) -> Result<MacroReadReport, String> {
+    let transport = Transport::open(vendor_id, product_id).map_err(|error| error.to_string())?;
+    let _ = transport.get(op::IDENTIFY, &[]);
+    let mut report = MacroReadReport::default();
+    for slot in 0..MACRO_SLOTS as u8 {
+        let mut replies: Vec<[u8; REPORT_LEN]> = Vec::with_capacity(MACRO_READ_PAGES as usize);
+        for page in 0..MACRO_READ_PAGES {
+            let request = encode_macro_read(family, slot, page, Framing::Classic)
+                .map_err(|error| error.to_string())?;
+            let reply = transport
+                .exchange_raw(request, 25)
+                .map_err(|error| format!("macro({slot}) página {page}: {error}"))?;
+            let all_zero = reply.iter().all(|byte| *byte == 0);
+            replies.push(reply);
+            if page == 0 && all_zero {
+                report.empty_slots += 1;
+                break;
+            }
+        }
+        if replies[0].iter().all(|byte| *byte == 0) {
+            continue;
+        }
+        let refs: Vec<&[u8]> = replies.iter().map(|reply| &reply[..]).collect();
+        let read = join_macro_pages(slot, &refs).map_err(|error| error.to_string())?;
+        report.echoed_pages = report.echoed_pages.saturating_add(read.echoed_pages);
+        if read.bytes.is_empty() {
+            continue;
+        }
+        match Macro::decode(&read.bytes, format!("Macro {}", slot + 1)) {
+            Ok(mac) if !mac.is_empty() => {
+                let mut bytes = [0u8; SLOT_BYTES];
+                let copied = read.bytes.len().min(SLOT_BYTES);
+                bytes[..copied].copy_from_slice(&read.bytes[..copied]);
+                report.rows.push(MacroRow {
+                    index: slot as usize,
+                    name: mac.name.clone(),
+                    events: mac.events.len(),
+                    wire_bytes: mac.wire_len().unwrap_or(0),
+                    text: mac.to_text(slot as usize),
+                    bytes,
+                });
+            }
+            Ok(_) => {}
+            Err(error) => report.skipped.push(format!("macro({slot}): {error}")),
+        }
+    }
+    Ok(report)
+}
+
+/// Live macro channel: one report per page, 100 ms apart, then a slot read.
+struct HidMacroIo {
+    transport: Transport,
+    family: Family,
+}
+
+impl HidMacroIo {
+    fn open(vendor_id: u16, product_id: u16, family: Family) -> Result<Self, String> {
+        let transport =
+            Transport::open(vendor_id, product_id).map_err(|error| error.to_string())?;
+        Ok(Self { transport, family })
+    }
+}
+
+impl MacroIo for HidMacroIo {
+    fn send_frame(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+        self.transport
+            .send(frame)
+            .map_err(|error| error.to_string())?;
+        // Vendor cadence for a macro page: 100 ms after each, no reply expected.
+        std::thread::sleep(Duration::from_millis(100));
+        Ok(())
+    }
+
+    fn read_slot(&mut self, slot: u8) -> Result<Vec<u8>, String> {
+        let mut bytes = Vec::with_capacity(SLOT_BYTES);
+        let mut replies: Vec<[u8; REPORT_LEN]> = Vec::with_capacity(MACRO_READ_PAGES as usize);
+        for page in 0..MACRO_READ_PAGES {
+            let request = encode_macro_read(self.family, slot, page, Framing::Classic)
+                .map_err(|error| error.to_string())?;
+            let reply = self
+                .transport
+                .exchange_raw(request, 30)
+                .map_err(|error| format!("releitura de macro({slot}) página {page}: {error}"))?;
+            if reply == request {
+                return Err(format!(
+                    "releitura de macro({slot}) página {page} voltou como eco; nada confirmado"
+                ));
+            }
+            replies.push(reply);
+        }
+        let refs: Vec<&[u8]> = replies.iter().map(|reply| &reply[..]).collect();
+        let read = join_macro_pages(slot, &refs).map_err(|error| error.to_string())?;
+        bytes.extend_from_slice(&read.bytes);
+        Ok(bytes)
+    }
+}
+
+/// Send a confirmed macro plan and read the slot back.
+///
+/// The macro writer in this version is the gen2 page shape (`0x0B`); the plan
+/// was built with exactly those frames, so the read-back uses the same family.
+pub fn write_macro(accepted: &ConfirmedMacro) -> Result<MacroOutcome, String> {
+    let plan = accepted.plan();
+    if plan.dry_run {
+        return Ok(macros::execute(&mut NullMacroIo, accepted));
+    }
+    let mut io = HidMacroIo::open(plan.vendor_id, plan.product_id, Family::Gen2)?;
+    let _ = io.transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    Ok(macros::execute(&mut io, accepted))
+}
+
+// ---------------------------------------------------------------------------
+// Fn layer: GET_FN 0x90, eight pages, no write
+// ---------------------------------------------------------------------------
+
+/// What one `0x90` read produced, with the measured reason when it failed.
+#[derive(Clone, Debug)]
+pub struct FnReadResult {
+    /// 512 bytes, concatenated the way the vendor concatenates whole replies.
+    pub image: Vec<u8>,
+    pub pages: u8,
+    pub echoed_pages: u8,
+    /// At least one page answered.
+    pub answered: bool,
+    /// Why the layer is not usable, when it is not.
+    pub reason: Option<String>,
+    pub profile: u8,
+    pub os: Os,
+}
+
+/// Read the Fn layer: [`FN_PAGES`] requests of `0x90`, all inside one session.
+///
+/// Nothing is written and nothing is invented: a board that echoes all eight
+/// pages is reported as `answered == false`, with the echo count as the reason.
+pub fn read_fn(
+    vendor_id: u16,
+    product_id: u16,
+    family: Family,
+    profile: u8,
+    os: Os,
+) -> Result<FnReadResult, String> {
+    if !matches!(family, Family::Gen2) {
+        return Err(format!(
+            "a leitura Fn desta GUI monta o pedido do gen2 (os, perfil, 0xFF, página); \
+             esta placa fala {}",
+            family.name()
+        ));
+    }
+    let transport = Transport::open(vendor_id, product_id).map_err(|error| error.to_string())?;
+    let _ = transport.get(op::IDENTIFY, &[]);
+    let frames = fn_read_frames(family, profile, os).map_err(|error| error.to_string())?;
+    let mut replies: Vec<[u8; REPORT_LEN]> = Vec::with_capacity(FN_PAGES as usize);
+    let mut echoed_pages = 0u8;
+    for (page, request) in frames.iter().enumerate() {
+        let reply = transport
+            .exchange_raw(*request, 25)
+            .map_err(|error| format!("página {page} de 0x90: {error}"))?;
+        if reply[0] == 0x90 {
+            echoed_pages += 1;
+        }
+        replies.push(reply);
+    }
+    let mut image = Vec::with_capacity(FN_BYTES);
+    for reply in &replies {
+        image.extend_from_slice(reply);
+    }
+    let answered = echoed_pages < FN_PAGES;
+    let reason = if !answered {
+        Some(format!(
+            "as {FN_PAGES} páginas voltaram como o próprio pedido (eco de 0x90): \
+             a placa não respondeu à camada Fn nesta sessão"
+        ))
+    } else if echoed_pages > 0 {
+        Some(format!(
+            "{echoed_pages} de {FN_PAGES} páginas voltaram como eco; \
+             esses 64 bytes da grade são o pedido, não a camada"
+        ))
+    } else {
+        None
+    };
+    Ok(FnReadResult {
+        image,
+        pages: FN_PAGES,
+        echoed_pages,
+        answered,
+        reason,
+        profile,
+        os,
+    })
+}
+
 
 /// One line of the region table the Backup tab shows.
 #[derive(Clone, Debug, PartialEq, Eq)]

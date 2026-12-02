@@ -1,14 +1,34 @@
-//! Launch the window: `epomaker-gui [--demo]`.
+//! Launch the window: `epomaker-gui [--demo] [--tab macro|fn|keymap|backup|advanced] [--advanced]`.
 //!
 //! `--demo` starts on the embedded real capture instead of the live board; it
 //! is the same thing the window's "Captura real" entry does, just at startup —
 //! handy for screenshots and for looking at the grid with no keyboard attached.
+//! `--tab` opens straight on one screen and `--advanced` starts with the
+//! unverified paths unlocked, so a screenshot shows the same screen every time.
 
 use eframe::egui;
 
 fn main() -> eframe::Result<()> {
-    if std::env::args().skip(1).any(|arg| arg == "--demo") {
-        std::env::set_var("EPOMAKER_GUI_DEMO", "1");
+    let mut args = std::env::args().skip(1);
+    let mut tab: Option<String> = None;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--demo" => std::env::set_var("EPOMAKER_GUI_DEMO", "1"),
+            "--advanced" => std::env::set_var("EPOMAKER_GUI_ADVANCED", "1"),
+            "--tab" => {
+                if let Some(value) = args.next() {
+                    tab = Some(value);
+                }
+            }
+            other => {
+                if let Some(value) = other.strip_prefix("--tab=") {
+                    tab = Some(value.to_string());
+                }
+            }
+        }
+    }
+    if let Some(tab) = tab {
+        std::env::set_var("EPOMAKER_GUI_TAB", tab);
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

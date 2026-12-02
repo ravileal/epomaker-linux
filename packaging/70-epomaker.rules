@@ -1,0 +1,26 @@
+# EPOMAKER / ROYUAN — acesso ao hidraw sem root para os VID/PID do catálogo.
+#
+# Instalação: veja packaging/README.md (`/etc/udev/rules.d/70-epomaker.rules`).
+#
+# Cada linha cobre um vendor do catálogo de `crates/epomaker-registry/data`
+# (inventory.json, vendor-records.json, record-overrides.json e
+# model-config.json, incluindo os pares dos receptores sem fio). O `|` do
+# idProduct é a alternância do udev: uma linha casa qualquer um dos modelos.
+#
+# MODE/GROUP: nó de 0660 root:plugdev, o que já basta para quem está no grupo.
+# TAG+="uaccess": o systemd-logind concede ACL ao usuário da sessão ativa, sem
+# exigir grupo nenhum — é o que faz o comando funcionar numa sessão gráfica
+# recém-instalada. Os dois juntos cobrem os dois casos.
+# TAG+="epomaker" só existe para auditoria (`udevadm info` mostra a tag).
+#
+# Os pares vêm do catálogo (`crates/epomaker-registry/data/*.json`); o gerador
+# está em packaging/README.md. udevadm verify packaging/70-epomaker.rules
+
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="28e9", ATTRS{idProduct}=="3021", MODE="0660", GROUP="plugdev", TAG+="uaccess", TAG+="epomaker"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2e3c", ATTRS{idProduct}=="c365|c366|c367|c368", MODE="0660", GROUP="plugdev", TAG+="uaccess", TAG+="epomaker"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3151", ATTRS{idProduct}=="4015|402a|402d|5002|5006|5009|5026|5029|502b|502d|502f|5030|5031|5032|5038|503a|5040|5043|5045|5048|504a|5052|5054|5056", MODE="0660", GROUP="plugdev", TAG+="uaccess", TAG+="epomaker"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="342d", ATTRS{idProduct}=="e472|e473|e489|e491|e4c6|e4d2|e4fe|e506", MODE="0660", GROUP="plugdev", TAG+="uaccess", TAG+="epomaker"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="f515|f517", MODE="0660", GROUP="plugdev", TAG+="uaccess", TAG+="epomaker"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="39ab", ATTRS{idProduct}=="9016", MODE="0660", GROUP="plugdev", TAG+="uaccess", TAG+="epomaker"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="5343", ATTRS{idProduct}=="0080", MODE="0660", GROUP="plugdev", TAG+="uaccess", TAG+="epomaker"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="b6a4", ATTRS{idProduct}=="4000|4001", MODE="0660", GROUP="plugdev", TAG+="uaccess", TAG+="epomaker"

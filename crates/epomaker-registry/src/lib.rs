@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 
 const REGISTRY_JSON: &str = include_str!("../data/inventory.json");
 const MODELS_JSON: &str = include_str!("../data/model-config.json");
+/// The fourteen capabilities the catalogue never carried, one record per
+/// catalogue row, each value with its vendor source and a confidence.
+const CAPABILITIES_JSON: &str = include_str!("../data/capabilities.json");
 const OPCODES_JSON: &str = include_str!("../data/opcodes.json");
 /// Every outermost device record the vendor bundle publishes, with its source
 /// line — evidence that a catalogue row really exists in the vendor source.
@@ -61,6 +64,167 @@ pub struct ModelConfig {
     /// Named command table the record's class chain resolves to, when known.
     #[serde(rename = "opcodeTable", default)]
     pub opcode_table: Option<String>,
+}
+
+/// How much a capability value can be trusted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Confidence {
+    /// A per-model record the vendor ships (HUB record, desktop-app DB row or
+    /// the catalogue prose for that exact model).
+    VendorRecord,
+    /// Only the config class the record instantiates says so; every model of
+    /// that class inherits the value.
+    ClassInference,
+    /// Nothing on disk answers it.
+    Unknown,
+}
+
+/// One capability value together with the vendor source it came from.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Capability<T> {
+    pub value: T,
+    pub source: String,
+    pub confidence: Confidence,
+}
+
+impl<T> Capability<T> {
+    /// Whether the value is backed by a source at all.
+    pub fn is_known(&self) -> bool {
+        self.confidence != Confidence::Unknown
+    }
+}
+
+/// Panel the board carries (OLED or TFT), with its pixel size when the vendor
+/// publishes one.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Screen {
+    /// `oled` / `tft`, or `declared` when only the prose names a screen.
+    pub kind: String,
+    #[serde(default)]
+    pub width: Option<u16>,
+    #[serde(default)]
+    pub height: Option<u16>,
+    #[serde(default)]
+    pub switch_language: Option<bool>,
+}
+
+/// Bluetooth radio. `profiles` is the number of host slots the prose states
+/// (e.g. 5 for `BT ×5`), not something the class flags.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Bluetooth {
+    #[serde(default)]
+    pub band: Option<String>,
+    #[serde(default)]
+    pub profiles: Option<u8>,
+}
+
+/// Rapid-trigger surface of a magnetic board. `sublift` is true only when the
+/// vendor record carries separate fire-press and fire-lift ranges.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct RapidTrigger {
+    pub supported: bool,
+    #[serde(default)]
+    pub sublift: Option<bool>,
+    #[serde(default)]
+    pub press_range_mm: Option<[f32; 2]>,
+    #[serde(default)]
+    pub lift_range_mm: Option<[f32; 2]>,
+    #[serde(default)]
+    pub step_mm: Option<f32>,
+}
+
+/// Mouse sensor and the DPI ceiling the config class declares.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Sensor {
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub max_dpi: Option<u32>,
+}
+
+/// Hot-swap socket and the switch types the vendor lists for the board.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct HotSwap {
+    pub replaceable: bool,
+    #[serde(default)]
+    pub switch_types: Vec<String>,
+}
+
+/// The fourteen capabilities the catalogue did not model, per catalogue row.
+///
+/// Serialised from `data/capabilities.json`; every field is a
+/// [`Capability`] so a consumer can tell a vendor fact from a class inference
+/// from a hole, and cite the source it came from.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct ModelCapabilities {
+    #[serde(rename = "vendorId")]
+    pub vendor_id: u16,
+    #[serde(rename = "productId")]
+    pub product_id: u16,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(rename = "configClass", default)]
+    pub config_class: Option<String>,
+    #[serde(default)]
+    pub family: Option<String>,
+    /// Keymap layer count (distinct from `profileCount`, the onboard profiles).
+    pub layers: Capability<Option<u8>>,
+    pub screen: Capability<Option<Screen>>,
+    /// Per-key RGB matrix size in LEDs. Always unknown: the vendor stores a
+    /// layout symbol, never a count.
+    #[serde(rename = "rgb_matrix_size")]
+    pub rgb_matrix_size: Capability<Option<u16>>,
+    /// Whether the lighting is per-key (`true`) or single-zone (`false`).
+    #[serde(rename = "rgb_per_key")]
+    pub rgb_per_key: Capability<Option<bool>>,
+    pub knob: Capability<Option<bool>>,
+    pub bluetooth: Capability<Option<Bluetooth>>,
+    pub battery: Capability<Option<bool>>,
+    pub dongle: Capability<Option<bool>>,
+    #[serde(rename = "rapid_trigger")]
+    pub rapid_trigger: Capability<Option<RapidTrigger>>,
+    #[serde(rename = "macro_count")]
+    pub macro_count: Capability<Option<u16>>,
+    /// `6kro_toggle` on the Ruilianwei boards, which expose the only NKRO
+    /// control in the bundle.
+    pub nkro: Capability<Option<String>>,
+    #[serde(rename = "polling_hz")]
+    pub polling_hz: Capability<Option<Vec<u16>>>,
+    pub sensor: Capability<Option<Sensor>>,
+    #[serde(rename = "display_language")]
+    pub display_language: Capability<Option<bool>>,
+    #[serde(rename = "hot_swap")]
+    pub hot_swap: Capability<Option<HotSwap>>,
+}
+
+impl ModelCapabilities {
+    /// The fourteen capability names in a stable order, with whether each one
+    /// has a value with a source behind it.
+    pub fn field_status(&self) -> Vec<(&'static str, bool)> {
+        vec![
+            ("layers", self.layers.is_known()),
+            ("screen", self.screen.is_known()),
+            ("rgb_matrix_size", self.rgb_matrix_size.is_known()),
+            ("knob", self.knob.is_known()),
+            ("bluetooth", self.bluetooth.is_known()),
+            ("battery", self.battery.is_known()),
+            ("dongle", self.dongle.is_known()),
+            ("rapid_trigger", self.rapid_trigger.is_known()),
+            ("macro_count", self.macro_count.is_known()),
+            ("nkro", self.nkro.is_known()),
+            ("polling_hz", self.polling_hz.is_known()),
+            ("sensor", self.sensor.is_known()),
+            ("display_language", self.display_language.is_known()),
+            ("hot_swap", self.hot_swap.is_known()),
+        ]
+    }
+}
+
+/// Shape of `data/capabilities.json`: provenance header plus the records.
+#[derive(Debug, Clone, Deserialize)]
+struct CapabilityFile {
+    records: Vec<ModelCapabilities>,
 }
 
 /// One named command table recovered from the vendor bundle.
@@ -417,6 +581,67 @@ impl Registry {
         serde_json::from_str(MODELS_JSON).expect("embedded model config must parse")
     }
 
+    /// The fourteen per-model capabilities, one record per catalogue row and in
+    /// the same order as [`Self::devices`].
+    pub fn capabilities(&self) -> Vec<ModelCapabilities> {
+        serde_json::from_str::<CapabilityFile>(CAPABILITIES_JSON)
+            .expect("embedded capabilities must parse")
+            .records
+    }
+
+    /// Capabilities for one exact catalogue row. The identity is
+    /// `(vendorId, productId, name)` because a USB pair alone is shared by
+    /// several models (five boards answer `3151:5030`).
+    pub fn capabilities_for(
+        &self,
+        vendor_id: u16,
+        product_id: u16,
+        name: Option<&str>,
+    ) -> Option<ModelCapabilities> {
+        self.capabilities().into_iter().find(|c| {
+            c.vendor_id == vendor_id && c.product_id == product_id && c.name.as_deref() == name
+        })
+    }
+
+    /// Capabilities for one USB ID pair, direct or through a receiver.
+    pub fn capabilities_for_usb(&self, vendor_id: u16, product_id: u16) -> Vec<ModelCapabilities> {
+        self.capabilities()
+            .into_iter()
+            .filter(|c| c.vendor_id == vendor_id && c.product_id == product_id)
+            .collect()
+    }
+
+    /// One row's capabilities, resolved the same way [`Self::resolve`] resolves
+    /// the device itself: by device id when given, then by USB pair.
+    pub fn capabilities_of(&self, device: &Device) -> Option<ModelCapabilities> {
+        self.capabilities_for(device.vendor_id, device.product_id, device.name.as_deref())
+    }
+
+    /// How many of the 59 rows have each capability backed by a source.
+    /// Returns `(field name, rows with a value, rows still unknown)`.
+    pub fn capability_counts(&self) -> Vec<(&'static str, usize, usize)> {
+        let caps = self.capabilities();
+        let mut out: Vec<(&'static str, usize, usize)> = caps
+            .first()
+            .map(|c| {
+                c.field_status()
+                    .into_iter()
+                    .map(|(name, _)| (name, 0usize, 0usize))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for c in &caps {
+            for (slot, (_, known)) in out.iter_mut().zip(c.field_status()) {
+                if known {
+                    slot.1 += 1;
+                } else {
+                    slot.2 += 1;
+                }
+            }
+        }
+        out
+    }
+
     /// Capabilities for one USB ID pair, if the vendor published them.
     pub fn model_configs(&self, vendor_id: u16, product_id: u16) -> Vec<ModelConfig> {
         self.models()
@@ -722,5 +947,168 @@ mod tests {
             checked += 1;
         }
         assert!(checked >= 1, "nenhum par compartilhado para conferir");
+    }
+
+    /// The capability table must cover every catalogue row exactly once — the
+    /// whole point is that the 59 rows gain fields without moving or splitting.
+    #[test]
+    fn capabilities_cover_every_catalogue_row_exactly_once() {
+        use std::collections::BTreeSet;
+        let reg = Registry::embedded();
+        let caps = reg.capabilities();
+        assert_eq!(
+            caps.len(),
+            reg.len(),
+            "capabilities: {} linhas, catálogo: {}",
+            caps.len(),
+            reg.len()
+        );
+        let mut seen = BTreeSet::new();
+        for c in &caps {
+            assert!(
+                seen.insert((
+                    c.vendor_id,
+                    c.product_id,
+                    c.name.clone().unwrap_or_default()
+                )),
+                "linha de capacidade duplicada: {:?}",
+                c.name
+            );
+        }
+        for d in reg.devices() {
+            let c = reg
+                .capabilities_of(d)
+                .unwrap_or_else(|| panic!("{} sem ficha de capacidades", d.label()));
+            assert_eq!(c.config_class.as_deref(), d.config_class.as_deref());
+        }
+    }
+
+    /// Every row that carries a device id still resolves through it, so adding
+    /// the capability table did not disturb device resolution.
+    #[test]
+    fn every_row_with_a_device_id_still_resolves() {
+        let reg = Registry::embedded();
+        let mut checked = 0;
+        for d in reg.devices() {
+            // Every row stays reachable through its USB pair.
+            assert!(
+                reg.by_usb_ids(d.vendor_id, d.product_id)
+                    .iter()
+                    .any(|c| c.name == d.name && c.product_num == d.product_num),
+                "{} sumiu do par USB",
+                d.label()
+            );
+            let Some(id) = d.product_num else { continue };
+            let resolved = reg
+                .resolve(d.vendor_id, d.product_id, Some(id))
+                .unwrap_or_else(|| panic!("{} ({id}) não resolve", d.label()));
+            assert_eq!(resolved.name, d.name);
+            checked += 1;
+        }
+        // 39 of the 59 rows carry a productNum; the rest are identified by USB
+        // pair only and are covered by the check above.
+        assert!(checked >= 39, "só {checked} linhas resolvidas por device id");
+    }
+
+    /// The new fields must actually reach a caller: the HE65 V2 is the row whose
+    /// vendor surface is verified end to end.
+    #[test]
+    fn he65_v2_exposes_the_new_capability_fields() {
+        let reg = Registry::embedded();
+        let c = reg
+            .capabilities_for(0x3151, 0x5030, Some("EPOMAKER HE65 V2 TMR"))
+            .expect("HE65 V2 sem ficha de capacidades");
+        assert_eq!(c.layers.value, Some(4));
+        assert_eq!(c.layers.confidence, Confidence::VendorRecord);
+        assert_eq!(c.knob.value, Some(true));
+        assert_eq!(c.knob.confidence, Confidence::VendorRecord);
+        assert_eq!(c.macro_count.value, Some(15));
+        assert_eq!(c.dongle.value, Some(true));
+        let polling = c.polling_hz.value.clone().expect("polling da ZE");
+        assert!(polling.contains(&8000) && polling.contains(&125));
+        let rt = c.rapid_trigger.value.clone().expect("RT da ZE");
+        assert!(rt.supported);
+        assert_eq!(rt.press_range_mm, Some([0.1, 3.3]));
+        let swap = c.hot_swap.value.clone().expect("hot-swap do app DB");
+        assert!(swap.replaceable);
+        assert!(swap.switch_types.iter().any(|s| s == "磁玉"));
+        assert!(c.screen.value.is_none());
+        assert_eq!(c.screen.confidence, Confidence::Unknown);
+    }
+
+    /// A class-level value must be marked as such, not passed off as a per-model
+    /// vendor record: the G84 HE inherits the NE chain (its `kD` class body is
+    /// not in the HUB chunk) but has its own app record for layers.
+    #[test]
+    fn g84_he_mixes_vendor_record_and_class_inference() {
+        let reg = Registry::embedded();
+        let c = reg
+            .capabilities_for(0x3151, 0x5030, Some("EPOMAKER G84 HE"))
+            .expect("G84 HE sem ficha");
+        assert_eq!(c.layers.value, Some(4));
+        assert_eq!(c.layers.confidence, Confidence::VendorRecord);
+        assert_eq!(c.macro_count.confidence, Confidence::ClassInference);
+        assert!(c.polling_hz.value.as_ref().is_some_and(|p| p.contains(&8000)));
+        assert!(c.rapid_trigger.value.as_ref().is_some_and(|r| r.supported));
+    }
+
+    /// The holes must stay holes. Per-key RGB matrix size has no source on disk
+    /// and layer count only exists for the 12 app-DB rows.
+    #[test]
+    fn unknown_capabilities_are_marked_unknown() {
+        let reg = Registry::embedded();
+        let caps = reg.capabilities();
+        assert!(caps.iter().all(|c| !c.rgb_matrix_size.is_known()));
+        let counts = reg.capability_counts();
+        let count = |f: &str| {
+            counts
+                .iter()
+                .find(|(name, _, _)| *name == f)
+                .map(|(_, known, unknown)| (*known, *unknown))
+                .unwrap_or_else(|| panic!("campo {f} ausente"))
+        };
+        assert_eq!(count("layers"), (12, 47));
+        assert_eq!(count("rgb_matrix_size"), (0, 59));
+        assert_eq!(count("knob"), (15, 44));
+        assert_eq!(count("bluetooth"), (3, 56));
+        assert_eq!(count("nkro"), (4, 55));
+        assert_eq!(count("polling_hz"), (26, 33));
+        assert_eq!(count("sensor"), (16, 43));
+        assert_eq!(counts.len(), 14, "as 14 capacidades");
+    }
+
+    /// Spot checks across the four stacks: a CH585 mouse sensor, a QMK board's
+    /// macro count and a Ruilianwei NKRO toggle.
+    #[test]
+    fn capability_values_match_their_stacks() {
+        let reg = Registry::embedded();
+        let caps = reg.capabilities();
+        let click = caps
+            .iter()
+            .find(|c| c.name.as_deref() == Some("EPOMAKER Click") && c.config_class.as_deref() == Some("Ek"))
+            .expect("Click 8K");
+        assert_eq!(
+            click.sensor.value.as_ref().and_then(|s| s.model.as_deref()),
+            Some("PAW3950")
+        );
+        let luma = caps
+            .iter()
+            .find(|c| c.name.as_deref() == Some("Epomaker Luma84"))
+            .expect("Luma84");
+        assert_eq!(luma.macro_count.value, Some(16));
+        assert_eq!(luma.family.as_deref(), Some("QmkVia"));
+        let he30 = caps
+            .iter()
+            .find(|c| c.name.as_deref() == Some("EPOMAKER HE30 PRO"))
+            .expect("HE30 PRO");
+        assert_eq!(he30.nkro.value.as_deref(), Some("6kro_toggle"));
+        let luma100 = caps
+            .iter()
+            .find(|c| c.name.as_deref() == Some("Epomaker Luma100"))
+            .expect("Luma100");
+        assert_eq!(
+            luma100.bluetooth.value.as_ref().and_then(|b| b.profiles),
+            Some(5)
+        );
     }
 }

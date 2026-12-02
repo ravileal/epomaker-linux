@@ -21,8 +21,11 @@ use crate::write_path as wp;
 
 mod board;
 mod error;
+mod fnread;
 mod kmread;
 mod lighting_cmd;
+mod macro_cmd;
+mod mouse_cmd;
 mod profile_cmd;
 mod settings_cmd;
 mod slotwrite;
@@ -87,6 +90,23 @@ USAGE:
                     [--plan|--yes] [--family F]
                                   read and write SET_LEDPARAM (mode, speed,
                                   brightness, colour) with one frame
+    epomaker mouse VID PID [--get] [--set CHAVE=VALOR ...] [--plan|--yes]
+                           [--profile N] [--family F] [--dpi-max N] [--dpi-step N]
+                           [--sensor NOME] [--gap-ms N]
+                                  read and write DPI stages, polling rate, key
+                                  response, motion sync, angle tune, always fire,
+                                  lift-off, debounce, wheel release, line
+                                  correction, ripple, kill mode, receiver LED and
+                                  the onboard profile — one frame per change
+    epomaker macro VID PID [--list] [--show N] [--set N --text 'LINHA']
+                           [--delete N] [--plan|--yes] [--profile N] [--family F]
+                                  list, show, write and delete macros through the
+                                  codec's text model; --delete is local-only
+                                  (the vendor has no erase frame)
+    epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]
+                             [--family F] [--plan]
+                                  read the Fn layer with the sealed 0x90 frame and
+                                  print the decoded slots
     epomaker regions              region-by-family matrix (supported/why not)
 
 --plan always wins over --yes: it names each region and each opcode and writes
@@ -145,6 +165,9 @@ fn main() -> ExitCode {
         "profile" => profile_cmd_cli(&args[1..]),
         "settings" => settings_cmd_cli(&args[1..]),
         "lighting" => lighting_cmd_cli(&args[1..]),
+        "mouse" => mouse_cmd::cli(&args[1..]),
+        "macro" => royuan_cmd(&args[1..], macro_cmd::cli),
+        "fn-read" => royuan_cmd(&args[1..], fnread::cli),
         "regions" => {
             print!("{}", epomaker_ops::region_matrix());
             ExitCode::SUCCESS
@@ -639,6 +662,27 @@ fn royuan_family(
             family.label()
         ))
     })
+}
+
+/// `macro` e `fn-read` falam o ROYUAN gen2/yc500: resolvem a família pelo
+/// catálogo (nunca pelo PID) antes de abrir o dispositivo.
+fn royuan_cmd(
+    args: &[String],
+    f: fn(&[String], royuan_codec::Family) -> ExitCode,
+) -> ExitCode {
+    if has_flag(args, "--help") || has_flag(args, "-h") {
+        return f(args, royuan_codec::Family::Gen2);
+    }
+    let vid = args.first().and_then(|text| parse_id(text));
+    let pid = args.get(1).and_then(|text| parse_id(text));
+    let (Some(vid), Some(pid)) = (vid, pid) else {
+        eprintln!("usage: epomaker {} VID PID [...]", args.first().map(String::as_str).unwrap_or(""));
+        return ExitCode::FAILURE;
+    };
+    match royuan_family(vid, pid, args) {
+        Ok(family) => f(args, family),
+        Err(error) => fail(error),
+    }
 }
 
 fn flag_value(args: &[String], flag: &str) -> Option<String> {
