@@ -22,57 +22,13 @@ use royuan_codec::keymap::{
 };
 use royuan_codec::{Family, KeySlot, LayerKind, LedFlags, LedParam, Rgb, Speed};
 
+pub use crate::handler::{Handled, Handler};
+
 /// Keymap profiles the wire addresses (byte 1 of a frame, 0..=7).
 pub const PROFILES: usize = 8;
 
 /// The three opcodes the receiver answers itself, without a checksum.
 const RECEIVER_OPCODES: [u8; 3] = [0xF7, 0xF6, 0xFC];
-
-/// What the firmware did with one frame.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Handled {
-    /// Opcode as it arrived.
-    pub opcode: u8,
-    /// Short verb for the JSON log (`identify`, `get-page`, `set-slot`, …).
-    pub action: &'static str,
-    pub ok: bool,
-    /// The 64-byte feature frame to answer the next `GET_REPORT` with.
-    pub reply: Option<Report>,
-    /// Human-readable detail for the log.
-    pub detail: String,
-}
-
-impl Handled {
-    fn reply(opcode: u8, action: &'static str, reply: Report, detail: impl Into<String>) -> Self {
-        Self {
-            opcode,
-            action,
-            ok: true,
-            reply: Some(reply),
-            detail: detail.into(),
-        }
-    }
-
-    fn applied(opcode: u8, action: &'static str, detail: impl Into<String>) -> Self {
-        Self {
-            opcode,
-            action,
-            ok: true,
-            reply: None,
-            detail: detail.into(),
-        }
-    }
-
-    fn refused(opcode: u8, action: &'static str, detail: impl Into<String>) -> Self {
-        Self {
-            opcode,
-            action,
-            ok: false,
-            reply: None,
-            detail: detail.into(),
-        }
-    }
-}
 
 /// Timing pathologies of the real board, reproduced for the sweep tests.
 ///
@@ -624,6 +580,19 @@ impl FakeFirmware {
             Some(frame) => Handled::reply(0xFC, "release", frame, "resposta liberada"),
             None => Handled::refused(0xFC, "release", "nada pendente"),
         }
+    }
+}
+
+/// [`Handler`] is the trait [`crate::uhid::Server`] drives; the inherent
+/// methods above stay the implementation so the tests can call them without
+/// importing the trait.
+impl Handler for FakeFirmware {
+    fn handle(&mut self, frame: &[u8]) -> Handled {
+        FakeFirmware::handle(self, frame)
+    }
+
+    fn answer_get(&mut self, report_number: u8, report_type: u8) -> [u8; REPORT_LEN + 1] {
+        FakeFirmware::answer_get(self, report_number, report_type)
     }
 }
 

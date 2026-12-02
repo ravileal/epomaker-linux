@@ -21,6 +21,9 @@ pub struct HidrawNode {
     pub product_id: u16,
     /// `DRIVER=` from the uevent.
     pub driver: Option<String>,
+    /// `HID_PHYS=` from the uevent (`usb-0000:02:00.0-3/input2` on real
+    /// hardware, whatever `UHID_CREATE2` was given on a virtual device).
+    pub phys: Option<String>,
     /// Real path of the HID device (the `device` symlink target).
     pub sysfs: PathBuf,
     /// `true` when sysfs says this device is backed by `/dev/uhid`.
@@ -56,6 +59,13 @@ fn parse_driver(uevent: &str) -> Option<String> {
         .map(|line| line.trim_start_matches("DRIVER=").to_string())
 }
 
+fn parse_phys(uevent: &str) -> Option<String> {
+    uevent
+        .lines()
+        .find(|line| line.starts_with("HID_PHYS="))
+        .map(|line| line.trim_start_matches("HID_PHYS=").to_string())
+}
+
 fn node_number(path: &Path) -> u32 {
     path.file_name()
         .and_then(|name| name.to_str())
@@ -87,6 +97,7 @@ pub fn scan() -> Vec<HidrawNode> {
             vendor_id,
             product_id,
             driver: parse_driver(&uevent),
+            phys: parse_phys(&uevent),
             uhid: sysfs.to_string_lossy().contains("/uhid/"),
             sysfs,
         });
@@ -97,9 +108,19 @@ pub fn scan() -> Vec<HidrawNode> {
 
 /// The UHID-backed node for this `vid:pid`, if it exists.
 pub fn uhid_hidraw(vendor_id: u16, product_id: u16) -> Option<HidrawNode> {
+    uhid_hidraws(vendor_id, product_id).into_iter().next()
+}
+
+/// Every UHID-backed node for this `vid:pid`, in hidraw-number order.
+///
+/// An impersonator may publish more than one collection with the same IDs
+/// (interface 1 for the vendor listener, interface 2 for the configuration
+/// collection), so the callers that care about the node path need the list.
+pub fn uhid_hidraws(vendor_id: u16, product_id: u16) -> Vec<HidrawNode> {
     scan()
         .into_iter()
-        .find(|node| node.uhid && node.vendor_id == vendor_id && node.product_id == product_id)
+        .filter(|node| node.uhid && node.vendor_id == vendor_id && node.product_id == product_id)
+        .collect()
 }
 
 /// A non-UHID node that already owns this `vid:pid`.

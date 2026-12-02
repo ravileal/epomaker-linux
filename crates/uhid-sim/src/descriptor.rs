@@ -203,6 +203,71 @@ pub fn vendor_collection() -> Option<Collection> {
         })
 }
 
+// ---------------------------------------------------------------------------
+// HE65 V2 impersonation: the two descriptors the real board publishes.
+// ---------------------------------------------------------------------------
+
+/// The real board's configuration collection, byte for byte.
+///
+/// This is `/sys/class/hidraw/hidraw7`'s report descriptor on a 3151:5030
+/// HE65 V2 (interface 2), read back with `HIDIOCGRDESC`:
+///
+/// ```text
+/// 06 FF FF     Usage Page (Vendor-Defined 0xFFFF)
+/// 09 02        Usage (2)
+/// A1 01        Collection (Application)
+///   09 02        Usage (2)
+///   15 80        Logical Minimum (-128)
+///   25 7F        Logical Maximum (127)
+///   95 40        Report Count (64)
+///   75 08        Report Size (8)
+///   B1 02        Feature (Data,Var,Abs)
+/// C0           End Collection
+/// ```
+///
+/// Exactly 20 bytes, report ID 0, one 64-byte feature report — the collection
+/// `common_hid_rs.exe` filters on (`usage_page 65535`, `usage 2`,
+/// `interface_number 2`, `report_count 64`, `Feature`).
+pub fn he65_config_descriptor() -> Vec<u8> {
+    vec![
+        0x06, 0xFF, 0xFF, // Usage Page (Vendor 0xFFFF)
+        0x09, 0x02, // Usage (2)
+        0xA1, 0x01, // Collection (Application)
+        0x09, 0x02, //   Usage (2)
+        0x15, 0x80, //   Logical Minimum (-128)
+        0x25, 0x7F, //   Logical Maximum (127)
+        0x95, 0x40, //   Report Count (64)
+        0x75, 0x08, //   Report Size (8)
+        0xB1, 0x02, //   Feature (Data,Var,Abs)
+        0xC0, // End Collection
+    ]
+}
+
+/// The real board's vendor listener collection, byte for byte.
+///
+/// On the same board this collection lives on interface 1
+/// (`/dev/hidraw6`, itself a 171-byte descriptor with several collections).
+/// Only the trailing vendor collection is reproduced: usage page `0xFFFF`,
+/// usage 1, report ID 5, 31-byte input report. That is the shape the vendor
+/// stack names in its `Vendor` filter (`usage 1`, `usage_page 65535`,
+/// `interface_number 1`, `report_type Input`); it is a listen-only endpoint,
+/// so no feature traffic is expected on it.
+pub fn he65_vendor_listener_descriptor() -> Vec<u8> {
+    vec![
+        0x06, 0xFF, 0xFF, // Usage Page (Vendor 0xFFFF)
+        0x09, 0x01, // Usage (1)
+        0xA1, 0x01, // Collection (Application)
+        0x85, 0x05, //   Report ID (5)
+        0x09, 0x01, //   Usage (1)
+        0x15, 0x00, //   Logical Minimum (0)
+        0x26, 0xFF, 0x00, //   Logical Maximum (255)
+        0x75, 0x08, //   Report Size (8)
+        0x95, 0x1F, //   Report Count (31)
+        0x81, 0x02, //   Input (Data,Var,Abs)
+        0xC0, // End Collection
+    ]
+}
+
 /// The boot keyboard collection summary, or `None`.
 pub fn keyboard_collection() -> Option<Collection> {
     summarize(&report_descriptor())

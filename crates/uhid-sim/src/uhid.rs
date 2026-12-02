@@ -23,7 +23,7 @@ use std::thread::JoinHandle;
 use serde_json::json;
 
 use crate::descriptor::REPORT_LEN;
-use crate::firmware::FakeFirmware;
+use crate::handler::Handler;
 use crate::log::{hex, line, SharedLogger};
 
 /// `UHID_DESTROY`.
@@ -384,11 +384,14 @@ pub struct Server {
 
 impl Server {
     /// Spawn the loop. The device must already be `START`ed.
-    pub fn spawn(
-        device: UhidDevice,
-        mut firmware: FakeFirmware,
-        logger: SharedLogger,
-    ) -> io::Result<Self> {
+    ///
+    /// Any [`Handler`] works: the ROYUAN state machine used by the harness, or
+    /// the HE65 impersonator that only logs and answers the handful of frames a
+    /// vendor app sends. The handler owns its own request/answer staging.
+    pub fn spawn<H>(device: UhidDevice, mut handler: H, logger: SharedLogger) -> io::Result<Self>
+    where
+        H: Handler + 'static,
+    {
         let device = Arc::new(device);
         let stop = Arc::new(AtomicBool::new(false));
         let thread_device = Arc::clone(&device);
@@ -417,14 +420,17 @@ impl Server {
                     };
                     match event {
                         Event::GetReport { id, rnum, rtype } => {
-                            let answer = firmware.answer_get(rnum, rtype);
+                            let started = std::time::Instant::now();
+                            let answer = handler.answer_get(rnum, rtype);
                             {
                                 let mut logger = logger.lock().expect("log");
                                 let mut line = line("get-report");
                                 line["report_id"] = json!(rnum);
                                 line["report_type"] = json!(rtype);
                                 line["reply_opcode"] = json!(answer[1]);
-                                line["reply"] = json!(hex(&answer[..16]));
+                                line["reply_len"] = json!(answer.len() - 1);
+                                line["reply"] = json!(hex(&answer[1..]));
+                                line["latency_us"] = json!(started.elapsed().as_micros() as u64);
                                 logger.write(line);
                             }
                             if let Err(error) = thread_device.reply_get(id, &answer) {
@@ -449,20 +455,23 @@ impl Server {
                             } else {
                                 &data[..data.len().min(REPORT_LEN)]
                             };
-                            let handled = firmware.handle(frame);
+                            let started = std::time::Instant::now();
+                            let handled = handler.handle(frame);
                             {
                                 let mut logger = logger.lock().expect("log");
                                 let mut line = line("set-report");
                                 line["report_id"] = json!(rnum);
                                 line["report_type"] = json!(rtype);
+                                line["raw_len"] = json!(data.len());
                                 line["opcode"] = json!(handled.opcode);
                                 line["action"] = json!(handled.action);
                                 line["ok"] = json!(handled.ok);
-                                line["request"] = json!(hex(&frame[..16]));
+                                line["request"] = json!(hex(frame));
                                 if let Some(reply) = handled.reply {
-                                    line["reply"] = json!(hex(&reply[..16]));
+                                    line["reply"] = json!(hex(&reply));
                                 }
                                 line["detail"] = json!(handled.detail);
+                                line["latency_us"] = json!(started.elapsed().as_micros() as u64);
                                 logger.write(line);
                             }
                             if let Err(error) = thread_device.reply_set(id, 0) {
@@ -478,7 +487,7 @@ impl Server {
                             let mut line = line("output-report");
                             line["size"] = json!(size);
                             line["report_type"] = json!(rtype);
-                            line["data"] = json!(hex(&data[..data.len().min(16)]));
+                            line["data"] = json!(hex(&data));
                             logger.write(line);
                         }
                         other => {

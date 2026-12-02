@@ -1,0 +1,706 @@
+0054:trace:plugplay:wine_enumerate_root_devices Searching for new root-enumerated devices for driver L"MountMgr".
+0078:trace:plugplay:ServiceMain starting service
+0054:trace:plugplay:wine_enumerate_root_devices Searching for new root-enumerated devices for driver L"nsiproxy".
+0054:trace:plugplay:wine_enumerate_root_devices Searching for new root-enumerated devices for driver L"NDIS".
+00a4:trace:plugplay:wine_enumerate_root_devices Searching for new root-enumerated devices for driver L"winebus".
+00a4:trace:plugplay:wine_enumerate_root_devices Adding new root-enumerated device L"ROOT\\WINE\\winebus".
+00a4:trace:plugplay:load_function_driver Calling AddDevice routine 00006FD633A945A0.
+00a4:trace:plugplay:load_function_driver AddDevice routine 00006FD633A945A0 returned 0.
+00a4:trace:plugplay:IoInvalidateDeviceRelations device 000000C2804E3720, type 0.
+00ac:trace:plugplay:handle_bus_relations (000000C2804E3720)
+00a4:trace:plugplay:IoInvalidateDeviceRelations device 000000C2804E3720, type 0.
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2804E3720, irp 000000C27FEA0C10, minor function 0x7.
+00ac:trace:plugplay:handle_bus_relations Got 2 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2804E45B0.
+00ac:trace:plugplay:enumerate_new_device Creating new device L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2804E3720, irp 000000C27FEA0C10, minor function 0x13.
+00ac:trace:plugplay:pnp_manager_device_pnp Received IRP_MN_QUERY_ID, type 0.
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2804E3720, irp 000000C27FEA0C10, minor function 0x13.
+00ac:trace:plugplay:pnp_manager_device_pnp Received IRP_MN_QUERY_ID, type 0x3.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:wine_enumerate_root_devices Searching for new root-enumerated devices for driver L"winehid".
+00ac:trace:plugplay:load_function_driver Calling AddDevice routine 00006FD6339C1900.
+00ac:trace:plugplay:IoGetDevicePropertyData device 000000C2804E45B0, property_key {{78c34fc8-104a-4aca-9ea4-524d52996e57},0100}, lcid 0, flags 0, size 400, data 000000C2808EEEA0, required_size 000000C2808EED6C, property_type 000000C2808EED68
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:load_function_driver AddDevice routine 00006FD6339C1900 returned 0.
+00ac:trace:plugplay:IoInvalidateDeviceRelations device 000000C2804E45B0, type 0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C280547C50.
+00ac:trace:plugplay:enumerate_new_device Creating new device L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:load_function_driver Calling AddDevice routine 00006FD6339C1900.
+00ac:trace:plugplay:IoGetDevicePropertyData device 000000C280547C50, property_key {{78c34fc8-104a-4aca-9ea4-524d52996e57},0100}, lcid 0, flags 0, size 400, data 000000C2808EEEA0, required_size 000000C2808EED6C, property_type 000000C2808EED68
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:load_function_driver AddDevice routine 00006FD6339C1900 returned 0.
+00ac:trace:plugplay:IoInvalidateDeviceRelations device 000000C280547C50, type 0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:handle_bus_relations (000000C280547C50)
+00ac:trace:plugplay:handle_bus_relations Got 1 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C280561E00.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"HID\\VID_845E&PID_0002\\2&25d98ad4&0&0000".
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C280547C50, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C280561E00.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C280561E00, class_guid {4d1e55b2-f16f-11cf-88cb-001111000030}, refstr <null>, symbolic_link 000000C2805624C8.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_845E&PID_0002\\2&25d98ad4&0&0000".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_845E&PID_0002#2&25d98ad4&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}".
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C280561E00, class_guid {884b96c3-56ef-11d1-bc8c-00a0c91405dd}, refstr <null>, symbolic_link 000000C280562510.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_845E&PID_0002\\2&25d98ad4&0&0000".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_845E&PID_0002#2&25d98ad4&0&0000#{884b96c3-56ef-11d1-bc8c-00a0c91405dd}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_845E&PID_0002#2&25d98ad4&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C280561E00, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C280561E00, property 11, length 34, buffer 000000C27FE62040, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_845E&PID_0002#2&25d98ad4&0&0000#{884b96c3-56ef-11d1-bc8c-00a0c91405dd}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C280561E00, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C280561E00, property 11, length 34, buffer 000000C27FE62040, needed 000000C2808EF2FC.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_845E&PID_0002\\2&25d98ad4&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_845E&PID_0002\\2&25d98ad4&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:handle_bus_relations (000000C2804E45B0)
+00ac:trace:plugplay:handle_bus_relations Got 1 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C28055FFF0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"HID\\VID_845E&PID_0001\\2&42fb4b8d&0&0000".
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2804E45B0, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C28055FFF0.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C28055FFF0, class_guid {4d1e55b2-f16f-11cf-88cb-001111000030}, refstr <null>, symbolic_link 000000C2805606B8.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_845E&PID_0001\\2&42fb4b8d&0&0000".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_845E&PID_0001#2&42fb4b8d&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}".
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C28055FFF0, class_guid {378de44c-56ef-11d1-bc8c-00a0c91405dd}, refstr <null>, symbolic_link 000000C2805606E8.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_845E&PID_0001\\2&42fb4b8d&0&0000".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_845E&PID_0001#2&42fb4b8d&0&0000#{378de44c-56ef-11d1-bc8c-00a0c91405dd}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_845E&PID_0001#2&42fb4b8d&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C28055FFF0, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C28055FFF0, property 11, length 34, buffer 000000C27FE62100, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_845E&PID_0001#2&42fb4b8d&0&0000#{378de44c-56ef-11d1-bc8c-00a0c91405dd}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C28055FFF0, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C28055FFF0, property 11, length 34, buffer 000000C27FE62100, needed 000000C2808EF2FC.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_845E&PID_0001\\2&42fb4b8d&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_845E&PID_0001\\2&42fb4b8d&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:handle_bus_relations (000000C2804E3720)
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2804E3720, irp 000000C27FEA18A0, minor function 0x7.
+00ac:trace:plugplay:handle_bus_relations Got 2 devices.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00b0:trace:plugplay:IoInvalidateDeviceRelations device 000000C2804E3720, type 0.
+00ac:trace:plugplay:handle_bus_relations (000000C2804E3720)
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2804E3720, irp 000000C27FEA18A0, minor function 0x7.
+00ac:trace:plugplay:handle_bus_relations Got 3 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805A5470.
+00ac:trace:plugplay:enumerate_new_device Creating new device L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:load_function_driver Calling AddDevice routine 00006FD6339C1900.
+00ac:trace:plugplay:IoGetDevicePropertyData device 000000C2805A5470, property_key {{78c34fc8-104a-4aca-9ea4-524d52996e57},0100}, lcid 0, flags 0, size 400, data 000000C2808EEEA0, required_size 000000C2808EED6C, property_type 000000C2808EED68
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00ac:trace:plugplay:load_function_driver AddDevice routine 00006FD6339C1900 returned 0.
+00ac:trace:plugplay:IoInvalidateDeviceRelations device 000000C2805A5470, type 0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:handle_bus_relations (000000C2805A5470)
+00ac:trace:plugplay:handle_bus_relations Got 1 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805A95F0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"HID\\VID_3151&PID_5030\\2&f28711c1&0&0000".
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805A5470, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2805A95F0.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C2805A95F0, class_guid {4d1e55b2-f16f-11cf-88cb-001111000030}, refstr <null>, symbolic_link 000000C2805A9CB8.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030\\2&f28711c1&0&0000".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_3151&PID_5030#2&f28711c1&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_3151&PID_5030#2&f28711c1&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805A95F0, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805A95F0, property 11, length 34, buffer 000000C27FE62160, needed 000000C2808EF2FC.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030\\2&f28711c1&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030\\2&f28711c1&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00c4:trace:plugplay:IoInvalidateDeviceRelations device 000000C2804E3720, type 0.
+00ac:trace:plugplay:handle_bus_relations (000000C2804E3720)
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2804E3720, irp 000000C27FEA3390, minor function 0x7.
+00c4:trace:plugplay:IoInvalidateDeviceRelations device 000000C2804E3720, type 0.
+00ac:trace:plugplay:handle_bus_relations Got 4 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805CA160.
+00c4:trace:plugplay:IoInvalidateDeviceRelations device 000000C2804E3720, type 0.
+00c4:trace:plugplay:IoInvalidateDeviceRelations device 000000C2804E3720, type 0.
+00c4:trace:plugplay:IoInvalidateDeviceRelations device 000000C2804E3720, type 0.
+00a4:trace:plugplay:pnp_manager_device_pnp device 000000C2804E3720, irp 000000C27FEA08F0, minor function 0.
+00c4:trace:plugplay:IoInvalidateDeviceRelations device 000000C2804E3720, type 0.
+00a4:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00c4:trace:plugplay:IoInvalidateDeviceRelations device 000000C2804E3720, type 0.
+00c4:trace:plugplay:IoInvalidateDeviceRelations device 000000C2804E3720, type 0.
+00ac:trace:plugplay:enumerate_new_device Creating new device L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:load_function_driver Calling AddDevice routine 00006FD6339C1900.
+00ac:trace:plugplay:IoGetDevicePropertyData device 000000C2805CA160, property_key {{78c34fc8-104a-4aca-9ea4-524d52996e57},0100}, lcid 0, flags 0, size 400, data 000000C2808EEEA0, required_size 000000C2808EED6C, property_type 000000C2808EED68
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:load_function_driver AddDevice routine 00006FD6339C1900 returned 0.
+00ac:trace:plugplay:IoInvalidateDeviceRelations device 000000C2805CA160, type 0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00a4:trace:plugplay:wine_enumerate_root_devices Searching for new root-enumerated devices for driver L"wineusb".
+00ac:trace:plugplay:handle_bus_relations (000000C2805CA160)
+00ac:trace:plugplay:handle_bus_relations Got 5 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805DDD90.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"HID\\VID_3151&PID_5030&MI_01&Col01\\2&baf403e9&0&0000".
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805CA160, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2805DDD90.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C2805DDD90, class_guid {4d1e55b2-f16f-11cf-88cb-001111000030}, refstr <null>, symbolic_link 000000C2805DE458.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col01\\2&baf403e9&0&0000".
+00a4:trace:plugplay:wine_enumerate_root_devices Adding new root-enumerated device L"ROOT\\WINE\\wineusb".
+00a4:trace:plugplay:load_function_driver Calling AddDevice routine 00006FD633991850.
+00a4:trace:plugplay:load_function_driver AddDevice routine 00006FD633991850 returned 0.
+00a4:trace:plugplay:pnp_manager_device_pnp device 000000C2805476B0, irp 000000C27FEA4C70, minor function 0.
+00a4:trace:plugplay:pnp_manager_device_pnp device 000000C2805476B0, irp 000000C27FEA4C70, minor function 0x13.
+00a4:trace:plugplay:pnp_manager_device_pnp Received IRP_MN_QUERY_ID, type 0.
+00a4:trace:plugplay:pnp_manager_device_pnp device 000000C2805476B0, irp 000000C27FEA4C70, minor function 0x13.
+00a4:trace:plugplay:pnp_manager_device_pnp Received IRP_MN_QUERY_ID, type 0x3.
+00a4:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\wineusb".
+00a4:trace:plugplay:wine_enumerate_root_devices Searching for new root-enumerated devices for driver L"winebth".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_3151&PID_5030&MI_01&Col01#2&baf403e9&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_3151&PID_5030&MI_01&Col01#2&baf403e9&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805DDD90, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805DDD90, property 11, length 34, buffer 000000C27FE61F50, needed 000000C2808EF2FC.
+00d8:trace:plugplay:IoInvalidateDeviceRelations device 000000C2805476B0, type 0.
+00d8:trace:plugplay:IoInvalidateDeviceRelations device 000000C2805476B0, type 0.
+00d8:trace:plugplay:IoInvalidateDeviceRelations device 000000C2805476B0, type 0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col01\\2&baf403e9&0&0000".
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805DE4D0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"HID\\VID_3151&PID_5030&MI_01&Col02\\2&baf403e9&0&0001".
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805CA160, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2805DE4D0.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C2805DE4D0, class_guid {4d1e55b2-f16f-11cf-88cb-001111000030}, refstr <null>, symbolic_link 000000C2805DEB98.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col02\\2&baf403e9&0&0001".
+00a4:trace:plugplay:wine_enumerate_root_devices Adding new root-enumerated device L"ROOT\\WINE\\winebth".
+00a4:trace:plugplay:load_function_driver Calling AddDevice routine 00006FD6339273A0.
+00a4:trace:plugplay:load_function_driver AddDevice routine 00006FD6339273A0 returned 0.
+00a4:trace:plugplay:pnp_manager_device_pnp device 000000C2805BFBE0, irp 000000C27FEA4C70, minor function 0.
+00a4:trace:plugplay:pnp_manager_device_pnp device 000000C2805BFBE0, irp 000000C27FEA4C70, minor function 0x13.
+00a4:trace:plugplay:pnp_manager_device_pnp Received IRP_MN_QUERY_ID, type 0.
+00a4:trace:plugplay:pnp_manager_device_pnp device 000000C2805BFBE0, irp 000000C27FEA4C70, minor function 0x13.
+00a4:trace:plugplay:pnp_manager_device_pnp Received IRP_MN_QUERY_ID, type 0x3.
+00a4:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebth".
+00e0:trace:plugplay:IoInvalidateDeviceRelations device 000000C2805BFBE0, type 0.
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_3151&PID_5030&MI_01&Col02#2&baf403e9&0&0001#{4d1e55b2-f16f-11cf-88cb-001111000030}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_3151&PID_5030&MI_01&Col02#2&baf403e9&0&0001#{4d1e55b2-f16f-11cf-88cb-001111000030}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805DE4D0, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805DE4D0, property 11, length 34, buffer 000000C27FE61F50, needed 000000C2808EF2FC.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col02\\2&baf403e9&0&0001".
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805DEC10.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"HID\\VID_3151&PID_5030&MI_01&Col03\\2&baf403e9&0&0002".
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805CA160, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2805DEC10.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C2805DEC10, class_guid {4d1e55b2-f16f-11cf-88cb-001111000030}, refstr <null>, symbolic_link 000000C2805DF2D8.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col03\\2&baf403e9&0&0002".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_3151&PID_5030&MI_01&Col03#2&baf403e9&0&0002#{4d1e55b2-f16f-11cf-88cb-001111000030}".
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C2805DEC10, class_guid {884b96c3-56ef-11d1-bc8c-00a0c91405dd}, refstr <null>, symbolic_link 000000C2805DF320.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col03\\2&baf403e9&0&0002".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_3151&PID_5030&MI_01&Col03#2&baf403e9&0&0002#{884b96c3-56ef-11d1-bc8c-00a0c91405dd}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_3151&PID_5030&MI_01&Col03#2&baf403e9&0&0002#{4d1e55b2-f16f-11cf-88cb-001111000030}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805DEC10, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805DEC10, property 11, length 34, buffer 000000C27FE622D0, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_3151&PID_5030&MI_01&Col03#2&baf403e9&0&0002#{884b96c3-56ef-11d1-bc8c-00a0c91405dd}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805DEC10, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805DEC10, property 11, length 34, buffer 000000C27FE622D0, needed 000000C2808EF2FC.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col03\\2&baf403e9&0&0002".
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805DF350.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"HID\\VID_3151&PID_5030&MI_01&Col04\\2&baf403e9&0&0003".
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805CA160, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2805DF350.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C2805DF350, class_guid {4d1e55b2-f16f-11cf-88cb-001111000030}, refstr <null>, symbolic_link 000000C2805DFA18.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col04\\2&baf403e9&0&0003".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_3151&PID_5030&MI_01&Col04#2&baf403e9&0&0003#{4d1e55b2-f16f-11cf-88cb-001111000030}".
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C2805DF350, class_guid {378de44c-56ef-11d1-bc8c-00a0c91405dd}, refstr <null>, symbolic_link 000000C2805DFA48.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col04\\2&baf403e9&0&0003".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_3151&PID_5030&MI_01&Col04#2&baf403e9&0&0003#{378de44c-56ef-11d1-bc8c-00a0c91405dd}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_3151&PID_5030&MI_01&Col04#2&baf403e9&0&0003#{4d1e55b2-f16f-11cf-88cb-001111000030}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805DF350, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805DF350, property 11, length 34, buffer 000000C27FE622D0, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_3151&PID_5030&MI_01&Col04#2&baf403e9&0&0003#{378de44c-56ef-11d1-bc8c-00a0c91405dd}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805DF350, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805DF350, property 11, length 34, buffer 000000C27FE622D0, needed 000000C2808EF2FC.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col04\\2&baf403e9&0&0003".
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805B9960.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"HID\\VID_3151&PID_5030&MI_01&Col05\\2&baf403e9&0&0004".
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805CA160, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2805B9960.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C2805B9960, class_guid {4d1e55b2-f16f-11cf-88cb-001111000030}, refstr <null>, symbolic_link 000000C2805BA028.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col05\\2&baf403e9&0&0004".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_3151&PID_5030&MI_01&Col05#2&baf403e9&0&0004#{4d1e55b2-f16f-11cf-88cb-001111000030}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_3151&PID_5030&MI_01&Col05#2&baf403e9&0&0004#{4d1e55b2-f16f-11cf-88cb-001111000030}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805B9960, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805B9960, property 11, length 34, buffer 000000C27FE622D0, needed 000000C2808EF2FC.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col05\\2&baf403e9&0&0004".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col01\\2&baf403e9&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col02\\2&baf403e9&0&0001".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col03\\2&baf403e9&0&0002".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col04\\2&baf403e9&0&0003".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01&Col05\\2&baf403e9&0&0004".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:handle_bus_relations (000000C2805BFBE0)
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2805BFBE0, irp 000000C27FEA4B50, minor function 0x7.
+00ac:trace:plugplay:handle_bus_relations Got 1 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C28215BEB0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebth".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"WINEBTH\\RADIO\\1&5119afcf&0&_org_bluez_hci0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebth".
+00ac:warn:plugplay:install_device_driver Install function 0x17 failed, error 0xe0000228.
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C28215BEB0.
+00ac:trace:plugplay:IoSetDevicePropertyData device 000000C28215BEB0, property_key {{a92f26ca-eda7-4b1d-9db2-27b68aa5a2eb},0001}, lcid 0, flags 0, type 0x9, size 8, data 000000C2808EEF50.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\RADIO\\1&5119afcf&0&_org_bluez_hci0".
+00ac:trace:plugplay:IoSetDevicePropertyData device 000000C28215BEB0, property_key {{a92f26ca-eda7-4b1d-9db2-27b68aa5a2eb},0002}, lcid 0, flags 0, type 0x5, size 2, data 000000C2808EEF50.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\RADIO\\1&5119afcf&0&_org_bluez_hci0".
+00ac:trace:plugplay:IoSetDevicePropertyData device 000000C28215BEB0, property_key {{b725f130-47ef-101a-a5f1-02608c9eebac},000a}, lcid 0, flags 0, type 0x12, size 13, data 000000C2808EEF50.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\RADIO\\1&5119afcf&0&_org_bluez_hci0".
+00ac:trace:plugplay:IoSetDevicePropertyData device 000000C28215BEB0, property_key {{a92f26ca-eda7-4b1d-9db2-27b68aa5a2eb},0004}, lcid 0, flags 0, type 0x3, size 1, data 000000C28215C356.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\RADIO\\1&5119afcf&0&_org_bluez_hci0".
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C28215BEB0, class_guid {0850302a-b344-4fda-9be9-90576b8d46f0}, refstr <null>, symbolic_link 000000C28215C370.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\RADIO\\1&5119afcf&0&_org_bluez_hci0".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\WINEBTH#RADIO#1&5119afcf&0&_org_bluez_hci0#{0850302a-b344-4fda-9be9-90576b8d46f0}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\WINEBTH#RADIO#1&5119afcf&0&_org_bluez_hci0#{0850302a-b344-4fda-9be9-90576b8d46f0}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C28215BEB0, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF27C.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C28215BEB0, property 11, length 48, buffer 000000C27FE62160, needed 000000C2808EF27C.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C28215BEB0, class_guid {92383b0e-f90e-4ac9-8d44-8c2d0d0ebda2}, refstr <null>, symbolic_link 000000C28215C380.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\RADIO\\1&5119afcf&0&_org_bluez_hci0".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\WINEBTH#RADIO#1&5119afcf&0&_org_bluez_hci0#{92383b0e-f90e-4ac9-8d44-8c2d0d0ebda2}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\WINEBTH#RADIO#1&5119afcf&0&_org_bluez_hci0#{92383b0e-f90e-4ac9-8d44-8c2d0d0ebda2}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C28215BEB0, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF27C.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C28215BEB0, property 11, length 48, buffer 000000C27FE62160, needed 000000C2808EF27C.
+00ac:trace:plugplay:IoInvalidateDeviceRelations device 000000C28215BEB0, type 0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\RADIO\\1&5119afcf&0&_org_bluez_hci0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\RADIO\\1&5119afcf&0&_org_bluez_hci0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebth".
+00ac:trace:plugplay:handle_bus_relations (000000C28215BEB0)
+00ac:trace:plugplay:handle_bus_relations Got 2 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C28215C3D0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\RADIO\\1&5119afcf&0&_org_bluez_hci0".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"WINEBTH\\DEVICE\\2&7748df73&0&_org_bluez_hci0&3CFA0673D396".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\RADIO\\1&5119afcf&0&_org_bluez_hci0".
+00ac:warn:plugplay:install_device_driver Install function 0x17 failed, error 0xe0000228.
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C28215C3D0.
+00ac:trace:plugplay:IoSetDevicePropertyData device 000000C28215C3D0, property_key {{3b2ce006-5e61-4fde-bab8-9b8aac9b26df},0008}, lcid 0, flags 0, type 0x12, size 118, data 000000C2808EF2A0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\DEVICE\\2&7748df73&0&_org_bluez_hci0&3CFA0673D396".
+00ac:trace:plugplay:IoSetDevicePropertyData device 000000C28215C3D0, property_key {{2bd67d8b-8beb-48d5-87e0-6cda3428040a},0001}, lcid 0, flags 0, type 0x12, size 26, data 000000C2808EF270.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\DEVICE\\2&7748df73&0&_org_bluez_hci0&3CFA0673D396".
+00ac:trace:plugplay:IoSetDevicePropertyData device 000000C28215C3D0, property_key {{a35996ab-11cf-4935-8b61-a6761081ecdf},000c}, lcid 0, flags 0, type 0x12, size 36, data 000000C2808EF270.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\DEVICE\\2&7748df73&0&_org_bluez_hci0&3CFA0673D396".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\DEVICE\\2&7748df73&0&_org_bluez_hci0&3CFA0673D396".
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C28215D0D0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\RADIO\\1&5119afcf&0&_org_bluez_hci0".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"WINEBTH\\DEVICE\\2&7748df73&0&_org_bluez_hci0&54466E0001A2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\RADIO\\1&5119afcf&0&_org_bluez_hci0".
+00ac:warn:plugplay:install_device_driver Install function 0x17 failed, error 0xe0000228.
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C28215D0D0.
+00ac:trace:plugplay:IoSetDevicePropertyData device 000000C28215D0D0, property_key {{3b2ce006-5e61-4fde-bab8-9b8aac9b26df},0008}, lcid 0, flags 0, type 0x12, size 118, data 000000C2808EF2A0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\DEVICE\\2&7748df73&0&_org_bluez_hci0&54466E0001A2".
+00ac:trace:plugplay:IoSetDevicePropertyData device 000000C28215D0D0, property_key {{2bd67d8b-8beb-48d5-87e0-6cda3428040a},0001}, lcid 0, flags 0, type 0x12, size 26, data 000000C2808EF270.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\DEVICE\\2&7748df73&0&_org_bluez_hci0&54466E0001A2".
+00ac:trace:plugplay:IoSetDevicePropertyData device 000000C28215D0D0, property_key {{a35996ab-11cf-4935-8b61-a6761081ecdf},000c}, lcid 0, flags 0, type 0x12, size 36, data 000000C2808EF270.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\DEVICE\\2&7748df73&0&_org_bluez_hci0&54466E0001A2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\DEVICE\\2&7748df73&0&_org_bluez_hci0&54466E0001A2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\DEVICE\\2&7748df73&0&_org_bluez_hci0&3CFA0673D396".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\DEVICE\\2&7748df73&0&_org_bluez_hci0&54466E0001A2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBTH\\RADIO\\1&5119afcf&0&_org_bluez_hci0".
+00ac:trace:plugplay:handle_bus_relations (000000C2805476B0)
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2805476B0, irp 000000C27FEA4B50, minor function 0x7.
+00ac:trace:plugplay:handle_bus_relations Got 3 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805BF070.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\wineusb".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"USB\\VID_0B05&PID_1939\\1&55f4e6cf&0&512&256&1&6".
+00ac:fixme:wineusb:query_id Unhandled ID query type 0x5.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805476B0, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\wineusb".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\wineusb".
+00ac:warn:plugplay:install_device_driver Install function 0x17 failed, error 0xe0000228.
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2805BF070.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939\\1&55f4e6cf&0&512&256&1&6".
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805BF440.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\wineusb".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"USB\\VID_0B05&PID_1939&MI_00\\1&55f4e6cf&0&512&256&1&6".
+00ac:fixme:wineusb:query_id Unhandled ID query type 0x5.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805476B0, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\wineusb".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\wineusb".
+00ac:warn:plugplay:install_device_driver Install function 0x17 failed, error 0xe0000228.
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2805BF440.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_00\\1&55f4e6cf&0&512&256&1&6".
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805BF810.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\wineusb".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"USB\\VID_0B05&PID_1939&MI_02\\1&55f4e6cf&0&512&256&1&6".
+00ac:fixme:wineusb:query_id Unhandled ID query type 0x5.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805476B0, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\wineusb".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\wineusb".
+00ac:warn:plugplay:install_device_driver Install function 0x17 failed, error 0xe0000228.
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2805BF810.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&55f4e6cf&0&512&256&1&6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939\\1&55f4e6cf&0&512&256&1&6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_00\\1&55f4e6cf&0&512&256&1&6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&55f4e6cf&0&512&256&1&6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\wineusb".
+00ac:trace:plugplay:handle_bus_relations (000000C2805476B0)
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2805476B0, irp 000000C27FEA4B50, minor function 0x7.
+00ac:trace:plugplay:handle_bus_relations Got 3 devices.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939\\1&55f4e6cf&0&512&256&1&6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_00\\1&55f4e6cf&0&512&256&1&6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&55f4e6cf&0&512&256&1&6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\wineusb".
+00ac:trace:plugplay:handle_bus_relations (000000C2805476B0)
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2805476B0, irp 000000C27FEA4B50, minor function 0x7.
+00ac:trace:plugplay:handle_bus_relations Got 3 devices.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939\\1&55f4e6cf&0&512&256&1&6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_00\\1&55f4e6cf&0&512&256&1&6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&55f4e6cf&0&512&256&1&6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\wineusb".
+00ac:trace:plugplay:handle_bus_relations (000000C2804E3720)
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2804E3720, irp 000000C27FEA4B50, minor function 0x7.
+00ac:trace:plugplay:handle_bus_relations Got 11 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805DA2C0.
+00ac:trace:plugplay:enumerate_new_device Creating new device L"USB\\VID_3151&PID_5030&MI_01\\1&b0612b04&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:load_function_driver Calling AddDevice routine 00006FD6339C1900.
+00ac:trace:plugplay:IoGetDevicePropertyData device 000000C2805DA2C0, property_key {{78c34fc8-104a-4aca-9ea4-524d52996e57},0100}, lcid 0, flags 0, size 400, data 000000C2808EEEA0, required_size 000000C2808EED6C, property_type 000000C2808EED68
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&b0612b04&0&1".
+00ac:trace:plugplay:load_function_driver AddDevice routine 00006FD6339C1900 returned 0.
+00ac:trace:plugplay:IoInvalidateDeviceRelations device 000000C2805DA2C0, type 0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&b0612b04&0&1".
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805DB760.
+00ac:trace:plugplay:enumerate_new_device Creating new device L"USB\\VID_3151&PID_5030&MI_02\\1&b0612b04&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:load_function_driver Calling AddDevice routine 00006FD6339C1900.
+00ac:trace:plugplay:IoGetDevicePropertyData device 000000C2805DB760, property_key {{78c34fc8-104a-4aca-9ea4-524d52996e57},0100}, lcid 0, flags 0, size 400, data 000000C2808EEEA0, required_size 000000C2808EED6C, property_type 000000C2808EED68
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&b0612b04&0&2".
+00ac:trace:plugplay:load_function_driver AddDevice routine 00006FD6339C1900 returned 0.
+00ac:trace:plugplay:IoInvalidateDeviceRelations device 000000C2805DB760, type 0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&b0612b04&0&2".
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805CDF40.
+00ac:trace:plugplay:enumerate_new_device Creating new device L"USB\\VID_2DC8&PID_6013\\82087505C6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:load_function_driver Calling AddDevice routine 00006FD6339C1900.
+00ac:trace:plugplay:IoGetDevicePropertyData device 000000C2805CDF40, property_key {{78c34fc8-104a-4aca-9ea4-524d52996e57},0100}, lcid 0, flags 0, size 400, data 000000C2808EEEA0, required_size 000000C2808EED6C, property_type 000000C2808EED68
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_2DC8&PID_6013\\82087505C6".
+00ac:trace:plugplay:load_function_driver AddDevice routine 00006FD6339C1900 returned 0.
+00ac:trace:plugplay:IoInvalidateDeviceRelations device 000000C2805CDF40, type 0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_2DC8&PID_6013\\82087505C6".
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805CCAA0.
+00ac:trace:plugplay:enumerate_new_device Creating new device L"USB\\VID_0B05&PID_1939&MI_02\\1&e34510b4&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:load_function_driver Calling AddDevice routine 00006FD6339C1900.
+00ac:trace:plugplay:IoGetDevicePropertyData device 000000C2805CCAA0, property_key {{78c34fc8-104a-4aca-9ea4-524d52996e57},0100}, lcid 0, flags 0, size 400, data 000000C2808EEEA0, required_size 000000C2808EED6C, property_type 000000C2808EED68
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&e34510b4&0&2".
+00ac:trace:plugplay:load_function_driver AddDevice routine 00006FD6339C1900 returned 0.
+00ac:trace:plugplay:IoInvalidateDeviceRelations device 000000C2805CCAA0, type 0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&e34510b4&0&2".
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805CB600.
+00ac:trace:plugplay:enumerate_new_device Creating new device L"USB\\VID_3151&PID_5030&MI_02\\1&ee619240&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:load_function_driver Calling AddDevice routine 00006FD6339C1900.
+00ac:trace:plugplay:IoGetDevicePropertyData device 000000C2805CB600, property_key {{78c34fc8-104a-4aca-9ea4-524d52996e57},0100}, lcid 0, flags 0, size 400, data 000000C2808EEEA0, required_size 000000C2808EED6C, property_type 000000C2808EED68
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&ee619240&0&2".
+0024:fixme:file:GetTempPath2W (512, 000000B1336A8190) semi-stub
+00ac:trace:plugplay:load_function_driver AddDevice routine 00006FD6339C1900 returned 0.
+00ac:trace:plugplay:IoInvalidateDeviceRelations device 000000C2805CB600, type 0.
+0024:fixme:file:NtLockFile I/O completion on lock not implemented yet
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&ee619240&0&2".
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805CFFA0.
+00ac:trace:plugplay:enumerate_new_device Creating new device L"USB\\VID_1038&PID_182E&MI_00\\1&feda75bd&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:load_function_driver Calling AddDevice routine 00006FD6339C1900.
+00ac:trace:plugplay:IoGetDevicePropertyData device 000000C2805CFFA0, property_key {{78c34fc8-104a-4aca-9ea4-524d52996e57},0100}, lcid 0, flags 0, size 400, data 000000C2808EEEA0, required_size 000000C2808EED6C, property_type 000000C2808EED68
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_00\\1&feda75bd&0&0".
+00ac:trace:plugplay:load_function_driver AddDevice routine 00006FD6339C1900 returned 0.
+00ac:trace:plugplay:IoInvalidateDeviceRelations device 000000C2805CFFA0, type 0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_00\\1&feda75bd&0&0".
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2805D21F0.
+00ac:trace:plugplay:enumerate_new_device Creating new device L"USB\\VID_1038&PID_182E&MI_02\\1&feda75bd&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:load_function_driver Calling AddDevice routine 00006FD6339C1900.
+00ac:trace:plugplay:IoGetDevicePropertyData device 000000C2805D21F0, property_key {{78c34fc8-104a-4aca-9ea4-524d52996e57},0100}, lcid 0, flags 0, size 400, data 000000C2808EEEA0, required_size 000000C2808EED6C, property_type 000000C2808EED68
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_02\\1&feda75bd&0&2".
+00ac:trace:plugplay:load_function_driver AddDevice routine 00006FD6339C1900 returned 0.
+00ac:trace:plugplay:IoInvalidateDeviceRelations device 000000C2805D21F0, type 0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_02\\1&feda75bd&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&b0612b04&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&b0612b04&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_2DC8&PID_6013\\82087505C6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&e34510b4&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&ee619240&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_00\\1&feda75bd&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_02\\1&feda75bd&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+[Main] KillProcessOnPort(3838, true) result:KillProcessResult { success: true, message: "No processes found running on port 3838", killed_processes: [] }
+00ac:trace:plugplay:handle_bus_relations (000000C2805D21F0)
+00ac:trace:plugplay:handle_bus_relations Got 1 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2821EB4A0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_02\\1&feda75bd&0&2".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"HID\\VID_1038&PID_182E&MI_02\\2&b59a313d&0&0000".
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805D21F0, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_02\\1&feda75bd&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_02\\1&feda75bd&0&2".
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2821EB4A0.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C2821EB4A0, class_guid {4d1e55b2-f16f-11cf-88cb-001111000030}, refstr <null>, symbolic_link 000000C2821EBB68.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_1038&PID_182E&MI_02\\2&b59a313d&0&0000".
+Successfully started standard service C:\users\ravi\AppData\Roaming\EPOMAKER Driver v4\iot_manager\common_hid_rs.exe with PID: 340
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_1038&PID_182E&MI_02#2&b59a313d&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_1038&PID_182E&MI_02#2&b59a313d&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2821EB4A0, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2821EB4A0, property 11, length 34, buffer 000000C27FE62330, needed 000000C2808EF2FC.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_1038&PID_182E&MI_02\\2&b59a313d&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_1038&PID_182E&MI_02\\2&b59a313d&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_02\\1&feda75bd&0&2".
+00ac:trace:plugplay:handle_bus_relations (000000C2805CFFA0)
+00ac:trace:plugplay:handle_bus_relations Got 1 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2821E6D20.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_00\\1&feda75bd&0&0".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"HID\\VID_1038&PID_182E&MI_00\\2&2370aa11&0&0000".
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805CFFA0, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_00\\1&feda75bd&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_00\\1&feda75bd&0&0".
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2821E6D20.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C2821E6D20, class_guid {4d1e55b2-f16f-11cf-88cb-001111000030}, refstr <null>, symbolic_link 000000C2821E73E8.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_1038&PID_182E&MI_00\\2&2370aa11&0&0000".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_1038&PID_182E&MI_00#2&2370aa11&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_1038&PID_182E&MI_00#2&2370aa11&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2821E6D20, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2821E6D20, property 11, length 34, buffer 000000C27FE62330, needed 000000C2808EF2FC.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_1038&PID_182E&MI_00\\2&2370aa11&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_1038&PID_182E&MI_00\\2&2370aa11&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_00\\1&feda75bd&0&0".
+00ac:trace:plugplay:handle_bus_relations (000000C2805CB600)
+00ac:trace:plugplay:handle_bus_relations Got 1 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2821E2B70.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&ee619240&0&2".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"HID\\VID_3151&PID_5030&MI_02\\2&11a7a723&0&0000".
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805CB600, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&ee619240&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&ee619240&0&2".
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2821E2B70.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C2821E2B70, class_guid {4d1e55b2-f16f-11cf-88cb-001111000030}, refstr <null>, symbolic_link 000000C2821E3238.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_02\\2&11a7a723&0&0000".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_3151&PID_5030&MI_02#2&11a7a723&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_3151&PID_5030&MI_02#2&11a7a723&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2821E2B70, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2821E2B70, property 11, length 34, buffer 000000C27FE62330, needed 000000C2808EF2FC.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_02\\2&11a7a723&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_02\\2&11a7a723&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&ee619240&0&2".
+00ac:trace:plugplay:handle_bus_relations (000000C2805CCAA0)
+00ac:trace:plugplay:handle_bus_relations Got 1 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2821DEFB0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&e34510b4&0&2".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"HID\\VID_0B05&PID_1939&MI_02\\2&4c2ab022&0&0000".
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805CCAA0, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&e34510b4&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&e34510b4&0&2".
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2821DEFB0.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C2821DEFB0, class_guid {4d1e55b2-f16f-11cf-88cb-001111000030}, refstr <null>, symbolic_link 000000C2821DF678.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_0B05&PID_1939&MI_02\\2&4c2ab022&0&0000".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_0B05&PID_1939&MI_02#2&4c2ab022&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_0B05&PID_1939&MI_02#2&4c2ab022&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2821DEFB0, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2821DEFB0, property 11, length 34, buffer 000000C27FE62330, needed 000000C2808EF2FC.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_0B05&PID_1939&MI_02\\2&4c2ab022&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_0B05&PID_1939&MI_02\\2&4c2ab022&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&e34510b4&0&2".
+00ac:trace:plugplay:handle_bus_relations (000000C2805CDF40)
+00ac:trace:plugplay:handle_bus_relations Got 1 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2821DB3F0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_2DC8&PID_6013\\82087505C6".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"HID\\VID_2DC8&PID_6013\\2&404218a2&0&0000".
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805CDF40, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_2DC8&PID_6013\\82087505C6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_2DC8&PID_6013\\82087505C6".
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2821DB3F0.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C2821DB3F0, class_guid {4d1e55b2-f16f-11cf-88cb-001111000030}, refstr <null>, symbolic_link 000000C2821DBAB8.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_2DC8&PID_6013\\2&404218a2&0&0000".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_2DC8&PID_6013#2&404218a2&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_2DC8&PID_6013#2&404218a2&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2821DB3F0, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2821DB3F0, property 11, length 34, buffer 000000C27FE62330, needed 000000C2808EF2FC.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_2DC8&PID_6013\\2&404218a2&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_2DC8&PID_6013\\2&404218a2&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_2DC8&PID_6013\\82087505C6".
+00ac:trace:plugplay:handle_bus_relations (000000C2805DB760)
+00ac:trace:plugplay:handle_bus_relations Got 1 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2821D6A30.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&b0612b04&0&2".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"HID\\VID_3151&PID_5030&MI_02\\2&d8cd7332&0&0000".
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805DB760, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&b0612b04&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&b0612b04&0&2".
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2821D6A30.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C2821D6A30, class_guid {4d1e55b2-f16f-11cf-88cb-001111000030}, refstr <null>, symbolic_link 000000C2821D70F8.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_02\\2&d8cd7332&0&0000".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_3151&PID_5030&MI_02#2&d8cd7332&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_3151&PID_5030&MI_02#2&d8cd7332&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2821D6A30, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2821D6A30, property 11, length 34, buffer 000000C27FE62330, needed 000000C2808EF2FC.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_02\\2&d8cd7332&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_02\\2&d8cd7332&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&b0612b04&0&2".
+00ac:trace:plugplay:handle_bus_relations (000000C2805DA2C0)
+00ac:trace:plugplay:handle_bus_relations Got 1 devices.
+00ac:trace:plugplay:handle_bus_relations Adding new device 000000C2821D2790.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&b0612b04&0&1".
+00ac:trace:plugplay:enumerate_new_device Creating new device L"HID\\VID_3151&PID_5030&MI_01\\2&8c0a02b0&0&0000".
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2805DA2C0, property 22, length 78, buffer 000000C2808EF7A0, needed 000000C2808EFCA0.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&b0612b04&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&b0612b04&0&1".
+00ac:warn:plugplay:load_function_driver No driver registered for device 000000C2821D2790.
+00ac:trace:plugplay:IoRegisterDeviceInterface device 000000C2821D2790, class_guid {4d1e55b2-f16f-11cf-88cb-001111000030}, refstr <null>, symbolic_link 000000C2821D2E58.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01\\2&8c0a02b0&0&0000".
+00ac:trace:plugplay:IoRegisterDeviceInterface Returning path L"\\??\\HID#VID_3151&PID_5030&MI_01#2&8c0a02b0&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}".
+00ac:trace:plugplay:IoSetDeviceInterfaceState device L"\\??\\HID#VID_3151&PID_5030&MI_01#2&8c0a02b0&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", enable 1.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2821D2790, property 11, length 0, buffer 0000000000000000, needed 000000C2808EF2FC.
+00ac:trace:plugplay:IoGetDeviceProperty device 000000C2821D2790, property 11, length 34, buffer 000000C27FE62330, needed 000000C2808EF2FC.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01\\2&8c0a02b0&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"HID\\VID_3151&PID_5030&MI_01\\2&8c0a02b0&0&0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&b0612b04&0&1".
+00ac:trace:plugplay:handle_bus_relations (000000C2804E3720)
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2804E3720, irp 000000C27FEA7AE0, minor function 0x7.
+00ac:trace:plugplay:handle_bus_relations Got 11 devices.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&b0612b04&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&b0612b04&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_2DC8&PID_6013\\82087505C6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&e34510b4&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&ee619240&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_00\\1&feda75bd&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_02\\1&feda75bd&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:handle_bus_relations (000000C2804E3720)
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2804E3720, irp 000000C27FEA7AE0, minor function 0x7.
+00ac:trace:plugplay:handle_bus_relations Got 11 devices.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&b0612b04&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&b0612b04&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_2DC8&PID_6013\\82087505C6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&e34510b4&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&ee619240&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_00\\1&feda75bd&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_02\\1&feda75bd&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:handle_bus_relations (000000C2804E3720)
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2804E3720, irp 000000C27FEA7AE0, minor function 0x7.
+00ac:trace:plugplay:handle_bus_relations Got 11 devices.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&b0612b04&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&b0612b04&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_2DC8&PID_6013\\82087505C6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&e34510b4&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&ee619240&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_00\\1&feda75bd&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_02\\1&feda75bd&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:handle_bus_relations (000000C2804E3720)
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2804E3720, irp 000000C27FEA7AE0, minor function 0x7.
+00ac:trace:plugplay:handle_bus_relations Got 11 devices.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&b0612b04&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&b0612b04&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_2DC8&PID_6013\\82087505C6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&e34510b4&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&ee619240&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_00\\1&feda75bd&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_02\\1&feda75bd&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:handle_bus_relations (000000C2804E3720)
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2804E3720, irp 000000C27FEA7AE0, minor function 0x7.
+00ac:trace:plugplay:handle_bus_relations Got 11 devices.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&b0612b04&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&b0612b04&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_2DC8&PID_6013\\82087505C6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&e34510b4&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&ee619240&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_00\\1&feda75bd&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_02\\1&feda75bd&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+00ac:trace:plugplay:handle_bus_relations (000000C2804E3720)
+00ac:trace:plugplay:pnp_manager_device_pnp device 000000C2804E3720, irp 000000C27FEA7AE0, minor function 0x7.
+00ac:trace:plugplay:handle_bus_relations Got 11 devices.
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0001\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_845E&PID_0002\\0000".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&b0612b04&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&b0612b04&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_2DC8&PID_6013\\82087505C6".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_0B05&PID_1939&MI_02\\1&e34510b4&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_01\\1&ee619240&0&1".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_3151&PID_5030&MI_02\\1&ee619240&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"WINEBUS\\VID_3151&PID_5030\\1&f33442ae&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_00\\1&feda75bd&0&0".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"USB\\VID_1038&PID_182E&MI_02\\1&feda75bd&0&2".
+00ac:trace:plugplay:get_device_instance_id Returning ID L"ROOT\\WINE\\winebus".
+(lsfg-vk) [ERROR]: Failed to initialize global info:
+(lsfg-vk) [ERROR]: - Unknown key in profile section: color_space
+✅ HID GRPC Connected
+0024:fixme:file:GetTempPath2W (512, 000000B1336A83B0) semi-stub
+✅ HID Update Filters Success; Total: 547
+--- HID GRPC Version ---
+🔍 Getting HID GRPC Version...
+✅ Get Version Success!
+   -Base Version: 0.1.2
+   -Git Hash: 0d2319c
+   -Full Version: 0.1.2-0d2319c
+--- HID GRPC Start Device Monitoring Success ---
+✅ Start Device Monitoring Success!
+  -Client ID: 1
+  -Session ID: 8cbd32da-89da-4c42-8e5e-df091f825623
+Attempting to start gRPC-Web server on 127.0.0.1:6015
+🚀 HID Filters: IotDeviceFilter { device_type: Vendor, vendor_id: 12625, product_id: 20528, usage: 1, usage_page: 65535, interface_number: Some(1), reports: [IotReport { report_id: 0, report_count: 0, report_type: Input }] }
+🚀 (3151|5030) Vendor Device is created and started to listen
+🚀 HID Filters: IotDeviceFilter { device_type: Keyboard, vendor_id: 12625, product_id: 20528, usage: 2, usage_page: 65535, interface_number: Some(2), reports: [IotReport { report_id: 0, report_count: 64, report_type: Feature }] }
+❌ HID GRPC Failed to Get Feature Report: status: 'The service is currently unavailable', self: "Service is temporarily unavailable.", metadata: {"content-type": "application/grpc", "date": "Tue, 01 Dec 2026 23:52:27 GMT", "access-control-allow-origin": "*", "vary": "origin, access-control-request-method, access-control-request-headers"}
+❌ HID GRPC Failed to Send Feature Report: status: 'The service is currently unavailable', self: "Service is temporarily unavailable.", metadata: {"content-type": "application/grpc", "date": "Tue, 01 Dec 2026 23:52:28 GMT", "access-control-allow-origin": "*", "vary": "origin, access-control-request-method, access-control-request-headers"}
+❌ HID GRPC Failed to Send Feature Report: status: 'The service is currently unavailable', self: "Service is temporarily unavailable.", metadata: {"content-type": "application/grpc", "date": "Tue, 01 Dec 2026 23:52:29 GMT", "access-control-allow-origin": "*", "vary": "origin, access-control-request-method, access-control-request-headers"}
+X connection to :108 broken (explicit kill or server shutdown).
+X connection to :108 broken (explicit kill or server shutdown).

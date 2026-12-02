@@ -9,6 +9,14 @@ description = "Virtual HID keyboard via /dev/uhid with a fake ROYUAN firmware"
 name = "uhid-kbd"
 path = "src/main.rs"
 
+[[bin]]
+name = "uhid-vendor"
+path = "src/bin/vendor.rs"
+
+[[bin]]
+name = "usb-hid-gadget"
+path = "src/bin/gadget.rs"
+
 [dependencies]
 royuan-codec = { path = "../royuan-codec" }
 epomaker-hid = { path = "../epomaker-hid" }
