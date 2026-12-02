@@ -8,7 +8,7 @@
 
 use epomaker_hid::discovery::Interface;
 use epomaker_hid::{VENDOR_USAGE, VENDOR_USAGE_PAGE};
-use epomaker_registry::{Family, Registry};
+use epomaker_registry::{Confidence, Family, Registry};
 
 /// What the catalogue says about a mouse: the sensor and the ceilings it
 /// declares. Only present for the CH585 mouse lineage, so the UI can hide the
@@ -23,6 +23,24 @@ pub struct MouseInfo {
     pub max_dpi: u16,
     /// Report rates the model exposes, ascending.
     pub polling_hz: Vec<u16>,
+}
+
+/// The panel the catalogue declares for one USB pair.
+///
+/// `confidence` is kept so the tab can say whether the vendor record named the
+/// screen or only the config class implied it. When the catalogue has no value
+/// at all, `screen` is `None` and the caller shows `screen_reason` instead of a
+/// button — the HE65 V2 pair (`3151:5030`) is exactly that case: its class sets
+/// `isSupportOLED=false`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScreenInfo {
+    /// `oled` / `tft` / `declared`.
+    pub kind: String,
+    pub width: Option<u16>,
+    pub height: Option<u16>,
+    pub confidence: Confidence,
+    /// The catalogue row's own source line, cited in the tab.
+    pub source: String,
 }
 
 /// One board as the device panel shows it.
@@ -48,6 +66,11 @@ pub struct BoardInfo {
     pub interfaces: usize,
     /// `Some` only for a mouse the catalogue resolves as CH585.
     pub mouse: Option<MouseInfo>,
+    /// Panel declared for this pair, when the catalogue has one.
+    pub screen: Option<ScreenInfo>,
+    /// Why there is no screen, measured from the catalogue (the source line of
+    /// the rows that say there is none).
+    pub screen_reason: Option<String>,
 }
 
 impl BoardInfo {
@@ -73,6 +96,21 @@ impl BoardInfo {
     /// A keyboard this GUI can read settings from (gen2 / yc500).
     pub fn is_keyboard(&self) -> bool {
         matches!(self.family_key, Some("gen2") | Some("yc500"))
+    }
+
+    /// The catalogue names a panel for this pair.
+    pub fn has_screen(&self) -> bool {
+        self.screen.is_some()
+    }
+
+    /// The geometry line the tab prints, e.g. `320x172 (oled)`.
+    pub fn screen_geometry(&self) -> Option<String> {
+        self.screen
+            .as_ref()
+            .map(|screen| match (screen.width, screen.height) {
+                (Some(width), Some(height)) => format!("{width}x{height} ({})", screen.kind),
+                _ => format!("{} (sem geometria publicada)", screen.kind),
+            })
     }
 
     pub fn summary(&self) -> String {
@@ -141,16 +179,18 @@ pub fn resolve(interfaces: &[Interface]) -> Vec<BoardInfo> {
                 candidates.push(label);
             }
         }
-        let model = candidates.first().cloned().unwrap_or_else(|| "<sem nome>".to_string());
+        let model = candidates
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "<sem nome>".to_string());
         let own: Vec<&Interface> = interfaces
             .iter()
             .filter(|i| i.vendor_id == vendor_id && i.product_id == product_id)
             .collect();
-        let config_collection = own
-            .iter()
-            .any(|i| i.is(VENDOR_USAGE_PAGE, VENDOR_USAGE));
+        let config_collection = own.iter().any(|i| i.is(VENDOR_USAGE_PAGE, VENDOR_USAGE));
         let product = own.iter().find_map(|i| i.product.clone());
         let mouse = mouse_info(&registry, vendor_id, product_id, family);
+        let (screen, screen_reason) = screen_info(&registry, vendor_id, product_id);
         out.push(BoardInfo {
             vendor_id,
             product_id,
@@ -163,10 +203,64 @@ pub fn resolve(interfaces: &[Interface]) -> Vec<BoardInfo> {
             config_collection,
             interfaces: own.len(),
             mouse,
+            screen,
+            screen_reason,
         });
     }
     out.sort_by(|a, b| a.usb().cmp(&b.usb()));
     out
+}
+
+/// Screen capability for one USB pair, with the reason when there is none.
+///
+/// The value wins over the hole (a pair can list several catalogue rows); when
+/// every row is `unknown`, the first row's source line becomes the measured
+/// reason the tab prints instead of a button.
+pub fn screen_info(
+    registry: &Registry,
+    vendor_id: u16,
+    product_id: u16,
+) -> (Option<ScreenInfo>, Option<String>) {
+    let rows = registry.capabilities_for_usb(vendor_id, product_id);
+    if rows.is_empty() {
+        return (
+            None,
+            Some(format!(
+                "o catálogo não tem registro de capabilities para {vendor_id:04x}:{product_id:04x}"
+            )),
+        );
+    };
+    if let Some(row) = rows.iter().find(|row| row.screen.value.is_some()) {
+        let screen = row.screen.value.as_ref().expect("filtrado");
+        return (
+            Some(ScreenInfo {
+                kind: screen.kind.clone(),
+                width: screen.width,
+                height: screen.height,
+                confidence: row.screen.confidence,
+                source: row.screen.source.clone(),
+            }),
+            None,
+        );
+    }
+    let mut sources: Vec<&str> = rows
+        .iter()
+        .map(|row| row.screen.source.as_str())
+        .filter(|source| !source.trim().is_empty())
+        .collect();
+    sources.dedup();
+    let source = sources
+        .first()
+        .map(|source| (*source).to_string())
+        .unwrap_or_else(|| "sem fonte declarada".to_string());
+    (
+        None,
+        Some(format!(
+            "o catálogo não declara tela para {vendor_id:04x}:{product_id:04x} \
+             ({} registro(s)): {source}",
+            rows.len()
+        )),
+    )
 }
 
 /// Mouse capabilities for a CH585 pair, from the catalogue's per-row record.
@@ -289,6 +383,23 @@ mod tests {
     }
 
     #[test]
+    fn the_he65_pair_has_no_screen_and_the_rt85_pair_declares_one() {
+        let registry = Registry::embedded();
+        let (screen, reason) = screen_info(&registry, 0x3151, 0x5030);
+        assert!(screen.is_none());
+        let reason = reason.expect("motivo medido");
+        assert!(reason.contains("3151:5030"), "{reason}");
+        assert!(reason.contains("isSupportOLED=false"), "{reason}");
+
+        let (screen, reason) = screen_info(&registry, 0x3151, 0x5002);
+        assert!(reason.is_none());
+        let screen = screen.expect("RT85 declara tela");
+        assert_eq!((screen.width, screen.height), (Some(320), Some(172)));
+        assert_eq!(screen.kind, "oled");
+        assert_eq!(screen.confidence, Confidence::ClassInference);
+    }
+
+    #[test]
     fn a_ch585_pair_resolves_as_a_mouse_with_its_catalogue_ceilings() {
         let interfaces = vec![iface(0x3151, 0x503A, 0xFFFF, 0x02, Some("EM5 PRO"))];
         let boards = resolve(&interfaces);
@@ -300,7 +411,11 @@ mod tests {
         let mouse = board.mouse.as_ref().expect("mouse resolvido");
         assert_eq!(mouse.max_dpi, 40_000);
         assert!(mouse.polling_hz.contains(&8_000), "{:?}", mouse.polling_hz);
-        assert_eq!(mouse.sensor.as_deref(), None, "o catálogo não declara o sensor do EM5 PRO");
+        assert_eq!(
+            mouse.sensor.as_deref(),
+            None,
+            "o catálogo não declara o sensor do EM5 PRO"
+        );
     }
 
     #[test]

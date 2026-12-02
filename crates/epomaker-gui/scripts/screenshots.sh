@@ -50,7 +50,44 @@ shot() {
   echo "  $out/$name.png"
 }
 
+shot_scrolled() {
+  local name="$1"; shift
+  env DISPLAY="$display" "$@" "$bin" >/tmp/epomaker-gui-shot.log 2>&1 &
+  local app_pid=$!
+  sleep 5
+  local win
+  win="$(DISPLAY="$display" xdotool search --name 'EPOMAKER' 2>/dev/null | head -1)"
+  if [ -n "$win" ]; then
+    DISPLAY="$display" xdotool windowsize "$win" 1440 960 2>/dev/null || true
+    DISPLAY="$display" xdotool windowmove "$win" 0 0 2>/dev/null || true
+  fi
+  # Rola o conteúdo até os comandos simples.
+  DISPLAY="$display" xdotool mousemove 900 700 2>/dev/null || true
+  DISPLAY="$display" xdotool click --repeat 14 --delay 40 5 2>/dev/null || true
+  sleep 1
+  DISPLAY="$display" xdotool mousemove 3 3 2>/dev/null || true
+  sleep 1
+  DISPLAY="$display" import -window root "$out/$name.png"
+  kill "$app_pid" >/dev/null 2>&1 || true
+  wait "$app_pid" 2>/dev/null || true
+  echo "  $out/$name.png"
+}
+
 echo "escrevendo em $out"
+# Fixtures determinísticas para a aba Tela (o repo não guarda binários).
+fixtures="$out/fixtures"
+mkdir -p "$fixtures/anim"
+im=""
+if command -v magick >/dev/null 2>&1; then im=magick; elif command -v convert >/dev/null 2>&1; then im=convert; fi
+if [ -n "$im" ]; then
+  "$im" -size 320x172 gradient:'#0f766e-#0b1020' -gravity center -pointsize 30 \
+    -fill '#ffffff' -annotate +0+0 'EPOMAKER\nTELA 320x172' "$fixtures/tela-demo.png" 2>/dev/null || true
+  for pair in "frame1:#134e4a" "frame2:#1e3a8a" "frame10:#7c2d12"; do
+    name="${pair%%:*}"; color="${pair##*:}"
+    "$im" -size 320x172 "xc:$color" -gravity center -pointsize 48 \
+      -fill '#ffffff' -annotate +0+0 "$name" "$fixtures/anim/$name.png" 2>/dev/null || true
+  done
+fi
 shot 01-teclado               EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_SELECT=41 EPOMAKER_GUI_CHOICE=3a
 shot 02-teclado-avancado      EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_SELECT=41 EPOMAKER_GUI_ADVANCED=1 EPOMAKER_GUI_EDITOR_TAB=avancado
 shot 03-confirmacao-slot      EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_SELECT=41 EPOMAKER_GUI_CONFIRM=slot
@@ -62,6 +99,14 @@ shot 08-ajustes               EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_TAB=settings EPOM
 shot 09-confirmacao-ajuste    EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_TAB=settings EPOMAKER_GUI_ADVANCED=1 EPOMAKER_GUI_CONFIRM=settings
 shot 10-backup                EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_TAB=backup
 shot 11-tela                  EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_TAB=tela
+shot 17-tela-sem-painel       EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_TAB=tela EPOMAKER_GUI_ADVANCED=1
+shot 18-tela                  EPOMAKER_GUI_SCREEN_DEMO=1 EPOMAKER_GUI_TAB=tela EPOMAKER_GUI_ADVANCED=1 EPOMAKER_GUI_SCREEN_IMAGE="$fixtures/tela-demo.png"
+shot 19-confirmacao-tela-imagem EPOMAKER_GUI_SCREEN_DEMO=1 EPOMAKER_GUI_TAB=tela EPOMAKER_GUI_ADVANCED=1 EPOMAKER_GUI_SCREEN_IMAGE="$fixtures/tela-demo.png" EPOMAKER_GUI_CONFIRM=screen-image
+shot 20-tela-animacao         EPOMAKER_GUI_SCREEN_DEMO=1 EPOMAKER_GUI_TAB=tela EPOMAKER_GUI_ADVANCED=1 EPOMAKER_GUI_SCREEN_ANIMATION="$fixtures/anim"
+shot 21-confirmacao-tela-animacao EPOMAKER_GUI_SCREEN_DEMO=1 EPOMAKER_GUI_TAB=tela EPOMAKER_GUI_ADVANCED=1 EPOMAKER_GUI_SCREEN_ANIMATION="$fixtures/anim" EPOMAKER_GUI_CONFIRM=screen-animation
+shot_scrolled 22-tela-comandos EPOMAKER_GUI_SCREEN_DEMO=1 EPOMAKER_GUI_TAB=tela EPOMAKER_GUI_ADVANCED=1 EPOMAKER_GUI_SCREEN_IMAGE="$fixtures/tela-demo.png"
+shot 23-tela-avancado-desligado EPOMAKER_GUI_SCREEN_DEMO=1 EPOMAKER_GUI_TAB=tela
+shot 24-confirmacao-tela-relogio EPOMAKER_GUI_SCREEN_DEMO=1 EPOMAKER_GUI_TAB=tela EPOMAKER_GUI_ADVANCED=1 EPOMAKER_GUI_CONFIRM=screen-clock
 shot 12-sobre                 EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_TAB=sobre EPOMAKER_GUI_ADVANCED=1
 shot 13-key-scheme           EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_SELECT=41 EPOMAKER_GUI_SUB=key-scheme
 shot 14-functions            EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_SELECT=41 EPOMAKER_GUI_SUB=functions

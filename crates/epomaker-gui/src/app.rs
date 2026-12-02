@@ -4,16 +4,16 @@ use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::time::Duration;
 
-use eframe::egui;
-use egui::{
-    Align, Align2, Color32, CornerRadius, FontFamily, FontId, Layout, Rect, RichText, Sense,
-    Stroke, StrokeKind, Vec2,
-};
 use ch585_codec::dpi::{DpiBlock, DpiSlot, SLOT_COUNT as DPI_SLOTS};
 use ch585_codec::performance::KeyResponse;
 use ch585_codec::receiver_led::ReceiverLed;
 use ch585_codec::report_rate::PollingRate;
 use ch585_codec::sensor::SensorProfile;
+use eframe::egui;
+use egui::{
+    Align, Align2, Color32, CornerRadius, FontFamily, FontId, Layout, Rect, RichText, Sense,
+    Stroke, StrokeKind, Vec2,
+};
 use royuan_codec::keymap::KeySlot;
 use royuan_codec::macro_edit::{Macro, MacroBlock};
 use royuan_codec::read::{KbOption, SleepTime};
@@ -21,20 +21,24 @@ use royuan_codec::Os;
 
 use crate::device::{self, BoardInfo, MouseInfo};
 use crate::fnpage;
-use crate::keygrid::{self, KeyLook, KeyVisual, Metrics};
 use crate::frame::{self, Outcome, Verdict, WritePlan};
+use crate::keygrid::{self, KeyLook, KeyVisual, Metrics};
 use crate::layout;
 use crate::macros::{self, MacroDraft, MacroOutcome, MacroRow, MacroVerdict, MacroWritePlan};
 use crate::mouse::{
-    self, DPI_PALETTE, Field, MouseContext, MouseEdit, MouseOutcome, MousePlan, MouseSnapshot,
-    MouseValue, MouseVerdict,
+    self, Field, MouseContext, MouseEdit, MouseOutcome, MousePlan, MouseSnapshot, MouseValue,
+    MouseVerdict, DPI_PALETTE,
+};
+use crate::screen::{
+    self, LoadedImage, PixelFormat, ScreenLanguage, ScreenOutcome, ScreenPanel, ScreenPlan,
+    SimpleCommand,
 };
 use crate::session::{self, BackupSummary, FnReadResult, MacroReadReport, RestorePreview};
 use crate::settings::{
     self, SettingKnob, SettingOutcome, SettingPlan, SettingValue, SettingVerdict, SettingsSnapshot,
 };
-use crate::usage::{self, UsageCode};
 use crate::theme::Theme;
+use crate::usage::{self, UsageCode};
 use crate::widgets::{self, Icon, PillTone};
 
 /// Where the keymap in the view came from.
@@ -53,6 +57,9 @@ pub enum Selection {
     Demo,
     /// Local CH585 fixture, for looking at the mouse screen with no hardware.
     MouseDemo,
+    /// Local screen fixture: the RT85 panel the catalogue declares, so the
+    /// Tela tab can be inspected without a board. Writes stay dry-run.
+    ScreenDemo,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,7 +130,10 @@ impl Tab {
 
     /// Pages that write frames the hardware never confirmed.
     fn is_unverified(self) -> bool {
-        matches!(self, Tab::Macro | Tab::Fn | Tab::Mouse | Tab::Settings)
+        matches!(
+            self,
+            Tab::Macro | Tab::Fn | Tab::Mouse | Tab::Settings | Tab::Screen
+        )
     }
 }
 
@@ -258,10 +268,24 @@ enum Confirm {
     },
     Mouse(MousePlan),
     Setting(SettingPlan),
+    Screen(ScreenPlan),
     Restore {
         preview: RestorePreview,
         keymap_only: bool,
     },
+}
+
+/// What the Tela cards asked for this frame; applied after the UI closures so
+/// the form borrow and the modal never overlap.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ScreenUiAction {
+    PickImage,
+    LoadImage,
+    PickAnimation,
+    LoadAnimation,
+    ConfirmImage,
+    ConfirmAnimation,
+    ConfirmSimple(SimpleCommand),
 }
 
 enum Msg {
@@ -276,6 +300,7 @@ enum Msg {
     MouseWritten(Result<MouseOutcome, String>),
     Settings(Result<SettingsSnapshot, String>),
     SettingWritten(Result<SettingOutcome, String>),
+    ScreenSent(Result<ScreenOutcome, String>),
     BackedUp(Result<BackupSummary, String>),
     Previewed(Result<RestorePreview, String>),
     Restored(Result<usize, String>),
@@ -401,10 +426,8 @@ impl MouseValues {
         }
         let index = self.stage_count();
         let last = self.dpi.slots[index.saturating_sub(1)].x.max(800);
-        self.dpi.slots[index] = DpiSlot::symmetric(
-            last.saturating_add(800).min(40_000),
-            DPI_PALETTE[index],
-        );
+        self.dpi.slots[index] =
+            DpiSlot::symmetric(last.saturating_add(800).min(40_000), DPI_PALETTE[index]);
         self.dpi.count += 1;
     }
 
@@ -566,13 +589,9 @@ impl SettingValues {
 
     fn set_value(&mut self, knob: &SettingKnob, value: &SettingValue) {
         match (knob, value) {
-            (SettingKnob::Profile(_), SettingValue::Profile(profile)) => {
-                self.profile = *profile
-            }
+            (SettingKnob::Profile(_), SettingValue::Profile(profile)) => self.profile = *profile,
             (SettingKnob::Debounce(_), SettingValue::Byte(ms)) => self.debounce = *ms,
-            (SettingKnob::SleepTime(_), SettingValue::Sleep(sleep)) => {
-                self.sleep = sleep.clone()
-            }
+            (SettingKnob::SleepTime(_), SettingValue::Sleep(sleep)) => self.sleep = sleep.clone(),
             (SettingKnob::AutoOs(_), SettingValue::Flag(on)) => self.auto_os = *on,
             (SettingKnob::KbOption(_), SettingValue::KbOption(option)) => {
                 self.kboption = option.clone()
@@ -612,6 +631,82 @@ impl SettingsView {
             unsupported: Vec::new(),
         }
     }
+}
+
+/// What the file field last decoded, plus the texture the tab paints.
+struct ScreenPreview {
+    /// The path these pixels were decoded from; the plan refuses to use them
+    /// after the text field changed.
+    path: String,
+    loaded: LoadedImage,
+    texture: Option<egui::TextureHandle>,
+}
+
+/// The "Imagem na tela" card state.
+struct ScreenImageForm {
+    path: String,
+    format: PixelFormat,
+    preview: Option<ScreenPreview>,
+    error: Option<String>,
+}
+
+impl Default for ScreenImageForm {
+    fn default() -> Self {
+        Self {
+            path: String::new(),
+            format: PixelFormat::Rgb565,
+            preview: None,
+            error: None,
+        }
+    }
+}
+
+/// The "Animação" card state: the directory listing in natural order and the
+/// geometry the first frame established.
+struct ScreenAnimationForm {
+    dir: String,
+    delay_ms: u8,
+    format: PixelFormat,
+    files: Vec<PathBuf>,
+    geometry: Option<(u32, u32)>,
+    error: Option<String>,
+}
+
+impl Default for ScreenAnimationForm {
+    fn default() -> Self {
+        Self {
+            dir: String::new(),
+            delay_ms: 40,
+            format: PixelFormat::Rgb565,
+            files: Vec::new(),
+            geometry: None,
+            error: None,
+        }
+    }
+}
+
+/// The "Comandos simples" card state.
+struct ScreenSimpleForm {
+    language: ScreenLanguage,
+    brightness: u8,
+    effect: u8,
+}
+
+impl Default for ScreenSimpleForm {
+    fn default() -> Self {
+        Self {
+            language: ScreenLanguage::English,
+            brightness: 60,
+            effect: 0,
+        }
+    }
+}
+
+#[derive(Default)]
+struct ScreenForm {
+    image: ScreenImageForm,
+    animation: ScreenAnimationForm,
+    simple: ScreenSimpleForm,
 }
 
 // Text colours the older screens still name directly. They mirror the
@@ -667,6 +762,8 @@ pub struct GuiApp {
     settings_view: Option<SettingsView>,
     last_setting: Option<(SettingPlan, SettingOutcome)>,
     pending_setting: Option<SettingPlan>,
+    screen_form: ScreenForm,
+    screen_outcome: Option<ScreenOutcome>,
 }
 
 impl GuiApp {
@@ -720,6 +817,8 @@ impl GuiApp {
             settings_view: None,
             last_setting: None,
             pending_setting: None,
+            screen_form: ScreenForm::default(),
+            screen_outcome: None,
         };
         if app.boards.is_empty() || std::env::var_os("EPOMAKER_GUI_DEMO").is_some() {
             app.enter_demo();
@@ -736,7 +835,10 @@ impl GuiApp {
             }
             app.note(
                 true,
-                format!("{} placa(s) encontrada(s); mapa de teclas ainda não lido", app.boards.len()),
+                format!(
+                    "{} placa(s) encontrada(s); mapa de teclas ainda não lido",
+                    app.boards.len()
+                ),
             );
         }
         app.apply_startup_flags();
@@ -748,6 +850,9 @@ impl GuiApp {
     fn apply_startup_flags(&mut self) {
         if std::env::var_os("EPOMAKER_GUI_MOUSE_DEMO").is_some() {
             self.enter_mouse_demo();
+        }
+        if std::env::var_os("EPOMAKER_GUI_SCREEN_DEMO").is_some() {
+            self.enter_screen_demo();
         }
         if std::env::var_os("EPOMAKER_GUI_ADVANCED").is_some() {
             self.advanced = true;
@@ -817,10 +922,7 @@ impl GuiApp {
                 os: Os::Win,
                 fixture: true,
             });
-            self.note(
-                true,
-                "camada Fn: fixture local (não é leitura desta placa)",
-            );
+            self.note(true, "camada Fn: fixture local (não é leitura desta placa)");
         }
         if self.tab == Tab::Macro && self.is_demo() && self.advanced {
             self.load_sample();
@@ -851,6 +953,24 @@ impl GuiApp {
                 self.open_confirm_for_setting(SettingKnob::Debounce(8));
             }
         }
+        // Tela: a sample image or the clock dialog, always as a dry-run plan.
+        if self.tab == Tab::Screen {
+            if let Ok(path) = std::env::var("EPOMAKER_GUI_SCREEN_IMAGE") {
+                self.screen_form.image.path = path;
+                self.reload_screen_image();
+            }
+            if let Ok(dir) = std::env::var("EPOMAKER_GUI_SCREEN_ANIMATION") {
+                self.screen_form.animation.dir = dir;
+                self.reload_screen_animation();
+            }
+            match std::env::var("EPOMAKER_GUI_CONFIRM").as_deref() {
+                Ok("screen-image") => self.open_confirm_for_screen_image(),
+                Ok("screen-animation") => self.open_confirm_for_screen_animation(),
+                Ok("screen-clock") => self.open_confirm_for_simple(SimpleCommand::Clock),
+                Ok("screen-clear") => self.open_confirm_for_simple(SimpleCommand::Clear),
+                _ => {}
+            }
+        }
     }
 
     // ------------------------------------------------------------- helpers
@@ -867,6 +987,7 @@ impl GuiApp {
             Some(Selection::Device(index)) => self.boards.get(index).cloned(),
             Some(Selection::Demo) => Some(demo_board()),
             Some(Selection::MouseDemo) => Some(demo_mouse_board()),
+            Some(Selection::ScreenDemo) => Some(demo_screen_board()),
             None => None,
         }
     }
@@ -874,7 +995,7 @@ impl GuiApp {
     fn is_demo(&self) -> bool {
         matches!(
             self.selection,
-            Some(Selection::Demo) | Some(Selection::MouseDemo)
+            Some(Selection::Demo) | Some(Selection::MouseDemo) | Some(Selection::ScreenDemo)
         )
     }
 
@@ -927,6 +1048,33 @@ impl GuiApp {
             true,
             "demonstração do mouse: valores de exemplo locais (fixture), nenhum HID foi aberto; \
              toda escrita aqui é dry-run",
+        );
+    }
+
+    /// Local screen fixture: the RT85 panel the catalogue declares. No HID is
+    /// opened; every plan built from here is dry-run and says so.
+    fn enter_screen_demo(&mut self) {
+        self.selection = Some(Selection::ScreenDemo);
+        self.layer = None;
+        self.selected_slot = None;
+        self.macro_rows.clear();
+        self.macro_skipped.clear();
+        self.macro_source = None;
+        self.macro_editor = None;
+        self.macro_outcome = None;
+        self.fn_layer = None;
+        self.fn_reason = None;
+        self.fn_attempted = false;
+        self.settings_view = None;
+        self.backup = None;
+        self.preview = None;
+        self.backup_path = session::default_backup_path(0x3151, 0x5002)
+            .display()
+            .to_string();
+        self.note(
+            true,
+            "demonstração de tela: painel 320x172 que o catálogo declara para o RT85, fixture \
+             local (sem HID); todo envio aqui é simulado",
         );
     }
 
@@ -988,7 +1136,10 @@ impl GuiApp {
             return;
         }
         if !board.supports_slot_write() {
-            self.note(false, "esta placa não expõe a coleção 0xFFFF/2; leitura recusada");
+            self.note(
+                false,
+                "esta placa não expõe a coleção 0xFFFF/2; leitura recusada",
+            );
             return;
         }
         let profile = self.layer.as_ref().map(|layer| layer.profile).unwrap_or(0);
@@ -1002,7 +1153,8 @@ impl GuiApp {
     }
 
     fn open_confirm_for_slot(&mut self) {
-        let (Some(board), Some(layer), Some(slot)) = (self.board(), self.layer.as_ref(), self.selected_slot)
+        let (Some(board), Some(layer), Some(slot)) =
+            (self.board(), self.layer.as_ref(), self.selected_slot)
         else {
             self.note(false, "selecione uma tecla antes de escrever");
             return;
@@ -1020,7 +1172,10 @@ impl GuiApp {
             dry_run: self.dry_run || self.is_demo(),
         };
         if plan.is_noop() {
-            self.note(true, format!("slot {slot} já tem esse valor; nada a escrever"));
+            self.note(
+                true,
+                format!("slot {slot} já tem esse valor; nada a escrever"),
+            );
             return;
         }
         self.confirm = Some(Confirm::Slot(plan));
@@ -1198,7 +1353,10 @@ impl GuiApp {
             return;
         };
         let Some(family) = board.family_key.and_then(royuan_family) else {
-            self.note(false, "esta placa não fala gen2/yc500; ajustes indisponíveis");
+            self.note(
+                false,
+                "esta placa não fala gen2/yc500; ajustes indisponíveis",
+            );
             return;
         };
         self.ensure_settings_view();
@@ -1253,7 +1411,10 @@ impl GuiApp {
         if before == settings::expected_value(&knob) {
             self.note(
                 true,
-                format!("{}: já está nesse valor; nada a escrever", knob.field_name()),
+                format!(
+                    "{}: já está nesse valor; nada a escrever",
+                    knob.field_name()
+                ),
             );
             return;
         }
@@ -1355,7 +1516,10 @@ impl GuiApp {
             return;
         }
         if !board.supports_slot_write() {
-            self.note(false, "esta placa não expõe a coleção 0xFFFF/2; leitura de macro recusada");
+            self.note(
+                false,
+                "esta placa não expõe a coleção 0xFFFF/2; leitura de macro recusada",
+            );
             return;
         }
         let Some(family) = board.family_key.and_then(royuan_family) else {
@@ -1404,7 +1568,13 @@ impl GuiApp {
         let (vid, pid) = (board.vendor_id, board.product_id);
         self.fn_attempted = true;
         std::thread::spawn(move || {
-            let _ = tx.send(Msg::Fn(session::read_fn(vid, pid, family, profile, Os::Win)));
+            let _ = tx.send(Msg::Fn(session::read_fn(
+                vid,
+                pid,
+                family,
+                profile,
+                Os::Win,
+            )));
         });
         self.start("lendo a camada Fn (0x90, 8 páginas)", rx);
     }
@@ -1518,7 +1688,11 @@ impl GuiApp {
             text: draft.macro_.to_text(slot as usize),
             bytes,
         };
-        match self.macro_rows.iter_mut().find(|row| row.index == slot as usize) {
+        match self
+            .macro_rows
+            .iter_mut()
+            .find(|row| row.index == slot as usize)
+        {
             Some(existing) => *existing = row,
             None => {
                 self.macro_rows.push(row);
@@ -1532,7 +1706,6 @@ impl GuiApp {
         }
         self.macro_source = Some(Source::Device);
     }
-
 
     fn start_backup(&mut self) {
         let Some(board) = self.board() else {
@@ -1606,7 +1779,10 @@ impl GuiApp {
                 ctx.request_repaint_after(Duration::from_millis(100));
             }
             Err(TryRecvError::Disconnected) => {
-                self.note(false, format!("{}: worker terminou sem resposta", job.label));
+                self.note(
+                    false,
+                    format!("{}: worker terminou sem resposta", job.label),
+                );
             }
         }
     }
@@ -1626,7 +1802,10 @@ impl GuiApp {
             Msg::Layer(Ok((profile, bytes))) => {
                 self.layer = Some(LayerView::from_bytes(Source::Device, profile, &bytes));
                 self.selected_slot = None;
-                self.note(true, format!("perfil {} lido da placa (512 bytes)", profile + 1));
+                self.note(
+                    true,
+                    format!("perfil {} lido da placa (512 bytes)", profile + 1),
+                );
             }
             Msg::Layer(Err(error)) => self.note(false, format!("leitura falhou: {error}")),
             Msg::Written(Ok(outcome)) => {
@@ -1669,7 +1848,9 @@ impl GuiApp {
                     ),
                 );
             }
-            Msg::Macros(Err(error)) => self.note(false, format!("leitura de macros falhou: {error}")),
+            Msg::Macros(Err(error)) => {
+                self.note(false, format!("leitura de macros falhou: {error}"))
+            }
             Msg::MacroWritten(Ok(outcome)) => {
                 let slot = self.pending_macro_slot.take();
                 if let Some(slot) = slot {
@@ -1844,6 +2025,25 @@ impl GuiApp {
                 self.pending_setting = None;
                 self.note(false, format!("escrita de ajuste falhou: {error}"));
             }
+            Msg::ScreenSent(Ok(outcome)) => {
+                let pages = outcome.sent;
+                let elapsed = outcome.elapsed_ms;
+                if let Some(ack) = &outcome.ack {
+                    self.note(
+                        true,
+                        format!("tela: {pages} página(s) em {elapsed} ms · {ack}"),
+                    );
+                } else {
+                    self.note(
+                        true,
+                        format!("tela: {pages} página(s) enviadas em {elapsed} ms"),
+                    );
+                }
+                self.screen_outcome = Some(outcome);
+            }
+            Msg::ScreenSent(Err(error)) => {
+                self.note(false, format!("envio de tela falhou: {error}"));
+            }
             Msg::BackedUp(Ok(summary)) => {
                 self.note(
                     true,
@@ -1858,12 +2058,18 @@ impl GuiApp {
             }
             Msg::BackedUp(Err(error)) => self.note(false, format!("backup falhou: {error}")),
             Msg::Previewed(Ok(preview)) => {
-                self.note(true, format!("plano de restauração lido de {}", preview.path.display()));
+                self.note(
+                    true,
+                    format!("plano de restauração lido de {}", preview.path.display()),
+                );
                 self.preview = Some(preview);
             }
             Msg::Previewed(Err(error)) => self.note(false, format!("backup ilegível: {error}")),
             Msg::Restored(Ok(writes)) => {
-                self.note(true, format!("restauração aplicada: {writes} região(ões) escrita(s)"));
+                self.note(
+                    true,
+                    format!("restauração aplicada: {writes} região(ões) escrita(s)"),
+                );
             }
             Msg::Restored(Err(error)) => self.note(false, format!("restauração falhou: {error}")),
         }
@@ -1886,7 +2092,8 @@ impl GuiApp {
             egui::pos2(rect.center().x, rect.center().y),
             Vec2::new(plate_width, 42.0),
         );
-        ui.painter().rect_filled(plate, CornerRadius::same(0), p.surface);
+        ui.painter()
+            .rect_filled(plate, CornerRadius::same(0), p.surface);
         ui.painter().text(
             plate.center(),
             Align2::CENTER_CENTER,
@@ -1933,7 +2140,8 @@ impl GuiApp {
             });
         });
         ui.add_space(2.0);
-        let (rule, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+        let (rule, _) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
         ui.painter().rect_filled(rule, CornerRadius::ZERO, p.border);
     }
 
@@ -1958,6 +2166,7 @@ impl GuiApp {
                 .unwrap_or_else(|| "placa removida".to_string()),
             Some(Selection::Demo) => "Captura real · HE65 V2".to_string(),
             Some(Selection::MouseDemo) => "Mouse CH585 · fixture".to_string(),
+            Some(Selection::ScreenDemo) => "Tela · RT85 fixture".to_string(),
             None => "Nenhum dispositivo".to_string(),
         };
         let mut pick: Option<Selection> = None;
@@ -2012,6 +2221,10 @@ impl GuiApp {
                 Selection::MouseDemo => {
                     self.enter_mouse_demo();
                     self.tab = Tab::Mouse;
+                }
+                Selection::ScreenDemo => {
+                    self.enter_screen_demo();
+                    self.tab = Tab::Screen;
                 }
             }
         }
@@ -2122,7 +2335,6 @@ impl GuiApp {
             }
         }
     }
-
 
     // ------------------------------------------------------------- sidebar
 
@@ -2312,7 +2524,10 @@ impl GuiApp {
             Tab::Fn => "Camada Fn (0x90), oito páginas; base e Fn lado a lado, sem inventar valor.",
             Tab::Mouse => "CH585: 14 ajustes, um frame por escrita, releitura comparada.",
             Tab::Settings => "Perfil, debounce, temporizadores de sleep, auto-OS e KB option.",
-            Tab::Screen => "Os frames de tela que o repositório conhece e o estado de cada um.",
+            Tab::Screen => {
+                "Imagem 0x25/0x29, animação e os comandos do painel: nada sai sem o diálogo \
+                 de confirmação, e só quando o catálogo declara uma tela."
+            }
             Tab::Backup => {
                 "API de regiões schema 2: guarda o que a placa aceita ler e anota o que ela recusa."
             }
@@ -2333,7 +2548,11 @@ impl GuiApp {
         let advanced = self.advanced;
         let dry_run = self.dry_run;
         let job = self.job.as_ref().map(|job| job.label.clone());
-        let dirty = self.layer.as_ref().map(|layer| layer.dirty()).unwrap_or(false);
+        let dirty = self
+            .layer
+            .as_ref()
+            .map(|layer| layer.dirty())
+            .unwrap_or(false);
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 widgets::section_header(ui, &theme, &eyebrow, &title, &subtitle);
@@ -2350,12 +2569,7 @@ impl GuiApp {
                     widgets::pill(ui, &theme, "alterações não escritas", PillTone::Warn);
                 }
                 if unverified {
-                    widgets::pill(
-                        ui,
-                        &theme,
-                        "não verificado em hardware",
-                        PillTone::Danger,
-                    );
+                    widgets::pill(ui, &theme, "não verificado em hardware", PillTone::Danger);
                 }
                 if advanced {
                     widgets::pill(ui, &theme, "avançado ligado", PillTone::Warn);
@@ -2500,7 +2714,11 @@ impl GuiApp {
                 .color(p.text),
         );
         ui.add_space(2.0);
-        ui.label(RichText::new(lead).size(theme.type_scale.small).color(p.text_muted));
+        ui.label(
+            RichText::new(lead)
+                .size(theme.type_scale.small)
+                .color(p.text_muted),
+        );
         ui.add_space(8.0);
         for (name, why) in rows {
             ui.horizontal_top(|ui| {
@@ -2518,7 +2736,11 @@ impl GuiApp {
                 );
                 widgets::pill(ui, &theme, "não existe", PillTone::Warn);
                 ui.add_space(6.0);
-                ui.label(RichText::new(*why).size(theme.type_scale.small).color(p.text_muted));
+                ui.label(
+                    RichText::new(*why)
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
             });
             ui.add_space(4.0);
         }
@@ -2626,7 +2848,6 @@ impl GuiApp {
         );
     }
 
-
     /// The remap editor in the vendor app's shape: instructions on top, the
     /// wide Basic Characters grid below, a compact slot bar between them, and
     /// Confirm at the top-right corner of the content area.
@@ -2679,9 +2900,7 @@ impl GuiApp {
                 if ui
                     .add_enabled(
                         self.layer.as_ref().map(|l| l.dirty()).unwrap_or(false),
-                        egui::Button::new(
-                            RichText::new("Descartar").size(theme.type_scale.button),
-                        ),
+                        egui::Button::new(RichText::new("Descartar").size(theme.type_scale.button)),
                     )
                     .clicked()
                 {
@@ -2771,9 +2990,7 @@ impl GuiApp {
                                         .size(theme.type_scale.small)
                                         .color(p.text_muted),
                                 );
-                                for option in
-                                    usage::CATALOG.iter().filter(|o| o.group == group)
-                                {
+                                for option in usage::CATALOG.iter().filter(|o| o.group == group) {
                                     ui.selectable_value(
                                         &mut self.choice,
                                         option.code,
@@ -2836,13 +3053,8 @@ impl GuiApp {
                 let mut column = 0;
                 for group in ["Letras", "Dígitos", "Símbolos"] {
                     for option in usage::CATALOG.iter().filter(|o| o.group == group) {
-                        if widgets::keycap(
-                            ui,
-                            &theme,
-                            option.label,
-                            self.choice == option.code,
-                        )
-                        .clicked()
+                        if widgets::keycap(ui, &theme, option.label, self.choice == option.code)
+                            .clicked()
                         {
                             self.choice = option.code;
                         }
@@ -2973,7 +3185,11 @@ impl GuiApp {
 
     fn write_report_ui(&mut self, ui: &mut egui::Ui) {
         let Some(report) = self.last_write.clone() else {
-            ui.label(RichText::new("nenhuma escrita nesta sessão").small().color(MUTED));
+            ui.label(
+                RichText::new("nenhuma escrita nesta sessão")
+                    .small()
+                    .color(MUTED),
+            );
             return;
         };
         let plan = &report.plan;
@@ -3138,7 +3354,8 @@ impl GuiApp {
             );
         }
         ui.add_space(6.0);
-        let (rule, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+        let (rule, _) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
         ui.painter().rect_filled(rule, CornerRadius::ZERO, p.border);
         ui.add_space(6.0);
         ui.label(
@@ -3148,7 +3365,7 @@ impl GuiApp {
                 .strong(),
         );
         ui.label(
-            RichText::new(format!("66 teclas · eixo de {}u", keygrid::grid_width()))
+            RichText::new("66 teclas + knob · geometria do SVG (746×236)")
                 .size(theme.type_scale.micro)
                 .color(p.text_muted),
         );
@@ -3200,31 +3417,22 @@ impl GuiApp {
         );
         let origin = plate.min + Vec2::splat(pad);
 
-        for (row, x, w, label) in keygrid::UNMAPPED_CAPS {
-            let rect = metrics.rect_at(origin, *row, *x, *w);
-            keygrid::draw_unmapped_cap(&painter, &theme, rect, label);
-        }
-
         let mut clicked = None;
         // The demo fixture shows the three states the vendor screen explains:
         // mint = modified, yellow = disabled, grey = untouched. These marks are
         // display-only — the captured bytes are never altered.
         const DEMO_CHANGED: &[u8] = &[
-            7, 13, 19, 25, 31, 37, 43, 49, 55, 61, 67, 73, 8, 14, 20, 26, 32, 38, 44, 50, 56,
-            62, 9, 15, 21, 27, 33, 39, 45, 51,
+            7, 13, 19, 25, 31, 37, 43, 49, 55, 61, 67, 73, 8, 14, 20, 26, 32, 38, 44, 50, 56, 62,
+            9, 15, 21, 27, 33, 39, 45, 51,
         ];
         const DEMO_DISABLED: &[u8] = &[2, 79, 80, 86];
         let showcase = self
             .is_demo()
             .then_some(())
             .filter(|_| layer.source == Source::Capture);
-        for key in layout::HE65_KEYS {
+        for key in keygrid::KEYS {
             let key_rect = metrics.rect(origin, key);
-            let response = ui.interact(
-                key_rect,
-                ui.id().with(("tecla", key.slot)),
-                Sense::click(),
-            );
+            let response = ui.interact(key_rect, ui.id().with(("tecla", key.slot)), Sense::click());
             let value = layer.slots[key.slot as usize];
             let changed = match showcase {
                 Some(()) => DEMO_CHANGED.contains(&key.slot),
@@ -3239,7 +3447,9 @@ impl GuiApp {
             let fn_text = fn_slots
                 .and_then(|slots| slots.get(key.slot as usize).copied())
                 .map(fnpage::func_label);
-            let overlay = fn_text.as_deref().filter(|text| *text != "—" && *text != label);
+            let overlay = fn_text
+                .as_deref()
+                .filter(|text| *text != "—" && *text != label);
             let look = if selected {
                 KeyLook::Selected
             } else if changed {
@@ -3272,6 +3482,20 @@ impl GuiApp {
                 response.on_hover_text(text);
             }
         }
+        // The 67th element of the SVG: the rotary knob. It has no keymap slot,
+        // so it never joins `clicked`/`selected_slot` — a click only explains
+        // that the control belongs to the firmware.
+        let knob = keygrid::knob();
+        let knob_rect = metrics.knob_rect(origin, &knob);
+        let knob_response = ui.interact(knob_rect, ui.id().with("knob"), Sense::click());
+        keygrid::draw_knob(&painter, &theme, &metrics, knob_rect, knob_response.hovered());
+        if knob_response.clicked() {
+            self.note(
+                true,
+                "o knob é controle do firmware: não tem slot de keymap e não entra na seleção de tecla",
+            );
+        }
+        knob_response.on_hover_text("Knob · controle do firmware, fora do keymap (sem slot)");
         if let Some(slot) = clicked {
             self.select_slot(slot);
         }
@@ -3301,9 +3525,13 @@ impl GuiApp {
                 .corner_radius(theme.radius.sm())
                 .min_size(Vec2::new(150.0, 34.0));
                 button = if selected {
-                    button.fill(p.key_bg_selected).stroke(Stroke::new(2.0_f32, p.text))
+                    button
+                        .fill(p.key_bg_selected)
+                        .stroke(Stroke::new(2.0_f32, p.text))
                 } else if changed {
-                    button.fill(p.key_bg_dirty).stroke(Stroke::new(1.0_f32, p.key_bg_dirty))
+                    button
+                        .fill(p.key_bg_dirty)
+                        .stroke(Stroke::new(1.0_f32, p.key_bg_dirty))
                 } else if matches!(value, KeySlot::None) {
                     button
                         .fill(p.key_bg_forbidden)
@@ -3484,7 +3712,11 @@ impl GuiApp {
                 ),
             };
             for skip in self.macro_skipped.clone() {
-                ui.label(RichText::new(format!("slot não decodificado · {skip}")).small().color(WARN));
+                ui.label(
+                    RichText::new(format!("slot não decodificado · {skip}"))
+                        .small()
+                        .color(WARN),
+                );
             }
 
             if !self.macro_rows.is_empty() {
@@ -3501,10 +3733,7 @@ impl GuiApp {
                         }
                         ui.end_row();
                         for row in &rows {
-                            let selected = self
-                                .macro_editor
-                                .as_ref()
-                                .map(|editor| editor.slot)
+                            let selected = self.macro_editor.as_ref().map(|editor| editor.slot)
                                 == Some(row.index);
                             if ui
                                 .selectable_label(selected, format!("{:>2}", row.index))
@@ -3536,9 +3765,7 @@ impl GuiApp {
             ui.add_space(8.0);
             ui.separator();
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(format!("slot {} · {}", editor.slot, editor.name)).strong(),
-                );
+                ui.label(RichText::new(format!("slot {} · {}", editor.slot, editor.name)).strong());
                 if editor.free_slot {
                     ui.label(
                         RichText::new("slot livre: este texto ainda não está na placa")
@@ -3627,10 +3854,7 @@ impl GuiApp {
                 && !editor.free_slot
                 && !self.is_demo()
                 && self.job.is_none()
-                && self
-                    .macro_rows
-                    .iter()
-                    .any(|row| row.index == editor.slot);
+                && self.macro_rows.iter().any(|row| row.index == editor.slot);
             let mut want_save = false;
             let mut want_delete = false;
             let mut want_close = false;
@@ -3666,10 +3890,7 @@ impl GuiApp {
                 self.open_confirm_for_macro();
             }
             if want_delete {
-                let row = self
-                    .macro_rows
-                    .iter()
-                    .find(|row| row.index == editor.slot);
+                let row = self.macro_rows.iter().find(|row| row.index == editor.slot);
                 if let Some(row) = row {
                     self.confirm = Some(Confirm::MacroDelete {
                         slot: editor.slot as u8,
@@ -3692,7 +3913,11 @@ impl GuiApp {
         };
         ui.add_space(8.0);
         ui.separator();
-        ui.label(RichText::new(format!("última escrita de macro · slot {slot}")).small().color(MUTED));
+        ui.label(
+            RichText::new(format!("última escrita de macro · slot {slot}"))
+                .small()
+                .color(MUTED),
+        );
         match &outcome.verdict {
             MacroVerdict::Simulated => {
                 ui.label(
@@ -3739,7 +3964,11 @@ impl GuiApp {
                 .take(12)
                 .map(|byte| format!("{byte:02x}"))
                 .collect();
-            ui.label(RichText::new(format!("relido: {} …", head.join(" "))).monospace().small());
+            ui.label(
+                RichText::new(format!("relido: {} …", head.join(" ")))
+                    .monospace()
+                    .small(),
+            );
         }
     }
 
@@ -3786,7 +4015,11 @@ impl GuiApp {
                 .map(|board| board.supports_slot_write())
                 .unwrap_or(false);
         let mut want_read = false;
-        let fixture = self.fn_layer.as_ref().map(|view| view.fixture).unwrap_or(false);
+        let fixture = self
+            .fn_layer
+            .as_ref()
+            .map(|view| view.fixture)
+            .unwrap_or(false);
         ui.horizontal(|ui| {
             if widgets::primary_button_enabled(
                 ui,
@@ -3849,7 +4082,11 @@ impl GuiApp {
             }
             match &self.fn_reason {
                 Some(reason) => {
-                    ui.label(RichText::new(format!("por que não há grade Fn: {reason}")).small().color(WARN));
+                    ui.label(
+                        RichText::new(format!("por que não há grade Fn: {reason}"))
+                            .small()
+                            .color(WARN),
+                    );
                 }
                 None => {
                     ui.label(
@@ -4011,7 +4248,10 @@ impl GuiApp {
                 .selected_text(current)
                 .show_ui(ui, |ui| {
                     if ui
-                        .selectable_label(view.sensor.is_none(), "não declarado (recusa LOD/motion)")
+                        .selectable_label(
+                            view.sensor.is_none(),
+                            "não declarado (recusa LOD/motion)",
+                        )
                         .clicked()
                     {
                         view.sensor = None;
@@ -4092,7 +4332,11 @@ impl GuiApp {
             }
         });
         ui.add_space(4.0);
-        let max_dpi = board.mouse.as_ref().map(|info| info.max_dpi).unwrap_or(12_000);
+        let max_dpi = board
+            .mouse
+            .as_ref()
+            .map(|info| info.max_dpi)
+            .unwrap_or(12_000);
         let policy = if board
             .mouse
             .as_ref()
@@ -4158,7 +4402,12 @@ impl GuiApp {
                         }
                     });
                 });
-                ui.label(RichText::new("0x10 SET_SENSOR_DPI").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x10 SET_SENSOR_DPI")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 write_cell(ui, &view, Field::Dpi, can_write, dry, &mut action);
                 ui.end_row();
 
@@ -4182,7 +4431,12 @@ impl GuiApp {
                             }
                         }
                     });
-                ui.label(RichText::new("0x08 SET_POLLING_RATE").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x08 SET_POLLING_RATE")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 write_cell(ui, &view, Field::Polling, can_write, dry, &mut action);
                 ui.end_row();
 
@@ -4196,7 +4450,12 @@ impl GuiApp {
                         ui.selectable_value(&mut view.draft.key_response, mode, text);
                     }
                 });
-                ui.label(RichText::new("0x0C SET_KEY_RESPONSE").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x0C SET_KEY_RESPONSE")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 write_cell(ui, &view, Field::KeyResponse, can_write, dry, &mut action);
                 ui.end_row();
 
@@ -4208,7 +4467,12 @@ impl GuiApp {
                     &mut view.draft.motion_sync,
                     "ligado",
                 );
-                ui.label(RichText::new("0x14 SET_MOTION_SYNC").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x14 SET_MOTION_SYNC")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 write_cell(ui, &view, Field::MotionSync, can_write, dry, &mut action);
                 ui.end_row();
 
@@ -4224,7 +4488,12 @@ impl GuiApp {
                         );
                     });
                 });
-                ui.label(RichText::new("0x18 SET_ANGLE_TUNE").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x18 SET_ANGLE_TUNE")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 write_cell(
                     ui,
                     &view,
@@ -4243,7 +4512,12 @@ impl GuiApp {
                         .speed(1)
                         .suffix(" s"),
                 );
-                ui.label(RichText::new("0x0B SET_DOWNCOUNT").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x0B SET_DOWNCOUNT")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 write_cell(ui, &view, Field::AlwaysFire, can_write, dry, &mut action);
                 ui.end_row();
 
@@ -4274,8 +4548,20 @@ impl GuiApp {
                             }
                         });
                 });
-                ui.label(RichText::new("0x11 SET_LIFT_CUTOFF").monospace().small().color(MUTED));
-                write_cell(ui, &view, Field::LiftOff, can_write && lift_ok, dry, &mut action);
+                ui.label(
+                    RichText::new("0x11 SET_LIFT_CUTOFF")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
+                write_cell(
+                    ui,
+                    &view,
+                    Field::LiftOff,
+                    can_write && lift_ok,
+                    dry,
+                    &mut action,
+                );
                 ui.end_row();
 
                 // --- debounce
@@ -4286,7 +4572,12 @@ impl GuiApp {
                         .speed(1)
                         .suffix(" ms"),
                 );
-                ui.label(RichText::new("0x04 SET_DEBOUNCE").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x04 SET_DEBOUNCE")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 write_cell(ui, &view, Field::Debounce, can_write, dry, &mut action);
                 ui.end_row();
 
@@ -4315,8 +4606,20 @@ impl GuiApp {
                     &mut view.draft.line_correction,
                     "ligado",
                 );
-                ui.label(RichText::new("0x12 SET_LINE_CORRECTION").monospace().small().color(MUTED));
-                write_cell(ui, &view, Field::LineCorrection, can_write, dry, &mut action);
+                ui.label(
+                    RichText::new("0x12 SET_LINE_CORRECTION")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
+                write_cell(
+                    ui,
+                    &view,
+                    Field::LineCorrection,
+                    can_write,
+                    dry,
+                    &mut action,
+                );
                 ui.end_row();
 
                 // --- ripple
@@ -4327,7 +4630,12 @@ impl GuiApp {
                     &mut view.draft.ripple,
                     "ligado",
                 );
-                ui.label(RichText::new("0x13 SET_RIPPLE_CONTROL").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x13 SET_RIPPLE_CONTROL")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 write_cell(ui, &view, Field::Ripple, can_write, dry, &mut action);
                 ui.end_row();
 
@@ -4339,7 +4647,12 @@ impl GuiApp {
                     &mut view.draft.kill_mode,
                     "ligado",
                 );
-                ui.label(RichText::new("0x15 SET_FPS_20000").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x15 SET_FPS_20000")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 write_cell(ui, &view, Field::KillMode, can_write, dry, &mut action);
                 ui.end_row();
 
@@ -4349,30 +4662,28 @@ impl GuiApp {
                     ui.horizontal(|ui| {
                         ui.checkbox(&mut view.draft.led.enabled, "ligado");
                         ui.label(RichText::new("modo").small().color(MUTED));
-                        ui.add(
-                            egui::DragValue::new(&mut view.draft.led.mode).range(0..=5),
-                        );
+                        ui.add(egui::DragValue::new(&mut view.draft.led.mode).range(0..=5));
                         ui.label(RichText::new("vel").small().color(MUTED));
-                        ui.add(
-                            egui::DragValue::new(&mut view.draft.led.speed).range(0..=4),
-                        );
+                        ui.add(egui::DragValue::new(&mut view.draft.led.speed).range(0..=4));
                         ui.label(RichText::new("brilho").small().color(MUTED));
-                        ui.add(
-                            egui::DragValue::new(&mut view.draft.led.brightness).range(0..=4),
-                        );
+                        ui.add(egui::DragValue::new(&mut view.draft.led.brightness).range(0..=4));
                     });
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("rgb").small().color(MUTED));
                         for (index, channel) in ["r", "g", "b"].iter().enumerate() {
                             ui.label(RichText::new(*channel).small().color(MUTED));
                             ui.add(
-                                egui::DragValue::new(&mut view.draft.led.rgb[index])
-                                    .range(0..=255),
+                                egui::DragValue::new(&mut view.draft.led.rgb[index]).range(0..=255),
                             );
                         }
                     });
                 });
-                ui.label(RichText::new("0x19 SET_RECEIVER_LED").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x19 SET_RECEIVER_LED")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 write_cell(ui, &view, Field::ReceiverLed, can_write, dry, &mut action);
                 ui.end_row();
 
@@ -4384,7 +4695,12 @@ impl GuiApp {
                         .speed(1)
                         .prefix("perfil "),
                 );
-                ui.label(RichText::new("0x02 SET_PROFILE").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x02 SET_PROFILE")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 write_cell(ui, &view, Field::Profile, can_write, dry, &mut action);
                 ui.end_row();
             });
@@ -4408,7 +4724,11 @@ impl GuiApp {
             );
         }
         for reason in &view.unsupported {
-            ui.label(RichText::new(format!("recusado · {reason}")).small().color(WARN));
+            ui.label(
+                RichText::new(format!("recusado · {reason}"))
+                    .small()
+                    .color(WARN),
+            );
         }
         mouse_outcome_ui(ui, self.last_mouse.as_ref());
 
@@ -4533,7 +4853,12 @@ impl GuiApp {
                         view.draft.profile = (shown - 1).clamp(0, 7) as u8;
                     }
                 });
-                ui.label(RichText::new("0x04 SET_PROFILE").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x04 SET_PROFILE")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 setting_write_cell(
                     ui,
                     &view,
@@ -4552,7 +4877,12 @@ impl GuiApp {
                         .speed(1)
                         .suffix(" ms"),
                 );
-                ui.label(RichText::new("0x06 SET_DEBOUNCE").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x06 SET_DEBOUNCE")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 setting_write_cell(
                     ui,
                     &view,
@@ -4586,7 +4916,12 @@ impl GuiApp {
                         );
                     }
                 });
-                ui.label(RichText::new("0x11 SET_SLEEPTIME").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x11 SET_SLEEPTIME")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 setting_write_cell(
                     ui,
                     &view,
@@ -4600,7 +4935,12 @@ impl GuiApp {
                 // --- auto OS
                 setting_label(ui, "auto-OS", &view, &SettingKnob::AutoOs(false));
                 ui.checkbox(&mut view.draft.auto_os, "ligado");
-                ui.label(RichText::new("0x17 SET_AUTOOS").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x17 SET_AUTOOS")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 setting_write_cell(
                     ui,
                     &view,
@@ -4643,7 +4983,9 @@ impl GuiApp {
                             .selected_text(format!("{rt} ms"))
                             .show_ui(ui, |ui| {
                                 for ms in [0u8, 25, 50, 75, 100, 125] {
-                                    if ui.selectable_value(&mut rt, ms, format!("{ms} ms")).clicked()
+                                    if ui
+                                        .selectable_value(&mut rt, ms, format!("{ms} ms"))
+                                        .clicked()
                                     {
                                         view.draft.kboption.rt_stab = ms;
                                     }
@@ -4651,7 +4993,12 @@ impl GuiApp {
                             });
                     });
                 });
-                ui.label(RichText::new("0x09 SET_KBOPTION").monospace().small().color(MUTED));
+                ui.label(
+                    RichText::new("0x09 SET_KBOPTION")
+                        .monospace()
+                        .small()
+                        .color(MUTED),
+                );
                 setting_write_cell(
                     ui,
                     &view,
@@ -4682,7 +5029,11 @@ impl GuiApp {
             );
         }
         for reason in &view.unsupported {
-            ui.label(RichText::new(format!("recusado · {reason}")).small().color(WARN));
+            ui.label(
+                RichText::new(format!("recusado · {reason}"))
+                    .small()
+                    .color(WARN),
+            );
         }
         setting_outcome_ui(ui, self.last_setting.as_ref());
 
@@ -4725,7 +5076,11 @@ impl GuiApp {
                 self.start_backup();
             }
             if self.is_demo() {
-                ui.label(RichText::new("modo captura real: sem HID para ler").small().color(WARN));
+                ui.label(
+                    RichText::new("modo captura real: sem HID para ler")
+                        .small()
+                        .color(WARN),
+                );
             }
         });
 
@@ -4873,7 +5228,10 @@ impl GuiApp {
             );
             ui.add_space(theme.spacing.xs);
             if index == 0 {
-                let can = self.advanced && self.preview.is_some() && !self.is_demo() && self.job.is_none();
+                let can = self.advanced
+                    && self.preview.is_some()
+                    && !self.is_demo()
+                    && self.job.is_none();
                 if ui
                     .add_enabled(can, egui::Button::new("Aplicar o keymap do backup…"))
                     .clicked()
@@ -4903,97 +5261,812 @@ impl GuiApp {
         }
     }
 
-    /// Tela: the two frames the CLI can build for the device screen, with the
-    /// honest state of each. No frame is produced here.
+    // ---------------------------------------------------------------- tela
+
+    /// The panel the resolved board declares, if the catalogue publishes a
+    /// geometry this GUI can address.
+    fn screen_panel(&self) -> Option<ScreenPanel> {
+        let board = self.board()?;
+        let screen = board.screen.as_ref()?;
+        match (screen.width, screen.height) {
+            (Some(width), Some(height)) => {
+                screen::panel_for(u32::from(width), u32::from(height)).ok()
+            }
+            _ => None,
+        }
+    }
+
+    /// Decode the path in the image field and keep the pixels for the preview.
+    /// The pixels shown are the pixels the plan encodes.
+    fn reload_screen_image(&mut self) {
+        let form = &mut self.screen_form.image;
+        form.preview = None;
+        form.error = None;
+        let path = form.path.trim().to_string();
+        if path.is_empty() {
+            form.error = Some("escolha um arquivo PNG ou JPEG".to_string());
+            return;
+        }
+        match screen::load_image(std::path::Path::new(&path)) {
+            Ok(loaded) => match screen::panel_for(loaded.width, loaded.height) {
+                Ok(_) => {
+                    form.preview = Some(ScreenPreview {
+                        path: path.clone(),
+                        loaded,
+                        texture: None,
+                    })
+                }
+                Err(error) => form.error = Some(error),
+            },
+            Err(error) => form.error = Some(error),
+        }
+    }
+
+    /// List the animation directory in natural order and check that every
+    /// frame shares the first frame's published geometry.
+    fn reload_screen_animation(&mut self) {
+        let form = &mut self.screen_form.animation;
+        form.files.clear();
+        form.geometry = None;
+        form.error = None;
+        let dir = form.dir.trim().to_string();
+        if dir.is_empty() {
+            form.error = Some("escolha um diretório com PNG/JPEG numerados".to_string());
+            return;
+        }
+        let files = match screen::animation_files(std::path::Path::new(&dir)) {
+            Ok(files) => files,
+            Err(error) => {
+                form.error = Some(error);
+                return;
+            }
+        };
+        let mut geometry: Option<(u32, u32)> = None;
+        for path in &files {
+            let dimensions = match screen::image_dimensions(path) {
+                Ok(dimensions) => dimensions,
+                Err(error) => {
+                    form.error = Some(error);
+                    return;
+                }
+            };
+            if let Err(error) = screen::panel_for(dimensions.0, dimensions.1) {
+                form.error = Some(format!("{}: {error}", path.display()));
+                return;
+            }
+            match geometry {
+                None => geometry = Some(dimensions),
+                Some(first) if first != dimensions => {
+                    form.error = Some(format!(
+                        "{}: {}x{} e o primeiro quadro é {}x{}; todos os quadros precisam \
+                         da mesma geometria",
+                        path.display(),
+                        dimensions.0,
+                        dimensions.1,
+                        first.0,
+                        first.1
+                    ));
+                    return;
+                }
+                Some(_) => {}
+            }
+        }
+        form.files = files;
+        form.geometry = geometry;
+    }
+
+    /// Build the preview texture once; egui keeps it between frames.
+    fn ensure_screen_texture(&mut self, ctx: &egui::Context) {
+        let Some(preview) = self.screen_form.image.preview.as_mut() else {
+            return;
+        };
+        if preview.texture.is_some() {
+            return;
+        }
+        let [width, height] = [
+            preview.loaded.width as usize,
+            preview.loaded.height as usize,
+        ];
+        let image = egui::ColorImage::from_rgb([width, height], &preview.loaded.rgb);
+        preview.texture = Some(ctx.load_texture(
+            format!("tela-preview-{width}x{height}"),
+            image,
+            egui::TextureOptions::LINEAR,
+        ));
+    }
+
+    /// Nothing is sent here: the plan carries the encoded pages, and
+    /// [`Self::execute_screen_plan`] is only reached from the dialog.
+    fn open_confirm_for_screen_image(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if board.screen.is_none() {
+            self.note(
+                false,
+                board
+                    .screen_reason
+                    .clone()
+                    .unwrap_or_else(|| "o catálogo não declara tela para esta placa".to_string()),
+            );
+            return;
+        }
+        if !self.advanced {
+            self.note(false, "a aba Tela está atrás do switch \"avançado\"");
+            return;
+        }
+        let Some(preview) = self.screen_form.image.preview.as_ref() else {
+            self.note(false, "carregue um arquivo antes de enviar");
+            return;
+        };
+        if preview.path != self.screen_form.image.path.trim() {
+            self.note(
+                false,
+                "o caminho mudou depois de carregar; clique em Carregar para o preview                  voltar a bater com o arquivo",
+            );
+            return;
+        }
+        let loaded = preview.loaded.clone();
+        if let Some(declared) = self.screen_panel() {
+            if u32::from(declared.width) != loaded.width
+                || u32::from(declared.height) != loaded.height
+            {
+                self.note(
+                    false,
+                    format!(
+                        "a placa declara {}x{}; a imagem é {}x{}; nada foi enviado",
+                        declared.width, declared.height, loaded.width, loaded.height
+                    ),
+                );
+                return;
+            }
+        }
+        let format = self.screen_form.image.format;
+        let origin = self.screen_form.image.path.trim().to_string();
+        match screen::plan_for_pixels(
+            board.vendor_id,
+            board.product_id,
+            &board.model,
+            loaded.width,
+            loaded.height,
+            &loaded.rgb,
+            format,
+            origin,
+            self.dry_run || self.is_demo(),
+        ) {
+            Ok(plan) => self.confirm = Some(Confirm::Screen(plan)),
+            Err(error) => self.note(false, error),
+        }
+    }
+
+    fn open_confirm_for_screen_animation(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if board.screen.is_none() {
+            self.note(
+                false,
+                board
+                    .screen_reason
+                    .clone()
+                    .unwrap_or_else(|| "o catálogo não declara tela para esta placa".to_string()),
+            );
+            return;
+        }
+        if !self.advanced {
+            self.note(false, "a aba Tela está atrás do switch \"avançado\"");
+            return;
+        }
+        let form = &self.screen_form.animation;
+        if form.files.is_empty() {
+            self.note(false, "liste um diretório de quadros antes de enviar");
+            return;
+        }
+        if let (Some(declared), Some((width, height))) = (self.screen_panel(), form.geometry) {
+            if u32::from(declared.width) != width || u32::from(declared.height) != height {
+                self.note(
+                    false,
+                    format!(
+                        "a placa declara {}x{}; os quadros são {width}x{height}; nada foi enviado",
+                        declared.width, declared.height
+                    ),
+                );
+                return;
+            }
+        }
+        let format = form.format;
+        let delay_ms = form.delay_ms;
+        let dir = form.dir.trim().to_string();
+        match screen::plan_for_animation(
+            board.vendor_id,
+            board.product_id,
+            &board.model,
+            std::path::Path::new(&dir),
+            format,
+            delay_ms,
+            self.dry_run || self.is_demo(),
+        ) {
+            Ok((plan, files)) => {
+                self.screen_form.animation.files = files;
+                self.confirm = Some(Confirm::Screen(plan));
+            }
+            Err(error) => self.note(false, error),
+        }
+    }
+
+    fn open_confirm_for_simple(&mut self, command: SimpleCommand) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if board.screen.is_none() {
+            self.note(
+                false,
+                board
+                    .screen_reason
+                    .clone()
+                    .unwrap_or_else(|| "o catálogo não declara tela para esta placa".to_string()),
+            );
+            return;
+        }
+        if !self.advanced {
+            self.note(false, "a aba Tela está atrás do switch \"avançado\"");
+            return;
+        }
+        let panel = self.screen_panel().unwrap_or(ScreenPanel::KEYBOARD_320X172);
+        match screen::plan_for_simple(
+            board.vendor_id,
+            board.product_id,
+            &board.model,
+            panel,
+            PixelFormat::Rgb565,
+            command,
+            self.dry_run || self.is_demo(),
+        ) {
+            Ok(plan) => self.confirm = Some(Confirm::Screen(plan)),
+            Err(error) => self.note(false, error),
+        }
+    }
+
+    fn execute_screen_plan(&mut self, plan: ScreenPlan) {
+        if plan.dry_run {
+            match screen::run_plan(&plan) {
+                Ok(outcome) => {
+                    self.screen_outcome = Some(outcome);
+                    self.note(
+                        true,
+                        format!(
+                            "dry-run: planilha de {} página(s) montada, nada foi enviado à tela",
+                            plan.total_pages
+                        ),
+                    );
+                }
+                Err(error) => self.note(false, error),
+            }
+            return;
+        }
+        let (tx, rx) = channel();
+        let for_thread = plan.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::ScreenSent(screen::run_plan(&for_thread)));
+        });
+        self.start(
+            format!(
+                "enviando {} página(s) de tela ({} ms entre elas)",
+                plan.total_pages, plan.page_gap_ms
+            ),
+            rx,
+        );
+    }
+
+    /// Tela: real content, in three cards, behind the "avançado" switch. A
+    /// board whose catalogue row has no panel gets the measured reason and no
+    /// button at all.
     fn screen_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
-        let rows = [
-            ("Cor de tela (screen-sync)", "0x0114 · 64 bytes", "só CLI"),
-            ("Painel OLED (oled-panel)", "0x22 · 64 bytes", "só CLI"),
-            ("Iluminação por tecla (LEDPARAM)", "—", "sem caminho"),
-        ];
+        let Some(board) = self.board() else {
+            widgets::card(
+                ui,
+                &theme,
+                "Tela do dispositivo",
+                Some("nenhuma placa selecionada"),
+                |ui| {
+                    ui.label(
+                        RichText::new(
+                            "Selecione uma placa: a aba só oferece o que o catálogo declara \
+                             para o par USB resolvido.",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                    );
+                },
+            );
+            return;
+        };
+
+        if board.screen.is_none() {
+            widgets::card(
+                ui,
+                &theme,
+                "Tela do dispositivo",
+                Some("medido no catálogo desta placa"),
+                |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(widgets::strong(&theme, &board.model, theme.type_scale.body));
+                        widgets::pill(ui, &theme, "sem tela declarada", PillTone::Danger);
+                    });
+                    ui.add_space(theme.spacing.sm);
+                    ui.label(
+                        RichText::new(
+                            board
+                                .screen_reason
+                                .clone()
+                                .unwrap_or_else(|| "o catálogo não declara tela".to_string()),
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                    );
+                    ui.add_space(theme.spacing.sm);
+                    ui.label(
+                        RichText::new(
+                            "Por isso esta aba não oferece imagem, animação nem comando: \
+                             nenhum botão aparece, em vez de um botão que talvez pinte uma \
+                             tela que a placa não tem. O mesmo vale para o painel OLED e a \
+                             cor de tela do `screen-sync`, que continuam só na CLI.",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                    );
+                },
+            );
+            return;
+        }
+
+        let screen_info = board.screen.clone().expect("verificado acima");
+        let geometry = board.screen_geometry().unwrap_or_else(|| "—".to_string());
         widgets::card(
             ui,
             &theme,
             "Tela do dispositivo",
-            Some("esta janela não envia frame de tela; nada aqui abre o HID"),
+            Some(&format!("{} · {geometry}", board.model)),
             |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(format!("{:04x}:{:04x}", board.vendor_id, board.product_id))
+                            .monospace()
+                            .size(theme.type_scale.mono)
+                            .color(p.text_muted),
+                    );
+                    widgets::pill(ui, &theme, "não verificado em hardware", PillTone::Danger);
+                });
+                ui.add_space(theme.spacing.sm);
+                ui.label(
+                    RichText::new(format!(
+                        "confiança: {} · {}",
+                        confidence_label(screen_info.confidence),
+                        screen_info.source
+                    ))
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
                 ui.label(
                     RichText::new(
-                        "O codec de tela existe no repositório, mas nem a palavra 0x0114 \
-                         (cor de tela) nem o frame 0x22 (painel OLED) foram confirmados numa \
-                         HE65 V2 3151:5030. Por isso a GUI não oferece escrita: em vez de um \
-                         botão que talvez pinte a tela, o estado real de cada caminho.",
+                        "Caminho do app: imagem 0x25 (RGB565) ou 0x29 (RGB888), cabeçalho \
+                         [cmd, quadro, total, delay, página LE16, len, ck], 56 B por página, \
+                         5 ms entre páginas. Os bytes vêm do codec (sonix-codec/src/screen.rs); \
+                         nenhum frame foi confirmado numa placa real.",
                     )
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
-                ui.add_space(theme.spacing.md);
-                egui::Grid::new("tela-caminhos")
-                    .num_columns(3)
-                    .spacing([20.0, 8.0])
-                    .show(ui, |ui| {
-                        for header in ["recurso", "frame", "onde"] {
-                            ui.label(
-                                RichText::new(header)
-                                    .size(theme.type_scale.micro)
-                                    .color(p.text_muted)
-                                    .strong(),
-                            );
-                        }
-                        ui.end_row();
-                        for (name, frame, where_) in rows {
-                            ui.label(
-                                RichText::new(name)
-                                    .size(theme.type_scale.body)
-                                    .color(p.text),
-                            );
-                            ui.label(
-                                RichText::new(frame)
-                                    .monospace()
-                                    .size(theme.type_scale.mono)
-                                    .color(p.text_muted),
-                            );
-                            ui.label(
-                                RichText::new(where_)
-                                    .size(theme.type_scale.small)
-                                    .color(p.warn),
-                            );
-                            ui.end_row();
-                        }
-                    });
             },
         );
         ui.add_space(theme.spacing.xl);
+
+        if !self.advanced {
+            widgets::card(
+                ui,
+                &theme,
+                "Atrás do switch \"avançado\"",
+                Some("não verificado em hardware"),
+                |ui| {
+                    ui.label(
+                        RichText::new(
+                            "Esta aba envia frames de tela que nenhuma bancada confirmou. \
+                             Ligue \"avançado\" no topo para liberar a imagem, a animação e os \
+                             comandos simples; sem o switch, só a explicação aparece.",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                    );
+                },
+            );
+            return;
+        }
+
+        let mut action: Option<ScreenUiAction> = None;
+        let busy = self.job.is_some();
+
+        // ------------------------------------------------------- imagem
+        self.ensure_screen_texture(ui.ctx());
+        let form = &mut self.screen_form.image;
         widgets::card(
             ui,
             &theme,
-            "Como testar fora desta janela",
-            Some("CLI, sempre com --plan antes de --yes"),
+            "Imagem na tela",
+            Some("arquivo → páginas de 56 B na camada 1"),
             |ui| {
-                for command in [
-                    "epomaker screen-sync 3151 5030 --plan",
-                    "epomaker oled-panel 3151 5030 --plan",
-                ] {
+                ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(command)
-                            .monospace()
-                            .size(theme.type_scale.mono)
-                            .color(p.info),
+                        RichText::new("arquivo")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut form.path)
+                            .desired_width((ui.available_width() - 150.0).max(120.0)),
+                    );
+                    if ui
+                        .add_enabled(!busy, egui::Button::new("Escolher arquivo…"))
+                        .clicked()
+                    {
+                        action = Some(ScreenUiAction::PickImage);
+                    }
+                });
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(
+                            !busy && !form.path.trim().is_empty(),
+                            egui::Button::new("Carregar"),
+                        )
+                        .clicked()
+                    {
+                        action = Some(ScreenUiAction::LoadImage);
+                    }
+                    ui.selectable_value(&mut form.format, PixelFormat::Rgb565, "RGB565 (0x25)");
+                    ui.selectable_value(&mut form.format, PixelFormat::Rgb888, "RGB888 (0x29)");
+                });
+                if let Some(error) = &form.error {
+                    ui.label(
+                        RichText::new(error)
+                            .size(theme.type_scale.small)
+                            .color(p.danger),
                     );
                 }
-                ui.add_space(theme.spacing.sm);
-                ui.label(
-                    RichText::new(
-                        "Sem --yes nada é escrito. O --plan monta a cor, o frame e o backend \
-                         de captura e mostra os bytes que sairiam.",
-                    )
-                    .size(theme.type_scale.small)
-                    .color(p.text_muted),
-                );
+                if let Some(preview) = &form.preview {
+                    let loaded = &preview.loaded;
+                    ui.add_space(theme.spacing.sm);
+                    ui.horizontal(|ui| {
+                        if let Some(texture) = &preview.texture {
+                            let size = texture.size_vec2();
+                            let scale = (140.0 / size.y).min(1.0);
+                            ui.add(
+                                egui::Image::new(egui::load::SizedTexture::new(texture.id(), size))
+                                    .fit_to_exact_size(size * scale)
+                                    .corner_radius(theme.radius.sm()),
+                            );
+                        }
+                        ui.vertical(|ui| {
+                            ui.label(
+                                RichText::new(format!(
+                                    "{}×{} pixels · {} B de RGB",
+                                    loaded.width,
+                                    loaded.height,
+                                    loaded.rgb.len()
+                                ))
+                                .size(theme.type_scale.small)
+                                .color(p.text),
+                            );
+                            if let Ok(panel) = screen::panel_for(loaded.width, loaded.height) {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "{} páginas em RGB565 · {} em RGB888 (56 B/página)",
+                                        screen::pages_for(panel, PixelFormat::Rgb565),
+                                        screen::pages_for(panel, PixelFormat::Rgb888)
+                                    ))
+                                    .size(theme.type_scale.small)
+                                    .color(p.text_muted),
+                                );
+                                ui.label(
+                                    RichText::new(format!(
+                                        "formato escolhido: {} → {} páginas",
+                                        if form.format == PixelFormat::Rgb565 {
+                                            "rgb565"
+                                        } else {
+                                            "rgb888"
+                                        },
+                                        screen::pages_for(panel, form.format)
+                                    ))
+                                    .size(theme.type_scale.small)
+                                    .color(p.info),
+                                );
+                            }
+                        });
+                    });
+                    let can = !busy;
+                    if ui
+                        .add_enabled(can, egui::Button::new("Enviar imagem…"))
+                        .on_disabled_hover_text("espere o envio atual terminar")
+                        .clicked()
+                    {
+                        action = Some(ScreenUiAction::ConfirmImage);
+                    }
+                }
             },
         );
+        ui.add_space(theme.spacing.xl);
+
+        // ------------------------------------------------------ animação
+        let form = &mut self.screen_form.animation;
+        widgets::card(
+            ui,
+            &theme,
+            "Animação",
+            Some("diretório de quadros, ordem natural dos nomes"),
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("pasta")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut form.dir)
+                            .desired_width((ui.available_width() - 150.0).max(120.0)),
+                    );
+                    if ui
+                        .add_enabled(!busy, egui::Button::new("Escolher pasta…"))
+                        .clicked()
+                    {
+                        action = Some(ScreenUiAction::PickAnimation);
+                    }
+                });
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(
+                            !busy && !form.dir.trim().is_empty(),
+                            egui::Button::new("Listar quadros"),
+                        )
+                        .clicked()
+                    {
+                        action = Some(ScreenUiAction::LoadAnimation);
+                    }
+                    ui.label(
+                        RichText::new("delay por quadro (ms)")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::DragValue::new(&mut form.delay_ms)
+                            .range(1..=255)
+                            .speed(1.0),
+                    );
+                    ui.selectable_value(&mut form.format, PixelFormat::Rgb565, "RGB565");
+                    ui.selectable_value(&mut form.format, PixelFormat::Rgb888, "RGB888");
+                });
+                if let Some(error) = &form.error {
+                    ui.label(
+                        RichText::new(error)
+                            .size(theme.type_scale.small)
+                            .color(p.danger),
+                    );
+                }
+                if !form.files.is_empty() {
+                    let count = form.files.len();
+                    ui.label(
+                        RichText::new(format!(
+                            "{count} quadro(s), na ordem em que serão enviados:"
+                        ))
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                    );
+                    egui::ScrollArea::vertical()
+                        .id_salt("tela-animacao-arquivos")
+                        .max_height(96.0)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            for (index, path) in form.files.iter().enumerate() {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "quadro {index:>2} · {}",
+                                        path.file_name().unwrap_or_default().to_string_lossy()
+                                    ))
+                                    .monospace()
+                                    .size(theme.type_scale.mono)
+                                    .color(p.text_muted),
+                                );
+                            }
+                        });
+                    if let Some((width, height)) = form.geometry {
+                        if let Ok(panel) = screen::panel_for(width, height) {
+                            let pages = screen::pages_for(panel, form.format) * count;
+                            ui.label(
+                                RichText::new(format!(
+                                    "{width}×{height} · {} páginas por quadro · {pages} páginas \
+                                     no total · delay {} ms",
+                                    screen::pages_for(panel, form.format),
+                                    form.delay_ms
+                                ))
+                                .size(theme.type_scale.small)
+                                .color(p.info),
+                            );
+                        }
+                    }
+                    if ui
+                        .add_enabled(!busy, egui::Button::new("Enviar animação…"))
+                        .clicked()
+                    {
+                        action = Some(ScreenUiAction::ConfirmAnimation);
+                    }
+                }
+            },
+        );
+        ui.add_space(theme.spacing.xl);
+
+        // ------------------------------------------------ comandos simples
+        let simple = &mut self.screen_form.simple;
+        widgets::card(
+            ui,
+            &theme,
+            "Comandos simples",
+            Some("um frame de 64 B por comando"),
+            |ui| {
+                egui::Grid::new("tela-comandos")
+                    .num_columns(4)
+                    .spacing([12.0, 8.0])
+                    .show(ui, |ui| {
+                        ui.label(RichText::new("relógio").size(theme.type_scale.small));
+                        ui.label(
+                            RichText::new("hora local no frame 0x28")
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                        ui.label("");
+                        if ui
+                            .add_enabled(!busy, egui::Button::new("Enviar relógio…"))
+                            .clicked()
+                        {
+                            action = Some(ScreenUiAction::ConfirmSimple(SimpleCommand::Clock));
+                        }
+                        ui.end_row();
+
+                        ui.label(RichText::new("limpar").size(theme.type_scale.small));
+                        ui.label(
+                            RichText::new("0xAC, confere o ack AC AA AA 55 55")
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                        ui.label("");
+                        if ui
+                            .add_enabled(!busy, egui::Button::new("Limpar tela…"))
+                            .clicked()
+                        {
+                            action = Some(ScreenUiAction::ConfirmSimple(SimpleCommand::Clear));
+                        }
+                        ui.end_row();
+
+                        ui.label(RichText::new("idioma").size(theme.type_scale.small));
+                        egui::ComboBox::from_id_salt("tela-idioma")
+                            .selected_text(screen::language_label(simple.language))
+                            .width(150.0)
+                            .show_ui(ui, |ui| {
+                                for language in [
+                                    ScreenLanguage::Chinese,
+                                    ScreenLanguage::English,
+                                    ScreenLanguage::Japanese,
+                                ] {
+                                    ui.selectable_value(
+                                        &mut simple.language,
+                                        language,
+                                        screen::language_label(language),
+                                    );
+                                }
+                            });
+                        ui.label("0x27");
+                        if ui
+                            .add_enabled(!busy, egui::Button::new("Enviar idioma…"))
+                            .clicked()
+                        {
+                            action = Some(ScreenUiAction::ConfirmSimple(SimpleCommand::Language(
+                                simple.language,
+                            )));
+                        }
+                        ui.end_row();
+
+                        ui.label(RichText::new("brilho").size(theme.type_scale.small));
+                        ui.add(egui::Slider::new(&mut simple.brightness, 0..=100));
+                        ui.label("0x2E");
+                        if ui
+                            .add_enabled(!busy, egui::Button::new("Enviar brilho…"))
+                            .clicked()
+                        {
+                            action = Some(ScreenUiAction::ConfirmSimple(
+                                SimpleCommand::Brightness(simple.brightness),
+                            ));
+                        }
+                        ui.end_row();
+
+                        ui.label(RichText::new("efeito").size(theme.type_scale.small));
+                        ui.add(
+                            egui::DragValue::new(&mut simple.effect)
+                                .range(0..=255)
+                                .speed(1.0),
+                        );
+                        ui.label(
+                            RichText::new("0x2B · byte cru, sem vocabulário publicado")
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                        if ui
+                            .add_enabled(!busy, egui::Button::new("Enviar efeito…"))
+                            .clicked()
+                        {
+                            action = Some(ScreenUiAction::ConfirmSimple(SimpleCommand::Effect(
+                                simple.effect,
+                            )));
+                        }
+                        ui.end_row();
+                    });
+            },
+        );
+
+        if let Some(outcome) = &self.screen_outcome {
+            ui.add_space(theme.spacing.xl);
+            widgets::card(
+                ui,
+                &theme,
+                "Último envio",
+                Some(if outcome.simulated {
+                    "simulado — nada foi enviado"
+                } else {
+                    "enviado pelo HID"
+                }),
+                |ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "{} página(s) · {} ms{}",
+                            outcome.sent,
+                            outcome.elapsed_ms,
+                            outcome
+                                .ack
+                                .as_ref()
+                                .map(|ack| format!(" · {ack}"))
+                                .unwrap_or_default()
+                        ))
+                        .size(theme.type_scale.small)
+                        .color(if outcome.simulated {
+                            p.info
+                        } else {
+                            p.text
+                        }),
+                    );
+                },
+            );
+        }
+
+        match action {
+            Some(ScreenUiAction::PickImage) => {
+                if let Some(path) = native_pick(false) {
+                    self.screen_form.image.path = path;
+                    self.reload_screen_image();
+                }
+            }
+            Some(ScreenUiAction::LoadImage) => self.reload_screen_image(),
+            Some(ScreenUiAction::PickAnimation) => {
+                if let Some(dir) = native_pick(true) {
+                    self.screen_form.animation.dir = dir;
+                    self.reload_screen_animation();
+                }
+            }
+            Some(ScreenUiAction::LoadAnimation) => self.reload_screen_animation(),
+            Some(ScreenUiAction::ConfirmImage) => self.open_confirm_for_screen_image(),
+            Some(ScreenUiAction::ConfirmAnimation) => self.open_confirm_for_screen_animation(),
+            Some(ScreenUiAction::ConfirmSimple(command)) => self.open_confirm_for_simple(command),
+            None => {}
+        }
     }
 
     /// Sobre: version, stack, the fonts, what is proven and what is not.
@@ -5035,7 +6108,10 @@ impl GuiApp {
                                 "paleta",
                                 "tema claro do app oficial (re/analysis/ui/DESIGN.md)",
                             ),
-                            ("caminho verificado", "um slot por vez, com releitura comparada"),
+                            (
+                                "caminho verificado",
+                                "um slot por vez, com releitura comparada",
+                            ),
                         ];
                         for (key, value) in rows {
                             ui.label(
@@ -5475,6 +6551,150 @@ impl GuiApp {
                         }
                     });
                 }
+                Confirm::Screen(plan) => {
+                    ui.label(
+                        RichText::new(format!(
+                            "{} — {} (tela)",
+                            plan.model,
+                            plan.kind.name()
+                        ))
+                        .small()
+                        .color(MUTED),
+                    );
+                    ui.add_space(6.0);
+                    egui::Grid::new("confirma-tela")
+                        .num_columns(2)
+                        .spacing([12.0, 4.0])
+                        .show(ui, |ui| {
+                            ui.label("placa");
+                            ui.label(format!(
+                                "{:04x}:{:04x}",
+                                plan.vendor_id, plan.product_id
+                            ));
+                            ui.end_row();
+                            ui.label("painel");
+                            ui.label(format!(
+                                "{}x{} · camada 1",
+                                plan.panel.width, plan.panel.height
+                            ));
+                            ui.end_row();
+                            if matches!(
+                                plan.kind,
+                                crate::screen::ScreenKind::Image
+                                    | crate::screen::ScreenKind::Animation
+                            ) {
+                                ui.label("formato");
+                                ui.label(plan.format_label());
+                                ui.end_row();
+                            }
+                            ui.label("origem");
+                            ui.label(RichText::new(&plan.origin).monospace().small());
+                            ui.end_row();
+                            ui.label("quadros");
+                            ui.label(format!(
+                                "{} · {} página(s) por quadro",
+                                plan.frames, plan.pages_per_frame
+                            ));
+                            ui.end_row();
+                            ui.label("total");
+                            ui.label(
+                                widgets::strong(
+                                    &theme,
+                                    format!(
+                                        "{} {} de 64 B",
+                                        plan.total_pages,
+                                        if plan.total_pages == 1 {
+                                            "página"
+                                        } else {
+                                            "páginas"
+                                        }
+                                    ),
+                                    theme.type_scale.body,
+                                )
+                                .color(theme.palette.text),
+                            );
+                            ui.end_row();
+                            if plan.kind == crate::screen::ScreenKind::Animation {
+                                ui.label("delay");
+                                ui.label(format!("{} ms por quadro", plan.delay_ms));
+                                ui.end_row();
+                            }
+                            if plan.total_pages > 1 {
+                                ui.label("cadência");
+                                ui.label(format!(
+                                    "{} ms entre páginas, sem leitura antes da escrita",
+                                    plan.page_gap_ms
+                                ));
+                                ui.end_row();
+                            }
+                        });
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new(if plan.total_pages == 1 {
+                            "frame exato — a única página de 64 B:".to_string()
+                        } else {
+                            format!(
+                                "frames exatos — primeiras e últimas páginas de {} (64 B cada):",
+                                plan.total_pages
+                            )
+                        })
+                        .small(),
+                    );
+                    for sample in plan.first.iter().chain(plan.last.iter()) {
+                        ui.label(
+                            RichText::new(format!("{}: {}", sample.label, sample.hex))
+                                .monospace()
+                                .small(),
+                        );
+                    }
+                    let middle =
+                        plan.total_pages.saturating_sub(sample_count(&plan));
+                    if middle > 0 {
+                        ui.label(
+                            RichText::new(format!("… {middle} página(s) no meio …"))
+                                .small()
+                                .color(MUTED),
+                        );
+                    }
+                    if plan.kind == crate::screen::ScreenKind::Clear {
+                        ui.label(
+                            RichText::new("depois do frame, uma leitura espera AC AA AA 55 55")
+                                .small()
+                                .color(MUTED),
+                        );
+                    }
+                    if plan.dry_run {
+                        ui.label(
+                            RichText::new("dry-run ligado: nenhuma página será enviada")
+                                .strong()
+                                .color(ACCENT),
+                        );
+                    }
+                    ui.label(
+                        RichText::new(
+                            "Não verificado em hardware: os frames vêm do codec de tela \
+                             (sonix-codec/src/screen.rs), não de uma captura nesta bancada. \
+                             Um erro de geometria pode deixar o painel em branco até o próximo \
+                             envio.",
+                        )
+                        .strong()
+                        .color(DANGER),
+                    );
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        let label = if plan.dry_run {
+                            "Simular (nada é enviado)".to_string()
+                        } else {
+                            format!("Enviar {} páginas", plan.total_pages)
+                        };
+                        if widgets::primary_button(ui, &theme, &label).clicked() {
+                            action = Some("screen");
+                        }
+                        if ui.button("Cancelar").clicked() {
+                            action = Some("cancel");
+                        }
+                    });
+                }
                 Confirm::MacroDelete {
                     slot,
                     name,
@@ -5589,6 +6809,13 @@ impl GuiApp {
                     self.execute_setting_write(plan);
                 }
             }
+            Some("screen") => {
+                if let Confirm::Screen(plan) = &confirm {
+                    let plan = plan.clone();
+                    self.confirm = None;
+                    self.execute_screen_plan(plan);
+                }
+            }
             Some("macro_delete") => {
                 if let Confirm::MacroDelete { slot, .. } = &confirm {
                     let slot = *slot;
@@ -5619,7 +6846,8 @@ impl GuiApp {
     fn inline_status(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
-        let (rule, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+        let (rule, _) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
         ui.painter().rect_filled(rule, CornerRadius::ZERO, p.border);
         ui.add_space(1.0);
         ui.horizontal(|ui| {
@@ -5740,7 +6968,10 @@ fn sim(on: bool) -> &'static str {
 /// Read the keycode field: `3a`, `0x3a` (keyboard page) or a wider value such
 /// as `e9`/`0xe9` (consumer page). Zero means the transparent slot.
 fn parse_keycode(text: &str) -> Option<UsageCode> {
-    let digits = text.trim().trim_start_matches("0x").trim_start_matches("0X");
+    let digits = text
+        .trim()
+        .trim_start_matches("0x")
+        .trim_start_matches("0X");
     if digits.is_empty() {
         return None;
     }
@@ -5817,8 +7048,7 @@ fn mouse_outcome_ui(ui: &mut egui::Ui, outcome: Option<&(MousePlan, MouseOutcome
     match &outcome.verdict {
         MouseVerdict::Simulated => {
             ui.label(
-                RichText::new("dry-run: nada foi enviado; este é o frame que sairia")
-                    .color(ACCENT),
+                RichText::new("dry-run: nada foi enviado; este é o frame que sairia").color(ACCENT),
             );
             ui.label(RichText::new(plan.header_hex()).monospace().small());
         }
@@ -5897,16 +7127,18 @@ fn setting_outcome_ui(ui: &mut egui::Ui, outcome: Option<&(SettingPlan, SettingO
     ui.add_space(8.0);
     ui.separator();
     ui.label(
-        RichText::new(format!("última escrita de ajuste · {}", plan.knob.field_name()))
-            .small()
-            .color(MUTED),
+        RichText::new(format!(
+            "última escrita de ajuste · {}",
+            plan.knob.field_name()
+        ))
+        .small()
+        .color(MUTED),
     );
     ui.label(RichText::new(plan.knob.label()).small());
     match &outcome.verdict {
         SettingVerdict::Simulated => {
             ui.label(
-                RichText::new("dry-run: nada foi enviado; este é o frame que sairia")
-                    .color(ACCENT),
+                RichText::new("dry-run: nada foi enviado; este é o frame que sairia").color(ACCENT),
             );
             ui.label(RichText::new(plan.header_hex()).monospace().small());
         }
@@ -5968,6 +7200,40 @@ pub fn fn_fixture_image() -> Vec<u8> {
     slots.iter().flat_map(|slot| slot.encode()).collect()
 }
 
+/// How many pages the dialog samples (first + last, no overlap).
+fn sample_count(plan: &ScreenPlan) -> usize {
+    plan.first.len() + plan.last.len()
+}
+
+/// Catalogue confidence in plain words.
+fn confidence_label(confidence: epomaker_registry::Confidence) -> &'static str {
+    match confidence {
+        epomaker_registry::Confidence::VendorRecord => "registro do fornecedor",
+        epomaker_registry::Confidence::ClassInference => "inferência da classe",
+        epomaker_registry::Confidence::Unknown => "desconhecida",
+    }
+}
+
+/// Native file/directory picker through zenity (GTK). Returns `None` when the
+/// dialog is cancelled or zenity is not installed; the text field always works.
+fn native_pick(directory: bool) -> Option<String> {
+    let mut command = std::process::Command::new("zenity");
+    command
+        .arg("--file-selection")
+        .arg("--title=Tela do dispositivo");
+    if directory {
+        command.arg("--directory");
+    } else {
+        command.arg("--file-filter=Imagens | *.png *.jpg *.jpeg");
+    }
+    let output = command.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let path = String::from_utf8(output.stdout).ok()?.trim().to_string();
+    (!path.is_empty()).then_some(path)
+}
+
 /// The board the demo entry stands in for: the HE65 V2 whose real capture is
 /// embedded in [`crate::layout`].
 pub fn demo_board() -> BoardInfo {
@@ -5987,6 +7253,11 @@ pub fn demo_board() -> BoardInfo {
         config_collection: true,
         interfaces: 0,
         mouse: None,
+        screen: None,
+        screen_reason: Some(
+            "o catálogo não declara tela para 3151:5030: a classe do HE65 V2/G84 HE publica isSupportOLED=false e a prosa não nomeia painel"
+                .to_string(),
+        ),
     }
 }
 
@@ -6013,6 +7284,42 @@ pub fn demo_mouse_board() -> BoardInfo {
             max_dpi: 40_000,
             polling_hz: vec![125, 250, 500, 1_000, 2_000, 4_000, 8_000],
         }),
+        screen: None,
+        screen_reason: Some(
+            "o catálogo não declara tela para 3151:503a: o mouse CH585 não tem painel".to_string(),
+        ),
+    }
+}
+
+/// An OLED keyboard fixture: the RT85 row of the catalogue, whose class
+/// declares a 320x172 panel. It exists so the Tela tab can be inspected with
+/// no board; every write from it is a dry-run.
+pub fn demo_screen_board() -> BoardInfo {
+    BoardInfo {
+        vendor_id: 0x3151,
+        product_id: 0x5002,
+        product: Some("fixture local (sem HID)".to_string()),
+        model: "EPOMAKER RT85 — demo (sem HID)".to_string(),
+        family: "ROYUAN gen2".to_string(),
+        family_key: Some("gen2"),
+        records: 3,
+        candidates: vec![
+            "EPOMAKER RT85".to_string(),
+            "EPOMAKER LP85".to_string(),
+            "EPOMAKER L75".to_string(),
+        ],
+        config_collection: true,
+        interfaces: 0,
+        mouse: None,
+        screen: Some(device::ScreenInfo {
+            kind: "oled".to_string(),
+            width: Some(320),
+            height: Some(172),
+            confidence: epomaker_registry::Confidence::ClassInference,
+            source: "capabilities.json: a classe do RT85 publica oledWidth=320, oledHeight=172"
+                .to_string(),
+        }),
+        screen_reason: None,
     }
 }
 
@@ -6024,7 +7331,10 @@ mod tests {
     fn a_click_on_a_key_selects_that_slot_and_not_its_neighbour() {
         // The mapping the grid paints is the same one the editor reads.
         for key in layout::HE65_KEYS {
-            assert_eq!(layout::key_for_slot(key.slot).map(|geo| geo.slot), Some(key.slot));
+            assert_eq!(
+                layout::key_for_slot(key.slot).map(|geo| geo.slot),
+                Some(key.slot)
+            );
         }
     }
 
@@ -6062,9 +7372,9 @@ mod tests {
     fn only_the_unverified_screens_sit_behind_the_switch() {
         assert!(!Tab::Keymap.is_unverified());
         assert!(!Tab::Backup.is_unverified());
-        assert!(!Tab::Screen.is_unverified());
+        assert!(Tab::Screen.is_unverified());
         assert!(!Tab::About.is_unverified());
-        for tab in [Tab::Macro, Tab::Fn, Tab::Mouse, Tab::Settings] {
+        for tab in [Tab::Macro, Tab::Fn, Tab::Mouse, Tab::Settings, Tab::Screen] {
             assert!(tab.is_unverified(), "{} deveria estar marcada", tab.label());
         }
         // The sidebar shows all eight sections, in order, once each.

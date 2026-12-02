@@ -1,145 +1,355 @@
-//! The keymap grid, drawn as a keyboard instead of a table of rectangles.
+//! The keymap grid, drawn with the vendor's own key geometry.
 //!
-//! [`crate::layout`] owns the *measured* data: which slot sits on which row at
-//! which left edge, checked against a real 512-byte capture. This module owns
-//! the *drawn* proportions on top of it: one pitch for every row, a constant
-//! gap, and per-key widths expressed in `u` — `1u`, `1.25u`, `1.5u`, `1.75u`,
-//! `2u`, `2.25u`, `6.25u`.
+//! The vendor app draws this board from one SVG per model, named
+//! `Keyboard_67_beat65` for the HE65 V2 (device `ry5088_MLCY_EPOMAKERHE65Pro`,
+//! `keyLayout: "Common67_beat65"` in the vendor bundle). The SVG lives at
+//! `re/vendor/app_v4/resources/app/dist/js/2053aac9.js` and its 66 key
+//! rectangles were measured into `assets/layout-he65v2.json`:
 //!
-//! The only width that overrides the table is Backspace: `layout` keeps the
-//! capture's `1.5u` so the measured column order stays untouched, and the
-//! drawing widens it to `2u` (the 65% render the vendor app shows), which makes
-//! the number row add up to exactly 15u and gives the top row the same right
-//! edge as the row under it. It is the last key of its row, so no other key
-//! moves.
+//! * canvas 746 × 236 px, one 1u key is 40 px, the pitch is 46 px (6 px gap),
+//! * rows sit at y = 11, 57, 103, 149, 195,
+//! * the top row ends at x = 689; the Delete/PageUp/PageDown column starts at
+//!   x = 695 and only exists from the second row down,
+//! * the bottom row has a real 20 px break between Fn (ends at 583) and the
+//!   left arrow (starts at 603),
+//! * the 67th element of the SVG is not a key: a rotary knob, `<circle
+//!   id="Knob" cx="720" cy="26" r="26">`, which fills the top-right corner
+//!   (right edge exactly on the 746 px canvas). It is read from the `knob`
+//!   object of the same JSON and drawn with the key-cap face, but it owns no
+//!   keymap slot.
 //!
-//! Everything here is pure geometry plus one painter call per key, so the
-//! widths can be asserted in a test without a window.
+//! Those breaks are physical: the case has them on the real board. Nothing
+//! here smooths them into a uniform fake grid.
+//!
+//! # Slots
+//!
+//! The layout JSON names the keys the way the SVG does (`Escape`, `ShiftRight`,
+//! `PageUp`, …). The firmware addresses 128 slots per layer in its own matrix
+//! order, which is not reading order. [`KEYS`] pairs every SVG name with the
+//! slot whose captured HID usage names it, decoded from the real capture in
+//! [`crate::layout::REAL_READ_HEX`]. Two entries of the old hand-guessed table
+//! were wrong and are fixed here: slot 76 is Right Shift (HID 0xE5), not RGui,
+//! and slot 88 (Page Down) belongs on the Z row, below Page Up (slot 87).
+//!
+//! Everything is plain data plus one painter call per key, so the geometry can
+//! be asserted in a test without opening a window.
+
+use std::sync::OnceLock;
 
 use eframe::egui;
-use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2};
+use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2};
 
-use crate::layout::{self, KeyGeo, GRID_WIDTH, ROWS};
 use crate::theme::Theme;
 
-/// Space between two key caps, in points. Constant across rows and columns.
-pub const GAP: f32 = 3.0;
-/// A key cap never gets thinner than this, so the grid stays legible when the
-/// window is at its minimum width.
-pub const MIN_KEY_HEIGHT: f32 = 26.0;
+/// Width of the vendor SVG canvas, in its own pixels.
+pub const SVG_WIDTH: f32 = 746.0;
+/// Height of the vendor SVG canvas, in its own pixels.
+pub const SVG_HEIGHT: f32 = 236.0;
+/// Centre-to-centre distance of two neighbouring 1u keys, in SVG pixels.
+pub const PITCH: f32 = 46.0;
+/// Side of a 1u key cap, in SVG pixels (pitch minus the 6 px gap).
+pub const KEY: f32 = 40.0;
+/// `y` of the first row, in SVG pixels.
+pub const ROW0_Y: f32 = 11.0;
+/// Rows of the 65% block.
+pub const ROWS: usize = 5;
 
-/// Drawn width in `u` for keys whose measured width is not the drawn one.
-///
-/// Slot 79 is Backspace (row 0, the last key of the row).
-pub const WIDTH_OVERRIDES: &[(u8, f32)] = &[(79, 2.0)];
+/// The vendor's extracted geometry, embedded so the drawing has no runtime
+/// parser and no I/O. Kept in sync with `assets/layout-he65v2.json` by a test.
+pub const LAYOUT_JSON: &str = include_str!("../assets/layout-he65v2.json");
 
-/// Drawn left edge for keys whose measured edge is a quarter unit off.
-///
-/// The capture puts the up-arrow (slot 82) at 13.5u while the row under it puts
-/// the down-arrow (slot 83) at 13.75u. Drawing them 0.25u apart reads as a
-/// sloppy arrow cluster, so the drawing aligns the column; the measured table
-/// keeps the captured edge.
-pub const X_OVERRIDES: &[(u8, f32)] = &[(82, 13.75), (87, 14.75)];
-
-/// Width of a key in key units, with the drawn override applied.
-pub fn key_width(key: &KeyGeo) -> f32 {
-    for (slot, width) in WIDTH_OVERRIDES {
-        if *slot == key.slot {
-            return *width;
-        }
-    }
-    key.w
+/// One physical key: where the SVG puts it and which keymap slot it owns.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GridKey {
+    /// Keymap slot, 0..128. This is the byte range the editor writes.
+    pub slot: u8,
+    /// Name used by the vendor SVG. Unique across the grid.
+    pub name: &'static str,
+    /// Left edge, in SVG pixels.
+    pub x: f32,
+    /// Top edge, in SVG pixels.
+    pub y: f32,
+    /// Width, in SVG pixels.
+    pub w: f32,
+    /// Height, in SVG pixels.
+    pub h: f32,
+    /// HID usage the real capture holds at `slot`; `0x0A` is the Fn special.
+    pub usage: u8,
 }
 
-/// Left edge of a key in key units, with the drawn override applied.
-pub fn key_x(key: &KeyGeo) -> f32 {
-    for (slot, x) in X_OVERRIDES {
-        if *slot == key.slot {
-            return *x;
-        }
+impl GridKey {
+    /// Right edge, in SVG pixels.
+    pub fn right(&self) -> f32 {
+        self.x + self.w
     }
-    key.x
+    /// Bottom edge, in SVG pixels.
+    pub fn bottom(&self) -> f32 {
+        self.y + self.h
+    }
+    /// Visual row, 0 = the number row.
+    pub fn row(&self) -> u8 {
+        (((self.y - ROW0_Y) / PITCH).round()).clamp(0.0, 4.0) as u8
+    }
 }
 
-/// Caps the 65% render shows that this firmware table has no slot for: drawn
-/// as a dashed outline, never selectable, so the row reads as a keyboard
-/// without pretending the slot exists.
-pub const UNMAPPED_CAPS: &[(u8, f32, f32, &str)] = &[(3, 12.25, 1.25, "—")];
+/// The 66 keys of the HE65 V2, in the vendor SVG's order: rows top to bottom,
+/// left to right. The three volume zones above the navigation column are the
+/// knob, not keys, and stay out of the grid.
+pub const KEYS: &[GridKey] = &[
+    GridKey { slot:  1, name: "Escape", x: 1.0, y: 11.0, w: 40.0, h: 40.0, usage: 0x29 },
+    GridKey { slot:  7, name: "Digit1", x: 47.0, y: 11.0, w: 40.0, h: 40.0, usage: 0x1E },
+    GridKey { slot: 13, name: "Digit2", x: 93.0, y: 11.0, w: 40.0, h: 40.0, usage: 0x1F },
+    GridKey { slot: 19, name: "Digit3", x: 139.0, y: 11.0, w: 40.0, h: 40.0, usage: 0x20 },
+    GridKey { slot: 25, name: "Digit4", x: 185.0, y: 11.0, w: 40.0, h: 40.0, usage: 0x21 },
+    GridKey { slot: 31, name: "Digit5", x: 231.0, y: 11.0, w: 40.0, h: 40.0, usage: 0x22 },
+    GridKey { slot: 37, name: "Digit6", x: 277.0, y: 11.0, w: 40.0, h: 40.0, usage: 0x23 },
+    GridKey { slot: 43, name: "Digit7", x: 323.0, y: 11.0, w: 40.0, h: 40.0, usage: 0x24 },
+    GridKey { slot: 49, name: "Digit8", x: 369.0, y: 11.0, w: 40.0, h: 40.0, usage: 0x25 },
+    GridKey { slot: 55, name: "Digit9", x: 415.0, y: 11.0, w: 40.0, h: 40.0, usage: 0x26 },
+    GridKey { slot: 61, name: "Digit0", x: 461.0, y: 11.0, w: 40.0, h: 40.0, usage: 0x27 },
+    GridKey { slot: 67, name: "Minus", x: 507.0, y: 11.0, w: 40.0, h: 40.0, usage: 0x2D },
+    GridKey { slot: 73, name: "Equal", x: 553.0, y: 11.0, w: 40.0, h: 40.0, usage: 0x2E },
+    GridKey { slot: 79, name: "Backspace", x: 599.0, y: 11.0, w: 90.0, h: 40.0, usage: 0x2A },
+    GridKey { slot:  2, name: "Tab", x: 1.0, y: 57.0, w: 66.0, h: 40.0, usage: 0x2B },
+    GridKey { slot:  8, name: "KeyQ", x: 73.0, y: 57.0, w: 40.0, h: 40.0, usage: 0x14 },
+    GridKey { slot: 14, name: "KeyW", x: 119.0, y: 57.0, w: 40.0, h: 40.0, usage: 0x1A },
+    GridKey { slot: 20, name: "KeyE", x: 165.0, y: 57.0, w: 40.0, h: 40.0, usage: 0x08 },
+    GridKey { slot: 26, name: "KeyR", x: 211.0, y: 57.0, w: 40.0, h: 40.0, usage: 0x15 },
+    GridKey { slot: 32, name: "KeyT", x: 257.0, y: 57.0, w: 40.0, h: 40.0, usage: 0x17 },
+    GridKey { slot: 38, name: "KeyY", x: 303.0, y: 57.0, w: 40.0, h: 40.0, usage: 0x1C },
+    GridKey { slot: 44, name: "KeyU", x: 349.0, y: 57.0, w: 40.0, h: 40.0, usage: 0x18 },
+    GridKey { slot: 50, name: "KeyI", x: 395.0, y: 57.0, w: 40.0, h: 40.0, usage: 0x0C },
+    GridKey { slot: 56, name: "KeyO", x: 441.0, y: 57.0, w: 40.0, h: 40.0, usage: 0x12 },
+    GridKey { slot: 62, name: "KeyP", x: 487.0, y: 57.0, w: 40.0, h: 40.0, usage: 0x13 },
+    GridKey { slot: 68, name: "BracketLeft", x: 533.0, y: 57.0, w: 40.0, h: 40.0, usage: 0x2F },
+    GridKey { slot: 74, name: "BracketRight", x: 579.0, y: 57.0, w: 40.0, h: 40.0, usage: 0x30 },
+    GridKey { slot: 80, name: "Backslash", x: 625.0, y: 57.0, w: 64.0, h: 40.0, usage: 0x31 },
+    GridKey { slot: 86, name: "Delete", x: 695.0, y: 57.0, w: 40.0, h: 40.0, usage: 0x4C },
+    GridKey { slot:  3, name: "CapsLock", x: 1.0, y: 103.0, w: 72.0, h: 40.0, usage: 0x39 },
+    GridKey { slot:  9, name: "KeyA", x: 79.0, y: 103.0, w: 40.0, h: 40.0, usage: 0x04 },
+    GridKey { slot: 15, name: "KeyS", x: 125.0, y: 103.0, w: 40.0, h: 40.0, usage: 0x16 },
+    GridKey { slot: 21, name: "KeyD", x: 171.0, y: 103.0, w: 40.0, h: 40.0, usage: 0x07 },
+    GridKey { slot: 27, name: "KeyF", x: 217.0, y: 103.0, w: 40.0, h: 40.0, usage: 0x09 },
+    GridKey { slot: 33, name: "KeyG", x: 263.0, y: 103.0, w: 40.0, h: 40.0, usage: 0x0A },
+    GridKey { slot: 39, name: "KeyH", x: 309.0, y: 103.0, w: 40.0, h: 40.0, usage: 0x0B },
+    GridKey { slot: 45, name: "KeyJ", x: 355.0, y: 103.0, w: 40.0, h: 40.0, usage: 0x0D },
+    GridKey { slot: 51, name: "KeyK", x: 401.0, y: 103.0, w: 40.0, h: 40.0, usage: 0x0E },
+    GridKey { slot: 57, name: "KeyL", x: 447.0, y: 103.0, w: 40.0, h: 40.0, usage: 0x0F },
+    GridKey { slot: 63, name: "Semicolon", x: 493.0, y: 103.0, w: 40.0, h: 40.0, usage: 0x33 },
+    GridKey { slot: 69, name: "Quote", x: 539.0, y: 103.0, w: 40.0, h: 40.0, usage: 0x34 },
+    GridKey { slot: 81, name: "Enter", x: 585.0, y: 103.0, w: 104.0, h: 40.0, usage: 0x28 },
+    GridKey { slot: 87, name: "PageUp", x: 695.0, y: 103.0, w: 40.0, h: 40.0, usage: 0x4B },
+    GridKey { slot:  4, name: "ShiftLeft", x: 1.0, y: 149.0, w: 93.0, h: 40.0, usage: 0xE1 },
+    GridKey { slot: 16, name: "KeyZ", x: 100.0, y: 149.0, w: 40.0, h: 40.0, usage: 0x1D },
+    GridKey { slot: 22, name: "KeyX", x: 146.0, y: 149.0, w: 40.0, h: 40.0, usage: 0x1B },
+    GridKey { slot: 28, name: "KeyC", x: 192.0, y: 149.0, w: 40.0, h: 40.0, usage: 0x06 },
+    GridKey { slot: 34, name: "KeyV", x: 238.0, y: 149.0, w: 40.0, h: 40.0, usage: 0x19 },
+    GridKey { slot: 40, name: "KeyB", x: 284.0, y: 149.0, w: 40.0, h: 40.0, usage: 0x05 },
+    GridKey { slot: 46, name: "KeyN", x: 330.0, y: 149.0, w: 40.0, h: 40.0, usage: 0x11 },
+    GridKey { slot: 52, name: "KeyM", x: 376.0, y: 149.0, w: 40.0, h: 40.0, usage: 0x10 },
+    GridKey { slot: 58, name: "Comma", x: 422.0, y: 149.0, w: 40.0, h: 40.0, usage: 0x36 },
+    GridKey { slot: 64, name: "Period", x: 468.0, y: 149.0, w: 40.0, h: 40.0, usage: 0x37 },
+    GridKey { slot: 70, name: "Slash", x: 514.0, y: 149.0, w: 40.0, h: 40.0, usage: 0x38 },
+    GridKey { slot: 76, name: "ShiftRight", x: 560.0, y: 149.0, w: 83.0, h: 40.0, usage: 0xE5 },
+    GridKey { slot: 82, name: "ArrowUp", x: 649.0, y: 149.0, w: 40.0, h: 40.0, usage: 0x52 },
+    GridKey { slot: 88, name: "PageDown", x: 695.0, y: 149.0, w: 40.0, h: 40.0, usage: 0x4E },
+    GridKey { slot:  5, name: "ControlLeft", x: 1.0, y: 195.0, w: 48.0, h: 40.0, usage: 0xE0 },
+    GridKey { slot: 11, name: "MetaLeft", x: 55.0, y: 195.0, w: 48.0, h: 40.0, usage: 0xE3 },
+    GridKey { slot: 17, name: "AltLeft", x: 109.0, y: 195.0, w: 48.0, h: 40.0, usage: 0xE2 },
+    GridKey { slot: 41, name: "Space", x: 163.0, y: 195.0, w: 312.0, h: 40.0, usage: 0x2C },
+    GridKey { slot: 65, name: "AltRight", x: 481.0, y: 195.0, w: 48.0, h: 40.0, usage: 0xE6 },
+    GridKey { slot: 71, name: "Fn", x: 535.0, y: 195.0, w: 48.0, h: 40.0, usage: 0x0A },
+    GridKey { slot: 77, name: "ArrowLeft", x: 603.0, y: 195.0, w: 40.0, h: 40.0, usage: 0x50 },
+    GridKey { slot: 83, name: "ArrowDown", x: 649.0, y: 195.0, w: 40.0, h: 40.0, usage: 0x51 },
+    GridKey { slot: 89, name: "ArrowRight", x: 695.0, y: 195.0, w: 40.0, h: 40.0, usage: 0x4F },
+];
 
-/// Total width of one visual row, in key units.
+/// The 67th element of the vendor SVG: the rotary knob at the top-right of the
+/// number row. It is hardware the firmware drives (volume / profile), so it
+/// has no keymap slot and never enters the key selection; it is drawn only so
+/// the measured canvas is complete and the corner is not blank.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Knob {
+    /// Centre `x`, in SVG pixels.
+    pub cx: f32,
+    /// Centre `y`, in SVG pixels.
+    pub cy: f32,
+    /// Radius, in SVG pixels.
+    pub r: f32,
+}
+
+impl Knob {
+    /// Id in the vendor SVG.
+    pub const ID: &'static str = "Knob";
+    /// Short, discreet legend drawn on the cap.
+    pub const LABEL: &'static str = "botão";
+
+    /// Left edge, in SVG pixels.
+    pub fn left(&self) -> f32 {
+        self.cx - self.r
+    }
+    /// Right edge, in SVG pixels.
+    pub fn right(&self) -> f32 {
+        self.cx + self.r
+    }
+    /// Top edge, in SVG pixels.
+    pub fn top(&self) -> f32 {
+        self.cy - self.r
+    }
+    /// Bottom edge, in SVG pixels.
+    pub fn bottom(&self) -> f32 {
+        self.cy + self.r
+    }
+    /// Diameter, in SVG pixels.
+    pub fn diameter(&self) -> f32 {
+        self.r * 2.0
+    }
+}
+
+/// The measured `knob` of `assets/layout-he65v2.json`, kept as a fallback for
+/// the (tested-against) case where the embedded JSON cannot be parsed.
+pub const KNOB_FALLBACK: Knob = Knob {
+    cx: 720.0,
+    cy: 26.0,
+    r: 26.0,
+};
+
+/// Keys that own a keymap slot: the 66 caps of the block.
+pub const KEYMAP_KEYS: usize = KEYS.len();
+/// Everything the SVG draws: the 66 caps plus the knob.
+pub const ELEMENTS: usize = KEYMAP_KEYS + 1;
+
+/// Parse one bare JSON number that follows `"key"` in `json` (no serde
+/// dependency: the layout file is generated by us and holds only numbers).
+fn number_after(json: &str, key: &str) -> Option<f32> {
+    let at = json.find(key)? + key.len();
+    let rest = &json[at..];
+    let colon = rest.find(':')?;
+    let text = rest[colon + 1..].trim_start();
+    let end = text
+        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
+        .unwrap_or(text.len());
+    text[..end].parse().ok()
+}
+
+/// Read the `knob` circle out of a layout JSON like `layout-he65v2.json`.
+pub fn parse_knob(json: &str) -> Option<Knob> {
+    let block = &json[json.find("\"knob\"")?..];
+    Some(Knob {
+        cx: number_after(block, "\"cx\"")?,
+        cy: number_after(block, "\"cy\"")?,
+        r: number_after(block, "\"r\"")?,
+    })
+}
+
+/// The knob as measured in the embedded JSON, parsed once.
+pub fn knob() -> Knob {
+    static PARSED: OnceLock<Option<Knob>> = OnceLock::new();
+    PARSED
+        .get_or_init(|| parse_knob(LAYOUT_JSON))
+        .unwrap_or(KNOB_FALLBACK)
+}
+
+/// Key lookup by physical slot.
+pub fn key_for_slot(slot: u8) -> Option<&'static GridKey> {
+    KEYS.iter().find(|key| key.slot == slot)
+}
+
+/// Right edge of the main block of a row, in SVG pixels: the navigational
+/// column and the arrow cluster start at 695 and are not part of it.
+pub fn main_right(row: u8) -> f32 {
+    let y = ROW0_Y + row as f32 * PITCH;
+    KEYS.iter()
+        .filter(|key| (key.y - y).abs() < 0.5 && key.x < 695.0)
+        .map(GridKey::right)
+        .fold(0.0, f32::max)
+}
+
+/// Left edge of a row, in SVG pixels.
+pub fn row_left(row: u8) -> f32 {
+    let y = ROW0_Y + row as f32 * PITCH;
+    KEYS.iter()
+        .filter(|key| (key.y - y).abs() < 0.5)
+        .map(|key| key.x)
+        .fold(f32::MAX, f32::min)
+}
+
+/// Span of a row (rightmost edge minus leftmost edge), in SVG pixels. This is
+/// the measured axis the row has to recombine to, real gaps included.
+pub fn row_span(row: u8) -> f32 {
+    let y = ROW0_Y + row as f32 * PITCH;
+    KEYS.iter()
+        .filter(|key| (key.y - y).abs() < 0.5)
+        .map(GridKey::right)
+        .fold(f32::MIN, f32::max)
+        - row_left(row)
+}
+
+/// Row span in key units, for display.
 pub fn row_units() -> [f32; ROWS] {
-    let mut units = [0.0f32; ROWS];
-    for key in layout::HE65_KEYS {
-        units[key.row as usize] += key_width(key);
+    let mut out = [0.0; ROWS];
+    for row in 0..ROWS {
+        out[row] = row_span(row as u8) / PITCH;
     }
-    units
+    out
 }
 
-/// Right edge of the widest row, in key units. This is what the drawing scales
-/// to, so the widest row (the bottom one, with the arrow cluster) is flush with
-/// the card and the others end where their keys end.
+/// Width of the whole canvas in key units (including the vendor's 5 px side
+/// margins, so 746 / 46).
 pub fn grid_width() -> f32 {
-    row_units().iter().copied().fold(GRID_WIDTH, f32::max)
+    SVG_WIDTH / PITCH
 }
 
-/// Pixel metrics of one grid: the pitch between key origins and the gap.
+/// Pixel metrics of one drawn grid: `scale` turns one SVG pixel into points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Metrics {
-    /// Centre-to-centre distance between two neighbouring 1u keys.
-    pub pitch: f32,
-    /// Gap kept between two neighbouring caps.
-    pub gap: f32,
+    /// Points per SVG pixel.
+    pub scale: f32,
 }
 
 impl Metrics {
-    /// Fit the grid into `width` points.
+    /// Fit the 746 px canvas into `width` points.
     pub fn for_width(width: f32) -> Metrics {
-        let pitch = (width / grid_width()).max(8.0);
         Metrics {
-            pitch,
-            gap: GAP.min(pitch * 0.25),
+            scale: (width / SVG_WIDTH).max(0.25),
         }
     }
 
-    /// Side of a 1u cap.
+    /// Side of a 1u cap in points.
     pub fn unit(&self) -> f32 {
-        (self.pitch - self.gap).max(1.0)
+        KEY * self.scale
     }
 
-    /// Height of a row. The vendor's caps are wider than tall; without the
-    /// ceiling the grid grows with the window and eats the editor below it.
+    /// Height of one key row in points.
     pub fn row_height(&self) -> f32 {
-        self.unit().clamp(MIN_KEY_HEIGHT, 46.0)
+        KEY * self.scale
     }
 
-    /// Height of the whole grid.
+    /// Height of the whole canvas in points.
     pub fn height(&self) -> f32 {
-        ROWS as f32 * (self.row_height() + self.gap) - self.gap
+        SVG_HEIGHT * self.scale
     }
 
-    /// Rect of one key, measured from the top-left of the grid.
-    pub fn rect(&self, origin: Pos2, key: &KeyGeo) -> Rect {
-        self.rect_at(origin, key.row, key_x(key), key_width(key))
+    /// Rect of one key, measured from the top-left of the canvas.
+    pub fn rect(&self, origin: Pos2, key: &GridKey) -> Rect {
+        let min = origin + Vec2::new(key.x * self.scale, key.y * self.scale);
+        Rect::from_min_size(min, Vec2::new(key.w * self.scale, key.h * self.scale))
     }
 
-    /// Rect of an arbitrary cell, in units. Used for the keys the measured
-    /// table does not map and for the legend strip.
-    pub fn rect_at(&self, origin: Pos2, row: u8, x: f32, w: f32) -> Rect {
-        let left = origin.x + x * self.pitch;
-        let top = origin.y + row as f32 * (self.row_height() + self.gap);
-        let width = (w * self.pitch - self.gap).max(4.0);
-        Rect::from_min_size(egui::pos2(left, top), Vec2::new(width, self.row_height()))
+    /// Bounding square of the knob, measured from the top-left of the canvas.
+    pub fn knob_rect(&self, origin: Pos2, knob: &Knob) -> Rect {
+        let center = origin + Vec2::new(knob.cx * self.scale, knob.cy * self.scale);
+        Rect::from_center_size(center, Vec2::splat(knob.diameter() * self.scale))
     }
 
-    /// Font for a key's main legend: scales with the cap, clamped to a legible
-    /// band so a 1u key and a 6.25u Space stay readable.
+    /// Font for a key's main legend, clamped to a legible band.
     pub fn legend(&self) -> FontId {
-        FontId::proportional((self.unit() * 0.28).clamp(9.0, 13.0))
+        FontId::proportional((self.row_height() * 0.30).clamp(8.0, 12.0))
     }
 
     /// Font for the small legends (slot id, Fn value).
     pub fn small_legend(&self) -> FontId {
-        FontId::monospace((self.unit() * 0.18).clamp(7.0, 10.0))
+        FontId::monospace((self.row_height() * 0.20).clamp(6.0, 8.0))
     }
 }
 
@@ -173,13 +383,10 @@ pub struct KeyVisual<'a> {
     pub dim: bool,
 }
 
-/// Paint one key cap.
+/// Paint one key cap. The look is unchanged from the rest of the app; only the
+/// rect it receives now comes from the vendor geometry.
 pub fn draw_key(painter: &Painter, theme: &Theme, metrics: &Metrics, rect: Rect, visual: &KeyVisual) {
     let p = theme.palette;
-    // The official remap screen colours a cap by what the slot is: light grey
-    // with dark ink at rest, mint when the slot was modified, yellow when the
-    // key is disabled, red on the Fn layer, and the bright mint for the slot
-    // the editor is showing.
     let (fill, stroke, stroke_width, ink): (Color32, Color32, f32, Color32) = match visual.look {
         KeyLook::Rest => (p.key_bg, p.key_border_idle, 1.0, p.text),
         KeyLook::Hover => (p.key_bg_hover, p.accent_hover, 1.0, p.text),
@@ -245,7 +452,11 @@ pub fn draw_key(painter: &Painter, theme: &Theme, metrics: &Metrics, rect: Rect,
         painter.text(
             egui::pos2(rect.left() + 4.0, rect.top() + 3.0),
             Align2::LEFT_TOP,
-            fit(visual.fn_label.unwrap_or(""), rect.width() - 8.0, &metrics.small_legend()),
+            fit(
+                visual.fn_label.unwrap_or(""),
+                rect.width() - 8.0,
+                &metrics.small_legend(),
+            ),
             metrics.small_legend(),
             if matches!(visual.look, KeyLook::Selected) {
                 p.accent_hover
@@ -274,66 +485,63 @@ pub fn draw_key(painter: &Painter, theme: &Theme, metrics: &Metrics, rect: Rect,
     }
 }
 
-/// Paint one of the caps in [`UNMAPPED_CAPS`]: a dashed outline with no fill,
-/// so it reads as "a key is here, the firmware table does not name it".
-pub fn draw_unmapped_cap(painter: &Painter, theme: &Theme, rect: Rect, label: &str) {
-    let color = theme.palette.border;
-    let radius = theme.radius.sm as f32;
-    dashed_rect(painter, rect, radius, Stroke::new(1.0_f32, color));
-    painter.text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        label,
-        FontId::proportional(theme.type_scale.micro),
-        theme.palette.text_muted,
-    );
-}
+/// Paint the knob with the same face as the caps: fill, border and the lighter
+/// top bevel, plus a ring of grip ticks and its short legend. It is one
+/// element, not a key: no slot id, no selection state.
+pub fn draw_knob(painter: &Painter, theme: &Theme, metrics: &Metrics, rect: Rect, hovered: bool) {
+    let p = theme.palette;
+    let radius = rect.width().min(rect.height()) * 0.5;
+    if radius <= 0.5 {
+        return;
+    }
+    let center = rect.center();
+    let (fill, rim, bevel) = if hovered {
+        (p.key_bg_hover, p.accent_hover, Color32::from_white_alpha(24))
+    } else {
+        (p.key_bg, p.key_border_idle, Color32::from_white_alpha(48))
+    };
 
-fn dashed_rect(painter: &Painter, rect: Rect, radius: f32, stroke: Stroke) {
-    let dash = 4.0;
-    let step = dash * 2.0;
-    let r = rect.shrink(0.5);
-    // Top and bottom
-    let mut x = r.left() + radius;
-    while x < r.right() - radius {
-        let end = (x + dash).min(r.right() - radius);
-        painter.line_segment([egui::pos2(x, r.top()), egui::pos2(end, r.top())], stroke);
+    // The same one-pixel drop the caps imply, curved to the circle.
+    painter.circle_filled(
+        center + Vec2::new(0.0, 1.0),
+        radius,
+        Color32::from_black_alpha(16),
+    );
+    painter.circle_filled(center, radius, fill);
+
+    // Bevel: the lighter upper rim of a cap, traced along the circle.
+    let steps = 18;
+    let mut rim_points = Vec::with_capacity(steps + 1);
+    for step in 0..=steps {
+        let angle =
+            std::f32::consts::PI * (1.04 + 0.92 * (step as f32 / steps as f32));
+        rim_points.push(center + Vec2::new(angle.cos(), angle.sin()) * (radius - 1.2));
+    }
+    painter.add(Shape::line(rim_points, Stroke::new(1.0_f32, bevel)));
+    painter.circle_stroke(center, radius - 0.5, Stroke::new(1.0_f32, rim));
+
+    // Knurled grip: short radial ticks, so it reads as a rotary control and
+    // not as one more key cap.
+    let ticks = 14;
+    for tick in 0..ticks {
+        let angle = std::f32::consts::TAU * tick as f32 / ticks as f32;
+        let dir = Vec2::new(angle.cos(), angle.sin());
         painter.line_segment(
-            [egui::pos2(x, r.bottom()), egui::pos2(end, r.bottom())],
-            stroke,
+            [
+                center + dir * (radius * 0.70),
+                center + dir * (radius * 0.84),
+            ],
+            Stroke::new(1.0_f32, p.border_strong),
         );
-        x += step;
     }
-    // Left and right
-    let mut y = r.top() + radius;
-    while y < r.bottom() - radius {
-        let end = (y + dash).min(r.bottom() - radius);
-        painter.line_segment([egui::pos2(r.left(), y), egui::pos2(r.left(), end)], stroke);
-        painter.line_segment(
-            [egui::pos2(r.right(), y), egui::pos2(r.right(), end)],
-            stroke,
-        );
-        y += step;
-    }
-    // Corners: a quarter arc each, in two short segments.
-    for (center, start) in [
-        (egui::pos2(r.left() + radius, r.top() + radius), 180.0_f32),
-        (egui::pos2(r.right() - radius, r.top() + radius), 270.0),
-        (egui::pos2(r.right() - radius, r.bottom() - radius), 0.0),
-        (egui::pos2(r.left() + radius, r.bottom() - radius), 90.0),
-    ] {
-        for k in 0..3 {
-            let a0 = (start + k as f32 * 30.0).to_radians();
-            let a1 = a0 + 30.0_f32.to_radians();
-            painter.line_segment(
-                [
-                    egui::pos2(center.x + a0.cos() * radius, center.y + a0.sin() * radius),
-                    egui::pos2(center.x + a1.cos() * radius, center.y + a1.sin() * radius),
-                ],
-                stroke,
-            );
-        }
-    }
+
+    painter.text(
+        center,
+        Align2::CENTER_CENTER,
+        Knob::LABEL,
+        metrics.small_legend(),
+        p.text_muted,
+    );
 }
 
 /// Truncate a legend that would overflow the cap. Uses the same per-character
@@ -351,114 +559,195 @@ pub fn fit(text: &str, width: f32, font: &FontId) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use royuan_codec::keymap::{KeySlot, Special};
+
+    fn rows() -> Vec<Vec<&'static GridKey>> {
+        (0..ROWS as u8)
+            .map(|row| {
+                let y = ROW0_Y + row as f32 * PITCH;
+                let mut keys: Vec<&GridKey> = KEYS
+                    .iter()
+                    .filter(|key| (key.y - y).abs() < 0.5)
+                    .collect();
+                keys.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap());
+                keys
+            })
+            .collect()
+    }
 
     #[test]
-    fn the_drawn_widths_cover_every_proportion_the_layout_uses() {
-        let mut got: Vec<f32> = layout::HE65_KEYS.iter().map(key_width).collect();
-        got.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        got.dedup_by(|a, b| (*a - *b).abs() < 0.001);
-        for expected in [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 6.25] {
+    fn the_grid_is_the_sixty_six_keys_of_the_vendor_svg() {
+        assert_eq!(KEYS.len(), 66, "o SVG Keyboard_67_beat65 tem 66 teclas");
+        let mut names: Vec<&str> = KEYS.iter().map(|key| key.name).collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), 66, "nome repetido na grade");
+        let per_row: Vec<usize> = rows().iter().map(|keys| keys.len()).collect();
+        assert_eq!(per_row, [14, 15, 14, 14, 9]);
+    }
+
+    #[test]
+    fn every_row_recombines_to_its_measured_span() {
+        // width + the real gaps (6 px, plus the 20 px break on the bottom row)
+        // must equal the rightmost edge minus the leftmost edge.
+        let measured = [688.0, 734.0, 734.0, 734.0, 734.0];
+        for (row, keys) in rows().iter().enumerate() {
+            let span = keys.last().unwrap().right() - keys[0].x;
+            let widths: f32 = keys.iter().map(|key| key.w).sum();
+            let gaps: f32 = keys
+                .windows(2)
+                .map(|pair| pair[1].x - pair[0].right())
+                .sum();
             assert!(
-                got.iter().any(|w| (w - expected).abs() < 0.001),
-                "{expected}u não aparece na grade: {got:?}"
+                (widths + gaps - span).abs() < 0.001,
+                "linha {row}: larguras {widths} + vãos {gaps} != span {span}"
+            );
+            assert!(
+                (span - measured[row]).abs() < 0.001,
+                "linha {row}: span {span}, medido {}",
+                measured[row]
+            );
+            assert!((row_span(row as u8) - measured[row]).abs() < 0.001);
+            assert!(
+                (row_left(row as u8) - 1.0).abs() < 0.001,
+                "linha {row} fora do eixo"
             );
         }
-    }
-
-    #[test]
-    fn every_row_adds_up_to_its_keyboard_width() {
-        let units = row_units();
-        // Number row: Esc + 12 keys of 1u + a 2u Backspace = 15u, which is the
-        // row the operator checks first against a real 65%.
-        assert!((units[0] - 15.0).abs() < 0.001, "linha numérica = {units:?}");
-        // Tab row, home row: 1.5u Tab + 14u, and 1.75u Caps + 13.75u.
-        assert!((units[1] - 15.5).abs() < 0.001);
-        assert!((units[2] - 15.5).abs() < 0.001);
-        // Shift row: 2.25u LShift + 10u of letters + the 1.25u blank the
-        // vendor render shows + the arrow cluster. The blank is not a slot,
-        // so it does not count as a unit of the measured table.
-        assert!((units[3] - 14.25).abs() < 0.001, "linha do shift = {units:?}");
-        // Bottom row: 1.25u modifiers, 6.25u Space, and the three arrows.
-        assert!((units[4] - 16.75).abs() < 0.001, "linha inferior = {units:?}");
-        assert!((grid_width() - 17.0).abs() < 0.001);
-    }
-
-    #[test]
-    fn the_space_bar_is_six_and_a_quarter_units() {
-        let space = layout::HE65_KEYS
-            .iter()
-            .find(|key| key.name == "Space")
-            .expect("Space tem geometria");
-        assert_eq!(key_width(space), 6.25);
-        assert_eq!(space.slot, 41);
-    }
-
-    #[test]
-    fn the_backspace_is_drawn_two_units_wide_and_moves_nobody() {
-        let backspace = layout::HE65_KEYS
-            .iter()
-            .find(|key| key.name == "Backspace")
-            .unwrap();
-        assert_eq!(backspace.w, 1.5, "a medida da captura não muda");
-        assert_eq!(key_width(backspace), 2.0, "o desenho usa 2u");
-        assert!(
-            layout::HE65_KEYS
+        // The top row stops at Backspace; only rows 1..4 reach the nav column.
+        assert!((main_right(0) - 689.0).abs() < 0.001);
+        for row in 1..ROWS as u8 {
+            let right = KEYS
                 .iter()
-                .filter(|key| key.row == 0)
-                .all(|key| key.slot == 79 || key.right() <= backspace.x + 0.001),
-            "Backspace é a última tecla da linha 0"
-        );
-    }
-
-    #[test]
-    fn two_units_of_pitch_leave_one_constant_gap() {
-        let metrics = Metrics::for_width(1050.0);
-        assert!((metrics.pitch - 1050.0 / 17.0).abs() < 0.001);
-        let a = layout::HE65_KEYS.iter().find(|key| key.name == "Q").unwrap();
-        let b = layout::HE65_KEYS.iter().find(|key| key.name == "W").unwrap();
-        let origin = egui::pos2(0.0, 0.0);
-        let ra = metrics.rect(origin, a);
-        let rb = metrics.rect(origin, b);
-        assert!((rb.left() - ra.right() - metrics.gap).abs() < 0.001);
-        assert!((ra.width() - (metrics.pitch - metrics.gap)).abs() < 0.001);
-        // The Space bar keeps the same gap on both sides.
-        let space = layout::HE65_KEYS.iter().find(|key| key.name == "Space").unwrap();
-        let rs = metrics.rect(origin, space);
-        assert!((rs.width() - (6.25 * metrics.pitch - metrics.gap)).abs() < 0.001);
-    }
-
-    #[test]
-    fn no_two_caps_overlap_at_any_width() {
-        for width in [320.0f32, 640.0, 900.0, 1200.0] {
-            let metrics = Metrics::for_width(width);
-            let origin = egui::pos2(10.0, 20.0);
-            let rects: Vec<(&str, Rect)> = layout::HE65_KEYS
-                .iter()
-                .map(|key| (key.name, metrics.rect(origin, key)))
-                .collect();
-            for (index, (name, a)) in rects.iter().enumerate() {
-                for (other, b) in &rects[index + 1..] {
-                    if a.intersects(*b) {
-                        panic!("{name} e {other} se sobrepõem a {width}px: {a:?} / {b:?}");
-                    }
-                }
-            }
-            let widest = rects
-                .iter()
-                .map(|(_, rect)| rect.right())
+                .filter(|key| key.row() == row)
+                .map(GridKey::right)
                 .fold(f32::MIN, f32::max);
+            assert!((right - 735.0).abs() < 0.001, "linha {row} termina em {right}");
+        }
+    }
+
+    #[test]
+    fn the_bottom_row_keeps_the_real_twenty_pixel_break() {
+        let bottom = &rows()[4];
+        let fn_key = bottom.iter().find(|key| key.name == "Fn").unwrap();
+        let left = bottom.iter().find(|key| key.name == "ArrowLeft").unwrap();
+        assert!((left.x - fn_key.right() - 20.0).abs() < 0.001);
+        // Every other gap in the grid is the vendor's 6 px.
+        for keys in rows() {
+            for pair in keys.windows(2) {
+                let gap = pair[1].x - pair[0].right();
+                assert!(
+                    (gap - 6.0).abs() < 0.001 || (gap - 20.0).abs() < 0.001,
+                    "vão inesperado de {gap} px entre {} e {}",
+                    pair[0].name,
+                    pair[1].name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_measured_widths_are_the_vendor_ones() {
+        let width = |name: &str| KEYS.iter().find(|key| key.name == name).unwrap().w;
+        assert_eq!(width("Backspace"), 90.0);
+        assert_eq!(width("Tab"), 66.0);
+        assert_eq!(width("CapsLock"), 72.0);
+        assert_eq!(width("Enter"), 104.0);
+        assert_eq!(width("ShiftLeft"), 93.0);
+        assert_eq!(width("ShiftRight"), 83.0);
+        assert_eq!(width("ControlLeft"), 48.0);
+        assert_eq!(width("MetaLeft"), 48.0);
+        assert_eq!(width("AltLeft"), 48.0);
+        assert_eq!(width("Space"), 312.0);
+        assert_eq!(width("Backslash"), 64.0);
+        assert_eq!(width("KeyA"), 40.0);
+    }
+
+    #[test]
+    fn no_two_rectangles_overlap() {
+        for (index, a) in KEYS.iter().enumerate() {
+            for b in &KEYS[index + 1..] {
+                let overlap_x = a.x < b.right() - 0.001 && b.x < a.right() - 0.001;
+                let overlap_y = a.y < b.bottom() - 0.001 && b.y < a.bottom() - 0.001;
+                assert!(
+                    !(overlap_x && overlap_y),
+                    "{} e {} se sobrepõem",
+                    a.name,
+                    b.name
+                );
+            }
+        }
+        // And none leaves the canvas.
+        for key in KEYS {
+            assert!(key.x >= 0.0 && key.right() <= SVG_WIDTH);
+            assert!(key.y >= 0.0 && key.bottom() <= SVG_HEIGHT);
+        }
+    }
+
+    #[test]
+    fn every_key_points_at_the_slot_the_capture_names() {
+        let slots = crate::layout::real_read_slots();
+        let mut seen = std::collections::BTreeSet::new();
+        for key in KEYS {
+            assert!(seen.insert(key.slot), "slot {} repetido", key.slot);
+            let got = slots[key.slot as usize];
+            if let KeySlot::Hid { usage } = got {
+                assert_eq!(usage, key.usage, "{} no slot {}", key.name, key.slot);
+            } else {
+                assert_eq!(key.name, "Fn");
+                assert_eq!(got, KeySlot::Special(Special::Fn));
+            }
+        }
+        assert_eq!(seen.len(), 66);
+        // Exactly the slots the firmware table draws, no media slots.
+        let firmware: std::collections::BTreeSet<u8> = crate::layout::HE65_KEYS
+            .iter()
+            .map(|key| key.slot)
+            .collect();
+        assert_eq!(seen, firmware);
+    }
+
+    #[test]
+    fn the_embedded_table_still_matches_the_extracted_json() {
+        assert_eq!(LAYOUT_JSON.matches("\"_name\"").count(), KEYS.len());
+        for key in KEYS {
             assert!(
-                widest <= origin.x + width + 0.5,
-                "a grade passa da largura pedida em {width}px"
+                LAYOUT_JSON.contains(&format!("\"_name\": \"{}\"", key.name)),
+                "{} não está no layout-he65v2.json",
+                key.name
             );
         }
     }
 
     #[test]
-    fn a_key_never_gets_shorter_than_the_legibility_floor() {
-        let tiny = Metrics::for_width(240.0);
-        assert!(tiny.row_height() >= MIN_KEY_HEIGHT);
-        assert!(tiny.legend().size >= 9.0);
+    fn the_old_holes_are_gone() {
+        // The old drawing had a 1.25u hole on the Z row (between Slash and the
+        // up arrow) and a fake dashed cap there. Now Slash is followed by the
+        // 83 px Right Shift and then the 40 px Up arrow, with 6 px gaps.
+        let z = rows()[3].clone();
+        let slash = z.iter().find(|key| key.name == "Slash").unwrap();
+        let shift = z.iter().find(|key| key.name == "ShiftRight").unwrap();
+        let up = z.iter().find(|key| key.name == "ArrowUp").unwrap();
+        assert!((shift.x - slash.right() - 6.0).abs() < 0.001);
+        assert!((up.x - shift.right() - 6.0).abs() < 0.001);
+        // And the old RGui label on slot 76 was a misread: it is Right Shift.
+        assert_eq!(key_for_slot(76).unwrap().name, "ShiftRight");
+        assert_eq!(key_for_slot(76).unwrap().usage, 0xE5);
+    }
+
+    #[test]
+    fn metrics_scale_the_canvas_without_moving_a_key() {
+        let metrics = Metrics::for_width(SVG_WIDTH);
+        assert!((metrics.scale - 1.0).abs() < 0.001);
+        assert!((metrics.height() - SVG_HEIGHT).abs() < 0.001);
+        let origin = egui::pos2(10.0, 20.0);
+        let space = KEYS.iter().find(|key| key.name == "Space").unwrap();
+        let rect = metrics.rect(origin, space);
+        assert!((rect.width() - 312.0).abs() < 0.001);
+        assert!((rect.left() - 173.0).abs() < 0.001);
+        assert!((rect.top() - 215.0).abs() < 0.001);
+        let small = Metrics::for_width(373.0);
+        assert!(small.legend().size >= 8.0);
+        assert!((small.height() - SVG_HEIGHT / 2.0).abs() < 0.001);
     }
 
     #[test]
@@ -468,5 +757,93 @@ mod tests {
         let cut = fit("Volume +", 40.0, &font);
         assert!(cut.ends_with('.'), "{cut}");
         assert!(cut.len() < "Volume +".len() + 1);
+    }
+
+    #[test]
+    fn the_knob_is_read_from_the_layout_json_and_keeps_the_67_count() {
+        let parsed = parse_knob(LAYOUT_JSON).expect("`knob` ausente no layout-he65v2.json");
+        assert_eq!(
+            parsed,
+            Knob {
+                cx: 720.0,
+                cy: 26.0,
+                r: 26.0
+            },
+            "o knob do JSON não é o círculo medido no SVG"
+        );
+        assert_eq!(parsed, KNOB_FALLBACK);
+        assert_eq!(knob(), parsed);
+        assert!(LAYOUT_JSON.contains("\"id\": \"Knob\""));
+
+        // `_count` in the same JSON: 66 keymap keys + 1 knob = 67 elements.
+        let count = &LAYOUT_JSON[LAYOUT_JSON.find("\"_count\"").expect("_count")..];
+        assert_eq!(number_after(count, "\"keys\""), Some(66.0));
+        assert_eq!(number_after(count, "\"knob\""), Some(1.0));
+        assert_eq!(number_after(count, "\"total\""), Some(67.0));
+        assert_eq!(KEYMAP_KEYS, 66);
+        assert_eq!(ELEMENTS, 67);
+    }
+
+    #[test]
+    fn the_knob_closes_the_svg_width_without_overflow() {
+        let knob = knob();
+        // Right edge lands exactly on the 746 px canvas: no white strip left.
+        assert!((knob.right() - SVG_WIDTH).abs() < 0.001, "right {}", knob.right());
+        assert!((knob.left() - 694.0).abs() < 0.001);
+        assert!((knob.top() - 0.0).abs() < 0.001);
+        assert!((knob.bottom() - 52.0).abs() < 0.001);
+        // Contained in the grid box (the vendor canvas).
+        assert!(knob.left() >= 0.0 && knob.right() <= SVG_WIDTH);
+        assert!(knob.top() >= 0.0 && knob.bottom() <= SVG_HEIGHT);
+        // Its centre sits on the number row, beside Backspace.
+        assert!(knob.cy >= ROW0_Y && knob.cy <= ROW0_Y + KEY);
+        let backspace = KEYS.iter().find(|key| key.name == "Backspace").unwrap();
+        assert!((knob.left() - backspace.right() - 5.0).abs() < 0.001);
+
+        // Nothing the grid draws leaves the canvas, and the rightmost edge of
+        // the whole drawing is the knob's, exactly at 746.
+        let mut rightmost = knob.right();
+        for key in KEYS {
+            assert!(key.x >= 0.0 && key.right() <= SVG_WIDTH, "{} passa do canvas", key.name);
+            assert!(key.y >= 0.0 && key.bottom() <= SVG_HEIGHT);
+            rightmost = rightmost.max(key.right());
+            // No cap overlaps the knob's bounding square either.
+            let overlap = key.x < knob.right()
+                && knob.left() < key.right()
+                && key.y < knob.bottom()
+                && knob.top() < key.bottom();
+            assert!(!overlap, "{} invade o knob", key.name);
+        }
+        assert!(
+            (rightmost - SVG_WIDTH).abs() < 0.001,
+            "sobra à direita: borda em {rightmost}"
+        );
+    }
+
+    #[test]
+    fn the_knob_is_not_a_keymap_slot() {
+        assert_eq!(KEYS.len(), 66, "a contagem de teclas de keymap mudou");
+        assert!(KEYS.iter().all(|key| key.name != Knob::ID));
+        assert!(KEYS.iter().all(|key| key.name != Knob::LABEL));
+        assert_eq!(ELEMENTS, KEYS.len() + 1);
+        // Every slot still belongs to one of the 66 caps; the knob owns none.
+        let slots: std::collections::BTreeSet<u8> = KEYS.iter().map(|key| key.slot).collect();
+        assert_eq!(slots.len(), 66);
+        assert!(key_for_slot(0).is_none());
+    }
+
+    #[test]
+    fn metrics_place_the_knob_at_its_measured_centre() {
+        let metrics = Metrics::for_width(SVG_WIDTH);
+        let origin = egui::pos2(10.0, 20.0);
+        let rect = metrics.knob_rect(origin, &knob());
+        assert!((rect.center().x - 730.0).abs() < 0.001);
+        assert!((rect.center().y - 46.0).abs() < 0.001);
+        assert!((rect.width() - 52.0).abs() < 0.001);
+        assert!((rect.height() - 52.0).abs() < 0.001);
+        assert!((rect.right() - 756.0).abs() < 0.001);
+        let half = Metrics::for_width(SVG_WIDTH / 2.0);
+        let small = half.knob_rect(egui::pos2(0.0, 0.0), &knob());
+        assert!((small.right() - SVG_WIDTH / 2.0).abs() < 0.001);
     }
 }

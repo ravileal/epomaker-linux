@@ -947,7 +947,10 @@ dependencies = [
  "epomaker-hid",
  "epomaker-ops",
  "epomaker-registry",
+ "image",
+ "libc",
  "royuan-codec",
+ "sonix-codec",
 ]
 
 [[package]]
@@ -1521,6 +1524,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

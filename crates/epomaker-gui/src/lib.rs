@@ -25,6 +25,7 @@ pub mod keygrid;
 pub mod layout;
 pub mod macros;
 pub mod mouse;
+pub mod screen;
 pub mod session;
 pub mod settings;
 pub mod theme;
