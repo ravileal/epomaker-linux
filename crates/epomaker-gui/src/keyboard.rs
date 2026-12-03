@@ -232,6 +232,7 @@ impl GuiApp {
         self.profile = profile;
         self.pages.keyboard.layer = None;
         self.pages.keyboard.selected_slot = None;
+        self.pages.magnetic.clear();
         self.note(
             true,
             format!(
@@ -386,7 +387,13 @@ impl GuiApp {
                             });
                         });
                     }
-                    EditorTab::Magnetic => self.magnetic_page(ui),
+                    EditorTab::Magnetic => {
+                        // The magnetic page owns its state; hand it the frame
+                        // and take the state back, like every other page.
+                        let mut page = std::mem::take(&mut self.pages.magnetic);
+                        let _ = page.ui(ui, self);
+                        self.pages.magnetic = page;
+                    }
                     EditorTab::Advanced => self.advanced_editor(ui),
                     EditorTab::Other => self.other_editor(ui),
                 }
@@ -566,29 +573,6 @@ impl GuiApp {
                 (
                     "leitura",
                     "um slot dual lido hoje aparece como valor que o editor não produz.",
-                ),
-            ],
-        );
-    }
-    /// Magnetic Switch Settings: the HIT controller screens the vendor app
-    /// shows. Outside the 59 catalogued records, so an honest empty page.
-    pub(crate) fn magnetic_page(&mut self, ui: &mut egui::Ui) {
-        self.honest_page(
-            ui,
-            "Chaves Magnéticas",
-            "curso de atuação, ponto de gatilho e histerese dos switches magnéticos (controlador HIT).",
-            &[
-                (
-                    "controlador HIT",
-                    "fora dos 59 registros do catálogo; nenhum destes quadros está mapeado.",
-                ),
-                (
-                    "curso de atuação",
-                    "sem protocolo lido, um slider aqui só simularia um número.",
-                ),
-                (
-                    "calibração",
-                    "a tela do fornecedor existe na referência; o frame não.",
                 ),
             ],
         );

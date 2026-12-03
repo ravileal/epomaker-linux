@@ -25,6 +25,7 @@ mod fnread;
 mod kmread;
 mod lighting_cmd;
 mod macro_cmd;
+mod magnetic_cli;
 mod mouse_cmd;
 mod profile_cmd;
 mod profile_ops;
@@ -99,6 +100,29 @@ USAGE:
                     [--plan|--yes] [--family F]
                                   read and write SET_LEDPARAM (mode, speed,
                                   brightness, colour) with one frame
+    epomaker magnetic read [VID PID] [--key N] [--json]
+                          [--precision 0.01|0.005|0.001]
+                                  read the 0xE5 magnetic block per key: travel and
+                                  every millimetre field the model carries, in mm,
+                                  with the precision and the key count
+    epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]
+                          [--rt-press MM] [--rt-lift MM] [--dynamic MM]
+                          [--backup PATH] [--precision P]
+                                  print the plan without touching HID: before and
+                                  after in mm, the raw wire count, the 0x65 frames
+                                  in hex of the pages that change, and the page
+                                  total. The baseline is the magnetic backup on
+                                  disk (empty block when there is none)
+    epomaker magnetic set [VID PID] --key N --travel MM ... --yes
+                                  capture the block, save a Magnetic-region backup
+                                  before the first frame, then write only the
+                                  pages that change (10 ms before, 5 ms between
+                                  pages, 100 ms after), read back and compare per
+                                  key. Without --yes: plan only, exit 2
+    epomaker magnetic restore --backup PATH [VID PID] [--yes]
+                                  restore the magnetic region through the region
+                                  restore path (Restored/FillerNormalized/
+                                  Unverifiable/Skipped)
     epomaker mouse VID PID [--get] [--set CHAVE=VALOR ...] [--plan|--yes]
                            [--profile N] [--family F] [--dpi-max N] [--dpi-step N]
                            [--sensor NOME] [--gap-ms N]
@@ -198,6 +222,7 @@ fn main() -> ExitCode {
         "via-export" => profile_ops::export_cli(&args[1..]),
         "settings" => settings_cmd_cli(&args[1..]),
         "lighting" => lighting_cmd_cli(&args[1..]),
+        "magnetic" => magnetic_cli::cli(&args[1..]),
         "mouse" => mouse_cmd::cli(&args[1..]),
         "macro" => royuan_cmd(&args[1..], macro_cmd::cli),
         "fn-read" => royuan_cmd(&args[1..], fnread::cli),

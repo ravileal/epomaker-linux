@@ -245,6 +245,70 @@ impl GuiApp {
             Msg::SettingWritten(Err(error)) => {
                 self.note(false, format!("escrita de ajuste falhou: {error}"));
             }
+            Msg::MagneticRead(Ok(reading)) => {
+                let present = reading.fields.len();
+                let refused = reading.refused.len();
+                self.pages.magnetic.reading = Some(reading.clone());
+                self.pages.magnetic.draft = Some(reading.block.clone());
+                self.pages.magnetic.field = reading.fields.first().copied();
+                self.pages.magnetic.selected.clear();
+                let text = if present == 0 {
+                    format!(
+                        "o bloco magnético não devolveu campo nenhum ({refused} recusado(s)); \
+                         nada a editar nesta placa"
+                    )
+                } else {
+                    format!(
+                        "{present} campo(s) magnético(s) lido(s); {refused} recusado(s) com o \
+                         motivo medido"
+                    )
+                };
+                self.note(present > 0, text);
+            }
+            Msg::MagneticRead(Err(error)) => {
+                self.pages.magnetic.reading = None;
+                self.pages.magnetic.draft = None;
+                self.note(false, format!("leitura magnética falhou: {error}"));
+            }
+            Msg::MagneticWritten(Ok((outcome, plan))) => {
+                if outcome.verdict == Verdict::Landed {
+                    if let Some(block) = &outcome.read_back {
+                        if let Some(reading) = self.pages.magnetic.reading.as_mut() {
+                            reading.block = block.clone();
+                            reading.fields = reading
+                                .model
+                                .fields()
+                                .into_iter()
+                                .filter(|field| {
+                                    block.keys.iter().any(|key| key.get(*field).is_some())
+                                })
+                                .collect();
+                        }
+                        self.pages.magnetic.draft = Some(block.clone());
+                    }
+                    self.note(
+                        true,
+                        format!(
+                            "chaves magnéticas: {} página(s) enviadas, leitura de volta confere",
+                            outcome.sent
+                        ),
+                    );
+                } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
+                    self.note(
+                        false,
+                        format!(
+                            "chaves magnéticas: a leitura de volta não confere — {}",
+                            mismatch.got
+                        ),
+                    );
+                } else if let Verdict::Failed(error) = &outcome.verdict {
+                    self.note(false, format!("chaves magnéticas: {error}"));
+                }
+                self.pages.magnetic.last = Some((plan, outcome));
+            }
+            Msg::MagneticWritten(Err(error)) => {
+                self.note(false, format!("escrita magnética falhou: {error}"));
+            }
             Msg::ScreenSent(Ok(outcome)) => {
                 let (ok, text) = screen_note(&outcome);
                 self.note(ok, text);

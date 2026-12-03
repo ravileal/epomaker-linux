@@ -112,4 +112,6 @@ shot 13-key-scheme           EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_SELECT=41 EPOMAKER
 shot 14-functions            EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_SELECT=41 EPOMAKER_GUI_SUB=functions
 shot 15-dual-key             EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_SELECT=41 EPOMAKER_GUI_SUB=dual-key
 shot 16-magnetic-switch      EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_EDITOR_TAB=magnetic
+shot 25-magnetic-editor      EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_EDITOR_TAB=magnetic
+shot 26-confirmacao-magnetic EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_EDITOR_TAB=magnetic EPOMAKER_GUI_CONFIRM=magnetic
 echo "pronto"

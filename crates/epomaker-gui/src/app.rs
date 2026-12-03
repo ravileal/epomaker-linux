@@ -21,6 +21,7 @@ use crate::gates::{self, gate_idle, gate_layer, gate_write, Refusal};
 use crate::keyboard::{CustomSub, EditorTab, LayerView};
 use crate::layout;
 use crate::macros::{MacroOutcome, MacroWritePlan};
+use crate::magnetic_page::{MagneticOutcome, MagneticPlan};
 use crate::mouse::{self, Field, MouseOutcome, MousePlan, MouseSnapshot};
 use crate::mouse_page::{mouse_field_name_pt, MouseView};
 use crate::screen_page::sample_count;
@@ -139,6 +140,7 @@ pub(crate) enum ConfirmAction {
     Mouse(MousePlan),
     Setting(SettingPlan),
     Screen(ScreenPlan),
+    Magnetic(MagneticPlan),
     DeleteMacro {
         slot: u8,
     },
@@ -174,6 +176,8 @@ pub(crate) enum Msg {
     MouseWritten(Result<(MouseOutcome, MousePlan), String>),
     Settings(Result<SettingsSnapshot, String>),
     SettingWritten(Result<(SettingOutcome, SettingPlan), String>),
+    MagneticRead(Result<crate::magnetic_page::MagneticReading, String>),
+    MagneticWritten(Result<(MagneticOutcome, MagneticPlan), String>),
     ScreenSent(Result<ScreenOutcome, String>),
     BackedUp(Result<BackupSummary, String>),
     Previewed(Result<RestorePreview, String>),
@@ -292,6 +296,7 @@ pub(crate) struct Pages {
     pub(crate) macro_page: crate::macro_page::MacroPage,
     pub(crate) fn_page: crate::fn_page::FnPage,
     pub(crate) mouse: crate::mouse_page::MousePage,
+    pub(crate) magnetic: crate::magnetic_page::MagneticPage,
     pub(crate) settings: crate::settings_page::SettingsPage,
     pub(crate) screen: crate::screen_page::ScreenPage,
     pub(crate) backup: crate::backup_page::BackupPage,
@@ -441,7 +446,17 @@ impl GuiApp {
                 _ => CustomSub::CustomKeys,
             };
         }
-        // Deterministic screenshot state: the editor open on one slot.
+        // Chaves Magnéticas: demo loads the labelled fixture, and the screenshot
+        // switch `_CONFIRM=magnetic` opens the dry-run plan over a few edits.
+        if self.pages.keyboard.editor_tab == EditorTab::Magnetic && self.is_demo() {
+            self.pages
+                .magnetic
+                .load_fixture(royuan_codec::magnetic::MagneticModel::HE65_V2);
+            if std::env::var("EPOMAKER_GUI_CONFIRM").as_deref() == Ok("magnetic") {
+                self.pages.magnetic.demo_edits();
+                self.open_confirm_for_magnetic();
+            }
+        }
         if let Ok(slot) = std::env::var("EPOMAKER_GUI_SELECT") {
             if let Ok(slot) = slot.parse::<u8>() {
                 self.select_slot(slot);
@@ -551,6 +566,7 @@ impl GuiApp {
         self.dry_run = true;
         self.pages.mouse.mouse_view = None;
         self.pages.settings.settings_view = None;
+        self.pages.magnetic.clear();
         self.pages.backup.backup_path = session::default_backup_path(0x3151, 0x5030)
             .display()
             .to_string();
@@ -580,6 +596,7 @@ impl GuiApp {
         self.pages.fn_page.fn_reason = None;
         self.pages.fn_page.fn_attempted = false;
         self.pages.settings.settings_view = None;
+        self.pages.magnetic.clear();
         self.pages.backup.backup = None;
         self.pages.backup.preview = None;
         self.pages.backup.backup_path = session::default_backup_path(0x3151, 0x5047)
@@ -612,6 +629,7 @@ impl GuiApp {
         self.pages.fn_page.fn_reason = None;
         self.pages.fn_page.fn_attempted = false;
         self.pages.settings.settings_view = None;
+        self.pages.magnetic.clear();
         self.pages.backup.backup = None;
         self.pages.backup.preview = None;
         self.pages.backup.backup_path = session::default_backup_path(0x3151, 0x5002)
@@ -639,6 +657,7 @@ impl GuiApp {
         self.pages.fn_page.fn_attempted = false;
         self.pages.mouse.mouse_view = None;
         self.pages.settings.settings_view = None;
+        self.pages.magnetic.clear();
         self.profile = 0;
         self.preload_capture(0);
         if let Some(board) = self.board() {
@@ -1228,6 +1247,7 @@ impl GuiApp {
             ConfirmAction::Mouse(plan) => self.execute_mouse_write(plan),
             ConfirmAction::Setting(plan) => self.execute_setting_write(plan),
             ConfirmAction::Screen(plan) => self.execute_screen_plan(plan),
+            ConfirmAction::Magnetic(plan) => self.execute_magnetic_write(plan),
             ConfirmAction::DeleteMacro { slot } => match self.forget_macro(slot) {
                 Ok(text) => self.note(true, text),
                 Err(error) => self.note(false, error),

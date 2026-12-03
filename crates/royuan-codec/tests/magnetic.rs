@@ -6,9 +6,9 @@
 
 use royuan_codec::frame::{checksum_bit7, Report, REPORT_LEN};
 use royuan_codec::magnetic::{
-    counts_to_mm, decode_page, mm_to_counts, MagneticBlock, MagneticError, MagneticField,
-    MagneticKey, MagneticModel, MmRange, Precision, HE65_V2_BLOCK_BYTES, HE65_V2_KEYS,
-    MAGNETIC_HEADER_LEN, MAGNETIC_PAGE_PAYLOAD, MAGNETIC_SET_OPCODE,
+    counts_to_mm, decode_page, is_unset_count, mm_to_counts, MagneticBlock, MagneticError,
+    MagneticField, MagneticKey, MagneticModel, MmRange, Precision, HE65_V2_BLOCK_BYTES,
+    HE65_V2_KEYS, MAGNETIC_HEADER_LEN, MAGNETIC_PAGE_PAYLOAD, MAGNETIC_SET_OPCODE,
 };
 
 /// The HE65 V2 block with one field filled by `value`.
@@ -487,6 +487,151 @@ fn a_value_between_grid_points_comes_back_quantised() {
     assert_eq!(decoded.key(1).unwrap().travel_mm, Some(1.0));
     assert_eq!(decoded.key(2).unwrap().travel_mm, Some(1.01));
     assert_eq!(decoded.key(3).unwrap().travel_mm, Some(1.01));
+}
+
+#[test]
+fn the_measured_ffff_sentinel_at_key_126_reads_as_unset() {
+    // MEDIDO na HE65 V2 (3151:5030, gen2): `magnetic read --key 12` rebentava
+    // porque o sub 0 devolvia 0xFFFF (65535 → 655.35 mm) na tecla 126. Esse
+    // valor é sentinela de tecla não populada, não um curso.
+    let mut payload = vec![0u8; HE65_V2_BLOCK_BYTES];
+    payload[0..2].copy_from_slice(&140u16.to_le_bytes()); // tecla 0: 1.40 mm
+    payload[126 * 2..126 * 2 + 2].copy_from_slice(&u16::MAX.to_le_bytes());
+
+    let block = MagneticBlock::decode(MagneticModel::HE65_V2, &travel_frames(&payload))
+        .expect("0xFFFF não pode derrubar a leitura");
+
+    assert_eq!(block.key(0).unwrap().travel_mm, Some(1.40));
+    assert_eq!(block.key(126).unwrap().travel_mm, None, "0xFFFF é 'sem valor'");
+    assert_eq!(block.raw_count(126, MagneticField::Travel), Some(0xFFFF));
+    assert!(block.is_unread(126));
+    assert!(!block.is_unread(0));
+}
+
+#[test]
+fn a_page_of_only_sentinels_decodes_without_failing() {
+    let payload = vec![0xFFu8; HE65_V2_BLOCK_BYTES];
+    let block = MagneticBlock::decode(MagneticModel::HE65_V2, &travel_frames(&payload))
+        .expect("página só com sentinelas decodifica");
+    assert!(block.keys.iter().all(|key| key.travel_mm.is_none()));
+    assert!(block.keys.iter().all(|key| key.is_empty()));
+}
+
+#[test]
+fn the_sentinel_round_trips_byte_for_byte() {
+    let mut payload = vec![0u8; HE65_V2_BLOCK_BYTES];
+    payload[0..2].copy_from_slice(&140u16.to_le_bytes());
+    payload[126 * 2..126 * 2 + 2].copy_from_slice(&u16::MAX.to_le_bytes());
+    payload[127 * 2..127 * 2 + 2].copy_from_slice(&250u16.to_le_bytes());
+
+    let frames = travel_frames(&payload);
+    let block = MagneticBlock::decode(MagneticModel::HE65_V2, &frames).unwrap();
+    let again = block.encode().expect("encode preserva o sentinela");
+
+    assert_eq!(again.len(), frames.len());
+    for (before, after) in frames.iter().zip(again.iter()) {
+        assert_eq!(before[..8], after[..8], "cabeçalho idêntico");
+        assert_eq!(
+            &before[MAGNETIC_HEADER_LEN..],
+            &after[MAGNETIC_HEADER_LEN..],
+            "payload byte a byte, 0xFFFF inclusive"
+        );
+    }
+    assert_eq!(&again[4][8 + 14 * 2..8 + 14 * 2 + 2], &[0xFF, 0xFF]);
+}
+
+#[test]
+fn a_count_of_65534_is_still_refused() {
+    // 0xFFFE is not a sentinel: it is 655.34 mm at 0.01 mm and must stay an
+    // out-of-range error, exactly as before.
+    let mut payload = vec![0u8; 8 * 2];
+    payload[0..2].copy_from_slice(&u16::MAX.to_le_bytes()); // keep the rest unset
+    payload[2..4].copy_from_slice(&(u16::MAX - 1).to_le_bytes());
+    let mut frame: Report = [0u8; REPORT_LEN];
+    frame[0] = MAGNETIC_SET_OPCODE;
+    frame[1] = MagneticField::Travel.sub();
+    frame[2] = 1;
+    frame[4] = 1;
+    frame[8..8 + payload.len()].copy_from_slice(&payload);
+    frame[7] = checksum_bit7(&frame);
+    let model = MagneticModel {
+        keys: 8,
+        precision: Precision::Mm0_01,
+        top_dead_zone: false,
+    };
+    let err = MagneticBlock::decode(model, &[frame]).unwrap_err();
+    assert!(matches!(err, MagneticError::DecodedRange { value, .. } if value == 655.34));
+    assert!(err.to_string().contains("outside 0.10..=4.00 mm"), "{err}");
+}
+
+#[test]
+fn encode_refuses_an_unset_key_without_raw_when_the_block_has_raw() {
+    // A decoded block carries raw bytes. If one key then loses both its value
+    // and its raw count, encoding must refuse instead of writing 0 over it.
+    let mut payload = vec![0u8; HE65_V2_BLOCK_BYTES];
+    for key in 0..HE65_V2_KEYS as usize {
+        payload[key * 2..key * 2 + 2].copy_from_slice(&140u16.to_le_bytes());
+    }
+    payload[126 * 2..126 * 2 + 2].copy_from_slice(&u16::MAX.to_le_bytes());
+    let mut block = MagneticBlock::decode(MagneticModel::HE65_V2, &travel_frames(&payload)).unwrap();
+    block.key_mut(1).unwrap().travel_mm = None;
+
+    let err = block.encode().unwrap_err();
+    assert_eq!(
+        err,
+        MagneticError::UnsetKey {
+            field: "travel",
+            index: 1
+        }
+    );
+    assert!(err.to_string().contains("no raw reading to preserve"), "{err}");
+}
+
+#[test]
+fn a_synthetic_block_pads_unset_keys_with_zero() {
+    // No raw reading at all (an empty/backup-less base): zero is the vendor's
+    // "not set" padding and encoding stays allowed.
+    let model = MagneticModel {
+        keys: 8,
+        precision: Precision::Mm0_01,
+        top_dead_zone: false,
+    };
+    let mut keys: Vec<MagneticKey> = (0..8u16).map(MagneticKey::new).collect();
+    keys[0].set(MagneticField::Travel, Some(1.0)).unwrap();
+    let block = MagneticBlock::new(model, keys).unwrap();
+    assert!(!block.has_raw_data());
+    let frames = block.encode().unwrap();
+    assert_eq!(&frames[0][8 + 2..8 + 4], &[0, 0]);
+}
+
+#[test]
+fn the_sentinel_helper_only_flags_zero_and_ffff() {
+    assert!(is_unset_count(0));
+    assert!(is_unset_count(u16::MAX));
+    assert!(!is_unset_count(1));
+    assert!(!is_unset_count(10));
+    assert!(!is_unset_count(u16::MAX - 1));
+}
+
+/// Cut a travel payload into the codec's five `0x65` pages, for the sentinel
+/// tests above.
+fn travel_frames(payload: &[u8]) -> Vec<Report> {
+    let pages = payload.len().div_ceil(MAGNETIC_PAGE_PAYLOAD);
+    let mut frames = Vec::with_capacity(pages);
+    for page in 0..pages {
+        let start = page * MAGNETIC_PAGE_PAYLOAD;
+        let end = (start + MAGNETIC_PAGE_PAYLOAD).min(payload.len());
+        let mut frame: Report = [0u8; REPORT_LEN];
+        frame[0] = MAGNETIC_SET_OPCODE;
+        frame[1] = MagneticField::Travel.sub();
+        frame[2] = 1;
+        frame[3] = page as u8;
+        frame[4] = u8::from(page + 1 == pages);
+        frame[8..8 + (end - start)].copy_from_slice(&payload[start..end]);
+        frame[7] = checksum_bit7(&frame);
+        frames.push(frame);
+    }
+    frames
 }
 
 #[test]

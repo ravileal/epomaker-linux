@@ -61,6 +61,32 @@
 //!   `30` dead zone, `:1122-1131`). Zero on the wire therefore means "not set",
 //!   and [`MagneticBlock::decode`] reads it back as `None`.
 //!
+//! # The unread-key sentinel (measured on hardware)
+//!
+//! On the real HE65 V2 (`3151:5030`, gen2) a `0xE5` read of `sub 0` (travel)
+//! returned **`0xFFFF` at key 126**: 65535 raw counts, which the 0.01 mm
+//! precision turns into 655.35 mm. That is not a travel — it is the board's
+//! "this slot is not populated / could not be read" sentinel. The old decoder
+//! range-checked it like any other value and refused the whole read
+//! (`magnetic sub 0 has value 655.35 at key 126, outside 0.10..=4.00 mm`).
+//! The fake-firmware backends never produced `0xFFFF`, which is why the tests
+//! passed while the hardware failed.
+//!
+//! [`MagneticBlock::decode`] and [`decode_page`] now treat **both** `0xFFFF`
+//! and `0x0000` as `None` ("not read / not populated"): zero is the vendor's
+//! own "no value" and is already below the 0.1 mm floor. Every other count
+//! (`1..=65534`) still goes through the normal `0.1..=4.0 mm` check and is
+//! refused with the same message as before.
+//!
+//! Because `None` must never be written back as an invented zero, decode also
+//! remembers the *raw* count behind every `None` (see
+//! [`MagneticBlock::raw_count`]). [`MagneticBlock::encode`] re-emits that raw
+//! count byte for byte, so re-sending a page that contains holes preserves
+//! them. A `None` with no remembered raw count is only written as `0` when the
+//! block carries no raw reading at all (a synthetic/empty base); once real
+//! bytes are present, a missing raw count is refused with
+//! [`MagneticError::UnsetKey`] instead of silently zeroing the key.
+//!
 //! # Ranges and quantisation
 //!
 //! The vendor's per-device `travelSetting` is a *UI* limit, not a wire limit.
@@ -344,6 +370,15 @@ pub enum MagneticError {
         range: String,
     },
 
+    /// A key that decoded as `None` (sentinel or zero) has no remembered raw
+    /// count, while the block *does* carry raw bytes from a read. Writing `0`
+    /// here would overwrite a slot whose real byte value was lost, so encode
+    /// refuses instead of inventing one.
+    #[error(
+        "magnetic {field} at key {index} has no value and no raw reading to preserve; refusing to write 0"
+    )]
+    UnsetKey { field: &'static str, index: u16 },
+
     #[error("magnetic block has no page to encode")]
     Empty,
 }
@@ -383,6 +418,16 @@ pub fn mm_to_counts(mm: f32, precision: Precision) -> Result<u16, MagneticError>
 /// zero as "unset" do so themselves (see [`MagneticBlock::decode`]).
 pub fn counts_to_mm(counts: u16, precision: Precision) -> f32 {
     counts as f32 / precision.step() as f32
+}
+
+/// Is this wire count a "no value" sentinel rather than a millimetre reading?
+///
+/// `0x0000` is the vendor's "not set" padding, and `0xFFFF` is what the real
+/// HE65 V2 returned at key 126 (65535 counts → 655.35 mm, far below the physical
+/// floor of 0.1 mm). Both decode to `None`; `1..=65534` are real counts and are
+/// range-checked.
+pub fn is_unset_count(counts: u16) -> bool {
+    matches!(counts, 0 | u16::MAX)
 }
 
 /// One key's millimetre settings. Every field is optional: no model fills all of
@@ -522,10 +567,24 @@ impl MagneticModel {
 }
 
 /// The whole block: every key slot of a model, in key order.
-#[derive(Clone, Debug, PartialEq)]
+///
+/// Equality compares the model and the decoded values only: `raw` is the
+/// transmission memory behind a `None` (see [`MagneticBlock::raw_count`]) and
+/// two blocks that read the same millimetres are the same block even if one
+/// remembers the sentinel bytes that produced them.
+#[derive(Clone, Debug)]
 pub struct MagneticBlock {
     pub model: MagneticModel,
     pub keys: Vec<MagneticKey>,
+    /// Wire count behind every key that decoded as `None` (`0x0000` or
+    /// `0xFFFF`), so [`MagneticBlock::encode`] can resend the exact byte.
+    raw: BTreeMap<(u16, MagneticField), u16>,
+}
+
+impl PartialEq for MagneticBlock {
+    fn eq(&self, other: &Self) -> bool {
+        self.model == other.model && self.keys == other.keys
+    }
 }
 
 impl MagneticBlock {
@@ -555,7 +614,11 @@ impl MagneticBlock {
                 });
             }
         }
-        let block = MagneticBlock { model, keys };
+        let block = MagneticBlock {
+            model,
+            keys,
+            raw: BTreeMap::new(),
+        };
         block.validate()?;
         Ok(block)
     }
@@ -565,6 +628,7 @@ impl MagneticBlock {
         MagneticBlock {
             model,
             keys: (0..model.keys).map(MagneticKey::new).collect(),
+            raw: BTreeMap::new(),
         }
     }
 
@@ -576,6 +640,50 @@ impl MagneticBlock {
     /// The key at `index`, mutably.
     pub fn key_mut(&mut self, index: u16) -> Option<&mut MagneticKey> {
         self.keys.iter_mut().find(|key| key.index == index)
+    }
+
+    /// The raw wire count behind a key that decoded as `None` (`0x0000` or
+    /// `0xFFFF`). `None` for keys with a real millimetre value and for keys
+    /// that were never read from a board.
+    pub fn raw_count(&self, index: u16, field: MagneticField) -> Option<u16> {
+        self.raw.get(&(index, field)).copied()
+    }
+
+    /// Remember the raw count behind a `None`, so a later [`Self::encode`]
+    /// resends the exact byte. [`Self::decode`] calls this for every zero and
+    /// every `0xFFFF` it sees; callers merging a partial decode use it too.
+    pub fn set_raw_count(&mut self, index: u16, field: MagneticField, counts: u16) {
+        self.raw.insert((index, field), counts);
+    }
+
+    /// True when the block carries no raw sentinel memory at all: a synthetic
+    /// block (empty base, hand-built fixture) rather than a board reading.
+    pub fn has_raw_data(&self) -> bool {
+        !self.raw.is_empty()
+    }
+
+    /// Drop every value and every raw count of one field, so encoding the
+    /// block leaves that field out. Used when a plan edits only some fields
+    /// and must not resend the others.
+    pub fn clear_field(&mut self, field: MagneticField) {
+        for key in &mut self.keys {
+            let _ = key.set(field, None);
+        }
+        self.raw.retain(|(_, f), _| *f != field);
+    }
+
+    /// True when at least one field of `index` decoded from the *measured*
+    /// `0xFFFF` sentinel: the board did not read that slot. Zero (`0x0000`) is
+    /// the vendor's own "not set" and is `None` too, but is not flagged here.
+    pub fn is_unread(&self, index: u16) -> bool {
+        self.key(index)
+            .map(|key| {
+                MagneticField::ALL.iter().any(|field| {
+                    key.get(*field).is_none()
+                        && self.raw_count(index, *field) == Some(u16::MAX)
+                })
+            })
+            .unwrap_or(false)
     }
 
     /// Bytes one field of this block occupies.
@@ -627,19 +735,48 @@ impl MagneticBlock {
     /// final page — exactly the loop at `base_1ce4de03.pretty.js:1024-1034`.
     /// A field with no value anywhere in the block is skipped, mirroring the
     /// vendor's diff against `上一笔的磁轴数据`.
+    ///
+    /// # `None` is never invented as zero
+    ///
+    /// A key whose field is `None` but whose raw count was remembered by
+    /// [`Self::decode`] is encoded with **that raw count** — `0xFFFF` stays
+    /// `0xFFFF` byte for byte, so re-sending a page that contains unread slots
+    /// does not populate them with an invented 0. A `None` with no remembered
+    /// count is written as `0` only when the block carries no raw readings at
+    /// all (an empty/synthetic base, where zero is the vendor's own "not set");
+    /// on a block that does carry raw bytes it is refused with
+    /// [`MagneticError::UnsetKey`].
     pub fn encode(&self) -> Result<Vec<Report>, MagneticError> {
         self.validate()?;
+        let has_raw = self.has_raw_data();
         let mut frames = Vec::new();
         for field in self.model.fields() {
             let mut counts: Vec<u16> = vec![0; self.model.keys as usize];
             let mut used = false;
             for key in &self.keys {
-                let Some(mm) = key.get(field) else { continue };
-                counts[key.index as usize] = mm_to_counts(mm, self.model.precision)?;
-                used = true;
+                if let Some(mm) = key.get(field) {
+                    counts[key.index as usize] = mm_to_counts(mm, self.model.precision)?;
+                    used = true;
+                } else if let Some(raw) = self.raw_count(key.index, field) {
+                    counts[key.index as usize] = raw;
+                    used = true;
+                }
             }
             if !used {
                 continue;
+            }
+            if has_raw {
+                // The field is being sent and the block came from a board: every
+                // hole must have a remembered raw byte. A hole without one was
+                // never read, so writing 0 would overwrite an unknown slot.
+                for key in &self.keys {
+                    if key.get(field).is_none() && self.raw_count(key.index, field).is_none() {
+                        return Err(MagneticError::UnsetKey {
+                            field: field.name(),
+                            index: key.index,
+                        });
+                    }
+                }
             }
             let mut bytes = Vec::with_capacity(counts.len() * 2);
             for count in counts {
@@ -655,8 +792,15 @@ impl MagneticBlock {
     /// Frames for subs this model does not use (`5`, `7`, `8`, `9`, `10`, `252`)
     /// are ignored. A count of zero on the wire means "not set" — that is how the
     /// vendor writes an absent field (`base_1ce4de03.pretty.js:1043-1051`) — so
-    /// it decodes to `None`. The one visible consequence is that a dead zone of
-    /// exactly `0.0` reads back as `None`; the wire cannot tell the two apart.
+    /// it decodes to `None`. `0xFFFF` is the sentinel a real HE65 V2 returned
+    /// for key 126 (see the module docs): it also decodes to `None`, not to
+    /// 655.35 mm, and never fails the range check. Every other count is still
+    /// validated against the field's interval and refused when outside it.
+    ///
+    /// Both sentinels are remembered via [`Self::set_raw_count`], so a later
+    /// [`Self::encode`] resends the same bytes. The one visible consequence is
+    /// that a dead zone of exactly `0.0` reads back as `None`; the wire cannot
+    /// tell the two apart.
     pub fn decode(model: MagneticModel, frames: &[Report]) -> Result<Self, MagneticError> {
         let mut pages: BTreeMap<u8, Vec<(u8, bool, Vec<u8>)>> = BTreeMap::new();
         for frame in frames {
@@ -714,7 +858,11 @@ impl MagneticBlock {
             }
             for (index, pair) in payload[..expected_bytes].chunks_exact(2).enumerate() {
                 let count = u16::from_le_bytes([pair[0], pair[1]]);
-                if count == 0 {
+                if is_unset_count(count) {
+                    // `0` is the vendor's "not set"; `0xFFFF` is what the real
+                    // HE65 V2 returned at key 126. Both mean "no value", and
+                    // both are remembered so encode can resend the exact byte.
+                    block.set_raw_count(index as u16, field, count);
                     continue;
                 }
                 let mm = counts_to_mm(count, model.precision);
@@ -742,6 +890,10 @@ impl MagneticBlock {
 /// The value at position `n` belongs to key `page * 28 + n`; the page number is
 /// not part of the payload, so a caller that wants absolute indices uses
 /// [`MagneticBlock::decode`], which has the header.
+///
+/// `0x0000` and `0xFFFF` come back as `None` (unread/unpopulated — the sentinel
+/// a real HE65 V2 returned at key 126). This helper drops the raw count, so use
+/// [`MagneticBlock::decode`] when the bytes must survive a round trip.
 pub fn decode_page(
     sub: u8,
     payload: &[u8],
@@ -768,7 +920,7 @@ pub fn decode_page(
     let mut values = Vec::with_capacity(payload.len() / 2);
     for pair in payload.chunks_exact(2) {
         let count = u16::from_le_bytes([pair[0], pair[1]]);
-        if count == 0 {
+        if is_unset_count(count) {
             values.push(None);
             continue;
         }

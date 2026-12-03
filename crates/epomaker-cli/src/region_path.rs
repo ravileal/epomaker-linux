@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use epomaker_backup::{self as backup_store, BackupFile, ProtocolVariant};
 use epomaker_ops::region::{VIA_COLS, VIA_ROWS};
 use epomaker_ops::{
-    diff_region_backups, provider, render_restore_plan, restore_region_backup_report,
+    diff_region_backups, provider, render_restore_plan,
     restore_region_backup_selected_report, BoardFamily, OpDirection, RegionBackend, RegionBackup,
     RegionChange, RegionDump, RegionKind, RegionProvider, RegionStatus, RestoreReport,
 };
@@ -348,6 +348,49 @@ pub struct RegionRestoreOutcome {
     pub family: BoardFamily,
 }
 
+/// Provedor restrito a um conjunto de regiões.
+///
+/// O backup do `magnetic set` carrega **só** a região `magnetic`; a grade
+/// inteira da família recusaria esse recorte como "região obrigatória
+/// ausente". Restringir o provedor ao que o arquivo traz é o que torna o
+/// recorte um restore legítimo: só as regiões pedidas são exigidas, lidas e
+/// escritas.
+pub struct SelectedRegions<'a> {
+    inner: &'a dyn RegionProvider,
+    only: Vec<RegionKind>,
+}
+
+impl<'a> SelectedRegions<'a> {
+    pub fn new(inner: &'a dyn RegionProvider, only: &[RegionKind]) -> Self {
+        Self {
+            inner,
+            only: only.to_vec(),
+        }
+    }
+}
+
+impl RegionProvider for SelectedRegions<'_> {
+    fn family(&self) -> BoardFamily {
+        self.inner.family()
+    }
+
+    fn regions(&self) -> Vec<epomaker_ops::RegionSpec> {
+        self.inner
+            .regions()
+            .into_iter()
+            .filter(|spec| self.only.contains(&spec.kind))
+            .collect()
+    }
+}
+
+/// O provedor da família, restrito às regiões pedidas.
+pub fn selected_provider<'a>(
+    inner: &'a dyn RegionProvider,
+    only: &[RegionKind],
+) -> Box<dyn RegionProvider + 'a> {
+    Box::new(SelectedRegions::new(inner, only))
+}
+
 /// Restaura um backup por região.
 ///
 /// Sem `yes`, só monta e imprime o plano. Com `yes`, grava o backup de
@@ -358,13 +401,44 @@ pub fn run_region_restore<B: RegionBackend + ?Sized>(
     path: &Path,
     yes: bool,
 ) -> Result<RegionRestoreOutcome, CliError> {
+    run_region_restore_scoped(backend, board, path, yes, None)
+}
+
+/// Restaura só as regiões pedidas — é o caminho do `magnetic restore`, cujo
+/// arquivo carrega a região `magnetic` e nada mais.
+pub fn run_region_restore_selected<B: RegionBackend + ?Sized>(
+    backend: &mut B,
+    board: &Board,
+    path: &Path,
+    yes: bool,
+    only: &[RegionKind],
+) -> Result<RegionRestoreOutcome, CliError> {
+    run_region_restore_scoped(backend, board, path, yes, Some(only))
+}
+
+fn run_region_restore_scoped<B: RegionBackend + ?Sized>(
+    backend: &mut B,
+    board: &Board,
+    path: &Path,
+    yes: bool,
+    only: Option<&[RegionKind]>,
+) -> Result<RegionRestoreOutcome, CliError> {
     let family = board.family()?;
     let backup = load_region(path)?;
     verify_region_identity(&backup, board)?;
     let prov = provider(family);
+    let scoped = only.map(|only| selected_provider(prov.as_ref(), only));
+    let view: &dyn RegionProvider = match &scoped {
+        Some(scoped) => scoped.as_ref(),
+        None => prov.as_ref(),
+    };
     // Recusa de conjunto de regiões acontece antes de qualquer leitura grande.
-    backup.verify_matches(prov.as_ref())?;
-    let report = plan_region_report(prov.as_ref(), &backup)?;
+    // Com `only`, só as regiões pedidas são exigidas do arquivo.
+    backup.verify_matches(view)?;
+    let report = match only {
+        Some(only) => plan_region_report_selected(view, &backup, only)?,
+        None => plan_region_report(view, &backup)?,
+    };
 
     if !yes {
         return Ok(RegionRestoreOutcome {
@@ -387,7 +461,7 @@ pub fn run_region_restore<B: RegionBackend + ?Sized>(
     )?;
     current.save(&safety)?;
 
-    let restore = restore_region_backup_report(backend, prov.as_ref(), &backup)?;
+    let restore = restore_region_backup_selected_report(backend, view, &backup, only)?;
     let unsupported = unsupported_names(&backup);
     let applied = RegionApplied {
         writes: restore.written_regions(),

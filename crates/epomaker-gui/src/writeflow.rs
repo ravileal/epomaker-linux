@@ -203,6 +203,19 @@ impl SettingIo for NullIo {
     }
 }
 
+impl crate::magnetic_page::MagneticIo for NullIo {
+    fn read_page(
+        &mut self,
+        _field: royuan_codec::magnetic::MagneticField,
+        _page: u8,
+    ) -> Result<[u8; REPORT_LEN], String> {
+        Err("dry-run não abre o dispositivo".to_string())
+    }
+    fn send(&mut self, _frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+        Err("dry-run não abre o dispositivo".to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

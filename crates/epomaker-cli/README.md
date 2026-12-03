@@ -118,6 +118,49 @@ filtro final: opcode fora dela nunca é enviado (saída 2), e opcodes que o
 plano cita mas a allowlist recusa aparecem listados como "não serão enviados".
 Timeout aborta na hora; `--stop-on-deaf` também aborta no eco do próprio frame.
 
+## 7. Eixo magnético por tecla (`magnetic`)
+
+O bloco de ponto de acionamento da HE65 V2 vive em `0xE5` (leitura, 64 bytes
+por página) e `0x65` (escrita, 56 bytes de payload por página). A CLI lê o
+bloco, decodifica em milímetros pelo `royuan-codec` e escreve **só as páginas
+que mudam**:
+
+```bash
+epomaker magnetic read 3151 5030 --family gen2 --key 12
+# bloco magnético: 128 teclas, precisão 0.01mm (1 count = 0.010 mm, ×100)
+# tecla     travel       lift   rt-press    rt-lift    dynamic
+#    12       1.00       1.20          —          —          —
+
+epomaker magnetic plan 3151 5030 --family gen2 --key 12 --travel 1.50mm --lift 1.30mm
+# campo            antes    depois      wire
+# travel         1.00 mm   1.50 mm      100 -> 150
+# lift           1.20 mm   1.30 mm      120 -> 130
+# frames 0x65: 2 página(s) a enviar de 10 que o campo usa (sub 0: 1) (sub 1: 1)
+#   65 00 01 00 00 00 00 99 | 64 00 ... 96 00 ...
+```
+
+`plan` não abre HID: a base é o backup magnético em disco (`--backup` ou
+`<backup_dir>/<vid>-<pid>.magnetic.epbk`) e, sem arquivo, todas as teclas
+começam sem valor, como o fornecedor grava o que não tem valor. Um valor fora
+de `0.10..=4.00 mm` é recusado com a mensagem do codec.
+
+`set` é a escrita, e exige `--yes` (sem ele, plano e saída 2). Antes do
+primeiro frame ele captura o bloco inteiro e grava o backup da região
+`magnetic` — captura que falha aborta sem frame. Depois envia as páginas que
+mudam com o ritmo do fornecedor (10 ms antes, 5 ms entre páginas, 100 ms
+depois), relê e compara tecla a tecla: `aplicado`, `divergente` (campo,
+esperado e lido) ou `timeout`.
+
+```bash
+epomaker magnetic set 3151 5030 --family gen2 --key 12 --travel 1.50mm --yes
+epomaker magnetic restore --backup ~/.local/share/epomaker/backups/3151-5030.magnetic.epbk --yes
+```
+
+`restore` reusa a máquina de restore por região, restrita a `magnetic`, e
+reporta `Restored` / `FillerNormalized` / `Unverifiable` / `Skipped`. Uma placa
+sem `rapid_trigger`/`magnetic_axis` no catálogo, ou que não fala gen2, é
+recusada antes de qualquer frame.
+
 ## Regras que o código garante
 
 - Sem `--yes`, o contador de escritas do dispositivo fica em zero; o teste

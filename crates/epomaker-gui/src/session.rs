@@ -18,11 +18,13 @@ use epomaker_ops::{
 use royuan_codec::fn_layer::{fn_read_frames, FN_BYTES, FN_PAGES};
 use royuan_codec::macro_blob::{encode_macro_read, join_macro_pages, MACRO_READ_PAGES};
 use royuan_codec::macro_edit::{Macro, MACRO_SLOTS, SLOT_BYTES};
-use royuan_codec::read::Framing;
+use royuan_codec::magnetic::{MagneticField, MagneticModel};
+use royuan_codec::read::{encode_multi_magnetism, is_echo, Framing};
 use royuan_codec::{Family, Os};
 
 use crate::frame::{self, Outcome, SlotIo, WritePlan};
 use crate::macros::{self, ConfirmedMacro, MacroIo, MacroOutcome, MacroRow};
+use crate::magnetic_page::{self, ConfirmedMagnetic, MagneticIo, MagneticReading};
 use crate::mouse::{
     ConfirmedMouse, MouseIo, MouseOutcome, MouseSnapshot,
 };
@@ -448,6 +450,93 @@ pub fn write_setting(accepted: &ConfirmedSetting) -> Result<SettingOutcome, Stri
     let _ = io.transport.get(op::IDENTIFY, &[]);
     std::thread::sleep(Duration::from_millis(10));
     Ok(crate::settings::execute(&mut io, accepted))
+}
+
+// ---------------------------------------------------------------------------
+// Magnetic block: GET_MULTI_MAGNETISM 0xE5, SET_MULTI_MAGNETISM 0x65
+// ---------------------------------------------------------------------------
+
+/// Live magnetic channel: four bare `0xE5` pages per field, `0x65` frames with
+/// the vendor cadence.
+struct HidMagneticIo {
+    transport: Transport,
+}
+
+impl HidMagneticIo {
+    fn open(vendor_id: u16, product_id: u16) -> Result<Self, String> {
+        let transport =
+            Transport::open(vendor_id, product_id).map_err(|error| error.to_string())?;
+        Ok(Self { transport })
+    }
+}
+
+impl MagneticIo for HidMagneticIo {
+    fn read_page(
+        &mut self,
+        field: MagneticField,
+        page: u8,
+    ) -> Result<[u8; REPORT_LEN], String> {
+        let request = encode_multi_magnetism(field.sub(), page, Framing::Classic)
+            .map_err(|error| error.to_string())?;
+        let reply = self
+            .transport
+            .exchange_raw(request, 25)
+            .map_err(|error| format!("0xE5 sub {} página {page}: {error}", field.sub()))?;
+        if is_echo(&request, &reply) {
+            return Err(format!(
+                "0xE5 sub {} página {page} voltou como o próprio pedido (eco); \
+                 a placa não respondeu a este campo",
+                field.sub()
+            ));
+        }
+        Ok(reply)
+    }
+
+    fn send(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+        std::thread::sleep(Duration::from_millis(5));
+        self.transport
+            .send(frame)
+            .map_err(|error| error.to_string())?;
+        // Vendor cadence for a magnetic page; the next page follows after it.
+        std::thread::sleep(Duration::from_millis(20));
+        Ok(())
+    }
+}
+
+/// Read the magnetic block, field by field. A field the board refuses stays out
+/// of the block with its measured reason; nothing is invented.
+pub fn read_magnetic(
+    vendor_id: u16,
+    product_id: u16,
+    profile: u8,
+    model: MagneticModel,
+) -> Result<MagneticReading, String> {
+    let mut io = HidMagneticIo::open(vendor_id, product_id)?;
+    let _ = io.transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    let read = magnetic_page::read_block(&mut io, model);
+    Ok(MagneticReading::new(
+        vendor_id, product_id, profile, model, read,
+    ))
+}
+
+/// Run a confirmed magnetic plan. Before the first frame, the whole board is
+/// captured through the existing region backup; a failed capture aborts the
+/// write with nothing sent.
+pub fn write_magnetic(
+    accepted: &ConfirmedMagnetic,
+) -> Result<magnetic_page::MagneticOutcome, String> {
+    let plan = accepted.plan();
+    if plan.dry_run {
+        return Ok(magnetic_page::execute(&mut NullIo, accepted));
+    }
+    let mut io = HidMagneticIo::open(plan.vendor_id, plan.product_id)?;
+    let _ = io.transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    let model = plan.model.clone();
+    magnetic_page::write_checked(accepted, &mut io, |path| {
+        backup(plan.vendor_id, plan.product_id, Family::Gen2, &model, path)
+    })
 }
 
 /// One line of the region table the Backup tab shows.

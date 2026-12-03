@@ -146,6 +146,8 @@ pub(crate) enum PlanKind<'a> {
     Setting,
     Screen,
     Restore,
+    /// The magnetic block (0x65): gen2 only, never proved on hardware.
+    Magnetic,
 }
 
 impl PlanKind<'_> {
@@ -179,7 +181,7 @@ pub(crate) fn can_send(
             gate_layer_provenance(layer, dry_run)
         }
         PlanKind::Macro { source } => gate_macro_source(source),
-        PlanKind::Mouse | PlanKind::Setting | PlanKind::Screen | PlanKind::Restore => Ok(()),
+        PlanKind::Mouse | PlanKind::Setting | PlanKind::Screen | PlanKind::Restore | PlanKind::Magnetic => Ok(()),
     }
 }
 

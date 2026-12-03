@@ -168,6 +168,18 @@ impl Board {
             self.vendor_id, self.product_id
         ))
     }
+
+    /// Backup do bloco magnético (`magnetic set`): região `Magnetic` somente.
+    ///
+    /// Arquivo próprio de propósito — o `.epbk` convencional é o backup
+    /// completo da placa, e substituí-lo por um recorte magnético quebraria
+    /// `apply`/`restore`.
+    pub fn magnetic_backup_path(&self) -> PathBuf {
+        backup_dir().join(format!(
+            "{:04x}-{:04x}.magnetic.epbk",
+            self.vendor_id, self.product_id
+        ))
+    }
 }
 
 /// Resolve a família de uma placa a partir dos candidatos do catálogo.

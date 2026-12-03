@@ -10,6 +10,7 @@
 //!   the echo of our own frame.
 
 pub mod identify;
+pub mod magnetic_cmd;
 pub mod probe;
 pub mod read_plan;
 pub mod royuan_region;
