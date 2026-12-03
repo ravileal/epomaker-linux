@@ -11,7 +11,6 @@ use epomaker_ops::{
     diff_region_backups, provider, render_restore_plan, restore_region_backup,
     restore_region_backup_report, BoardFamily, OpError, RegionBackend, RegionBackup, RegionFault,
     RegionIdentity, RegionKind, RegionRestore, RegionSim, RegionStatus, SimulatedKeyboard, FAMILIES,
-    REGIONS,
 };
 use epomaker_ops::{Fault, Slot};
 use royuan_codec::{KeySlot, LayerKind};
@@ -171,18 +170,34 @@ fn all_families_complete_backup_diff_restore_cycle() {
 
         let backup = RegionBackup::capture(&mut dev, prov.as_ref(), id.clone(), "antes")
             .unwrap_or_else(|e| panic!("captura de {} falhou: {e}", family.name()));
+        // A região de tamanho medido (magnética) não existe nos dublês: ela é
+        // opcional no arquivo, então a grade capturada são as demais.
+        let expected_kinds: Vec<RegionKind> = prov
+            .regions()
+            .into_iter()
+            .filter(|spec| !spec.is_measured())
+            .map(|spec| spec.kind)
+            .collect();
         assert_eq!(
-            backup.regions.len(),
-            REGIONS.len(),
-            "{} deve listar as seis regiões",
+            backup.kinds(),
+            expected_kinds,
+            "{} deve listar as regiões de tamanho fixo",
             family.name()
         );
-        for kind in REGIONS {
+        for kind in expected_kinds {
             assert!(
                 backup.region(kind).is_some(),
                 "{} sem a região {}",
                 family.name(),
                 kind.name()
+            );
+        }
+        // Só a região medida pode faltar; a magnética fixa de outra família
+        // (yc500) fica registrada como não suportada.
+        if prov.family() == BoardFamily::RoyuanGen2 {
+            assert!(
+                backup.region(RegionKind::Magnetic).is_none(),
+                "gen2: o dublê não tem bloco magnético, a região medida não pode aparecer"
             );
         }
         let path = tmp_path(&format!("{}-cycle.json", family.name()));
@@ -237,6 +252,16 @@ fn backup_records_unsupported_regions_with_reason() {
         let backup =
             RegionBackup::capture(&mut dev, prov.as_ref(), identity(family), "matriz").unwrap();
         for spec in prov.regions() {
+            // Região de tamanho medido não é registrada por um dublê que não a
+            // tem: ela é opcional, não "não suportada".
+            if spec.is_measured() {
+                assert!(
+                    backup.region(spec.kind).is_none(),
+                    "{}: região medida não pode ser registrada sem resposta",
+                    spec.kind.name()
+                );
+                continue;
+            }
             let dump = backup.region(spec.kind).expect("toda região é registrada");
             assert_eq!(dump.status, spec.status);
             match &dump.status {
@@ -428,7 +453,15 @@ fn restore_replays_regions_in_canonical_order() {
         let mut dev = Dev::new(family);
         let backup =
             RegionBackup::capture(&mut dev, prov.as_ref(), identity(family), "ordem").unwrap();
-        assert_eq!(backup.kinds(), REGIONS.to_vec(), "{}", family.name());
+        // A grade do arquivo é a das regiões de tamanho fixo: a medida
+        // (magnética) não existe no dublê, então não é capturada.
+        let captured: Vec<RegionKind> = prov
+            .regions()
+            .into_iter()
+            .filter(|spec| !spec.is_measured())
+            .map(|spec| spec.kind)
+            .collect();
+        assert_eq!(backup.kinds(), captured, "{}", family.name());
 
         let mut log = OrderLog {
             inner: dev,
@@ -441,7 +474,11 @@ fn restore_replays_regions_in_canonical_order() {
         let expected: Vec<RegionKind> = prov
             .regions()
             .into_iter()
-            .filter(|spec| spec.is_supported() && spec.write_opcode().is_some())
+            .filter(|spec| {
+                backup.region(spec.kind).is_some()
+                    && spec.is_supported()
+                    && spec.write_opcode().is_some()
+            })
             .map(|spec| spec.kind)
             .collect();
         assert_eq!(
@@ -644,6 +681,9 @@ fn a_region_that_cannot_be_read_back_is_unverifiable_and_the_rest_still_restores
         report.line(RegionKind::Identity).unwrap().outcome,
         RegionRestore::Verified
     );
+    // O dublê não tem bloco magnético e o backup não o declara: a região não
+    // entra no restore (nem como sucesso, nem como linha inventada).
+    assert!(report.line(RegionKind::Magnetic).is_none());
 
     // O relatório separa restaurado, pulado e não conferível, e não mente no
     // veredito.

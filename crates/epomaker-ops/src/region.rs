@@ -41,7 +41,23 @@ use crate::error::OpError;
 /// camada — e por isso um arquivo v1 **não** pode ser lido como se fosse v2: os
 /// offsets mudam e o restore gravaria no lugar errado. [`RegionBackup::load`]
 /// recusa o schema antigo com essa mensagem.
-pub const REGION_SCHEMA: u32 = 2;
+///
+/// v3 acrescenta a região `magnetic` (o bloco do ponto de acionamento por
+/// tecla, `GET 0xE5` / `SET 0x65`). O v3 é **compatível na leitura**: um
+/// arquivo v2 continua abrindo e restaurando, e a região magnética — que ele
+/// não tem — entra no relatório como pulada, nunca como inventada. Um arquivo
+/// v3 aberto por um leitor v2 falha de forma clara: o schema é recusado por
+/// [`RegionBackup::check_schema`] e o próprio serde não conhece o valor
+/// `magnetic` de `RegionKind` (a mensagem nomeia a variante). Por isso o bump:
+/// a grade ganhou uma região que o leitor antigo não sabe endereçar.
+pub const REGION_SCHEMA: u32 = 3;
+
+/// Schema mais antigo que este código ainda abre.
+///
+/// v2 é o formato anterior à região magnética. Ele é aceito porque nenhum
+/// offset dele mudou — só falta uma região opcional —, e recusá-lo obrigaria a
+/// jogar fora todo backup feito antes do bloco magnético.
+pub const REGION_SCHEMA_MIN: u32 = 2;
 
 /// As quatro famílias cujo estado reversível este crate cobre.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -127,7 +143,7 @@ impl BoardFamily {
     }
 }
 
-/// As seis regiões que o caminho reversível endereça.
+/// As sete regiões que o caminho reversível endereça.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RegionKind {
@@ -143,16 +159,26 @@ pub enum RegionKind {
     PerKeyLighting,
     /// Bloco de opções gerais (KBOPTION/Win Lock).
     Settings,
+    /// Bloco magnético: o ponto de acionamento (e o resto da configuração
+    /// magnética) por tecla, `GET_MULTI_MAGNETISM` (0xE5) por sub-índice e
+    /// página, reescrito páginas do mesmo bloco em `SET_MULTI_MAGNETISM`
+    /// (0x65). Sem semântica: os bytes vão e voltam como vieram.
+    Magnetic,
 }
 
-/// As seis regiões, na ordem canônica de captura e restauração.
-pub const REGIONS: [RegionKind; 6] = [
+/// As sete regiões, na ordem canônica de captura e restauração.
+///
+/// `magnetic` fica por último de propósito: os índices 0..=5 são os mesmos do
+/// schema 2, então um arquivo antigo continua com a imagem canônica igual byte
+/// a byte, e a região nova entra depois sem deslocar nada.
+pub const REGIONS: [RegionKind; 7] = [
     RegionKind::Identity,
     RegionKind::KeymapLayers,
     RegionKind::Lighting,
     RegionKind::Macros,
     RegionKind::PerKeyLighting,
     RegionKind::Settings,
+    RegionKind::Magnetic,
 ];
 
 impl RegionKind {
@@ -165,6 +191,7 @@ impl RegionKind {
             RegionKind::Macros => "macros",
             RegionKind::PerKeyLighting => "per_key_lighting",
             RegionKind::Settings => "settings",
+            RegionKind::Magnetic => "magnetic",
         }
     }
 
@@ -177,6 +204,7 @@ impl RegionKind {
             RegionKind::Macros => "macros",
             RegionKind::PerKeyLighting => "iluminação por tecla",
             RegionKind::Settings => "bloco de opções",
+            RegionKind::Magnetic => "bloco magnético (ponto de acionamento por tecla)",
         }
     }
 
@@ -189,6 +217,7 @@ impl RegionKind {
             RegionKind::Macros => 3,
             RegionKind::PerKeyLighting => 4,
             RegionKind::Settings => 5,
+            RegionKind::Magnetic => 6,
         }
     }
 }
@@ -258,9 +287,26 @@ impl RegionOpcode {
 pub struct RegionSpec {
     pub kind: RegionKind,
     pub status: RegionStatus,
-    /// Tamanho exato do blob capturado, quando suportada.
+    /// Tamanho máximo do blob capturado, quando suportada.
+    ///
+    /// Numa região de tamanho **medido** (`measured_page` com valor) este é o
+    /// teto do plano — o tamanho real é o que a medição devolveu e fica
+    /// registrado nos bytes do arquivo.
     pub len: usize,
     pub opcodes: Vec<RegionOpcode>,
+    /// Página da medição, quando o protocolo não declara o tamanho do bloco.
+    ///
+    /// `None` é a região de tamanho fixo (o `len` acima é o contrato). `Some(n)`
+    /// é a região **medida**: o backend lê páginas de `n` bytes até o fim do
+    /// bloco e o blob é a concatenação crua dessas páginas, com o tamanho que a
+    /// placa devolveu. Duas consequências, as duas de propósito:
+    ///
+    /// * a região é **opcional no arquivo** — uma placa que não responde à
+    ///   medição simplesmente não tem a região no backup, em vez de ter um blob
+    ///   inventado de zeros;
+    /// * o restore aceita a região só quando a placa a declara suportada; sem
+    ///   isso ela é pulada.
+    pub measured_page: Option<usize>,
 }
 
 impl RegionSpec {
@@ -270,6 +316,26 @@ impl RegionSpec {
             status: RegionStatus::Supported,
             len,
             opcodes,
+            measured_page: None,
+        }
+    }
+
+    /// Região cujo tamanho é medido na captura, em páginas de `page_bytes`.
+    ///
+    /// `max_len` é o teto plano do bloco (quantas páginas o protocolo declara ×
+    /// o tamanho de cada uma); o blob pode vir menor e nunca maior.
+    pub fn measured(
+        kind: RegionKind,
+        max_len: usize,
+        page_bytes: usize,
+        opcodes: Vec<RegionOpcode>,
+    ) -> Self {
+        Self {
+            kind,
+            status: RegionStatus::Supported,
+            len: max_len,
+            opcodes,
+            measured_page: Some(page_bytes),
         }
     }
 
@@ -281,11 +347,51 @@ impl RegionSpec {
             },
             len: 0,
             opcodes: Vec::new(),
+            measured_page: None,
+        }
+    }
+
+    /// Região que a família não expõe **e** cujo tamanho só existiria por
+    /// medição.
+    ///
+    /// A ausência no arquivo é o registro: sem opcode de leitura não há blob
+    /// nem tamanho a declarar, e uma entrada "não suportada" de zero bytes
+    /// fingiria uma região de tamanho fixo que a placa não tem. A matriz de
+    /// regiões continua mostrando o motivo.
+    pub fn unsupported_measured(
+        kind: RegionKind,
+        page_bytes: usize,
+        reason: impl Into<String>,
+    ) -> Self {
+        Self {
+            kind,
+            status: RegionStatus::Unsupported {
+                reason: reason.into(),
+            },
+            len: 0,
+            opcodes: Vec::new(),
+            measured_page: Some(page_bytes),
         }
     }
 
     pub fn is_supported(&self) -> bool {
         self.status.is_supported()
+    }
+
+    /// Região de tamanho medido (opcional no arquivo).
+    pub fn is_measured(&self) -> bool {
+        self.measured_page.is_some()
+    }
+
+    /// Se um blob deste tamanho é aceito para a região.
+    ///
+    /// Fixa: exatamente `len`. Medida: não vazio, múltiplo da página e dentro
+    /// do teto — nunca um blob cortado no meio de uma página.
+    pub fn accepts_len(&self, len: usize) -> bool {
+        match self.measured_page {
+            None => len == self.len,
+            Some(page) => len > 0 && len <= self.len && page > 0 && len % page == 0,
+        }
     }
 
     /// Primeiro opcode de escrita, se a região for gravável.
@@ -438,6 +544,41 @@ pub const ROYUAN_SETTINGS: usize = 8;
 /// `38554`.
 pub const ROYUAN_PER_KEY: usize = royuan_codec::per_key::LAYER_BYTES;
 
+/// Bytes de uma página do bloco magnético na **leitura**: o `0xE5` devolve o
+/// report inteiro e o fornecedor concatena os 64 bytes como vieram
+/// (`_getMulitMagnetismCMD`, `base_1ce4de03.pretty.js:831-841`).
+pub const MAGNETIC_PAGE_BYTES: usize = royuan_codec::REPORT_LEN;
+
+/// Sub-índice e contagem de páginas do bloco magnético, na ordem em que o
+/// fornecedor o lê (`getMultiMagnetismInfo`, `850-868`).
+///
+/// É a tabela do próprio protocolo, não um palpite: `sub 7` (modo por tecla,
+/// 2 páginas), `0`/`1` (curso mínimo/máximo, 4 cada), `2`/`3` (pressão de fire
+/// down/up), `4` (curso DKS), `10` (tempos DKS, 8 páginas), `5` (tempo MT),
+/// `9` (posição de snap), `252` (tipo de eixo) e `251` (zona morta do topo).
+/// Cada página é um report de 64 bytes, logo o bloco tem 38 páginas.
+pub const MAGNETIC_SUBS: [(u8, u8); 11] = royuan_codec::read::MAGNETISM_SUBS;
+
+const fn magnetic_page_count() -> usize {
+    let mut total = 0usize;
+    let mut index = 0usize;
+    while index < MAGNETIC_SUBS.len() {
+        total += MAGNETIC_SUBS[index].1 as usize;
+        index += 1;
+    }
+    total
+}
+
+/// Páginas do bloco magnético (38 na tabela do protocolo).
+pub const MAGNETIC_PAGES: usize = magnetic_page_count();
+
+/// Tamanho máximo do bloco magnético: 38 páginas × 64 = 2432 bytes.
+///
+/// O tamanho real é o **medido** na captura (a soma das páginas que a placa
+/// respondeu) e fica registrado no próprio arquivo, nos bytes da região; este
+/// número é o teto do plano, não uma promessa sobre a placa.
+pub const ROYUAN_MAGNETIC: usize = MAGNETIC_PAGES * MAGNETIC_PAGE_BYTES;
+
 /// Por que uma placa ROYUAN fica sem a região por tecla mesmo tendo o comando:
 /// sem o mapa tecla→LED do modelo não há como endereçar uma tecla.
 pub const PER_KEY_NO_LAYOUT: &str = "o registro do modelo não traz o mapa tecla→LED (contagem de LEDs e índices), então não há cor por tecla endereçável";
@@ -506,6 +647,42 @@ fn royuan_per_key_spec(family: royuan_codec::Family) -> RegionSpec {
             RegionOpcode::write("SAVE_CUSTOM_LAYER", family.custom_layer_set()),
         ],
     )
+}
+
+/// Região magnética de uma família ROYUAN.
+///
+/// O bloco é o do **gen2**: `GET_MULTI_MAGNETISM` (0xE5) por `[sub, 1, página]`
+/// e a escrita `SET_MULTI_MAGNETISM` (0x65), os opcodes que o fornecedor usa em
+/// `_getMulitMagnetismCMD`/`setMultiMagnetismInfo` (`base_1ce4de03.pretty.js`,
+/// `831-841` e `1025-1040`). Nada é interpretado: o blob é a concatenação crua
+/// das páginas de 64 bytes, na ordem sub → página, e o restore devolve os
+/// mesmos bytes.
+///
+/// O tamanho **não é chutado**: vem da tabela de páginas do protocolo
+/// ([`MAGNETIC_SUBS`], 38 páginas × 64 = 2432 no teto) e é **medido** na
+/// captura — a região guarda o que a placa devolveu. Placa que não responde à
+/// medição não ganha um bloco de zeros: a região fica ausente do arquivo.
+///
+/// O yc500 fica sem a região: nesta crate só o caminho gen2 tem a leitura
+/// medida, e inventar a do yc500 a partir da tabela de escrita seria chute.
+fn royuan_magnetic_spec(family: royuan_codec::Family) -> RegionSpec {
+    match family {
+        royuan_codec::Family::Gen2 => RegionSpec::measured(
+            RegionKind::Magnetic,
+            ROYUAN_MAGNETIC,
+            MAGNETIC_PAGE_BYTES,
+            vec![
+                RegionOpcode::read("GET_MULTI_MAGNETISM", 0xE5),
+                RegionOpcode::write("SET_MULTI_MAGNETISM", 0x65),
+            ],
+        ),
+        royuan_codec::Family::Yc500 => RegionSpec::unsupported_measured(
+            RegionKind::Magnetic,
+            MAGNETIC_PAGE_BYTES,
+            "o bloco magnético medido nesta crate é o do gen2 (0xE5/0x65, sub × página); \
+             o yc500 não tem leitura medida do bloco, então não é capturado nem inventado",
+        ),
+    }
 }
 
 /// A região por tecla **quando o layout do modelo é conhecido**.
@@ -587,6 +764,7 @@ pub fn specs_for(family: BoardFamily) -> Vec<RegionSpec> {
                         RegionOpcode::write("SET_SLEEPTIME", f.sleep_set()),
                     ],
                 ),
+                royuan_magnetic_spec(f),
             ]
         }
         BoardFamily::RoyuanGen2 => {
@@ -641,6 +819,7 @@ pub fn specs_for(family: BoardFamily) -> Vec<RegionSpec> {
                         RegionOpcode::write("SET_SLEEPTIME", f.sleep_set()),
                     ],
                 ),
+                royuan_magnetic_spec(f),
             ]
         }
         BoardFamily::Via => {
@@ -723,6 +902,11 @@ pub fn specs_for(family: BoardFamily) -> Vec<RegionSpec> {
                         ),
                     ],
                 ),
+                RegionSpec::unsupported_measured(
+                    RegionKind::Magnetic,
+                    MAGNETIC_PAGE_BYTES,
+                    "o VIA bruto não tem bloco magnético: o ponto de acionamento é QMK por tecla, não uma leitura de página ROYUAN",
+                ),
             ]
         }
         BoardFamily::Ruilianwei => {
@@ -802,6 +986,11 @@ pub fn specs_for(family: BoardFamily) -> Vec<RegionSpec> {
                     RegionKind::Settings,
                     "a 睿联威 documenta o comando 0x14 só para escrita (Win Lock/reset); sem leitura não há como capturar e reverter o bloco",
                 ),
+                RegionSpec::unsupported_measured(
+                    RegionKind::Magnetic,
+                    MAGNETIC_PAGE_BYTES,
+                    "a 睿联威 não expõe bloco magnético no protocolo desta crate (sem GET de página de acionamento); a região não é capturada nem inventada",
+                ),
             ]
         }
     }
@@ -818,7 +1007,7 @@ pub fn region_matrix() -> String {
             let spec = specs_for(family)
                 .into_iter()
                 .find(|spec| spec.kind == kind)
-                .expect("toda família lista as seis regiões");
+                .expect("toda família lista as sete regiões");
             out.push_str(&format!(
                 "{:<7}",
                 if spec.is_supported() { "S" } else { "U" }
@@ -854,6 +1043,18 @@ pub trait RegionBackend {
 
     /// Grava os bytes de uma região.
     fn write_region(&mut self, kind: RegionKind, bytes: &[u8]) -> Result<(), OpError>;
+
+    /// Se **esta placa** expõe a região.
+    ///
+    /// O provedor descreve a família; o backend descreve a placa. Uma região
+    /// que a família declara e a placa não tem (o bloco magnético de um gen2
+    /// sem eixo magnético, por exemplo) não é lida, não é escrita e não entra
+    /// como sucesso: entra como não suportada, com o motivo, e no restore é
+    /// pulada. O padrão é `true` — só quem sabe de uma exceção sobrescreve.
+    fn supports_region(&self, kind: RegionKind) -> bool {
+        let _ = kind;
+        true
+    }
 
     /// Imagem de desfazer usada pelo restore quando a conferência divergir.
     ///
@@ -928,12 +1129,13 @@ pub struct RegionBackup {
 }
 
 impl RegionBackup {
-    /// Captura todas as regiões do provedor, na ordem canônica.
+    /// Captura todas as regiões do provedor, na ordem canônica, sem abortar por
+    /// uma região que não responde.
     ///
-    /// Uma leitura curta ou falha aborta a captura inteira. O backend não é
-    /// tocado por escrita em nenhum momento — capturar nunca muda a placa.
-    /// Captura tolerante: uma região que não responde é gravada como não
-    /// suportada, com o motivo da falha, em vez de abortar tudo.
+    /// Uma região de tamanho fixo que falha é gravada como não suportada, com o
+    /// motivo da falha; uma região de tamanho **medido** que falha fica
+    /// simplesmente ausente do arquivo (não há blob inventado nem motivo para
+    /// inventar). O backend não é tocado por escrita em nenhum momento.
     ///
     /// Serve para o primeiro contato com uma placa real: o backup fica
     /// explicitamente incompleto (e escrever numa região que ele não capturou
@@ -954,6 +1156,10 @@ impl RegionBackup {
         let mut regions = Vec::new();
         for spec in provider.regions() {
             match &spec.status {
+                // Região medida que a família não expõe fica ausente do
+                // arquivo: sem blob e sem tamanho a declarar, a entrada seria
+                // uma região de zero bytes que a placa não tem.
+                RegionStatus::Unsupported { .. } if spec.is_measured() => {}
                 RegionStatus::Unsupported { reason } => regions.push(RegionDump {
                     kind: spec.kind,
                     status: RegionStatus::Unsupported {
@@ -961,12 +1167,26 @@ impl RegionBackup {
                     },
                     bytes: Vec::new(),
                 }),
+                RegionStatus::Supported if !backend.supports_region(spec.kind) => {
+                    if !spec.is_measured() {
+                        regions.push(RegionDump {
+                            kind: spec.kind,
+                            status: RegionStatus::Unsupported {
+                                reason: "a placa não expõe esta região (backend)".to_string(),
+                            },
+                            bytes: Vec::new(),
+                        });
+                    }
+                }
                 RegionStatus::Supported => match backend.read_region(spec.kind) {
-                    Ok(bytes) if bytes.len() == spec.len => regions.push(RegionDump {
+                    Ok(bytes) if spec.accepts_len(bytes.len()) => regions.push(RegionDump {
                         kind: spec.kind,
                         status: RegionStatus::Supported,
                         bytes,
                     }),
+                    // Medição que não fechou uma sequência de páginas inteiras:
+                    // não é blob, é leitura truncada. A região fica ausente.
+                    Ok(_) if spec.is_measured() => {}
                     Ok(bytes) => regions.push(RegionDump {
                         kind: spec.kind,
                         status: RegionStatus::Unsupported {
@@ -978,6 +1198,7 @@ impl RegionBackup {
                         },
                         bytes: Vec::new(),
                     }),
+                    Err(_) if spec.is_measured() => {}
                     Err(error) => regions.push(RegionDump {
                         kind: spec.kind,
                         status: RegionStatus::Unsupported {
@@ -998,6 +1219,18 @@ impl RegionBackup {
         })
     }
 
+    /// Captura todas as regiões do provedor, na ordem canônica.
+    ///
+    /// Uma leitura curta ou falha de uma região de tamanho fixo aborta a
+    /// captura inteira. O backend não é tocado por escrita em nenhum momento —
+    /// capturar nunca muda a placa.
+    ///
+    /// A região de tamanho **medido** (`RegionSpec::measured_page`) é a
+    /// exceção, e só ela: o tamanho dela é o que a medição devolveu, então uma
+    /// placa que não responde à medição não tem o bloco — a região fica ausente
+    /// do arquivo, em vez de virar zeros ou derrubar o backup das outras
+    /// regiões. É o que mantém uma placa sem eixo magnético capturável e o que
+    /// impede um bloco inventado de ser restaurado por cima do estado real.
     pub fn capture<B: RegionBackend + ?Sized>(
         backend: &mut B,
         provider: &dyn RegionProvider,
@@ -1014,6 +1247,10 @@ impl RegionBackup {
         let mut regions = Vec::new();
         for spec in provider.regions() {
             match &spec.status {
+                // Região medida que a família não expõe fica ausente do
+                // arquivo: sem blob e sem tamanho a declarar, a entrada seria
+                // uma região de zero bytes que a placa não tem.
+                RegionStatus::Unsupported { .. } if spec.is_measured() => {}
                 RegionStatus::Unsupported { reason } => regions.push(RegionDump {
                     kind: spec.kind,
                     status: RegionStatus::Unsupported {
@@ -1021,15 +1258,33 @@ impl RegionBackup {
                     },
                     bytes: Vec::new(),
                 }),
+                RegionStatus::Supported if !backend.supports_region(spec.kind) => {
+                    if spec.is_measured() {
+                        continue;
+                    }
+                    regions.push(RegionDump {
+                        kind: spec.kind,
+                        status: RegionStatus::Unsupported {
+                            reason: "a placa não expõe esta região (backend)".to_string(),
+                        },
+                        bytes: Vec::new(),
+                    });
+                }
                 RegionStatus::Supported => {
-                    let bytes =
-                        backend
-                            .read_region(spec.kind)
-                            .map_err(|e| OpError::ReadFailed {
+                    let bytes = match backend.read_region(spec.kind) {
+                        Ok(bytes) => bytes,
+                        Err(_) if spec.is_measured() => continue,
+                        Err(e) => {
+                            return Err(OpError::ReadFailed {
                                 region: spec.kind.name().to_string(),
                                 reason: e.to_string(),
-                            })?;
-                    if bytes.len() != spec.len {
+                            })
+                        }
+                    };
+                    if !spec.accepts_len(bytes.len()) {
+                        if spec.is_measured() {
+                            continue;
+                        }
                         return Err(OpError::ShortRead {
                             region: spec.kind.name().to_string(),
                             got: bytes.len(),
@@ -1089,19 +1344,30 @@ impl RegionBackup {
         Ok(backup)
     }
 
-    /// Recusa schema antigo em vez de reinterpretar tamanhos.
+    /// Recusa schema fora da faixa [v2, v3] em vez de reinterpretar tamanhos.
     ///
     /// Um backup v1 mediu o gen2 com a geometria de escrita (8 perfis, duas
     /// camadas, Fn zerada): os offsets de `keymap_layers` não valem para o
     /// blob v2, e ler os bytes antigos como se fossem novos gravaria o perfil
-    /// errado no lugar errado. A mensagem diz o que fazer.
+    /// errado no lugar errado. Um v2 continua valendo (v3 só acrescentou a
+    /// região magnética opcional, sem mover nenhum offset). Um v4+ é mais novo
+    /// que este código e também não pode ser adivinhado. A mensagem diz o que
+    /// fazer em cada caso.
     pub fn check_schema(&self) -> Result<(), String> {
-        if self.schema == REGION_SCHEMA {
+        if self.schema == REGION_SCHEMA || self.schema == REGION_SCHEMA_MIN {
             return Ok(());
         }
+        if self.schema > REGION_SCHEMA {
+            return Err(format!(
+                "schema de backup por região {} é mais novo que o suportado ({REGION_SCHEMA}): \
+                 este código não conhece as regiões nem os tamanhos que ele declara; \
+                 atualize a ferramenta antes de aplicar ou restaurar este arquivo",
+                self.schema
+            ));
+        }
         Err(format!(
-            "schema de backup por região {} não é o suportado ({REGION_SCHEMA}): \
-             o formato antigo media o keymap gen2 com 8 perfis e a camada Fn zerada, \
+            "schema de backup por região {} não é suportado ({REGION_SCHEMA_MIN}..={REGION_SCHEMA}): \
+             o formato v1 media o keymap gen2 com 8 perfis e a camada Fn zerada, \
              então os tamanhos e os offsets não conferem; capture um backup novo \
              desta placa antes de aplicar ou restaurar",
             self.schema
@@ -1155,6 +1421,13 @@ impl RegionBackup {
     }
 
     /// Recusa um backup cujo conjunto de regiões não é exatamente o da placa.
+    ///
+    /// Duas tolerâncias, as duas explícitas:
+    ///
+    /// * uma região de tamanho **medido** pode faltar no arquivo (a placa não
+    ///   respondeu à medição, ou o arquivo é de um schema anterior à região);
+    /// * nenhuma região a mais é aceita, nenhuma região de tamanho fixo pode
+    ///   faltar e a ordem canônica continua sendo conferida.
     pub fn verify_matches(&self, provider: &dyn RegionProvider) -> Result<(), OpError> {
         if let Err(reason) = self.check_schema() {
             return Err(OpError::BackupUnreadable {
@@ -1174,14 +1447,29 @@ impl RegionBackup {
             });
         }
         let specs = provider.regions();
-        if self.regions.len() != specs.len() {
+        if self.regions.len() > specs.len() {
             return Err(OpError::RegionSetMismatch {
                 backup: format!("{} regiões", self.regions.len()),
                 board: format!("{} regiões", specs.len()),
-                detail: "contagem de regiões diferente".to_string(),
+                detail: "o arquivo tem regiões que a grade desta placa não tem".to_string(),
             });
         }
-        for (dump, spec) in self.regions.iter().zip(specs.iter()) {
+        for dump in &self.regions {
+            if !specs.iter().any(|spec| spec.kind == dump.kind) {
+                return Err(OpError::RegionSetMismatch {
+                    backup: dump.kind.name().to_string(),
+                    board: provider.family().name().to_string(),
+                    detail: "região do arquivo que a família da placa não endereça".to_string(),
+                });
+            }
+        }
+        // Ordem: o arquivo, filtrado às regiões que ele traz, tem de ser uma
+        // subsequência da grade na ordem canônica.
+        let present: Vec<&RegionSpec> = specs
+            .iter()
+            .filter(|spec| self.region(spec.kind).is_some())
+            .collect();
+        for (dump, spec) in self.regions.iter().zip(present.iter()) {
             if dump.kind != spec.kind {
                 return Err(OpError::RegionSetMismatch {
                     backup: dump.kind.name().to_string(),
@@ -1205,11 +1493,22 @@ impl RegionBackup {
             if !dump_supported {
                 continue;
             }
-            if spec.is_supported() && dump.bytes.len() != spec.len {
+            if spec.is_supported() && !spec.accepts_len(dump.bytes.len()) {
                 return Err(OpError::ShortRead {
                     region: dump.kind.name().to_string(),
                     got: dump.bytes.len(),
                     expected: spec.len,
+                });
+            }
+        }
+        // Nenhuma região obrigatória pode faltar: só a de tamanho medido é
+        // opcional no arquivo.
+        for spec in &specs {
+            if self.region(spec.kind).is_none() && !spec.is_measured() {
+                return Err(OpError::RegionSetMismatch {
+                    backup: format!("sem {}", spec.kind.name()),
+                    board: format!("{} regiões", specs.len()),
+                    detail: "região obrigatória ausente do arquivo".to_string(),
                 });
             }
         }
@@ -1709,9 +2008,16 @@ pub fn restore_region_backup_selected_report<B: RegionBackend + ?Sized>(
     let mut report = RestoreReport::default();
 
     for spec in provider.regions() {
-        let dump = backup
-            .region(spec.kind)
-            .expect("verify_matches garantiu todas as regiões");
+        let dump = match backup.region(spec.kind) {
+            Some(dump) => dump,
+            // Região ausente do arquivo não faz parte deste restore: o arquivo
+            // não a declarou (região medida que a placa não respondeu na
+            // captura, ou backup anterior a ela), então não há linha — nem
+            // sucesso, nem "pulada", porque não havia o que restaurar. A
+            // distinção importa: uma região **declarada** no arquivo e não
+            // suportada pela placa entra como `Skipped`, mais abaixo.
+            None => continue,
+        };
         // Região que a placa não declara suportada, ou que o backup não
         // conseguiu ler, não é escrita nem conferida: não há bytes para repor.
         let unsupported = match (&spec.status, &dump.status) {
@@ -1724,6 +2030,20 @@ pub fn restore_region_backup_selected_report<B: RegionBackend + ?Sized>(
                 kind: spec.kind,
                 outcome: RegionRestore::Skipped {
                     reason: format!("não suportada — {reason}"),
+                },
+                writes: 0,
+                bytes: 0,
+            });
+            continue;
+        }
+        // A família declara a região, mas esta placa não a expõe: pular é a
+        // única resposta honesta (escrever num bloco que a placa não tem é
+        // inventar estado, e um GET de conferência voltaria eco).
+        if !backend.supports_region(spec.kind) {
+            report.lines.push(RegionRestoreLine {
+                kind: spec.kind,
+                outcome: RegionRestore::Skipped {
+                    reason: "não suportada por esta placa — não é lida nem escrita".to_string(),
                 },
                 writes: 0,
                 bytes: 0,
@@ -1829,6 +2149,11 @@ pub fn restore_region_backup_selected_report<B: RegionBackend + ?Sized>(
 /// Uma linha do plano para uma região: estado, tamanho e opcodes nomeados.
 fn spec_line(spec: &RegionSpec, bytes: usize) -> String {
     match &spec.status {
+        RegionStatus::Unsupported { reason } if spec.is_measured() => format!(
+            "  região {}: não suportada — {} (região medida: ausente do arquivo)",
+            spec.kind.name(),
+            reason
+        ),
         RegionStatus::Unsupported { reason } => format!(
             "  região {}: não suportada — {} (registrada no backup, não gravada)",
             spec.kind.name(),
@@ -1849,10 +2174,19 @@ fn spec_line(spec: &RegionSpec, bytes: usize) -> String {
                 .map(|op| format!("{:#04x} {}", op.code, op.name))
                 .collect::<Vec<_>>()
                 .join(", ");
+            // Região de tamanho medido não promete o `len`: o plano mostra o
+            // teto e a página, e o arquivo guarda o tamanho que a placa deu.
+            let size = match spec.measured_page {
+                Some(page) => format!(
+                    "tamanho medido, até {} bytes em páginas de {} (ausente se a placa não responder)",
+                    spec.len, page
+                ),
+                None if bytes == 0 => format!("{} bytes", spec.len),
+                None => format!("{bytes} bytes"),
+            };
             format!(
-                "  região {}: suportada ({} bytes) — lê {}; {}",
+                "  região {}: suportada ({size}) — lê {}; {}",
                 spec.kind.name(),
-                bytes,
                 reads,
                 if writes.is_empty() {
                     "somente leitura".to_string()

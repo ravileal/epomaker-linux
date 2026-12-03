@@ -2,7 +2,7 @@
 //!
 //! Até aqui o ROYUAN só tinha o caminho de páginas de [`crate::write_path`]:
 //! oito perfis, duas camadas, `LEDPARAM` — e nada de cor por tecla. O modelo de
-//! regiões de `epomaker-ops` já descreve seis regiões para yc500 e gen2,
+//! regiões de `epomaker-ops` já descreve sete regiões para yc500 e gen2,
 //! incluindo `per_key_lighting`, mas a CLI não tinha um backend ROYUAN que o
 //! implementasse sobre HID real: só o dublê de teste [`epomaker_ops::RegionSim`].
 //!
@@ -39,6 +39,17 @@
 //!   ficam fora de propósito — a leitura devolve campos em offsets diferentes
 //!   dos da escrita (`PROTOCOL.md`, "Sleep timers") e um restore cego poderia
 //!   zerar temporizadores que não foram lidos.
+//!
+//! * `magnetic` — o bloco do ponto de acionamento por tecla do **gen2**:
+//!   `GET_MULTI_MAGNETISM` (`0xE5`) por `[sub, 1, página]`, 38 páginas de 64
+//!   bytes na tabela do protocolo ([`epomaker_ops::MAGNETIC_SUBS`]), guardadas
+//!   **como vieram**; a escrita é `SET_MULTI_MAGNETISM` (`0x65`) com o mesmo
+//!   `[sub, 1, página, último]` e o payload da página em 56 bytes, como o
+//!   fornecedor pagina (`setMultiMagnetismInfo`, `base_1ce4de03.pretty.js`
+//!   `1025-1040`). Nada é interpretado: o restore reescreve as mesmas páginas
+//!   e a conferência é byte a byte. O tamanho é o medido na leitura (2432 no
+//!   teto); a região é opcional no arquivo, então uma placa que não responde
+//!   ao `0xE5` fica sem ela em vez de ganhar um bloco inventado.
 //!
 //! Toda leitura classifica a resposta em três vias — `RESPOSTA`, `RESPOSTA_VAZIA`
 //! e `ECO` ([`crate::read_plan::ReplyClass`]) — em vez da regra antiga "frame
@@ -87,6 +98,7 @@ use std::time::Duration;
 use epomaker_hid::{packet, Transport, REPORT_LEN};
 use epomaker_ops::{
     page_count, page_len, royuan_keymap_bytes, BoardFamily, OpError, RegionBackend, RegionKind,
+    MAGNETIC_PAGE_BYTES, MAGNETIC_SUBS, ROYUAN_MAGNETIC,
 };
 use royuan_codec::macro_blob::{MACRO_BYTES, MACRO_SLOTS};
 use royuan_codec::per_key::{
@@ -141,6 +153,10 @@ const MACRO_WRITE_PAGES: usize = MACRO_BYTES.div_ceil(BULK_PAYLOAD);
 const MACRO_LAST_PAGE_BYTES: usize = MACRO_BYTES - (MACRO_WRITE_PAGES - 1) * BULK_PAYLOAD;
 /// Bytes do bloco de opções (`settings`).
 const SETTINGS_BYTES: usize = 8;
+/// `GET_MULTI_MAGNETISM`: o bloco magnético por sub-índice e página.
+pub const MAGNETIC_OPCODE_GET: u8 = 0xE5;
+/// `SET_MULTI_MAGNETISM`: a escrita do mesmo bloco (`0xE5 ^ 0x80`).
+pub const MAGNETIC_OPCODE_SET: u8 = 0x65;
 /// Nonce do byte 1 nos GETs de configuração.
 ///
 /// O pedido do fornecedor de um GET é só o opcode; o byte 1 nunca é campo de
@@ -626,6 +642,121 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         Ok(bytes)
     }
 
+    /// Lê o bloco magnético **cru**, página por página, como o fornecedor.
+    ///
+    /// `0xE5` leva `[sub, 1, página]` (`n[1]=t, n[2]=1, n[3]=a`,
+    /// `base_1ce4de03.pretty.js:833-836`) e devolve o report inteiro; o
+    /// fornecedor concatena os 64 bytes sem cortar cabeçalho
+    /// (`_getMulitMagnetismCMD`, `831-841`). Aqui é a mesma coisa: o blob é a
+    /// concatenação das páginas, na ordem `MAGNETIC_SUBS` → página, guardadas
+    /// **como vieram**. Nada é interpretado, nada é reordenado.
+    ///
+    /// O tamanho vem da tabela do protocolo (não é chute): 11 sub-índices, 38
+    /// páginas de 64 = 2432 no teto. Eco no `0xE5` (a placa não tem o bloco)
+    /// é erro de leitura: quem decide se a região entra no arquivo é o modelo
+    /// de regiões, e a região medida fica ausente em vez de zerada.
+    ///
+    /// Só o gen2: o yc500 não tem leitura medida desta crate.
+    fn read_magnetic(&mut self) -> Result<Vec<u8>, OpError> {
+        let region = "magnetic";
+        if self.family != Family::Gen2 {
+            return Err(OpError::UnsupportedRegion {
+                region: region.to_string(),
+                reason: "o bloco magnético medido é o do gen2 (0xE5/0x65)".to_string(),
+            });
+        }
+        let mut out = Vec::with_capacity(ROYUAN_MAGNETIC);
+        let mut first = true;
+        for (sub, pages) in MAGNETIC_SUBS {
+            for page in 0..pages {
+                if !first {
+                    let gap = self.read_gap;
+                    (self.sleeper)(gap);
+                }
+                first = false;
+                let reply = self
+                    .get(MAGNETIC_OPCODE_GET, &[sub, 1, page], region)
+                    .map_err(|error| OpError::ReadFailed {
+                        region: format!("{region} (sub {sub}, página {page})"),
+                        reason: error.to_string(),
+                    })?;
+                // Os 64 bytes como vieram: a página de leitura ocupa o report
+                // inteiro (layout `Bare`), inclusive os bytes que parecem
+                // cabeçalho — não há cabeçalho para descartar.
+                out.extend_from_slice(&reply);
+            }
+        }
+        debug_assert_eq!(out.len(), ROYUAN_MAGNETIC);
+        Ok(out)
+    }
+
+    /// Reescreve o bloco magnético com a geometria de escrita do fornecedor.
+    ///
+    /// `SET_MULTI_MAGNETISM` (`0x65`) leva `[0x65, sub, 1, página, último]`,
+    /// zeros nos bytes 5..8 e o payload em 56 bytes a partir do offset 8
+    /// (`setMultiMagnetismInfo`, `1025-1040`: `d[0]=0x65, d[1]=sub, d[2]=1`,
+    /// depois `d[3]=R, d[4]=último` e `new Uint8Array([...d, ...Y])` com
+    /// `g.slice(R*56, (R+1)*56)`). O bloco é fatiado em 56 bytes por página,
+    /// dentro de cada sub-índice, com o flag de último na última fatia — o
+    /// mesmo caminho que o macro usa, e nenhum byte fora do bloco é inventado.
+    ///
+    /// A leitura é de 64 bytes por página e a escrita de 56: são as duas
+    /// geometrias do mesmo bloco no protocolo, e por isso o blob é gravado
+    /// fatiado, não página a página.
+    fn write_magnetic(&mut self, bytes: &[u8]) -> Result<(), OpError> {
+        let region = "magnetic";
+        if self.family != Family::Gen2 {
+            return Err(OpError::UnsupportedRegion {
+                region: region.to_string(),
+                reason: "o bloco magnético medido é o do gen2 (0xE5/0x65)".to_string(),
+            });
+        }
+        if bytes.is_empty()
+            || bytes.len() > ROYUAN_MAGNETIC
+            || bytes.len() % MAGNETIC_PAGE_BYTES != 0
+        {
+            return Err(OpError::WriteFailed {
+                region: region.to_string(),
+                reason: format!(
+                    "bloco magnético de {} bytes não é uma sequência de páginas de {} \
+                     (teto {} bytes); o arquivo não é o que esta placa lê",
+                    bytes.len(),
+                    MAGNETIC_PAGE_BYTES,
+                    ROYUAN_MAGNETIC
+                ),
+            });
+        }
+        let mut offset = 0usize;
+        for (sub, pages) in MAGNETIC_SUBS {
+            if offset >= bytes.len() {
+                break;
+            }
+            let take = (pages as usize * MAGNETIC_PAGE_BYTES).min(bytes.len() - offset);
+            let sub_bytes = &bytes[offset..offset + take];
+            offset += take;
+            let total = sub_bytes.len().div_ceil(BULK_PAYLOAD);
+            for (page, chunk) in sub_bytes.chunks(BULK_PAYLOAD).enumerate() {
+                let last = page + 1 == total;
+                let mut report = frame::frame_with(
+                    MAGNETIC_OPCODE_SET,
+                    &[sub, 1, page as u8, u8::from(last)],
+                );
+                frame::place_payload(&mut report, BULK_OFFSET, chunk).map_err(|error| {
+                    OpError::WriteFailed {
+                        region: region.to_string(),
+                        reason: error.to_string(),
+                    }
+                })?;
+                let report = frame::seal(report, ChecksumSlot::Byte7);
+                self.pace_before_transfer();
+                self.put(report, region)?;
+            }
+        }
+        debug_assert_eq!(offset, bytes.len(), "o bloco cobriu os sub-índices");
+        self.pace_after_batch();
+        Ok(())
+    }
+
     /// Lê os quatro GETs de configuração com a classificação de três vias.
     ///
     /// O blob da região só carrega o `KBOPTION` (seis bytes) e o debounce; o
@@ -1084,6 +1215,7 @@ impl<IO: FrameIo> RegionBackend for RoyuanRegion<IO> {
             RegionKind::Macros => self.read_macros(),
             RegionKind::PerKeyLighting => self.read_per_key(),
             RegionKind::Settings => self.read_settings(),
+            RegionKind::Magnetic => self.read_magnetic(),
         }
     }
 
@@ -1097,7 +1229,16 @@ impl<IO: FrameIo> RegionBackend for RoyuanRegion<IO> {
             RegionKind::Macros => self.write_macros(bytes),
             RegionKind::PerKeyLighting => self.write_per_key(bytes),
             RegionKind::Settings => self.write_settings(bytes),
+            RegionKind::Magnetic => self.write_magnetic(bytes),
         }
+    }
+
+    /// A placa gen2 expõe o bloco magnético; o yc500 não tem a leitura medida.
+    fn supports_region(&self, kind: RegionKind) -> bool {
+        if kind == RegionKind::Magnetic {
+            return self.family == Family::Gen2;
+        }
+        true
     }
 
     /// Nenhuma região ROYUAN é lida logo antes da escrita.
@@ -2072,5 +2213,275 @@ mod tests {
         assert_eq!(values.verdicts[2].0, "GET_PROFILE");
         assert_eq!(values.verdicts[2].1, ReplyClass::Answer);
         assert_eq!(region.io().frames_for(Family::Gen2.profile_get()), 2);
+    }
+    // ------------------------------------------------------- bloco magnético
+
+    /// Firmware falso do bloco magnético: guarda as 38 páginas de 64 bytes
+    /// (sub → página) e aplica as escritas de 56 bytes na mesma estrutura.
+    struct MagneticBoard {
+        /// Bloco cru, na ordem `MAGNETIC_SUBS` → página, 64 bytes cada.
+        block: Vec<u8>,
+        /// Eco em toda leitura `0xE5` (placa sem o bloco medida).
+        echo_reads: bool,
+        /// Todo frame que passou pelo fio.
+        sent: Vec<[u8; REPORT_LEN]>,
+    }
+
+    impl MagneticBoard {
+        fn new() -> Self {
+            let block: Vec<u8> = (0..ROYUAN_MAGNETIC)
+                .map(|index| (index as u8).wrapping_mul(53).wrapping_add(0x40))
+                .collect();
+            Self {
+                block,
+                echo_reads: false,
+                sent: Vec::new(),
+            }
+        }
+
+        /// Offset do começo de um sub-índice no bloco.
+        fn sub_offset(sub: u8) -> usize {
+            let mut offset = 0usize;
+            for (candidate, pages) in MAGNETIC_SUBS {
+                if candidate == sub {
+                    return offset;
+                }
+                offset += pages as usize * MAGNETIC_PAGE_BYTES;
+            }
+            panic!("sub {sub} não está na tabela do protocolo");
+        }
+
+        fn pages_of(sub: u8) -> usize {
+            MAGNETIC_SUBS
+                .iter()
+                .find(|(candidate, _)| *candidate == sub)
+                .map(|(_, pages)| *pages as usize)
+                .unwrap()
+        }
+
+        fn frames_for(&self, opcode: u8) -> usize {
+            self.sent.iter().filter(|frame| frame[0] == opcode).count()
+        }
+
+        fn handle(&mut self, frame: &[u8; REPORT_LEN]) -> Option<[u8; REPORT_LEN]> {
+            if frame[0] == Family::Gen2.identify() {
+                let mut reply = [0u8; REPORT_LEN];
+                reply[0] = frame[0];
+                reply[1..3].copy_from_slice(&0x3151u16.to_le_bytes());
+                reply[3..5].copy_from_slice(&0x5041u16.to_le_bytes());
+                return Some(reply);
+            }
+            match frame[0] {
+                MAGNETIC_OPCODE_GET => {
+                    if self.echo_reads {
+                        return Some(*frame);
+                    }
+                    let sub = frame[1];
+                    let page = frame[3] as usize;
+                    assert!(page < Self::pages_of(sub), "página fora do sub");
+                    let start = Self::sub_offset(sub) + page * MAGNETIC_PAGE_BYTES;
+                    let mut reply = [0u8; REPORT_LEN];
+                    reply.copy_from_slice(&self.block[start..start + MAGNETIC_PAGE_BYTES]);
+                    Some(reply)
+                }
+                MAGNETIC_OPCODE_SET => {
+                    let sub = frame[1];
+                    let page = frame[3] as usize;
+                    let last = frame[4];
+                    let start = Self::sub_offset(sub) + page * BULK_PAYLOAD;
+                    let end = (Self::sub_offset(sub)
+                        + Self::pages_of(sub) * MAGNETIC_PAGE_BYTES)
+                        .min(start + BULK_PAYLOAD);
+                    assert!(
+                        start < end,
+                        "a escrita não pode sair do bloco do sub {sub}"
+                    );
+                    let len = end - start;
+                    self.block[start..start + len]
+                        .copy_from_slice(&frame[BULK_OFFSET..BULK_OFFSET + len]);
+                    // O flag de último é do fornecedor: só a última fatia do
+                    // sub o levanta.
+                    let total = (Self::pages_of(sub) * MAGNETIC_PAGE_BYTES)
+                        .div_ceil(BULK_PAYLOAD);
+                    assert_eq!(
+                        last,
+                        u8::from(page + 1 == total),
+                        "sub {sub} página {page}: flag de último errado"
+                    );
+                    None
+                }
+                _ => None,
+            }
+        }
+    }
+
+    impl FrameIo for MagneticBoard {
+        fn send_frame(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+            self.sent.push(*frame);
+            self.handle(frame);
+            Ok(())
+        }
+
+        fn recv_frame(&mut self) -> Result<[u8; REPORT_LEN], String> {
+            Err("o dublê responde no exchange".to_string())
+        }
+
+        fn exchange(
+            &mut self,
+            frame: &[u8; REPORT_LEN],
+            _settle_ms: u64,
+        ) -> Result<[u8; REPORT_LEN], String> {
+            self.sent.push(*frame);
+            self.handle(frame)
+                .ok_or_else(|| "leitura magnética sem resposta".to_string())
+        }
+    }
+
+    #[test]
+    fn the_magnetic_block_is_read_page_by_page_as_it_came() {
+        let board = MagneticBoard::new();
+        let expected = board.block.clone();
+        let mut backend = RoyuanRegion::new(board, Family::Gen2).with_sleeper(|_| {});
+
+        let bytes = backend
+            .read_region(RegionKind::Magnetic)
+            .expect("o 0xE5 responde");
+        assert_eq!(bytes.len(), ROYUAN_MAGNETIC);
+        assert_eq!(bytes.len(), 38 * 64, "38 páginas de 64 bytes");
+        assert_eq!(bytes, expected, "os bytes vão como vieram, sem reordenar");
+        assert_eq!(
+            backend.io().frames_for(MAGNETIC_OPCODE_GET),
+            38,
+            "uma leitura por página da tabela"
+        );
+        // Nada de escrita durante a captura.
+        assert_eq!(backend.io().frames_for(MAGNETIC_OPCODE_SET), 0);
+    }
+
+    #[test]
+    fn a_magnetic_restore_rewrites_the_same_pages_byte_for_byte() {
+        let prov = epomaker_ops::provider(BoardFamily::RoyuanGen2);
+        let identity = epomaker_ops::RegionIdentity::new(0x3151, 0x5041, "magnética");
+        let mut backend = RoyuanRegion::new(MagneticBoard::new(), Family::Gen2).with_sleeper(|_| {});
+        // Captura tolerante: este dublê só responde identidade e o bloco
+        // magnético; as outras regiões ficam registradas como não suportadas
+        // sem derrubar a captura do bloco.
+        let backup = epomaker_ops::RegionBackup::capture_tolerant(
+            &mut backend,
+            prov.as_ref(),
+            identity,
+            "antes",
+        )
+        .expect("captura com o bloco");
+        let target = backup.region(RegionKind::Magnetic).unwrap().bytes.clone();
+        assert_eq!(target.len(), ROYUAN_MAGNETIC);
+
+        // Edição simulada: um byte em cada página.
+        for page in 0..38 {
+            backend.io_mut().block[page * MAGNETIC_PAGE_BYTES + 5] ^= 0x77;
+        }
+        assert_ne!(backend.io().block, target);
+
+        let report = epomaker_ops::restore_region_backup_report(
+            &mut backend,
+            prov.as_ref(),
+            &backup,
+        )
+        .expect("o restore magnético completa");
+        let line = report.line(RegionKind::Magnetic).expect("linha magnética");
+        assert_eq!(line.outcome, epomaker_ops::RegionRestore::Restored);
+        assert_eq!(line.bytes, ROYUAN_MAGNETIC);
+        assert!(line.writes > 0);
+        assert_eq!(backend.io().block, target, "páginas iguais, byte a byte");
+        assert_eq!(
+            backend.io().frames_for(MAGNETIC_OPCODE_SET),
+            50,
+            "soma de ceil(páginas*64/56) por sub: 3+5*5+10+3+3+3+3"
+        );
+        assert_eq!(report.unverifiable().len(), 0);
+        assert_eq!(report.restored(), 1, "só a magnética tinha blob no backup");
+    }
+
+    #[test]
+    fn a_board_that_echoes_the_magnetic_read_leaves_the_region_out() {
+        let prov = epomaker_ops::provider(BoardFamily::RoyuanGen2);
+        let identity = epomaker_ops::RegionIdentity::new(0x3151, 0x5041, "sem bloco");
+        let mut board = MagneticBoard::new();
+        board.echo_reads = true;
+        let mut backend = RoyuanRegion::new(board, Family::Gen2).with_sleeper(|_| {});
+
+        let backup = epomaker_ops::RegionBackup::capture_tolerant(
+            &mut backend,
+            prov.as_ref(),
+            identity,
+            "sem bloco",
+        )
+        .expect("eco na região medida não derruba a captura");
+        assert!(
+            backup.region(RegionKind::Magnetic).is_none(),
+            "sem resposta não há bloco: nada de zeros"
+        );
+        assert_eq!(backup.regions.len(), 6);
+
+        let report =
+            epomaker_ops::restore_region_backup_report(&mut backend, prov.as_ref(), &backup)
+                .expect("restore das outras regiões");
+        assert!(
+            report.line(RegionKind::Magnetic).is_none(),
+            "região fora do manifesto não vira linha de restore"
+        );
+        // As cinco regiões que o dublê não responde foram registradas como não
+        // suportadas e são puladas — a magnética nem entra na conta.
+        assert_eq!(report.skipped(), 5);
+        assert_eq!(backend.io().frames_for(MAGNETIC_OPCODE_SET), 0);
+    }
+
+    #[test]
+    fn the_magnetic_write_carries_sub_page_and_last_at_the_vendor_offset() {
+        let mut backend = RoyuanRegion::new(MagneticBoard::new(), Family::Gen2).with_sleeper(|_| {});
+        let target = backend.read_region(RegionKind::Magnetic).unwrap();
+        backend
+            .write_region(RegionKind::Magnetic, &target)
+            .expect("o bloco do próprio backup é gravável");
+
+        let frames: Vec<[u8; REPORT_LEN]> = backend
+            .io()
+            .sent
+            .iter()
+            .copied()
+            .filter(|frame| frame[0] == MAGNETIC_OPCODE_SET)
+            .collect();
+        assert_eq!(frames.len(), 50);
+        let first = frames[0];
+        // Sub 7 (modo por tecla) tem 2 páginas de 64 = 3 fatias de 56: o flag
+        // de último só vai na terceira.
+        assert_eq!(&first[..6], &[MAGNETIC_OPCODE_SET, 7, 1, 0, 0, 0]);
+        assert_eq!(&frames[2][..6], &[MAGNETIC_OPCODE_SET, 7, 1, 2, 1, 0]);
+        assert_eq!(
+            &first[BULK_OFFSET..BULK_OFFSET + BULK_PAYLOAD],
+            &target[..BULK_PAYLOAD],
+            "o payload começa no offset 8, como o fornecedor monta"
+        );
+        // Checksum do byte 7: 0xFF - soma(0..=6).
+        let sum: u8 = first[..7].iter().fold(0u8, |a, b| a.wrapping_add(*b));
+        assert_eq!(sum.wrapping_add(first[7]), 0xFF);
+
+        // A escrita recusa blob que não é sequência de páginas do plano.
+        let error = backend
+            .write_region(RegionKind::Magnetic, &[0u8; 8])
+            .expect_err("8 bytes não é bloco magnético");
+        assert!(error.to_string().contains("não é uma sequência de páginas"));
+    }
+
+    #[test]
+    fn the_yc500_does_not_claim_the_magnetic_block() {
+        let board = MagneticBoard::new();
+        let mut backend = RoyuanRegion::new(board, Family::Yc500).with_sleeper(|_| {});
+        assert!(!backend.supports_region(RegionKind::Magnetic));
+        assert!(backend.read_region(RegionKind::Magnetic).is_err());
+        let error = backend
+            .write_region(RegionKind::Magnetic, &[0u8; 64])
+            .expect_err("yc500 não tem o bloco medido");
+        assert!(error.to_string().contains("gen2"));
     }
 }

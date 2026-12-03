@@ -69,7 +69,11 @@ impl RegionSim {
     pub fn new(family: BoardFamily) -> Self {
         let mut data = BTreeMap::new();
         for spec in crate::region::specs_for(family) {
-            if spec.is_supported() {
+            // Região de tamanho medido não é semeada: o dublê não tem o bloco, e
+            // semear um blob de pad seria devolver bytes que a placa nunca deu.
+            // Ela fica ausente do backup, que é o estado de uma placa sem o
+            // bloco.
+            if spec.is_supported() && !spec.is_measured() {
                 data.insert(spec.kind, seed_region(family, spec.kind, spec.len));
             }
         }
@@ -169,6 +173,12 @@ impl RegionSim {
 impl RegionBackend for RegionSim {
     fn family(&self) -> BoardFamily {
         self.family
+    }
+
+    /// A placa simulada tem exatamente as regiões semeadas: o que não está no
+    /// mapa não existe nela, e uma região medida sem estado é pulada.
+    fn supports_region(&self, kind: RegionKind) -> bool {
+        self.data.contains_key(&kind)
     }
 
     fn read_region(&mut self, kind: RegionKind) -> Result<Vec<u8>, OpError> {
@@ -312,6 +322,12 @@ impl RegionBackend for SimulatedKeyboard {
             RegionKind::Macros => Ok(self.macro_blob().to_vec()),
             RegionKind::PerKeyLighting => Ok(self.per_key_block().to_vec()),
             RegionKind::Settings => Ok(self.settings().to_vec()),
+            RegionKind::Magnetic => Err(OpError::UnsupportedRegion {
+                region: kind.name().to_string(),
+                reason: "o dublê de teclado não modela o bloco magnético (sem hardware \
+                         magnético simulado); a região fica ausente do backup"
+                    .to_string(),
+            }),
         }
     }
 
@@ -413,7 +429,16 @@ impl RegionBackend for SimulatedKeyboard {
                 self.set_settings(bytes.to_vec());
                 Ok(())
             }
+            RegionKind::Magnetic => Err(OpError::UnsupportedRegion {
+                region: kind.name().to_string(),
+                reason: "o dublê de teclado não modela o bloco magnético".to_string(),
+            }),
         }
+    }
+
+    /// O dublê não tem eixo magnético: a região é pulada, nunca inventada.
+    fn supports_region(&self, kind: RegionKind) -> bool {
+        kind != RegionKind::Magnetic
     }
 
     fn writes(&self) -> usize {

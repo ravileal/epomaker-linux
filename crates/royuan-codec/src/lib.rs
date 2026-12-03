@@ -30,6 +30,7 @@ pub mod led;
 pub mod led_map;
 pub mod macro_blob;
 pub mod macro_edit;
+pub mod magnetic;
 pub mod opcodes;
 pub mod per_key;
 pub mod read;
@@ -57,6 +58,11 @@ pub use led_map::{
 pub use macro_blob::{
     encode_macro_read, join_macro_pages, macro_page_is_terminal, macro_read_frames, Macro,
     MacroPage, MacroRead, MacroStep, MACRO_READ_PAGES,
+};
+pub use magnetic::{
+    counts_to_mm, decode_page, mm_to_counts, MagneticBlock, MagneticError, MagneticField,
+    MagneticKey, MagneticModel, MmRange, Precision, HE65_V2_BLOCK_BYTES, HE65_V2_KEYS,
+    MAGNETIC_GET_OPCODE, MAGNETIC_HEADER_LEN, MAGNETIC_PAGE_PAYLOAD, MAGNETIC_SET_OPCODE,
 };
 pub use opcodes::{Family, Os, RelayTarget};
 pub use per_key::{Block, LayerHeader, LayerPage, Layout, LedPage};
