@@ -1,0 +1,190 @@
+# Inventário do software oficial — EPOMAKER Driver v4
+
+**Data:** 2026-12-03 · **Alvo:** EPOMAKER Driver v4 3.2.31 (Electron 22, Windows) e os binários auxiliares em `re/vendor/`.
+
+**O que este documento é.** O inventário do que o software oficial faz: as telas que oferece, os processos e serviços que sobe, os modelos que conhece, os formatos que lê e grava, e os comandos que fala no fio. Cada número foi medido nos artefatos do fornecedor, não estimado.
+
+**O que este documento NÃO é.** Não é plano de implementação, não é backlog e não é promessa de paridade. Ele descreve o lado do fornecedor; a nossa cobertura aparece só como contraste, para dizer o que já existe do nosso lado e o que falta — com a razão de cada lacuna.
+
+**Método.** Cada camada tem manifesto e script de conferência: os manifestos ficam em `re/analysis/inventory/*.json` e `tools/inventory-count.py` relê os quatro mais a tabela do mapa de protocolo, recalcula toda contagem a partir das listas e falha se um manifesto faltar, se um campo de contagem divergir do tamanho da lista correspondente ou se este documento citar um número diferente do calculado. O protocolo tem contador próprio, `tools/protocol-map-count.py`; aqui só se repete o que os dois fecham.
+
+## Tabela consolidada — todas as contagens medidas
+
+<!-- BEGIN contagens -->
+| camada | métrica | valor |
+|---|---|---|
+| UI | rotas do app | 19 |
+| UI | componentes | 598 |
+| UI | funções JSX | 597 |
+| UI | chunks JS varridos | 75 |
+| UI | chaves i18n canônicas | 1589 |
+| UI | entradas i18n | 30184 |
+| UI | arquivos de idioma | 19 |
+| UI | menus | 10 |
+| UI | interações | 15 |
+| UI | validações de interface | 17 |
+| SERVIÇOS | executáveis do vendor | 9 |
+| SERVIÇOS | serviços gRPC | 7 |
+| SERVIÇOS | métodos gRPC | 40 |
+| SERVIÇOS | endpoints HTTP | 21 |
+| SERVIÇOS | portas TCP | 9 |
+| SERVIÇOS | URLs externas | 17 |
+| MODELOS | modelos do fornecedor | 1283 |
+| MODELOS | modelos no nosso registro | 59 |
+| MODELOS | campos no fornecedor | 34 |
+| MODELOS | campos nossos | 32 |
+| MODELOS | com eixo magnético | 619 |
+| MODELOS | com RT declarado | 184 |
+| MODELOS | pareados por productNum | 36 |
+| MODELOS | sem par no fornecedor | 23 |
+| FORMATOS | tipos de arquivo | 15 |
+| FORMATOS | locais de persistência | 13 |
+| FORMATOS | canais import/export | 9 |
+| FORMATOS | conjuntos de defaults | 10 |
+| FORMATOS | validações de serializador | 16 |
+| PROTOCOLO | linhas de comando | 265 |
+| PROTOCOLO | provados em hardware | 8 |
+| PROTOCOLO | implementados não testados | 193 |
+| PROTOCOLO | não implementados | 50 |
+| PROTOCOLO | recusados com motivo | 10 |
+| PROTOCOLO | não existe neste modelo | 1 |
+| PROTOCOLO | semântica não determinada | 3 |
+| PROTOCOLO | pares no bundle | 138 |
+| PROTOCOLO | pares sem linha no mapa | 57 |
+| PROTOCOLO | com frame no nosso código | 201 |
+| NOSSO LADO | crates no workspace | 24 |
+| NOSSO LADO | codecs de família | 6 |
+| NOSSO LADO | famílias no nosso registro | 6 |
+| NOSSO LADO | métodos JSON-RPC no daemon | 28 |
+| NOSSO LADO | páginas de função no GUI | 8 |
+<!-- END contagens -->
+
+---
+
+## 1. UI — o app que o usuário vê
+
+O app é um shell Electron com 19 rotas: quinze telas de menu (teclado, Fn, iluminação, tela, mouse, perfis, conta, mais), duas rotas de teste por hash (`#/keyboard-testing` e `#/mouse-testing`), a página de boas-vindas e o modo resgate. A UI é feita de componentes JSX espalhados por chunks carregados sob demanda; o texto vem de um dicionário com chave canônica única e 19 arquivos de idioma, um por locale.
+
+| métrica | valor medido |
+|---|---|
+| rotas do app | 19 rotas |
+| componentes | 598 componentes |
+| funções JSX | 597 funções JSX |
+| chunks JS varridos | 75 chunks |
+| chaves i18n canônicas | 1589 chaves i18n |
+| entradas i18n | 30184 entradas i18n |
+| arquivos de idioma | 19 arquivos de idioma |
+| menus | 10 menus |
+| interações | 15 interações |
+| validações de interface | 17 validações de interface |
+
+Detalhe: [`re/analysis/inventory/ui.md`](../re/analysis/inventory/ui.md) (dados em `ui.json`).
+
+### Cobertura nossa — UI
+
+Temos um GUI nativo (Rust) com 8 páginas de função mais o shell: keymap e camada Fn, iluminação, macros, tela/OLED, mouse (DPI, polling, performance), configuração do dispositivo, backup/restore e "sobre". A matriz de teclas, o editor de macro e as páginas de eixo magnético/curso são funcionais sobre o codec, sem depender do app do fornecedor.
+
+| Implementado | Falta | Razão |
+|---|---|---|
+| editor de keymap e Fn, iluminação, macros, tela, mouse, configuração, backup/restore, sobre | biblioteca e compartilhamento de perfis (键方案库), sincronia de luz entre dispositivos (灯光协同), central de conta e galeria da comunidade (个人中心/社区分享), modo resgate/atualização de firmware (救援模式), páginas de teste de teclado e mouse | conta/galeria dependem da nuvem do fornecedor, produto que não temos; resgate exige placa entrando em bootloader, hardware ausente; teste e sincronia de luz ficam fora por decisão de escopo (a CLI já faz o probe; sincronia exige vários dispositivos na mesma máquina) |
+
+## 2. Serviços e rede — o que o app sobe e para onde fala
+
+O app oficial não é um processo só: são 9 executáveis, sendo 7 serviços gRPC (6 locais em `127.0.0.1` e 1 remoto de IA), que conversam por 40 métodos gRPC e expõem 21 endpoints HTTP para a nuvem do fornecedor. As 9 portas TCP incluem as seis dos serviços locais, a do driver legado, a das APIs de nuvem e a do servidor de IA.
+
+| métrica | valor medido |
+|---|---|
+| executáveis do vendor | 9 executáveis |
+| serviços gRPC | 7 serviços gRPC |
+| métodos gRPC | 40 métodos gRPC |
+| endpoints HTTP | 21 endpoints HTTP |
+| portas TCP | 9 portas |
+| URLs externas | 17 URLs externas |
+
+Detalhe: [`re/analysis/inventory/services.md`](../re/analysis/inventory/services.md) (dados em `services.json`).
+
+### Cobertura nossa — serviços e rede
+
+Do nosso lado há um daemon (`epomakerd`) em socket Unix, com 28 métodos JSON-RPC e escrita só com confirmação e backup, mais a CLI. Não há TCP, não há gRPC e não há dependência de nuvem: a arquitetura de sete processos do vendor foi trocada por um processo local por decisão de escopo.
+
+| Implementado | Falta | Razão |
+|---|---|---|
+| daemon em socket Unix com métodos de leitura/escrita, CLI por família, barramento de eventos, trava de escrita única | camada gRPC-Web compatível, broker HID dedicado, captura de áudio/FFT, captura de tela, sensores do sistema, hook global de teclado, endpoints de nuvem (share, galeria, IA) | a arquitetura de 7 serviços é decisão do vendor; replicá-la não é necessário para falar HID — troca por socket local é decisão de escopo; captura de tela/áudio e IA são produto que não temos; a nuvem fica fora por decisão offline-first |
+
+## 3. Modelos — o catálogo que o app conhece
+
+O catálogo do fornecedor tem 1283 modelos de teclado, mouse e dongle, com 34 campos no esquema; 619 têm eixo magnético e 184 declaram faixa de atuação (rapid trigger). O nosso registro tem 59 modelos em 6 famílias e 32 campos; 36 casam com o fornecedor pelo `productNum` e 23 não têm par.
+
+| métrica | valor medido |
+|---|---|
+| modelos do fornecedor | 1283 modelos do fornecedor |
+| modelos no nosso registro | 59 modelos no nosso registro |
+| campos no fornecedor | 34 campos no fornecedor |
+| campos nossos | 32 campos nossos |
+| com eixo magnético | 619 com eixo magnético |
+| com RT declarado | 184 com RT declarado |
+| pareados por productNum | 36 pareados por productNum |
+| sem par no fornecedor | 23 sem par no fornecedor |
+
+Detalhe: [`re/analysis/inventory/models.md`](../re/analysis/inventory/models.md) (dados em `models.json`).
+
+### Cobertura nossa — modelos
+
+Dos 48 campos semânticos, 34 existem no fornecedor e 32 no nosso registro; 15 existem só no fornecedor (`device_type`, `fn_layer`, `fn_sys_layer`, `deadzone`, `knob_keys`, `screen_modes`, `rgb_layout`, `default_light_values`, `dpi`, `mouse_layout`, `sleep_timers`, `debounce`, `keyboard_language`, `chip_flags`, `light_sync`) e 13 só no nosso (`profiles`, `led_per_key`, `macro_count`, `macro_strategy`, `dks`, `nkro`, `battery`, `wireless_ids`, `connection_mode`, `transport_meta`, `config_class`, `protocol_ids`, `description`).
+
+| Implementado | Falta | Razão |
+|---|---|---|
+| registro com os modelos que temos ou que o vendor documenta, família de protocolo por chunk, campos de codec (perfis, LED por tecla, macro, DKS, NKRO, bateria, IDs wireless) | a maior parte dos modelos do catálogo do fornecedor; campos de apresentação e de mouse (DPI, layout, modos de tela, teclas do knob, defaults de luz, timers, debounce, idioma do teclado, flags de chip, sincronia de luz) | só registramos modelo com placa na bancada ou registro do vendor verificável — hardware ausente; DPI/layout/modos de tela ainda não foram transcritos — decisão de escopo; dongles e linhas fora do catálogo não existem como produto nosso |
+
+## 4. Formatos e persistência — o que o app lê, grava e compartilha
+
+O app oficial trabalha com 15 tipos de arquivo (firmware, atualização, imagens de tela, fontes, som, binários auxiliares), grava em 13 locais de persistência (preferências, `iot_db`, `APPVersion.json`, `Local Storage`), tem 9 canais de import/export (share de perfil e macro, galeria, efeito gerado por IA) e 10 conjuntos de defaults de fábrica, com 16 validações de serializador.
+
+| métrica | valor medido |
+|---|---|
+| tipos de arquivo | 15 tipos de arquivo |
+| locais de persistência | 13 locais de persistência |
+| canais import/export | 9 canais import/export |
+| conjuntos de defaults | 10 conjuntos de defaults |
+| validações de serializador | 16 validações de serializador |
+
+Detalhe: [`re/analysis/inventory/formats.md`](../re/analysis/inventory/formats.md) (dados em `formats.json`).
+
+### Cobertura nossa — formatos e persistência
+
+O nosso backup é um container próprio (`.epbak`): texto puro com versão na primeira linha e no corpo, hash SHA-256 do arquivo e hash por seção, migração v0→v1 e recusa de versão futura. O daemon grava, compara e restaura esse arquivo; não há leitura dos formatos de imagem do vendor nem gravação de firmware.
+
+| Implementado | Falta | Razão |
+|---|---|---|
+| container `.epbak` com schema versionado, hash de arquivo e de seção, diff e restore; backup em diretório XDG | canais de share/galeria/IA, importação de PNG/GIF/JPG/BMP, efeitos dinâmicos, pacote `.zip` de atualização, imagem `.bin` de firmware, defaults de fábrica por modelo, regras do serializador do vendor | share/galeria/IA são nuvem — produto inexistente; firmware e atualização exigem DFU e placa em bootloader — hardware ausente; imagem, fonte e som são assets da UI do vendor — decisão de escopo; defaults e regras do serializador são dados do vendor não transcritos — escopo |
+
+## 5. Protocolo — o que cada família fala no fio
+
+O mapa de protocolo tem 265 linhas de comando em dez recortes de família. Desses, 8 estão provados em hardware (todos na HE65 V2, família gen2), 193 estão implementados sem teste em placa, 50 não estão implementados, 10 são recusados com motivo, 1 não existe no modelo e 3 têm semântica não determinada. O bundle do vendor tem 138 pares `(nome, opcode)`; 57 ficaram sem linha no mapa, por escopo declarado.
+
+| métrica | valor medido |
+|---|---|
+| linhas de comando | 265 linhas de comando |
+| provados em hardware | 8 provados em hardware |
+| implementados não testados | 193 implementados não testados |
+| não implementados | 50 não implementados |
+| recusados com motivo | 10 recusados com motivo |
+| não existe neste modelo | 1 não existe neste modelo |
+| semântica não determinada | 3 semânticas não determinadas |
+| pares no bundle | 138 pares no bundle |
+| pares sem linha no mapa | 57 pares sem linha |
+| com frame no nosso código | 201 com frame no nosso código |
+
+Detalhe: [`docs/PROTOCOL-MAP.md`](PROTOCOL-MAP.md), conferido por `tools/protocol-map-count.py`; a origem mecânica é `re/analysis/protocol-map/raw-commands.json`.
+
+### Cobertura nossa — protocolo
+
+201 comandos têm frame no nosso código (8 provados + 193 implementados sem prova). A lacuna tem quatro naturezas diferentes e não pode ser somada como se fosse uma só: falta de bancada, falta de frame, decisão de não enviar e dúvida de semântica.
+
+| Implementado | Falta | Razão |
+|---|---|---|
+| codecs para as seis famílias, leitura/escrita com plano e verificação, 8 comandos provados na HE65 V2 | 50 comandos sem frame; 57 pares do bundle sem linha; 193 comandos sem prova em placa; 3 semânticas não determinadas | hardware ausente: só a HE65 V2 está na bancada, nenhuma outra família tem placa; escopo: a pilha Pan1080, o boot Nordic e o reset de fábrica ficam fora do mapa; produto inexistente: a variante SONIX não está no catálogo; recusa deliberada: 10 comandos perigosos recusam de forma tipada em vez de arriscar escrita |
+
+---
+
+**Veredito:** o software oficial é grande em catálogo e em UI, mas o que importa para o nosso código — comandos, campos e formatos — está medido e separado por natureza de lacuna; nenhum total deste documento é redondo por invenção, todos saem do script de conferência.
