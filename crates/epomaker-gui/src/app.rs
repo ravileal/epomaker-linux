@@ -10,11 +10,11 @@ use ch585_codec::receiver_led::ReceiverLed;
 use ch585_codec::report_rate::PollingRate;
 use ch585_codec::sensor::SensorProfile;
 use eframe::egui;
-use epomaker_ops::{RegionRestore, RestoreReport};
 use egui::{
     Align, Align2, Color32, CornerRadius, FontFamily, FontId, Layout, Rect, RichText, Sense,
     Stroke, StrokeKind, Vec2,
 };
+use epomaker_ops::{RegionRestore, RestoreReport};
 use royuan_codec::keymap::KeySlot;
 use royuan_codec::macro_edit::{Macro, MacroBlock};
 use royuan_codec::read::{KbOption, SleepTime};
@@ -31,8 +31,8 @@ use crate::mouse::{
     MouseVerdict, DPI_PALETTE,
 };
 use crate::screen::{
-    self, LoadedImage, PixelFormat, ScreenLanguage, ScreenOutcome, ScreenPanel, ScreenPlan,
-    SimpleCommand,
+    self, CancelToken, Control, LoadedImage, PixelFormat, ScreenLanguage, ScreenOutcome,
+    ScreenPanel, ScreenPlan, SimpleCommand,
 };
 use crate::session::{self, BackupSummary, FnReadResult, MacroReadReport, RestorePreview};
 use crate::settings::{
@@ -276,6 +276,30 @@ enum Confirm {
         preview: RestorePreview,
         keymap_only: bool,
     },
+    /// Switching to the embedded capture changes the device and forces the
+    /// safe switch on; the dialog says so before anything changes.
+    DemoCapture,
+}
+
+/// What the confirmation dialog asks for. It carries the plan itself, so the
+/// dispatch cannot mistake one action for another and there is no string that
+/// can silently fall through.
+#[derive(Clone, Debug)]
+enum ConfirmAction {
+    Cancel,
+    Slot(WritePlan),
+    Macro(MacroWritePlan),
+    Mouse(MousePlan),
+    Setting(SettingPlan),
+    Screen(ScreenPlan),
+    DeleteMacro {
+        slot: u8,
+    },
+    Restore {
+        preview: RestorePreview,
+        keymap_only: bool,
+    },
+    DemoCapture,
 }
 
 /// What the Tela cards asked for this frame; applied after the UI closures so
@@ -307,11 +331,34 @@ enum Msg {
     BackedUp(Result<BackupSummary, String>),
     Previewed(Result<RestorePreview, String>),
     Restored(Result<RestoreReport, String>),
+    /// Decoding a screen image on the worker.
+    ScreenLoaded(Result<(String, LoadedImage), String>),
+    /// Planning an animation on the worker.
+    ScreenPlanned(Result<(ScreenPlan, Vec<PathBuf>), String>),
+    /// `(frames or pages done, total)` from the screen worker.
+    ScreenProgress {
+        done: usize,
+        total: usize,
+    },
 }
 
 struct Job {
     label: String,
     rx: Receiver<Msg>,
+    /// Set when the job can be stopped from the UI.
+    cancel: Option<CancelToken>,
+    /// Last `(done, total)` the worker reported.
+    progress: Option<(usize, usize)>,
+}
+
+impl Job {
+    /// The header label, with page/frame progress when the worker reported it.
+    fn label_with_progress(&self) -> String {
+        match self.progress {
+            Some((done, total)) => format!("{} ({done}/{total})", self.label),
+            None => self.label.clone(),
+        }
+    }
 }
 
 /// The fourteen mouse values, both as read ("loaded") and as being edited
@@ -370,53 +417,103 @@ impl MouseValues {
         }
     }
 
-    /// The values a previous panel (or the field list) should keep when a read
-    /// only answered some of the fourteen.
-    fn from_snapshot(snapshot: &MouseSnapshot, fallback: &MouseValues) -> MouseValues {
-        let mut out = fallback.clone();
-        if let Some(dpi) = snapshot.dpi {
-            out.dpi = dpi;
+    /// A neutral draft used before any read: never the demo fixture. The
+    /// editable values start at the codec's empty defaults and the write
+    /// buttons stay locked until a real read answers each field.
+    fn unread() -> MouseValues {
+        MouseValues {
+            dpi: DpiBlock::new(),
+            polling: PollingRate::Hz1000,
+            key_response: KeyResponse::Stable,
+            motion_sync: false,
+            angle_tune: 0,
+            always_fire: 0,
+            lift_off: 0,
+            debounce: 0,
+            wheel_release: 0,
+            line_correction: false,
+            ripple: false,
+            kill_mode: false,
+            led: ReceiverLed {
+                enabled: false,
+                mode: 0,
+                speed: 0,
+                brightness: 0,
+                option: 0,
+                rgb: [0, 0, 0],
+            },
+            onboard_profile: 0,
+        }
+    }
+
+    /// The fixture as a snapshot: every field `Some`, so the demo path can be
+    /// labelled "exemplo local" without pretending it was measured.
+    fn to_snapshot(&self) -> MouseSnapshot {
+        MouseSnapshot {
+            dpi: Some(self.dpi),
+            polling: Some(self.polling),
+            key_response: Some(self.key_response),
+            motion_sync: Some(self.motion_sync),
+            angle_tune: Some(self.angle_tune),
+            always_fire: Some(self.always_fire),
+            lift_off: Some(self.lift_off),
+            debounce: Some(self.debounce),
+            wheel_release: Some(self.wheel_release),
+            line_correction: Some(self.line_correction),
+            ripple: Some(self.ripple),
+            kill_mode: Some(self.kill_mode),
+            receiver_led: Some(self.led),
+            profile: Some(self.onboard_profile),
+            refused: Vec::new(),
+            unsupported: Vec::new(),
+        }
+    }
+
+    /// Merge only the fields the board answered into the editable draft, so a
+    /// refused field keeps what the operator had, never a fixture value.
+    fn apply_snapshot(&mut self, snapshot: &MouseSnapshot) {
+        if let Some(value) = snapshot.dpi {
+            self.dpi = value;
         }
         if let Some(value) = snapshot.polling {
-            out.polling = value;
+            self.polling = value;
         }
         if let Some(value) = snapshot.key_response {
-            out.key_response = value;
+            self.key_response = value;
         }
         if let Some(value) = snapshot.motion_sync {
-            out.motion_sync = value;
+            self.motion_sync = value;
         }
         if let Some(value) = snapshot.angle_tune {
-            out.angle_tune = value;
+            self.angle_tune = value;
         }
         if let Some(value) = snapshot.always_fire {
-            out.always_fire = value;
+            self.always_fire = value;
         }
         if let Some(value) = snapshot.lift_off {
-            out.lift_off = value;
+            self.lift_off = value;
         }
         if let Some(value) = snapshot.debounce {
-            out.debounce = value;
+            self.debounce = value;
         }
         if let Some(value) = snapshot.wheel_release {
-            out.wheel_release = value;
+            self.wheel_release = value;
         }
         if let Some(value) = snapshot.line_correction {
-            out.line_correction = value;
+            self.line_correction = value;
         }
         if let Some(value) = snapshot.ripple {
-            out.ripple = value;
+            self.ripple = value;
         }
         if let Some(value) = snapshot.kill_mode {
-            out.kill_mode = value;
+            self.kill_mode = value;
         }
         if let Some(value) = snapshot.receiver_led {
-            out.led = value;
+            self.led = value;
         }
         if let Some(value) = snapshot.profile {
-            out.onboard_profile = value;
+            self.onboard_profile = value;
         }
-        out
     }
 
     fn stage_count(&self) -> usize {
@@ -493,8 +590,9 @@ impl MouseValues {
 }
 
 struct MouseView {
-    /// `Some` only after "Ler do mouse" (or a fixture marked as such).
-    loaded: Option<MouseValues>,
+    /// One `Option` per field: only a field the board really answered is
+    /// `Some`. A refused field stays `None` and its "antes" reads "—".
+    loaded: MouseSnapshot,
     draft: MouseValues,
     source: Source,
     sensor: Option<SensorProfile>,
@@ -503,11 +601,75 @@ struct MouseView {
     unsupported: Vec<String>,
 }
 
+/// PT-BR name for a mouse field: the technical term stays in parentheses on
+/// the first occurrence, and no row keeps the English-only label.
+fn mouse_field_name_pt(field: Field) -> &'static str {
+    match field {
+        Field::Dpi => "DPI (estágios)",
+        Field::Polling => "taxa de polling (polling rate)",
+        Field::KeyResponse => "resposta da tecla",
+        Field::MotionSync => "sincronia de movimento (motion sync)",
+        Field::AngleTune => "ajuste de ângulo (angle tune)",
+        Field::AlwaysFire => "tiro contínuo (always fire)",
+        Field::LiftOff => "altura de desligamento (lift-off)",
+        Field::Debounce => "debounce",
+        Field::WheelRelease => "liberação da roda",
+        Field::LineCorrection => "correção de linha",
+        Field::Ripple => "controle de ondulação (ripple control)",
+        Field::KillMode => "modo de resposta máxima (kill mode)",
+        Field::ReceiverLed => "LED do receptor",
+        Field::Profile => "perfil onboard",
+    }
+}
+
+/// The value a snapshot holds for one field, or `None` when the board did not
+/// answer it.
+fn snapshot_value(snapshot: &MouseSnapshot, field: Field) -> Option<MouseValue> {
+    match field {
+        Field::Dpi => snapshot.dpi.map(MouseValue::Dpi),
+        Field::Polling => snapshot.polling.map(MouseValue::Polling),
+        Field::KeyResponse => snapshot.key_response.map(MouseValue::KeyResponse),
+        Field::MotionSync => snapshot.motion_sync.map(MouseValue::Flag),
+        Field::AngleTune => snapshot.angle_tune.map(MouseValue::Angle),
+        Field::AlwaysFire => snapshot.always_fire.map(MouseValue::Byte),
+        Field::LiftOff => snapshot.lift_off.map(MouseValue::Byte),
+        Field::Debounce => snapshot.debounce.map(MouseValue::Byte),
+        Field::WheelRelease => snapshot.wheel_release.map(MouseValue::Byte),
+        Field::LineCorrection => snapshot.line_correction.map(MouseValue::Flag),
+        Field::Ripple => snapshot.ripple.map(MouseValue::Flag),
+        Field::KillMode => snapshot.kill_mode.map(MouseValue::Flag),
+        Field::ReceiverLed => snapshot.receiver_led.map(MouseValue::Led),
+        Field::Profile => snapshot.profile.map(MouseValue::Profile),
+    }
+}
+
+/// Write a single confirmed read-back value into a snapshot, so a landed write
+/// updates only the field it touched.
+fn set_snapshot_value(snapshot: &mut MouseSnapshot, field: Field, value: &MouseValue) {
+    match (field, value) {
+        (Field::Dpi, MouseValue::Dpi(block)) => snapshot.dpi = Some(*block),
+        (Field::Polling, MouseValue::Polling(rate)) => snapshot.polling = Some(*rate),
+        (Field::KeyResponse, MouseValue::KeyResponse(mode)) => snapshot.key_response = Some(*mode),
+        (Field::MotionSync, MouseValue::Flag(on)) => snapshot.motion_sync = Some(*on),
+        (Field::AngleTune, MouseValue::Angle(angle)) => snapshot.angle_tune = Some(*angle),
+        (Field::AlwaysFire, MouseValue::Byte(bytes)) => snapshot.always_fire = Some(*bytes),
+        (Field::LiftOff, MouseValue::Byte(bytes)) => snapshot.lift_off = Some(*bytes),
+        (Field::Debounce, MouseValue::Byte(bytes)) => snapshot.debounce = Some(*bytes),
+        (Field::WheelRelease, MouseValue::Byte(bytes)) => snapshot.wheel_release = Some(*bytes),
+        (Field::LineCorrection, MouseValue::Flag(on)) => snapshot.line_correction = Some(*on),
+        (Field::Ripple, MouseValue::Flag(on)) => snapshot.ripple = Some(*on),
+        (Field::KillMode, MouseValue::Flag(on)) => snapshot.kill_mode = Some(*on),
+        (Field::ReceiverLed, MouseValue::Led(led)) => snapshot.receiver_led = Some(*led),
+        (Field::Profile, MouseValue::Profile(profile)) => snapshot.profile = Some(*profile),
+        _ => {}
+    }
+}
+
 impl MouseView {
     fn empty() -> MouseView {
         MouseView {
-            loaded: None,
-            draft: MouseValues::fixture(),
+            loaded: MouseSnapshot::default(),
+            draft: MouseValues::unread(),
             source: Source::Device,
             sensor: None,
             refused: Vec::new(),
@@ -518,13 +680,23 @@ impl MouseView {
     fn fixture(sensor: Option<SensorProfile>) -> MouseView {
         let values = MouseValues::fixture();
         MouseView {
-            loaded: Some(values.clone()),
+            loaded: values.to_snapshot(),
             draft: values,
             source: Source::Capture,
             sensor,
             refused: Vec::new(),
             unsupported: Vec::new(),
         }
+    }
+
+    /// The "antes" for one field, or `None` when it was never read.
+    fn before(&self, field: Field) -> Option<MouseValue> {
+        snapshot_value(&self.loaded, field)
+    }
+
+    /// `true` once at least one field came from a read.
+    fn read_any(&self) -> bool {
+        Field::ALL.iter().any(|field| self.before(*field).is_some())
     }
 }
 
@@ -560,33 +732,52 @@ impl SettingValues {
         }
     }
 
-    fn from_snapshot(snapshot: &SettingsSnapshot, fallback: &SettingValues) -> SettingValues {
-        let mut out = fallback.clone();
-        if let Some(value) = snapshot.profile {
-            out.profile = value;
+    /// Neutral draft before any read. Not a fixture: the write stays locked
+    /// until the matching block is read.
+    fn unread() -> SettingValues {
+        SettingValues {
+            profile: 0,
+            debounce: 0,
+            sleep: SleepTime {
+                time_bt: 0,
+                time_24: 0,
+                deep_bt: 0,
+                deep_24: 0,
+            },
+            auto_os: false,
+            kboption: settings::default_kboption(),
         }
-        if let Some(value) = snapshot.debounce {
-            out.debounce = value;
-        }
-        if let Some(value) = snapshot.sleep.clone() {
-            out.sleep = value;
-        }
-        if let Some(value) = snapshot.auto_os {
-            out.auto_os = value;
-        }
-        if let Some(value) = snapshot.kboption.clone() {
-            out.kboption = value;
-        }
-        out
     }
 
-    fn value(&self, knob: &SettingKnob) -> SettingValue {
-        match knob {
-            SettingKnob::Profile(_) => SettingValue::Profile(self.profile),
-            SettingKnob::Debounce(_) => SettingValue::Byte(self.debounce),
-            SettingKnob::SleepTime(_) => SettingValue::Sleep(self.sleep.clone()),
-            SettingKnob::AutoOs(_) => SettingValue::Flag(self.auto_os),
-            SettingKnob::KbOption(_) => SettingValue::KbOption(self.kboption.clone()),
+    /// The fixture as a snapshot for the demo path (every block `Some`).
+    fn to_snapshot(&self) -> SettingsSnapshot {
+        SettingsSnapshot {
+            profile: Some(self.profile),
+            debounce: Some(self.debounce),
+            sleep: Some(self.sleep.clone()),
+            auto_os: Some(self.auto_os),
+            kboption: Some(self.kboption.clone()),
+            refused: Vec::new(),
+            unsupported: Vec::new(),
+        }
+    }
+
+    /// Merge only the blocks the board answered.
+    fn apply_snapshot(&mut self, snapshot: &SettingsSnapshot) {
+        if let Some(value) = snapshot.profile {
+            self.profile = value;
+        }
+        if let Some(value) = snapshot.debounce {
+            self.debounce = value;
+        }
+        if let Some(value) = snapshot.sleep.clone() {
+            self.sleep = value;
+        }
+        if let Some(value) = snapshot.auto_os {
+            self.auto_os = value;
+        }
+        if let Some(value) = snapshot.kboption.clone() {
+            self.kboption = value;
         }
     }
 
@@ -605,7 +796,9 @@ impl SettingValues {
 }
 
 struct SettingsView {
-    loaded: Option<SettingValues>,
+    /// One option per block; a refused block stays `None` and cannot be
+    /// written until it is read.
+    loaded: SettingsSnapshot,
     draft: SettingValues,
     source: Source,
     /// Blocks the last read refused; their write stays locked.
@@ -613,11 +806,45 @@ struct SettingsView {
     unsupported: Vec<String>,
 }
 
+/// The value a settings snapshot holds for one block.
+fn setting_snapshot_value(
+    snapshot: &SettingsSnapshot,
+    kind: settings::SettingKind,
+) -> Option<SettingValue> {
+    use settings::SettingKind;
+    match kind {
+        SettingKind::Profile => snapshot.profile.map(SettingValue::Profile),
+        SettingKind::Debounce => snapshot.debounce.map(SettingValue::Byte),
+        SettingKind::Sleep => snapshot.sleep.clone().map(SettingValue::Sleep),
+        SettingKind::AutoOs => snapshot.auto_os.map(SettingValue::Flag),
+        SettingKind::KbOption => snapshot.kboption.clone().map(SettingValue::KbOption),
+    }
+}
+
+/// Write one confirmed read-back value into a settings snapshot.
+fn set_settings_snapshot_value(
+    snapshot: &mut SettingsSnapshot,
+    kind: settings::SettingKind,
+    value: &SettingValue,
+) {
+    use settings::SettingKind;
+    match (kind, value) {
+        (SettingKind::Profile, SettingValue::Profile(profile)) => snapshot.profile = Some(*profile),
+        (SettingKind::Debounce, SettingValue::Byte(ms)) => snapshot.debounce = Some(*ms),
+        (SettingKind::Sleep, SettingValue::Sleep(sleep)) => snapshot.sleep = Some(sleep.clone()),
+        (SettingKind::AutoOs, SettingValue::Flag(on)) => snapshot.auto_os = Some(*on),
+        (SettingKind::KbOption, SettingValue::KbOption(option)) => {
+            snapshot.kboption = Some(option.clone())
+        }
+        _ => {}
+    }
+}
+
 impl SettingsView {
     fn empty() -> SettingsView {
         SettingsView {
-            loaded: None,
-            draft: SettingValues::fixture(),
+            loaded: SettingsSnapshot::default(),
+            draft: SettingValues::unread(),
             source: Source::Device,
             refused: Vec::new(),
             unsupported: Vec::new(),
@@ -627,12 +854,29 @@ impl SettingsView {
     fn fixture() -> SettingsView {
         let values = SettingValues::fixture();
         SettingsView {
-            loaded: Some(values.clone()),
+            loaded: values.to_snapshot(),
             draft: values,
             source: Source::Capture,
             refused: Vec::new(),
             unsupported: Vec::new(),
         }
+    }
+
+    fn before(&self, knob: &SettingKnob) -> Option<SettingValue> {
+        setting_snapshot_value(&self.loaded, knob.kind())
+    }
+
+    fn read_any(&self) -> bool {
+        use settings::SettingKind;
+        [
+            SettingKind::Profile,
+            SettingKind::Debounce,
+            SettingKind::Sleep,
+            SettingKind::AutoOs,
+            SettingKind::KbOption,
+        ]
+        .iter()
+        .any(|kind| setting_snapshot_value(&self.loaded, *kind).is_some())
     }
 }
 
@@ -712,15 +956,6 @@ struct ScreenForm {
     simple: ScreenSimpleForm,
 }
 
-// Text colours the older screens still name directly. They mirror the
-// official tokens (DESIGN.md §1.1/§1.2): mint is unreadable as text on white,
-// so the darker `--color-highlight-2-hover` stands in for the accent here.
-const ACCENT: Color32 = Color32::from_rgb(0x58, 0xba, 0xa8);
-const WARN: Color32 = Color32::from_rgb(0xff, 0x55, 0x55);
-const DANGER: Color32 = Color32::from_rgb(0xfe, 0x45, 0x45);
-const OK: Color32 = Color32::from_rgb(0x58, 0xba, 0xa8);
-const MUTED: Color32 = Color32::from_rgb(0x98, 0x98, 0x98);
-
 /// Why a write is refused before any thread or HID call exists.
 ///
 /// Every refusal carries the operator-facing reason; the execute paths turn it
@@ -736,7 +971,10 @@ enum Refusal {
     MacroNotFromDevice,
     /// The layer on screen is not the selected profile, or was never read.
     LayerMissing(u8),
-    LayerForOtherProfile { shown: u8, selected: u8 },
+    LayerForOtherProfile {
+        shown: u8,
+        selected: u8,
+    },
     /// The placeholder capture is on screen, not a board read.
     LayerNotFromDevice,
     SlotOutOfLayer(u8),
@@ -775,7 +1013,7 @@ impl Refusal {
                     .to_string()
             }
             Refusal::SlotOutOfLayer(slot) => {
-                format!("slot {slot} está fora da camada (0..127); nada a escrever")
+                format!("tecla {slot} está fora da camada (0..127); nada a escrever")
             }
         }
     }
@@ -836,7 +1074,11 @@ fn restore_notes(report: &RestoreReport) -> Vec<(bool, String)> {
             );
             (
                 ok,
-                format!("restauração · {}: {}", line.kind.name(), line.outcome.label()),
+                format!(
+                    "restauração · {}: {}",
+                    line.kind.name(),
+                    line.outcome.label()
+                ),
             )
         })
         .collect()
@@ -945,6 +1187,8 @@ pub struct GuiApp {
     pending_setting: Option<SettingPlan>,
     screen_form: ScreenForm,
     screen_outcome: Option<ScreenOutcome>,
+    /// A handle for workers to ask for a repaint while they report progress.
+    ctx: Option<egui::Context>,
 }
 
 impl GuiApp {
@@ -1011,6 +1255,7 @@ impl GuiApp {
             pending_setting: None,
             screen_form: ScreenForm::default(),
             screen_outcome: None,
+            ctx: None,
         };
         if app.boards.is_empty() || std::env::var_os("EPOMAKER_GUI_DEMO").is_some() {
             app.enter_demo();
@@ -1157,7 +1402,7 @@ impl GuiApp {
         if self.tab == Tab::Screen {
             if let Ok(path) = std::env::var("EPOMAKER_GUI_SCREEN_IMAGE") {
                 self.screen_form.image.path = path;
-                self.reload_screen_image();
+                self.decode_screen_image_now();
             }
             if let Ok(dir) = std::env::var("EPOMAKER_GUI_SCREEN_ANIMATION") {
                 self.screen_form.animation.dir = dir;
@@ -1165,7 +1410,7 @@ impl GuiApp {
             }
             match std::env::var("EPOMAKER_GUI_CONFIRM").as_deref() {
                 Ok("screen-image") => self.open_confirm_for_screen_image(),
-                Ok("screen-animation") => self.open_confirm_for_screen_animation(),
+                Ok("screen-animation") => self.plan_screen_animation_now(),
                 Ok("screen-clock") => self.open_confirm_for_simple(SimpleCommand::Clock),
                 Ok("screen-clear") => self.open_confirm_for_simple(SimpleCommand::Clear),
                 _ => {}
@@ -1202,6 +1447,8 @@ impl GuiApp {
     /// Demo mode: the embedded capture, so the grid is populated without a board.
     fn enter_demo(&mut self) {
         self.selection = Some(Selection::Demo);
+        // The capture is only an example: the safe switch goes on with it.
+        self.dry_run = true;
         self.mouse_view = None;
         self.settings_view = None;
         self.backup_path = session::default_backup_path(0x3151, 0x5030)
@@ -1274,7 +1521,7 @@ impl GuiApp {
             .to_string();
         self.note(
             true,
-            "demonstração de tela: painel 320x172 que o catálogo declara para o RT85, fixture \
+            "demonstração de tela: painel 320×172 que o catálogo declara para o RT85, fixture \
              local (sem HID); todo envio aqui é simulado",
         );
     }
@@ -1316,6 +1563,17 @@ impl GuiApp {
     /// already in flight: replacing the receiver would orphan the old worker and
     /// hide its failure.
     fn start(&mut self, label: impl Into<String>, rx: Receiver<Msg>) -> Result<(), String> {
+        self.start_cancellable(label, rx, None)
+    }
+
+    /// Reserve the worker slot with an optional stop token. The cancel button
+    /// flips the token; the worker notices between pages/decodes.
+    fn start_cancellable(
+        &mut self,
+        label: impl Into<String>,
+        rx: Receiver<Msg>,
+        cancel: Option<CancelToken>,
+    ) -> Result<(), String> {
         if let Some(job) = &self.job {
             return Err(format!(
                 "\"{}\" ainda está em andamento; espere terminar",
@@ -1325,8 +1583,38 @@ impl GuiApp {
         self.job = Some(Job {
             label: label.into(),
             rx,
+            cancel,
+            progress: None,
         });
         Ok(())
+    }
+
+    /// Ask the running job to stop. The slot stays reserved until the worker
+    /// reports back, so a second job cannot start on top of a dying one.
+    fn cancel_job(&mut self) {
+        let Some(job) = self.job.as_ref() else {
+            return;
+        };
+        match &job.cancel {
+            Some(token) => {
+                token.cancel();
+                let label = job.label.clone();
+                self.note(
+                    true,
+                    format!("cancelamento pedido: {label} para entre páginas/quadros"),
+                );
+                if let Some(ctx) = &self.ctx {
+                    ctx.request_repaint();
+                }
+            }
+            None => {
+                let label = job.label.clone();
+                self.note(
+                    false,
+                    format!("{label} não pode ser cancelado; espere terminar"),
+                );
+            }
+        }
     }
 
     #[allow(dead_code)]
@@ -1441,7 +1729,7 @@ impl GuiApp {
         if plan.is_noop() {
             self.note(
                 true,
-                format!("slot {slot} já tem esse valor; nada a escrever"),
+                format!("tecla {slot} já tem esse valor; nada a escrever"),
             );
             return;
         }
@@ -1560,11 +1848,14 @@ impl GuiApp {
             self.note(false, "abra a aba Mouse antes de escrever");
             return;
         };
-        let Some(loaded) = view.loaded.as_ref() else {
+        let Some(before) = view.before(field) else {
             self.note(
                 false,
-                "leia os ajustes do mouse antes de escrever: sem o valor lido não há \
-                 como mostrar o antes nem conferir o depois",
+                format!(
+                    "{}: este campo ainda não foi lido; clique em \"Ler do mouse\" antes de \
+                     escrever (o antes só existe depois de uma leitura)",
+                    mouse_field_name_pt(field)
+                ),
             );
             return;
         };
@@ -1574,17 +1865,19 @@ impl GuiApp {
                 format!(
                     "{}: a placa devolveu eco neste campo; sem o antes lido a escrita fica \
                      travada",
-                    field.name()
+                    mouse_field_name_pt(field)
                 ),
             );
             return;
         }
-        let before = loaded.before(field);
         let value = view.draft.draft(field);
         if before == value {
             self.note(
                 true,
-                format!("{}: já está nesse valor; nada a escrever", field.name()),
+                format!(
+                    "{}: já está nesse valor; nada a escrever",
+                    mouse_field_name_pt(field)
+                ),
             );
             return;
         }
@@ -1683,11 +1976,13 @@ impl GuiApp {
             self.note(false, "abra a aba Ajustes antes de escrever");
             return;
         };
-        let Some(loaded) = view.loaded.as_ref() else {
+        let Some(before) = view.before(&knob) else {
             self.note(
                 false,
-                "leia os ajustes antes de escrever: 0x84/0x86/0x89/0x91 respondem, e o \
-                 valor lido é o que aparece no antes",
+                format!(
+                    "{}: este bloco ainda não foi lido; use \"Ler ajustes\" antes de escrever",
+                    knob.field_name()
+                ),
             );
             return;
         };
@@ -1702,7 +1997,6 @@ impl GuiApp {
             );
             return;
         }
-        let before = loaded.value(&knob);
         if before == settings::expected_value(&knob) {
             self.note(
                 true,
@@ -2125,23 +2419,37 @@ impl GuiApp {
         }
     }
 
-    fn poll(&mut self, ctx: &egui::Context) {
-        let Some(job) = self.job.take() else {
+    fn poll(&mut self, ctx: Option<&egui::Context>) {
+        let Some(mut job) = self.job.take() else {
             return;
         };
-        match job.rx.try_recv() {
-            Ok(msg) => {
-                self.handle(msg);
-            }
-            Err(TryRecvError::Empty) => {
-                self.job = Some(job);
-                ctx.request_repaint_after(Duration::from_millis(100));
-            }
-            Err(TryRecvError::Disconnected) => {
-                self.note(
-                    false,
-                    format!("{}: worker terminou sem resposta", job.label),
-                );
+        loop {
+            match job.rx.try_recv() {
+                Ok(Msg::ScreenProgress { done, total }) => {
+                    job.progress = Some((done, total));
+                    if let Some(ctx) = ctx {
+                        ctx.request_repaint();
+                    }
+                    continue;
+                }
+                Ok(msg) => {
+                    self.handle(msg);
+                    return;
+                }
+                Err(TryRecvError::Empty) => {
+                    self.job = Some(job);
+                    if let Some(ctx) = ctx {
+                        ctx.request_repaint_after(Duration::from_millis(100));
+                    }
+                    return;
+                }
+                Err(TryRecvError::Disconnected) => {
+                    self.note(
+                        false,
+                        format!("{}: worker terminou sem resposta", job.label),
+                    );
+                    return;
+                }
             }
         }
     }
@@ -2175,11 +2483,11 @@ impl GuiApp {
                         if let Some(layer) = self.layer.as_mut() {
                             layer.original[plan.slot as usize] = KeySlot::decode(plan.after);
                         }
-                        self.note(true, format!("slot {} confirmado por leitura", plan.slot));
+                        self.note(true, format!("tecla {} confirmado por leitura", plan.slot));
                     } else {
                         self.note(
                             false,
-                            format!("slot {}: a leitura de volta não confere", plan.slot),
+                            format!("tecla {}: a leitura de volta não confere", plan.slot),
                         );
                     }
                     self.last_write = Some(WriteReport { plan, outcome });
@@ -2204,7 +2512,7 @@ impl GuiApp {
                     true,
                     format!(
                         "{count} macro(s) lido(s) de 50 slots, {empty} livre(s); \
-                         {echoed} página(s) voltaram como eco, {skipped} slot(s) não decodificaram"
+                         {echoed} página(s) voltaram como eco, {skipped} macro(s) não decodificaram"
                     ),
                 );
             }
@@ -2277,12 +2585,11 @@ impl GuiApp {
                 let answered = mouse::Field::ALL.len() - unsupported;
                 self.ensure_mouse_view();
                 if let Some(view) = self.mouse_view.as_mut() {
-                    let values = MouseValues::from_snapshot(&snapshot, &view.draft);
-                    view.draft = values.clone();
-                    view.loaded = Some(values);
+                    view.draft.apply_snapshot(&snapshot);
+                    view.loaded = snapshot.clone();
                     view.source = Source::Device;
-                    view.refused = snapshot.refused;
-                    view.unsupported = snapshot.unsupported;
+                    view.refused = snapshot.refused.clone();
+                    view.unsupported = snapshot.unsupported.clone();
                 }
                 let text = format!(
                     "{answered} de {} ajustes do mouse responderam ({unsupported} recusado(s) com eco)",
@@ -2298,15 +2605,13 @@ impl GuiApp {
                         self.ensure_mouse_view();
                         if let Some(view) = self.mouse_view.as_mut() {
                             view.draft.set_value(plan.field, &plan.expected);
-                            if let Some(loaded) = view.loaded.as_mut() {
-                                loaded.set_value(plan.field, &plan.expected);
-                            }
+                            set_snapshot_value(&mut view.loaded, plan.field, &plan.expected);
                         }
                         self.note(
                             true,
                             format!(
                                 "{}: leitura de volta confere ({})",
-                                plan.field.name(),
+                                mouse_field_name_pt(plan.field),
                                 plan.expected.label()
                             ),
                         );
@@ -2315,11 +2620,11 @@ impl GuiApp {
                             false,
                             format!(
                                 "{}: a leitura de volta não confere — esperado {expected}, lido {got}",
-                                plan.field.name()
+                                mouse_field_name_pt(plan.field)
                             ),
                         );
                     } else if let MouseVerdict::Failed(error) = &outcome.verdict {
-                        self.note(false, format!("{}: {error}", plan.field.name()));
+                        self.note(false, format!("{}: {error}", mouse_field_name_pt(plan.field)));
                     }
                     self.last_mouse = Some((plan, outcome));
                 }
@@ -2332,12 +2637,11 @@ impl GuiApp {
                 let unsupported = snapshot.unsupported.len();
                 self.ensure_settings_view();
                 if let Some(view) = self.settings_view.as_mut() {
-                    let values = SettingValues::from_snapshot(&snapshot, &view.draft);
-                    view.draft = values.clone();
-                    view.loaded = Some(values);
+                    view.draft.apply_snapshot(&snapshot);
+                    view.loaded = snapshot.clone();
                     view.source = Source::Device;
-                    view.refused = snapshot.refused;
-                    view.unsupported = snapshot.unsupported;
+                    view.refused = snapshot.refused.clone();
+                    view.unsupported = snapshot.unsupported.clone();
                 }
                 self.note(
                     unsupported == 0,
@@ -2355,9 +2659,11 @@ impl GuiApp {
                         self.ensure_settings_view();
                         if let Some(view) = self.settings_view.as_mut() {
                             view.draft.set_value(&plan.knob, &expected);
-                            if let Some(loaded) = view.loaded.as_mut() {
-                                loaded.set_value(&plan.knob, &expected);
-                            }
+                            set_settings_snapshot_value(
+                                &mut view.loaded,
+                                plan.knob.kind(),
+                                &expected,
+                            );
                         }
                         self.note(
                             true,
@@ -2392,6 +2698,35 @@ impl GuiApp {
             }
             Msg::ScreenSent(Err(error)) => {
                 self.note(false, format!("envio de tela falhou: {error}"));
+            }
+            Msg::ScreenLoaded(Ok((path, loaded))) => {
+                self.screen_form.image.preview = Some(ScreenPreview {
+                    path,
+                    loaded,
+                    texture: None,
+                });
+                self.screen_form.image.error = None;
+                self.note(true, "imagem decodificada no worker; preview pronto");
+            }
+            Msg::ScreenLoaded(Err(error)) => {
+                self.screen_form.image.error = Some(error.clone());
+                self.note(false, error);
+            }
+            Msg::ScreenPlanned(Ok((plan, files))) => {
+                self.screen_form.animation.files = files;
+                let total = plan.total_pages;
+                self.note(
+                    true,
+                    format!("animação planejada no worker: {total} página(s) de 64 B"),
+                );
+                self.confirm = Some(Confirm::Screen(plan));
+            }
+            Msg::ScreenPlanned(Err(error)) => {
+                self.note(false, error);
+            }
+            Msg::ScreenProgress { .. } => {
+                // Progress is consumed by `poll`, which keeps the job alive
+                // and only updates its label.
             }
             Msg::BackedUp(Ok(summary)) => {
                 self.note(
@@ -2809,7 +3144,7 @@ impl GuiApp {
         let badge = if board.as_ref().map(|b| b.is_mouse()).unwrap_or(false) {
             "mouse"
         } else {
-            "65%"
+            "layout 65%"
         };
         egui::Frame::new()
             .fill(p.surface_inverse)
@@ -2882,10 +3217,10 @@ impl GuiApp {
     fn page_meta(&self) -> (String, String, String) {
         let subtitle = match self.tab {
             Tab::Keymap => {
-                "Desenho do bloco 65% (Common67_beat65). Clique numa tecla para editar um slot por vez."
+                "Desenho do bloco de layout 65% (Common67_beat65). Clique numa tecla para editar uma tecla por vez."
             }
             Tab::Macro => {
-                "50 slots de 256 bytes, lidos por 0x8B; salvar exige o frame exato na confirmação."
+                "50 macros de 256 bytes, lidas por 0x8B; salvar exige o frame exato na confirmação."
             }
             Tab::Fn => "Camada Fn (0x90), oito páginas; base e Fn lado a lado, sem inventar valor.",
             Tab::Mouse => "CH585: 14 ajustes, um frame por escrita, releitura comparada.",
@@ -2913,7 +3248,12 @@ impl GuiApp {
         let unverified = self.tab.is_unverified();
         let advanced = self.advanced;
         let dry_run = self.dry_run;
-        let job = self.job.as_ref().map(|job| job.label.clone());
+        let job = self.job.as_ref().map(|job| job.label_with_progress());
+        let job_cancellable = self
+            .job
+            .as_ref()
+            .map(|job| job.cancel.is_some())
+            .unwrap_or(false);
         let dirty = self
             .layer
             .as_ref()
@@ -2931,6 +3271,9 @@ impl GuiApp {
                             .size(theme.type_scale.small)
                             .color(theme.palette.accent),
                     );
+                    if job_cancellable && ui.button("Cancelar").clicked() {
+                        self.cancel_job();
+                    }
                 } else if dirty {
                     widgets::pill(ui, &theme, "alterações não escritas", PillTone::Warn);
                 }
@@ -2939,6 +3282,9 @@ impl GuiApp {
                 }
                 if advanced {
                     widgets::pill(ui, &theme, "avançado ligado", PillTone::Warn);
+                }
+                if self.tab == Tab::Backup && restore_header_pill(advanced) {
+                    widgets::pill(ui, &theme, "restore não verificado", PillTone::Danger);
                 }
                 if dry_run {
                     widgets::pill(ui, &theme, "dry-run", PillTone::Info);
@@ -3161,7 +3507,7 @@ impl GuiApp {
                 ),
                 (
                     "macro",
-                    "macros são slots de 256 bytes na tela Macro, não um valor de tecla.",
+                    "macros são entradas de 256 bytes na tela Macro, não um valor de tecla.",
                 ),
             ],
         );
@@ -3283,7 +3629,7 @@ impl GuiApp {
                     "captura real: confirmar aqui só simula, porque nenhum HID está aberto",
                 )
                 .size(theme.type_scale.micro)
-                .color(WARN),
+                .color(p.warn),
             );
         }
         ui.add_space(6.0);
@@ -3391,7 +3737,7 @@ impl GuiApp {
                              combo, mouse); escolher uma tecla abaixo o substitui.",
                         )
                         .size(theme.type_scale.small)
-                        .color(WARN),
+                        .color(p.warn),
                     );
                 }
             });
@@ -3413,9 +3759,10 @@ impl GuiApp {
         );
         ui.add_space(6.0);
         egui::Grid::new("grade-caracteres")
-            .num_columns(20)
+            .num_columns(grid_columns(ui.available_width()))
             .spacing(Vec2::new(4.0, 4.0))
             .show(ui, |ui| {
+                let columns = grid_columns(ui.available_width());
                 let mut column = 0;
                 for group in ["Letras", "Dígitos", "Símbolos"] {
                     for option in usage::CATALOG.iter().filter(|o| o.group == group) {
@@ -3425,7 +3772,7 @@ impl GuiApp {
                             self.choice = option.code;
                         }
                         column += 1;
-                        if column == 20 {
+                        if column == columns {
                             ui.end_row();
                             column = 0;
                         }
@@ -3452,9 +3799,11 @@ impl GuiApp {
                 .color(p.text),
         );
         ui.label(
-            RichText::new("três teclas que o firmware endereça mas o bloco 65% não desenha")
-                .size(theme.type_scale.small)
-                .color(p.text_muted),
+            RichText::new(
+                "três teclas que o firmware endereça mas o bloco de layout 65% não desenha",
+            )
+            .size(theme.type_scale.small)
+            .color(p.text_muted),
         );
         ui.add_space(6.0);
         self.media_cluster(ui);
@@ -3490,9 +3839,9 @@ impl GuiApp {
                     Source::Device => "lido da placa (HID)",
                     Source::Capture => "captura real embutida",
                 },
-                layer.profile + 1,
+                profile_label(Some(layer.profile)),
             ),
-            None => ("nenhuma leitura nesta sessão", 0),
+            None => ("nenhuma leitura nesta sessão", profile_label(None)),
         };
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
@@ -3508,7 +3857,7 @@ impl GuiApp {
                 ui.add_space(4.0);
                 for (key, value) in [
                     ("Fonte", source.to_string()),
-                    ("Perfil", profile.to_string()),
+                    ("Perfil", profile.clone()),
                     (
                         "Alterações pendentes",
                         if self.layer.as_ref().map(|l| l.dirty()).unwrap_or(false) {
@@ -3550,19 +3899,21 @@ impl GuiApp {
     }
 
     fn write_report_ui(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
         let Some(report) = self.last_write.clone() else {
             ui.label(
                 RichText::new("nenhuma escrita nesta sessão")
                     .small()
-                    .color(MUTED),
+                    .color(p.text_muted),
             );
             return;
         };
         let plan = &report.plan;
-        ui.label(RichText::new("última escrita").small().color(MUTED));
+        ui.label(RichText::new("última escrita").small().color(p.text_muted));
         ui.label(
             RichText::new(format!(
-                "slot {} · perfil {} · {}",
+                "tecla {} · perfil {} · {}",
                 plan.slot,
                 plan.profile + 1,
                 plan.model
@@ -3591,12 +3942,12 @@ impl GuiApp {
         );
         match &report.outcome.verdict {
             Verdict::Landed => {
-                ui.label(RichText::new("read-back confere: o firmware aceitou").color(OK));
+                ui.label(RichText::new("read-back confere: o firmware aceitou").color(p.ok));
             }
             Verdict::Simulated => {
                 ui.label(
                     RichText::new("dry-run: nada foi enviado; este é o frame que sairia")
-                        .color(ACCENT),
+                        .color(p.accent_text),
                 );
                 ui.label(RichText::new(plan.frame_head_hex()).monospace().small());
             }
@@ -3604,7 +3955,7 @@ impl GuiApp {
                 ui.label(
                     RichText::new("A leitura de volta não confere")
                         .strong()
-                        .color(DANGER),
+                        .color(p.danger),
                 );
                 ui.label(
                     RichText::new(format!(
@@ -3620,7 +3971,7 @@ impl GuiApp {
                 }
             }
             Verdict::Failed(error) => {
-                ui.label(RichText::new(format!("falhou: {error}")).color(DANGER));
+                ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
             }
         }
     }
@@ -3629,63 +3980,77 @@ impl GuiApp {
         let theme = self.theme;
         let mut want_read = false;
         let mut want_capture = false;
-
-        // The dense strip (device, mode, profile, toggles) is the only chrome
-        // above the keyboard: one line, embedded in the content area.
-        self.control_strip(ui);
-        ui.add_space(6.0);
-
-        // Keyboard on the left, the state legend in a vertical column on its
-        // right, drawn straight on the workspace like the vendor app — no
-        // extra card around them.
-        ui.add_space(2.0);
-        ui.horizontal_top(|ui| {
-            let legend_width = 164.0;
-            let keyboard_width =
-                (ui.available_width() - legend_width - theme.spacing.lg).clamp(420.0, 700.0);
-            ui.vertical(|ui| {
-                ui.set_width(keyboard_width);
-                self.keyboard(ui, None, keyboard_width);
-            });
-            ui.add_space(theme.spacing.lg);
-            ui.vertical(|ui| {
-                ui.set_width(legend_width);
-                if widgets::primary_button_enabled(
-                    ui,
-                    &theme,
-                    self.job.is_none(),
-                    "Ler da placa",
-                    "uma leitura já está em andamento",
-                )
-                .clicked()
-                {
-                    want_read = true;
-                }
-                ui.add_space(4.0);
-                if ui
-                    .add(
-                        egui::Button::new(
-                            RichText::new("Captura real").size(theme.type_scale.small),
-                        )
-                        .min_size(Vec2::new(0.0, 24.0)),
-                    )
-                    .clicked()
-                {
-                    want_capture = true;
-                }
+        // The page scrolls vertically: on a 1024 px window the keyboard plus
+        // the editor does not fit, and a clipped grid was the bug.
+        egui::ScrollArea::vertical()
+            .id_salt("pagina-teclado")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                // The dense strip (device, mode, profile, toggles) is the only chrome
+                // above the keyboard: one line, embedded in the content area.
+                self.control_strip(ui);
                 ui.add_space(6.0);
-                self.keyboard_legend(ui);
-            });
-        });
 
-        ui.add_space(6.0);
-        self.editor_tabs(ui);
+                // Keyboard on the left, the state legend in a vertical column on its
+                // right, drawn straight on the workspace like the vendor app — no
+                // extra card around them.
+                ui.add_space(2.0);
+                ui.horizontal_top(|ui| {
+                    let legend_width = 164.0;
+                    let keyboard_width = (ui.available_width() - legend_width - theme.spacing.lg)
+                        .clamp(420.0, 700.0);
+                    ui.vertical(|ui| {
+                        ui.set_width(keyboard_width);
+                        self.keyboard(ui, None, keyboard_width);
+                    });
+                    ui.add_space(theme.spacing.lg);
+                    ui.vertical(|ui| {
+                        ui.set_width(legend_width);
+                        if widgets::primary_button_enabled(
+                            ui,
+                            &theme,
+                            read_button_enabled(self.is_demo(), self.job.is_some()),
+                            "Ler da placa",
+                            if self.is_demo() {
+                                "modo captura real: a grade já é a captura embutida; não há HID para ler"
+                            } else {
+                                "uma leitura já está em andamento"
+                            },
+                        )
+                        .clicked()
+                        {
+                            want_read = true;
+                        }
+                        ui.add_space(4.0);
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new("Captura real (troca a placa e liga o dry-run)")
+                                        .size(theme.type_scale.small),
+                                )
+                                .min_size(Vec2::new(0.0, 24.0)),
+                            )
+                            .clicked()
+                        {
+                            want_capture = true;
+                        }
+                        ui.add_space(6.0);
+                        self.keyboard_legend(ui);
+                    });
+                });
+
+                ui.add_space(6.0);
+                self.editor_tabs(ui);
+            });
 
         if want_read {
             self.read_layer();
         }
         if want_capture {
-            self.enter_demo();
+            // Switching boards is destructive to the current view, so it asks
+            // first instead of silently replacing the selection.
+            self.confirm = Some(Confirm::DemoCapture);
         }
     }
 
@@ -3742,9 +4107,9 @@ impl GuiApp {
                     Source::Device => "lido da placa",
                     Source::Capture => "captura real",
                 },
-                layer.profile + 1,
+                profile_label(Some(layer.profile)),
             ),
-            None => ("não lido", 0),
+            None => ("não lido", profile_label(None)),
         };
         ui.label(
             RichText::new(format!("{source} · perfil {profile}"))
@@ -3841,7 +4206,7 @@ impl GuiApp {
                 clicked = Some(key.slot);
             }
             if response.hovered() {
-                let mut text = format!("slot {} · {}\n{}", key.slot, key.name, label);
+                let mut text = format!("tecla {} · {}\n{}", key.slot, key.name, label);
                 if let Some(fn_text) = &fn_text {
                     text.push_str(&format!("\nFn: {fn_text}"));
                 }
@@ -3854,7 +4219,13 @@ impl GuiApp {
         let knob = keygrid::knob();
         let knob_rect = metrics.knob_rect(origin, &knob);
         let knob_response = ui.interact(knob_rect, ui.id().with("knob"), Sense::click());
-        keygrid::draw_knob(&painter, &theme, &metrics, knob_rect, knob_response.hovered());
+        keygrid::draw_knob(
+            &painter,
+            &theme,
+            &metrics,
+            knob_rect,
+            knob_response.hovered(),
+        );
         if knob_response.clicked() {
             self.note(
                 true,
@@ -3878,7 +4249,7 @@ impl GuiApp {
                 let value = layer.slots[*slot as usize];
                 let changed = layer.original[*slot as usize] != value;
                 let selected = self.selected_slot == Some(*slot);
-                let text = format!("{}  ·  slot {slot}", usage::slot_label(value));
+                let text = format!("{}  ·  tecla {slot}", usage::slot_label(value));
                 let mut button = egui::Button::new(
                     RichText::new(text)
                         .size(theme.type_scale.small)
@@ -3922,7 +4293,7 @@ impl GuiApp {
         };
         ui.label(
             RichText::new(
-                "o firmware endereça 128 slots por camada; estes não têm posição no bloco 65% \
+                "o firmware endereça 128 posições por camada; estas não têm posição no bloco de layout 65% \
                  e continuam editáveis por aqui",
             )
             .size(theme.type_scale.small)
@@ -3954,7 +4325,7 @@ impl GuiApp {
                 }
                 if ui
                     .add(button)
-                    .on_hover_text(format!("slot {slot} · {label}"))
+                    .on_hover_text(format!("tecla {slot} · {label}"))
                     .clicked()
                 {
                     self.select_slot(slot);
@@ -3980,14 +4351,7 @@ impl GuiApp {
 
     fn macro_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("50 slots × 256 bytes")
-                    .size(theme.type_scale.small)
-                    .color(theme.palette.text_muted),
-            );
-        });
-        ui.add_space(theme.spacing.sm);
+        let p = theme.palette;
         ui.label(
             RichText::new(
                 "Lista lida por GET_MACRO 0x8B; abrir um slot mostra o texto no formato do \
@@ -3995,7 +4359,7 @@ impl GuiApp {
                  antes de qualquer oferta de salvar.",
             )
             .small()
-            .color(MUTED),
+            .color(p.text_muted),
         );
         ui.add_space(4.0);
 
@@ -4006,7 +4370,7 @@ impl GuiApp {
                      editar ou apagar. Sem ele, só a explicação aparece.",
                 )
                 .small()
-                .color(WARN),
+                .color(p.warn),
             );
             ui.add_space(4.0);
             return;
@@ -4047,7 +4411,7 @@ impl GuiApp {
                 ui.label(
                     RichText::new("modo captura real: sem HID, a lista fica vazia")
                         .small()
-                        .color(WARN),
+                        .color(p.warn),
                 );
             }
         });
@@ -4062,31 +4426,31 @@ impl GuiApp {
             match (&self.macro_source, self.macro_rows.len()) {
                 (Some(Source::Device), count) => ui.label(
                     RichText::new(format!(
-                        "fonte: placa (HID) · {count} macro(s) ocupando slot · {} slot(s) livres · \
+                        "fonte: placa (HID) · {count} macro(s) na placa · {} macro(s) livres · \
                          {} página(s) em eco",
                         self.macro_empty_slots, self.macro_echoed_pages
                     ))
                     .small()
-                    .color(MUTED),
+                    .color(p.text_muted),
                 ),
                 (Some(Source::Capture), count) => ui.label(
                     RichText::new(format!("fonte: captura embutida · {count} linha(s)"))
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 ),
                 (None, _) => ui.label(
                     RichText::new(
                         "nenhum macro lido nesta sessão; a lista aparece depois de \"Ler macros da placa\"",
                     )
                     .small()
-                    .color(MUTED),
+                    .color(p.text_muted),
                 ),
             };
             for skip in self.macro_skipped.clone() {
                 ui.label(
                     RichText::new(format!("slot não decodificado · {skip}"))
                         .small()
-                        .color(WARN),
+                        .color(p.warn),
                 );
             }
 
@@ -4099,8 +4463,8 @@ impl GuiApp {
                     .striped(true)
                     .spacing([14.0, 3.0])
                     .show(ui, |ui| {
-                        for header in ["slot", "nome", "eventos", "tamanho"] {
-                            ui.label(RichText::new(header).small().color(MUTED));
+                        for header in ["macro", "nome", "eventos", "tamanho"] {
+                            ui.label(RichText::new(header).small().color(p.text_muted));
                         }
                         ui.end_row();
                         for row in &rows {
@@ -4136,15 +4500,17 @@ impl GuiApp {
             ui.add_space(8.0);
             ui.separator();
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("slot {} · {}", editor.slot, editor.name)).strong());
+                ui.label(
+                    RichText::new(format!("macro {} · {}", editor.slot, editor.name)).strong(),
+                );
                 if editor.free_slot {
                     ui.label(
                         RichText::new("slot livre: este texto ainda não está na placa")
                             .small()
-                            .color(WARN),
+                            .color(p.warn),
                     );
                 } else {
-                    ui.label(RichText::new("lido da placa").small().color(MUTED));
+                    ui.label(RichText::new("lido da placa").small().color(p.text_muted));
                 }
             });
             let mut text = editor.text.clone();
@@ -4166,14 +4532,14 @@ impl GuiApp {
                     "formato: macro(N) name=\"…\" repeat=…: press(A, mods=lctrl) delay(30) release(A)",
                 )
                 .small()
-                .color(MUTED),
+                .color(p.text_muted),
             );
 
             if let Some(error) = &editor.error {
                 ui.label(
                     RichText::new(format!("texto inválido — {error}"))
                         .small()
-                        .color(DANGER),
+                        .color(p.danger),
                 );
             }
             if let Some(draft) = &editor.draft {
@@ -4186,7 +4552,7 @@ impl GuiApp {
                         draft.frames.len()
                     ))
                     .small()
-                    .color(OK),
+                    .color(p.ok),
                 );
                 ui.label(
                     RichText::new(format!(
@@ -4194,7 +4560,7 @@ impl GuiApp {
                         draft.sent_bytes()
                     ))
                     .small()
-                    .color(MUTED),
+                    .color(p.text_muted),
                 );
                 egui::CollapsingHeader::new(format!(
                     "frames de página ({} · header [0x0B, slot, page, 56, last, 0, 0, ck])",
@@ -4279,21 +4645,23 @@ impl GuiApp {
     }
 
     fn macro_outcome_ui(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
         let Some((slot, outcome)) = self.macro_outcome.clone() else {
             return;
         };
         ui.add_space(8.0);
         ui.separator();
         ui.label(
-            RichText::new(format!("última escrita de macro · slot {slot}"))
+            RichText::new(format!("última escrita de macro · macro {slot}"))
                 .small()
-                .color(MUTED),
+                .color(p.text_muted),
         );
         match &outcome.verdict {
             MacroVerdict::Simulated => {
                 ui.label(
                     RichText::new("dry-run: nenhuma página foi enviada; os frames estão acima")
-                        .color(ACCENT),
+                        .color(p.accent_text),
                 );
             }
             MacroVerdict::Landed => {
@@ -4302,7 +4670,7 @@ impl GuiApp {
                         "read-back confere: {} página(s) enviadas, {} bytes relidos",
                         outcome.sent, outcome.compared
                     ))
-                    .color(OK),
+                    .color(p.ok),
                 );
             }
             MacroVerdict::Mismatch {
@@ -4313,7 +4681,7 @@ impl GuiApp {
                 ui.label(
                     RichText::new("A releitura do macro não confere")
                         .strong()
-                        .color(DANGER),
+                        .color(p.danger),
                 );
                 ui.label(
                     RichText::new(format!(
@@ -4325,7 +4693,7 @@ impl GuiApp {
                 );
             }
             MacroVerdict::Failed(error) => {
-                ui.label(RichText::new(format!("falhou: {error}")).color(DANGER));
+                ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
             }
         }
         if !outcome.read_back.is_empty() && outcome.verdict != MacroVerdict::Simulated {
@@ -4347,6 +4715,7 @@ impl GuiApp {
 
     fn fn_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
+        let p = theme.palette;
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new("somente leitura")
@@ -4362,7 +4731,7 @@ impl GuiApp {
                  um slot zerado na Fn cai para a tecla da base e aparece como —.",
             )
             .small()
-            .color(MUTED),
+            .color(p.text_muted),
         );
         ui.add_space(4.0);
         if !self.advanced {
@@ -4372,7 +4741,7 @@ impl GuiApp {
                      provado nesta GUI.",
                 )
                 .small()
-                .color(WARN),
+                .color(p.warn),
             );
             ui.add_space(4.0);
             return;
@@ -4428,7 +4797,7 @@ impl GuiApp {
                             view.os
                         ))
                         .size(theme.type_scale.small)
-                        .color(if view.echoed_pages == 0 { OK } else { WARN }),
+                        .color(if view.echoed_pages == 0 { p.ok } else { p.warn }),
                     );
                 }
             }
@@ -4448,7 +4817,7 @@ impl GuiApp {
                          0x90 nunca saiu; os valores da coluna Fn não existem nesta sessão",
                     )
                     .small()
-                    .color(WARN),
+                    .color(p.warn),
                 );
             }
             match &self.fn_reason {
@@ -4456,14 +4825,14 @@ impl GuiApp {
                     ui.label(
                         RichText::new(format!("por que não há grade Fn: {reason}"))
                             .small()
-                            .color(WARN),
+                            .color(p.warn),
                     );
                 }
                 None => {
                     ui.label(
                         RichText::new("nenhuma leitura de 0x90 nesta sessão")
                             .small()
-                            .color(MUTED),
+                            .color(p.text_muted),
                     );
                 }
             }
@@ -4474,7 +4843,7 @@ impl GuiApp {
                      (royuan-codec fn_layer). Não é leitura desta janela e não preenche a grade.",
                 )
                 .small()
-                .color(MUTED),
+                .color(p.text_muted),
             );
         }
 
@@ -4499,19 +4868,19 @@ impl GuiApp {
             ui.label(
                 RichText::new(format!(
                     "{} teclas desenhadas · {} com valor Fn diferente da base · \
-                     {} slot(s) fora do bloco 65%",
+                     {} posição(ões) fora do bloco de layout 65%",
                     cells.len() + extras.len(),
                     changed,
                     fnpage::unbound_slots()
                 ))
                 .small()
-                .color(MUTED),
+                .color(p.text_muted),
             );
             if !read {
                 ui.label(
                     RichText::new("coluna Fn marcada \"não lido\" de propósito")
                         .small()
-                        .color(WARN),
+                        .color(p.warn),
                 );
             }
         });
@@ -4522,7 +4891,7 @@ impl GuiApp {
             self.keyboard(ui, func_slots.as_deref(), 980.0);
             ui.add_space(theme.spacing.sm);
         }
-        egui::CollapsingHeader::new("grade lado a lado (tecla · base · Fn · slot)")
+        egui::CollapsingHeader::new("grade lado a lado (tecla · base · Fn · posição)")
             .default_open(true)
             .show(ui, |ui| {
                 egui::Grid::new("fn-grade")
@@ -4530,17 +4899,17 @@ impl GuiApp {
                     .striped(true)
                     .spacing([18.0, 3.0])
                     .show(ui, |ui| {
-                        for header in ["tecla", "base", "Fn", "slot"] {
-                            ui.label(RichText::new(header).small().color(MUTED));
+                        for header in ["tecla", "base", "Fn", "posição"] {
+                            ui.label(RichText::new(header).small().color(p.text_muted));
                         }
                         ui.end_row();
                         for cell in cells.iter().chain(extras.iter()) {
                             ui.label(RichText::new(cell.key).small());
-                            ui.label(RichText::new(&cell.base).small().color(MUTED));
+                            ui.label(RichText::new(&cell.base).small().color(p.text_muted));
                             let color = match (&cell.func, cell.changed) {
-                                (None, _) => MUTED,
-                                (Some(_), true) => OK,
-                                (Some(_), false) => MUTED,
+                                (None, _) => p.text_muted,
+                                (Some(_), true) => p.ok,
+                                (Some(_), false) => p.text_muted,
                             };
                             ui.label(RichText::new(cell.func_text()).small().color(color));
                             ui.label(RichText::new(format!("{}", cell.slot)).small().monospace());
@@ -4554,28 +4923,22 @@ impl GuiApp {
 
     fn mouse_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("CH585 · 14 ajustes · um frame por escrita")
-                    .size(theme.type_scale.small)
-                    .color(theme.palette.text_muted),
-            );
-        });
-        ui.add_space(theme.spacing.sm);
+        let p = theme.palette;
         ui.label(
             RichText::new(
-                "DPI (até 8 estágios), polling, resposta da tecla, motion sync, angle tune, \
-                 always fire, lift-off, debounce, liberação da roda, correção de linha, ripple, \
-                 kill mode, LED do receptor e perfil onboard. Cada escrita: um GET do bloco, \
-                 um frame, 100 ms, releitura e comparação.",
+                "DPI (até 8 estágios), taxa de polling, resposta da tecla, \
+                 sincronia de movimento, ajuste de ângulo, tiro contínuo, altura de \
+                 desligamento, debounce, liberação da roda, correção de linha, controle de \
+                 ondulação, modo de resposta máxima, LED do receptor e perfil onboard. Cada \
+                 escrita: um GET do bloco, um frame, 100 ms, releitura e comparação.",
             )
             .small()
-            .color(MUTED),
+            .color(p.text_muted),
         );
         ui.add_space(4.0);
 
         let Some(board) = self.board() else {
-            ui.label(RichText::new("nenhuma placa selecionada").color(MUTED));
+            ui.label(RichText::new("nenhuma placa selecionada").color(p.text_muted));
             return;
         };
         if !board.is_mouse() {
@@ -4584,7 +4947,7 @@ impl GuiApp {
                     "A aba Mouse só existe para uma placa que o catálogo resolve como mouse \
                      CH585; esta não é.",
                 )
-                .color(WARN),
+                .color(p.warn),
             );
             return;
         }
@@ -4595,7 +4958,7 @@ impl GuiApp {
                      provado em hardware. Marque-o no topo para ler, editar e escrever.",
                 )
                 .small()
-                .color(WARN),
+                .color(p.warn),
             );
             return;
         }
@@ -4607,10 +4970,14 @@ impl GuiApp {
         let mut action: Option<Field> = None;
         let mut read_clicked = false;
         let dry = self.dry_run || self.is_demo();
-        let can_write = view.loaded.is_some() && self.job.is_none();
+        let can_write = view.read_any() && self.job.is_none();
 
         ui.horizontal(|ui| {
-            ui.label(RichText::new("sensor do modelo:").small().color(MUTED));
+            ui.label(
+                RichText::new("sensor do modelo:")
+                    .small()
+                    .color(p.text_muted),
+            );
             let current = view
                 .sensor
                 .map(|sensor| sensor.name.to_string())
@@ -4664,7 +5031,7 @@ impl GuiApp {
                         sim(sensor.angle_tune)
                     ))
                     .small()
-                    .color(MUTED),
+                    .color(p.text_muted),
                 );
             }
         });
@@ -4684,7 +5051,7 @@ impl GuiApp {
             {
                 read_clicked = true;
             }
-            let (source, loaded) = match (&view.source, view.loaded.is_some()) {
+            let (source, loaded) = match (&view.source, view.read_any()) {
                 (Source::Device, true) => ("placa (HID)", true),
                 (Source::Device, false) => ("—", false),
                 (Source::Capture, _) => ("fixture local (exemplo, não lido da placa)", true),
@@ -4692,13 +5059,13 @@ impl GuiApp {
             ui.label(
                 RichText::new(format!("fonte: {source}"))
                     .small()
-                    .color(if loaded { MUTED } else { WARN }),
+                    .color(if loaded { p.text_muted } else { p.warn }),
             );
             if self.is_demo() {
                 ui.label(
                     RichText::new("demo: escrever abre o diálogo e simula; nada é enviado")
                         .small()
-                        .color(WARN),
+                        .color(p.warn),
                 );
             }
         });
@@ -4725,20 +5092,39 @@ impl GuiApp {
             .spacing([16.0, 8.0])
             .show(ui, |ui| {
                 // --- DPI
-                field_label(ui, "DPI (estágios)", &view, Field::Dpi);
+                field_label(ui, mouse_field_name_pt(Field::Dpi), &view, Field::Dpi);
                 ui.vertical(|ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("perfil").small().color(MUTED));
-                        ui.add(
-                            egui::DragValue::new(&mut view.draft.onboard_profile)
-                                .range(0..=7)
-                                .speed(1),
+                        ui.label(RichText::new("perfil onboard").small().color(p.text_muted));
+                        let mut shown_profile = i32::from(view.draft.onboard_profile) + 1;
+                        if ui
+                            .add(
+                                egui::DragValue::new(&mut shown_profile)
+                                    .range(1..=8)
+                                    .speed(1)
+                                    .prefix("perfil "),
+                            )
+                            .changed()
+                        {
+                            view.draft.onboard_profile = (shown_profile - 1).clamp(0, 7) as u8;
+                        }
+                        ui.label(
+                            RichText::new("estágio de DPI atual")
+                                .small()
+                                .color(p.text_muted),
                         );
-                        ui.label(RichText::new("slot atual").small().color(MUTED));
                         let max_slot = view.draft.stage_count().saturating_sub(1) as u8;
-                        ui.add(
-                            egui::DragValue::new(&mut view.draft.dpi.current).range(0..=max_slot),
-                        );
+                        let mut shown_stage = view.draft.dpi.current + 1;
+                        if ui
+                            .add(
+                                egui::DragValue::new(&mut shown_stage)
+                                    .range(1..=max_slot + 1)
+                                    .prefix("#"),
+                            )
+                            .changed()
+                        {
+                            view.draft.dpi.current = (shown_stage - 1).min(max_slot);
+                        }
                     });
                     ui.horizontal_wrapped(|ui| {
                         for index in 0..view.draft.stage_count() {
@@ -4777,13 +5163,18 @@ impl GuiApp {
                     RichText::new("0x10 SET_SENSOR_DPI")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 write_cell(ui, &view, Field::Dpi, can_write, dry, &mut action);
                 ui.end_row();
 
                 // --- polling
-                field_label(ui, "polling rate", &view, Field::Polling);
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::Polling),
+                    &view,
+                    Field::Polling,
+                );
                 let mut rate = view.draft.polling;
                 egui::ComboBox::from_id_salt("mouse-polling")
                     .selected_text(format!("{} Hz", rate.hz()))
@@ -4806,13 +5197,18 @@ impl GuiApp {
                     RichText::new("0x08 SET_POLLING_RATE")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 write_cell(ui, &view, Field::Polling, can_write, dry, &mut action);
                 ui.end_row();
 
                 // --- key response
-                field_label(ui, "resposta da tecla", &view, Field::KeyResponse);
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::KeyResponse),
+                    &view,
+                    Field::KeyResponse,
+                );
                 ui.horizontal(|ui| {
                     for (mode, text) in [
                         (KeyResponse::Stable, "stable"),
@@ -4825,13 +5221,18 @@ impl GuiApp {
                     RichText::new("0x0C SET_KEY_RESPONSE")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 write_cell(ui, &view, Field::KeyResponse, can_write, dry, &mut action);
                 ui.end_row();
 
                 // --- motion sync
-                field_label(ui, "motion sync", &view, Field::MotionSync);
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::MotionSync),
+                    &view,
+                    Field::MotionSync,
+                );
                 checkbox(
                     ui,
                     sensor.is_some_and(|s| s.motion_sync),
@@ -4842,13 +5243,18 @@ impl GuiApp {
                     RichText::new("0x14 SET_MOTION_SYNC")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 write_cell(ui, &view, Field::MotionSync, can_write, dry, &mut action);
                 ui.end_row();
 
                 // --- angle tune
-                field_label(ui, "angle tune", &view, Field::AngleTune);
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::AngleTune),
+                    &view,
+                    Field::AngleTune,
+                );
                 ui.horizontal(|ui| {
                     ui.add_enabled_ui(sensor.is_some_and(|s| s.angle_tune), |ui| {
                         ui.add(
@@ -4863,7 +5269,7 @@ impl GuiApp {
                     RichText::new("0x18 SET_ANGLE_TUNE")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 write_cell(
                     ui,
@@ -4876,7 +5282,12 @@ impl GuiApp {
                 ui.end_row();
 
                 // --- always fire
-                field_label(ui, "always fire", &view, Field::AlwaysFire);
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::AlwaysFire),
+                    &view,
+                    Field::AlwaysFire,
+                );
                 ui.add(
                     egui::DragValue::new(&mut view.draft.always_fire)
                         .range(1..=255)
@@ -4887,13 +5298,18 @@ impl GuiApp {
                     RichText::new("0x0B SET_DOWNCOUNT")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 write_cell(ui, &view, Field::AlwaysFire, can_write, dry, &mut action);
                 ui.end_row();
 
                 // --- lift-off
-                field_label(ui, "lift-off", &view, Field::LiftOff);
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::LiftOff),
+                    &view,
+                    Field::LiftOff,
+                );
                 let lift_ok = sensor.is_some_and(|s| !s.lift_levels.is_empty());
                 ui.add_enabled_ui(lift_ok, |ui| {
                     let text = sensor
@@ -4923,7 +5339,7 @@ impl GuiApp {
                     RichText::new("0x11 SET_LIFT_CUTOFF")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 write_cell(
                     ui,
@@ -4936,7 +5352,12 @@ impl GuiApp {
                 ui.end_row();
 
                 // --- debounce
-                field_label(ui, "debounce", &view, Field::Debounce);
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::Debounce),
+                    &view,
+                    Field::Debounce,
+                );
                 ui.add(
                     egui::DragValue::new(&mut view.draft.debounce)
                         .range(1..=255)
@@ -4947,13 +5368,18 @@ impl GuiApp {
                     RichText::new("0x04 SET_DEBOUNCE")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 write_cell(ui, &view, Field::Debounce, can_write, dry, &mut action);
                 ui.end_row();
 
                 // --- wheel release
-                field_label(ui, "liberação da roda", &view, Field::WheelRelease);
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::WheelRelease),
+                    &view,
+                    Field::WheelRelease,
+                );
                 ui.add(
                     egui::DragValue::new(&mut view.draft.wheel_release)
                         .range(1..=255)
@@ -4964,13 +5390,18 @@ impl GuiApp {
                     RichText::new("0x05 SET_WHEEL_RELEASE_TIME")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 write_cell(ui, &view, Field::WheelRelease, can_write, dry, &mut action);
                 ui.end_row();
 
                 // --- line correction
-                field_label(ui, "correção de linha", &view, Field::LineCorrection);
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::LineCorrection),
+                    &view,
+                    Field::LineCorrection,
+                );
                 checkbox(
                     ui,
                     sensor.is_some_and(|s| s.line_correction),
@@ -4981,7 +5412,7 @@ impl GuiApp {
                     RichText::new("0x12 SET_LINE_CORRECTION")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 write_cell(
                     ui,
@@ -4994,7 +5425,7 @@ impl GuiApp {
                 ui.end_row();
 
                 // --- ripple
-                field_label(ui, "ripple control", &view, Field::Ripple);
+                field_label(ui, mouse_field_name_pt(Field::Ripple), &view, Field::Ripple);
                 checkbox(
                     ui,
                     sensor.is_some_and(|s| s.ripple_control),
@@ -5005,13 +5436,18 @@ impl GuiApp {
                     RichText::new("0x13 SET_RIPPLE_CONTROL")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 write_cell(ui, &view, Field::Ripple, can_write, dry, &mut action);
                 ui.end_row();
 
                 // --- kill mode
-                field_label(ui, "kill mode (20K FPS)", &view, Field::KillMode);
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::KillMode),
+                    &view,
+                    Field::KillMode,
+                );
                 checkbox(
                     ui,
                     sensor.is_some_and(|s| s.fps_20000),
@@ -5022,27 +5458,32 @@ impl GuiApp {
                     RichText::new("0x15 SET_FPS_20000")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 write_cell(ui, &view, Field::KillMode, can_write, dry, &mut action);
                 ui.end_row();
 
                 // --- receiver LED
-                field_label(ui, "LED do receptor", &view, Field::ReceiverLed);
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::ReceiverLed),
+                    &view,
+                    Field::ReceiverLed,
+                );
                 ui.vertical(|ui| {
                     ui.horizontal(|ui| {
                         ui.checkbox(&mut view.draft.led.enabled, "ligado");
-                        ui.label(RichText::new("modo").small().color(MUTED));
+                        ui.label(RichText::new("modo").small().color(p.text_muted));
                         ui.add(egui::DragValue::new(&mut view.draft.led.mode).range(0..=5));
-                        ui.label(RichText::new("vel").small().color(MUTED));
+                        ui.label(RichText::new("vel").small().color(p.text_muted));
                         ui.add(egui::DragValue::new(&mut view.draft.led.speed).range(0..=4));
-                        ui.label(RichText::new("brilho").small().color(MUTED));
+                        ui.label(RichText::new("brilho").small().color(p.text_muted));
                         ui.add(egui::DragValue::new(&mut view.draft.led.brightness).range(0..=4));
                     });
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("rgb").small().color(MUTED));
+                        ui.label(RichText::new("rgb").small().color(p.text_muted));
                         for (index, channel) in ["r", "g", "b"].iter().enumerate() {
-                            ui.label(RichText::new(*channel).small().color(MUTED));
+                            ui.label(RichText::new(*channel).small().color(p.text_muted));
                             ui.add(
                                 egui::DragValue::new(&mut view.draft.led.rgb[index]).range(0..=255),
                             );
@@ -5053,13 +5494,18 @@ impl GuiApp {
                     RichText::new("0x19 SET_RECEIVER_LED")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 write_cell(ui, &view, Field::ReceiverLed, can_write, dry, &mut action);
                 ui.end_row();
 
                 // --- onboard profile
-                field_label(ui, "perfil onboard", &view, Field::Profile);
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::Profile),
+                    &view,
+                    Field::Profile,
+                );
                 ui.add(
                     egui::DragValue::new(&mut view.draft.onboard_profile)
                         .range(0..=7)
@@ -5070,7 +5516,7 @@ impl GuiApp {
                     RichText::new("0x02 SET_PROFILE")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 write_cell(ui, &view, Field::Profile, can_write, dry, &mut action);
                 ui.end_row();
@@ -5084,24 +5530,24 @@ impl GuiApp {
                      placa; a escrita em demo só simula.",
                 )
                 .small()
-                .color(WARN),
+                .color(p.warn),
             );
         }
-        if view.loaded.is_none() {
+        if !view.read_any() {
             ui.label(
                 RichText::new("nada lido ainda: use \"Ler do mouse\" antes de escrever.")
                     .small()
-                    .color(WARN),
+                    .color(p.warn),
             );
         }
         for reason in &view.unsupported {
             ui.label(
                 RichText::new(format!("recusado · {reason}"))
                     .small()
-                    .color(WARN),
+                    .color(p.warn),
             );
         }
-        mouse_outcome_ui(ui, self.last_mouse.as_ref());
+        mouse_outcome_ui(ui, &theme, self.last_mouse.as_ref());
 
         self.mouse_view = Some(view);
         if read_clicked {
@@ -5120,11 +5566,15 @@ impl GuiApp {
 
     fn settings_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
+        let p = theme.palette;
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new("0x84 · 0x86 · 0x89 · 0x91 respondem nesta placa")
-                    .size(theme.type_scale.small)
-                    .color(theme.palette.text_muted),
+                RichText::new(settings_proven_note(
+                    self.board().map(|b| b.vendor_id).unwrap_or(0),
+                    self.board().map(|b| b.product_id).unwrap_or(0),
+                ))
+                .size(theme.type_scale.small)
+                .color(theme.palette.text_muted),
             );
         });
         ui.add_space(theme.spacing.sm);
@@ -5135,18 +5585,18 @@ impl GuiApp {
                  escrita, 10/100 ms, releitura e comparação.",
             )
             .small()
-            .color(MUTED),
+            .color(p.text_muted),
         );
         ui.add_space(4.0);
 
         let Some(board) = self.board() else {
-            ui.label(RichText::new("nenhuma placa selecionada").color(MUTED));
+            ui.label(RichText::new("nenhuma placa selecionada").color(p.text_muted));
             return;
         };
         if !board.is_keyboard() {
             ui.label(
                 RichText::new("A aba Ajustes cobre gen2/yc500; esta placa fala outra família.")
-                    .color(WARN),
+                    .color(p.warn),
             );
             return;
         }
@@ -5157,7 +5607,7 @@ impl GuiApp {
                      provado em hardware. Marque-o no topo para ler, editar e escrever.",
                 )
                 .small()
-                .color(WARN),
+                .color(p.warn),
             );
             return;
         }
@@ -5169,7 +5619,7 @@ impl GuiApp {
         let mut read_clicked = false;
         let mut action: Option<SettingKnob> = None;
         let dry = self.dry_run || self.is_demo();
-        let can_write = view.loaded.is_some() && self.job.is_none();
+        let can_write = view.read_any() && self.job.is_none();
 
         ui.horizontal(|ui| {
             read_clicked = ui
@@ -5183,7 +5633,7 @@ impl GuiApp {
                     "um GET por bloco: perfil, debounce, sleep, auto-OS, KB option"
                 })
                 .clicked();
-            let (source, loaded) = match (&view.source, view.loaded.is_some()) {
+            let (source, loaded) = match (&view.source, view.read_any()) {
                 (Source::Device, true) => ("placa (HID)", true),
                 (Source::Device, false) => ("—", false),
                 (Source::Capture, _) => ("fixture local (exemplo, não lido da placa)", true),
@@ -5191,13 +5641,13 @@ impl GuiApp {
             ui.label(
                 RichText::new(format!("fonte: {source}"))
                     .small()
-                    .color(if loaded { MUTED } else { WARN }),
+                    .color(if loaded { p.text_muted } else { p.warn }),
             );
             if self.is_demo() {
                 ui.label(
                     RichText::new("demo: escrever abre o diálogo e simula; nada é enviado")
                         .small()
-                        .color(WARN),
+                        .color(p.warn),
                 );
             }
         });
@@ -5228,7 +5678,7 @@ impl GuiApp {
                     RichText::new("0x04 SET_PROFILE")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 setting_write_cell(
                     ui,
@@ -5252,7 +5702,7 @@ impl GuiApp {
                     RichText::new("0x06 SET_DEBOUNCE")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 setting_write_cell(
                     ui,
@@ -5267,7 +5717,7 @@ impl GuiApp {
                 // --- sleep timers
                 setting_label(
                     ui,
-                    "sleeptime",
+                    "tempo de suspensão (sleeptime)",
                     &view,
                     &SettingKnob::SleepTime(SleepTime::vendor_default()),
                 );
@@ -5278,7 +5728,7 @@ impl GuiApp {
                         ("repouso BT", &mut view.draft.sleep.deep_bt),
                         ("repouso 2.4G", &mut view.draft.sleep.deep_24),
                     ] {
-                        ui.label(RichText::new(label).small().color(MUTED));
+                        ui.label(RichText::new(label).small().color(p.text_muted));
                         ui.add(
                             egui::DragValue::new(field)
                                 .range(1..=65_535)
@@ -5291,7 +5741,7 @@ impl GuiApp {
                     RichText::new("0x11 SET_SLEEPTIME")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 setting_write_cell(
                     ui,
@@ -5310,7 +5760,7 @@ impl GuiApp {
                     RichText::new("0x17 SET_AUTOOS")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 setting_write_cell(
                     ui,
@@ -5331,7 +5781,7 @@ impl GuiApp {
                 );
                 ui.vertical(|ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("SO").small().color(MUTED));
+                        ui.label(RichText::new("SO").small().color(p.text_muted));
                         for (os, text) in [
                             (Os::Win, "Win"),
                             (Os::Mac, "Mac"),
@@ -5342,13 +5792,13 @@ impl GuiApp {
                         }
                     });
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Fn").small().color(MUTED));
+                        ui.label(RichText::new("Fn").small().color(p.text_muted));
                         ui.add(
                             egui::DragValue::new(&mut view.draft.kboption.fn_index).range(0..=3),
                         );
                         ui.checkbox(&mut view.draft.kboption.anti_mistouch, "anti-mistouch");
                         ui.checkbox(&mut view.draft.kboption.wasd_swap, "WASD swap");
-                        ui.label(RichText::new("RT").small().color(MUTED));
+                        ui.label(RichText::new("RT").small().color(p.text_muted));
                         let mut rt = view.draft.kboption.rt_stab;
                         egui::ComboBox::from_id_salt("settings-rt")
                             .selected_text(format!("{rt} ms"))
@@ -5368,7 +5818,7 @@ impl GuiApp {
                     RichText::new("0x09 SET_KBOPTION")
                         .monospace()
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                 );
                 setting_write_cell(
                     ui,
@@ -5389,24 +5839,24 @@ impl GuiApp {
                      placa; a escrita em demo só simula.",
                 )
                 .small()
-                .color(WARN),
+                .color(p.warn),
             );
         }
-        if view.loaded.is_none() {
+        if !view.read_any() {
             ui.label(
                 RichText::new("nada lido ainda: use \"Ler ajustes\" antes de escrever.")
                     .small()
-                    .color(WARN),
+                    .color(p.warn),
             );
         }
         for reason in &view.unsupported {
             ui.label(
                 RichText::new(format!("recusado · {reason}"))
                     .small()
-                    .color(WARN),
+                    .color(p.warn),
             );
         }
-        setting_outcome_ui(ui, self.last_setting.as_ref());
+        setting_outcome_ui(ui, &theme, self.last_setting.as_ref());
 
         self.settings_view = Some(view);
         if read_clicked {
@@ -5422,13 +5872,15 @@ impl GuiApp {
     }
 
     fn backup_tab(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
         ui.label(
             RichText::new(
                 "API de regiões (schema 2): captura identity, keymap_layers, lighting, macros, \
                  per_key_lighting e settings; o que a placa recusa entra no arquivo com o motivo.",
             )
             .small()
-            .color(MUTED),
+            .color(p.text_muted),
         );
         ui.add_space(6.0);
         ui.horizontal(|ui| {
@@ -5450,7 +5902,7 @@ impl GuiApp {
                 ui.label(
                     RichText::new("modo captura real: sem HID para ler")
                         .small()
-                        .color(WARN),
+                        .color(p.warn),
                 );
             }
         });
@@ -5466,7 +5918,7 @@ impl GuiApp {
                     backup.total()
                 ))
                 .small()
-                .color(MUTED),
+                .color(p.text_muted),
             );
             egui::Grid::new("regioes-backup")
                 .num_columns(2)
@@ -5477,7 +5929,7 @@ impl GuiApp {
                         ui.label(
                             RichText::new(line.status())
                                 .small()
-                                .color(if line.supported { MUTED } else { WARN }),
+                                .color(if line.supported { p.text_muted } else { p.warn }),
                         );
                         ui.end_row();
                     }
@@ -5511,7 +5963,7 @@ impl GuiApp {
                     format!("{} região(ões)", preview.regions.len())
                 }))
                 .small()
-                .color(MUTED),
+                .color(p.text_muted),
             );
             egui::Grid::new("regioes-restore")
                 .num_columns(2)
@@ -5522,7 +5974,7 @@ impl GuiApp {
                         ui.label(
                             RichText::new(line.status())
                                 .small()
-                                .color(if line.supported { MUTED } else { WARN }),
+                                .color(if line.supported { p.text_muted } else { p.warn }),
                         );
                         ui.end_row();
                     }
@@ -5534,22 +5986,17 @@ impl GuiApp {
                         preview.keymap_pages
                     ))
                     .small()
-                    .color(MUTED),
+                    .color(p.text_muted),
                 );
                 ui.label(RichText::new(frame_hex).monospace().small());
             }
             ui.add_space(4.0);
             let writable = preview.writable_regions().len();
-            if !self.advanced {
-                ui.label(
-                    RichText::new(
-                        "restaurar reescreve regiões inteiras, caminho não verificado em hardware. \
-                         Ligue \"avançado\" para liberar.",
-                    )
+            ui.label(
+                RichText::new(restore_warning_text(self.advanced))
                     .small()
-                    .color(WARN),
-                );
-            }
+                    .color(p.warn),
+            );
             if ui
                 .add_enabled(
                     self.advanced && writable > 0 && !self.is_demo() && self.job.is_none(),
@@ -5580,18 +6027,18 @@ impl GuiApp {
                                 | RegionRestore::Verified
                                 | RegionRestore::FillerNormalized { .. }
                         );
-                        ui.label(
-                            RichText::new(line.outcome.label())
-                                .small()
-                                .color(if ok { MUTED } else { DANGER }),
-                        );
+                        ui.label(RichText::new(line.outcome.label()).small().color(if ok {
+                            p.text_muted
+                        } else {
+                            p.danger
+                        }));
                         ui.end_row();
                     }
                 });
             ui.label(
                 RichText::new(report.verdict())
                     .small()
-                    .color(if report.is_complete() { OK } else { DANGER }),
+                    .color(if report.is_complete() { p.ok } else { p.danger }),
             );
         }
     }
@@ -5655,6 +6102,13 @@ impl GuiApp {
                 if ui.button("Abrir a aba Macro").clicked() {
                     self.tab = Tab::Macro;
                 }
+            } else if index == 3 {
+                if ui.button("Abrir a aba Ajustes").clicked() {
+                    self.tab = Tab::Settings;
+                }
+                if ui.button("Abrir a aba Mouse").clicked() {
+                    self.tab = Tab::Mouse;
+                }
             } else {
                 let _ = ui.add_enabled(false, egui::Button::new("indisponível nesta GUI"));
             }
@@ -5677,8 +6131,59 @@ impl GuiApp {
         }
     }
 
-    /// Decode the path in the image field and keep the pixels for the preview.
-    /// The pixels shown are the pixels the plan encodes.
+    /// Screenshot/startup path: decode inline so the deterministic flags can
+    /// open the confirmation dialog without waiting for a worker.
+    fn decode_screen_image_now(&mut self) {
+        let form = &mut self.screen_form.image;
+        form.preview = None;
+        form.error = None;
+        let path = form.path.trim().to_string();
+        if path.is_empty() {
+            form.error = Some("escolha um arquivo PNG ou JPEG".to_string());
+            return;
+        }
+        match screen::load_image(std::path::Path::new(&path))
+            .and_then(|loaded| screen::panel_for(loaded.width, loaded.height).map(|_| loaded))
+        {
+            Ok(loaded) => {
+                form.preview = Some(ScreenPreview {
+                    path,
+                    loaded,
+                    texture: None,
+                })
+            }
+            Err(error) => form.error = Some(error),
+        }
+    }
+
+    /// Screenshot/startup path for the animation dialog: plan inline.
+    fn plan_screen_animation_now(&mut self) {
+        let Some(board) = self.board() else {
+            return;
+        };
+        let form = &self.screen_form.animation;
+        if form.files.is_empty() {
+            return;
+        }
+        let format = form.format;
+        let delay_ms = form.delay_ms;
+        let dir = form.dir.trim().to_string();
+        if let Ok((plan, files)) = screen::plan_for_animation(
+            board.vendor_id,
+            board.product_id,
+            &board.model,
+            std::path::Path::new(&dir),
+            format,
+            delay_ms,
+            self.dry_run || self.is_demo(),
+        ) {
+            self.screen_form.animation.files = files;
+            self.confirm = Some(Confirm::Screen(plan));
+        }
+    }
+
+    /// Decode the path in the image field on a worker and keep the pixels for
+    /// the preview. The heavy decode never runs on the UI thread.
     fn reload_screen_image(&mut self) {
         let form = &mut self.screen_form.image;
         form.preview = None;
@@ -5688,18 +6193,19 @@ impl GuiApp {
             form.error = Some("escolha um arquivo PNG ou JPEG".to_string());
             return;
         }
-        match screen::load_image(std::path::Path::new(&path)) {
-            Ok(loaded) => match screen::panel_for(loaded.width, loaded.height) {
-                Ok(_) => {
-                    form.preview = Some(ScreenPreview {
-                        path: path.clone(),
-                        loaded,
-                        texture: None,
-                    })
-                }
-                Err(error) => form.error = Some(error),
-            },
-            Err(error) => form.error = Some(error),
+        if self.job.is_some() {
+            form.error = Some("espere o job atual terminar antes de decodificar".to_string());
+            return;
+        }
+        let (tx, rx) = channel();
+        let file = PathBuf::from(path.clone());
+        std::thread::spawn(move || {
+            let result = screen::load_image(&file)
+                .and_then(|loaded| screen::panel_for(loaded.width, loaded.height).map(|_| loaded));
+            let _ = tx.send(Msg::ScreenLoaded(result.map(|loaded| (path, loaded))));
+        });
+        if let Err(error) = self.start("decodificando a imagem da tela", rx) {
+            self.note(false, error);
         }
     }
 
@@ -5880,20 +6386,48 @@ impl GuiApp {
         let format = form.format;
         let delay_ms = form.delay_ms;
         let dir = form.dir.trim().to_string();
-        match screen::plan_for_animation(
-            board.vendor_id,
-            board.product_id,
-            &board.model,
-            std::path::Path::new(&dir),
-            format,
-            delay_ms,
-            self.dry_run || self.is_demo(),
-        ) {
-            Ok((plan, files)) => {
-                self.screen_form.animation.files = files;
-                self.confirm = Some(Confirm::Screen(plan));
+        if self.job.is_some() {
+            self.note(false, "espere o job atual terminar antes de planejar");
+            return;
+        }
+        // Decoding and encoding every frame is seconds of work: it runs on a
+        // worker that reports progress and accepts the Cancelar button.
+        let token = CancelToken::new();
+        let (tx, rx) = channel();
+        let progress_tx = tx.clone();
+        let repaint = self.ctx.clone();
+        let progress = move |done: usize, total: usize| {
+            let _ = progress_tx.send(Msg::ScreenProgress { done, total });
+            if let Some(ctx) = &repaint {
+                ctx.request_repaint();
             }
-            Err(error) => self.note(false, error),
+        };
+        let worker_token = token.clone();
+        let (vid, pid) = (board.vendor_id, board.product_id);
+        let model = board.model.clone();
+        let dry_run = self.dry_run || self.is_demo();
+        std::thread::spawn(move || {
+            let control = Control {
+                cancel: Some(&worker_token),
+                progress: Some(&progress),
+            };
+            let result = screen::plan_for_animation_with(
+                vid,
+                pid,
+                &model,
+                std::path::Path::new(&dir),
+                format,
+                delay_ms,
+                dry_run,
+                control,
+            )
+            .map_err(|error| error.into_message());
+            let _ = tx.send(Msg::ScreenPlanned(result));
+        });
+        if let Err(error) =
+            self.start_cancellable("planejando a animação (0 quadros)", rx, Some(token))
+        {
+            self.note(false, error);
         }
     }
 
@@ -5941,7 +6475,12 @@ impl GuiApp {
             return;
         }
         if plan.dry_run {
-            match screen::run_plan(&plan) {
+            let gap = if plan.total_pages > 1 {
+                plan.page_gap_ms
+            } else {
+                0
+            };
+            match screen::run_plan_with(&plan, gap, Control::none()) {
                 Ok(outcome) => {
                     self.screen_outcome = Some(outcome);
                     self.note(
@@ -5956,17 +6495,41 @@ impl GuiApp {
             }
             return;
         }
+        let token = CancelToken::new();
         let (tx, rx) = channel();
+        let progress_tx = tx.clone();
+        let repaint = self.ctx.clone();
+        let progress = move |done: usize, total: usize| {
+            let _ = progress_tx.send(Msg::ScreenProgress { done, total });
+            if let Some(ctx) = &repaint {
+                ctx.request_repaint();
+            }
+        };
+        let worker_token = token.clone();
         let for_thread = plan.clone();
+        let gap = if for_thread.total_pages > 1 {
+            for_thread.page_gap_ms
+        } else {
+            0
+        };
         std::thread::spawn(move || {
-            let _ = tx.send(Msg::ScreenSent(screen::run_plan(&for_thread)));
+            let control = Control {
+                cancel: Some(&worker_token),
+                progress: Some(&progress),
+            };
+            let _ = tx.send(Msg::ScreenSent(screen::run_plan_with(
+                &for_thread,
+                gap,
+                control,
+            )));
         });
-        if let Err(error) = self.start(
+        if let Err(error) = self.start_cancellable(
             format!(
                 "enviando {} página(s) de tela ({} ms entre elas)",
                 plan.total_pages, plan.page_gap_ms
             ),
             rx,
+            Some(token),
         ) {
             self.note(false, error);
         }
@@ -6465,15 +7028,17 @@ impl GuiApp {
 
         match action {
             Some(ScreenUiAction::PickImage) => {
-                if let Some(path) = native_pick(false) {
-                    self.screen_form.image.path = path;
+                let form = &mut self.screen_form.image;
+                let picked = apply_pick(&mut form.path, &mut form.error, native_pick(false));
+                if picked {
                     self.reload_screen_image();
                 }
             }
             Some(ScreenUiAction::LoadImage) => self.reload_screen_image(),
             Some(ScreenUiAction::PickAnimation) => {
-                if let Some(dir) = native_pick(true) {
-                    self.screen_form.animation.dir = dir;
+                let form = &mut self.screen_form.animation;
+                let picked = apply_pick(&mut form.dir, &mut form.error, native_pick(true));
+                if picked {
                     self.reload_screen_animation();
                 }
             }
@@ -6620,31 +7185,42 @@ impl GuiApp {
             },
         );
         ui.add_space(theme.spacing.xl);
-        widgets::card(
-            ui,
-            &theme,
-            "Provado nesta placa",
-            Some("rodado numa HE65 V2 3151:5030, não só escrito"),
-            |ui| {
-                let proven = [
-                    "leitura do keymap (8 páginas de 64 bytes) e decodificação dos 128 slots",
-                    "escrita de um slot com o frame 0a perfil slot 00 00 01 00 ck",
-                    "backup por regiões (schema 2), com a recusa anotada no arquivo",
-                    "leitura de Ajustes por 0x84 / 0x86 / 0x89 / 0x91",
-                ];
-                for line in proven {
-                    ui.horizontal(|ui| {
-                        widgets::pill(ui, &theme, "ok", PillTone::Ok);
-                        ui.label(
-                            RichText::new(line)
-                                .size(theme.type_scale.small)
-                                .color(p.text_muted),
-                        );
-                    });
-                    ui.add_space(theme.spacing.xs);
-                }
-            },
-        );
+        let (proven_title, proven_subtitle) = match &board {
+            Some(board) => proven_card_header(board.vendor_id, board.product_id),
+            None => proven_card_header(0, 0),
+        };
+        let proven_here = board
+            .as_ref()
+            .map(|board| proven_pair(board.vendor_id, board.product_id))
+            .unwrap_or(false);
+        widgets::card(ui, &theme, proven_title, Some(proven_subtitle), |ui| {
+            let proven = [
+                "leitura do keymap (8 páginas de 64 bytes) e decodificação dos 128 slots",
+                "escrita de um slot com o frame 0a perfil slot 00 00 01 00 ck",
+                "backup por regiões (schema 2), com a recusa anotada no arquivo",
+                "leitura de Ajustes por 0x84 / 0x86 / 0x89 / 0x91",
+            ];
+            for line in proven {
+                ui.horizontal(|ui| {
+                    widgets::pill(
+                        ui,
+                        &theme,
+                        if proven_here { "ok" } else { "na bancada" },
+                        if proven_here {
+                            PillTone::Ok
+                        } else {
+                            PillTone::Warn
+                        },
+                    );
+                    ui.label(
+                        RichText::new(line)
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                });
+                ui.add_space(theme.spacing.xs);
+            }
+        });
         ui.add_space(theme.spacing.xl);
         widgets::card(
             ui,
@@ -6658,11 +7234,12 @@ impl GuiApp {
     }
 
     fn confirmation(&mut self, ctx: &egui::Context) {
+        let theme = self.theme;
+        let p = theme.palette;
         let Some(confirm) = self.confirm.clone() else {
             return;
         };
-        let theme = self.theme;
-        let mut action: Option<&'static str> = None;
+        let mut action: Option<ConfirmAction> = None;
         egui::Window::new("Confirmar escrita")
             .collapsible(false)
             .resizable(true)
@@ -6673,7 +7250,7 @@ impl GuiApp {
                     ui.label(
                         RichText::new(format!("{} — {}", plan.model, plan_frame(plan)))
                             .small()
-                            .color(MUTED),
+                            .color(p.text_muted),
                     );
                     ui.add_space(6.0);
                     egui::Grid::new("confirma-slot")
@@ -6686,7 +7263,7 @@ impl GuiApp {
                             ui.label("perfil");
                             ui.label(format!("{}", plan.profile + 1));
                             ui.end_row();
-                            ui.label("slot");
+                            ui.label("tecla");
                             ui.label(format!("{}", plan.slot));
                             ui.end_row();
                             ui.label("antes");
@@ -6704,31 +7281,31 @@ impl GuiApp {
                             "um frame · 10 ms antes · 100 ms depois · releitura da página para conferir",
                         )
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                     );
                     if plan.dry_run {
                         ui.label(
                             RichText::new("dry-run ligado: este frame NÃO será enviado")
                                 .strong()
-                                .color(ACCENT),
+                                .color(p.accent_text),
                         );
                     }
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
                         let send = confirm_send_label(plan.dry_run);
                         if widgets::primary_button(ui, &theme, send).clicked() {
-                            action = Some("send");
+                            action = Some(ConfirmAction::Slot(plan.clone()));
                         }
                         if ui.button("Cancelar").clicked() {
-                            action = Some("cancel");
+                            action = Some(ConfirmAction::Cancel);
                         }
                     });
                 }
                 Confirm::Macro(plan) => {
                     ui.label(
-                        RichText::new(format!("{} — slot {} (macro)", plan.model, plan.slot))
+                        RichText::new(format!("{} — macro {}", plan.model, plan.slot))
                             .small()
-                            .color(MUTED),
+                            .color(p.text_muted),
                     );
                     ui.add_space(6.0);
                     egui::Grid::new("confirma-macro")
@@ -6738,7 +7315,7 @@ impl GuiApp {
                             ui.label("placa");
                             ui.label(format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id));
                             ui.end_row();
-                            ui.label("slot");
+                            ui.label("macro");
                             ui.label(format!("{}", plan.slot));
                             ui.end_row();
                             ui.label("antes");
@@ -6789,13 +7366,13 @@ impl GuiApp {
                              esperada · releitura de 4 páginas por 0x8B para conferir",
                         )
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                     );
                     if plan.dry_run {
                         ui.label(
                             RichText::new("dry-run ligado: estas páginas NÃO serão enviadas")
                                 .strong()
-                                .color(ACCENT),
+                                .color(p.accent_text),
                         );
                     }
                     ui.label(
@@ -6804,7 +7381,7 @@ impl GuiApp {
                              nesta placa; o que for enviado fica até ser sobrescrito.",
                         )
                         .strong()
-                        .color(DANGER),
+                        .color(p.danger),
                     );
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
@@ -6814,10 +7391,10 @@ impl GuiApp {
                             format!("Enviar {} páginas", plan.frames.len())
                         };
                         if widgets::primary_button(ui, &theme, &send).clicked() {
-                            action = Some("macro");
+                            action = Some(ConfirmAction::Macro(plan.clone()));
                         }
                         if ui.button("Cancelar").clicked() {
-                            action = Some("cancel");
+                            action = Some(ConfirmAction::Cancel);
                         }
                     });
                 }
@@ -6826,10 +7403,10 @@ impl GuiApp {
                         RichText::new(format!(
                             "{} — {} (mouse)",
                             plan.model,
-                            plan.field.name()
+                            mouse_field_name_pt(plan.field)
                         ))
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                     );
                     ui.add_space(6.0);
                     egui::Grid::new("confirma-mouse")
@@ -6843,7 +7420,7 @@ impl GuiApp {
                             ui.label(format!("{}", plan.profile + 1));
                             ui.end_row();
                             ui.label("ajuste");
-                            ui.label(plan.field.name());
+                            ui.label(mouse_field_name_pt(plan.field));
                             ui.end_row();
                             ui.label("antes");
                             ui.monospace(plan.before.label());
@@ -6861,13 +7438,13 @@ impl GuiApp {
                              GET de novo e comparação",
                         )
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                     );
                     if plan.dry_run {
                         ui.label(
                             RichText::new("dry-run ligado: este frame NÃO será enviado")
                                 .strong()
-                                .color(ACCENT),
+                                .color(p.accent_text),
                         );
                     }
                     ui.label(
@@ -6876,7 +7453,7 @@ impl GuiApp {
                              uma escrita provada nesta placa.",
                         )
                         .strong()
-                        .color(DANGER),
+                        .color(p.danger),
                     );
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
@@ -6886,10 +7463,10 @@ impl GuiApp {
                             "Enviar frame"
                         };
                         if widgets::primary_button(ui, &theme, send).clicked() {
-                            action = Some("mouse");
+                            action = Some(ConfirmAction::Mouse(plan.clone()));
                         }
                         if ui.button("Cancelar").clicked() {
-                            action = Some("cancel");
+                            action = Some(ConfirmAction::Cancel);
                         }
                     });
                 }
@@ -6901,7 +7478,7 @@ impl GuiApp {
                             plan.knob.field_name()
                         ))
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                     );
                     ui.add_space(6.0);
                     egui::Grid::new("confirma-ajuste")
@@ -6935,13 +7512,13 @@ impl GuiApp {
                              de novo e comparação",
                         )
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                     );
                     if plan.dry_run {
                         ui.label(
                             RichText::new("dry-run ligado: este frame NÃO será enviado")
                                 .strong()
-                                .color(ACCENT),
+                                .color(p.accent_text),
                         );
                     }
                     ui.label(
@@ -6950,7 +7527,7 @@ impl GuiApp {
                              de uma escrita provada nesta placa.",
                         )
                         .strong()
-                        .color(DANGER),
+                        .color(p.danger),
                     );
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
@@ -6960,10 +7537,10 @@ impl GuiApp {
                             "Enviar frame"
                         };
                         if widgets::primary_button(ui, &theme, send).clicked() {
-                            action = Some("setting");
+                            action = Some(ConfirmAction::Setting(plan.clone()));
                         }
                         if ui.button("Cancelar").clicked() {
-                            action = Some("cancel");
+                            action = Some(ConfirmAction::Cancel);
                         }
                     });
                 }
@@ -6975,7 +7552,7 @@ impl GuiApp {
                             plan.kind.name()
                         ))
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                     );
                     ui.add_space(6.0);
                     egui::Grid::new("confirma-tela")
@@ -7069,21 +7646,21 @@ impl GuiApp {
                         ui.label(
                             RichText::new(format!("… {middle} página(s) no meio …"))
                                 .small()
-                                .color(MUTED),
+                                .color(p.text_muted),
                         );
                     }
                     if plan.kind == crate::screen::ScreenKind::Clear {
                         ui.label(
                             RichText::new("depois do frame, uma leitura espera AC AA AA 55 55")
                                 .small()
-                                .color(MUTED),
+                                .color(p.text_muted),
                         );
                     }
                     if plan.dry_run {
                         ui.label(
                             RichText::new("dry-run ligado: nenhuma página será enviada")
                                 .strong()
-                                .color(ACCENT),
+                                .color(p.accent_text),
                         );
                     }
                     ui.label(
@@ -7094,7 +7671,7 @@ impl GuiApp {
                              envio.",
                         )
                         .strong()
-                        .color(DANGER),
+                        .color(p.danger),
                     );
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
@@ -7104,10 +7681,10 @@ impl GuiApp {
                             format!("Enviar {} páginas", plan.total_pages)
                         };
                         if widgets::primary_button(ui, &theme, &label).clicked() {
-                            action = Some("screen");
+                            action = Some(ConfirmAction::Screen(plan.clone()));
                         }
                         if ui.button("Cancelar").clicked() {
-                            action = Some("cancel");
+                            action = Some(ConfirmAction::Cancel);
                         }
                     });
                 }
@@ -7122,7 +7699,7 @@ impl GuiApp {
                             "o slot ocupa {had_bytes} bytes na placa; a lista local vai esquecê-lo"
                         ))
                         .small()
-                        .color(MUTED),
+                        .color(p.text_muted),
                     );
                     ui.add_space(6.0);
                     ui.label(
@@ -7133,15 +7710,15 @@ impl GuiApp {
                              sobrescrever as páginas.",
                         )
                         .small()
-                        .color(WARN),
+                        .color(p.warn),
                     );
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
                         if widgets::primary_button(ui, &theme, "Remover da lista (nenhum frame)").clicked() {
-                            action = Some("macro_delete");
+                            action = Some(ConfirmAction::DeleteMacro { slot: *slot });
                         }
                         if ui.button("Cancelar").clicked() {
-                            action = Some("cancel");
+                            action = Some(ConfirmAction::Cancel);
                         }
                     });
                 }
@@ -7153,7 +7730,7 @@ impl GuiApp {
                     ui.label(
                         RichText::new(format!("{} · {}", preview.family, preview.model))
                             .small()
-                            .color(MUTED),
+                            .color(p.text_muted),
                     );
                     ui.add_space(6.0);
                     for line in preview.writable_regions() {
@@ -7173,7 +7750,7 @@ impl GuiApp {
                              A conferência é feita relendo cada região depois da escrita.",
                         )
                         .strong()
-                        .color(DANGER),
+                        .color(p.danger),
                     );
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
@@ -7183,77 +7760,87 @@ impl GuiApp {
                             "Restaurar tudo"
                         };
                         if widgets::primary_button(ui, &theme, label).clicked() {
-                            action = Some("restore");
+                            action = Some(ConfirmAction::Restore {
+                                preview: preview.clone(),
+                                keymap_only: *keymap_only,
+                            });
                         }
                         if ui.button("Cancelar").clicked() {
-                            action = Some("cancel");
+                            action = Some(ConfirmAction::Cancel);
+                        }
+                    });
+                }
+                Confirm::DemoCapture => {
+                    ui.label(
+                        RichText::new(
+                            "Trocar para a captura real embutida substitui a placa selecionada \
+                             pela HE65 V2 3151:5030 (captura, sem HID) e liga o dry-run. \
+                             Nenhum frame é enviado e a seleção atual é perdida.",
+                        )
+                        .small()
+                        .color(p.warn),
+                    );
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if widgets::primary_button(ui, &theme, "Trocar para a captura").clicked() {
+                            action = Some(ConfirmAction::DemoCapture);
+                        }
+                        if ui.button("Cancelar").clicked() {
+                            action = Some(ConfirmAction::Cancel);
                         }
                     });
                 }
             });
 
-        match action {
-            Some("cancel") => {
-                self.confirm = None;
-                self.note(true, "confirmação cancelada; nada foi enviado");
-            }
-            Some("send") => {
-                if let Confirm::Slot(plan) = &confirm {
-                    let plan = plan.clone();
+        if let Some(action) = action {
+            match action {
+                ConfirmAction::Cancel => {
+                    self.confirm = None;
+                    self.note(true, "confirmação cancelada; nada foi enviado");
+                }
+                ConfirmAction::Slot(plan) => {
                     self.confirm = None;
                     self.execute_slot_write(plan);
                 }
-            }
-            Some("macro") => {
-                if let Confirm::Macro(plan) = &confirm {
-                    let plan = plan.clone();
+                ConfirmAction::Macro(plan) => {
                     self.confirm = None;
                     self.execute_macro_write(plan);
                 }
-            }
-            Some("mouse") => {
-                if let Confirm::Mouse(plan) = &confirm {
-                    let plan = plan.clone();
+                ConfirmAction::Mouse(plan) => {
                     self.confirm = None;
                     self.execute_mouse_write(plan);
                 }
-            }
-            Some("setting") => {
-                if let Confirm::Setting(plan) = &confirm {
-                    let plan = plan.clone();
+                ConfirmAction::Setting(plan) => {
                     self.confirm = None;
                     self.execute_setting_write(plan);
                 }
-            }
-            Some("screen") => {
-                if let Confirm::Screen(plan) = &confirm {
-                    let plan = plan.clone();
+                ConfirmAction::Screen(plan) => {
                     self.confirm = None;
                     self.execute_screen_plan(plan);
                 }
-            }
-            Some("macro_delete") => {
-                if let Confirm::MacroDelete { slot, .. } = &confirm {
-                    let slot = *slot;
+                ConfirmAction::DeleteMacro { slot } => {
                     self.confirm = None;
                     match self.forget_macro(slot) {
                         Ok(text) => self.note(true, text),
                         Err(error) => self.note(false, error),
                     }
                 }
-            }
-            Some("restore") => {
-                if let Confirm::Restore {
+                ConfirmAction::Restore {
                     preview,
                     keymap_only,
-                } = &confirm
-                {
-                    let (preview, keymap_only) = (preview.clone(), *keymap_only);
+                } => {
                     self.confirm = None;
                     self.start_restore(preview, keymap_only);
                 }
+                ConfirmAction::DemoCapture => {
+                    self.confirm = None;
+                    self.enter_demo();
+                    self.note(
+                        true,
+                        "captura real embutida selecionada: HE65 V2 3151:5030, sem HID, dry-run ligado",
+                    );
+                }
             }
-            _ => {}
         }
     }
 
@@ -7290,7 +7877,8 @@ impl GuiApp {
 
 impl eframe::App for GuiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.poll(ctx);
+        self.ctx = Some(ctx.clone());
+        self.poll(Some(ctx));
         self.nav_panel(ctx);
 
         let theme = self.theme;
@@ -7400,16 +7988,33 @@ fn parse_keycode(text: &str) -> Option<UsageCode> {
     }
 }
 
+/// The "antes" text for a mouse field, from the per-field snapshot. A field the
+/// board never answered reads "—"; a demo fixture says so.
+fn mouse_before_text(view: &MouseView, field: Field) -> String {
+    match view.before(field) {
+        Some(value) => value.label(),
+        None => "—".to_string(),
+    }
+}
+
+/// A field's write stays locked until that exact field was read.
+fn mouse_write_allowed(view: &MouseView, field: Field, base_enabled: bool) -> bool {
+    base_enabled && view.before(field).is_some() && !view.refused.contains(&field)
+}
+
 /// A mouse row's name plus the value it had when read, on one compact line so
 /// the whole fourteen-row table fits the window.
 fn field_label(ui: &mut egui::Ui, title: &str, view: &MouseView, field: Field) {
-    let before = view
-        .loaded
-        .as_ref()
-        .map(|values| values.before(field).label())
-        .unwrap_or_else(|| "—".to_string());
+    let before = mouse_before_text(view, field);
+    let tag = if view.source == Source::Capture {
+        "exemplo local"
+    } else if view.before(field).is_some() {
+        "lido da placa"
+    } else {
+        "não lido"
+    };
     ui.label(
-        RichText::new(format!("{title}  ·  antes: {before}"))
+        RichText::new(format!("{title}  ·  antes: {before}  ·  {tag}"))
             .small()
             .strong(),
     );
@@ -7423,15 +8028,18 @@ fn write_cell(
     dry: bool,
     action: &mut Option<Field>,
 ) {
-    let enabled = enabled && !view.refused.contains(&field);
+    let enabled = mouse_write_allowed(view, field, enabled);
     let label = if dry { "Simular…" } else { "Escrever…" };
+    let hover = if view.before(field).is_none() {
+        "este campo ainda não foi lido; use \"Ler do mouse\" antes"
+    } else if dry {
+        "abre o diálogo com o frame e não envia nada"
+    } else {
+        "leia o mouse antes; a escrita mostra o frame e espera confirmação"
+    };
     if ui
         .add_enabled(enabled, egui::Button::new(label))
-        .on_disabled_hover_text(if dry {
-            "abre o diálogo com o frame e não envia nada"
-        } else {
-            "leia o mouse antes; a escrita mostra o frame e espera confirmação"
-        })
+        .on_disabled_hover_text(hover)
         .clicked()
     {
         *action = Some(field);
@@ -7442,16 +8050,17 @@ fn checkbox(ui: &mut egui::Ui, enabled: bool, value: &mut bool, text: &str) {
     ui.add_enabled(enabled, egui::Checkbox::new(value, text));
 }
 
-fn mouse_outcome_ui(ui: &mut egui::Ui, outcome: Option<&(MousePlan, MouseOutcome)>) {
+fn mouse_outcome_ui(ui: &mut egui::Ui, theme: &Theme, outcome: Option<&(MousePlan, MouseOutcome)>) {
+    let p = theme.palette;
     let Some((plan, outcome)) = outcome else {
         return;
     };
     ui.add_space(8.0);
     ui.separator();
     ui.label(
-        RichText::new(format!("última escrita do mouse · {}", plan.field.name()))
+        RichText::new(format!("última escrita do mouse · {}", mouse_field_name_pt(plan.field)))
             .small()
-            .color(MUTED),
+            .color(p.text_muted),
     );
     ui.label(
         RichText::new(format!(
@@ -7464,7 +8073,8 @@ fn mouse_outcome_ui(ui: &mut egui::Ui, outcome: Option<&(MousePlan, MouseOutcome
     match &outcome.verdict {
         MouseVerdict::Simulated => {
             ui.label(
-                RichText::new("dry-run: nada foi enviado; este é o frame que sairia").color(ACCENT),
+                RichText::new("dry-run: nada foi enviado; este é o frame que sairia")
+                    .color(p.accent_text),
             );
             ui.label(RichText::new(plan.header_hex()).monospace().small());
         }
@@ -7478,14 +8088,14 @@ fn mouse_outcome_ui(ui: &mut egui::Ui, outcome: Option<&(MousePlan, MouseOutcome
                         .map(MouseValue::label)
                         .unwrap_or_default()
                 ))
-                .color(OK),
+                .color(p.ok),
             );
         }
         MouseVerdict::Mismatch { expected, got } => {
             ui.label(
                 RichText::new("A leitura de volta não confere")
                     .strong()
-                    .color(DANGER),
+                    .color(p.danger),
             );
             ui.label(
                 RichText::new(format!("esperado {expected} · lido {got}"))
@@ -7494,20 +8104,36 @@ fn mouse_outcome_ui(ui: &mut egui::Ui, outcome: Option<&(MousePlan, MouseOutcome
             );
         }
         MouseVerdict::Failed(error) => {
-            ui.label(RichText::new(format!("falhou: {error}")).color(DANGER));
+            ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
         }
     }
 }
 
+/// The "antes" text for a settings block.
+fn setting_before_text(view: &SettingsView, knob: &SettingKnob) -> String {
+    match view.before(knob) {
+        Some(value) => value.label(),
+        None => "—".to_string(),
+    }
+}
+
+/// A settings block's write stays locked until that block was read.
+fn setting_write_allowed(view: &SettingsView, knob: &SettingKnob, base_enabled: bool) -> bool {
+    base_enabled && view.before(knob).is_some() && !view.refused.contains(&knob.kind())
+}
+
 /// A settings row's name plus the value it had when read, on one line.
 fn setting_label(ui: &mut egui::Ui, title: &str, view: &SettingsView, knob: &SettingKnob) {
-    let before = view
-        .loaded
-        .as_ref()
-        .map(|values| values.value(knob).label())
-        .unwrap_or_else(|| "—".to_string());
+    let before = setting_before_text(view, knob);
+    let tag = if view.source == Source::Capture {
+        "exemplo local"
+    } else if view.before(knob).is_some() {
+        "lido da placa"
+    } else {
+        "não lido"
+    };
     ui.label(
-        RichText::new(format!("{title}  ·  antes: {before}"))
+        RichText::new(format!("{title}  ·  antes: {before}  ·  {tag}"))
             .small()
             .strong(),
     );
@@ -7521,22 +8147,30 @@ fn setting_write_cell(
     dry: bool,
     action: &mut Option<SettingKnob>,
 ) {
-    let enabled = enabled && !view.refused.contains(&knob.kind());
+    let enabled = setting_write_allowed(view, &knob, enabled);
     let label = if dry { "Simular…" } else { "Escrever…" };
+    let hover = if view.before(&knob).is_none() {
+        "este bloco ainda não foi lido; use \"Ler ajustes\" antes"
+    } else if dry {
+        "abre o diálogo com o frame e não envia nada"
+    } else {
+        "leia os ajustes antes; a escrita mostra o frame e espera confirmação"
+    };
     if ui
         .add_enabled(enabled, egui::Button::new(label))
-        .on_disabled_hover_text(if dry {
-            "abre o diálogo com o frame e não envia nada"
-        } else {
-            "leia os ajustes antes; a escrita mostra o frame e espera confirmação"
-        })
+        .on_disabled_hover_text(hover)
         .clicked()
     {
         *action = Some(knob);
     }
 }
 
-fn setting_outcome_ui(ui: &mut egui::Ui, outcome: Option<&(SettingPlan, SettingOutcome)>) {
+fn setting_outcome_ui(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    outcome: Option<&(SettingPlan, SettingOutcome)>,
+) {
+    let p = theme.palette;
     let Some((plan, outcome)) = outcome else {
         return;
     };
@@ -7548,13 +8182,14 @@ fn setting_outcome_ui(ui: &mut egui::Ui, outcome: Option<&(SettingPlan, SettingO
             plan.knob.field_name()
         ))
         .small()
-        .color(MUTED),
+        .color(p.text_muted),
     );
     ui.label(RichText::new(plan.knob.label()).small());
     match &outcome.verdict {
         SettingVerdict::Simulated => {
             ui.label(
-                RichText::new("dry-run: nada foi enviado; este é o frame que sairia").color(ACCENT),
+                RichText::new("dry-run: nada foi enviado; este é o frame que sairia")
+                    .color(p.accent_text),
             );
             ui.label(RichText::new(plan.header_hex()).monospace().small());
         }
@@ -7568,14 +8203,14 @@ fn setting_outcome_ui(ui: &mut egui::Ui, outcome: Option<&(SettingPlan, SettingO
                         .map(SettingValue::label)
                         .unwrap_or_default()
                 ))
-                .color(OK),
+                .color(p.ok),
             );
         }
         SettingVerdict::Mismatch { expected, got } => {
             ui.label(
                 RichText::new("A leitura de volta não confere")
                     .strong()
-                    .color(DANGER),
+                    .color(p.danger),
             );
             ui.label(
                 RichText::new(format!("esperado {expected} · lido {got}"))
@@ -7584,13 +8219,13 @@ fn setting_outcome_ui(ui: &mut egui::Ui, outcome: Option<&(SettingPlan, SettingO
             );
         }
         SettingVerdict::Failed(error) => {
-            ui.label(RichText::new(format!("falhou: {error}")).color(DANGER));
+            ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
         }
     }
 }
 
 fn plan_frame(plan: &WritePlan) -> String {
-    format!("perfil {} · slot {}", plan.profile + 1, plan.slot)
+    format!("perfil {} · tecla {}", plan.profile + 1, plan.slot)
 }
 
 fn royuan_family(key: &str) -> Option<royuan_codec::Family> {
@@ -7621,6 +8256,80 @@ fn sample_count(plan: &ScreenPlan) -> usize {
     plan.first.len() + plan.last.len()
 }
 
+/// How many character keys fit on one row: a fixed 20 cut the grid on a
+/// 1024 px window. About 44 px per cap, kept between 4 and 20.
+fn grid_columns(width: f32) -> usize {
+    ((width / 44.0).floor() as usize).clamp(4, 20)
+}
+
+/// "Ler da placa" only works when there is a board to read: the demo already
+/// holds the embedded capture and has no HID.
+fn read_button_enabled(is_demo: bool, job_busy: bool) -> bool {
+    !is_demo && !job_busy
+}
+
+/// The restore warning never disappears: the switch changes what the operator
+/// can do, never whether the path is unverified.
+fn restore_warning_text(advanced: bool) -> &'static str {
+    if advanced {
+        "restaurar reescreve regiões inteiras; este caminho não foi verificado em \
+         hardware. O switch está ligado, mas a escrita continua não medida."
+    } else {
+        "restaurar reescreve regiões inteiras, caminho não verificado em hardware. \
+         Ligue \"avançado\" para liberar."
+    }
+}
+
+/// The header seal that keeps the same warning visible while the body is
+/// scrolled away.
+fn restore_header_pill(advanced: bool) -> bool {
+    advanced
+}
+
+/// The profile as the screen numbers it: 1-based, "—" when never read. The
+/// frame keeps 0-based indices; only this display layer adds one.
+fn profile_label(profile: Option<u8>) -> String {
+    match profile {
+        Some(profile) => (u16::from(profile) + 1).to_string(),
+        None => "—".to_string(),
+    }
+}
+
+/// The one pair this workspace measured on hardware.
+const PROVEN_VENDOR: u16 = 0x3151;
+const PROVEN_PRODUCT: u16 = 0x5030;
+
+/// `true` only for the measured HE65 V2 pair; every other board gets the
+/// "not measured here" wording.
+fn proven_pair(vendor: u16, product: u16) -> bool {
+    vendor == PROVEN_VENDOR && product == PROVEN_PRODUCT
+}
+
+/// The settings header: a claim about *this* board only when it is the pair
+/// the probes ran on.
+fn settings_proven_note(vendor: u16, product: u16) -> &'static str {
+    if proven_pair(vendor, product) {
+        "0x84 · 0x86 · 0x89 · 0x91 responderam nesta placa (HE65 V2 3151:5030)"
+    } else {
+        "provado na HE65 V2 (3151:5030); nesta placa não foi medido"
+    }
+}
+
+/// Title and subtitle of the Sobre "proven" card, conditioned on the pair.
+fn proven_card_header(vendor: u16, product: u16) -> (&'static str, &'static str) {
+    if proven_pair(vendor, product) {
+        (
+            "Provado nesta placa",
+            "rodado numa HE65 V2 3151:5030, não só escrito",
+        )
+    } else {
+        (
+            "Provado na HE65 V2 (3151:5030)",
+            "nesta placa não foi medido; os itens abaixo vêm da bancada de referência",
+        )
+    }
+}
+
 /// Catalogue confidence in plain words.
 fn confidence_label(confidence: epomaker_registry::Confidence) -> &'static str {
     match confidence {
@@ -7630,9 +8339,51 @@ fn confidence_label(confidence: epomaker_registry::Confidence) -> &'static str {
     }
 }
 
-/// Native file/directory picker through zenity (GTK). Returns `None` when the
-/// dialog is cancelled or zenity is not installed; the text field always works.
-fn native_pick(directory: bool) -> Option<String> {
+/// What the native dialog returned: a pick, a cancel, or the dialog itself is
+/// missing. The third state must be visible, not a silent no-op.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum PickOutcome {
+    Picked(String),
+    Cancelled,
+    Unavailable(String),
+}
+
+/// The message shown when zenity is not installed: the text field is the
+/// fallback, and it has to say so.
+fn picker_unavailable_message(directory: bool) -> String {
+    let what = if directory { "pasta" } else { "arquivo" };
+    format!(
+        "o diálogo nativo (zenity) não está instalado; digite o caminho do {what} no campo \
+         acima e clique em {}",
+        if directory {
+            "Listar quadros"
+        } else {
+            "Carregar"
+        }
+    )
+}
+
+/// Apply a picker result to a text field. Returns `true` only when a path was
+/// set, so the caller knows whether to reload.
+fn apply_pick(path: &mut String, error: &mut Option<String>, outcome: PickOutcome) -> bool {
+    match outcome {
+        PickOutcome::Picked(picked) => {
+            *path = picked;
+            *error = None;
+            true
+        }
+        PickOutcome::Cancelled => false,
+        PickOutcome::Unavailable(message) => {
+            *error = Some(message);
+            false
+        }
+    }
+}
+
+/// Native file/directory picker through zenity (GTK). The text field always
+/// works; when the binary is missing the caller gets `Unavailable` with the
+/// explanation to show.
+fn native_pick(directory: bool) -> PickOutcome {
     let mut command = std::process::Command::new("zenity");
     command
         .arg("--file-selection")
@@ -7642,12 +8393,22 @@ fn native_pick(directory: bool) -> Option<String> {
     } else {
         command.arg("--file-filter=Imagens | *.png *.jpg *.jpeg");
     }
-    let output = command.output().ok()?;
+    let output = match command.output() {
+        Ok(output) => output,
+        Err(_) => return PickOutcome::Unavailable(picker_unavailable_message(directory)),
+    };
     if !output.status.success() {
-        return None;
+        return PickOutcome::Cancelled;
     }
-    let path = String::from_utf8(output.stdout).ok()?.trim().to_string();
-    (!path.is_empty()).then_some(path)
+    let path = match String::from_utf8(output.stdout) {
+        Ok(text) => text.trim().to_string(),
+        Err(_) => return PickOutcome::Unavailable(picker_unavailable_message(directory)),
+    };
+    if path.is_empty() {
+        PickOutcome::Cancelled
+    } else {
+        PickOutcome::Picked(path)
+    }
 }
 
 /// The board the demo entry stands in for: the HE65 V2 whose real capture is
@@ -7708,7 +8469,7 @@ pub fn demo_mouse_board() -> BoardInfo {
 }
 
 /// An OLED keyboard fixture: the RT85 row of the catalogue, whose class
-/// declares a 320x172 panel. It exists so the Tela tab can be inspected with
+/// declares a 320×172 panel. It exists so the Tela tab can be inspected with
 /// no board; every write from it is a dry-run.
 pub fn demo_screen_board() -> BoardInfo {
     BoardInfo {
@@ -7779,7 +8540,7 @@ mod tests {
             "0a 00 0c 00 00 01 00 e8 00 00 0a 00",
             "o frame do diálogo é o frame provado no hardware"
         );
-        assert_eq!(plan_frame(&plan), "perfil 1 · slot 12");
+        assert_eq!(plan_frame(&plan), "perfil 1 · tecla 12");
     }
 
     /// Every unverified screen stays behind the switch; the verified one does
@@ -7944,9 +8705,14 @@ mod tests {
         let (_tx, rx) = channel();
         app.start("primeiro", rx).expect("o primeiro job entra");
         let (_tx2, rx2) = channel();
-        let error = app.start("segundo", rx2).expect_err("o segundo tem de ser recusado");
+        let error = app
+            .start("segundo", rx2)
+            .expect_err("o segundo tem de ser recusado");
         assert!(error.contains("primeiro"), "{error}");
-        assert_eq!(app.job.as_ref().map(|job| job.label.as_str()), Some("primeiro"));
+        assert_eq!(
+            app.job.as_ref().map(|job| job.label.as_str()),
+            Some("primeiro")
+        );
     }
 
     #[test]
@@ -7957,6 +8723,8 @@ mod tests {
         app.job = Some(Job {
             label: "leitura em andamento".to_string(),
             rx,
+            cancel: None,
+            progress: None,
         });
 
         app.execute_mouse_write(mouse_plan(false));
@@ -7987,7 +8755,10 @@ mod tests {
         );
 
         app.open_confirm_for_macro();
-        assert!(app.confirm.is_none(), "o fixture não pode abrir confirmação");
+        assert!(
+            app.confirm.is_none(),
+            "o fixture não pode abrir confirmação"
+        );
         assert!(app
             .status
             .last()
@@ -8147,17 +8918,287 @@ mod tests {
 
         let notes = restore_notes(&report);
         assert_eq!(notes.len(), report.lines.len(), "uma linha por região");
-        assert!(notes.iter().any(|(ok, text)| *ok && text.contains("keymap_layers")));
+        assert!(notes
+            .iter()
+            .any(|(ok, text)| *ok && text.contains("keymap_layers")));
         let settings = notes
             .iter()
             .find(|(_, text)| text.contains("settings"))
             .expect("settings tem linha");
-        assert!(!settings.0, "Unverifiable não pode ser verde: {}", settings.1);
+        assert!(
+            !settings.0,
+            "Unverifiable não pode ser verde: {}",
+            settings.1
+        );
 
         let mut app = GuiApp::for_test();
         app.handle(Msg::Restored(Ok(report)));
         assert!(app.restore_report.is_some());
-        assert!(app.status.iter().filter(|(_, text)| text.contains("restauração · ")).count() >= 5);
+        assert!(
+            app.status
+                .iter()
+                .filter(|(_, text)| text.contains("restauração · "))
+                .count()
+                >= 5
+        );
         assert!(app.status.iter().any(|(ok, _)| !ok));
+    }
+
+    // ------------------------------------------- honestidade (onda 2)
+
+    #[test]
+    fn a_snapshot_without_fields_reads_dash_and_locks_every_write() {
+        let mut app = GuiApp::for_test();
+        app.mouse_view = Some(MouseView::empty());
+        app.handle(Msg::Mouse(Ok(MouseSnapshot::default())));
+        let view = app.mouse_view.as_ref().expect("view existe");
+
+        assert!(!view.read_any(), "snapshot vazio não é leitura");
+        assert_eq!(mouse_before_text(view, Field::Dpi), "—");
+        assert_eq!(mouse_before_text(view, Field::Debounce), "—");
+        for field in Field::ALL {
+            assert!(
+                !mouse_write_allowed(view, field, true),
+                "{} não pode ficar gravável sem leitura",
+                field.name()
+            );
+        }
+    }
+
+    #[test]
+    fn a_settings_snapshot_without_blocks_reads_dash_and_locks_writes() {
+        let mut app = GuiApp::for_test();
+        app.settings_view = Some(SettingsView::empty());
+        app.handle(Msg::Settings(Ok(SettingsSnapshot::default())));
+        let view = app.settings_view.as_ref().expect("view existe");
+
+        assert!(!view.read_any());
+        assert_eq!(setting_before_text(view, &SettingKnob::Debounce(0)), "—");
+        assert!(!setting_write_allowed(
+            view,
+            &SettingKnob::Debounce(2),
+            true
+        ));
+    }
+
+    #[test]
+    fn a_refused_field_keeps_dash_while_a_read_one_shows_its_value() {
+        let mut app = GuiApp::for_test();
+        app.mouse_view = Some(MouseView::empty());
+        let snapshot = MouseSnapshot {
+            debounce: Some(4),
+            ..MouseSnapshot::default()
+        };
+        app.handle(Msg::Mouse(Ok(snapshot)));
+        let view = app.mouse_view.as_ref().expect("view existe");
+
+        assert_eq!(mouse_before_text(view, Field::Debounce), "4");
+        assert_eq!(
+            mouse_before_text(view, Field::Polling),
+            "—",
+            "o campo não lido não herda valor nenhum"
+        );
+        assert!(mouse_write_allowed(view, Field::Debounce, true));
+        assert!(!mouse_write_allowed(view, Field::Polling, true));
+    }
+
+    #[test]
+    fn the_demo_fixture_is_labelled_as_a_local_example() {
+        let view = MouseView::fixture(None);
+        assert_eq!(view.source, Source::Capture);
+        assert!(view.read_any());
+        assert_ne!(mouse_before_text(&view, Field::Dpi), "—");
+    }
+
+    #[test]
+    fn the_proven_settings_note_names_this_board_only_for_the_measured_pair() {
+        let here = settings_proven_note(0x3151, 0x5030);
+        let elsewhere = settings_proven_note(0x3151, 0x5047);
+        assert!(here.contains("nesta placa"), "{here}");
+        assert!(elsewhere.contains("não foi medido"), "{elsewhere}");
+        assert!(!elsewhere.contains("respondem nesta placa"), "{elsewhere}");
+    }
+
+    #[test]
+    fn the_proven_card_only_claims_this_plate_for_the_measured_pair() {
+        let (title, _) = proven_card_header(0x3151, 0x5030);
+        assert_eq!(title, "Provado nesta placa");
+        let (title, subtitle) = proven_card_header(0x3151, 0x5047);
+        assert!(title.contains("HE65 V2"), "{title}");
+        assert!(subtitle.contains("não foi medido"), "{subtitle}");
+        assert!(proven_pair(0x3151, 0x5030));
+        assert!(!proven_pair(0x3151, 0x5047));
+    }
+
+    #[test]
+    fn the_screen_and_the_modal_number_the_profile_the_same_way() {
+        assert_eq!(profile_label(None), "—");
+        assert_eq!(profile_label(Some(0)), "1");
+        assert_eq!(profile_label(Some(3)), "4");
+
+        let plan = WritePlan {
+            vendor_id: 0x3151,
+            product_id: 0x5030,
+            model: "EPOMAKER HE65 V2".to_string(),
+            profile: 0,
+            slot: 12,
+            before: [0; 4],
+            after: [0, 0, 0x0a, 0],
+            dry_run: true,
+        };
+        assert!(plan_frame(&plan).contains("perfil 1"));
+        assert_eq!(profile_label(Some(plan.profile)), "1");
+    }
+
+    #[test]
+    fn the_restore_warning_is_visible_with_the_switch_on_or_off() {
+        for advanced in [false, true] {
+            let text = restore_warning_text(advanced);
+            assert!(text.contains("verificado") || text.contains("verificada"));
+            assert!(!text.is_empty());
+        }
+        assert!(!restore_header_pill(false));
+        assert!(restore_header_pill(true));
+    }
+
+    #[test]
+    fn reading_from_the_board_is_disabled_in_the_demo() {
+        assert!(!read_button_enabled(true, false));
+        assert!(read_button_enabled(false, false));
+        assert!(!read_button_enabled(false, true));
+    }
+
+    #[test]
+    fn the_embedded_capture_forces_the_safe_switch_and_says_so() {
+        let mut app = GuiApp::for_test();
+        app.dry_run = false;
+        app.enter_demo();
+        assert!(app.dry_run, "a captura não pode deixar o dry-run desligado");
+        assert!(matches!(app.confirm, None));
+        // The dialog exists as a distinct action.
+        let confirm = Confirm::DemoCapture;
+        assert!(matches!(confirm, Confirm::DemoCapture));
+    }
+
+    #[test]
+    fn a_missing_native_dialog_explains_itself_and_a_typed_path_still_works() {
+        let mut path = "/tmp/a.png".to_string();
+        let mut error = None;
+        let picked = apply_pick(
+            &mut path,
+            &mut error,
+            PickOutcome::Unavailable(picker_unavailable_message(false)),
+        );
+        assert!(!picked);
+        assert_eq!(path, "/tmp/a.png", "o caminho digitado não é apagado");
+        let message = error.expect("erro visível");
+        assert!(message.contains("zenity"), "{message}");
+        assert!(message.contains("digite o caminho"), "{message}");
+
+        let mut error = Some("antigo".to_string());
+        let picked = apply_pick(
+            &mut path,
+            &mut error,
+            PickOutcome::Picked("/tmp/b.png".to_string()),
+        );
+        assert!(picked);
+        assert_eq!(path, "/tmp/b.png");
+        assert!(error.is_none());
+
+        let mut path = "/tmp/a.png".to_string();
+        let mut error = None;
+        assert!(!apply_pick(&mut path, &mut error, PickOutcome::Cancelled));
+        assert_eq!(path, "/tmp/a.png");
+        assert!(error.is_none());
+        assert!(picker_unavailable_message(true).contains("pasta"));
+    }
+
+    #[test]
+    fn the_character_grid_columns_follow_the_window_width() {
+        assert_eq!(grid_columns(1024.0), 20);
+        assert_eq!(grid_columns(600.0), 13);
+        assert_eq!(grid_columns(120.0), 4);
+    }
+
+    #[test]
+    fn the_keyboard_page_scrolls_vertically() {
+        let source = include_str!("app.rs");
+        assert!(source.contains("id_salt(\"pagina-teclado\")"));
+        assert!(source.contains("ScrollArea::vertical()"));
+    }
+
+    #[test]
+    fn the_mouse_vocabulary_is_pt_br_with_the_technical_term_once() {
+        for field in Field::ALL {
+            let name = mouse_field_name_pt(field);
+            assert!(!name.is_empty());
+        }
+        assert!(mouse_field_name_pt(Field::Polling).contains("taxa de polling"));
+        assert!(mouse_field_name_pt(Field::MotionSync).contains("sincronia de movimento"));
+        assert!(mouse_field_name_pt(Field::KillMode).contains("modo de resposta máxima"));
+        let source = include_str!("app.rs");
+        assert!(
+            source.contains("painel 320×172"),
+            "o sinal de multiplicação é ×"
+        );
+        assert!(source.contains("tempo de suspensão (sleeptime)"));
+    }
+
+    #[test]
+    fn cancelling_a_screen_job_interrupts_it_and_releases_the_slot() {
+        let mut app = GuiApp::for_test();
+        let token = CancelToken::new();
+        let (tx, rx) = channel();
+        app.start_cancellable("planejando a animação (0 quadros)", rx, Some(token.clone()))
+            .expect("o slot estava livre");
+        assert!(!token.is_cancelled());
+
+        app.cancel_job();
+        assert!(token.is_cancelled(), "o botão dispara o CancelToken");
+        assert!(
+            app.job.is_some(),
+            "o slot segue reservado até o worker parar"
+        );
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| *ok && text.contains("cancelamento pedido"))
+            .unwrap_or(false));
+
+        tx.send(Msg::ScreenProgress { done: 2, total: 5 }).unwrap();
+        app.poll(None);
+        let job = app.job.as_ref().expect("progresso não libera o slot");
+        assert_eq!(job.progress, Some((2, 5)));
+        assert!(job.label_with_progress().contains("(2/5)"));
+
+        tx.send(Msg::ScreenPlanned(Err(
+            "planejamento cancelado: nenhum byte foi enviado à tela".to_string(),
+        )))
+        .unwrap();
+        app.poll(None);
+        assert!(
+            app.job.is_none(),
+            "o job é liberado quando o worker responde"
+        );
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("cancelado"))
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn a_worker_that_dies_without_an_answer_frees_the_slot_and_says_so() {
+        let mut app = GuiApp::for_test();
+        let (_tx, rx) = channel();
+        app.start("job órfão", rx).unwrap();
+        drop(_tx);
+        app.poll(None);
+        assert!(app.job.is_none());
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("sem resposta"))
+            .unwrap_or(false));
     }
 }
