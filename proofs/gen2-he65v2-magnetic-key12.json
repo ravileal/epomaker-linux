@@ -1,0 +1,112 @@
+{
+ "tool": "epomaker magnetic",
+ "schema": "magnetic-proof/1",
+ "simulated": false,
+ "device": {
+  "vendor_id": "0x3151",
+  "product_id": "0x5030",
+  "model": "EPOMAKER HE65 V2 (enumerado como G84 HE)",
+  "family": "royuan-gen2",
+  "magnetic_axis": true
+ },
+ "generated_unix": 1796296463,
+ "goal": "provar escrita e leitura do ponto de acionamento por tecla em hardware",
+ "opcodes_used": [
+  "0xE5 GET_MULTI_MAGNETISM",
+  "0x65 SET_MULTI_MAGNETISM"
+ ],
+ "geometry": {
+  "keys": 128,
+  "bytes_per_key": 2,
+  "block_bytes": 256,
+  "precision_mm": 0.01,
+  "subs": {
+   "travel": 0,
+   "lift": 1,
+   "rt_press": 2,
+   "rt_lift": 3,
+   "dynamic": 4
+  }
+ },
+ "backup_before_write": {
+  "path": "~/.local/share/epomaker/backups/3151-5030.magnetic.epbk",
+  "bytes": 2432,
+  "sha256": "34e1c7ce8188711efce32dbafa1d1428060d1dc99a2ded6371770db1a4af54e9"
+ },
+ "full_backup": {
+  "path": "proofs/magnetic/pre-write.epbk",
+  "regions": [
+   "identity",
+   "keymap_layers",
+   "lighting",
+   "macros",
+   "settings",
+   "magnetic"
+  ],
+  "magnetic_bytes": 2432
+ },
+ "steps": [
+  {
+   "step": "read-baseline",
+   "key": 12,
+   "travel_mm": 2.0,
+   "lift_mm": 2.0,
+   "rt_press_mm": 0.3,
+   "rt_lift_mm": 0.3,
+   "keys_with_value": 126,
+   "keys_unpopulated": [
+    126,
+    127
+   ]
+  },
+  {
+   "step": "plan",
+   "base": "leitura da placa",
+   "before_counts": 200,
+   "after_counts": 120,
+   "frames": 1,
+   "bytes_changed": "somente tecla 12 (78 00)",
+   "others": "c8 00 (200 counts)"
+  },
+  {
+   "step": "write",
+   "travel_mm": 1.2,
+   "frames_sent": 1,
+   "verdict": "aplicado"
+  },
+  {
+   "step": "read-back",
+   "key": 12,
+   "travel_mm": 1.2,
+   "lift_mm": 2.0,
+   "rt_press_mm": 0.3,
+   "rt_lift_mm": 0.3
+  },
+  {
+   "step": "collateral-check",
+   "keys": [
+    0,
+    11,
+    13,
+    40
+   ],
+   "travel_mm": 2.0,
+   "result": "inalteradas"
+  },
+  {
+   "step": "restore",
+   "travel_mm": 2.0,
+   "frames_sent": 1,
+   "verdict": "aplicado"
+  },
+  {
+   "step": "read-back-final",
+   "key": 12,
+   "travel_mm": 2.0,
+   "lift_mm": 2.0,
+   "rt_press_mm": 0.3,
+   "rt_lift_mm": 0.3
+  }
+ ],
+ "invariant": "escrita conferida por releitura; nenhuma tecla fora do alvo alterada; estado final igual ao inicial"
+}
