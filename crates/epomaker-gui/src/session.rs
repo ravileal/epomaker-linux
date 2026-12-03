@@ -11,8 +11,9 @@ use std::time::Duration;
 
 use epomaker_hid::{op, Transport, REPORT_LEN};
 use epomaker_ops::{
-    provider, restore_region_backup, restore_region_backup_selected, BoardFamily, RegionBackup,
-    RegionIdentity, RegionKind, RegionStatus,
+    provider, restore_region_backup_report, restore_region_backup_selected_report, BoardFamily,
+    RegionBackend, RegionBackup, RegionIdentity, RegionKind, RegionProvider, RegionStatus,
+    RestoreReport,
 };
 use royuan_codec::fn_layer::{fn_read_frames, FN_BYTES, FN_PAGES};
 use royuan_codec::macro_blob::{encode_macro_read, join_macro_pages, MACRO_READ_PAGES};
@@ -606,14 +607,86 @@ pub fn preview_restore(path: &Path) -> Result<RestorePreview, String> {
     })
 }
 
+/// File the automatic pre-restore capture gets: the same directory
+/// [`backup_dir`] (and therefore [`backup`]) writes to, named after the file
+/// being replayed with a `-pre-restore` suffix. The timestamp keeps two
+/// restores of the same source from overwriting each other's undo capture.
+pub fn pre_restore_path(source: &Path) -> PathBuf {
+    let stem = source
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "backup".to_string());
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    backup_dir().join(format!("{stem}-{stamp}-pre-restore.json"))
+}
+
+/// Replay a backup only after draining the board into a pre-restore file.
+///
+/// The capture is strict: any supported region that cannot be read aborts the
+/// restore **before** the first write. If the file cannot be written, the same
+/// abort applies. Only then does the replay run, and the per-region report is
+/// returned so the caller can render each outcome instead of a count.
+///
+/// Generic over [`RegionBackend`] so the ordering — file exists before any
+/// `write_region` — is a unit test with a fake board, not a hardware promise.
+pub fn restore_with_pre_backup<B: RegionBackend + ?Sized>(
+    backend: &mut B,
+    provider: &dyn RegionProvider,
+    backup: &RegionBackup,
+    pre_backup_path: &Path,
+    keymap_only: bool,
+) -> Result<RestoreReport, String> {
+    let snapshot = RegionBackup::capture(
+        backend,
+        provider,
+        backup.identity.clone(),
+        "captura automática antes do restore (pre-restore)",
+    )
+    .map_err(|error| {
+        format!("backup pré-restore falhou; nada foi escrito: {error}")
+    })?;
+    if let Some(parent) = pre_backup_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|error| {
+                format!(
+                    "não consegui criar {}; nada foi escrito: {error}",
+                    parent.display()
+                )
+            })?;
+        }
+    }
+    snapshot.save(pre_backup_path).map_err(|error| {
+        format!(
+            "não consegui gravar o backup pré-restore {}; nada foi escrito: {error}",
+            pre_backup_path.display()
+        )
+    })?;
+    if keymap_only {
+        restore_region_backup_selected_report(
+            backend,
+            provider,
+            backup,
+            Some(&[RegionKind::KeymapLayers]),
+        )
+    } else {
+        restore_region_backup_report(backend, provider, backup)
+    }
+    .map_err(|error| error.to_string())
+}
+
 /// Replay a backup through the region API. Writes, so the caller must have
-/// confirmed the dialog first.
+/// confirmed the dialog first. A pre-restore capture is written to disk before
+/// the first region is touched; if that capture or its file fails, nothing is
+/// written.
 pub fn restore(
     vendor_id: u16,
     product_id: u16,
     family: royuan_codec::Family,
     path: &Path,
-) -> Result<usize, String> {
+) -> Result<RestoreReport, String> {
     let backup = RegionBackup::load(path).map_err(|error| error.to_string())?;
     if backup.identity.vendor_id != vendor_id || backup.identity.product_id != product_id {
         return Err(format!(
@@ -633,17 +706,19 @@ pub fn restore(
         epomaker_cli::royuan_region::RoyuanRegion::open(vendor_id, product_id, family)
             .map_err(|error| format!("não consigo abrir o HID: {error}"))?;
     let prov = provider(board_family);
-    restore_region_backup(&mut backend, prov.as_ref(), &backup).map_err(|error| error.to_string())
+    let pre = pre_restore_path(path);
+    restore_with_pre_backup(&mut backend, prov.as_ref(), &backup, &pre, false)
 }
 
 /// Replay **only** the keymap region of a backup (the whole-keymap write the
-/// advanced panel offers). Same replay code as [`restore`], one region.
+/// advanced panel offers). Same pre-restore capture and same replay code as
+/// [`restore`], one region.
 pub fn restore_keymap_only(
     vendor_id: u16,
     product_id: u16,
     family: royuan_codec::Family,
     path: &Path,
-) -> Result<usize, String> {
+) -> Result<RestoreReport, String> {
     let backup = RegionBackup::load(path).map_err(|error| error.to_string())?;
     if backup.identity.vendor_id != vendor_id || backup.identity.product_id != product_id {
         return Err(format!(
@@ -663,13 +738,8 @@ pub fn restore_keymap_only(
         epomaker_cli::royuan_region::RoyuanRegion::open(vendor_id, product_id, family)
             .map_err(|error| format!("não consigo abrir o HID: {error}"))?;
     let prov = provider(board_family);
-    restore_region_backup_selected(
-        &mut backend,
-        prov.as_ref(),
-        &backup,
-        Some(&[RegionKind::KeymapLayers]),
-    )
-    .map_err(|error| error.to_string())
+    let pre = pre_restore_path(path);
+    restore_with_pre_backup(&mut backend, prov.as_ref(), &backup, &pre, true)
 }
 
 /// Default backup directory, honouring `EPOMAKER_BACKUP_DIR` like the CLI.
@@ -695,12 +765,84 @@ pub fn default_backup_path(vendor_id: u16, product_id: u16) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use epomaker_ops::{RegionDump, RegionKind, REGION_SCHEMA};
+    use epomaker_ops::{OpError, RegionDump, RegionKind, RegionRestore, REGION_SCHEMA};
+    use std::collections::HashMap;
 
     fn scratch_dir() -> PathBuf {
         let dir = std::env::temp_dir().join(format!("epomaker-gui-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("scratch dir");
         dir
+    }
+
+    /// A fake board for the restore ordering test. It records how many writes
+    /// landed before the pre-restore file existed, and can fail the keymap
+    /// verification read to produce an `Unverifiable` outcome.
+    struct FakeBoard {
+        family: BoardFamily,
+        contents: HashMap<RegionKind, Vec<u8>>,
+        writes: usize,
+        writes_before_file: usize,
+        pre_path: PathBuf,
+        fail_keymap_read: bool,
+        fail_keymap_after_write: bool,
+    }
+
+    impl FakeBoard {
+        fn seeded(pre_path: PathBuf, byte: u8) -> Self {
+            let family = BoardFamily::RoyuanGen2;
+            let specs = epomaker_ops::specs_for(family);
+            let mut contents = HashMap::new();
+            for spec in &specs {
+                if spec.is_supported() {
+                    contents.insert(spec.kind, vec![byte; spec.len]);
+                }
+            }
+            Self {
+                family,
+                contents,
+                writes: 0,
+                writes_before_file: 0,
+                pre_path,
+                fail_keymap_read: false,
+                fail_keymap_after_write: false,
+            }
+        }
+    }
+
+    impl RegionBackend for FakeBoard {
+        fn family(&self) -> BoardFamily {
+            self.family
+        }
+
+        fn read_region(&mut self, kind: RegionKind) -> Result<Vec<u8>, OpError> {
+            if kind == RegionKind::KeymapLayers
+                && (self.fail_keymap_read
+                    || (self.fail_keymap_after_write && self.writes > 0))
+            {
+                return Err(OpError::Transport(
+                    "leitura de conferência voltou como eco".to_string(),
+                ));
+            }
+            self.contents.get(&kind).cloned().ok_or_else(|| {
+                OpError::UnsupportedRegion {
+                    region: kind.name().to_string(),
+                    reason: "o fake não semeou esta região".to_string(),
+                }
+            })
+        }
+
+        fn write_region(&mut self, kind: RegionKind, bytes: &[u8]) -> Result<(), OpError> {
+            self.writes += 1;
+            if self.pre_path.as_os_str().is_empty() || !self.pre_path.exists() {
+                self.writes_before_file += 1;
+            }
+            self.contents.insert(kind, bytes.to_vec());
+            Ok(())
+        }
+
+        fn writes(&self) -> usize {
+            self.writes
+        }
     }
 
     fn write_sample_backup(path: &Path, vendor_id: u16, product_id: u16) {
@@ -808,5 +950,98 @@ mod tests {
             reason: None,
         };
         assert_eq!(ok.status(), "suportada (4096 bytes)");
+    }
+
+    fn sample_region_backup() -> RegionBackup {
+        let prov = provider(BoardFamily::RoyuanGen2);
+        let mut source = FakeBoard::seeded(PathBuf::new(), 0x11);
+        RegionBackup::capture(
+            &mut source,
+            prov.as_ref(),
+            RegionIdentity::new(0x3151, 0x5030, "EPOMAKER HE65 V2"),
+            "teste",
+        )
+        .expect("o fake lê todas as regiões suportadas")
+    }
+
+    #[test]
+    fn the_pre_restore_file_is_in_the_backup_dir_with_the_suffix() {
+        let source = Path::new("/tmp/algum/3151-5030-123.json");
+        let path = pre_restore_path(source);
+        assert_eq!(path.parent(), Some(backup_dir().as_path()));
+        let name = path.file_name().unwrap().to_string_lossy();
+        assert!(name.starts_with("3151-5030-123-"), "{name}");
+        assert!(name.ends_with("-pre-restore.json"), "{name}");
+    }
+
+    #[test]
+    fn a_restore_writes_the_pre_restore_file_before_any_region_write() {
+        let dir = scratch_dir().join("pre-restore-order");
+        std::fs::create_dir_all(&dir).expect("dir do teste");
+        let pre = dir.join("3151-5030-1-pre-restore.json");
+        let _ = std::fs::remove_file(&pre);
+        let backup = sample_region_backup();
+        let prov = provider(BoardFamily::RoyuanGen2);
+        let mut target = FakeBoard::seeded(pre.clone(), 0x11);
+
+        let report = restore_with_pre_backup(&mut target, prov.as_ref(), &backup, &pre, false)
+            .expect("restore completo no fake");
+
+        assert!(pre.exists(), "o backup pré-restore tem de existir");
+        assert!(target.writes > 0, "o restore tem de ter escrito algo");
+        assert_eq!(
+            target.writes_before_file, 0,
+            "nenhuma escrita pode acontecer antes de o arquivo existir"
+        );
+        assert!(report.is_complete(), "{}", report.verdict());
+        let saved = RegionBackup::load(&pre).expect("o arquivo gravado tem de reler");
+        assert_eq!(saved.identity.model, "EPOMAKER HE65 V2");
+    }
+
+    #[test]
+    fn a_failed_pre_restore_capture_aborts_before_any_write() {
+        let dir = scratch_dir().join("pre-restore-abort");
+        std::fs::create_dir_all(&dir).expect("dir do teste");
+        let pre = dir.join("3151-5030-2-pre-restore.json");
+        let _ = std::fs::remove_file(&pre);
+        let backup = sample_region_backup();
+        let prov = provider(BoardFamily::RoyuanGen2);
+        let mut target = FakeBoard::seeded(pre.clone(), 0x11);
+        target.fail_keymap_read = true;
+
+        let error = restore_with_pre_backup(&mut target, prov.as_ref(), &backup, &pre, false)
+            .expect_err("captura falhou, o restore tem de abortar");
+
+        assert!(error.contains("nada foi escrito"), "{error}");
+        assert_eq!(target.writes, 0, "nenhuma região pode ser escrita");
+        assert!(!pre.exists(), "não há backup para gravar se a captura falhou");
+    }
+
+    #[test]
+    fn a_verification_read_that_fails_is_reported_as_unverifiable() {
+        let dir = scratch_dir().join("pre-restore-unverifiable");
+        std::fs::create_dir_all(&dir).expect("dir do teste");
+        let pre = dir.join("3151-5030-3-pre-restore.json");
+        let _ = std::fs::remove_file(&pre);
+        let backup = sample_region_backup();
+        let prov = provider(BoardFamily::RoyuanGen2);
+        let mut target = FakeBoard::seeded(pre.clone(), 0x11);
+        target.fail_keymap_after_write = true;
+
+        let report = restore_with_pre_backup(&mut target, prov.as_ref(), &backup, &pre, false)
+            .expect("o restore segue e relata a região sem leitura");
+
+        let unverifiable = report.unverifiable();
+        assert!(
+            unverifiable
+                .iter()
+                .any(|(kind, _)| *kind == RegionKind::KeymapLayers),
+            "{unverifiable:?}"
+        );
+        assert!(!report.is_complete());
+        let keymap = report
+            .line(RegionKind::KeymapLayers)
+            .expect("keymap tem linha no relatório");
+        assert!(matches!(keymap.outcome, RegionRestore::Unverifiable { .. }));
     }
 }

@@ -70,7 +70,10 @@ mod tests {
 
     #[test]
     fn picks_by_preference_order_not_by_index() {
-        let list = vec![iface(0x3151, 0x5038, 0x0001, 0x06), iface(0x3151, 0x5038, 0xFFFF, 0x02)];
+        let list = vec![
+            iface(0x3151, 0x5038, 0x0001, 0x06),
+            iface(0x3151, 0x5038, 0xFFFF, 0x02),
+        ];
         let picked = pick_config_collection(&list, 0x3151, 0x5038, &[(0xFFFF, 2), (0x01, 6)])
             .expect("config collection");
         assert_eq!((picked.usage_page, picked.usage), (0xFFFF, 2));

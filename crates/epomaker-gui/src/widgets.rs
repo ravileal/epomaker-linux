@@ -29,12 +29,25 @@ pub enum Icon {
     Search,
 }
 
-/// A washed-out text style for the wordmark: semibold at `size`.
+/// Strong text at an explicit `size`: the Medium face in the palette's text
+/// ink.
+///
+/// Callers must **not** reach for [`RichText::strong`]: it resolves through
+/// `visuals.strong_text_color()` (i.e. `widgets.active.fg_stroke`), so one
+/// stylesheet slip turns every such label invisible. Here the family and the
+/// colour are carried by the text itself.
 pub fn strong(theme: &Theme, text: impl Into<String>, size: f32) -> RichText {
-    RichText::new(text).font(FontId::new(
-        size,
-        FontFamily::Name(theme.fonts.strong.into()),
-    ))
+    RichText::new(text)
+        .font(FontId::new(
+            size,
+            FontFamily::Name(theme.fonts.strong.into()),
+        ))
+        .color(theme.palette.text)
+}
+
+/// [`strong`] at the body size — the common case (`strong(theme, text)`).
+pub fn strong_body(theme: &Theme, text: impl Into<String>) -> RichText {
+    strong(theme, text, theme.type_scale.body)
 }
 
 /// The semibold family at the heading size.
@@ -42,11 +55,19 @@ pub fn heading(theme: &Theme, text: impl Into<String>) -> RichText {
     strong(theme, text, theme.type_scale.heading)
 }
 
-/// Body text in the muted colour.
+/// Body text in the muted colour (`palette.text_muted`, ≥ 4.5:1 on white).
 pub fn muted(theme: &Theme, text: impl Into<String>) -> RichText {
     RichText::new(text)
         .size(theme.type_scale.small)
         .color(theme.palette.text_muted)
+}
+
+/// Accent ink for a link-ish label: `palette.accent_text`, the darkened mint
+/// that still clears 4.5:1 on white.
+pub fn accent_label(theme: &Theme, text: impl Into<String>) -> RichText {
+    RichText::new(text)
+        .size(theme.type_scale.small)
+        .color(theme.palette.accent_text)
 }
 
 /// Page header: section path, title, one-line description.
@@ -327,7 +348,10 @@ pub fn pill(ui: &mut Ui, theme: &Theme, text: &str, tone: PillTone) -> Response 
     let (bg, fg) = match tone {
         PillTone::Danger => (theme.palette.badge_danger_bg, Color32::WHITE),
         PillTone::Warn => (theme.palette.surface_sunken, theme.palette.warn),
-        PillTone::Ok => (theme.palette.badge_ok_bg, Color32::WHITE),
+        // White ink on the mint fill measures 2.3:1. The dark body ink on the
+        // same fill measures 4.6:1, and it is resolved here — the widget owns
+        // the fill, so the widget owns the ink that sits on it.
+        PillTone::Ok => (theme.palette.badge_ok_bg, theme.palette.text),
         PillTone::Info => (theme.palette.info, Color32::WHITE),
         PillTone::Muted => (theme.palette.surface_sunken, theme.palette.text_muted),
     };
@@ -755,4 +779,64 @@ pub fn dot(ui: &mut Ui, theme: &Theme, color: Color32) {
     ui.painter().circle_filled(rect.center(), 3.5, color);
     ui.painter()
         .circle_stroke(rect.center(), 3.5, Stroke::new(1.0_f32, theme.palette.surface));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::{contrast_ratio, MIN_TEXT_CONTRAST};
+
+    fn medium(theme: &Theme, text: &str, size: f32) -> RichText {
+        RichText::new(text)
+            .font(FontId::new(size, FontFamily::Name(theme.fonts.strong.into())))
+    }
+
+    /// `strong` must hand `label` a colour of its own: with no colour egui
+    /// falls back to `Visuals::strong_text_color()`.
+    #[test]
+    fn strong_carries_the_palette_ink_and_the_medium_face() {
+        let theme = Theme::official();
+        let size = 12.0_f32;
+        assert_eq!(
+            strong(&theme, "rótulo", size),
+            medium(&theme, "rótulo", size).color(theme.palette.text)
+        );
+        assert_ne!(
+            strong(&theme, "rótulo", size),
+            medium(&theme, "rótulo", size),
+            "sem a cor explícita o egui volta ao strong_text_color"
+        );
+        assert_ne!(
+            strong(&theme, "rótulo", size),
+            RichText::new("rótulo").strong(),
+            "o helper não pode seguir o caminho do .strong()"
+        );
+    }
+
+    #[test]
+    fn strong_body_is_the_body_sized_strong() {
+        let theme = Theme::official();
+        assert_eq!(
+            strong_body(&theme, "x"),
+            strong(&theme, "x", theme.type_scale.body)
+        );
+    }
+
+    #[test]
+    fn muted_and_accent_labels_use_the_measured_tokens() {
+        let theme = Theme::official();
+        let p = theme.palette;
+        assert_eq!(
+            muted(&theme, "x"),
+            RichText::new("x").size(theme.type_scale.small).color(p.text_muted)
+        );
+        assert_eq!(
+            accent_label(&theme, "x"),
+            RichText::new("x").size(theme.type_scale.small).color(p.accent_text)
+        );
+        for (name, ink) in [("muted", p.text_muted), ("accent_text", p.accent_text)] {
+            let ratio = contrast_ratio(ink, p.surface);
+            assert!(ratio >= MIN_TEXT_CONTRAST, "{name} mede {ratio:.2}:1");
+        }
+    }
 }

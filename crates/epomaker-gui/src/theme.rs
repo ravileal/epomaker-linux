@@ -71,7 +71,9 @@ pub struct Palette {
     pub border_strong: Color32,
     /// Primary text (`--color-text-dark`).
     pub text: Color32,
-    /// Secondary text (`--color-background-not-selected`).
+    /// Secondary text. The vendor token `#989898` measured only 2.9:1 on
+    /// white, so the value is darkened to `#6B6B6B` (5.3:1) — still quiet, but
+    /// legible at 12 px.
     pub text_muted: Color32,
     /// Tertiary text (`--不重要字`).
     pub text_faint: Color32,
@@ -81,6 +83,10 @@ pub struct Palette {
     pub accent_hover: Color32,
     /// Accent at ~20 % over white — derived, see the module docs.
     pub accent_soft: Color32,
+    /// Accent used as *ink* on a light surface (`#2F7F72`, 4.8:1 on white).
+    /// [`accent`](Self::accent) and [`accent_hover`](Self::accent_hover) stay
+    /// fills: at 2.3:1 the mint cannot carry 12 px text.
+    pub accent_text: Color32,
     /// Secondary accent (`--color-highlight-3`).
     pub info: Color32,
     /// Success / key changed (`--color-key-changed`).
@@ -292,11 +298,12 @@ impl Theme {
                 border: Color32::from_rgb(0xE5, 0xE5, 0xE5),
                 border_strong: Color32::from_rgb(0x98, 0x98, 0x98),
                 text: Color32::from_rgb(0x3E, 0x3E, 0x3E),
-                text_muted: Color32::from_rgb(0x98, 0x98, 0x98),
+                text_muted: Color32::from_rgb(0x6B, 0x6B, 0x6B),
                 text_faint: Color32::from_rgb(0xD5, 0xD5, 0xD5),
                 accent: Color32::from_rgb(0x74, 0xEB, 0xD5),
                 accent_hover: Color32::from_rgb(0x58, 0xBA, 0xA8),
                 accent_soft: Color32::from_rgb(0xEA, 0xFB, 0xF7),
+                accent_text: Color32::from_rgb(0x2F, 0x7F, 0x72),
                 info: Color32::from_rgb(0x71, 0xA4, 0xF1),
                 ok: Color32::from_rgb(0x58, 0xBA, 0xA8),
                 warn: Color32::from_rgb(0xFF, 0x55, 0x55),
@@ -468,7 +475,9 @@ impl Theme {
         visuals.warn_fg_color = p.warn;
         visuals.error_fg_color = p.danger;
         visuals.selection.bg_fill = p.accent;
-        visuals.selection.stroke = Stroke::new(1.0_f32, p.accent_hover);
+        // Selected text: the body ink on the mint band (7.4:1). The mint stroke
+        // it used to carry measured 1.6:1 against its own fill.
+        visuals.selection.stroke = Stroke::new(1.0_f32, p.text);
         visuals.indent_has_left_vline = false;
         visuals.striped = false;
         visuals.button_frame = true;
@@ -489,7 +498,11 @@ impl Theme {
         active.bg_fill = p.accent_hover;
         active.weak_bg_fill = p.accent_hover;
         active.bg_stroke = Stroke::new(0.0_f32, p.accent_hover);
-        active.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
+        // The pressed ink is the body text, not white: `.strong()` resolves to
+        // `visuals.strong_text_color()` = this colour, and white on a mint or
+        // white card erases the label. White ink belongs to the widget that
+        // paints its own mint fill (see `widgets::pill`), never to the style.
+        active.fg_stroke = Stroke::new(1.0_f32, p.text);
         let mut open = rest;
         open.bg_fill = p.surface;
         open.weak_bg_fill = p.surface;
@@ -529,6 +542,30 @@ pub fn apply(ctx: &Context) {
     Theme::official().install(ctx);
 }
 
+/// WCAG 2.2 AA for body text (12 px): 4.5:1.
+pub const MIN_TEXT_CONTRAST: f32 = 4.5;
+
+/// WCAG 2.x relative luminance of an opaque sRGB colour, 0.0 (black) to 1.0.
+pub fn relative_luminance(color: Color32) -> f32 {
+    fn channel(value: u8) -> f32 {
+        let c = value as f32 / 255.0;
+        if c <= 0.040_45 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
+}
+
+/// WCAG 2.x contrast ratio between two colours: 1.0 (identical) to 21.0
+/// (black on white). The order of the arguments does not matter.
+pub fn contrast_ratio(a: Color32, b: Color32) -> f32 {
+    let (la, lb) = (relative_luminance(a), relative_luminance(b));
+    let (lighter, darker) = if la >= lb { (la, lb) } else { (lb, la) };
+    (lighter + 0.05) / (darker + 0.05)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -544,8 +581,11 @@ mod tests {
         assert_eq!(p.sidebar_bg, Color32::from_rgb(0x3E, 0x3E, 0x34));
         assert_eq!(p.surface_inverse, Color32::from_rgb(0x46, 0x46, 0x46));
         assert_eq!(p.text, Color32::from_rgb(0x3E, 0x3E, 0x3E));
+        assert_eq!(p.text_muted, Color32::from_rgb(0x6B, 0x6B, 0x6B));
         assert_eq!(p.accent, Color32::from_rgb(0x74, 0xEB, 0xD5));
         assert_eq!(p.accent_hover, Color32::from_rgb(0x58, 0xBA, 0xA8));
+        assert_eq!(p.accent_text, Color32::from_rgb(0x2F, 0x7F, 0x72));
+        assert_eq!(p.ok, Color32::from_rgb(0x58, 0xBA, 0xA8));
         assert_eq!(p.danger, Color32::from_rgb(0xFE, 0x45, 0x45));
         assert_eq!(p.key_bg, Color32::from_rgb(0xDE, 0xDE, 0xDE));
         assert_eq!(p.key_bg_forbidden, Color32::from_rgb(0xE8, 0xE3, 0x4A));
@@ -604,6 +644,75 @@ mod tests {
             style.text_styles[&TextStyle::Monospace],
             FontId::monospace(12.0)
         );
+    }
+
+    #[test]
+    fn the_contrast_helper_matches_the_wcag_reference() {
+        let ratio = contrast_ratio(Color32::BLACK, Color32::WHITE);
+        assert!((ratio - 21.0).abs() < 0.05, "preto/branco: {ratio}");
+        assert!((contrast_ratio(Color32::WHITE, Color32::WHITE) - 1.0).abs() < 0.001);
+        // The order of the arguments cannot change the result.
+        assert!((ratio - contrast_ratio(Color32::WHITE, Color32::BLACK)).abs() < 0.001);
+        // The vendor's muted grey, the value this fix replaces: 2.9:1.
+        let old = contrast_ratio(Color32::from_rgb(0x98, 0x98, 0x98), Color32::WHITE);
+        assert!((old - 2.885).abs() < 0.01, "o token antigo media {old}");
+    }
+
+    /// Every ink the window paints must clear 4.5:1 on the surface it lands on.
+    #[test]
+    fn every_text_token_clears_four_point_five_to_one() {
+        let p = Theme::official().palette;
+        let pairs = [
+            ("texto principal / cartão", p.text, p.surface),
+            ("texto principal / fundo", p.text, p.app_bg),
+            ("texto muted / cartão", p.text_muted, p.surface),
+            ("texto muted / fundo", p.text_muted, p.app_bg),
+            ("texto muted / campo", p.text_muted, p.surface_sunken),
+            ("accent_text / cartão", p.accent_text, p.surface),
+            ("accent_text / fundo", p.accent_text, p.app_bg),
+            ("tinta do botão pressionado / preenchimento", p.text, p.accent_hover),
+            ("texto selecionado / faixa de seleção", p.text, p.accent),
+        ];
+        for (pair, ink, bg) in pairs {
+            let ratio = contrast_ratio(ink, bg);
+            assert!(
+                ratio >= MIN_TEXT_CONTRAST,
+                "{pair} mede {ratio:.2}:1, abaixo de {MIN_TEXT_CONTRAST}"
+            );
+        }
+    }
+
+    /// The mint is a fill. If it ever becomes an ink again, this still holds
+    /// the bar and the test fails instead of shipping 2.3:1 body text.
+    #[test]
+    fn the_mint_stays_a_fill_and_the_dark_accent_carries_the_ink() {
+        let p = Theme::official().palette;
+        assert_eq!(p.accent, Color32::from_rgb(0x74, 0xEB, 0xD5));
+        assert_eq!(p.accent_hover, Color32::from_rgb(0x58, 0xBA, 0xA8));
+        assert_eq!(p.ok, Color32::from_rgb(0x58, 0xBA, 0xA8));
+        assert!(
+            contrast_ratio(p.accent, p.surface) < MIN_TEXT_CONTRAST,
+            "se o mint voltar a passar em 4,5:1 ele não é mais o mint da marca"
+        );
+        assert!(contrast_ratio(p.accent_text, p.surface) >= MIN_TEXT_CONTRAST);
+    }
+
+    /// The defect: `.strong()` resolves to `visuals.strong_text_color()`, which
+    /// is `widgets.active.fg_stroke`. White there erased every uncoloured
+    /// strong label on the white cards.
+    #[test]
+    fn the_applied_stylesheet_paints_strong_text_in_the_palette_ink() {
+        let theme = Theme::official();
+        let visuals = theme.style().visuals;
+        assert_ne!(
+            visuals.widgets.active.fg_stroke.color,
+            Color32::WHITE,
+            "active.fg_stroke não pode voltar a ser branco"
+        );
+        assert_eq!(visuals.widgets.active.fg_stroke.color, theme.palette.text);
+        assert_eq!(visuals.strong_text_color(), theme.palette.text);
+        let ratio = contrast_ratio(visuals.strong_text_color(), visuals.window_fill);
+        assert!(ratio >= MIN_TEXT_CONTRAST, "rótulo forte a {ratio:.2}:1");
     }
 
     #[test]

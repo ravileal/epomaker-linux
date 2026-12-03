@@ -64,12 +64,18 @@ fn cell(slot: u8, key: &'static str, base: &[KeySlot], func: Option<&[KeySlot]>)
         .copied()
         .unwrap_or(KeySlot::None);
     let func_slot = func.and_then(|slots| slots.get(slot as usize).copied());
+    // A zero Fn slot is the protocol's "fall through to base", not an
+    // override: it must not be counted (or painted) as a different value.
+    let changed = matches!(
+        func_slot,
+        Some(value) if value != KeySlot::None && value != base_slot
+    );
     FnCell {
         slot,
         key,
         base: usage::slot_label(base_slot),
         func: func_slot.map(func_label),
-        changed: matches!(func_slot, Some(value) if value != base_slot),
+        changed,
     }
 }
 
@@ -174,10 +180,14 @@ mod tests {
             Some(usage::slot_label(KeySlot::Consumer { usage: 0x00E9 }))
         );
 
-        // A slot the image leaves zero falls through, drawn as an em dash.
+        // A slot the image leaves zero falls through, drawn as an em dash and
+        // NOT counted as a different value: zero is the protocol's "use base".
         let esc = cells.iter().find(|cell| cell.slot == 1).unwrap();
         assert_eq!(esc.func, Some("—".to_string()));
-        assert!(esc.changed, "a Fn zera o Esc, então difere da base");
+        assert!(
+            !esc.changed,
+            "a Fn zera o Esc, o que significa cair para a base, não alterar"
+        );
         assert_eq!(usage::slot_label(KeySlot::None), "transparente");
     }
 
@@ -203,6 +213,20 @@ mod tests {
             unbound_slots(),
             SLOTS_PER_LAYER - layout::HE65_KEYS.len() - layout::EXTRA_SLOTS.len()
         );
+    }
+
+    #[test]
+    fn a_zero_fn_slot_falls_through_and_does_not_count_as_changed() {
+        let base = vec![KeySlot::Hid { usage: 0x04 }; SLOTS_PER_LAYER];
+        let func = vec![KeySlot::None; SLOTS_PER_LAYER];
+        assert_eq!(
+            changed_keys(&base, &func),
+            0,
+            "slot Fn zero é fall-through, não valor diferente da base"
+        );
+        let cells = grid(&base, Some(&func));
+        assert!(cells.iter().all(|cell| !cell.changed));
+        assert!(cells.iter().all(|cell| cell.func_text() == "—"));
     }
 
     #[test]

@@ -8,3 +8,6 @@ description = "HID transport for EPOMAKER/ROYUAN keyboards: 64-byte feature repo
 [dependencies]
 hidapi = { workspace = true }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+hidapi = { workspace = true }

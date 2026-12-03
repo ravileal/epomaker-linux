@@ -10,6 +10,7 @@ use ch585_codec::receiver_led::ReceiverLed;
 use ch585_codec::report_rate::PollingRate;
 use ch585_codec::sensor::SensorProfile;
 use eframe::egui;
+use epomaker_ops::{RegionRestore, RestoreReport};
 use egui::{
     Align, Align2, Color32, CornerRadius, FontFamily, FontId, Layout, Rect, RichText, Sense,
     Stroke, StrokeKind, Vec2,
@@ -242,6 +243,8 @@ struct MacroEditor {
     before_bytes: [u8; 256],
     /// `true` when the slot was free, i.e. this is an insert.
     free_slot: bool,
+    /// Where this editor came from: a board read or a local fixture.
+    source: Source,
 }
 
 /// A Fn layer read in this session.
@@ -303,7 +306,7 @@ enum Msg {
     ScreenSent(Result<ScreenOutcome, String>),
     BackedUp(Result<BackupSummary, String>),
     Previewed(Result<RestorePreview, String>),
-    Restored(Result<usize, String>),
+    Restored(Result<RestoreReport, String>),
 }
 
 struct Job {
@@ -718,6 +721,179 @@ const DANGER: Color32 = Color32::from_rgb(0xfe, 0x45, 0x45);
 const OK: Color32 = Color32::from_rgb(0x58, 0xba, 0xa8);
 const MUTED: Color32 = Color32::from_rgb(0x98, 0x98, 0x98);
 
+/// Why a write is refused before any thread or HID call exists.
+///
+/// Every refusal carries the operator-facing reason; the execute paths turn it
+/// into a red note and return without spawning. Keeping the decision in a
+/// free function is what lets the tests exercise it without egui.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Refusal {
+    /// A real write was asked while the "avançado" switch is off.
+    AdvancedOff,
+    /// Another job still owns the single worker slot.
+    JobBusy(String),
+    /// The macro editor is a fixture; it was not read from the board.
+    MacroNotFromDevice,
+    /// The layer on screen is not the selected profile, or was never read.
+    LayerMissing(u8),
+    LayerForOtherProfile { shown: u8, selected: u8 },
+    /// The placeholder capture is on screen, not a board read.
+    LayerNotFromDevice,
+    SlotOutOfLayer(u8),
+}
+
+impl Refusal {
+    fn message(&self) -> String {
+        match self {
+            Refusal::AdvancedOff => {
+                "escrita real recusada: ligue o switch \"avançado\" (este caminho nunca foi \
+                 provado no hardware); nada foi enviado"
+                    .to_string()
+            }
+            Refusal::JobBusy(label) => {
+                format!("\"{label}\" ainda está em andamento; espere terminar antes de escrever")
+            }
+            Refusal::MacroNotFromDevice => {
+                "leia o slot da placa antes de gravar: este editor é um exemplo local, não uma \
+                 macro lida do dispositivo"
+                    .to_string()
+            }
+            Refusal::LayerMissing(profile) => format!(
+                "perfil {} ainda não lido: clique em \"Ler da placa\" antes de escrever",
+                profile + 1
+            ),
+            Refusal::LayerForOtherProfile { shown, selected } => format!(
+                "a grade em tela é do perfil {}, mas o perfil selecionado é {}; leia a camada \
+                 do perfil {} antes de escrever",
+                shown + 1,
+                selected + 1,
+                selected + 1
+            ),
+            Refusal::LayerNotFromDevice => {
+                "a grade em tela é a captura embutida, não uma leitura desta placa; clique em \
+                 \"Ler da placa\" antes de escrever"
+                    .to_string()
+            }
+            Refusal::SlotOutOfLayer(slot) => {
+                format!("slot {slot} está fora da camada (0..127); nada a escrever")
+            }
+        }
+    }
+}
+
+/// Pure gate for the unverified write paths.
+///
+/// `dry_run` is always allowed — it builds a plan and sends nothing. A real
+/// write needs the advanced switch on, even if the dialog was opened while it
+/// was on and the operator turned it off with the non-modal window open.
+fn gate_write(advanced: bool, dry_run: bool) -> Result<(), Refusal> {
+    if advanced || dry_run {
+        Ok(())
+    } else {
+        Err(Refusal::AdvancedOff)
+    }
+}
+
+/// Single-flight gate: one worker at a time, owned by `self.job`.
+fn gate_idle(job: Option<&Job>) -> Result<(), Refusal> {
+    match job {
+        Some(job) => Err(Refusal::JobBusy(job.label.clone())),
+        None => Ok(()),
+    }
+}
+
+/// A macro may only be written when the slot it edits came from a board read.
+fn gate_macro_source(source: Option<&Source>) -> Result<(), Refusal> {
+    if matches!(source, Some(Source::Device)) {
+        Ok(())
+    } else {
+        Err(Refusal::MacroNotFromDevice)
+    }
+}
+
+/// The label the confirmation dialogs use for the primary action. A dry-run
+/// plan must never offer an "Enviar" button.
+fn confirm_send_label(dry_run: bool) -> &'static str {
+    if dry_run {
+        "Simular (nada é enviado)"
+    } else {
+        "Enviar frame"
+    }
+}
+
+/// One line per restored region, typed by the outcome. Unverifiable and skipped
+/// regions are not success: they render in the danger colour.
+fn restore_notes(report: &RestoreReport) -> Vec<(bool, String)> {
+    report
+        .lines
+        .iter()
+        .map(|line| {
+            let ok = matches!(
+                line.outcome,
+                RegionRestore::Restored
+                    | RegionRestore::Verified
+                    | RegionRestore::FillerNormalized { .. }
+            );
+            (
+                ok,
+                format!("restauração · {}: {}", line.kind.name(), line.outcome.label()),
+            )
+        })
+        .collect()
+}
+
+/// Verdict for one screen send. A missing or wrong acknowledgement is not a
+/// success; only a simulated plan or a positive ack turns the note green.
+fn screen_note_fields(
+    simulated: bool,
+    canceled: bool,
+    ack: Option<&str>,
+    sent: usize,
+    elapsed_ms: u128,
+) -> (bool, String) {
+    if simulated {
+        return (
+            true,
+            format!("tela: simulação de {sent} página(s) em {elapsed_ms} ms, nada foi enviado"),
+        );
+    }
+    if canceled {
+        return (
+            false,
+            format!(
+                "tela: envio interrompido depois de {sent} página(s) em {elapsed_ms} ms; \
+                 o que saiu não foi confirmado"
+            ),
+        );
+    }
+    match ack {
+        Some(text) if text.contains("confirmada") && !text.contains("não confirmada") => (
+            true,
+            format!("tela: {sent} página(s) em {elapsed_ms} ms · {text}"),
+        ),
+        Some(text) => (
+            false,
+            format!("tela: {sent} página(s) em {elapsed_ms} ms · {text}"),
+        ),
+        None => (
+            false,
+            format!(
+                "tela: {sent} página(s) enviadas em {elapsed_ms} ms, sem confirmação do painel"
+            ),
+        ),
+    }
+}
+
+fn screen_note(outcome: &ScreenOutcome) -> (bool, String) {
+    screen_note_fields(
+        outcome.simulated,
+        outcome.canceled(),
+        outcome.ack.as_deref(),
+        outcome.sent,
+        outcome.elapsed_ms,
+    )
+}
+
 pub struct GuiApp {
     /// Palette, spacing, radii, type scale and fonts, installed on the context.
     theme: Theme,
@@ -735,6 +911,8 @@ pub struct GuiApp {
     choice: UsageCode,
     /// Free-form keycode typed in the Custom Keys editor ("3a", "0x3a").
     keycode_input: String,
+    /// Profile the operator selected; the layer on screen must match it.
+    profile: u8,
     dry_run: bool,
     advanced: bool,
     confirm: Option<Confirm>,
@@ -744,6 +922,9 @@ pub struct GuiApp {
     backup: Option<BackupSummary>,
     restore_path: String,
     preview: Option<RestorePreview>,
+    /// Per-region outcome of the last restore, so the tab can show one line per
+    /// region instead of a single count.
+    restore_report: Option<RestoreReport>,
     macro_rows: Vec<MacroRow>,
     macro_skipped: Vec<String>,
     macro_echoed_pages: u8,
@@ -777,6 +958,15 @@ impl GuiApp {
                 Vec::new()
             }
         };
+        let mut app = Self::new_inner(theme, boards);
+        app.apply_startup_flags();
+        app
+    }
+
+    /// The window with no `CreationContext`: same initial state `new` builds,
+    /// but testable without an egui backend. Dry-run is the default here, so
+    /// every constructor path starts with the safe switch on.
+    fn new_inner(theme: Theme, boards: Vec<BoardInfo>) -> Self {
         let mut app = Self {
             theme,
             boards,
@@ -790,7 +980,8 @@ impl GuiApp {
             selected_slot: None,
             choice: UsageCode::Transparent,
             keycode_input: String::new(),
-            dry_run: false,
+            profile: 0,
+            dry_run: true,
             advanced: false,
             confirm: None,
             last_write: None,
@@ -799,6 +990,7 @@ impl GuiApp {
             backup: None,
             restore_path: String::new(),
             preview: None,
+            restore_report: None,
             macro_rows: Vec::new(),
             macro_skipped: Vec::new(),
             macro_echoed_pages: 0,
@@ -841,7 +1033,15 @@ impl GuiApp {
                 ),
             );
         }
-        app.apply_startup_flags();
+        app
+    }
+
+    /// A deterministic window for unit tests: no HID scan, the demo capture
+    /// loaded, dry-run on. The same `new_inner` path the real constructor uses.
+    #[cfg(test)]
+    fn for_test() -> Self {
+        let mut app = Self::new_inner(Theme::official(), Vec::new());
+        app.status.clear();
         app
     }
 
@@ -1010,6 +1210,7 @@ impl GuiApp {
         let bytes = layout::real_read();
         // The capture is profile 1, i.e. index 0 — the note below and the
         // profile selector have to agree with the bytes on screen.
+        self.profile = 0;
         self.layer = Some(LayerView::from_bytes(Source::Capture, 0, &bytes));
         self.selected_slot = None;
         self.note(
@@ -1102,6 +1303,7 @@ impl GuiApp {
         self.fn_attempted = false;
         self.mouse_view = None;
         self.settings_view = None;
+        self.profile = 0;
         self.preload_capture(0);
         if let Some(board) = self.board() {
             self.backup_path = session::default_backup_path(board.vendor_id, board.product_id)
@@ -1110,20 +1312,36 @@ impl GuiApp {
         }
     }
 
-    fn start(&mut self, label: impl Into<String>, rx: Receiver<Msg>) {
+    /// Reserve the single worker slot. Refuses instead of overwriting a job
+    /// already in flight: replacing the receiver would orphan the old worker and
+    /// hide its failure.
+    fn start(&mut self, label: impl Into<String>, rx: Receiver<Msg>) -> Result<(), String> {
+        if let Some(job) = &self.job {
+            return Err(format!(
+                "\"{}\" ainda está em andamento; espere terminar",
+                job.label
+            ));
+        }
         self.job = Some(Job {
             label: label.into(),
             rx,
         });
+        Ok(())
     }
 
     #[allow(dead_code)]
     fn refresh_boards(&mut self) {
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
         let (tx, rx) = channel();
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Boards(device::scan()));
         });
-        self.start("procurando placas HID", rx);
+        if let Err(error) = self.start("procurando placas HID", rx) {
+            self.note(false, error);
+        }
     }
 
     fn read_layer(&mut self) {
@@ -1142,24 +1360,73 @@ impl GuiApp {
             );
             return;
         }
-        let profile = self.layer.as_ref().map(|layer| layer.profile).unwrap_or(0);
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
+        let profile = self.profile;
         let (tx, rx) = channel();
         let (vid, pid) = (board.vendor_id, board.product_id);
         std::thread::spawn(move || {
             let result = session::read_layer(vid, pid, profile).map(|bytes| (profile, bytes));
             let _ = tx.send(Msg::Layer(result));
         });
-        self.start("lendo 8 páginas do mapa de teclas", rx);
+        if let Err(error) = self.start("lendo 8 páginas do mapa de teclas", rx) {
+            self.note(false, error);
+        }
+    }
+
+    /// Move the profile cursor. The old layer belongs to another profile and is
+    /// discarded: building a plan with its `before` would mix two layers.
+    fn set_profile(&mut self, profile: u8) {
+        if self.profile == profile {
+            return;
+        }
+        self.profile = profile;
+        self.layer = None;
+        self.selected_slot = None;
+        self.note(
+            true,
+            format!(
+                "perfil {} selecionado: leia a placa para carregar a camada deste perfil",
+                profile + 1
+            ),
+        );
     }
 
     fn open_confirm_for_slot(&mut self) {
-        let (Some(board), Some(layer), Some(slot)) =
-            (self.board(), self.layer.as_ref(), self.selected_slot)
-        else {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        let Some(slot) = self.selected_slot else {
             self.note(false, "selecione uma tecla antes de escrever");
             return;
         };
-        let before = layer.slots[slot as usize].encode();
+        let Some(layer) = self.layer.as_ref() else {
+            self.note(false, Refusal::LayerMissing(self.profile).message());
+            return;
+        };
+        if layer.profile != self.profile {
+            self.note(
+                false,
+                Refusal::LayerForOtherProfile {
+                    shown: layer.profile,
+                    selected: self.profile,
+                }
+                .message(),
+            );
+            return;
+        }
+        if layer.source != Source::Device && !self.dry_run && !self.is_demo() {
+            self.note(false, Refusal::LayerNotFromDevice.message());
+            return;
+        }
+        let Some(before_slot) = layer.slots.get(slot as usize) else {
+            self.note(false, Refusal::SlotOutOfLayer(slot).message());
+            return;
+        };
+        let before = before_slot.encode();
         let after = self.choice.bytes();
         let plan = WritePlan {
             vendor_id: board.vendor_id,
@@ -1189,13 +1456,19 @@ impl GuiApp {
             self.note(true, "dry-run: nada foi enviado à placa");
             return;
         }
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
         let (tx, rx) = channel();
         let for_thread = plan.clone();
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Written(session::write_slot(&for_thread)));
         });
         self.pending_plan = Some(plan);
-        self.start("enviando um frame de slot", rx);
+        if let Err(error) = self.start("enviando um frame de slot", rx) {
+            self.note(false, error);
+        }
     }
 
     // ------------------------------------------------------------- mouse
@@ -1256,12 +1529,18 @@ impl GuiApp {
             .as_ref()
             .map(|view| view.draft.onboard_profile)
             .unwrap_or(0);
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
         let (tx, rx) = channel();
         let (vid, pid) = (board.vendor_id, board.product_id);
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Mouse(session::read_mouse(vid, pid, profile)));
         });
-        self.start("lendo 14 ajustes do mouse (um GET cada)", rx);
+        if let Err(error) = self.start("lendo 14 ajustes do mouse (um GET cada)", rx) {
+            self.note(false, error);
+        }
     }
 
     fn open_confirm_for_mouse(&mut self, field: Field) {
@@ -1318,6 +1597,14 @@ impl GuiApp {
     }
 
     fn execute_mouse_write(&mut self, plan: MousePlan) {
+        if let Err(refusal) = gate_write(self.advanced, plan.dry_run) {
+            self.note(false, refusal.message());
+            return;
+        }
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
         let accepted = plan.clone().confirm();
         if plan.dry_run {
             let outcome = mouse::execute(&mut mouse::NullMouseIo, &accepted);
@@ -1330,7 +1617,9 @@ impl GuiApp {
             let _ = tx.send(Msg::MouseWritten(session::write_mouse(&accepted)));
         });
         self.pending_mouse = Some(plan);
-        self.start("enviando um frame do mouse", rx);
+        if let Err(error) = self.start("enviando um frame do mouse", rx) {
+            self.note(false, error);
+        }
     }
 
     // ---------------------------------------------------------- settings
@@ -1367,12 +1656,18 @@ impl GuiApp {
             );
             return;
         }
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
         let (tx, rx) = channel();
         let (vid, pid) = (board.vendor_id, board.product_id);
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Settings(session::read_settings(vid, pid, family)));
         });
-        self.start("lendo perfil, debounce, sleep, auto-OS e KB option", rx);
+        if let Err(error) = self.start("lendo perfil, debounce, sleep, auto-OS e KB option", rx) {
+            self.note(false, error);
+        }
     }
 
     fn open_confirm_for_setting(&mut self, knob: SettingKnob) {
@@ -1434,6 +1729,14 @@ impl GuiApp {
     }
 
     fn execute_setting_write(&mut self, plan: SettingPlan) {
+        if let Err(refusal) = gate_write(self.advanced, plan.dry_run) {
+            self.note(false, refusal.message());
+            return;
+        }
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
         let accepted = plan.clone().confirm();
         if plan.dry_run {
             let outcome = settings::execute(&mut settings::NullSettingIo, &accepted);
@@ -1446,7 +1749,9 @@ impl GuiApp {
             let _ = tx.send(Msg::SettingWritten(session::write_setting(&accepted)));
         });
         self.pending_setting = Some(plan);
-        self.start("enviando um frame de ajuste", rx);
+        if let Err(error) = self.start("enviando um frame de ajuste", rx) {
+            self.note(false, error);
+        }
     }
 
     // ------------------------------------------------------------ macros
@@ -1464,6 +1769,7 @@ impl GuiApp {
             before_text: String::new(),
             before_bytes: [0u8; 256],
             free_slot: true,
+            source: Source::Capture,
             text,
         });
         self.sample_loaded = true;
@@ -1483,6 +1789,7 @@ impl GuiApp {
             before_text: row.text.clone(),
             before_bytes: row.bytes,
             free_slot: false,
+            source: Source::Device,
             text: row.text.clone(),
         });
     }
@@ -1526,12 +1833,18 @@ impl GuiApp {
             self.note(false, "família sem backend de macro nesta placa");
             return;
         };
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
         let (tx, rx) = channel();
         let (vid, pid) = (board.vendor_id, board.product_id);
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Macros(session::read_macros(vid, pid, family)));
         });
-        self.start("lendo 50 slots de macro (0x8B)", rx);
+        if let Err(error) = self.start("lendo 50 slots de macro (0x8B)", rx) {
+            self.note(false, error);
+        }
     }
 
     fn read_fn(&mut self) {
@@ -1563,7 +1876,11 @@ impl GuiApp {
             self.fn_reason = Some("família sem leitura Fn nesta GUI".to_string());
             return;
         };
-        let profile = self.layer.as_ref().map(|layer| layer.profile).unwrap_or(0);
+        let profile = self.profile;
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
         let (tx, rx) = channel();
         let (vid, pid) = (board.vendor_id, board.product_id);
         self.fn_attempted = true;
@@ -1576,7 +1893,9 @@ impl GuiApp {
                 Os::Win,
             )));
         });
-        self.start("lendo a camada Fn (0x90, 8 páginas)", rx);
+        if let Err(error) = self.start("lendo a camada Fn (0x90, 8 páginas)", rx) {
+            self.note(false, error);
+        }
     }
 
     fn open_confirm_for_macro(&mut self) {
@@ -1594,6 +1913,10 @@ impl GuiApp {
             );
             return;
         };
+        if let Err(refusal) = gate_macro_source(Some(&editor.source)) {
+            self.note(false, refusal.message());
+            return;
+        }
         let Some(board) = self.board() else {
             self.note(false, "nenhuma placa selecionada");
             return;
@@ -1620,6 +1943,18 @@ impl GuiApp {
     }
 
     fn execute_macro_write(&mut self, plan: MacroWritePlan) {
+        if let Err(refusal) = gate_write(self.advanced, plan.dry_run) {
+            self.note(false, refusal.message());
+            return;
+        }
+        if let Err(refusal) = gate_macro_source(self.macro_source.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
         let slot = plan.slot;
         if plan.dry_run {
             let accepted = plan.confirmed();
@@ -1634,7 +1969,9 @@ impl GuiApp {
             let _ = tx.send(Msg::MacroWritten(session::write_macro(&accepted)));
         });
         self.pending_macro_slot = Some(slot);
-        self.start(format!("enviando páginas do macro {slot}"), rx);
+        if let Err(error) = self.start(format!("enviando páginas do macro {slot}"), rx) {
+            self.note(false, error);
+        }
     }
 
     /// Drop the slot from the local model using `MacroBlock::delete`, which
@@ -1724,6 +2061,10 @@ impl GuiApp {
                 .display()
                 .to_string();
         }
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
         let out = PathBuf::from(self.backup_path.clone());
         let (tx, rx) = channel();
         let model = board.model.clone();
@@ -1732,19 +2073,31 @@ impl GuiApp {
             let result = session::backup(vid, pid, family_key, &model, &out);
             let _ = tx.send(Msg::BackedUp(result));
         });
-        self.start("capturando regiões", rx);
+        if let Err(error) = self.start("capturando regiões", rx) {
+            self.note(false, error);
+        }
     }
 
     fn start_preview(&mut self) {
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
         let path = PathBuf::from(self.restore_path.clone());
         let (tx, rx) = channel();
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Previewed(session::preview_restore(&path)));
         });
-        self.start("lendo o arquivo de backup", rx);
+        if let Err(error) = self.start("lendo o arquivo de backup", rx) {
+            self.note(false, error);
+        }
     }
 
     fn start_restore(&mut self, preview: RestorePreview, keymap_only: bool) {
+        if let Err(refusal) = gate_write(self.advanced, false) {
+            self.note(false, refusal.message());
+            return;
+        }
         let Some(board) = self.board() else {
             return;
         };
@@ -1752,6 +2105,10 @@ impl GuiApp {
             self.note(false, "família sem backend de regiões");
             return;
         };
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
         let (tx, rx) = channel();
         let path = preview.path.clone();
         let (vid, pid) = (board.vendor_id, board.product_id);
@@ -1763,7 +2120,9 @@ impl GuiApp {
             };
             let _ = tx.send(Msg::Restored(result));
         });
-        self.start("replicando o backup", rx);
+        if let Err(error) = self.start("replicando o backup", rx) {
+            self.note(false, error);
+        }
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
@@ -1800,6 +2159,7 @@ impl GuiApp {
             }
             Msg::Boards(Err(error)) => self.note(false, format!("descoberta falhou: {error}")),
             Msg::Layer(Ok((profile, bytes))) => {
+                self.profile = profile;
                 self.layer = Some(LayerView::from_bytes(Source::Device, profile, &bytes));
                 self.selected_slot = None;
                 self.note(
@@ -2026,19 +2386,8 @@ impl GuiApp {
                 self.note(false, format!("escrita de ajuste falhou: {error}"));
             }
             Msg::ScreenSent(Ok(outcome)) => {
-                let pages = outcome.sent;
-                let elapsed = outcome.elapsed_ms;
-                if let Some(ack) = &outcome.ack {
-                    self.note(
-                        true,
-                        format!("tela: {pages} página(s) em {elapsed} ms · {ack}"),
-                    );
-                } else {
-                    self.note(
-                        true,
-                        format!("tela: {pages} página(s) enviadas em {elapsed} ms"),
-                    );
-                }
+                let (ok, text) = screen_note(&outcome);
+                self.note(ok, text);
                 self.screen_outcome = Some(outcome);
             }
             Msg::ScreenSent(Err(error)) => {
@@ -2065,11 +2414,33 @@ impl GuiApp {
                 self.preview = Some(preview);
             }
             Msg::Previewed(Err(error)) => self.note(false, format!("backup ilegível: {error}")),
-            Msg::Restored(Ok(writes)) => {
-                self.note(
-                    true,
-                    format!("restauração aplicada: {writes} região(ões) escrita(s)"),
-                );
+            Msg::Restored(Ok(report)) => {
+                for (ok, text) in restore_notes(&report) {
+                    self.note(ok, text);
+                }
+                if !report.is_complete() {
+                    self.note(
+                        false,
+                        format!(
+                            "restauração parcial: {} região(ões) não conferida(s) — veja a aba Backup",
+                            report.unverifiable().len()
+                        ),
+                    );
+                } else {
+                    self.note(
+                        true,
+                        format!(
+                            "restauração completa: {} região(ões) conferida(s){}",
+                            report.verified(),
+                            if report.skipped() > 0 {
+                                format!(", {} pulada(s)", report.skipped())
+                            } else {
+                                String::new()
+                            }
+                        ),
+                    );
+                }
+                self.restore_report = Some(report);
             }
             Msg::Restored(Err(error)) => self.note(false, format!("restauração falhou: {error}")),
         }
@@ -2119,18 +2490,15 @@ impl GuiApp {
                 ui.add_space(theme.spacing.md);
                 widgets::switch(ui, &theme, &mut self.dry_run, "dry-run");
                 ui.add_space(theme.spacing.lg);
-                let profile = self.layer.as_ref().map(|layer| layer.profile).unwrap_or(0);
                 if let Some(index) = widgets::segmented_h(
                     ui,
                     &theme,
                     "perfil-strip",
                     &["1", "2", "3", "4"],
-                    profile as usize,
+                    self.profile as usize,
                     22.0,
                 ) {
-                    if let Some(layer) = self.layer.as_mut() {
-                        layer.profile = index as u8;
-                    }
+                    self.set_profile(index as u8);
                 }
                 ui.label(
                     RichText::new("Perfil")
@@ -2311,7 +2679,7 @@ impl GuiApp {
     #[allow(dead_code)]
     fn profile_selector(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
-        let profile = self.layer.as_ref().map(|layer| layer.profile).unwrap_or(0);
+        let profile = self.profile;
         let mut pick: Option<u8> = None;
         ui.label(
             RichText::new("Perfil")
@@ -2330,9 +2698,7 @@ impl GuiApp {
             pick = Some(index as u8);
         }
         if let Some(profile) = pick {
-            if let Some(layer) = self.layer.as_mut() {
-                layer.profile = profile;
-            }
+            self.set_profile(profile);
         }
     }
 
@@ -3599,9 +3965,14 @@ impl GuiApp {
 
     fn select_slot(&mut self, slot: u8) {
         self.selected_slot = Some(slot);
-        if let Some(layer) = &self.layer {
-            let value = layer.slots[slot as usize];
-            self.choice = UsageCode::from_slot(value).unwrap_or(UsageCode::Transparent);
+        if let Some(value) = self
+            .layer
+            .as_ref()
+            .and_then(|layer| layer.slots.get(slot as usize))
+        {
+            self.choice = UsageCode::from_slot(*value).unwrap_or(UsageCode::Transparent);
+        } else {
+            self.choice = UsageCode::Transparent;
         }
     }
 
@@ -5193,6 +5564,36 @@ impl GuiApp {
                 });
             }
         }
+        if let Some(report) = &self.restore_report {
+            ui.add_space(12.0);
+            ui.separator();
+            ui.heading("Resultado do restore");
+            egui::Grid::new("resultado-restore")
+                .num_columns(2)
+                .striped(true)
+                .show(ui, |ui| {
+                    for line in &report.lines {
+                        ui.label(RichText::new(line.kind.name()).monospace());
+                        let ok = matches!(
+                            line.outcome,
+                            RegionRestore::Restored
+                                | RegionRestore::Verified
+                                | RegionRestore::FillerNormalized { .. }
+                        );
+                        ui.label(
+                            RichText::new(line.outcome.label())
+                                .small()
+                                .color(if ok { MUTED } else { DANGER }),
+                        );
+                        ui.end_row();
+                    }
+                });
+            ui.label(
+                RichText::new(report.verdict())
+                    .small()
+                    .color(if report.is_complete() { OK } else { DANGER }),
+            );
+        }
     }
 
     /// The inventory of paths that exist in the repository but were never
@@ -5531,6 +5932,14 @@ impl GuiApp {
     }
 
     fn execute_screen_plan(&mut self, plan: ScreenPlan) {
+        if let Err(refusal) = gate_write(self.advanced, plan.dry_run) {
+            self.note(false, refusal.message());
+            return;
+        }
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
         if plan.dry_run {
             match screen::run_plan(&plan) {
                 Ok(outcome) => {
@@ -5552,13 +5961,15 @@ impl GuiApp {
         std::thread::spawn(move || {
             let _ = tx.send(Msg::ScreenSent(screen::run_plan(&for_thread)));
         });
-        self.start(
+        if let Err(error) = self.start(
             format!(
                 "enviando {} página(s) de tela ({} ms entre elas)",
                 plan.total_pages, plan.page_gap_ms
             ),
             rx,
-        );
+        ) {
+            self.note(false, error);
+        }
     }
 
     /// Tela: real content, in three cards, behind the "avançado" switch. A
@@ -6014,6 +6425,7 @@ impl GuiApp {
         );
 
         if let Some(outcome) = &self.screen_outcome {
+            let (ok, _) = screen_note(outcome);
             ui.add_space(theme.spacing.xl);
             widgets::card(
                 ui,
@@ -6021,8 +6433,10 @@ impl GuiApp {
                 "Último envio",
                 Some(if outcome.simulated {
                     "simulado — nada foi enviado"
+                } else if ok {
+                    "enviado e confirmado"
                 } else {
-                    "enviado pelo HID"
+                    "enviado sem confirmação"
                 }),
                 |ui| {
                     ui.label(
@@ -6039,8 +6453,10 @@ impl GuiApp {
                         .size(theme.type_scale.small)
                         .color(if outcome.simulated {
                             p.info
-                        } else {
+                        } else if ok {
                             p.text
+                        } else {
+                            p.danger
                         }),
                     );
                 },
@@ -6299,7 +6715,7 @@ impl GuiApp {
                     }
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        let send = if plan.dry_run { "Simular (nada é enviado)" } else { "Enviar frame" };
+                        let send = confirm_send_label(plan.dry_run);
                         if widgets::primary_button(ui, &theme, send).clicked() {
                             action = Some("send");
                         }
@@ -6393,7 +6809,7 @@ impl GuiApp {
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
                         let send = if plan.dry_run {
-                            "Simular (nada é enviado)".to_string()
+                            confirm_send_label(true).to_string()
                         } else {
                             format!("Enviar {} páginas", plan.frames.len())
                         };
@@ -6465,7 +6881,7 @@ impl GuiApp {
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
                         let send = if plan.dry_run {
-                            "Simular (nada é enviado)"
+                            confirm_send_label(true)
                         } else {
                             "Enviar frame"
                         };
@@ -6539,7 +6955,7 @@ impl GuiApp {
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
                         let send = if plan.dry_run {
-                            "Simular (nada é enviado)"
+                            confirm_send_label(true)
                         } else {
                             "Enviar frame"
                         };
@@ -6683,7 +7099,7 @@ impl GuiApp {
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
                         let label = if plan.dry_run {
-                            "Simular (nada é enviado)".to_string()
+                            confirm_send_label(true).to_string()
                         } else {
                             format!("Enviar {} páginas", plan.total_pages)
                         };
@@ -7428,5 +7844,320 @@ mod tests {
         assert_eq!(board.usb(), "3151:5030");
         assert_eq!(board.family_key, Some("gen2"));
         assert!(!board.is_unique());
+    }
+
+    // ---------------------------------------------------- hardening (onda 1)
+
+    fn mouse_plan(dry_run: bool) -> MousePlan {
+        MousePlan {
+            vendor_id: 0x3151,
+            product_id: 0x5030,
+            model: "EPOMAKER HE65 V2".to_string(),
+            profile: 0,
+            field: Field::Debounce,
+            frame: [0u8; 64],
+            before: MouseValue::Byte(4),
+            expected: MouseValue::Byte(8),
+            dry_run,
+        }
+    }
+
+    fn setting_plan(dry_run: bool) -> SettingPlan {
+        SettingPlan {
+            vendor_id: 0x3151,
+            product_id: 0x5030,
+            model: "EPOMAKER HE65 V2".to_string(),
+            family: royuan_codec::Family::Gen2,
+            knob: SettingKnob::Debounce(8),
+            frame: [0u8; 64],
+            before: Some(SettingValue::Byte(4)),
+            dry_run,
+        }
+    }
+
+    fn macro_plan(dry_run: bool) -> MacroWritePlan {
+        MacroWritePlan::prepare(
+            0x3151,
+            0x5030,
+            "EPOMAKER HE65 V2",
+            0,
+            "",
+            &macros::example_text(0),
+            dry_run,
+        )
+        .expect("o exemplo local é um plano válido")
+    }
+
+    fn restore_preview() -> RestorePreview {
+        RestorePreview {
+            path: PathBuf::from("/tmp/3151-5030-1.json"),
+            family: "ROYUAN gen2".to_string(),
+            model: "EPOMAKER HE65 V2".to_string(),
+            regions: Vec::new(),
+            first_frame: None,
+            keymap_pages: 0,
+        }
+    }
+
+    #[test]
+    fn the_window_starts_in_dry_run_and_the_dialog_offers_simulation() {
+        let app = GuiApp::for_test();
+        assert!(app.dry_run, "dry-run é o padrão do construtor");
+        assert!(!app.advanced);
+        assert_eq!(confirm_send_label(true), "Simular (nada é enviado)");
+        assert_eq!(confirm_send_label(false), "Enviar frame");
+    }
+
+    #[test]
+    fn gate_write_allows_simulation_but_refuses_a_real_write_without_advanced() {
+        assert_eq!(gate_write(false, false), Err(Refusal::AdvancedOff));
+        assert!(gate_write(false, true).is_ok(), "simular não toca o HID");
+        assert!(gate_write(true, false).is_ok());
+    }
+
+    #[test]
+    fn every_unverified_execute_refuses_a_real_write_with_advanced_off() {
+        let mut app = GuiApp::for_test();
+        app.advanced = false;
+        app.macro_source = Some(Source::Device);
+
+        app.execute_mouse_write(mouse_plan(false));
+        app.execute_setting_write(setting_plan(false));
+        app.execute_macro_write(macro_plan(false));
+        app.start_restore(restore_preview(), false);
+
+        assert!(app.job.is_none(), "nenhum worker pode ser criado");
+        assert!(app.pending_mouse.is_none());
+        assert!(app.pending_setting.is_none());
+        assert!(app.pending_macro_slot.is_none());
+        let refusals: Vec<&(bool, String)> = app
+            .status
+            .iter()
+            .filter(|(ok, text)| !ok && text.contains("avançado"))
+            .collect();
+        assert_eq!(refusals.len(), 4, "{}", app.status.len());
+    }
+
+    #[test]
+    fn start_is_single_flight_and_keeps_the_running_job() {
+        let mut app = GuiApp::for_test();
+        let (_tx, rx) = channel();
+        app.start("primeiro", rx).expect("o primeiro job entra");
+        let (_tx2, rx2) = channel();
+        let error = app.start("segundo", rx2).expect_err("o segundo tem de ser recusado");
+        assert!(error.contains("primeiro"), "{error}");
+        assert_eq!(app.job.as_ref().map(|job| job.label.as_str()), Some("primeiro"));
+    }
+
+    #[test]
+    fn an_execute_while_a_job_runs_does_not_replace_it() {
+        let mut app = GuiApp::for_test();
+        app.advanced = true;
+        let (_tx, rx) = channel();
+        app.job = Some(Job {
+            label: "leitura em andamento".to_string(),
+            rx,
+        });
+
+        app.execute_mouse_write(mouse_plan(false));
+
+        assert_eq!(
+            app.job.as_ref().map(|job| job.label.as_str()),
+            Some("leitura em andamento")
+        );
+        assert!(app.pending_mouse.is_none());
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("andamento"))
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn a_macro_fixture_is_refused_until_the_slot_is_read_from_the_board() {
+        let mut app = GuiApp::for_test();
+        app.advanced = true;
+        app.load_sample();
+        // Even if an earlier board read set the global source, the editor
+        // itself is the fixture; its provenance is what gates the save.
+        app.macro_source = Some(Source::Device);
+        assert_eq!(
+            app.macro_editor.as_ref().map(|editor| &editor.source),
+            Some(&Source::Capture)
+        );
+
+        app.open_confirm_for_macro();
+        assert!(app.confirm.is_none(), "o fixture não pode abrir confirmação");
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("leia o slot da placa antes de gravar"))
+            .unwrap_or(false));
+
+        app.macro_source = None;
+        app.execute_macro_write(macro_plan(false));
+        assert!(app.job.is_none(), "nenhuma página pode sair");
+        assert!(app.macro_outcome.is_none());
+    }
+
+    #[test]
+    fn changing_the_profile_discards_the_old_layer_and_blocks_the_plan() {
+        let mut app = GuiApp::for_test();
+        assert_eq!(app.profile, 0);
+        assert!(app.layer.is_some(), "a captura preenche o perfil 1");
+
+        app.set_profile(1);
+        assert_eq!(app.profile, 1);
+        assert!(app.layer.is_none(), "os slots do perfil anterior não ficam");
+        assert!(app.selected_slot.is_none());
+
+        app.selected_slot = Some(41);
+        app.open_confirm_for_slot();
+        assert!(app.confirm.is_none());
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("não lido"))
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn a_layer_from_another_profile_never_builds_a_plan() {
+        let mut app = GuiApp::for_test();
+        let bytes = layout::real_read();
+        app.layer = Some(LayerView::from_bytes(Source::Capture, 0, &bytes));
+        app.profile = 1;
+        app.selected_slot = Some(41);
+        app.open_confirm_for_slot();
+        assert!(app.confirm.is_none());
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("a grade em tela é do perfil 1"))
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn select_slot_never_panics_outside_the_128_slots() {
+        let mut app = GuiApp::for_test();
+        app.select_slot(200);
+        assert_eq!(app.selected_slot, Some(200));
+        assert_eq!(app.choice, UsageCode::Transparent);
+        app.open_confirm_for_slot();
+        assert!(app.confirm.is_none());
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("fora da camada"))
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn a_capture_layer_cannot_build_a_real_write_plan() {
+        let mut app = GuiApp::for_test();
+        app.boards = vec![demo_board()];
+        app.selection = Some(Selection::Device(0));
+        let bytes = layout::real_read();
+        app.layer = Some(LayerView::from_bytes(Source::Capture, 0, &bytes));
+        app.profile = 0;
+        app.selected_slot = Some(41);
+        app.dry_run = false;
+        app.open_confirm_for_slot();
+        assert!(app.confirm.is_none());
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("captura embutida"))
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn a_screen_ack_that_is_missing_or_wrong_is_not_success() {
+        let (ok, text) = screen_note_fields(false, false, None, 3, 12);
+        assert!(!ok, "sem ack não é sucesso");
+        assert!(text.contains("sem confirmação"), "{text}");
+
+        let (ok, _) = screen_note_fields(
+            false,
+            false,
+            Some("resposta aa bb — limpeza não confirmada"),
+            1,
+            5,
+        );
+        assert!(!ok, "ack textual de falha não pode pintar verde");
+
+        let (ok, _) = screen_note_fields(
+            false,
+            false,
+            Some("AC AA AA 55 55 — limpeza confirmada pelo painel"),
+            1,
+            5,
+        );
+        assert!(ok);
+
+        let (ok, _) = screen_note_fields(true, false, None, 0, 0);
+        assert!(ok, "simulação não é falha");
+    }
+
+    #[test]
+    fn a_restore_report_renders_one_line_per_region_and_flags_unverifiable() {
+        use epomaker_ops::RegionRestoreLine;
+
+        let report = RestoreReport {
+            lines: vec![
+                RegionRestoreLine {
+                    kind: epomaker_ops::RegionKind::Identity,
+                    outcome: RegionRestore::Verified,
+                    writes: 0,
+                    bytes: 8,
+                },
+                RegionRestoreLine {
+                    kind: epomaker_ops::RegionKind::KeymapLayers,
+                    outcome: RegionRestore::Restored,
+                    writes: 40,
+                    bytes: 2048,
+                },
+                RegionRestoreLine {
+                    kind: epomaker_ops::RegionKind::Macros,
+                    outcome: RegionRestore::FillerNormalized {
+                        bytes: 12,
+                        first_offset: 4,
+                    },
+                    writes: 230,
+                    bytes: 12_800,
+                },
+                RegionRestoreLine {
+                    kind: epomaker_ops::RegionKind::Settings,
+                    outcome: RegionRestore::Unverifiable {
+                        reason: "leitura de conferência voltou como eco".to_string(),
+                    },
+                    writes: 1,
+                    bytes: 8,
+                },
+                RegionRestoreLine {
+                    kind: epomaker_ops::RegionKind::Lighting,
+                    outcome: RegionRestore::Skipped {
+                        reason: "não suportada".to_string(),
+                    },
+                    writes: 0,
+                    bytes: 0,
+                },
+            ],
+        };
+
+        let notes = restore_notes(&report);
+        assert_eq!(notes.len(), report.lines.len(), "uma linha por região");
+        assert!(notes.iter().any(|(ok, text)| *ok && text.contains("keymap_layers")));
+        let settings = notes
+            .iter()
+            .find(|(_, text)| text.contains("settings"))
+            .expect("settings tem linha");
+        assert!(!settings.0, "Unverifiable não pode ser verde: {}", settings.1);
+
+        let mut app = GuiApp::for_test();
+        app.handle(Msg::Restored(Ok(report)));
+        assert!(app.restore_report.is_some());
+        assert!(app.status.iter().filter(|(_, text)| text.contains("restauração · ")).count() >= 5);
+        assert!(app.status.iter().any(|(ok, _)| !ok));
     }
 }

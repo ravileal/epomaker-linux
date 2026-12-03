@@ -13,8 +13,16 @@
 //! *build* packets — [`run_plan`] is the single function that opens the HID,
 //! and it refuses a dry-run plan before touching anything. That split is what
 //! the "o plano não envia nada" test exercises.
+//!
+//! Hardening, all additive: [`load_image`] refuses a file by size and header
+//! ([`MAX_BYTES`], [`MAX_PIXELS`], [`MAX_SIDE`]) before the decoder allocates
+//! a pixel buffer; the long loops take an optional [`CancelToken`] plus a
+//! progress callback ([`Control`]), and a cancelled send comes back as
+//! [`SendStatus::Canceled`], not as an error. Every `plan_for_*` function is
+//! pure std (no `egui`, no `Context`), so it can run on a worker thread.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -34,6 +42,235 @@ const SAMPLE_PAGES: usize = 2;
 
 /// Round-trip wait for the `AC AA AA 55 55` clear acknowledgement.
 const ACK_SETTLE_MS: u64 = 100;
+
+/// Hard ceiling on decoded pixels. The biggest published panel is 394×142
+/// (≈56 k pixels), so 4 M pixels already leaves 70× of headroom; a file that
+/// announces more is refused from its header alone, before the decoder
+/// allocates anything.
+pub const MAX_PIXELS: u64 = 4_000_000;
+
+/// Compressed bytes we are willing to read: a real screen artifact is a few
+/// kilobytes, so 16 MiB is already absurdly generous. The check runs on the
+/// file metadata, before the header is even parsed.
+pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
+
+/// No single side may exceed this, so a 1×4 000 000 strip cannot slip under
+/// [`MAX_PIXELS`] while asking the decoder for a gigantic row buffer.
+pub const MAX_SIDE: u32 = 8_192;
+
+/// Budget handed to `image::Limits::max_alloc`: the RGBA buffer stays under
+/// `MAX_PIXELS × 4 B` = 16 MiB, plus room for the RGB copy.
+const DECODE_ALLOC_BUDGET: u64 = 64 * 1024 * 1024;
+
+/// Why a file was refused before decoding. Typed instead of a formatted
+/// string so callers can tell "too large" from "corrupt" without matching
+/// Portuguese prose; [`Display`](std::fmt::Display) renders the operator line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImageLimitError {
+    /// `width × height` is above [`MAX_PIXELS`].
+    Pixels {
+        width: u32,
+        height: u32,
+        pixels: u64,
+        max_pixels: u64,
+    },
+    /// One side is above [`MAX_SIDE`].
+    Side {
+        width: u32,
+        height: u32,
+        max_side: u32,
+    },
+    /// The file on disk is above [`MAX_BYTES`].
+    Bytes { bytes: u64, max_bytes: u64 },
+    /// `width × height × bytes_per_pixel` does not fit in `usize` here, so the
+    /// buffer length would wrap; refused instead of truncated.
+    Overflow {
+        width: u32,
+        height: u32,
+        bytes_per_pixel: u64,
+    },
+}
+
+impl std::fmt::Display for ImageLimitError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ImageLimitError::Pixels {
+                width,
+                height,
+                pixels,
+                max_pixels,
+            } => write!(
+                formatter,
+                "imagem grande demais: {width}x{height} = {pixels} pixels > limite de {max_pixels}"
+            ),
+            ImageLimitError::Side {
+                width,
+                height,
+                max_side,
+            } => write!(
+                formatter,
+                "imagem grande demais: {width}x{height} tem lado > {max_side}"
+            ),
+            ImageLimitError::Bytes { bytes, max_bytes } => write!(
+                formatter,
+                "arquivo grande demais: {bytes} B > limite de {max_bytes} B"
+            ),
+            ImageLimitError::Overflow {
+                width,
+                height,
+                bytes_per_pixel,
+            } => write!(
+                formatter,
+                "{width}x{height} a {bytes_per_pixel} B/pixel estoura o tamanho do processo; \
+                 nada foi decodificado"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ImageLimitError {}
+
+/// `width × height` with [`checked_mul`], then the pixel and side ceilings.
+/// Returns the pixel count so callers do not multiply again.
+pub fn check_image_limits(width: u32, height: u32) -> Result<u64, ImageLimitError> {
+    let pixels =
+        u64::from(width)
+            .checked_mul(u64::from(height))
+            .ok_or(ImageLimitError::Overflow {
+                width,
+                height,
+                bytes_per_pixel: 1,
+            })?;
+    if width > MAX_SIDE || height > MAX_SIDE {
+        return Err(ImageLimitError::Side {
+            width,
+            height,
+            max_side: MAX_SIDE,
+        });
+    }
+    if pixels > MAX_PIXELS {
+        return Err(ImageLimitError::Pixels {
+            width,
+            height,
+            pixels,
+            max_pixels: MAX_PIXELS,
+        });
+    }
+    Ok(pixels)
+}
+
+/// Refuse a file by its on-disk size, before any read.
+pub fn check_file_size(bytes: u64) -> Result<(), ImageLimitError> {
+    if bytes > MAX_BYTES {
+        return Err(ImageLimitError::Bytes {
+            bytes,
+            max_bytes: MAX_BYTES,
+        });
+    }
+    Ok(())
+}
+
+/// Length of the RGB buffer for a geometry, with the same ceilings and no
+/// wrapping: `usize::try_from` instead of `as`.
+pub fn rgb_buffer_len(width: u32, height: u32) -> Result<usize, ImageLimitError> {
+    let pixels = check_image_limits(width, height)?;
+    let bytes = pixels.checked_mul(3).ok_or(ImageLimitError::Overflow {
+        width,
+        height,
+        bytes_per_pixel: 3,
+    })?;
+    usize::try_from(bytes).map_err(|_| ImageLimitError::Overflow {
+        width,
+        height,
+        bytes_per_pixel: 3,
+    })
+}
+
+/// Cooperative stop flag, cloneable and `Send + Sync`: the UI cancels, the
+/// worker's page loop notices between pages.
+#[derive(Clone, Debug, Default)]
+pub struct CancelToken {
+    cancelled: Arc<AtomicBool>,
+}
+
+impl CancelToken {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Idempotent; safe from any thread.
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::SeqCst)
+    }
+}
+
+/// Optional cancellation + progress for the long operations (frame decode,
+/// page send). Borrowed and `Copy`, so a worker can be handed one directly.
+#[derive(Clone, Copy, Default)]
+pub struct Control<'a> {
+    pub cancel: Option<&'a CancelToken>,
+    pub progress: Option<&'a (dyn Fn(usize, usize) + 'a)>,
+}
+
+impl<'a> Control<'a> {
+    pub const fn none() -> Self {
+        Self {
+            cancel: None,
+            progress: None,
+        }
+    }
+
+    pub const fn cancelling(token: &'a CancelToken) -> Self {
+        Self {
+            cancel: Some(token),
+            progress: None,
+        }
+    }
+
+    #[must_use]
+    pub const fn reporting(self, progress: &'a (dyn Fn(usize, usize) + 'a)) -> Self {
+        Self {
+            cancel: self.cancel,
+            progress: Some(progress),
+        }
+    }
+
+    pub fn cancelled(&self) -> bool {
+        self.cancel.is_some_and(CancelToken::is_cancelled)
+    }
+
+    fn report(&self, done: usize, total: usize) {
+        if let Some(progress) = self.progress {
+            progress(done, total);
+        }
+    }
+}
+
+/// How a send ended: finished every page, or stopped by the token. Distinct
+/// from `Err`, which is a transport failure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendStatus {
+    Completed,
+    Canceled,
+}
+
+/// What a send actually put on the wire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SendReport {
+    pub sent: usize,
+    pub total: usize,
+    pub status: SendStatus,
+}
+
+impl SendReport {
+    pub fn canceled(&self) -> bool {
+        self.status == SendStatus::Canceled
+    }
+}
 
 /// A page shown in the confirmation dialog.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -111,6 +348,15 @@ pub struct ScreenOutcome {
     pub elapsed_ms: u128,
     pub simulated: bool,
     pub ack: Option<String>,
+    /// `Canceled` when the token stopped the loop between pages: not an error,
+    /// the pages before the stop really went out.
+    pub status: SendStatus,
+}
+
+impl ScreenOutcome {
+    pub fn canceled(&self) -> bool {
+        self.status == SendStatus::Canceled
+    }
 }
 
 /// The formats the panel takes. `Rgb888` is the same payload with 3-byte
@@ -216,17 +462,56 @@ pub struct LoadedImage {
     pub rgb: Vec<u8>,
 }
 
+/// A reader with the format guessed from the content, not only the path.
+fn image_reader(
+    path: &Path,
+) -> Result<image::ImageReader<std::io::BufReader<std::fs::File>>, String> {
+    image::ImageReader::open(path)
+        .map_err(|error| format!("{}: {error}", path.display()))?
+        .with_guessed_format()
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// Decoder limits: the header checks above already refuse anything large, and
+/// these make the decoder itself enforce the same ceilings if a format lies
+/// about its dimensions.
+fn decode_limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_SIDE);
+    limits.max_image_height = Some(MAX_SIDE);
+    limits.max_alloc = Some(DECODE_ALLOC_BUDGET);
+    limits
+}
+
 /// Dimensions only, for listing an animation without decoding every frame.
+/// Reads the header and applies the same [`MAX_PIXELS`]/[`MAX_SIDE`] ceilings,
+/// so a directory listing cannot be flooded with an 8k PNG.
 pub fn image_dimensions(path: &Path) -> Result<(u32, u32), String> {
-    image::image_dimensions(path).map_err(|error| format!("{}: {error}", path.display()))
+    let (width, height) = image_reader(path)?
+        .into_dimensions()
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    check_image_limits(width, height).map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok((width, height))
 }
 
 /// Decode a PNG/JPEG once; dimensions come from the same decode that produces
 /// the pixels, so the header can never disagree with the preview.
+///
+/// Order matters: file size first (no read at all), then the header through
+/// [`image_dimensions`] (a few bytes, no pixel buffer), and only then the
+/// decode — with [`decode_limits`] set. An 8000×8000 PNG is refused with
+/// [`ImageLimitError::Pixels`] and never allocates its ~192 MB buffer.
 pub fn load_image(path: &Path) -> Result<LoadedImage, String> {
-    let dimension =
-        image::image_dimensions(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    let opened = image::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let bytes = std::fs::metadata(path)
+        .map_err(|error| format!("{}: {error}", path.display()))?
+        .len();
+    check_file_size(bytes).map_err(|error| format!("{}: {error}", path.display()))?;
+    let dimension = image_dimensions(path)?;
+    let mut reader = image_reader(path)?;
+    reader.limits(decode_limits());
+    let opened = reader
+        .decode()
+        .map_err(|error| format!("{}: {error}", path.display()))?;
     let rgb = opened.to_rgb8();
     if rgb.dimensions() != dimension {
         return Err(format!(
@@ -336,10 +621,8 @@ pub fn plan_for_pixels(
     dry_run: bool,
 ) -> Result<ScreenPlan, String> {
     let panel = panel_for(width, height)?;
-    let expected_rgb = (width as usize)
-        .checked_mul(height as usize)
-        .and_then(|pixels| pixels.checked_mul(3));
-    if Some(rgb.len()) != expected_rgb {
+    let expected_rgb = rgb_buffer_len(width, height).map_err(|error| error.to_string())?;
+    if rgb.len() != expected_rgb {
         return Err(format!(
             "{width}x{height}: {} B de RGB não batem com 3 B/pixel; nada foi enviado",
             rgb.len()
@@ -387,8 +670,50 @@ pub fn plan_for_image(
     Ok((plan, loaded))
 }
 
+/// Why a plan was not built. `Canceled` is not a failure: the operator (or the
+/// app closing) asked to stop between frames, and nothing was left half-sent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlanError {
+    Canceled,
+    Refused(String),
+}
+
+impl PlanError {
+    /// The one-line message the tab shows; cancellation reads as a stop, not
+    /// as a refusal.
+    pub fn into_message(self) -> String {
+        match self {
+            PlanError::Canceled => {
+                "planejamento cancelado: nenhum byte foi enviado à tela".to_string()
+            }
+            PlanError::Refused(message) => message,
+        }
+    }
+}
+
+impl std::fmt::Display for PlanError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PlanError::Canceled => formatter.write_str("planejamento cancelado"),
+            PlanError::Refused(message) => formatter.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for PlanError {}
+
+impl From<String> for PlanError {
+    fn from(message: String) -> Self {
+        PlanError::Refused(message)
+    }
+}
+
 /// Build an animation plan from a directory; returns the file list in the
 /// order the frames are numbered.
+///
+/// Pure std: no `egui`, no `Context`, no HID — every `plan_for_*` function can
+/// run on a `std::thread` worker. The UI thread should prefer
+/// [`plan_for_animation_with`] so it can show progress and stop early.
 pub fn plan_for_animation(
     vendor_id: u16,
     product_id: u16,
@@ -398,16 +723,47 @@ pub fn plan_for_animation(
     delay_ms: u8,
     dry_run: bool,
 ) -> Result<(ScreenPlan, Vec<PathBuf>), String> {
+    plan_for_animation_with(
+        vendor_id,
+        product_id,
+        model,
+        dir,
+        format,
+        delay_ms,
+        dry_run,
+        Control::none(),
+    )
+    .map_err(PlanError::into_message)
+}
+
+/// [`plan_for_animation`] with a cancellation token and a progress callback
+/// `Fn(frames_done, frames_total)`, both optional. Decoding and encoding all
+/// frames is seconds of work on a big animation, so the caller runs this on a
+/// worker thread and cancels from the UI.
+pub fn plan_for_animation_with(
+    vendor_id: u16,
+    product_id: u16,
+    model: &str,
+    dir: &Path,
+    format: PixelFormat,
+    delay_ms: u8,
+    dry_run: bool,
+    control: Control<'_>,
+) -> Result<(ScreenPlan, Vec<PathBuf>), PlanError> {
     if delay_ms == 0 {
-        return Err(
+        return Err(PlanError::Refused(
             "delay 0 ms: o byte 3 usa 0 para imagem estática; use 1..=255 na animação".to_string(),
-        );
+        ));
     }
     let files = animation_files(dir)?;
-    let mut frames = Vec::with_capacity(files.len());
+    let total = files.len();
+    let mut frames = Vec::with_capacity(total);
     let mut panel: Option<ScreenPanel> = None;
     let mut geometry: Option<(u32, u32)> = None;
     for path in &files {
+        if control.cancelled() {
+            return Err(PlanError::Canceled);
+        }
         let loaded = load_image(path)?;
         let frame_panel = panel_for(loaded.width, loaded.height)?;
         match panel {
@@ -419,36 +775,42 @@ pub fn plan_for_animation(
                 if first.width != frame_panel.width || first.height != frame_panel.height =>
             {
                 let (width, height) = geometry.unwrap_or((0, 0));
-                return Err(format!(
+                return Err(PlanError::Refused(format!(
                     "{}: {}x{} e o primeiro quadro é {width}x{height}; todos os quadros \
                      precisam da mesma geometria",
                     path.display(),
                     loaded.width,
                     loaded.height
-                ));
+                )));
             }
             Some(_) => {}
         }
         let payload = pack(&loaded.rgb, format);
-        validate_payload(frame_panel, format, payload.len())?;
+        validate_payload(frame_panel, format, payload.len()).map_err(PlanError::Refused)?;
         frames.push(ScreenFrame {
             pixels: payload,
             delay_ms,
         });
+        control.report(frames.len(), total);
     }
     let panel = panel.expect("lista não vazia");
     if frames.len() > usize::from(panel.max_frames) {
-        return Err(format!(
+        return Err(PlanError::Refused(format!(
             "{} quadros: o painel {}x{} aceita no máximo {}; nada foi enviado",
             frames.len(),
             panel.width,
             panel.height,
             panel.max_frames
-        ));
+        )));
+    }
+    if control.cancelled() {
+        return Err(PlanError::Canceled);
     }
     let image = ScreenImage::animation(panel, format, 1, frames)
-        .map_err(|error| format!("codec recusou a animação: {error}"))?;
-    let packets = image.encode().map_err(|error| error.to_string())?;
+        .map_err(|error| PlanError::Refused(format!("codec recusou a animação: {error}")))?;
+    let packets = image
+        .encode()
+        .map_err(|error| PlanError::Refused(error.to_string()))?;
     let plan = assemble(
         ScreenKind::Animation,
         format!("animação de {} quadros", image.frames.len()),
@@ -716,23 +1078,74 @@ impl PacketSink for HidSink {
 
 /// Send the plan's pages in order, sleeping between them and never after the
 /// last one. Pure over the sink, so a test can count without HID.
+///
+/// Kept as the plain entry point: no cancellation, no progress. Long sends
+/// should use [`send_packets_with`], which reports how far it got.
 pub fn send_packets(
     sink: &mut dyn PacketSink,
     packets: &[[u8; REPORT_LEN]],
     gap_ms: u64,
 ) -> Result<usize, String> {
+    send_packets_with(sink, packets, gap_ms, Control::none()).map(|report| report.sent)
+}
+
+/// [`send_packets`] with an optional stop token and progress callback
+/// `Fn(pages_done, pages_total)`.
+///
+/// The token is checked *before* each page, so `sent` is exactly the pages
+/// that reached the sink and the stop never lands mid-packet. A cancelled send
+/// is `Ok(SendReport { status: Canceled, .. })`, distinct from a transport
+/// error: the bytes already on the wire are real, and the caller must say so.
+pub fn send_packets_with(
+    sink: &mut dyn PacketSink,
+    packets: &[[u8; REPORT_LEN]],
+    gap_ms: u64,
+    control: Control<'_>,
+) -> Result<SendReport, String> {
+    let total = packets.len();
+    let mut sent = 0;
     for (index, packet) in packets.iter().enumerate() {
+        if control.cancelled() {
+            return Ok(SendReport {
+                sent,
+                total,
+                status: SendStatus::Canceled,
+            });
+        }
         sink.send(packet)?;
-        if index + 1 < packets.len() && gap_ms > 0 {
+        sent = index + 1;
+        control.report(sent, total);
+        if sent < total && gap_ms > 0 {
             std::thread::sleep(Duration::from_millis(gap_ms));
         }
     }
-    Ok(packets.len())
+    Ok(SendReport {
+        sent,
+        total,
+        status: SendStatus::Completed,
+    })
 }
 
 /// The one function that opens the device. A dry-run plan returns before the
 /// transport exists, which is what keeps "o plano não envia nada" true.
 pub fn run_plan(plan: &ScreenPlan) -> Result<ScreenOutcome, String> {
+    let gap_ms = if plan.total_pages > 1 {
+        plan.page_gap_ms
+    } else {
+        0
+    };
+    run_plan_with(plan, gap_ms, Control::none())
+}
+
+/// [`run_plan`] with a per-page gap of the caller's choosing plus an optional
+/// cancellation token and progress callback. A stop between pages returns
+/// `status: Canceled` with the count of pages that really went out; the clear
+/// acknowledgement is only read when every page was sent.
+pub fn run_plan_with(
+    plan: &ScreenPlan,
+    gap_ms: u64,
+    control: Control<'_>,
+) -> Result<ScreenOutcome, String> {
     let started = Instant::now();
     if plan.dry_run {
         return Ok(ScreenOutcome {
@@ -740,18 +1153,20 @@ pub fn run_plan(plan: &ScreenPlan) -> Result<ScreenOutcome, String> {
             elapsed_ms: 0,
             simulated: true,
             ack: None,
+            status: SendStatus::Completed,
         });
     }
     let mut sink = HidSink::open(plan.vendor_id, plan.product_id)?;
-    let sent = send_packets(
-        &mut sink,
-        &plan.packets,
-        if plan.total_pages > 1 {
-            plan.page_gap_ms
-        } else {
-            0
-        },
-    )?;
+    let report = send_packets_with(&mut sink, &plan.packets, gap_ms, control)?;
+    if report.status == SendStatus::Canceled {
+        return Ok(ScreenOutcome {
+            sent: report.sent,
+            elapsed_ms: started.elapsed().as_millis(),
+            simulated: false,
+            ack: None,
+            status: SendStatus::Canceled,
+        });
+    }
     let ack = if plan.kind == ScreenKind::Clear {
         match sink.recv() {
             Ok(reply) => match ClearAck::parse(&reply) {
@@ -767,10 +1182,11 @@ pub fn run_plan(plan: &ScreenPlan) -> Result<ScreenOutcome, String> {
         None
     };
     Ok(ScreenOutcome {
-        sent,
+        sent: report.sent,
         elapsed_ms: started.elapsed().as_millis(),
         simulated: false,
         ack,
+        status: SendStatus::Completed,
     })
 }
 
@@ -1073,5 +1489,317 @@ mod tests {
             .any(|line| line.contains("1962 páginas no meio")));
         // Só as pontas: bem menos linhas do que páginas.
         assert!(lines.len() < 16, "{} linhas", lines.len());
+    }
+
+    // ---- endurecimento: limites de decode, cancelamento e progresso ----
+
+    /// A fresh directory under the process TMPDIR, empty even if a previous
+    /// run left files there.
+    fn scratch(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("epomaker-screen-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("diretório temporário");
+        dir
+    }
+
+    fn write_png(path: &Path, width: u32, height: u32, color: [u8; 3]) {
+        image::RgbImage::from_pixel(width, height, image::Rgb(color))
+            .save(path)
+            .expect("PNG de teste");
+    }
+
+    fn crc32(bytes: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFFu32;
+        for byte in bytes {
+            crc ^= u32::from(*byte);
+            for _ in 0..8 {
+                let mask = (crc & 1).wrapping_neg();
+                crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+            }
+        }
+        !crc
+    }
+
+    /// A PNG signature + IHDR that *announces* a huge geometry, followed by an
+    /// empty IDAT and IEND. The decoder can read the dimensions from it (the
+    /// header ends at the first IDAT); decoding the pixels would fail with a
+    /// truncation error — so if `load_image` reports the pixel limit instead,
+    /// it never reached the decoder.
+    fn png_header_only(path: &Path, width: u32, height: u32) {
+        let mut bytes = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        let mut chunk = |kind: &[u8; 4], data: &[u8]| {
+            bytes.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            let mut crc_input = kind.to_vec();
+            crc_input.extend_from_slice(data);
+            bytes.extend_from_slice(&crc_input);
+            bytes.extend_from_slice(&crc32(&crc_input).to_be_bytes());
+        };
+        let mut ihdr = Vec::new();
+        ihdr.extend_from_slice(&width.to_be_bytes());
+        ihdr.extend_from_slice(&height.to_be_bytes());
+        ihdr.extend_from_slice(&[8, 2, 0, 0, 0]); // 8-bit RGB, deflate, filter 0, sem interlace
+        chunk(b"IHDR", &ihdr);
+        chunk(b"IDAT", &[]);
+        chunk(b"IEND", &[]);
+        std::fs::write(path, bytes).expect("cabeçalho PNG");
+    }
+
+    /// 8000×8000 = 64 M pixels would be ~192 MB of RGB: refused from the
+    /// header, with the size in the message, before any decode.
+    #[test]
+    fn imagem_acima_do_limite_e_recusada_sem_decodificar() {
+        let dir = scratch("limite");
+        let huge = dir.join("grande.png");
+        png_header_only(&huge, 8_000, 8_000);
+        let error = load_image(&huge).expect_err("8000x8000 deveria ser recusada");
+        assert!(error.contains("imagem grande demais"), "{error}");
+        assert!(error.contains("8000x8000"), "{error}");
+        assert!(error.contains("> limite"), "{error}");
+        // Nenhum sinal de decodificação: sem IDAT, um decode reclamaria de
+        // truncamento, não do limite de pixels.
+        assert!(!error.to_lowercase().contains("eof"), "{error}");
+        assert!(!error.to_lowercase().contains("truncat"), "{error}");
+
+        // O tamanho em disco é barrado antes até do cabeçalho: arquivo
+        // esparso de MAX_BYTES + 1 B, sem custo de escrita.
+        let heavy = dir.join("pesado.png");
+        let file = std::fs::File::create(&heavy).expect("arquivo");
+        file.set_len(MAX_BYTES + 1).expect("set_len");
+        let error = load_image(&heavy).expect_err("acima de MAX_BYTES");
+        assert!(error.contains("arquivo grande demais"), "{error}");
+
+        // A mesma imagem no limite, mas com lado absurdo, também é recusada.
+        let strip = dir.join("tira.png");
+        png_header_only(&strip, 100_000, 1);
+        let error = load_image(&strip).expect_err("lado acima de MAX_SIDE");
+        assert!(error.contains("lado >"), "{error}");
+    }
+
+    /// Multiplications are checked: u32::MAX on both sides neither wraps nor
+    /// panics, and the plan path refuses the geometry before touching pixels.
+    #[test]
+    fn dimensao_que_estoura_nao_entra_em_panico() {
+        let error = check_image_limits(u32::MAX, u32::MAX).expect_err("deveria recusar");
+        assert!(
+            matches!(error, ImageLimitError::Side { max_side, .. } if max_side == MAX_SIDE),
+            "{error:?}"
+        );
+        assert!(rgb_buffer_len(u32::MAX, u32::MAX).is_err());
+        // 8192×8192 = 67 M pixels passa do teto de pixels mesmo com cada lado
+        // dentro de MAX_SIDE.
+        assert!(matches!(
+            check_image_limits(MAX_SIDE, MAX_SIDE),
+            Err(ImageLimitError::Pixels { .. })
+        ));
+        let plan = plan_for_pixels(
+            0x3151,
+            0x5002,
+            "RT85",
+            u32::MAX,
+            u32::MAX,
+            &[],
+            PixelFormat::Rgb565,
+            "teste".to_string(),
+            true,
+        );
+        assert!(plan.is_err());
+        // Um plano dry-run válido continua aceito: o teto não corta o painel.
+        assert!(check_image_limits(394, 142).is_ok());
+    }
+
+    /// Cancelling between pages is `Canceled`, not `Err`, and `sent` is the
+    /// real page count that reached the sink.
+    #[test]
+    fn o_token_de_cancelamento_interrompe_o_envio_no_meio() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<CancelToken>();
+
+        struct Canceling {
+            token: CancelToken,
+            cancel_at: usize,
+            pages: usize,
+        }
+        impl PacketSink for Canceling {
+            fn send(&mut self, _packet: &[u8; REPORT_LEN]) -> Result<(), String> {
+                self.pages += 1;
+                if self.pages == self.cancel_at {
+                    self.token.cancel();
+                }
+                Ok(())
+            }
+        }
+
+        let plan = plan_320(PixelFormat::Rgb565, true);
+        let token = CancelToken::new();
+        let mut sink = Canceling {
+            token: token.clone(),
+            cancel_at: 100,
+            pages: 0,
+        };
+        let report = send_packets_with(&mut sink, &plan.packets, 0, Control::cancelling(&token))
+            .expect("cancelar não é erro de transporte");
+        assert_eq!(report.status, SendStatus::Canceled);
+        assert!(report.canceled());
+        assert_eq!(report.sent, 100);
+        assert_eq!(report.total, 1_966);
+        assert_eq!(sink.pages, 100);
+
+        // Já cancelado antes da primeira página: nada sai.
+        let early = CancelToken::new();
+        early.cancel();
+        let mut sink = Canceling {
+            token: early.clone(),
+            cancel_at: 0,
+            pages: 0,
+        };
+        let report = send_packets_with(&mut sink, &plan.packets, 0, Control::cancelling(&early))
+            .expect("cancelado antes");
+        assert_eq!(report.sent, 0);
+        assert_eq!(report.status, SendStatus::Canceled);
+        assert_eq!(sink.pages, 0);
+
+        // `run_plan` continua recusando o plano antes de abrir HID; o token
+        // não transforma dry-run em erro.
+        let outcome = run_plan_with(&plan, 0, Control::cancelling(&early)).expect("dry-run");
+        assert!(outcome.simulated);
+        assert!(!outcome.canceled());
+        assert_eq!(outcome.status, SendStatus::Completed);
+    }
+
+    /// Progress is reported once per page, with the correct total, and never
+    /// goes backwards.
+    #[test]
+    fn o_progresso_reporta_total_correto_e_e_monotonico() {
+        struct Counting;
+        impl PacketSink for Counting {
+            fn send(&mut self, _packet: &[u8; REPORT_LEN]) -> Result<(), String> {
+                Ok(())
+            }
+        }
+        let plan = plan_320(PixelFormat::Rgb565, true);
+        let seen = std::cell::RefCell::new(Vec::new());
+        let progress = |done: usize, total: usize| seen.borrow_mut().push((done, total));
+        let mut sink = Counting;
+        let report = send_packets_with(
+            &mut sink,
+            &plan.packets,
+            0,
+            Control::none().reporting(&progress),
+        )
+        .expect("envio");
+        assert_eq!(report.status, SendStatus::Completed);
+        assert_eq!(report.sent, 1_966);
+        let seen = seen.into_inner();
+        assert_eq!(seen.len(), 1_966);
+        assert_eq!(seen.first(), Some(&(1, 1_966)));
+        assert_eq!(seen.last(), Some(&(1_966, 1_966)));
+        assert!(
+            seen.windows(2)
+                .all(|pair| pair[1].0 == pair[0].0 + 1 && pair[1].1 == 1_966),
+            "progresso fora de ordem"
+        );
+    }
+
+    /// A real JPEG (not a crafted header) still decodes with the limits set:
+    /// `max_image_width/height` must not turn a legitimate 320×172 frame into
+    /// a refusal.
+    #[test]
+    fn um_jpeg_de_tela_decodifica_abaixo_do_limite() {
+        let dir = scratch("jpeg");
+        let path = dir.join("tela.jpg");
+        let pixels = image::RgbImage::from_pixel(320, 172, image::Rgb([0x20, 0x40, 0x60]));
+        let file = std::fs::File::create(&path).expect("arquivo");
+        let mut writer = std::io::BufWriter::new(file);
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, 90)
+            .encode(pixels.as_raw(), 320, 172, image::ExtendedColorType::Rgb8)
+            .expect("JPEG de teste");
+        drop(writer);
+        let loaded = load_image(&path).expect("JPEG dentro do limite");
+        assert_eq!((loaded.width, loaded.height), (320, 172));
+        assert_eq!(loaded.rgb.len(), 320 * 172 * 3);
+    }
+
+    /// Planning is pure std, so it runs on a worker thread; the token stops it
+    /// between frames and the progress counts frames, not pages.
+    #[test]
+    fn o_planejamento_da_animacao_roda_fora_da_ui_e_respeita_o_token() {
+        let dir = scratch("anim-thread");
+        write_png(&dir.join("frame1.png"), 320, 172, [0x10, 0x20, 0x30]);
+        write_png(&dir.join("frame2.png"), 320, 172, [0x90, 0x40, 0x00]);
+
+        let token = CancelToken::new();
+        token.cancel();
+        let canceled = plan_for_animation_with(
+            0x3151,
+            0x5002,
+            "RT85",
+            &dir,
+            PixelFormat::Rgb565,
+            40,
+            true,
+            Control::cancelling(&token),
+        )
+        .expect_err("token cancelado");
+        assert_eq!(canceled, PlanError::Canceled);
+        assert!(PlanError::Canceled
+            .into_message()
+            .contains("nenhum byte foi enviado"));
+
+        // Sem `egui` no caminho: a mesma chamada roda numa thread comum.
+        let dir_for_thread = dir.clone();
+        let handle = std::thread::spawn(move || {
+            plan_for_animation(
+                0x3151,
+                0x5002,
+                "RT85",
+                &dir_for_thread,
+                PixelFormat::Rgb565,
+                40,
+                true,
+            )
+        });
+        let (plan, files) = handle.join().expect("thread sem pânico").expect("plano");
+        assert_eq!(plan.frames, 2);
+        assert_eq!(files.len(), 2);
+        assert_eq!(plan.total_pages, plan.pages_per_frame * 2);
+        assert!(plan.dry_run);
+
+        let seen = std::cell::RefCell::new(Vec::new());
+        let progress = |done: usize, total: usize| seen.borrow_mut().push((done, total));
+        plan_for_animation_with(
+            0x3151,
+            0x5002,
+            "RT85",
+            &dir,
+            PixelFormat::Rgb565,
+            40,
+            true,
+            Control::none().reporting(&progress),
+        )
+        .expect("plano com progresso");
+        assert_eq!(seen.into_inner(), vec![(1, 2), (2, 2)]);
+
+        // O `load_image` dentro do planejamento recusa o quadro grande antes
+        // de decodificar: o erro sai tipado, com o caminho do arquivo.
+        let bad = scratch("anim-limite");
+        png_header_only(&bad.join("frame1.png"), 8_000, 8_000);
+        let error = plan_for_animation_with(
+            0x3151,
+            0x5002,
+            "RT85",
+            &bad,
+            PixelFormat::Rgb565,
+            40,
+            true,
+            Control::none(),
+        )
+        .expect_err("quadro grande demais");
+        match error {
+            PlanError::Refused(message) => {
+                assert!(message.contains("imagem grande demais"), "{message}")
+            }
+            PlanError::Canceled => panic!("não foi cancelado"),
+        }
     }
 }
