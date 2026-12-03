@@ -1,12 +1,18 @@
 # Matriz de funcionalidades — o software do fornecedor e o nosso driver
 
+> **Fonte de verdade do protocolo:** [`docs/PROTOCOL-MAP.md`](PROTOCOL-MAP.md), consolidado em
+> **2026-12-03**. Onde esta matriz divergir do mapa sobre família, opcode, direção ou status de
+> implementação, vale o mapa; esta matriz é a projeção de tela e foi reconciliada com ele nesta
+> data (E1 e E2, bloco magnético).
+
 ## Estado final desta rodada
 
 - **1602 testes** no workspace, contados por `cargo test --list` — todos contra
   dublê, vetor ou simulação, nenhum em aparelho.
 - **6 commits** entre a entrega anterior e esta, cobrindo as ondas 1–4.
 - Nenhuma escrita nova foi feita em placa nesta rodada: as **27** linhas
-  `PROVADO EM HARDWARE` são as mesmas, e nenhuma linha nova entrou nesse status.
+  `PROVADO EM HARDWARE` daquela rodada continuam as mesmas. A reconciliação de
+  2026-12-03 acrescentou uma (E1, bloco magnético), levando o total a **28**.
 - A cobertura de software foi feita até o limite do que não exige placa — no que
   toca aos controles de dispositivo. O que resta depende de hardware ausente, de
   produto que não existe ou de evidência que o fornecedor não publica.
@@ -15,8 +21,9 @@ Documento único de paridade: uma linha por funcionalidade que uma pessoa alcan�
 software oficial, com o que existe do nosso lado hoje. O denominador é a auditoria da
 interface do fornecedor; o numerador é o código deste repositório, reconferido arquivo a
 arquivo. As ondas 1–4 do `RE-PLAN.md` mexeram no numerador: a coluna `onda` marca o que
-cada uma entregou, e 27 linhas têm registro de execução real — a maioria na HE65 V2
-(`3151:5030`, 2026-12-02), por leitura, escrita conferida ou `RESPOSTA_VAZIA`. A onda 4
+cada uma entregou, e 28 linhas têm registro de execução real — 27 nas ondas 1–4, a maioria na HE65 V2
+(`3151:5030`, 2026-12-02), por leitura, escrita conferida ou `RESPOSTA_VAZIA`, mais a prova
+do bloco magnético em 2026-12-03. A onda 4
 não acrescentou prova em placa: deu GUI de mouse e ajustes, `screen` na CLI, daemon
 completo e embalagem.
 
@@ -26,13 +33,13 @@ completo e embalagem.
 |---|---|
 | funcionalidades do fornecedor | **175** |
 | áreas | **17** |
-| PROVADO EM HARDWARE | **27** |
-| IMPLEMENTADO NÃO TESTADO | **65** |
+| PROVADO EM HARDWARE | **28** |
+| IMPLEMENTADO NÃO TESTADO | **64** |
 | RECUSADO COM MOTIVO | **9** |
 | NÃO EXISTE | **57** |
 | FORA DE ESCOPO | **17** |
 | cobertura de código (provado + implementado) | **92/175 = 52,6%** |
-| cobertura provada em placa | **27/175 = 15,4%** |
+| cobertura provada em placa | **28/175 = 16,0%** |
 
 **Denominador.** `re/analysis/feature-audit/vendor-ui.md` lista 175 controles, telas e
 fluxos em 17 áreas (A–Q), cada um com chave de i18n, rota, opcode e citação. A contagem
@@ -63,8 +70,9 @@ Na matriz, os 14 ajustes de mouse passam a citar a GUI e recebem a onda 4; as se
 linhas de tela (I7–I13) deixam de dizer "sem binário", porque `epomaker screen` monta
 e envia o plano; e o LED do receptor (L24) deixa de ser recusa — o caminho 0x19/0x99
 existe e é dirigido pela aba, ainda que a leitura recuse eco e nenhum receptor tenha
-sido tocado. Nada disso vira prova: os 27 provados são os mesmos, e a cobertura de
-código sobe de 91 para 92 linhas (52,6%), com 65 implementadas sem teste e 9 recusadas.
+sido tocado. Nada disso vira prova: as 27 provas daquela rodada continuam as mesmas, e a
+única prova nova é a do bloco magnético (E1, 2026-12-03), que leva o total a 28; a cobertura de
+código segue em 92 linhas (52,6%), com 64 implementadas sem teste e 9 recusadas.
 
 **Por que os totais não são os 128 do `ours.md`.** A auditoria de origem do nosso lado
 contava 128 linhas próprias (11 provadas, 57 implementadas, 15 recusadas, 41 não
@@ -146,8 +154,8 @@ caractere no chunk minificado; `index.e985458e.js:NNN` = linha do app Electron;
 | D8 · SNAP — Snap Mode | Teclas avançadas | `bundle:5046` | NÃO EXISTE | — | — | sem opcode localizado no fornecedor (não confirmado) |
 | D9 · Lista de teclas avançadas (ler, editar, excluir) | Teclas avançadas | `bundle:5028; 41237` | IMPLEMENTADO NÃO TESTADO | — | `advanced_key::read_request`/`decode` | leitura modelada; sem transporte |
 | D10 · Bloqueio de conflito (uma tecla, uma tecla avançada) | Teclas avançadas | `bundle:4070; 5008` | NÃO EXISTE | — | — | regra de validação da interface |
-| E1 · Trigger Actuation por tecla (press e release) | Eixo magnético | `bundle:5287; 41474` | IMPLEMENTADO NÃO TESTADO | — | `ruilianwei-codec/src/trigger.rs` | só 睿联威; a HE65 V2 não tem comando modelado |
-| E2 · Rapid Trigger / Full-Actuation RT | Eixo magnético | `bundle:5289; 44552` | IMPLEMENTADO NÃO TESTADO | — | `trigger.rs` (`mode_from_rt`) | só 睿联威; sem transporte |
+| E1 · Trigger Actuation por tecla (press e release) | Eixo magnético | `bundle:5287; 41474` | PROVADO EM HARDWARE | — | `epomaker magnetic`; `royuan-codec/src/magnetic.rs` (0x65/0xE5) | HE65 V2, 128 teclas × 2 B; tecla 12 2,0→1,2 mm, releitura 1,2 mm, restore 2,0 mm; `proofs/gen2-he65v2-magnetic-key12.json` |
+| E2 · Rapid Trigger / Full-Actuation RT | Eixo magnético | `bundle:5289; 44552` | IMPLEMENTADO NÃO TESTADO | — | `royuan-codec/src/magnetic.rs` (subs 2/3 do bloco 0x65/0xE5); `ruilianwei-codec/src/trigger.rs` | leitura dos subs 2/3 provada na HE65 V2 (0,3 mm); escrita de RT não exercitada; nenhuma placa 睿联威 |
 | E3 · Dual stroke (press e release independentes) | Eixo magnético | `bundle:5297; 44552` | NÃO EXISTE | — | — | não modelado |
 | E4 · Whole Fast Mode | Eixo magnético | `bundle:5300` | NÃO EXISTE | — | — | não modelado |
 | E5 · Rampage Mode | Eixo magnético | `bundle:5302` | NÃO EXISTE | — | — | não modelado |
@@ -293,7 +301,7 @@ provadas / total. A segunda coluna é a que responde "quanto disto já foi visto
 | B. Conexão e dispositivos | 9 | 4 | 2 | 0 | 3 | 0 | 66,7% | 44,4% |
 | C. Remapeamento | 16 | 8 | 3 | 0 | 5 | 0 | 68,8% | 50,0% |
 | D. Teclas avançadas | 10 | 0 | 7 | 0 | 3 | 0 | 70,0% | 0,0% |
-| E. Eixo magnético | 14 | 2 | 5 | 1 | 6 | 0 | 50,0% | 14,3% |
+| E. Eixo magnético | 14 | 3 | 4 | 1 | 6 | 0 | 50,0% | 21,4% |
 | F. Iluminação | 10 | 6 | 2 | 0 | 2 | 0 | 80,0% | 60,0% |
 | G. Cor por tecla | 5 | 0 | 3 | 1 | 1 | 0 | 60,0% | 0,0% |
 | H. Macros | 13 | 2 | 4 | 1 | 5 | 1 | 46,2% | 15,4% |
@@ -306,13 +314,13 @@ provadas / total. A segunda coluna é a que responde "quanto disto já foi visto
 | O. Controlador HIT | 8 | 0 | 0 | 3 | 4 | 1 | 0,0% | 0,0% |
 | P. Diagnóstico | 3 | 1 | 0 | 0 | 2 | 0 | 33,3% | 33,3% |
 | Q. App Electron | 4 | 0 | 0 | 0 | 1 | 3 | 0,0% | 0,0% |
-| **total** | **175** | **27** | **65** | **9** | **57** | **17** | **52,6%** | **15,4%** |
+| **total** | **175** | **28** | **64** | **9** | **57** | **17** | **52,6%** | **16,0%** |
 
 Leitura curta: C, F e L são as áreas onde o código cobre quase tudo — 8 de 16 em
 remapeamento, 6 de 10 em iluminação e 22 de 24 no mouse. A tela tem agora um
 binário (`screen`) para nove linhas implementadas, mas continua com zero em placa;
 o mouse tem a maior cobertura de código e nenhuma prova, porque nenhum mouse foi
-conectado. A cobertura real segue em 27 de 175 (15,4%), concentrada numa única
+conectado. A cobertura real segue em 28 de 175 (16,0%), concentrada numa única
 placa, a HE65 V2 da família `royuan-gen2`.
 
 ## 4. Buracos de dados — o que o catálogo modela sem valor
@@ -361,7 +369,7 @@ linha diz qual das três portas está fechada.
 |---|---|---|---|---|---|
 | 1 | Mouse físico (CH585 e Nex LITE) | L1–L24 | hardware ausente | 22 implementadas, 1 recusada (L8) e 1 não modelada (L9); CLI `mouse`, GUI com 14 ajustes e daemon montam o frame e leem de volta | um mouse de cada família para a primeira escrita e a conferência |
 | 2 | Tela e OLED no aparelho | I7–I13, I15, I18 | hardware ausente | `epomaker screen` monta imagem, animação, relógio, limpeza, idioma, brilho e efeito; os serviços `screen-sync` e `oled-panel` também estão prontos | um teclado com TFT ou OLED; a HE65 V2 não tem tela |
-| 3 | Eixo magnético 睿联威 | E1–E6, E10–E14 | hardware ausente | codecs de trigger, shaft e calibração; E7 e E8 provados no gen2 | uma placa 睿联威 para transporte e escrita |
+| 3 | Eixo magnético 睿联威 | E1–E6, E10–E14 | hardware ausente | codecs de trigger, shaft e calibração; E1 (bloco 0x65/0xE5) e E7/E8 provados no gen2 | uma placa 睿联威 para transporte e escrita |
 | 4 | Teclas avançadas 睿联威 | D1–D10 | hardware ausente | 7 tipos modelados em `advanced_key.rs` e `socd.rs` | transporte e uma placa; D7, D8 e D10 não têm modelo nem opcode |
 | 5 | Escrita da camada Fn no gen2 | C15 | evidência não publicada | leitura `0x90` provada nas 8 páginas; a GUI só mostra | o enquadramento de SET, que o vendor não publica, e uma placa para validar |
 | 6 | Cor por tecla e mapa tecla→LED | G1, G3, G4 | evidência não publicada | 58 slots da HE65 V2 medidos por `0x8A`; o codec grava a camada `0x0C` | a contagem de LEDs de cada modelo, que o vendor não guarda, e a prova da escrita |
@@ -389,7 +397,7 @@ print(collections.Counter(l.split('|')[5].strip() for l in rows))
 PY
 ```
 
-Tem de imprimir `175`, a distribuição da §1 (27/65/9/57/17) e a contagem por onda. Se
+Tem de imprimir `175`, a distribuição da §1 (28/64/9/57/17) e a contagem por onda. Se
 imprimir outro número, há linha fundida ou duplicada — e a matriz deixa de responder à
 pergunta que lhe deu origem. A coluna `onda` também é conferida: um valor fora de
 `1`, `2`, `3`, `4` ou `—` significa que a linha foi editada à mão sem passar pelo plano.
