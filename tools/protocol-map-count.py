@@ -36,6 +36,9 @@ FAMILIES = [
     "OEM SDK · Nex LITE",
     "VIA · QMK",
     "睿联威 · RLW",
+    "Pan1080 · mouse",
+    "transporte · 24G/dongle",
+    "áudio · A5 5A",
 ]
 
 # arquivo:linha (rs/js/json/md), arquivo@offset do chunk, ou artefato em proofs/
@@ -46,8 +49,10 @@ CITE = re.compile(
 BEGIN = "<!-- BEGIN main-table -->"
 END = "<!-- END main-table -->"
 
-# Contrato desta versão do mapa: 95 Royuan + 102 CH585/SONIX + 68 OEM/VIA/RLW.
-CONTRACT_TOTAL = 265
+# Contrato desta versão do mapa: 102 Royuan + 119 CH585/SONIX + 68 OEM/VIA/RLW
+# + 26 das três famílias de transporte/mouse/áudio abertas para fechar a cobertura
+# de pontos de envio (18 Pan1080 + 7 transporte + 1 áudio).
+CONTRACT_TOTAL = 315
 
 
 def fail(msg):

@@ -9,6 +9,8 @@ byte de cada frame contra `docs/PROTOCOL-MAP.md`:
                 (família, opcode) existe no mapa;
   literal       primeiro byte é um literal numérico que existe como opcode da família;
   indirect      primeiro byte é computado/alias e foi resolvido até um opcode do mapa;
+  payload       bloco de dados que não tem opcode por desenho (chunk de firmware do
+                OTA): a família tem uma linha com opcode `payload`;
   gap           o frame sai, mas o opcode não tem linha no mapa (a acrescentar);
   indeterminate não foi possível resolver o primeiro byte (o script FALHA).
 
@@ -41,10 +43,10 @@ GEN2 = "royuan · gen2"
 YC500 = "royuan · yc500"
 CH585_MOUSE = "CH585 · mouse"
 CH585_RX = "CH585 · receptor"
-PAN1080 = "Pan1080 (fora do mapa)"        # pilha mousePan1080: exclusão registrada em §1
+PAN1080 = "Pan1080 · mouse"               # pilha mousePan1080 (CommonMsPan1080)
 NORDIC = "Nordic (fora do mapa)"          # boot Nordic / NRF54L
-AUDIO = "áudio A5 5A (fora do mapa)"      # protocolo A5 5A (commonAudio)
-BASE = "base/transporte (fora do mapa)"   # classe base: frames crus de 24G/OTA
+AUDIO = "áudio · A5 5A"                   # protocolo A5 5A (commonAudio)
+BASE = "transporte · 24G/dongle"          # classe base: frames crus de 24G/OTA
 
 FAMILY = {
     "1ce4de03.js": GEN2, "c04a6d60.js": GEN2, "9fc7ce46.js": GEN2,
@@ -320,14 +322,23 @@ def opnum(text: str):
     return int(m.group(1)) if m else None
 
 
+# Marca da coluna de opcode para a linha que documenta um bloco de dados sem
+# opcode (chunk de firmware do OTA). Ver `docs/PROTOCOL-MAP.md`, família de
+# transporte.
+PAYLOAD_MARK = "payload"
+
+
 def map_index(rows):
     by_fam: dict[str, dict[int, list[str]]] = {}
+    payload_fams: set[str] = set()
     for r in rows:
         op = opnum(r["op"])
         if op is None:
+            if PAYLOAD_MARK in str(r["op"]).lower():
+                payload_fams.add(r["fam"])
             continue
         by_fam.setdefault(r["fam"], {}).setdefault(op, []).append(r["cmd"])
-    return by_fam
+    return by_fam, payload_fams
 
 
 # ---------------------------------------------------------------------------
@@ -368,7 +379,7 @@ def candidate_sites():
                        arg="new Uint8Array([" + m.group(1) + "])", head=first, src=s)
 
 
-def classify(site, by_fam):
+def classify(site, by_fam, payload_fams=()):
     fname = site["file"]
     s = site["src"]
     fam = FAMILY.get(fname, "?")
@@ -388,7 +399,6 @@ def classify(site, by_fam):
             head = find_head(s, site["off"], buf) or buf
 
     # overrides por nome de função envolvente (fonte curta, coluna frágil)
-    ctx = s[max(0, site["off"] - 220):site["off"]]
     for (of, tag), (expr, forced, why) in OVERRIDES.items():
         if of != fname:
             continue
@@ -401,8 +411,12 @@ def classify(site, by_fam):
     if buf.startswith("this.___encodeData"):
         head = "__A5_5A__"
     if head == "__OTA_CHUNK__":
+        if fam in payload_fams:
+            return dict(site=site, fam=fam, head="firmware (64 B por chunk)", op=None, ops=[],
+                        cls="payload", note=f"linha `{PAYLOAD_MARK}` na família {fam}: "
+                        "primeiro byte é dado do firmware, não opcode")
         return dict(site=site, fam=fam, head="payload de firmware", op=None, ops=[], cls="gap",
-                    note="bloco de firmware do upgrade: primeiro byte é dado, não opcode")
+                    note="bloco de firmware do upgrade sem linha `payload` na família")
 
     ops: list[int] = []
     kind = None
@@ -411,8 +425,7 @@ def classify(site, by_fam):
         if h.startswith("..."):
             h = h[3:]
         if h == "__A5_5A__":
-            return dict(site=site, fam=fam, head="0xA5 0x5A (header)", op=0xA5, ops=[0xA5],
-                        cls="gap", note="protocolo de áudio A5 5A (control/paramCode), sem família no mapa")
+            h = "165"  # 0xA5: primeiro byte do header A5 5A (control/paramCode)
         if "?" in h and ":" in h and FEA_RE.search(h):
             parts = FEA_RE.findall(h)
             ops = [resolve_alias(fname, n) for n in parts]
@@ -499,10 +512,10 @@ def main() -> int:
     verbose = args.verbose
 
     rows = parse_map()
-    by_fam = map_index(rows)
+    by_fam, payload_fams = map_index(rows)
     results = []
     for site in candidate_sites():
-        results.append(classify(site, by_fam))
+        results.append(classify(site, by_fam, payload_fams))
 
     # linha/coluna reais + método envolvente (para leitura humana)
     for r in results:
@@ -520,12 +533,14 @@ def main() -> int:
         cand = names + [x for x in shorts if x not in kw]
         r["method"] = cand[-1] if cand else "?"
 
-    counts = {k: 0 for k in ("named", "literal", "indirect", "gap", "indeterminate")}
+    counts = {k: 0 for k in ("named", "literal", "indirect", "payload", "gap", "indeterminate")}
     for r in results:
         counts[r["cls"]] += 1
 
     gaps = [r for r in results if r["cls"] == "gap"]
     indet = [r for r in results if r["cls"] == "indeterminate"]
+    covered = len(results) - len(gaps) - len(indet)
+    pct = (100.0 * covered / len(results)) if results else 0.0
 
     def loc(r):
         return f"{r['file']}:{r['line']}:{r['col']}"
@@ -533,8 +548,9 @@ def main() -> int:
     print(f"bundle: {BUNDLE}")
     print(f"pontos de envio: {len(results)}")
     print(f"  named {counts['named']} · literal {counts['literal']} · "
-          f"indirect {counts['indirect']} · gap {counts['gap']} · "
-          f"indeterminate {counts['indeterminate']}")
+          f"indirect {counts['indirect']} · payload {counts['payload']} · "
+          f"gap {counts['gap']} · indeterminate {counts['indeterminate']}")
+    print(f"cobertura: {covered}/{len(results)} ({pct:.1f}%)")
     print(f"mapa: {len(rows)} linhas, {len({r['fam'] for r in rows})} famílias")
     print()
     print("FRESTAS (pontos de envio sem linha no mapa), por família:")
@@ -563,8 +579,11 @@ def main() -> int:
         named=counts["named"],
         literal_matched=counts["literal"],
         indirect_resolved=counts["indirect"],
+        payload=counts["payload"],
         indeterminate=counts["indeterminate"],
         gaps=counts["gap"],
+        coverage_covered=covered,
+        coverage_percent=round(pct, 1),
         gap_list=[dict(loc=loc(r), fam=r["fam"], byte0=r["head"], op=r.get("op"),
                        method=r.get("method", "?"), note=r["note"]) for r in gaps],
         indeterminate_list=[dict(loc=loc(r), fam=r["fam"], head=r["head"], note=r["note"])

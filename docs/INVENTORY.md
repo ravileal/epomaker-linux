@@ -42,16 +42,16 @@
 | FORMATOS | canais import/export | 9 |
 | FORMATOS | conjuntos de defaults | 10 |
 | FORMATOS | validações de serializador | 16 |
-| PROTOCOLO | linhas de comando | 265 |
+| PROTOCOLO | linhas de comando | 315 |
 | PROTOCOLO | provados em hardware | 8 |
-| PROTOCOLO | implementados não testados | 193 |
-| PROTOCOLO | não implementados | 50 |
-| PROTOCOLO | recusados com motivo | 10 |
+| PROTOCOLO | implementados não testados | 195 |
+| PROTOCOLO | não implementados | 88 |
+| PROTOCOLO | recusados com motivo | 16 |
 | PROTOCOLO | não existe neste modelo | 1 |
-| PROTOCOLO | semântica não determinada | 3 |
+| PROTOCOLO | semântica não determinada | 7 |
 | PROTOCOLO | pares no bundle | 138 |
-| PROTOCOLO | pares sem linha no mapa | 57 |
-| PROTOCOLO | com frame no nosso código | 201 |
+| PROTOCOLO | pares sem linha no mapa | 9 |
+| PROTOCOLO | com frame no nosso código | 203 |
 | NOSSO LADO | crates no workspace | 24 |
 | NOSSO LADO | codecs de família | 6 |
 | NOSSO LADO | famílias no nosso registro | 6 |
@@ -160,30 +160,30 @@ O nosso backup é um container próprio (`.epbak`): texto puro com versão na pr
 
 ## 5. Protocolo — o que cada família fala no fio
 
-O mapa de protocolo tem 265 linhas de comando em dez recortes de família. Desses, 8 estão provados em hardware (todos na HE65 V2, família gen2), 193 estão implementados sem teste em placa, 50 não estão implementados, 10 são recusados com motivo, 1 não existe no modelo e 3 têm semântica não determinada. O bundle do vendor tem 138 pares `(nome, opcode)`; 57 ficaram sem linha no mapa, por escopo declarado.
+O mapa de protocolo tem 315 linhas de comando em treze recortes de família. Desses, 8 estão provados em hardware (todos na HE65 V2, família gen2), 195 estão implementados sem teste em placa, 88 não estão implementados, 16 são recusados com motivo, 1 não existe no modelo e 7 têm semântica não determinada. O bundle do vendor tem 138 pares `(nome, opcode)`; 9 ficaram sem linha no mapa, por escopo declarado — os 46 pares da pilha Pan1080 entraram como família própria, junto do transporte 24G/dongle e do frame de áudio A5 5A, para que todo ponto de envio do bundle tenha linha.
 
 | métrica | valor medido |
 |---|---|
-| linhas de comando | 265 linhas de comando |
+| linhas de comando | 315 linhas de comando |
 | provados em hardware | 8 provados em hardware |
-| implementados não testados | 193 implementados não testados |
-| não implementados | 50 não implementados |
-| recusados com motivo | 10 recusados com motivo |
+| implementados não testados | 195 implementados não testados |
+| não implementados | 88 não implementados |
+| recusados com motivo | 16 recusados com motivo |
 | não existe neste modelo | 1 não existe neste modelo |
-| semântica não determinada | 3 semânticas não determinadas |
+| semântica não determinada | 7 semânticas não determinadas |
 | pares no bundle | 138 pares no bundle |
-| pares sem linha no mapa | 57 pares sem linha |
-| com frame no nosso código | 201 com frame no nosso código |
+| pares sem linha no mapa | 9 pares sem linha |
+| com frame no nosso código | 203 com frame no nosso código |
 
-Detalhe: [`docs/PROTOCOL-MAP.md`](PROTOCOL-MAP.md), conferido por `tools/protocol-map-count.py`; a origem mecânica é `re/analysis/protocol-map/raw-commands.json`.
+Detalhe: [`docs/PROTOCOL-MAP.md`](PROTOCOL-MAP.md), conferido por `tools/protocol-map-count.py`; a origem mecânica é `re/analysis/protocol-map/raw-commands.json`. A cobertura de pontos de envio é conferida por `tools/send-coverage.py`, que resolve o primeiro byte dos 285 frames do bundle contra a tabela.
 
 ### Cobertura nossa — protocolo
 
-201 comandos têm frame no nosso código (8 provados + 193 implementados sem prova). A lacuna tem quatro naturezas diferentes e não pode ser somada como se fosse uma só: falta de bancada, falta de frame, decisão de não enviar e dúvida de semântica.
+203 comandos têm frame no nosso código (8 provados + 195 implementados sem prova). A lacuna tem quatro naturezas diferentes e não pode ser somada como se fosse uma só: falta de bancada, falta de frame, decisão de não enviar e dúvida de semântica.
 
 | Implementado | Falta | Razão |
 |---|---|---|
-| codecs para as seis famílias, leitura/escrita com plano e verificação, 8 comandos provados na HE65 V2 | 50 comandos sem frame; 57 pares do bundle sem linha; 193 comandos sem prova em placa; 3 semânticas não determinadas | hardware ausente: só a HE65 V2 está na bancada, nenhuma outra família tem placa; escopo: a pilha Pan1080, o boot Nordic e o reset de fábrica ficam fora do mapa; produto inexistente: a variante SONIX não está no catálogo; recusa deliberada: 10 comandos perigosos recusam de forma tipada em vez de arriscar escrita |
+| codecs para as seis famílias, leitura/escrita com plano e verificação, 8 comandos provados na HE65 V2 | 88 comandos sem frame; 9 pares do bundle sem linha; 195 comandos sem prova em placa; 7 semânticas não determinadas | hardware ausente: só a HE65 V2 está na bancada, nenhuma outra família tem placa; escopo: o boot Nordic e o reset de fábrica ficam fora do mapa; produto inexistente: a variante SONIX não está no catálogo; recusa deliberada: 16 comandos perigosos recusam de forma tipada em vez de arriscar escrita |
 
 ---
 
