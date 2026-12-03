@@ -504,6 +504,53 @@ impl Integrity {
     }
 }
 
+/// Qual recorte do backup um arquivo carrega.
+///
+/// O `.epbak` completo tem perfis, keymap, macros e iluminação. Uma exportação
+/// pode ser um recorte: um perfil só (para mandar o keymap de um perfil a
+/// alguém), todas as macros (para trocar só elas) ou o backup inteiro. O
+/// recorte fica gravado **no arquivo**, e não só no nome dele, porque um
+/// arquivo de macros restaurado como se fosse completo apagaria o keymap: a
+/// leitura precisa poder recusar.
+///
+/// `Full` não é escrito no JSON (campo omitido), então os backups anteriores a
+/// este campo continuam byte a byte idênticos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ExportScope {
+    /// Backup inteiro: perfis, macros e iluminação.
+    #[serde(rename = "full")]
+    Full,
+    /// Só as macros; sem perfis e sem iluminação.
+    #[serde(rename = "macros")]
+    MacrosOnly,
+    /// Um único perfil, com a iluminação dele; macros ficam de fora.
+    #[serde(rename = "profile")]
+    Profile(u8),
+}
+
+impl ExportScope {
+    /// `true` só no backup inteiro.
+    pub fn is_full(&self) -> bool {
+        matches!(self, ExportScope::Full)
+    }
+
+    /// `full`, `macros` ou `profile <n>`.
+    pub fn describe(self) -> String {
+        match self {
+            ExportScope::Full => "full".to_string(),
+            ExportScope::MacrosOnly => "macros".to_string(),
+            ExportScope::Profile(index) => format!("profile {index}"),
+        }
+    }
+}
+
+impl Default for ExportScope {
+    fn default() -> Self {
+        ExportScope::Full
+    }
+}
+
 /// O backup inteiro — a unidade que se grava, difuna e restaura.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -516,6 +563,9 @@ pub struct BackupFile {
     pub device: DeviceIdentity,
     /// Perfil selecionado no teclado no momento da captura.
     pub active_profile: u8,
+    /// Recorte que o arquivo carrega; omitido no backup inteiro.
+    #[serde(default, skip_serializing_if = "ExportScope::is_full")]
+    pub scope: ExportScope,
     /// Perfis, em ordem de índice.
     pub profiles: Vec<Profile>,
     /// Macros, em ordem de índice.
@@ -542,6 +592,7 @@ impl BackupFile {
             captured_at: 0,
             device,
             active_profile: 0,
+            scope: ExportScope::Full,
             profiles: vec![Profile::empty(0)],
             macros: Vec::new(),
             lighting: Vec::new(),
@@ -697,43 +748,86 @@ impl BackupFile {
                 current: SCHEMA_VERSION,
             });
         }
-        if self.profiles.is_empty() {
-            return Err(Error::NoProfiles);
-        }
-        let mut seen_profiles = Vec::new();
-        for profile in &self.profiles {
-            if profile.index >= MAX_PROFILES {
-                return Err(Error::ProfileOutOfRange(profile.index));
+        match self.scope {
+            ExportScope::MacrosOnly => {
+                if !self.profiles.is_empty() || !self.lighting.is_empty() {
+                    return Err(Error::Corrupt {
+                        what: "scope",
+                        detail: format!(
+                            "exportação `macros` carrega {} perfis e {} entradas de luz",
+                            self.profiles.len(),
+                            self.lighting.len()
+                        ),
+                    });
+                }
             }
-            if seen_profiles.contains(&profile.index) {
-                return Err(Error::DuplicateProfile(profile.index));
-            }
-            seen_profiles.push(profile.index);
+            ExportScope::Full | ExportScope::Profile(_) => {
+                if self.profiles.is_empty() {
+                    return Err(Error::NoProfiles);
+                }
+                let mut seen_profiles = Vec::new();
+                for profile in &self.profiles {
+                    if profile.index >= MAX_PROFILES {
+                        return Err(Error::ProfileOutOfRange(profile.index));
+                    }
+                    if seen_profiles.contains(&profile.index) {
+                        return Err(Error::DuplicateProfile(profile.index));
+                    }
+                    seen_profiles.push(profile.index);
 
-            let mut seen_layers: Vec<LayerKind> = Vec::new();
-            for layer in &profile.layers {
-                if layer.slots.len() != SLOTS_PER_LAYER {
-                    return Err(Error::SlotCount {
-                        profile: profile.index,
-                        layer: layer.kind.as_str(),
-                        found: layer.slots.len(),
-                        expected: SLOTS_PER_LAYER,
+                    let mut seen_layers: Vec<LayerKind> = Vec::new();
+                    for layer in &profile.layers {
+                        if layer.slots.len() != SLOTS_PER_LAYER {
+                            return Err(Error::SlotCount {
+                                profile: profile.index,
+                                layer: layer.kind.as_str(),
+                                found: layer.slots.len(),
+                                expected: SLOTS_PER_LAYER,
+                            });
+                        }
+                        if seen_layers.contains(&layer.kind) {
+                            return Err(Error::DuplicateLayer {
+                                profile: profile.index,
+                                layer: layer.kind.as_str(),
+                            });
+                        }
+                        seen_layers.push(layer.kind);
+                    }
+                }
+                if !seen_profiles.contains(&self.active_profile) {
+                    return Err(Error::Corrupt {
+                        what: "active_profile",
+                        detail: format!(
+                            "perfil {} não existe no arquivo",
+                            self.active_profile
+                        ),
                     });
                 }
-                if seen_layers.contains(&layer.kind) {
-                    return Err(Error::DuplicateLayer {
-                        profile: profile.index,
-                        layer: layer.kind.as_str(),
-                    });
+                if let ExportScope::Profile(index) = self.scope {
+                    let single = self.profiles.len() == 1
+                        && self.profiles[0].index == index
+                        && self.active_profile == index;
+                    if !single {
+                        return Err(Error::Corrupt {
+                            what: "scope",
+                            detail: format!(
+                                "exportação do perfil {index} traz {} perfis e o ativo é {}",
+                                self.profiles.len(),
+                                self.active_profile
+                            ),
+                        });
+                    }
+                    if let Some(entry) = self.lighting.iter().find(|e| e.profile != index) {
+                        return Err(Error::Corrupt {
+                            what: "scope",
+                            detail: format!(
+                                "exportação do perfil {index} traz luz do perfil {}",
+                                entry.profile
+                            ),
+                        });
+                    }
                 }
-                seen_layers.push(layer.kind);
             }
-        }
-        if !seen_profiles.contains(&self.active_profile) {
-            return Err(Error::Corrupt {
-                what: "active_profile",
-                detail: format!("perfil {} não existe no arquivo", self.active_profile),
-            });
         }
 
         let mut seen_macros = Vec::new();

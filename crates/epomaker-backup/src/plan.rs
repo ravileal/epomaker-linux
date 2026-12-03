@@ -330,6 +330,11 @@ pub fn plan_restore(
     desired: &BackupFile,
     policy: &RestorePolicy,
 ) -> Result<Vec<Op>> {
+    if !desired.scope.is_full() {
+        return Err(Error::PartialExport {
+            scope: desired.scope.describe(),
+        });
+    }
     if !current.device.same_model(&desired.device) && !policy.allow_identity_mismatch {
         return Err(Error::IdentityMismatch {
             current: current.device.clone(),

@@ -250,7 +250,10 @@ commit (perfil ativo 1)
 | `tests/migration.rs` | v0 → v1 (timestamp, slots, macros, luz, relatório de 5 notas); regravação estável; downgrade recusado; cabeçalho e corpo têm de concordar |
 | `tests/rejection.rs` | truncado (vazio, só cabeçalho, corpo pela metade, rodapé pela metade, hash curto), `NotBackup`, hash de arquivo, hash de seção com corpo reenquadrado, schema mais novo, schema não numérico, campo desconhecido, não-UTF-8, 128 slots, duplicatas (perfil/camada/macro/luz), dois efeitos ativos, macro grande, `active_profile` inexistente, slot fora de faixa, identidade cruzada |
 | `tests/diff_plan.rs` | diff exato das mutações, ordem estável, identidade/firmware separados, plano mínimo, idempotência, `WriteLayer` acima do limiar, commit só quando necessário, ativação por último |
-| unidade (`src/*.rs`) | vetores FIPS de SHA-256, hex, JSON canônico, round-trip de slot (4096 padrões de byte), tradução de slot por família, migração, ordenação do plano |
+| `tests/export_variants.rs` | os três recortes com hash próprio, recorte gravado no arquivo, gravação create-only, recorte recusado como fonte de restauração |
+| `tests/screen_limits.rs` | limites medidos de tela em 0, 1, máximo e máximo+1 (pixels, bytes, quadros, atraso, camadas) |
+| `tests/defaults_layer.rs` | os 10 conjuntos com todos os campos que o fornecedor lista; a camada formatos fecha em 22 itens (13 implementados, 9 fora) |
+| unidade (`src/*.rs`) | vetores FIPS de SHA-256, hex, JSON canônico, round-trip de slot (4096 padrões de byte), tradução de slot por família, migração, ordenação do plano, exportação, defaults, fórmula de memória da tela |
 
 Fixtures:
 
@@ -262,7 +265,38 @@ Fixtures:
 
 ---
 
-## 7. O que **não** é modelado
+## 7. Exportação em recortes, limites de tela e defaults
+
+Três módulos que não mudam o formato do arquivo, mas fecham a camada de
+formatos do inventário:
+
+* **`export`** — grava o mesmo `.epbak` em três recortes: `full`, `profile N`
+  (um perfil + a luz dele, sem macros) e `macros` (sem perfis nem luz). O
+  recorte vai no campo `scope` (omitido em `full`, então os backups antigos não
+  mudam de byte), o hash é recalculado sobre o recorte e `write_create_new` usa
+  `create_new`: nunca sobrescreve um backup existente. `plan_restore` recusa um
+  recorte como fonte (`PartialExport`) — um arquivo só de macros aplicado como
+  backup completo apagaria o keymap.
+* **`screen_image`** — os limites **medidos** de imagem de tela, com as
+  fórmulas do fornecedor (`index.e985458e.js:489:21248`): memória total =
+  `memorySize × 1 MiB`, reserva de 4 KiB, quadro arredondado em blocos de 4 KiB,
+  5 imagens estáticas descontadas, teto de 255 quadros. A tabela
+  `MEASURED_PANELS` traz os seis tamanhos distintos do catálogo; a checagem
+  recusa zero, lado > 428, área > 76.800 px, arquivo acima da memória
+  disponível e quadros acima do que cabe — sempre com erro tipado.
+* **`defaults`** — os dez conjuntos de fábrica do fornecedor (D01–D10) como
+  dado tipado, cada um com a lista de campos que o fornecedor declara; o teste
+  percorre a lista contra o JSON do conjunto. Campo que o fornecedor não declara
+  é `null` explícito, nunca zero inventado. Estes valores **não** entram no
+  arquivo de backup: são a semente de um teclado sem backup.
+
+O módulo `layer` fecha a conta da camada: 22 itens (9 canais de import/export +
+10 conjuntos de defaults + 3 dimensões de limite de imagem), 13 implementados e
+9 fora (8 nuvem, 1 escopo).
+
+---
+
+## 8. O que **não** é modelado
 
 Declarado de propósito, para ninguém supor que "backup completo" cobre isto:
 

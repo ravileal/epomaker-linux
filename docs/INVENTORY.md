@@ -6,7 +6,7 @@
 
 **O que este documento NÃO é.** Não é plano de implementação, não é backlog e não é promessa de paridade. Ele descreve o lado do fornecedor; a nossa cobertura aparece só como contraste, para dizer o que já existe do nosso lado e o que falta — com a razão de cada lacuna.
 
-**Método.** Cada camada tem manifesto e script de conferência: os manifestos ficam em `re/analysis/inventory/*.json` e `tools/inventory-count.py` relê os quatro mais a tabela do mapa de protocolo, recalcula toda contagem a partir das listas e falha se um manifesto faltar, se um campo de contagem divergir do tamanho da lista correspondente ou se este documento citar um número diferente do calculado. O protocolo tem contador próprio, `tools/protocol-map-count.py`; aqui só se repete o que os dois fecham.
+**Método.** Cada camada tem manifesto e script de conferência: os manifestos ficam em `re/analysis/inventory/*.json` e `tools/inventory-count.py` relê os quatro do fornecedor mais a tabela do mapa de protocolo, recalcula toda contagem a partir das listas e falha se um manifesto faltar, se um campo de contagem divergir do tamanho da lista correspondente ou se este documento citar um número diferente do calculado. O lado nosso — métodos JSON-RPC do daemon, itens da camada de formatos, registro, páginas de GUI e total de testes — fica em `re/analysis/inventory/project.json`. O protocolo tem contador próprio, `tools/protocol-map-count.py`; aqui só se repete o que os dois fecham.
 
 ## Tabela consolidada — todas as contagens medidas
 
@@ -42,20 +42,20 @@
 | FORMATOS | canais import/export | 9 |
 | FORMATOS | conjuntos de defaults | 10 |
 | FORMATOS | validações de serializador | 16 |
-| PROTOCOLO | linhas de comando | 315 |
+| PROTOCOLO | linhas de comando | 316 |
 | PROTOCOLO | provados em hardware | 8 |
-| PROTOCOLO | implementados não testados | 271 |
-| PROTOCOLO | não implementados | 5 |
-| PROTOCOLO | recusados com motivo | 23 |
+| PROTOCOLO | implementados não testados | 275 |
+| PROTOCOLO | não implementados | 0 |
+| PROTOCOLO | recusados com motivo | 24 |
 | PROTOCOLO | não existe neste modelo | 1 |
-| PROTOCOLO | semântica não determinada | 7 |
+| PROTOCOLO | semântica não determinada | 8 |
 | PROTOCOLO | pares no bundle | 138 |
 | PROTOCOLO | pares sem linha no mapa | 9 |
-| PROTOCOLO | com frame no nosso código | 279 |
+| PROTOCOLO | com frame no nosso código | 283 |
 | NOSSO LADO | crates no workspace | 25 |
 | NOSSO LADO | codecs de família | 6 |
 | NOSSO LADO | famílias no nosso registro | 6 |
-| NOSSO LADO | métodos JSON-RPC no daemon | 28 |
+| NOSSO LADO | métodos JSON-RPC no daemon | 33 |
 | NOSSO LADO | páginas de função no GUI | 11 |
 <!-- END contagens -->
 
@@ -105,11 +105,11 @@ Detalhe: [`re/analysis/inventory/services.md`](../re/analysis/inventory/services
 
 ### Cobertura nossa — serviços e rede
 
-Do nosso lado há um daemon (`epomakerd`) em socket Unix, com 28 métodos JSON-RPC e escrita só com confirmação e backup, mais a CLI. Não há TCP, não há gRPC e não há dependência de nuvem: a arquitetura de sete processos do vendor foi trocada por um processo local por decisão de escopo.
+Do nosso lado há um daemon (`epomakerd`) em socket Unix, com 33 métodos JSON-RPC — 32 no array `METHODS` mais `watch.subscribe`, tratado pela conexão — e escrita só com confirmação e backup, mais a CLI. Os cinco métodos desta onda (`device.state`, `input.test`, `screen.list`, `screen.render`, `system.info`) são todos somente leitura, e a matriz em `crates/epomaker-daemon/SERVICE-MATRIX.md` classifica os 61 itens do fornecedor em 10 que já tínhamos, 8 cobertos pelos métodos novos e 43 fora de escopo. Não há TCP, não há gRPC e não há dependência de nuvem: a arquitetura de sete processos do vendor foi trocada por um processo local por decisão de escopo.
 
 | Implementado | Falta | Razão |
 |---|---|---|
-| daemon em socket Unix com métodos de leitura/escrita, CLI por família, barramento de eventos, trava de escrita única | camada gRPC-Web compatível, broker HID dedicado, captura de áudio/FFT, captura de tela, sensores do sistema, hook global de teclado, endpoints de nuvem (share, galeria, IA) | a arquitetura de 7 serviços é decisão do vendor; replicá-la não é necessário para falar HID — troca por socket local é decisão de escopo; captura de tela/áudio e IA são produto que não temos; a nuvem fica fora por decisão offline-first |
+| daemon em socket Unix com métodos de leitura/escrita, CLI por família, barramento de eventos, trava de escrita única, retrato de dispositivo, teste de entrada cru, lista/recorte de tela e painel de sistema (todos somente leitura) | camada gRPC-Web compatível, broker HID dedicado, captura contínua de áudio/FFT, hook global de teclado, endpoints de nuvem (share, galeria, IA) | a arquitetura de 7 serviços é decisão do vendor; replicá-la não é necessário para falar HID — troca por socket local é decisão de escopo; captura de áudio em tempo real e IA são produto que não temos; a nuvem fica fora por decisão offline-first |
 
 ## 3. Modelos — o catálogo que o app conhece
 
@@ -154,39 +154,41 @@ Detalhe: [`re/analysis/inventory/formats.md`](../re/analysis/inventory/formats.m
 
 O nosso backup é um container próprio (`.epbak`): texto puro com versão na primeira linha e no corpo, hash SHA-256 do arquivo e hash por seção, migração v0→v1 e recusa de versão futura. O daemon grava, compara e restaura esse arquivo; não há leitura dos formatos de imagem do vendor nem gravação de firmware.
 
+A camada de formatos fecha em **22 itens** que a nossa onda podia entregar sem hardware, e **13 estão implementados**: os 10 conjuntos de defaults de fábrica (D01–D10, transcritos em `epomaker-backup/src/defaults.rs`) e as 3 dimensões de limite de imagem de tela (pixels, bytes por quadro e quadros). Os outros **9 ficam fora por nuvem/escopo** — 8 canais de import/export que dependem do servidor do fornecedor (share de perfil, macro e efeito, galeria e efeito por IA) e 1 de escopo local (importação de imagem do disco). A conta vive em código (`epomaker-backup/src/layer.rs`), então `implemented()` + `out_of_scope()` somam 22 ou o teste reprova.
+
 | Implementado | Falta | Razão |
 |---|---|---|
-| container `.epbak` com schema versionado, hash de arquivo e de seção, diff e restore; backup em diretório XDG | canais de share/galeria/IA, importação de PNG/GIF/JPG/BMP, efeitos dinâmicos, pacote `.zip` de atualização, imagem `.bin` de firmware, defaults de fábrica por modelo, regras do serializador do vendor | share/galeria/IA são nuvem — produto inexistente; firmware e atualização exigem DFU e placa em bootloader — hardware ausente; imagem, fonte e som são assets da UI do vendor — decisão de escopo; defaults e regras do serializador são dados do vendor não transcritos — escopo |
+| container `.epbak` com schema versionado, hash de arquivo e de seção, diff e restore; exportação em três recortes (inteiro, perfil, macros); backup em diretório XDG; 10 conjuntos de defaults de fábrica; limites de imagem de tela | canais de share/galeria/IA, importação de PNG/GIF/JPG/BMP, efeitos dinâmicos, pacote `.zip` de atualização, imagem `.bin` de firmware, regras do serializador do vendor | share/galeria/IA são nuvem — produto inexistente; firmware e atualização exigem DFU e placa em bootloader — hardware ausente; imagem, fonte e som são assets da UI do vendor — decisão de escopo; as regras do serializador são dados do vendor não transcritos — escopo |
 
 ## 5. Protocolo — o que cada família fala no fio
 
-O mapa de protocolo tem 315 linhas de comando em treze recortes de família. Desses, 8 estão provados em hardware (todos na HE65 V2, família gen2), 271 estão implementados sem teste em placa, 5 não estão implementados, 23 são recusados com motivo, 1 não existe no modelo e 7 têm semântica não determinada. O bundle do vendor tem 138 pares `(nome, opcode)`; 9 ficaram sem linha no mapa, por escopo declarado — os 46 pares da pilha Pan1080 entraram como família própria, junto do transporte 24G/dongle e do frame de áudio A5 5A, para que todo ponto de envio do bundle tenha linha.
+O mapa de protocolo tem 316 linhas de comando em treze recortes de família. Desses, 8 estão provados em hardware (todos na HE65 V2, família gen2), 275 estão implementados sem teste em placa, nenhum continua sem frame, 24 são recusados com motivo, 1 não existe no modelo e 8 têm semântica não determinada. O bundle do vendor tem 138 pares `(nome, opcode)`; 9 ficaram sem linha no mapa, por escopo declarado — os 46 pares da pilha Pan1080 entraram como família própria, junto do transporte 24G/dongle e do frame de áudio A5 5A, para que todo ponto de envio do bundle tenha linha.
 
 | métrica | valor medido |
 |---|---|
-| linhas de comando | 315 linhas de comando |
+| linhas de comando | 316 linhas de comando |
 | provados em hardware | 8 provados em hardware |
-| implementados não testados | 271 implementados não testados |
-| não implementados | 5 não implementados |
-| recusados com motivo | 23 recusados com motivo |
+| implementados não testados | 275 implementados não testados |
+| não implementados | 0 não implementados |
+| recusados com motivo | 24 recusados com motivo |
 | não existe neste modelo | 1 não existe neste modelo |
-| semântica não determinada | 7 semânticas não determinadas |
+| semântica não determinada | 8 semânticas não determinadas |
 | pares no bundle | 138 pares no bundle |
 | pares sem linha no mapa | 9 pares sem linha |
-| com frame no nosso código | 279 com frame no nosso código |
+| com frame no nosso código | 283 com frame no nosso código |
 
 Detalhe: [`docs/PROTOCOL-MAP.md`](PROTOCOL-MAP.md), conferido por `tools/protocol-map-count.py`; a origem mecânica é `re/analysis/protocol-map/raw-commands.json`. A cobertura de pontos de envio é conferida por `tools/send-coverage.py`, que resolve o primeiro byte dos 285 frames do bundle contra a tabela.
 
 ### Cobertura nossa — protocolo
 
-279 comandos têm frame no nosso código (8 provados + 271 implementados sem prova). A lacuna tem quatro naturezas diferentes e não pode ser somada como se fosse uma só: falta de bancada, falta de frame, decisão de não enviar e dúvida de semântica.
+283 comandos têm frame no nosso código (8 provados + 275 implementados sem prova). A lacuna não tem mais falta de frame: o que resta são três naturezas diferentes, que não se somam como se fossem uma só — bancada ausente, decisão de não enviar e dúvida de semântica.
 
 | Implementado | Falta | Razão |
 |---|---|---|
-| codecs para as seis famílias, leitura/escrita com plano e verificação, 8 comandos provados na HE65 V2, frames novos das ondas B e C com golden contra o bundle | 5 comandos sem frame; 9 pares do bundle sem linha; 271 comandos sem prova em placa; 7 semânticas não determinadas | hardware ausente: só a HE65 V2 está na bancada, nenhuma outra família tem placa; escopo: o boot Nordic e o reset de fábrica ficam fora do mapa; produto inexistente: a variante SONIX não está no catálogo; recusa deliberada: 23 comandos perigosos recusam de forma tipada em vez de arriscar escrita |
+| codecs para as seis famílias, leitura/escrita com plano e verificação, 8 comandos provados na HE65 V2, frames novos das ondas B, C e D com golden contra o bundle, relógio do perfil A conferido byte a byte | 9 pares do bundle sem linha; 275 comandos sem prova em placa; 8 semânticas não determinadas; 24 recusas deliberadas | hardware ausente: só a HE65 V2 está na bancada, nenhuma outra família tem placa; escopo: o boot Nordic e o reset de fábrica ficam fora do mapa; produto inexistente: a variante SONIX não está no catálogo; recusa deliberada: 24 comandos perigosos recusam de forma tipada em vez de arriscar escrita |
 
 ---
 
-**Testes do workspace.** `cargo test --workspace -- --list` lista **1904 testes** na data desta revisão, doctests incluídos; todos contra dublê, vetor ou simulação, nenhum em placa. O número é medido na suíte — sai da execução, não de uma cópia que envelhece.
+**Testes do workspace.** `cargo test --workspace -- --list` lista **2006 testes** na data desta revisão, doctests incluídos; todos contra dublê, vetor ou simulação, nenhum em placa. O número é medido na suíte — sai da execução, não de uma cópia que envelhece.
 
 **Veredito:** o software oficial é grande em catálogo e em UI, mas o que importa para o nosso código — comandos, campos e formatos — está medido e separado por natureza de lacuna; nenhum total deste documento é redondo por invenção, todos saem do script de conferência.

@@ -49,10 +49,11 @@ CITE = re.compile(
 BEGIN = "<!-- BEGIN main-table -->"
 END = "<!-- END main-table -->"
 
-# Contrato desta versão do mapa: 102 Royuan + 119 CH585/SONIX + 68 OEM/VIA/RLW
+# Contrato desta versão do mapa: 102 Royuan + 120 CH585/SONIX + 68 OEM/VIA/RLW
 # + 26 das três famílias de transporte/mouse/áudio abertas para fechar a cobertura
-# de pontos de envio (18 Pan1080 + 7 transporte + 1 áudio).
-CONTRACT_TOTAL = 315
+# de pontos de envio (18 Pan1080 + 7 transporte + 1 áudio). O SONIX · A ganhou uma
+# linha própria de SLEEP quando o CLOCK foi implementado: 16 linhas no perfil A.
+CONTRACT_TOTAL = 316
 
 
 def fail(msg):

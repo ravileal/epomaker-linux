@@ -412,33 +412,149 @@ fn envelope_only(h: &mut Harness) {
     }
 }
 
+/// Conjunto **fechado** de opcodes que a família conhece hoje: nome do vendor e
+/// byte 0. É o oráculo do vetor `header 4..6 reserved-zero`.
+///
+/// Deliberadamente explícito: um número (`known == N`) aprova qualquer troca que
+/// preserve a contagem e não diz o que mudou. Comparando conjunto a conjunto, um
+/// opcode novo aparece pelo nome na falha e um removido idem. Ao registrar um
+/// opcode novo em `ch585-codec`, acrescente a linha aqui — é o ponto onde o
+/// catálogo do vetor é revisado à mão.
+const EXPECTED_OPCODES: &[(&str, u8)] = &[
+    ("SET_BUTTON", 0x00),
+    ("SET_ALL_BUTTONS", 0x01),
+    ("SET_PROFILE", 0x02),
+    ("SET_MACRO", 0x03),
+    ("SET_DEBOUNCE", 0x04),
+    ("SET_WHEEL_RELEASE_TIME", 0x05),
+    ("SET_POLLING_RATE", 0x08),
+    ("SET_DOWNCOUNT", 0x0B),
+    ("SET_KEY_RESPONSE", 0x0C),
+    ("SET_24G_TRUE_8K", 0x0D),
+    ("RESET_MOUSE", 0x0E),
+    ("SET_SENSOR_DPI", 0x10),
+    ("SET_LIFT_CUTOFF", 0x11),
+    ("SET_LINE_CORRECTION", 0x12),
+    ("SET_RIPPLE_CONTROL", 0x13),
+    ("SET_MOTION_SYNC", 0x14),
+    ("SET_FPS_20000", 0x15),
+    ("SET_LED_PARAM", 0x17),
+    ("SET_ANGLE_TUNE", 0x18),
+    ("SET_RECEIVER_LED", 0x19),
+    ("RESET_RECEIVER_LED", 0x1A),
+    ("ENTER_BOOTLOADER", 0x7F),
+    ("GET_BUTTON", 0x80),
+    ("GET_ALL_BUTTONS", 0x81),
+    ("GET_PROFILE", 0x82),
+    ("GET_MACRO", 0x83),
+    ("GET_DEBOUNCE", 0x84),
+    ("GET_WHEEL_RELEASE_TIME", 0x85),
+    ("GET_POLLING_RATE", 0x88),
+    ("GET_BATTERY", 0x8A),
+    ("GET_DOWNCOUNT", 0x8B),
+    ("GET_KEY_RESPONSE", 0x8C),
+    ("GET_24G_TRUE_8K", 0x8D),
+    ("GET_VERSION_ID", 0x8F),
+    ("GET_SENSOR_DPI", 0x90),
+    ("GET_LIFT_CUTOFF", 0x91),
+    ("GET_LINE_CORRECTION", 0x92),
+    ("GET_RIPPLE_CONTROL", 0x93),
+    ("GET_MOTION_SYNC", 0x94),
+    ("GET_FPS_20000", 0x95),
+    ("GET_LED_PARAM", 0x97),
+    ("GET_ANGLE_TUNE", 0x98),
+    ("GET_RECEIVER_LED", 0x99),
+    ("F6 (target lock)", 0xF6),
+    ("F7 (status poll)", 0xF7),
+    ("FC (fetch response)", 0xFC),
+];
+
 /// Bytes 4..=6 do cabeçalho: reservados, zero em **todo** comando da família.
 ///
 /// O vendor monta com `buildPacket`, que preenche até 64 com zeros
 /// (`re/vendor/bundle.pretty.js:38535-38537`), e nenhuma chamada CH585 escreve
-/// esses índices. O vetor percorre os 256 valores de byte 0 e confere os 20
-/// opcodes conhecidos.
+/// esses índices. O vetor percorre os 256 valores de byte 0 e, para cada opcode
+/// conhecido, separa três checagens independentes — o conjunto do catálogo, os
+/// bytes 4..=6 e o checksum — para que a falha diga **qual** das três quebrou.
 fn reserved_header(h: &mut Harness) {
-    let mut known = 0usize;
-    let mut all_zero = true;
-    let mut checksum_ok = true;
+    // Conjunto observado em `Opcode::from_wire`, e violações por categoria.
+    let mut seen: Vec<(&'static str, u8)> = Vec::new();
+    let mut bad_header: Vec<String> = Vec::new();
+    let mut bad_checksum: Vec<String> = Vec::new();
     for wire in 0u8..=255 {
         if let Some(op) = Opcode::from_wire(wire) {
-            known += 1;
+            let name = op.vendor_name();
+            seen.push((name, wire));
             let frame = Frame::command(op, &[]).expect("envelope");
-            all_zero &= frame.has_zero_reserved_header();
-            checksum_ok &= frame.verify_checksum().is_ok();
+            let report = frame.report();
+            if !frame.has_zero_reserved_header() {
+                bad_header.push(format!(
+                    "{name}=0x{wire:02X} com 4..=6 = {:02X?}",
+                    &report[4..=6]
+                ));
+            }
+            if frame.verify_checksum().is_err() {
+                bad_checksum.push(format!("{name}=0x{wire:02X}"));
+            }
         }
     }
+
+    // (a) conjunto: o que sumiu e o que apareceu, cada um pelo nome.
+    let missing: Vec<String> = EXPECTED_OPCODES
+        .iter()
+        .filter(|(_, wire)| !seen.iter().any(|(_, w)| w == wire))
+        .map(|(name, wire)| format!("{name}=0x{wire:02X}"))
+        .collect();
+    let unexpected: Vec<String> = seen
+        .iter()
+        .filter(|(_, wire)| !EXPECTED_OPCODES.iter().any(|(_, w)| w == wire))
+        .map(|(name, wire)| format!("{name}=0x{wire:02X}"))
+        .collect();
+    let set_ok = missing.is_empty() && unexpected.is_empty();
+
+    let mut problems: Vec<String> = Vec::new();
+    if !missing.is_empty() {
+        problems.push(format!(
+            "(a) opcode(s) do catálogo ausente(s) em `Opcode::from_wire`: {}",
+            missing.join(", ")
+        ));
+    }
+    if !unexpected.is_empty() {
+        problems.push(format!(
+            "(a) opcode(s) novo(s) em `Opcode::from_wire` fora do catálogo do vetor: {}",
+            unexpected.join(", ")
+        ));
+    }
+    if !bad_header.is_empty() {
+        problems.push(format!(
+            "(b) byte 4..=6 não zerado: {}",
+            bad_header.join(", ")
+        ));
+    }
+    if !bad_checksum.is_empty() {
+        problems.push(format!("(c) checksum inválido: {}", bad_checksum.join(", ")));
+    }
+
+    let detail = if problems.is_empty() {
+        format!(
+            "conjunto confere: {} opcodes, nenhum novo nem removido; 4..=6 zerados e checksum válido em todos",
+            seen.len()
+        )
+    } else {
+        format!("{} opcode(s) conhecidos; {}", seen.len(), problems.join("; "))
+    };
+
     h.record(
         "header 4..6 reserved-zero",
         &[
             "re/vendor/bundle.pretty.js:38531-38542 (buildPacket preenche com zero)",
             "re/vendor/bundle.pretty.js:75940 (DPI usa 1..=3)",
         ],
-        all_zero && known == 44 && checksum_ok,
-        true,
-        "44 opcodes conhecidos (20 anteriores + 24 da área L), todos com 4..=6 zerados e checksum válido",
+        // Fio: bytes 4..=6 e checksum do frame emitido.
+        bad_header.is_empty() && bad_checksum.is_empty(),
+        // Semântica: o catálogo de nomes que a família declara conhecer.
+        set_ok,
+        detail,
     );
 }
 

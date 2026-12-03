@@ -86,6 +86,11 @@ mesma conexão e manda notificações (`method: "watch.event"`).
 | `version` | não | `{}` | versão, socket, backend, `methods`, limites |
 | `devices.list` | não | `{}` | catálogo do fornecedor + `attached`, `family`, `variant`, `confidence`, `addressable`, `backup_exists` |
 | `devices.probe` | não | `{vid,pid}` ou `[vid,pid]` | `identify` `0x8F` direto; se não houver coleção direta, pelo relay 2.4 GHz |
+| `device.state` | não | `{vid?,pid?}` | identidade, `attached`, `addressable`, backup, monitor, perfil e iluminação lidos |
+| `input.test` | **não** (só lê) | `{vid,pid, duration_ms?, max_reports?, kind?}` | relatórios de entrada crus do `/dev/hidraw` (`report_id`, `bytes`, `at_ms`) |
+| `screen.list` | não | `{}` | conectores DRM conectados (`id`, `width`, `height`, `primary: null`) |
+| `screen.render` | não | `{width,height,pixels,format?,crop?,transport?,checksum?}` | cor média, mosaico 21×6 e frame `0x1400` em hex (64/65 bytes) |
+| `system.info` | não | `{mount?,interval_ms?}` | painel de sensores (CPU, memória, disco, rede, temperatura) + frame `0x22` |
 | `backup.create` | não (lê tudo) | `{path?, note?, vid?, pid?}` | `path`, `sha256`, `bytes`, `sections`, `identity` |
 | `backup.diff` | não | `{a,b}` | `counts` semânticos (`slots`, `macros`, `lighting`, `identity`) + `changes` |
 | `backup.restore` | **sim** | `{path, confirm:"yes"}` | `restored`, `writes`, `pages_verified`, `changes` |
@@ -111,6 +116,31 @@ exigência de confirmação.
 
 `value` aceita `"hid:04"`, `"consumer:00E9"`, `"macro:0,3"`, `"raw:0A010000"`,
 oito dígitos hexadecimais crus, ou `{"kind":"hid","usage":4}`.
+
+### Métodos de observação (somente leitura)
+
+Os cinco métodos novos da onda de serviços não escrevem nada e não exigem
+confirmação:
+
+* `device.state` descreve uma placa (aceita `vid`/`pid`; sem eles, exige que
+  haja uma só anexada). Perfil e iluminação são lidos; um opcode em eco vira
+  uma entrada em `errors` em vez de derrubar o retrato.
+* `input.test` abre o `/dev/hidrawN` do par USB com `O_RDONLY | O_NONBLOCK` e
+  devolve até `max_reports` (1..512) relatórios numa janela de
+  `duration_ms` (1..5000). `kind` aceita `any`, `keyboard` ou `mouse` e é
+  conferido contra a família do catálogo. A resposta carrega
+  `read_only: true`; no simulador vem `simulated: true` com zero relatórios e
+  a nota de que nada foi lido.
+* `screen.list` lê `/sys/class/drm` e devolve só conectores `connected`;
+  `primary` é `null` porque o sysfs não diz qual é o primário.
+* `screen.render` valida `width`/`height` (até 8192 px e 8.000.000 de
+  pixels), `pixels` em hex (`rgba`/`rgb`/`bgra`/`bgrx`/`rgbx`), um `crop`
+  opcional e o transporte (`feature` → 64 bytes, `write` → 65 bytes com
+  prefixo `0x55`). Devolve cor média, mosaico 21×6 e o frame `0x1400` em hex;
+  `written: false`.
+* `system.info` amostra `/proc`, `statvfs` e `hwmon` pelo `epomaker-sensors`
+  (`mount` e `interval_ms` até 2000 ms) e devolve o painel e o frame `0x22`.
+  Métrica ausente fica em `unavailable`, nunca vira zero inventado.
 
 ### Confirmação por token
 
@@ -384,6 +414,12 @@ Os testes de integração sobem o binário real com o backend simulado — nenhu
 teste abre `/dev/hidraw`. Cobrem, por método, o caminho feliz e as recusas:
 
 * `ping`, `version`, `devices.list`, `devices.probe` (identify direto);
+* `device.state` (teclado com perfil/iluminação e mouse sem caminho de escrita);
+* `input.test` (simulado honesto, tipo trocado recusado, limites de janela);
+* `screen.list` (conectores DRM) e `screen.render` (cor média, mosaico,
+  frame `0x1400` de 64/65 bytes e as recusas de 0, máximo+1, buffer errado e
+  recorte fora da imagem);
+* `system.info` (painel e frame `0x22`, mount inexistente e janela acima do teto);
 * `backup.create` (sha256, contagens por seção, arquivo versionado em disco);
 * `backup.diff` (contagens semânticas de slot e iluminação);
 * `backup.restore` (sem `confirm`, identidade de outra placa, volta ao backup,

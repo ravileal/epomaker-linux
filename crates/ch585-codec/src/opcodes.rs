@@ -54,6 +54,14 @@ pub enum Opcode {
     /// `Gk.SET_KEY_RESPONSE` — `:73819`. `[0x0C, modo]` com 1 = Extreme e
     /// 0 = Stable (`setKeyResponseMode`, `:75777-75779`).
     SetKeyResponse = 0x0C,
+    /// `Set_24G真8K` — `960b540a.js:1@883` (tabela `Set_24G真8K=13`).
+    /// `[0x0D, 1|0]` (`set24G真8K`, `960b540a.js:1@11054`).
+    ///
+    /// Liga o **8K real** no 2.4 GHz, que é outro bit: `SET_ALL_PARAMS_0`
+    /// (`0x1F`) não o carrega — o laço de `setAllParams0` só escreve os bytes 8
+    /// a 27 e o 40, e não há 8K verdadeiro entre eles. Esta é a única origem
+    /// do bit.
+    Set24gTrue8k = 0x0D,
     /// `Gk.SET_SENSOR_DPI` — `re/vendor/bundle.pretty.js:73819`.
     SetSensorDpi = 0x10,
     /// `Gk.SET_LIFT_CUTOFF` — `:73819`. `[0x11, índice]` com índice 0..=2
@@ -88,8 +96,12 @@ pub enum Opcode {
     /// `Gk.ENTER_BOOTLOADER` — `re/vendor/bundle.pretty.js:73820`, usado com a
     /// mágica `55 AA 55 AA` em `re/vendor/bundle.pretty.js:75241`.
     EnterBootloader = 0x7F,
-    /// `Kk.GET_BUTTON` — `:73822`. Existe na tabela; o caminho do mouse lê todas
-    /// as teclas de uma vez com `GET_ALL_BUTTONS` (`:75360-75392`).
+    /// `Kk.GET_BUTTON` — `:73822`. Existe na tabela e **não tem chamador** em
+    /// nenhum chunk: `getButton(profile, keyNo)` da classe `NA` começa com
+    /// `await this.getAllButtons(e)` e devolve `buttons[keyNo]`
+    /// (`:75347-75362`). Por isso o caminho de leitura de uma tecla em
+    /// [`crate::buttons::query_one`] monta `0x81`, não `0x80` — um builder de
+    /// `0x80` emitiria um comando que o próprio vendor não envia.
     GetButton = 0x80,
     /// `Kk.GET_ALL_BUTTONS` — `:73822`. `[0x81, profile, 1]` (`:75447-75449`) e
     /// a resposta carrega 16 teclas de 4 bytes a partir do índice 0.
@@ -116,6 +128,10 @@ pub enum Opcode {
     /// `Kk.GET_KEY_RESPONSE` — `:73822`; resposta: byte 1 = modo
     /// (`:75772-75774`).
     GetKeyResponse = 0x8C,
+    /// `Get_24G真8K` — `960b540a.js:1@485` (tabela `Get_24G真8K=141`).
+    /// `[0x8D]`; a resposta traz `[1] = 1|0` (`get24G真8K`,
+    /// `960b540a.js:1@11443`, `t[1]===1`).
+    Get24gTrue8k = 0x8D,
     /// `Kk.GET_VERSION_ID` — `re/vendor/bundle.pretty.js:73822`. Devolve
     /// device id, modo, tipo e contagem de campos.
     GetVersionId = 0x8F,
@@ -173,6 +189,7 @@ impl Opcode {
             0x08 => Opcode::SetPollingRate,
             0x0B => Opcode::SetDowncount,
             0x0C => Opcode::SetKeyResponse,
+            0x0D => Opcode::Set24gTrue8k,
             0x0E => Opcode::ResetMouse,
             0x10 => Opcode::SetSensorDpi,
             0x11 => Opcode::SetLiftCutoff,
@@ -195,6 +212,7 @@ impl Opcode {
             0x8A => Opcode::GetBattery,
             0x8B => Opcode::GetDowncount,
             0x8C => Opcode::GetKeyResponse,
+            0x8D => Opcode::Get24gTrue8k,
             0x8F => Opcode::GetVersionId,
             0x90 => Opcode::GetSensorDpi,
             0x91 => Opcode::GetLiftCutoff,
@@ -225,6 +243,7 @@ impl Opcode {
             Opcode::SetPollingRate => "SET_POLLING_RATE",
             Opcode::SetDowncount => "SET_DOWNCOUNT",
             Opcode::SetKeyResponse => "SET_KEY_RESPONSE",
+            Opcode::Set24gTrue8k => "SET_24G_TRUE_8K",
             Opcode::ResetMouse => "RESET_MOUSE",
             Opcode::SetSensorDpi => "SET_SENSOR_DPI",
             Opcode::SetLiftCutoff => "SET_LIFT_CUTOFF",
@@ -247,6 +266,7 @@ impl Opcode {
             Opcode::GetBattery => "GET_BATTERY",
             Opcode::GetDowncount => "GET_DOWNCOUNT",
             Opcode::GetKeyResponse => "GET_KEY_RESPONSE",
+            Opcode::Get24gTrue8k => "GET_24G_TRUE_8K",
             Opcode::GetVersionId => "GET_VERSION_ID",
             Opcode::GetSensorDpi => "GET_SENSOR_DPI",
             Opcode::GetLiftCutoff => "GET_LIFT_CUTOFF",
@@ -275,6 +295,7 @@ impl Opcode {
             | Opcode::SetPollingRate
             | Opcode::SetDowncount
             | Opcode::SetKeyResponse
+            | Opcode::Set24gTrue8k
             | Opcode::ResetMouse
             | Opcode::SetSensorDpi
             | Opcode::SetLiftCutoff
@@ -297,6 +318,7 @@ impl Opcode {
             | Opcode::GetBattery
             | Opcode::GetDowncount
             | Opcode::GetKeyResponse
+            | Opcode::Get24gTrue8k
             | Opcode::GetVersionId
             | Opcode::GetSensorDpi
             | Opcode::GetLiftCutoff
@@ -326,6 +348,7 @@ impl Opcode {
                 | Opcode::GetBattery
                 | Opcode::GetDowncount
                 | Opcode::GetKeyResponse
+                | Opcode::Get24gTrue8k
                 | Opcode::GetVersionId
                 | Opcode::GetSensorDpi
                 | Opcode::GetLiftCutoff

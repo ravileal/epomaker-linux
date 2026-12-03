@@ -27,15 +27,20 @@ use crate::backup_store;
 use crate::board::Board;
 use crate::royuan_api;
 use crate::rpc::RpcError;
-use crate::source::{ProbeReport, Source};
+use crate::source::{DeviceEntry, ProbeReport, Source};
 
 /// Métodos que o serviço responde. `watch.subscribe` é tratado pela conexão,
 /// porque a resposta não termina: ela vira um fluxo de notificações.
-pub const METHODS: [&str; 27] = [
+pub const METHODS: [&str; 32] = [
     "ping",
     "version",
     "devices.list",
     "devices.probe",
+    "device.state",
+    "input.test",
+    "screen.list",
+    "screen.render",
+    "system.info",
     "backup.create",
     "backup.diff",
     "backup.restore",
@@ -170,6 +175,11 @@ impl Daemon {
             "version" => Ok(self.version()),
             "devices.list" => self.devices_list(),
             "devices.probe" => self.devices_probe(params),
+            "device.state" => self.device_state(params),
+            "input.test" => self.input_test(params),
+            "screen.list" => crate::screen::list_monitors(),
+            "screen.render" => crate::screen::render(params),
+            "system.info" => crate::system::info(params),
             "backup.create" => self.backup_create(params),
             "backup.diff" => self.backup_diff(params),
             "backup.restore" => self.backup_restore(params),
@@ -229,6 +239,156 @@ impl Daemon {
         let (vid, pid) = self.ids_from(params)?;
         let report: ProbeReport = self.source.probe(vid, pid)?;
         Ok(report.to_json())
+    }
+
+    // ------------------------------------------------ estado e teste local
+
+    /// Placa pedida explicitamente, ou a única anexada — inclusive um
+    /// dispositivo sem caminho de escrita (o mouse), porque `device.state`
+    /// descreve, não dirige.
+    fn device_entry(&self, params: &Value) -> Result<DeviceEntry, RpcError> {
+        let entries = self.source.devices();
+        let explicit = params
+            .get("vid")
+            .and_then(Value::as_u64)
+            .zip(params.get("pid").and_then(Value::as_u64));
+        if let Some((vid, pid)) = explicit {
+            let vid = vid as u16;
+            let pid = pid as u16;
+            let entry = entries
+                .iter()
+                .find(|entry| entry.vendor_id == vid && entry.product_id == pid)
+                .ok_or_else(|| {
+                    RpcError::no_device(format!("{vid:04x}:{pid:04x} não está no catálogo"))
+                })?;
+            if !entry.attached {
+                return Err(RpcError::no_device(format!(
+                    "{vid:04x}:{pid:04x} não está anexado"
+                )));
+            }
+            return Ok(entry.clone());
+        }
+        let attached: Vec<&DeviceEntry> = entries.iter().filter(|entry| entry.attached).collect();
+        match attached.len() {
+            0 => Err(RpcError::no_device("nenhuma placa anexada; passe vid/pid")),
+            1 => Ok(attached[0].clone()),
+            _ => Err(RpcError::invalid_params(
+                "mais de uma placa anexada; passe vid e pid",
+            )),
+        }
+    }
+
+    /// `device.state`: identidade, monitor, backup e o estado lido (perfil e
+    /// iluminação) de um dispositivo. Leitura pura; um opcode em eco vira uma
+    /// entrada em `errors` em vez de derrubar o retrato inteiro.
+    fn device_state(&self, params: &Value) -> Result<Value, RpcError> {
+        let entry = self.device_entry(params)?;
+        let usb = format!("{:04x}:{:04x}", entry.vendor_id, entry.product_id);
+        let board = entry.board();
+        let backup = board
+            .as_ref()
+            .map(|board| board.backup_path(&self.cfg.backup_dir));
+        let mut errors: Vec<Value> = Vec::new();
+        let mut profile = Value::Null;
+        let mut lighting = Value::Null;
+
+        if let Some(board) = &board {
+            if let Some(family) = board.family() {
+                match self
+                    .source
+                    .with_wire(board.vendor_id, board.product_id, &mut |wire| {
+                        royuan_api::profile_read(wire, family)
+                    }) {
+                    Ok(value) => profile = value["profile"].clone(),
+                    Err(error) => errors.push(json!({
+                        "field": "profile", "code": error.code, "message": error.message,
+                    })),
+                }
+            }
+            match self.with_hardware(board, &format!("device.state {usb}"), |keyboard| {
+                Ok(lighting_json(&keyboard.read_ledparam()?))
+            }) {
+                Ok(value) => lighting = value,
+                Err(error) => errors.push(json!({
+                    "field": "lighting", "code": error.code, "message": error.message,
+                })),
+            }
+        }
+
+        let capabilities: Vec<&str> = if board.is_some() {
+            vec!["keymap", "lighting", "profile", "settings", "fn", "macro"]
+        } else if entry.family == "royuan-ch585" {
+            vec!["mouse"]
+        } else {
+            Vec::new()
+        };
+        Ok(json!({
+            "usb": usb,
+            "model": entry.model,
+            "family": entry.family,
+            "variant": entry.variant.map(|variant| variant.as_str()),
+            "scope": entry.scope,
+            "confidence": entry.confidence,
+            "attached": entry.attached,
+            "addressable": board.is_some(),
+            "capabilities": capabilities,
+            "backup": backup.map(|path| json!({
+                "path": path.display().to_string(),
+                "exists": path.exists(),
+            })),
+            "monitor": {
+                "enabled": true,
+                "interval_ms": self.cfg.watch_interval.as_millis() as u64,
+                "source": "hid-enumeration",
+                "subscribers": self.events.subscribers(),
+            },
+            "profile": profile,
+            "lighting": lighting,
+            "errors": errors,
+            "written": false,
+        }))
+    }
+
+    /// `input.test`: relatórios de entrada crus, com descritor aberto só para
+    /// leitura. Nenhum frame sai daqui.
+    fn input_test(&self, params: &Value) -> Result<Value, RpcError> {
+        let (vendor_id, product_id) = self.ids_from(params)?;
+        let request = crate::input::parse(params)?;
+        let entries = self.source.devices();
+        let entry = entries
+            .iter()
+            .find(|entry| entry.vendor_id == vendor_id && entry.product_id == product_id)
+            .ok_or_else(|| {
+                RpcError::no_device(format!(
+                    "{vendor_id:04x}:{product_id:04x} não está no catálogo"
+                ))
+            })?;
+        if !entry.attached {
+            return Err(RpcError::no_device(format!(
+                "{vendor_id:04x}:{product_id:04x} não está anexado"
+            )));
+        }
+        match request.kind {
+            crate::input::Kind::Mouse if entry.family != "royuan-ch585" => {
+                return Err(RpcError::unsupported(format!(
+                    "{vendor_id:04x}:{product_id:04x} é {} e não é o mouse CH585",
+                    entry.family
+                )))
+            }
+            crate::input::Kind::Keyboard if entry.family == "royuan-ch585" => {
+                return Err(RpcError::unsupported(format!(
+                    "{vendor_id:04x}:{product_id:04x} é o mouse CH585, não um teclado"
+                )))
+            }
+            _ => {}
+        }
+        crate::input::run(
+            vendor_id,
+            product_id,
+            entry.family,
+            &request,
+            self.source.mode() == "simulated",
+        )
     }
 
     // -------------------------------------------------------------- backup

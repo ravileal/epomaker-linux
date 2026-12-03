@@ -83,8 +83,62 @@ pub const FEATURE_DEVICE_INFO: Unsupported = Unsupported {
 // sources contradict each other; `crate::wireless::encode_macro` returns
 // `Error::Wireless` for it instead of inventing a chunk size.
 
+/// Bootloader/DFU: **refused on purpose, no send path exists.**
+///
+/// This is not a missing byte layout. Entering ISP is a policy refusal:
+/// `docs/PROTOCOL-MAP.md` §6 ("Fora de escopo — decisão do usuário") puts
+/// OTA/firmware/bootloader/erase in the blocklist for every family, because a
+/// wrong image in the bootloader leaves the board unresponsive with no
+/// verified recovery. §6 itself records the reason
+/// ("uma imagem errada no bootloader deixa a placa sem resposta e sem
+/// recuperação verificada").
+///
+/// Concretely, for the two profiles this crate speaks:
+///
+/// * family B (`0xFF13`) — `Capabilities.bootloader` is `false`
+///   (`crate::profile`), and neither upstream document this crate is built
+///   from (`docs/MACOS-800A.md`, `ai-docs/hid-protocol.md`) publishes an OTA or
+///   ISP command for the feature profile at all. There is nothing to build.
+/// * family A (`AA 55`) — the web command table
+///   (`re/vendor/bundle.pretty.js:101427-101433`) does list the OTA block
+///   (`OTA_GET_DEVICE_SYSTEM_INFO` 128 … `OTA_SET_DEVICE_SN` 134), which is
+///   exactly why the refusal has to be explicit: the bytes are published, the
+///   decision is not to send them.
+/// * ISP mode itself is `0x0C45:0x7140`, excluded from application enumeration
+///   (`crate::PID_BOOTLOADER`, `docs/PROTOCOL.md:23`).
+///
+/// There is deliberately **no builder** for any of these bytes. The test
+/// `tests/bootloader_refusal.rs` greps this crate's sources and fails if one
+/// appears.
+pub const BOOTLOADER_DFU: Unsupported = Unsupported {
+    command: "BOOTLOADER/DFU",
+    why: "ISP/DFU entry é recusa de política, não lacuna de leiaute: imagem errada no bootloader \
+          deixa a placa sem resposta e sem recuperação verificada, então nenhum frame de OTA/ \
+          bootloader é montado (docs/PROTOCOL-MAP.md §6)",
+    evidence: &[
+        "docs/PROTOCOL-MAP.md §6 (\"Fora de escopo — decisão do usuário\"): OTA / firmware / bootloader / erase fora de escopo por decisão do usuário",
+        "re/vendor/bundle.pretty.js:101427-101433 (tabela OTA 128..134 da família A, recusada)",
+        "crates/sonix-codec/src/profile.rs:181 (Capabilities.bootloader = false nos dois perfis)",
+        "crates/sonix-codec/src/lib.rs:110 (PID_BOOTLOADER 0x7140, ISP)",
+    ],
+};
+
+/// OTA/bootloader command bytes of the family-A table — the ones this crate
+/// refuses to mount.
+///
+/// `re/vendor/bundle.pretty.js:101427-101433`: `OTA_GET_DEVICE_SYSTEM_INFO`
+/// 128, `OTA_VERIFY_FIRMWARE_INFO` 129, `OTA_DEVICE_ENTER_BOOT` 130,
+/// `OTA_SEND_FIRMWARE_INFO` 131, `OTA_GET_DEVICE_SN` 132,
+/// `OTA_SWITCH_APP_PARTITION` 133, `OTA_SET_DEVICE_SN` 134.
+pub const OTA_COMMAND_BYTES: [u8; 7] = [128, 129, 130, 131, 132, 133, 134];
+
 /// Todas as lacunas encerradas da família, na ordem do relatório.
-pub const ALL: &[Unsupported] = &[BLE_STACK, ISO_KEYMAP, FEATURE_DEVICE_INFO];
+pub const ALL: &[Unsupported] = &[
+    BLE_STACK,
+    ISO_KEYMAP,
+    FEATURE_DEVICE_INFO,
+    BOOTLOADER_DFU,
+];
 
 /// Consulta de device info na família B — sempre [`Error::Unsupported`].
 ///
@@ -94,13 +148,23 @@ pub fn feature_device_info_query() -> Result<ControlFrame, Error> {
     Err(Error::Unsupported(FEATURE_DEVICE_INFO.why))
 }
 
+/// Entrada de bootloader/DFU — sempre [`Error::Unsupported`].
+///
+/// Este símbolo é o **único** caminho que um chamador encontra para
+/// "bootloader": não há builder, não há frame, e o erro carrega o motivo e a
+/// referência a `docs/PROTOCOL-MAP.md` §6. É o par tipado da entrada
+/// [`BOOTLOADER_DFU`] na blocklist.
+pub fn bootloader_entry() -> Result<ControlFrame, Error> {
+    Err(Error::Unsupported(BOOTLOADER_DFU.why))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn tabela_tem_tres_lacunas_e_todas_tem_prova() {
-        assert_eq!(ALL.len(), 3);
+    fn tabela_tem_quatro_lacunas_e_todas_tem_prova() {
+        assert_eq!(ALL.len(), 4);
         for entry in ALL {
             assert!(!entry.command.is_empty());
             assert!(!entry.why.is_empty());
@@ -118,5 +182,18 @@ mod tests {
     #[test]
     fn o_frame_de_device_info_recusa_com_erro_tipado() {
         assert!(feature_device_info_query().is_err());
+    }
+
+    #[test]
+    fn bootloader_recusa_com_erro_tipado_e_cita_o_mapa() {
+        match bootloader_entry() {
+            Err(Error::Unsupported(why)) => {
+                assert!(why.contains("PROTOCOL-MAP"), "motivo sem referência: {why}");
+            }
+            other => panic!("esperado Unsupported, veio {other:?}"),
+        }
+        // A decisão é de política: o PID de ISP é o único nomeado no ISP,
+        // `0x7140` (`docs/PROTOCOL.md:23`).
+        assert_eq!(crate::PID_BOOTLOADER, 0x7140);
     }
 }

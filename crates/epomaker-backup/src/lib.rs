@@ -60,22 +60,39 @@
 #![forbid(unsafe_code)]
 
 pub mod container;
+pub mod defaults;
 pub mod diff;
 pub mod error;
+pub mod export;
 pub mod hash;
+pub mod layer;
 pub mod migrate;
 pub mod model;
 pub mod plan;
+pub mod screen_image;
 pub mod slot;
 
 pub use container::{decode, decode_bytes, encode, encode_bytes, HASH_PREFIX, MAGIC};
+pub use defaults::{
+    BrandDefaults, CatalogueDefaults, FactoryDefaults, LightDefaults, MacroDefaults,
+    MagneticDefaults, MouseDpiDefaults, ScreenDefaults, SettingsDefaults, SideLightDefaults,
+    SleepDefaults, DEFAULT_FIELDS, SET_IDS,
+};
 pub use diff::{diff, summarize, Change, ChangeKind, DiffSummary};
 pub use error::{Error, Result};
+pub use export::{
+    export, export_all, export_macros, export_profile, write_create_new, write_export,
+};
+pub use layer::{implemented, implemented_items, out_of_scope, LayerItem, Reason, Status};
 pub use migrate::{migrate_to, Migration};
 pub use model::{
-    BackupFile, DeviceIdentity, Integrity, Layer, LayerKind, LightingEntry, LightingState,
-    MacroSlot, Profile, ProtocolVariant, MACRO_MAX_BYTES, MAX_PROFILES, SCHEMA_VERSION, SECTIONS,
-    SLOTS_PER_LAYER,
+    BackupFile, DeviceIdentity, ExportScope, Integrity, Layer, LayerKind, LightingEntry,
+    LightingState, MacroSlot, Profile, ProtocolVariant, MACRO_MAX_BYTES, MAX_PROFILES,
+    SCHEMA_VERSION, SECTIONS, SLOTS_PER_LAYER,
 };
 pub use plan::{is_safe_order, plan_restore, Op, RestorePolicy, DEFAULT_PER_KEY_LIMIT};
+pub use screen_image::{
+    check_file_bytes, check_frame_delay, check_frames, check_geometry, check_layers,
+    ImageLimitError, Panel, MEASURED_PANELS, MAX_FRAMES, MAX_LAYERS, MAX_PIXELS, MAX_SIDE,
+};
 pub use slot::Slot;

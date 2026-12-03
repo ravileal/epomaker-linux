@@ -132,8 +132,10 @@ de respostas, offset trocado e resposta `Unhandled` no meio de um plano.
   variam por placa.
 - **Bytecode de macro**: a crate move o buffer (0x0E/0x0F), não interpreta o
   conteúdo.
-- **Definição do teclado (KLE JSON)**: dimensões da matriz e nomes de teclas vêm
-  de fora; a crate só precisa de `layers/rows/cols`.
+- **Geometria de layout (KLE)**: o desenho das teclas não é interpretado; de
+  `layouts.keymap` só se aproveita o `"r,c"` de cada entrada (e o `eN` do
+  encoder), que é o que a matriz usa. `via_json` lê e grava a definição, com
+  versão de formato e validação de campo obrigatório.
 - **Tabela de keycodes**: `Keycode` é um `u16` com apenas `KC_NO`/`KC_TRNS`
   nomeados.
 - **Transporte HID e tempo**: quem chama decide quantos ms esperar e como

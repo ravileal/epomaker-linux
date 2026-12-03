@@ -84,6 +84,7 @@ pub mod plan;
 pub mod request;
 pub mod response;
 pub mod sim;
+pub mod via_json;
 
 pub use command::{check_protocol, ChannelId, CommandId, KeyboardValueId};
 pub use error::Error;
@@ -99,6 +100,7 @@ pub use plan::{
 pub use request::Request;
 pub use response::{matrix_row_bytes, Response};
 pub use sim::Simulator;
+pub use via_json::{CustomKeycode, Definition, Keymap, LayoutEntry, Matrix};
 
 /// Re-exported constants the vendor bundle pins for the ten QMK/VIA models.
 pub mod vendor {

@@ -929,6 +929,8 @@ dependencies = [
  "epomaker-hw",
  "epomaker-ops",
  "epomaker-registry",
+ "epomaker-screen",
+ "epomaker-sensors",
  "libc",
  "protocol-variants",
  "royuan-codec",
@@ -3489,6 +3491,7 @@ name = "via-codec"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

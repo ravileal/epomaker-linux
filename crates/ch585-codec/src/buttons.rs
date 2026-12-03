@@ -40,6 +40,16 @@
 //! 4 bytes a partir do índice 0 — o mesmo layout de `MA`/`n.slice(0, jA)`
 //! (`:75283`, `:75372-75377`).
 //!
+//! ## Ler uma tecla só: `0x80` não existe no fio
+//!
+//! `Kk.GET_BUTTON = 128` está na tabela (`:73822`), mas **nenhum chunk o
+//! envia**. O `getButton(profile, keyNo)` da classe `NA` é literalmente
+//! `await this.getAllButtons(e)` seguido de `buttons[keyNo]`
+//! (`:75347-75362`): a leitura de uma tecla é a leitura das 16, e o índice
+//! escolhe a fatia. [`query_one`] e [`parse_one`] reproduzem esse caminho, e é
+//! por isso que o frame de [`query_one`] começa com `0x81` e não com `0x80` —
+//! montar `0x80` seria inventar um comando que o vendor não tem.
+//!
 //! ## Reset
 //!
 //! Não existe `RESET_BUTTONS`: `resetButton` reescreve o padrão da tecla
@@ -255,6 +265,36 @@ pub fn parse_all(report: &[u8]) -> Result<[Action; KEY_COUNT], Error> {
         *slot = Action::decode(&report[at..at + KEYCODE_LEN])?;
     }
     Ok(out)
+}
+
+/// Leitura de **uma** tecla: o frame é o de `GET_ALL_BUTTONS`.
+///
+/// O vendor não tem um pedido de tecla única no fio. `getButton(profile,
+/// keyNo)` (`re/vendor/bundle.pretty.js:75347-75362`) chama `getAllButtons` e
+/// devolve `buttons[keyNo]`; o `0x80` de `Kk` nunca é enviado. Este builder
+/// reproduce o caminho real — inclusive o `[0x81, profile, 1]` do
+/// [`query_all`] — e valida a tecla em 0..=15 antes, como
+/// `validateKeyNo` (`:75379-75386`).
+pub fn query_one(profile: u8, key: u8) -> Result<Frame, Error> {
+    if profile > 7 {
+        return Err(Error::ProfileOutOfRange(profile));
+    }
+    check_key(key)?;
+    query_all(profile)
+}
+
+/// Extrai a tecla `key` de uma resposta de `GET_ALL_BUTTONS`.
+///
+/// Mesma fatia do vendor — `n.slice(key * 4, key * 4 + 4)`
+/// (`:75372-75377`) — sobre os 64 bytes do relatório, com o índice conferido
+/// antes de fatiar.
+pub fn parse_one(report: &[u8], key: u8) -> Result<Action, Error> {
+    check_key(key)?;
+    let at = key as usize * KEYCODE_LEN;
+    if report.len() < at + KEYCODE_LEN {
+        return Err(Error::ReportLength(report.len()));
+    }
+    Action::decode(&report[at..at + KEYCODE_LEN])
 }
 
 /// `true` quando o relatório é o eco do pedido, não o bloco de teclas.

@@ -17,6 +17,41 @@
 //! is what the family-A web driver sends as command 52, which is why the field
 //! order is considered settled (`commands/clock.rs:1-10`).
 //!
+//! ### Family A clock — command 52, transcribed
+//!
+//! Family A (`AA 55` framing) sets the same RTC through
+//! `SET_TEMPORARY_COMMAND_DATA` = 52 (`re/vendor/bundle.pretty.js:101405`)
+//! with a 10-byte payload built by `OI` (`:102657-102672`):
+//!
+//! ```text
+//! 0x5A, 0x01, 0x5A, year % 100, month 1..12, day, hour, minute, second, weekday 0..6
+//! ```
+//!
+//! The payload lands at byte 8 of the frame (`SF`, `:101314-101319`, `c.set(r, 8)`),
+//! the frame's length byte is the `xF` default `contentSize` of **24** — not the
+//! 10 bytes of payload (`xF`, `:101257-101263`) — and byte 6 carries the
+//! last-packet flag. [`web_clock_packet`] reproduces those three details
+//! exactly; the golden test pins the 64 bytes.
+//!
+//! ### Family A sleep — not determined, and not invented
+//!
+//! The family-A command table (`kF`, `re/vendor/bundle.pretty.js:101371-101438`,
+//! read in full: 1, 2, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 27, 28, 29, 30,
+//! 31, 33, 34, 35, 36, 37, 38, 39, 40, 42, 43, 45, 46, 48, 49, 50, 51, 52, 53,
+//! 54, 55, 59, 60, 61, 64, 65, 66, 77, 79, 80, 81, 96, 100…106, 128…134, 144,
+//! 250…253) has **no sleep command**; the only timer-ish entries are 52 (the
+//! clock above) and 53 (`SET_MUSIC_DATA`). `re/analysis/upstream/src/
+//! ak820-PROTOCOL.md` documents the family-A transport and its command subset in
+//! full and has no sleep section (the only hit for "sleep" is the feature-family
+//! table at line 32, marked "Partially decoded | gohv feature layout (legacy)").
+//! `grep -n "SET_SLEEPTIME\|SLEEP_TIME\|sleepTime" re/vendor/bundle.pretty.js`
+//! hits only the mouse/Royuan/HFD classes (`:43768`, `:43808`, `:74591`,
+//! `:78344`, `:99857`) — none of them speaks `AA 55`.
+//!
+//! So [`web_sleep_packet`] returns [`Error::Unsupported`]: the semantic is
+//! **undetermined**, and a guessed byte would be a write of unknown meaning to
+//! the keyboard's flash.
+//!
 //! ## Device information: there is none for family B
 //!
 //! This is a finding, not an omission. `ai-docs/hid-protocol.md:142-155`
@@ -35,7 +70,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
-use crate::frame::{ControlFrame, Trailer, PACKET_LEN};
+use crate::frame::{ControlFrame, Trailer, WebFrame, PACKET_LEN};
 
 /// Clock-sync init command. `ai-docs/hid-protocol.md:598`.
 pub const FEATURE_CMD_CLOCK: u8 = 0x28;
@@ -264,6 +299,79 @@ pub fn decode_clock_data_packet(packet: &[u8]) -> Result<(Clock, u8)> {
         packet[8],
     )?;
     Ok((clock, packet[10]))
+}
+
+// ---------------------------------------------------------------- família A
+
+/// Family-A command byte that carries the clock: `SET_TEMPORARY_COMMAND_DATA`.
+///
+/// `re/vendor/bundle.pretty.js:101405` — `SET_TEMPORARY_COMMAND_DATA: 52`;
+/// `docs/PROTOCOL.md` calls the same opcode "cmd 52" in the TFT clock section.
+pub const WEB_CMD_TEMPORARY_DATA: u8 = 52;
+
+/// Marker byte at payload offsets 0 and 2 of the family-A clock payload.
+///
+/// `OI` (`re/vendor/bundle.pretty.js:102665`) writes `90` (0x5A) at both, with
+/// `1` in between: `[90, 1, 90, yy, mm, dd, hh, mi, ss, weekday]`. The
+/// dot-matrix variant (`hI`, `:102247`) uses `58` at offset 0 and the same `90`
+/// at offset 2 — a different screen, not this builder.
+pub const WEB_CLOCK_MARKER: u8 = 0x5A;
+
+/// Byte 2 of the family-A frame: the `xF` default `contentSize`, **not** the
+/// 10-byte payload length.
+///
+/// `xF = async (e, t) => { let { cmd: n, contentSize: r = 24, … } = t; … }`
+/// (`re/vendor/bundle.pretty.js:101257-101263`) and `SF` writes that count at
+/// byte 2 (`:101314-101319`). `setTftDateTime` passes no `contentSize`, so the
+/// byte is 24.
+pub const WEB_TEMPORARY_CONTENT_SIZE: u8 = 24;
+
+/// The family-A clock packet: `AA 34 18 00 00 00 01 00` + 10 payload bytes.
+///
+/// Payload: `[0x5A, 0x01, 0x5A, year % 100, month, day, hour, minute, second,
+/// weekday]` — `OI`, `re/vendor/bundle.pretty.js:102657-102672`. `weekday` is
+/// 0..=6 with Sunday = 0 and is passed in, as the vendor does (`if (r < 0 ||
+/// r > 6) return …`); [`Clock::day_of_week`] computes it when the caller has
+/// no separate value.
+pub fn web_clock_packet(clock: &Clock, weekday: u8) -> Result<WebFrame> {
+    clock.validate()?;
+    if weekday > 6 {
+        return Err(Error::OutOfRange {
+            field: "clock weekday",
+            value: u32::from(weekday),
+            max: 6,
+        });
+    }
+    let mut payload = [0u8; 10];
+    payload[0] = WEB_CLOCK_MARKER;
+    payload[1] = 0x01;
+    payload[2] = WEB_CLOCK_MARKER;
+    payload[3] = (clock.year % 2000) as u8;
+    payload[4] = clock.month;
+    payload[5] = clock.day;
+    payload[6] = clock.hour;
+    payload[7] = clock.minute;
+    payload[8] = clock.second;
+    payload[9] = weekday;
+    WebFrame::new(WEB_CMD_TEMPORARY_DATA, WEB_TEMPORARY_CONTENT_SIZE, 0, &payload, true)
+}
+
+/// Why family A has no sleep builder.
+///
+/// Kept as a string so the refusal is visible in the binary and in
+/// `doc`/`Debug` output, not only in a comment.
+pub const WEB_SLEEP_UNDETERMINED: &str = "sleep da família A (AA 55) não determinado: a tabela de \
+     comandos do perfil A (bundle.pretty.js:101371-101438) não tem comando de sleep — só 52 \
+     (relógio) e 53 (SET_MUSIC_DATA) — e ak820-PROTOCOL.md não documenta sleep no perfil AA/55; \
+     nenhum byte é inventado";
+
+/// **Family A has no known sleep command.** See [`WEB_SLEEP_UNDETERMINED`].
+pub const WEB_SLEEP_SUPPORTED: bool = false;
+
+/// Family-A sleep — always [`Error::Unsupported`], because the layout is not
+/// published (see the module docs).
+pub fn web_sleep_packet(_minutes: u8) -> Result<WebFrame> {
+    Err(Error::Unsupported(WEB_SLEEP_UNDETERMINED))
 }
 
 /// Mode/state pair carried by a `04 02` reply.

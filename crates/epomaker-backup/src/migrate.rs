@@ -176,6 +176,7 @@ pub fn decode_v0(body: &str) -> Result<(BackupFile, Migration)> {
         captured_at: raw.captured_at,
         device,
         active_profile: 0,
+        scope: crate::model::ExportScope::Full,
         profiles: vec![profile],
         macros,
         lighting,

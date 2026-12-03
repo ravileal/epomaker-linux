@@ -66,7 +66,11 @@ pub use feature_keymap::{
     KEY_CAPS,
 };
 pub use feature_macro::{Macro, MacroStep, MouseButton};
-pub use feature_settings::{Clock, CommitState, SLEEP_STEPS};
+pub use feature_settings::{
+    web_clock_packet, web_sleep_packet, Clock, CommitState, SLEEP_STEPS, WEB_CLOCK_MARKER,
+    WEB_CMD_TEMPORARY_DATA, WEB_SLEEP_SUPPORTED, WEB_SLEEP_UNDETERMINED,
+    WEB_TEMPORARY_CONTENT_SIZE,
+};
 pub use frame::{ControlFrame, Trailer, WebFrame, HEADER_LEN, PACKET_LEN, PAYLOAD_PER_PACKET};
 pub use lighting::{Direction, LedMode, LedParam, Rgb};
 pub use perkey::{BankFlavour, ColorPagePlan, KeyColor};
@@ -84,7 +88,9 @@ pub use transport::{
     BM_REQUEST_TYPE_SET_REPORT, B_REQUEST_GET_REPORT, B_REQUEST_SET_REPORT,
     W_VALUE_FEATURE_REPORT_ID_0,
 };
-pub use unsupported::{Unsupported, ALL as UNSUPPORTED};
+pub use unsupported::{
+    bootloader_entry, Unsupported, ALL as UNSUPPORTED, BOOTLOADER_DFU, OTA_COMMAND_BYTES,
+};
 pub use wireless::{decode_lighting, encode_lighting, encode_macro, Receiver};
 
 /// USB vendor ID shared by every Sonix keyboard this crate covers.

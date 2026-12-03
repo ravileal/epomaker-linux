@@ -6,7 +6,7 @@ Relatório gerado por `crates/conformance-vectors` a partir do mesmo catálogo q
 |---|---|---|---|---|
 | `royuan-codec` | 40 — SET_KEYMATRIX.yc500, SET_KEYMATRIX.gen2, SET_FN.yc500, SET_FN.gen2-vendor, SET_MACRO.yc500, SET_MACRO.gen2, SET_MACRO.blob, SET_LEDPARAM.… | 45 | app_v4/resources/app/dist/js/1ce4de03.js (setLightSetting); app_v4/resources/app/dist/js/a44a7b2b.js (setLightSetting); docs/RE-MAP.md:137; … | 0 (1 encerrada) |
 | `via-codec` | 21 — 0x01 GET_PROTOCOL_VERSION, 0x02 GET_KEYBOARD_VALUE, 0x03 SET_KEYBOARD_VALUE, 0x04 DYNAMIC_KEYMAP_GET_KEYCODE, 0x05 DYNAMIC_KEYMAP_SET_KEY… | 23 | https://www.caniusevia.com/docs/specification; re/vendor/bundle.pretty.js:28081 (enum XR) | 0 |
-| `sonix-codec` | 29 — LIGHTING.feature(0x13), LIGHTING.web(0x23), PERKEY.bank(0x23), PERKEY.bank-slot0, PERKEY.web-map(36), PERKEY.96-map, PERKEY.custom-mode(0… | 34 | crates/sonix-codec/src/feature_keymap.rs:752 (ISO_LAYOUT_SUPPORTED = false); crates/sonix-codec/src/lib.rs:91 (PIDS_OBSERVED inclui 0xFEFE); crates/sonix-codec/src/profile.rs:157-177 (Capabilities.device_info só no perfil web); … | 0 (3 encerradas) |
+| `sonix-codec` | 29 — LIGHTING.feature(0x13), LIGHTING.web(0x23), PERKEY.bank(0x23), PERKEY.bank-slot0, PERKEY.web-map(36), PERKEY.96-map, PERKEY.custom-mode(0… | 35 | crates/sonix-codec/src/feature_keymap.rs:752 (ISO_LAYOUT_SUPPORTED = false); crates/sonix-codec/src/lib.rs:110 (PID_BOOTLOADER 0x7140, ISP); crates/sonix-codec/src/lib.rs:91 (PIDS_OBSERVED inclui 0xFEFE); … | 0 (4 encerradas) |
 | `ruilianwei-codec` | 21 — 0x01 initSupport, 0x02 SIDE_LIGHT_LIST, 0x07 LIGHTING_EFFECT, 0x08 SIDE_LIGHT_EFFECT, 0x09 CUSTOM_LIGHTING, 0x0A LIGHTING_LIST, 0x0D init… | 31 | re/vendor/bundle.pretty.js (faixas citadas no módulo); re/vendor/bundle.pretty.js:105783-105798 (travel_test_start/stop); re/vendor/bundle.pretty.js:106531-106584 (bloco 0x21 [4]=0x18); … | 0 |
 | `ch585-codec` | 48 — SET_PROFILE, SET_MACRO, SET_POLLING_RATE, RESET_MOUSE, SET_SENSOR_DPI, SET_LED_PARAM, SET_RECEIVER_LED, RESET_RECEIVER_LED, ENTER_BOOTLOA… | 54 | re/vendor/app_v4/resources/app/dist/js/80abe9f8.js (FEA_CMD_SET_RESERT = 26; reset → sendMsg([26])); re/vendor/app_v4/resources/app/dist/js/index.e985458e.js (___encodeCmd só preenche, não soma); re/vendor/bundle.pretty.js:149812-149870 (reset: resetValues, slot vazio preservado, resetCurrentDpi); … | 0 (5 encerradas) |
 | `oemsdk-codec` | 40 — EncryptionData, DeviceOnLine, BatteryLevel, DongleEnterPair, GetPairState, WriteFlashData, ReadFlashData, ClearSetting, StatusChanged, Ge… | 51 | Brunovncs/compx-tray docs/protocol.md:28; Brunovncs/compx-tray docs/protocol.md:55,72-75; azaek/hrtz docs/PROTOCOL.md:159; … | 0 (3 encerradas) |
@@ -103,7 +103,7 @@ Lacunas encerradas — impossíveis com a evidência disponível:
 
 ### `sonix-codec`
 
-34 vetores, 29 comandos implementados, 3 lacunas declaradas.
+35 vetores, 29 comandos implementados, 4 lacunas declaradas.
 
 | comando | fio | semântica | proveniência |
 |---|---|---|---|
@@ -138,6 +138,7 @@ Lacunas encerradas — impossíveis com a evidência disponível:
 | `2.4 GHz lighting(0x05)` | ok | ok | parsiya/f108-pro ai-docs/hid-protocol.md:399-419; gha-projects/ak820-mac docs/receptor-24g.md:29-40 |
 | `2.4 GHz macro(0x09)` | ok | ok | parsiya/f108-pro ai-docs/macro-protocol.md:165-188; gha-projects/ak820-mac docs/receptor-24g.md:29-40 |
 | `FeatureFf13 keymap(ANSI)` | ok | ok | gha-projects/ak820-mac docs/PROTOCOL.md:78-113; parsiya/f108-pro ai-docs/key-map.md:5-16,20-160; wsclx/ak820pro-modder docs/MACOS-800A.md:139 (tabela ANSI; ISO sem índice) |
+| `BOOTLOADER/DFU` | ok | ok | docs/PROTOCOL-MAP.md §6 ("Fora de escopo — decisão do usuário"): OTA / firmware / bootloader / erase fora de escopo por decisão do usuário; re/vendor/bundle.pretty.js:101427-101433 (tabela OTA 128..134 da família A, recusada); crates/sonix-codec/src/profile.rs:181 (Capabilities.bootloader = false nos dois perfis); crates/sonix-codec/src/lib.rs:110 (PID_BOOTLOADER 0x7140, ISP) |
 | `ISO keymap` | ok | ok | wsclx/ak820pro-modder docs/MACOS-800A.md:139 (tabela ANSI; slot 98 sem índice); parsiya/f108-pro ai-docs/key-map.md:159 (só o layout 108 ANSI); crates/sonix-codec/src/feature_keymap.rs:752 (ISO_LAYOUT_SUPPORTED = false) |
 | `BLE 0xFEFE` | ok | ok | wsclx/ak820pro-modder docs/PROTOCOL.md:19-23 (0xFEFE = Bluetooth); crates/sonix-codec/src/lib.rs:91 (PIDS_OBSERVED inclui 0xFEFE); crates/sonix-codec/src/profile.rs:222 (resolve classifica por usage page, não por PID) |
 | `family-B device-info query` | ok | ok | parsiya/f108-pro ai-docs/hid-protocol.md:142-155 (só 0x20/0x01 é legível); crates/sonix-codec/src/profile.rs:157-177 (Capabilities.device_info só no perfil web) |
@@ -149,6 +150,7 @@ Lacunas encerradas — impossíveis com a evidência disponível:
 | `BLE 0xFEFE` | a pilha Bluetooth tem descritor e comandos próprios: nenhuma usage page de controle 0xFF13/0xFF67 e nenhum frame BLE em artefato algum, então não há o que modelar |
 | `ISO keymap` | nenhuma fonte publica light_index/key_index para ISO: a tabela do upstream é ANSI e o slot 98 aparece explicitamente sem índice de LED |
 | `family-B device-info query` | a família 0xFF13 é write-only fora da bateria: nenhum comando de consulta de device info aparece no documento do upstream |
+| `BOOTLOADER/DFU` | ISP/DFU entry é recusa de política, não lacuna de leiaute: imagem errada no bootloader deixa a placa sem resposta e sem recuperação verificada, então nenhum frame de OTA/ bootloader é montado (docs/PROTOCOL-MAP.md §6) |
 
 ### `ruilianwei-codec`
 

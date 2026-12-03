@@ -166,6 +166,26 @@ pub enum Error {
     #[error("JSON inválido no corpo do backup: {0}")]
     Json(#[from] serde_json::Error),
 
+    /// A exportação é create-only e o caminho já tem um arquivo.
+    #[error("`{path}` já existe: a exportação não sobrescreve backup")]
+    AlreadyExists {
+        /// Caminho recusado.
+        path: String,
+    },
+
+    /// Um arquivo recortado foi oferecido como fonte de restauração.
+    #[error(
+        "`{scope}` é exportação parcial, não backup completo: importe-a ou exporte `full` para restaurar"
+    )]
+    PartialExport {
+        /// Recorte que o arquivo carrega (`macros`, `profile 3`).
+        scope: String,
+    },
+
+    /// O perfil pedido não está no backup de origem.
+    #[error("perfil {0} não existe no backup de origem")]
+    ProfileMissing(u8),
+
     /// Falha de I/O ao ler o arquivo.
     #[error("erro de I/O: {0}")]
     Io(#[from] std::io::Error),

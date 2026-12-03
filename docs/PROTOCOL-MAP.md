@@ -16,8 +16,8 @@ opcode sozinho. Exemplos que quebram um dicionário global: `0x19` é `SET_LEDPA
 receptor CH585 e `SET_USERGIF` no teclado; `0x09` grava keymap no yc500 e opções de teclado
 no gen2; `SET_MACRO` é `0x0B` na base yc500 e `0x16` na classe concreta.
 
-**O que está contado.** **315 linhas** de comando em treze recortes de família: 102 Royuan
-(50 gen2 + 52 yc500), 119 CH585/SONIX (87 CH585 + 32 SONIX), 68 OEM SDK/VIA/睿联威
+**O que está contado.** **316 linhas** de comando em treze recortes de família: 102 Royuan
+(50 gen2 + 52 yc500), 120 CH585/SONIX (87 CH585 + 33 SONIX), 68 OEM SDK/VIA/睿联威
 (22 Nex Pro + 7 Nex LITE + 21 VIA + 18 RLW) e 26 das três famílias abertas para fechar a
 cobertura de pontos de envio (18 Pan1080, 7 transporte 24G/dongle, 1 áudio A5 5A). Cada linha
 é um par `(família, comando, opcode)` com direção, efeito, status nosso e o campo de
@@ -30,7 +30,7 @@ CH585 sob o nome `_OLED_BOOT`), 0 do `9fc7ce46.js` e 0 do `210f50c8.js` — esse
 entraram em `royuan · gen2` (`SET_LEDONOFF 0x05` e `SET_WANGBA_RESET 0xD6`). O que sobra são
 os dois boots, fora deste mapa por escopo (§6). Nenhum par foi descartado por conveniência.
 
-**PROVADO EM HARDWARE** 8 · **IMPLEMENTADO NÃO TESTADO** 271 · **NÃO IMPLEMENTADO** 5 · **RECUSADO COM MOTIVO** 23 · **NÃO EXISTE NESTE MODELO** 1 · **SEMÂNTICA NÃO DETERMINADA** 7 · **soma 315**
+**PROVADO EM HARDWARE** 8 · **IMPLEMENTADO NÃO TESTADO** 275 · **NÃO IMPLEMENTADO** 0 · **RECUSADO COM MOTIVO** 24 · **NÃO EXISTE NESTE MODELO** 1 · **SEMÂNTICA NÃO DETERMINADA** 8 · **soma 316**
 
 **Nota sobre Sonix e OEM/VIA/RLW.** Nenhum dos 138 pares `FEA_CMD_*` pertence a essas
 famílias: o app v4 é o app ROYUAN/0x3151, Sonix (`0x0C45`) está fora do catálogo dele, e
@@ -55,7 +55,7 @@ nosso codec, com a citação do upstream ou do vendor — estão marcadas como t
 `proofs/gen2-he65v2-slot12-accept.json` e `proofs/gen2-he65v2-magnetic-key12.json`.
 Nenhuma outra família tem placa nesta bancada; ausência de prova ali é ausência de bancada.
 
-## Tabela principal — 315 linhas
+## Tabela principal — 316 linhas
 
 <!-- BEGIN main-table -->
 | família | comando | opcode | direção | efeito | status | evidência |
@@ -174,7 +174,7 @@ Nenhuma outra família tem placa nesta bancada; ausência de prova ali é ausên
 | CH585 · mouse | `SET_RECOIL_MACRO` | `0x09` | SET | macro de recuo ("anti-recoil") | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/mouse_basic.rs:100` (`set_recoil_page`); golden `ch585-codec/tests/golden/onda_c.json` |
 | CH585 · mouse | `SET_DOWNCOUNT` | `0x0B` | SET | Always Fire / contagem regressiva | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/performance.rs:75` |
 | CH585 · mouse | `SET_KEY_RESPONSE` | `0x0C` | SET | latência de resposta da tecla; o hub chama o mesmo byte de Stable/Extreme (`opcodes.rs:54-56`) | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/performance.rs:80` |
-| CH585 · mouse | `SET_24G_TRUE_8K` | `0x0D` | SET | liga o 8K real no 2.4 GHz | NÃO IMPLEMENTADO | `ch585-codec/src/opcodes.rs:165-211` não tem `0x0D` |
+| CH585 · mouse | `SET_24G_TRUE_8K` | `0x0D` | SET | liga o 8K real no 2.4 GHz: `[0x0D, 1 ou 0]` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/performance.rs:92` (`set_true_8k`), opcode em `opcodes.rs:64`; golden `ch585-codec/tests/onda_d.rs:52` |
 | CH585 · mouse | `RESET_MOUSE` | `0x0E` | SET | reinicia o mouse (vendor dorme 300 ms) | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/info.rs:126` |
 | CH585 · mouse | `SET_SENSOR_DPI` | `0x10` | SET | grava os 8 estágios de DPI com cor | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/dpi.rs:246` |
 | CH585 · mouse | `SET_LIFT_CUTOFF` | `0x11` | SET | altura de lift-off | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/sensor.rs:216` |
@@ -186,7 +186,7 @@ Nenhuma outra família tem placa nesta bancada; ausência de prova ali é ausên
 | CH585 · mouse | `SET_ANGLE_TUNE` | `0x18` | SET | angle tune em complemento de dois | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/sensor.rs:277` |
 | CH585 · mouse | `SET_ALL_PARAMS_0` | `0x1F` | SET | grava perfil, debounce, roda, sleeps, taxa, LOD, correções, 8 taxas e latência num frame só | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/mouse_basic.rs:201` (`set_all_params_0`, struct `AllParams0`); golden `ch585-codec/tests/golden/onda_c.json` |
 | CH585 · mouse | `ENTER_BOOTLOADER` | `0x7F` | SET | entra no bootloader; não está na classe do app v4, só na tabela do hub | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/info.rs:135`, `transport.rs:193` |
-| CH585 · mouse | `GET_BUTTON` | `0x80` | GET | lê uma tecla; o vendor não usa (lê tudo com 0x81) | NÃO IMPLEMENTADO | `ch585-codec/src/opcodes.rs:188` só tem o enum; `buttons.rs:232` usa 0x81 |
+| CH585 · mouse | `GET_BUTTON` | `0x80` | GET | lê uma tecla; no fio o pedido é o `GET_ALL_BUTTONS 0x81`, porque o vendor nunca envia `0x80` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/buttons.rs:278` (`query_one` monta `[0x81, perfil, 1]`) e `:291` (`parse_one`); golden `ch585-codec/tests/onda_d.rs:144` |
 | CH585 · mouse | `GET_ALL_BUTTONS` | `0x81` | GET | lê a matriz de botões | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/buttons.rs:232` |
 | CH585 · mouse | `GET_PROFILE` | `0x82` | GET | perfil ativo | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/info.rs:93` |
 | CH585 · mouse | `GET_MACRO` | `0x83` | GET | lê o macro | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/macro_slots.rs:83` |
@@ -199,7 +199,7 @@ Nenhuma outra família tem placa nesta bancada; ausência de prova ali é ausên
 | CH585 · mouse | `GET_BATTERY` | `0x8A` | GET | bateria | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/info.rs:13` |
 | CH585 · mouse | `GET_DOWNCOUNT` | `0x8B` | GET | Always Fire | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/performance.rs:102` |
 | CH585 · mouse | `GET_KEY_RESPONSE` | `0x8C` | GET | latência da tecla | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/performance.rs:127` |
-| CH585 · mouse | `GET_24G_TRUE_8K` | `0x8D` | GET | 8K real ligado | NÃO IMPLEMENTADO | `ch585-codec/src/opcodes.rs:165-211` não tem `0x8D` |
+| CH585 · mouse | `GET_24G_TRUE_8K` | `0x8D` | GET | 8K real ligado, lido com igualdade em 1 | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/performance.rs:98` (`get_true_8k`) e `:108` (`parse_true_8k`); golden `ch585-codec/tests/onda_d.rs:68` |
 | CH585 · mouse | `GET_VERSION_AND_ID` | `0x8F` | GET | versão e ID do mouse | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/info.rs:31` |
 | CH585 · mouse | `GET_SENSOR_DPI` | `0x90` | GET | blocos de DPI | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/dpi.rs:237` |
 | CH585 · mouse | `GET_LIFT_CUTOFF` | `0x91` | GET | lift-off | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/sensor.rs:315` |
@@ -265,7 +265,7 @@ Nenhuma outra família tem placa nesta bancada; ausência de prova ali é ausên
 | SONIX · B (0xFF13) | `DEVICE_INFO` | — | GET | a família B **não tem** consulta de estado: `hid-protocol.md:142` "No State Query Commands" | NÃO EXISTE NESTE MODELO | `sonix-codec/src/unsupported.rs:67` e `:93` |
 | SONIX · B (0xFF13) | `ISO keymap` | — | SET | a tabela `key_index` publicada é ANSI; a tecla ISO ao lado do Z (slot 98) não tem índice | RECUSADO COM MOTIVO | `sonix-codec/src/unsupported.rs:32` |
 | SONIX · B (0xFF13) | `BLE 0xFEFE` | — | — | pilha Bluetooth com descritor e comandos próprios; nenhum frame em artefato | RECUSADO COM MOTIVO | `sonix-codec/src/unsupported.rs:50` |
-| SONIX · B (0xFF13) | `BOOTLOADER/DFU` | — | — | entrada de ISP: nenhum projeto aberto implementa | NÃO IMPLEMENTADO | `sonix-codec/src/profile.rs:152` (`bootloader: false`) |
+| SONIX · B (0xFF13) | `BOOTLOADER/DFU` | — | — | entrada de ISP recusada por política: imagem errada no bootloader deixa a placa sem resposta e sem recuperação verificada (§6) | RECUSADO COM MOTIVO | `sonix-codec/src/unsupported.rs:113` (`BOOTLOADER_DFU`) e `:157` (`bootloader_entry` devolve `Unsupported`); teste de ausência de envio `sonix-codec/tests/bootloader_refusal.rs:44` |
 | SONIX · A (AA 55) | `GET_DEVICE_INFO` | `0x10` | GET | identifica a placa | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/device_info.rs:15` e `:85` |
 | SONIX · A (AA 55) | `SET_LED_EFFECT` | `0x23` | SET | efeito global | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/lighting.rs:420` |
 | SONIX · A (AA 55) | `GET_LED_EFFECT` | `0x13` | GET | lê o efeito | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/lighting.rs:425` |
@@ -280,7 +280,8 @@ Nenhuma outra família tem placa nesta bancada; ausência de prova ali é ausên
 | SONIX · A (AA 55) | `TFT_CHUNK_ACK` | `0x41` | resposta | ack de chunk | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/ack.rs:202` |
 | SONIX · A (AA 55) | `WIRELESS_LIGHTING` | `0x05` | SET | luz pelo receptor | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/wireless.rs:194` |
 | SONIX · A (AA 55) | `WIRELESS_MACRO` | `0x09` | SET | macro pelo receptor | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/wireless.rs:236` |
-| SONIX · A (AA 55) | `CLOCK/SLEEP` | — | SET | os layouts estão no upstream, mas não foram transcritos para o perfil A | NÃO IMPLEMENTADO | `sonix-codec/src/feature_settings.rs:41` só monta o perfil B |
+| SONIX · A (AA 55) | `CLOCK` | `0x34` sub 52 | SET | acerta o RTC: `AA 34 18 00 00 00 01 00 5A 01 5A aa mm dd hh mi ss dia-da-semana` | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/feature_settings.rs:336` (`web_clock_packet`); golden byte a byte `sonix-codec/tests/family_a_clock.rs:36` |
+| SONIX · A (AA 55) | `SLEEP` | — | — | a tabela do perfil A, lida inteira, não tem comando de sleep: só 52 (relógio) e 53 (`SET_MUSIC_DATA`) | SEMÂNTICA NÃO DETERMINADA | `sonix-codec/src/feature_settings.rs:363` (`WEB_SLEEP_UNDETERMINED`) e `:373` (`web_sleep_packet` recusa); tabela em `re/vendor/bundle.pretty.js:101371-101438` |
 | OEM SDK · Nex Pro | `EncryptionData` | `0x01` (1) | host→dev | identidade do receptor/dongle | IMPLEMENTADO NÃO TESTADO | `crates/oemsdk-codec/src/transport.rs:236` |
 | OEM SDK · Nex Pro | `PCDriverStatus` | `0x02` (2) | host→dev | informa ao mouse se o driver do PC está ativo | IMPLEMENTADO NÃO TESTADO | `crates/oemsdk-codec/src/status.rs:31` |
 | OEM SDK · Nex Pro | `DeviceOnLine` | `0x03` (3) | host→dev | estado de sono e endereço RF | IMPLEMENTADO NÃO TESTADO | `crates/oemsdk-codec/src/transport.rs:224` |
@@ -441,13 +442,13 @@ frame. Zero linhas Royuan continuam sem frame; as duas semânticas abertas do ge
 lacuna de código, são dúvida de nome que §5 mantém fora da lista de trabalho. As recusas
 continuam as mesmas (`0x01`/`0x02` da blocklist e o OTA `0xBA`).
 
-## 2. CH585 (mouse e receptor) e SONIX — 119 linhas
+## 2. CH585 (mouse e receptor) e SONIX — 120 linhas
 
-**CH585 — 87 linhas (66 mouse + 21 receptor): 0 provadas, 73 implementadas, 3 faltando,
+**CH585 — 87 linhas (66 mouse + 21 receptor): 0 provadas, 76 implementadas, 0 faltando,
 8 recusadas, 3 com semântica aberta.** O mouse é `CommonMSCH585` (`960b540a.js`), frame de 64 B com checksum no byte
 7; o receptor é `CommonDgCh585` (`80abe9f8.js`) sobre `CommonDongle` (`fb90a2fd.js`), com o
 serviço de boot/tela em `020f657e.js`. Nenhum mouse CH585 existe nesta bancada, por isso
-zero provas — inclusive nos 73 frames que o código monta byte a byte. Oito recusas: o LED do
+zero provas — inclusive nos 76 frames que o código monta byte a byte. Oito recusas: o LED do
 corpo (`0x17`/`0x97`), cujo payload está publicado mas a crate recusa antes de decidir se o
 leiaute do app v4 é o mesmo da EM5 PRO, e o bloco de boot/flash da tela do receptor
 (`0x30`–`0x32`, `0xB0`–`0xB2`), que fica sem builder por risco de brick (§6).
@@ -460,8 +461,11 @@ háptico (`0x48`/`0xC8`), upload automático na troca de nível (`0x47`) e limpe
 (`0x6E`). Todo esse bloco tem builder em `ch585-codec/src/magnetic.rs` e golden em
 `tests/golden/onda_c.json`; o `0x46` (`set获取按键行程`) continua com semântica aberta —
 manda só o opcode, corpo zerado, e espera ACK: o nome promete leitura, o método é escrita.
-Três comandos do mouse seguem sem frame: `0x0D`/`0x8D` (8K real, ausentes da tabela de
-opcodes) e `0x80` (`GET_BUTTON`, que o vendor nunca envia — lê tudo com `0x81`).
+Três comandos do mouse ficaram sem frame até a última onda e agora o têm: `0x0D`/`0x8D`
+(8K real, builder e decoder em `performance.rs`) e `0x80` (`GET_BUTTON`), cujo pedido no fio é
+o `0x81` do vendor — `getButton(profile, keyNo)` lê a matriz inteira e fatia uma tecla, então o
+builder emite `[0x81, perfil, 1]` e o decoder corta os 64 bytes; montar `0x80` seria inventar
+um comando que o vendor não envia.
 
 **Três semânticas abertas** (as demais linhas são determinadas): `0x99` do mouse
 (`Get_获取按键模组`, sem chamador), `0x46` do bloco magnético e, no receptor, `0xAF`
@@ -480,14 +484,27 @@ ficam registradas na evidência sem mudar o status: `0x1A` (`SET_RESERT` vs
 | `0xB0` | `GET_OLEDBOOTLOADER` | `GET_OLED_BOOT` | mesma leitura, nome diferente |
 | `0xB1` | `GET_OLEDBOOTCHECKSUM` | `GET_OLED_BOOTSTART` | **semânticas diferentes**: checksum × partida |
 
-**SONIX — 32 linhas (17 no perfil B/0xFF13 + 15 no perfil A/AA 55): 0 provadas,
-27 implementadas, 2 faltando, 2 recusadas, 1 não existe neste modelo.** O ponto que domina a
+**SONIX — 33 linhas (17 no perfil B/0xFF13 + 16 no perfil A/AA 55): 0 provadas,
+28 implementadas, 0 faltando, 3 recusadas, 1 com semântica aberta, 1 não existe neste
+modelo.** O ponto que domina a
 leitura: **zero** dos 138 pares do bundle pertence a Sonix — o app v4 não carrega
 `0x0C45:0x8009/0x800A`. O que existe no nosso codec veio de dois projetos MIT
 (`wsclx/ak820pro-modder` e `parsiya/f108-pro`), então a linha é "o que o nosso codec
 codifica", não "o que o vendor declara". A linha `NÃO EXISTE NESTE MODELO` é a consulta de
 estado do perfil B: o documento do upstream diz "No State Query Commands"; é limitação do
 firmware, não lacuna nossa.
+
+**O que fechou no SONIX.** O relógio do perfil A saiu de "leiaute não transcrito" para frame
+conferido: `web_clock_packet` monta `AA 34 18 00 00 00 01 00 5A 01 5A aa mm dd hh mi ss wd`,
+com o `contentSize` de 24 do `xF` (não os 10 bytes de payload) e a flag de último pacote no
+byte 6, e `sonix-codec/tests/family_a_clock.rs` compara byte a byte — o frame nunca foi enviado
+a uma placa. O bootloader/DFU do perfil B deixou de ser "falta" e virou recusa: `BOOTLOADER_DFU`
+e `bootloader_entry` devolvem `Unsupported` antes de qualquer byte, e
+`sonix-codec/tests/bootloader_refusal.rs` varre o crate inteiro e reprova se algum builder
+montar um byte de OTA (`0x80`–`0x86`). O sleep do perfil A ficou `SEMÂNTICA NÃO DETERMINADA`,
+não "falta": a tabela de comandos do perfil A, lida inteira em
+`re/vendor/bundle.pretty.js:101371-101438`, não tem comando de sleep — só 52 (relógio) e 53
+(`SET_MUSIC_DATA`) —, então `web_sleep_packet` recusa em vez de inventar um byte.
 
 ## 2A. Pan1080 — 18 linhas
 
@@ -562,30 +579,35 @@ O app oficial também sobe seis executáveis (`rhythm_service` 3839, `screen_cap
 `iot_manager_rs` 6015). Três têm equivalente nosso (`epomaker-music`, `epomaker-screen`,
 `epomaker-sensors`), um (`common_hid_rs`) é substituído pela nossa camada hidraw e um
 (`keyboard_monitor_service`) não tem consumidor localizado no bundle. Nada disso é linha de
-comando de teclado e por isso não entra nas 315. Detalhe e citações:
+comando de teclado e por isso não entra nas 316. Detalhe e citações:
 `re/analysis/protocol-map/by-family/servicos-e-apps.md`.
 
-## 5. O que falta — 5 comandos
+## 5. O que falta — 0 comandos
 
-A lista de trabalho caiu de 99 para 5 linhas: 3 no mouse CH585 e 2 no SONIX. Todas as linhas
-Royuan (102), Pan1080 (14), RLW (2), transporte (2) e áudio (1) que faltavam ganharam frame;
-as recusas por política (§6) não entram nesta lista.
+A lista de trabalho fechou. As cinco linhas que faltavam na rodada anterior saíram da coluna
+"falta" por três caminhos diferentes, e nenhuma delas continua sendo trabalho de código:
+três ganharam frame, uma virou recusa tipada e uma virou semântica não determinada com prova
+de que o comando não existe no bundle.
 
-| família | opcode | comando | por que continua faltando |
+| família | opcode | comando | o que aconteceu |
 |---|---|---|---|
-| CH585 · mouse | `0x0D` | `SET_24G_TRUE_8K` | ausente de `ch585-codec/src/opcodes.rs:165-211`; o frame de `0x1F` não carrega o bit de 8K real |
-| CH585 · mouse | `0x8D` | `GET_24G_TRUE_8K` | idem, a leitura simétrica |
-| CH585 · mouse | `0x80` | `GET_BUTTON` | o vendor nunca envia `0x80`; lê as 16 teclas com `GET_ALL_BUTTONS 0x81` (`ch585-codec/src/buttons.rs:232`) |
-| SONIX · B (0xFF13) | — | `BOOTLOADER/DFU` | entrada de ISP; nenhum projeto aberto implementa (`sonix-codec/src/profile.rs:181`) |
-| SONIX · A (AA 55) | — | `CLOCK/SLEEP` | o leiaute do perfil A não foi transcrito; só o perfil B tem builder (`sonix-codec/src/feature_settings.rs:41`) |
+| CH585 · mouse | `0x0D` | `SET_24G_TRUE_8K` | `performance::set_true_8k` monta `[0x0D, 1 ou 0]`; golden em `ch585-codec/tests/onda_d.rs` |
+| CH585 · mouse | `0x8D` | `GET_24G_TRUE_8K` | `performance::get_true_8k` monta `[0x8D]` e `parse_true_8k` lê com igualdade em 1; golden idem |
+| CH585 · mouse | `0x80` | `GET_BUTTON` | `buttons::query_one` emite o frame real do vendor, `[0x81, perfil, 1]`, e `parse_one` fatia a tecla |
+| SONIX · B (0xFF13) | — | `BOOTLOADER/DFU` | recusa tipada (`BOOTLOADER_DFU`, `bootloader_entry`) e teste que prova ausência de envio |
+| SONIX · A (AA 55) | — | `SLEEP` | a tabela do perfil A não tem comando de sleep; `web_sleep_packet` recusa |
 
-**A divergência da onda C.** O relatório da onda falava em 53 comandos fechados; o código
-entrega 48 linhas novas mais 7 recusas. As três linhas de mouse acima são a diferença: os 54
-fixtures de `tests/golden/onda_c.json` cobrem `0x40`–`0x48`, `0xC0`–`0xC8`, os básicos, o
-receptor, o Pan1080, o RLW, o transporte e o áudio, mas não têm frame para `0x0D`, `0x8D` nem
-`0x80` — por isso o status delas não mudou. Os dois SONIX nunca estiveram no escopo da onda.
-A lacuna restante é de código, não de bancada: os payloads estão publicados no chunk; falta
-escrever o frame e o vetor.
+**Por que os dois SONIX não viraram código.** O bootloader é recusa de política (§6), não
+leiaute faltando: os bytes de OTA `0x80`–`0x86` estão publicados em
+`re/vendor/bundle.pretty.js:101427-101433` e é justamente por isso que a recusa é explícita.
+O sleep do perfil A é o oposto: a tabela do perfil A (`bundle.pretty.js:101371-101438`) não
+tem verbo de sleep — só 52 (relógio) e 53 (`SET_MUSIC_DATA`) —, então não há byte a montar e
+`web_sleep_packet` devolve `Unsupported` com o motivo.
+
+**O que resta na tabela, então.** Nada de "não implementado": as 316 linhas são 8 provadas,
+275 implementadas sem placa, 24 recusadas com motivo, 8 com semântica aberta e 1 que o
+firmware do modelo não tem. A lacuna de código é zero; o que sobra é bancada ausente, recusa
+deliberada e dúvida de nome.
 
 ## 6. Fora de escopo — decisão do usuário
 
@@ -617,16 +639,16 @@ campo de evidência em toda linha, e falha se a soma por status não fechar com 
 linhas. Saída desta versão:
 
 ```
-docs/PROTOCOL-MAP.md — 315 linhas de comando
-status: PROVADO EM HARDWARE 8 · IMPLEMENTADO NÃO TESTADO 271 · NÃO IMPLEMENTADO 5 · RECUSADO COM MOTIVO 23 · NÃO EXISTE NESTE MODELO 1 · SEMÂNTICA NÃO DETERMINADA 7
-soma por status: 315 | linhas na tabela: 315
+docs/PROTOCOL-MAP.md — 316 linhas de comando
+status: PROVADO EM HARDWARE 8 · IMPLEMENTADO NÃO TESTADO 275 · NÃO IMPLEMENTADO 0 · RECUSADO COM MOTIVO 24 · NÃO EXISTE NESTE MODELO 1 · SEMÂNTICA NÃO DETERMINADA 8
+soma por status: 316 | linhas na tabela: 316
 por família:
   royuan · gen2: 50 = PROVADO EM HARDWARE 8 · IMPLEMENTADO NÃO TESTADO 38 · RECUSADO COM MOTIVO 2 · SEMÂNTICA NÃO DETERMINADA 2
   royuan · yc500: 52 = IMPLEMENTADO NÃO TESTADO 51 · RECUSADO COM MOTIVO 1
-  CH585 · mouse: 66 = IMPLEMENTADO NÃO TESTADO 59 · NÃO IMPLEMENTADO 3 · RECUSADO COM MOTIVO 2 · SEMÂNTICA NÃO DETERMINADA 2
+  CH585 · mouse: 66 = IMPLEMENTADO NÃO TESTADO 62 · RECUSADO COM MOTIVO 2 · SEMÂNTICA NÃO DETERMINADA 2
   CH585 · receptor: 21 = IMPLEMENTADO NÃO TESTADO 14 · RECUSADO COM MOTIVO 6 · SEMÂNTICA NÃO DETERMINADA 1
-  SONIX · B (0xFF13): 17 = IMPLEMENTADO NÃO TESTADO 13 · NÃO IMPLEMENTADO 1 · RECUSADO COM MOTIVO 2 · NÃO EXISTE NESTE MODELO 1
-  SONIX · A (AA 55): 15 = IMPLEMENTADO NÃO TESTADO 14 · NÃO IMPLEMENTADO 1
+  SONIX · B (0xFF13): 17 = IMPLEMENTADO NÃO TESTADO 13 · RECUSADO COM MOTIVO 3 · NÃO EXISTE NESTE MODELO 1
+  SONIX · A (AA 55): 16 = IMPLEMENTADO NÃO TESTADO 15 · SEMÂNTICA NÃO DETERMINADA 1
   OEM SDK · Nex Pro: 22 = IMPLEMENTADO NÃO TESTADO 18 · RECUSADO COM MOTIVO 4
   OEM SDK · Nex LITE: 7 = IMPLEMENTADO NÃO TESTADO 7
   VIA · QMK: 21 = IMPLEMENTADO NÃO TESTADO 21
@@ -648,7 +670,7 @@ bundle: /home/ravi/projects/epomaker-linux/re/vendor/app_v4/resources/app/dist/j
 pontos de envio: 285
   named 185 · literal 37 · indirect 62 · payload 1 · gap 0 · indeterminate 0
 cobertura: 285/285 (100.0%)
-mapa: 315 linhas, 13 famílias
+mapa: 316 linhas, 13 famílias
 
 FRESTAS (pontos de envio sem linha no mapa), por família:
   (nenhuma)

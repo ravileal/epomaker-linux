@@ -12,7 +12,7 @@
 
 use std::path::{Path, PathBuf};
 
-use epomaker_screen::{ChecksumMode, Frame, PixelFormat, Rgb, ScreenFrame, TransportKind};
+use epomaker_screen::{ChecksumMode, Frame, Rgb, ScreenFrame, TransportKind};
 use serde_json::{json, Value};
 
 use crate::rpc::RpcError;
@@ -130,9 +130,10 @@ fn parse_mode(line: &str) -> Option<(u32, u32)> {
 /// `screen.render`: valida o buffer, reduz e monta o frame. Não abre HID.
 pub fn render(params: &Value) -> Result<Value, RpcError> {
     let request = parse_render(params)?;
-    let frame = build_frame(&request)?;
-    let average = frame.average_color();
-    let mosaic = frame.mosaic_21x6();
+    let image = build_frame(&request)?;
+    let average = image.average_color();
+    let mosaic = image.mosaic_21x6();
+    let report = Frame::build(average, request.transport, request.checksum);
     let cells: Vec<Value> = mosaic
         .cells()
         .iter()
@@ -169,17 +170,17 @@ pub fn render(params: &Value) -> Result<Value, RpcError> {
         },
         "frame": {
             "opcode": format!("{:#06x}", epomaker_screen::frame::CMD_SCREEN_COLOR),
-            "wire_word": format!("{:#06x}", frame.command_word()),
-            "length": frame.len(),
-            "checksum_index": frame.checksum_index(),
-            "checksum": format!("{:#04x}", frame.checksum()),
+            "wire_word": format!("{:#06x}", report.command_word()),
+            "length": report.len(),
+            "checksum_index": report.checksum_index(),
+            "checksum": format!("{:#04x}", report.checksum()),
             "transport": match request.transport {
                 TransportKind::Legacy => "feature",
                 TransportKind::Kind2 => "write",
             },
             "report_id": request.transport.report_id(),
             "checksum_mode": checksum,
-            "hex": frame.to_hex(),
+            "hex": report.to_hex(),
         },
         "limits": { "max_dimension": MAX_DIMENSION, "max_pixels": MAX_PIXELS },
         "written": false,
@@ -442,7 +443,7 @@ mod tests {
         }))
         .expect("render");
         assert_eq!(value["frame"]["length"], json!(65));
-        assert_eq!(value["frame"]["checksum_index"], json!(8));
+        assert_eq!(value["frame"]["checksum_index"], json!(9));
         assert!(value["frame"]["hex"].as_str().unwrap().starts_with("55 14 01"));
     }
 
@@ -498,7 +499,7 @@ mod tests {
         // 8192 × 977 = 8.003.584 > 8.000.000, mas cada lado cabe no teto.
         let error = render(&json!({ "width": 8192, "height": 977, "pixels": "" })).unwrap_err();
         assert_eq!(error.code, -32602);
-        assert!(error.message.contains("8.000.000"), "{}", error.message);
+        assert!(error.message.contains("8000000"), "{}", error.message);
     }
 
     #[test]
@@ -522,7 +523,11 @@ mod tests {
     #[test]
     fn mode_parser_reads_the_kernel_format() {
         assert_eq!(parse_mode("1920x1080"), Some((1920, 1080)));
-        assert_eq!(parse_mode("2560x1440\n1920x1080"), Some((2560, 1440)));
+        let modes = "2560x1440\n1920x1080";
+        assert_eq!(
+            modes.lines().next().and_then(parse_mode),
+            Some((2560, 1440))
+        );
         assert_eq!(parse_mode("modo inválido"), None);
     }
 

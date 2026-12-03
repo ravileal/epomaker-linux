@@ -76,4 +76,48 @@ pub enum Error {
 
     #[error("protocol version {version:#06x} is older than the required {minimum:#06x}")]
     ProtocolTooOld { version: u16, minimum: u16 },
+
+    /// A matrix announced by a definition is empty or wider than QMK allows.
+    #[error("invalid matrix: {rows} rows, {cols} cols (limits {max_rows}/{max_cols}, both ≥ 1)")]
+    InvalidMatrix {
+        rows: u8,
+        cols: u8,
+        max_rows: u8,
+        max_cols: u8,
+    },
+
+    /// A mandatory field of the VIA JSON is not present at all.
+    #[error("required field `{field}` is missing from the VIA JSON")]
+    MissingField { field: &'static str },
+
+    /// A field is present but its value cannot be used.
+    #[error("field `{field}` has an invalid value `{value}`: {reason}")]
+    InvalidField {
+        field: &'static str,
+        value: String,
+        reason: &'static str,
+    },
+
+    /// The file declares a format generation this build does not write.
+    #[error("VIA JSON format version {found} is not supported (this build writes {current})")]
+    UnsupportedFormatVersion { found: u32, current: u32 },
+
+    /// The file names a format tag other than the one this module reads.
+    #[error("unknown keymap format `{found}`, expected `{expected}`")]
+    UnknownFormat {
+        found: String,
+        expected: &'static str,
+    },
+
+    /// A layer of a keymap file does not fill the matrix.
+    #[error("layer {layer} has {found} keycodes, the matrix holds {expected}")]
+    KeymapShape {
+        layer: usize,
+        found: usize,
+        expected: usize,
+    },
+
+    /// JSON that does not parse, or does not have the expected shape.
+    #[error("invalid VIA JSON: {0}")]
+    Json(String),
 }

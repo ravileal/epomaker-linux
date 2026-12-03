@@ -84,23 +84,89 @@ pub fn run() -> FamilyReport {
     h.finish()
 }
 
-/// The three gaps the upstream still does not close, with the proof and the
-/// refusal vector.
+/// As quatro lacunas encerradas da família, cada uma com a prova e o vetor de
+/// recusa.
+///
+/// * `BLE 0xFEFE` — a pilha Bluetooth tem descritor e comandos próprios: não
+///   expõe as usage pages de controle `0xFF13`/`0xFF67` e nenhum frame BLE
+///   aparece em artefato algum.
+/// * `ISO keymap` — nenhuma fonte publica `light_index`/`key_index` para ISO: a
+///   tabela do upstream é ANSI e o slot 98 fica explicitamente sem índice de
+///   LED.
+/// * `family-B device-info query` — a família `0xFF13` é write-only fora da
+///   bateria (`0x20`/`0x01`), então não há consulta de device info a montar.
+/// * `BOOTLOADER/DFU` — recusa de política, não de leiaute: `docs/PROTOCOL-MAP.md`
+///   §6 põe OTA/firmware/bootloader/erase na blocklist, os bytes OTA da família
+///   A (`re/vendor/bundle.pretty.js:101427-101433`) ficam sem builder e o
+///   caminho é o PID de ISP `0x7140`.
 ///
 /// The table is `sonix_codec::UNSUPPORTED`, the same one the crate documents:
-/// report and code cannot diverge.
+/// report and code cannot diverge. The set is asserted name by name, so a gap
+/// removed or renamed without intent fails here — not just a changed count.
 fn closed_paths(h: &mut Harness) {
     use sonix_codec::feature_keymap::ISO_LAYOUT_SUPPORTED;
     use sonix_codec::profile::Profile;
     use sonix_codec::unsupported::{
-        feature_device_info_query, BLE_STACK, FEATURE_DEVICE_INFO, ISO_KEYMAP,
+        feature_device_info_query, BLE_STACK, BOOTLOADER_DFU, FEATURE_DEVICE_INFO, ISO_KEYMAP,
+        OTA_COMMAND_BYTES,
     };
-    use sonix_codec::UNSUPPORTED;
+    use sonix_codec::{bootloader_entry, Error, PID_BOOTLOADER, UNSUPPORTED};
 
-    assert_eq!(UNSUPPORTED.len(), 3, "três lacunas encerradas");
-    for entry in UNSUPPORTED {
+    const EXPECTED: [(&str, &str); 4] = [
+        ("BLE 0xFEFE", "0xFF13/0xFF67"),
+        ("ISO keymap", "ANSI"),
+        ("family-B device-info query", "write-only"),
+        ("BOOTLOADER/DFU", "PROTOCOL-MAP"),
+    ];
+
+    assert_eq!(
+        UNSUPPORTED.len(),
+        EXPECTED.len(),
+        "quatro lacunas encerradas"
+    );
+    let commands: Vec<&str> = UNSUPPORTED.iter().map(|entry| entry.command).collect();
+    assert_eq!(
+        commands,
+        EXPECTED
+            .iter()
+            .map(|(command, _)| *command)
+            .collect::<Vec<_>>(),
+        "o conjunto de lacunas encerradas, na ordem do relatório"
+    );
+    for (entry, (command, reason)) in UNSUPPORTED.iter().zip(EXPECTED) {
+        assert_eq!(entry.command, command, "lacuna renomeada");
+        assert!(
+            entry.why.contains(reason),
+            "{} perdeu o motivo ({reason}): {}",
+            entry.command,
+            entry.why
+        );
+        assert!(!entry.evidence.is_empty(), "{} sem prova", entry.command);
+        assert!(
+            entry.evidence.iter().all(|source| source.contains(':')),
+            "{} tem prova sem arquivo:linha",
+            entry.command
+        );
         h.closed(entry.command, entry.why);
     }
+
+    // BOOTLOADER/DFU: a lacuna nova também precisa do vetor que prova a recusa,
+    // senão vira uma linha de relatório sem teste. Os bytes OTA existem na
+    // tabela da família A; o que não existe é um caminho que os envie.
+    let refused = bootloader_entry();
+    h.record(
+        "BOOTLOADER/DFU",
+        BOOTLOADER_DFU.evidence,
+        matches!(
+            &refused,
+            Err(Error::Unsupported(why)) if why.contains("PROTOCOL-MAP")
+        ),
+        OTA_COMMAND_BYTES == [128, 129, 130, 131, 132, 133, 134]
+            && PID_BOOTLOADER == 0x7140
+            && !Profile::FeatureFf13.capabilities().bootloader
+            && !Profile::WebAa55.capabilities().bootloader,
+        "sem builder: bootloader_entry devolve Error::Unsupported citando PROTOCOL-MAP §6",
+    );
 
     // ISO: a flag e a busca concordam — não há índice inventado.
     h.record(
@@ -757,13 +823,65 @@ mod tests {
 
     /// The sonix catalogue on its own: another family's in-progress vector must
     /// not hide a sonix failure, so this asserts the block independently.
+    ///
+    /// Besides the totals, it checks the report is internally consistent: every
+    /// closed gap has exactly one vector proving the refusal, no closed gap is
+    /// also listed as implemented, and every implemented command has exactly one
+    /// vector. A gap cannot hide as coverage, nor the other way around.
     #[test]
     fn sonix_family_has_no_failures_and_no_uncovered_command() {
         let report = run();
         assert!(report.failures().is_empty(), "{:?}", report.failures());
         assert!(report.uncovered().is_empty(), "{:?}", report.uncovered());
-        assert_eq!(report.vectors.len(), 34);
+        assert_eq!(
+            report.vectors.len(),
+            35,
+            "34 vetores + a recusa do bootloader"
+        );
         assert_eq!(report.implemented.len(), 29);
-        assert_eq!(report.declared_gaps(), 3);
+        assert!(
+            report.gaps.is_empty(),
+            "lacuna aberta nova: {:?}",
+            report.gaps
+        );
+        assert_eq!(
+            report.declared_gaps(),
+            4,
+            "quatro lacunas encerradas, nenhuma aberta"
+        );
+        assert_eq!(report.closed.len(), 4);
+
+        for gap in &report.closed {
+            assert!(
+                !report.implemented.contains(&gap.command),
+                "lacuna listada como implementada: {}",
+                gap.command
+            );
+            assert_eq!(
+                report
+                    .vectors
+                    .iter()
+                    .filter(|v| v.command == gap.command)
+                    .count(),
+                1,
+                "lacuna sem vetor único de recusa: {}",
+                gap.command
+            );
+        }
+        for command in &report.implemented {
+            assert_eq!(
+                report
+                    .vectors
+                    .iter()
+                    .filter(|v| v.command == *command)
+                    .count(),
+                1,
+                "comando coberto com vetor ausente ou duplicado: {command}"
+            );
+            assert!(
+                !report.closed.iter().any(|gap| gap.command == *command),
+                "comando coberto também listado como lacuna: {command}"
+            );
+        }
     }
 }
