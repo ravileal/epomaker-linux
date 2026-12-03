@@ -21,11 +21,12 @@ use royuan_codec::macro_edit::{Macro, MACRO_SLOTS, SLOT_BYTES};
 use royuan_codec::read::Framing;
 use royuan_codec::{Family, Os};
 
-use crate::frame::{self, NullIo, Outcome, SlotIo, WritePlan};
-use crate::macros::{self, ConfirmedMacro, MacroIo, MacroOutcome, MacroRow, NullMacroIo};
+use crate::frame::{self, Outcome, SlotIo, WritePlan};
+use crate::macros::{self, ConfirmedMacro, MacroIo, MacroOutcome, MacroRow};
 use crate::mouse::{
     ConfirmedMouse, MouseIo, MouseOutcome, MouseSnapshot,
 };
+use crate::writeflow::NullIo;
 use crate::settings::{
     ConfirmedSetting, SettingIo, SettingOutcome, SettingsSnapshot,
 };
@@ -247,7 +248,7 @@ impl MacroIo for HidMacroIo {
 pub fn write_macro(accepted: &ConfirmedMacro) -> Result<MacroOutcome, String> {
     let plan = accepted.plan();
     if plan.dry_run {
-        return Ok(macros::execute(&mut NullMacroIo, accepted));
+        return Ok(macros::execute(&mut NullIo, accepted));
     }
     let mut io = HidMacroIo::open(plan.vendor_id, plan.product_id, Family::Gen2)?;
     let _ = io.transport.get(op::IDENTIFY, &[]);
@@ -383,7 +384,7 @@ pub fn read_mouse(
 pub fn write_mouse(accepted: &ConfirmedMouse) -> Result<MouseOutcome, String> {
     let plan = accepted.plan();
     if plan.dry_run {
-        return Ok(crate::mouse::execute(&mut crate::mouse::NullMouseIo, accepted));
+        return Ok(crate::mouse::execute(&mut NullIo, accepted));
     }
     let mut io = HidMouseIo::open(plan.vendor_id, plan.product_id)?;
     std::thread::sleep(Duration::from_millis(10));
@@ -439,7 +440,7 @@ pub fn write_setting(accepted: &ConfirmedSetting) -> Result<SettingOutcome, Stri
     let plan = accepted.plan();
     if plan.dry_run {
         return Ok(crate::settings::execute(
-            &mut crate::settings::NullSettingIo,
+            &mut NullIo,
             accepted,
         ));
     }

@@ -17,20 +17,33 @@
 //!   write, region backup/restore.
 //! * [`app`] — the egui window.
 
+pub mod about_page;
 pub mod app;
+pub mod backup_page;
+pub mod confirm;
 pub mod device;
+pub mod fn_page;
+pub mod events;
 pub mod fnpage;
 pub mod frame;
+pub mod gates;
+pub mod keyboard;
 pub mod keygrid;
 pub mod layout;
+pub mod macro_page;
 pub mod macros;
 pub mod mouse;
+pub mod mouse_page;
+pub mod prelude;
 pub mod screen;
+pub mod screen_page;
 pub mod session;
 pub mod settings;
+pub mod settings_page;
 pub mod theme;
 pub mod usage;
 pub mod widgets;
+pub mod writeflow;
 
 pub use app::GuiApp;
 pub use frame::WritePlan;

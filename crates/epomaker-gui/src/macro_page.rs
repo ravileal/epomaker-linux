@@ -1,0 +1,668 @@
+//! The Macro screen: reading the block, editing one slot and saving
+//! it through the shared write engine.
+
+#[allow(unused_imports)]
+use crate::prelude::*;
+
+/// An open macro slot in the editor.
+#[derive(Clone, Debug)]
+pub(crate) struct MacroEditor {
+    pub(crate) slot: usize,
+    pub(crate) name: String,
+    pub(crate) text: String,
+    pub(crate) draft: Option<MacroDraft>,
+    pub(crate) error: Option<String>,
+    /// What the slot held when it was opened (empty for a free slot).
+    pub(crate) before_text: String,
+    pub(crate) before_bytes: [u8; 256],
+    /// `true` when the slot was free, i.e. this is an insert.
+    pub(crate) free_slot: bool,
+    /// Where this editor came from: a board read or a local fixture.
+    pub(crate) source: Source,
+}
+
+pub(crate) struct MacroPage {
+    pub(crate) macro_rows: Vec<MacroRow>,
+    pub(crate) macro_skipped: Vec<String>,
+    pub(crate) macro_echoed_pages: u8,
+    pub(crate) macro_empty_slots: usize,
+    pub(crate) macro_source: Option<Source>,
+    pub(crate) macro_editor: Option<MacroEditor>,
+    pub(crate) macro_outcome: Option<(u8, MacroOutcome)>,
+}
+
+impl Default for MacroPage {
+    fn default() -> Self {
+        Self {
+            macro_rows: Vec::new(),
+            macro_skipped: Vec::new(),
+            macro_echoed_pages: 0,
+            macro_empty_slots: 0,
+            macro_source: None,
+            macro_editor: None,
+            macro_outcome: None,
+        }
+    }
+}
+
+impl GuiApp {
+    /// A local fixture, never device content: the editor needs something to
+    /// show when no board is attached.
+    pub(crate) fn load_sample(&mut self) {
+        let text = macros::example_text(0);
+        let draft = macros::draft_from_text(&text);
+        self.pages.macro_page.macro_editor = Some(MacroEditor {
+            slot: 0,
+            name: "Exemplo local".to_string(),
+            draft: draft.as_ref().ok().cloned(),
+            error: draft.err(),
+            before_text: String::new(),
+            before_bytes: [0u8; 256],
+            free_slot: true,
+            source: Source::Capture,
+            text,
+        });
+        self.pages.keyboard.sample_loaded = true;
+        self.note(
+            true,
+            "exemplo local carregado: fixture do repositório, não é conteúdo lido da placa",
+        );
+    }
+    pub(crate) fn open_macro_row(&mut self, row: &MacroRow) {
+        let draft = macros::draft_from_text(&row.text);
+        self.pages.macro_page.macro_editor = Some(MacroEditor {
+            slot: row.index,
+            name: row.name.clone(),
+            draft: draft.as_ref().ok().cloned(),
+            error: draft.err(),
+            before_text: row.text.clone(),
+            before_bytes: row.bytes,
+            free_slot: false,
+            source: Source::Device,
+            text: row.text.clone(),
+        });
+    }
+    pub(crate) fn validate_macro_editor(&mut self) {
+        let Some(editor) = self.pages.macro_page.macro_editor.as_mut() else {
+            return;
+        };
+        match macros::draft_from_text(&editor.text) {
+            Ok(draft) => {
+                editor.draft = Some(draft);
+                editor.error = None;
+            }
+            Err(error) => {
+                editor.draft = None;
+                editor.error = Some(error);
+            }
+        }
+    }
+    pub(crate) fn read_macros(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if self.is_demo() {
+            self.note(
+                false,
+                "modo captura real: nenhum HID aberto, então os macros não foram lidos",
+            );
+            return;
+        }
+        if !board.supports_slot_write() {
+            self.note(
+                false,
+                "esta placa não expõe a coleção 0xFFFF/2; leitura de macro recusada",
+            );
+            return;
+        }
+        let Some(family) = board.family_key.and_then(royuan_family) else {
+            self.note(false, "família sem backend de macro nesta placa");
+            return;
+        };
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
+        let (tx, rx) = channel();
+        let (vid, pid) = (board.vendor_id, board.product_id);
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::Macros(session::read_macros(vid, pid, family)));
+        });
+        if let Err(error) = self.start("lendo 50 slots de macro (0x8B)", rx) {
+            self.note(false, error);
+        }
+    }
+    pub(crate) fn open_confirm_for_macro(&mut self) {
+        let Some(editor) = self.pages.macro_page.macro_editor.clone() else {
+            self.note(false, "abra um macro antes de salvar");
+            return;
+        };
+        let Some(_draft) = &editor.draft else {
+            self.note(
+                false,
+                format!(
+                    "corrija o texto antes de salvar: {}",
+                    editor.error.unwrap_or_else(|| "macro inválido".to_string())
+                ),
+            );
+            return;
+        };
+        if let Err(refusal) = gate_macro_source(Some(&editor.source)) {
+            self.note(false, refusal.message());
+            return;
+        }
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if board.family_key != Some("gen2") {
+            self.note(
+                false,
+                "salvar macro nesta versão usa as páginas do gen2 (0x0B); esta placa fala outra família",
+            );
+            return;
+        }
+        match MacroWritePlan::prepare(
+            board.vendor_id,
+            board.product_id,
+            &board.model,
+            editor.slot,
+            &editor.before_text,
+            &editor.text,
+            self.dry_run || self.is_demo(),
+        ) {
+            Ok(plan) => {
+                self.confirm = Some(Confirmed::new(
+                    ConfirmAction::Macro(plan.clone()),
+                    confirm_view_macro(&plan),
+                ));
+            }
+            Err(error) => self.note(false, format!("não dá para salvar: {error}")),
+        }
+    }
+    pub(crate) fn execute_macro_write(&mut self, plan: MacroWritePlan) {
+        let board = self.board();
+        let source = self.pages.macro_page.macro_source.as_ref();
+        if let Err(refusal) = gates::can_send(
+            board.as_ref(),
+            gates::PlanKind::Macro { source },
+            plan.dry_run,
+            self.advanced,
+            self.job.as_ref(),
+        ) {
+            self.note(false, refusal.message());
+            return;
+        }
+        let slot = plan.slot;
+        if plan.dry_run {
+            let accepted = plan.confirmed();
+            let outcome = macros::execute(&mut writeflow::NullIo, &accepted);
+            self.pages.macro_page.macro_outcome = Some((slot, outcome));
+            self.note(true, "dry-run: nenhuma página de macro foi enviada");
+            return;
+        }
+        let (tx, rx) = channel();
+        let accepted = plan.clone().confirmed();
+        let for_thread = plan.clone();
+        std::thread::spawn(move || {
+            let result = session::write_macro(&accepted)
+                .map(|outcome| (outcome, for_thread));
+            let _ = tx.send(Msg::MacroWritten(result));
+        });
+        if let Err(error) = self.start(format!("enviando páginas do macro {slot}"), rx) {
+            self.note(false, error);
+        }
+    }
+    /// Drop the slot from the local model using `MacroBlock::delete`, which
+    /// returns no frames — the vendor has no delete command for a macro.
+    pub(crate) fn forget_macro(&mut self, slot: u8) -> Result<String, String> {
+        let row = self
+            .pages.macro_page.macro_rows
+            .iter()
+            .find(|row| row.index == slot as usize)
+            .cloned()
+            .ok_or_else(|| format!("o slot {slot} não está na lista"))?;
+        let mac = Macro::decode(&row.bytes, row.name.clone())
+            .map_err(|error| format!("não consigo reler o slot {slot}: {error}"))?;
+        let mut block = MacroBlock::new();
+        block
+            .replace(slot as usize, mac)
+            .map_err(|error| format!("slot {slot} recusado: {error}"))?;
+        let frames = block
+            .delete(slot as usize)
+            .map_err(|error| format!("apagar recusado: {error}"))?;
+        self.pages.macro_page.macro_rows.retain(|row| row.index != slot as usize);
+        if self.pages.macro_page.macro_editor.as_ref().map(|editor| editor.slot) == Some(slot as usize) {
+            self.pages.macro_page.macro_editor = None;
+        }
+        Ok(if frames.is_empty() {
+            format!(
+                "slot {slot} saiu da lista e nenhum frame foi enviado: o fornecedor não tem \
+                 comando de apagar macro, o slot continua na placa até ser sobrescrito"
+            )
+        } else {
+            format!("slot {slot}: {} frame(s) enviados", frames.len())
+        })
+    }
+    /// Keep the list in step with a slot that just landed.
+    pub(crate) fn upsert_macro_row(&mut self, slot: u8) {
+        let Some(editor) = self.pages.macro_page.macro_editor.clone() else {
+            return;
+        };
+        let Some(draft) = &editor.draft else {
+            return;
+        };
+        let Ok(bytes) = draft.macro_.encode_slot() else {
+            return;
+        };
+        let row = MacroRow {
+            index: slot as usize,
+            name: draft.macro_.name.clone(),
+            events: draft.macro_.events.len(),
+            wire_bytes: draft.wire_bytes,
+            text: draft.macro_.to_text(slot as usize),
+            bytes,
+        };
+        match self
+            .pages.macro_page.macro_rows
+            .iter_mut()
+            .find(|row| row.index == slot as usize)
+        {
+            Some(existing) => *existing = row,
+            None => {
+                self.pages.macro_page.macro_rows.push(row);
+                self.pages.macro_page.macro_rows.sort_by_key(|row| row.index);
+            }
+        }
+        if let Some(editor) = self.pages.macro_page.macro_editor.as_mut() {
+            editor.before_text = editor.text.clone();
+            editor.before_bytes = bytes;
+            editor.free_slot = false;
+        }
+        self.pages.macro_page.macro_source = Some(Source::Device);
+    }
+    pub(crate) fn macro_tab(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        ui.label(
+            RichText::new(
+                "Lista lida por GET_MACRO 0x8B; abrir um slot mostra o texto no formato do \
+                 macro_edit (press/release/delay), com sintaxe e limite de 256 bytes conferidos \
+                 antes de qualquer oferta de salvar.",
+            )
+            .small()
+            .color(p.text_muted),
+        );
+        ui.add_space(4.0);
+
+        if !self.advanced {
+            ui.label(
+                RichText::new(
+                    "Esta aba está atrás do switch \"avançado\": marque-o no topo para ler, \
+                     editar ou apagar. Sem ele, só a explicação aparece.",
+                )
+                .small()
+                .color(p.warn),
+            );
+            ui.add_space(4.0);
+            return;
+        }
+
+        let can_read = self.advanced
+            && self.job.is_none()
+            && !self.is_demo()
+            && self
+                .board()
+                .map(|board| board.supports_slot_write())
+                .unwrap_or(false);
+        let mut want_read = false;
+        let mut want_sample = false;
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(can_read, egui::Button::new("Ler macros da placa"))
+                .on_disabled_hover_text(if self.is_demo() {
+                    "modo captura real não tem HID para enviar 0x8B"
+                } else {
+                    "precisa de avançado ligado e de uma placa com a coleção 0xFFFF/2"
+                })
+                .clicked()
+            {
+                want_read = true;
+            }
+            if ui
+                .add_enabled(
+                    self.advanced && self.job.is_none(),
+                    egui::Button::new("Exemplo local (fixture)"),
+                )
+                .on_disabled_hover_text("ligue \"avançado\" para abrir o exemplo de edição")
+                .clicked()
+            {
+                want_sample = true;
+            }
+            if self.is_demo() {
+                ui.label(
+                    RichText::new("modo captura real: sem HID, a lista fica vazia")
+                        .small()
+                        .color(p.warn),
+                );
+            }
+        });
+        if want_read {
+            self.read_macros();
+        }
+        if want_sample {
+            self.load_sample();
+        }
+
+        if self.advanced {
+            match (&self.pages.macro_page.macro_source, self.pages.macro_page.macro_rows.len()) {
+                (Some(Source::Device), count) => ui.label(
+                    RichText::new(format!(
+                        "fonte: placa (HID) · {count} macro(s) na placa · {} macro(s) livres · \
+                         {} página(s) em eco",
+                        self.pages.macro_page.macro_empty_slots, self.pages.macro_page.macro_echoed_pages
+                    ))
+                    .small()
+                    .color(p.text_muted),
+                ),
+                (Some(Source::Capture), count) => ui.label(
+                    RichText::new(format!("fonte: captura embutida · {count} linha(s)"))
+                        .small()
+                        .color(p.text_muted),
+                ),
+                (None, _) => ui.label(
+                    RichText::new(
+                        "nenhum macro lido nesta sessão; a lista aparece depois de \"Ler macros da placa\"",
+                    )
+                    .small()
+                    .color(p.text_muted),
+                ),
+            };
+            for skip in self.pages.macro_page.macro_skipped.clone() {
+                ui.label(
+                    RichText::new(format!("slot não decodificado · {skip}"))
+                        .small()
+                        .color(p.warn),
+                );
+            }
+
+            if !self.pages.macro_page.macro_rows.is_empty() {
+                ui.add_space(4.0);
+                let rows = self.pages.macro_page.macro_rows.clone();
+                let mut open_row: Option<MacroRow> = None;
+                egui::Grid::new("macros-lista")
+                    .num_columns(4)
+                    .striped(true)
+                    .spacing([14.0, 3.0])
+                    .show(ui, |ui| {
+                        for header in ["macro", "nome", "eventos", "tamanho"] {
+                            ui.label(RichText::new(header).small().color(p.text_muted));
+                        }
+                        ui.end_row();
+                        for row in &rows {
+                            let selected = self.pages.macro_page.macro_editor.as_ref().map(|editor| editor.slot)
+                                == Some(row.index);
+                            if ui
+                                .selectable_label(selected, format!("{:>2}", row.index))
+                                .clicked()
+                            {
+                                open_row = Some(row.clone());
+                            }
+                            ui.label(RichText::new(&row.name).small());
+                            ui.label(
+                                RichText::new(format!("{} eventos", row.events))
+                                    .small()
+                                    .monospace(),
+                            );
+                            ui.label(
+                                RichText::new(format!("{}/256 B", row.wire_bytes))
+                                    .small()
+                                    .monospace(),
+                            );
+                            ui.end_row();
+                        }
+                    });
+                if let Some(row) = open_row {
+                    self.open_macro_row(&row);
+                }
+            }
+        }
+
+        if let Some(editor) = self.pages.macro_page.macro_editor.clone() {
+            ui.add_space(8.0);
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(format!("macro {} · {}", editor.slot, editor.name)).strong(),
+                );
+                if editor.free_slot {
+                    ui.label(
+                        RichText::new("slot livre: este texto ainda não está na placa")
+                            .small()
+                            .color(p.warn),
+                    );
+                } else {
+                    ui.label(RichText::new("lido da placa").small().color(p.text_muted));
+                }
+            });
+            let mut text = editor.text.clone();
+            let response = ui.add(
+                egui::TextEdit::multiline(&mut text)
+                    .code_editor()
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY),
+            );
+            if response.changed() {
+                if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                    live.text = text;
+                }
+                self.validate_macro_editor();
+            }
+            let editor = self.pages.macro_page.macro_editor.clone().unwrap_or(editor);
+            ui.label(
+                RichText::new(
+                    "formato: macro(N) name=\"…\" repeat=…: press(A, mods=lctrl) delay(30) release(A)",
+                )
+                .small()
+                .color(p.text_muted),
+            );
+
+            if let Some(error) = &editor.error {
+                ui.label(
+                    RichText::new(format!("texto inválido — {error}"))
+                        .small()
+                        .color(p.danger),
+                );
+            }
+            if let Some(draft) = &editor.draft {
+                ui.label(
+                    RichText::new(format!(
+                        "válido · {} eventos · {} registros no fio · {}/256 bytes · {} página(s) gen2",
+                        draft.macro_.events.len(),
+                        draft.records,
+                        draft.wire_bytes,
+                        draft.frames.len()
+                    ))
+                    .small()
+                    .color(p.ok),
+                );
+                ui.label(
+                    RichText::new(format!(
+                        "o save envia {} bytes e confere relendo o slot; o resto do slot não é tocado",
+                        draft.sent_bytes()
+                    ))
+                    .small()
+                    .color(p.text_muted),
+                );
+                egui::CollapsingHeader::new(format!(
+                    "frames de página ({} · header [0x0B, slot, page, 56, last, 0, 0, ck])",
+                    draft.frames.len()
+                ))
+                .default_open(true)
+                .show(ui, |ui| {
+                    for (page, head) in draft.head_hexes().iter().enumerate() {
+                        ui.label(
+                            RichText::new(format!("página {page}: {head} …"))
+                                .monospace()
+                                .small(),
+                        );
+                    }
+                });
+            }
+
+            let gen2 = self
+                .board()
+                .map(|board| board.family_key == Some("gen2"))
+                .unwrap_or(false);
+            let can_save = self.advanced
+                && editor.draft.is_some()
+                && !self.is_demo()
+                && self.job.is_none()
+                && gen2;
+            let can_delete = self.advanced
+                && !editor.free_slot
+                && !self.is_demo()
+                && self.job.is_none()
+                && self.pages.macro_page.macro_rows.iter().any(|row| row.index == editor.slot);
+            let mut want_save = false;
+            let mut want_delete = false;
+            let mut want_close = false;
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(can_save, egui::Button::new("Salvar no slot…"))
+                    .on_disabled_hover_text(if self.is_demo() {
+                        "modo captura real: o HID não está aberto"
+                    } else if !gen2 {
+                        "esta versão salva com as páginas do gen2 (0x0B)"
+                    } else {
+                        "precisa de um texto válido, de avançado ligado e de uma placa gen2"
+                    })
+                    .clicked()
+                {
+                    want_save = true;
+                }
+                if ui
+                    .add_enabled(can_delete, egui::Button::new("Apagar macro…"))
+                    .on_disabled_hover_text(
+                        "só para um slot que veio da placa; apagar não tem frame no fornecedor",
+                    )
+                    .clicked()
+                {
+                    want_delete = true;
+                }
+                if ui.button("Fechar editor").clicked() {
+                    want_close = true;
+                }
+            });
+            if want_save {
+                self.open_confirm_for_macro();
+            }
+            if want_delete {
+                let row = self.pages.macro_page.macro_rows.iter().find(|row| row.index == editor.slot);
+                if let Some(row) = row {
+                    self.confirm = Some(Confirmed::new(
+                        ConfirmAction::DeleteMacro {
+                            slot: editor.slot as u8,
+                        },
+                        confirm_view_delete(editor.slot as u8, &row.name, row.wire_bytes),
+                    ));
+                }
+            }
+            if want_close {
+                self.pages.macro_page.macro_editor = None;
+            }
+        }
+
+        self.macro_outcome_ui(ui);
+    }
+    pub(crate) fn macro_outcome_ui(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let Some((slot, outcome)) = self.pages.macro_page.macro_outcome.clone() else {
+            return;
+        };
+        ui.add_space(8.0);
+        ui.separator();
+        ui.label(
+            RichText::new(format!("última escrita de macro · macro {slot}"))
+                .small()
+                .color(p.text_muted),
+        );
+        match &outcome.verdict {
+            Verdict::Simulated => {
+                ui.label(
+                    RichText::new("dry-run: nenhuma página foi enviada; os frames estão acima")
+                        .color(p.accent_text),
+                );
+            }
+            Verdict::Landed => {
+                ui.label(
+                    RichText::new(format!(
+                        "read-back confere: {} página(s) enviadas, {} bytes relidos",
+                        outcome.sent, outcome.compared
+                    ))
+                    .color(p.ok),
+                );
+            }
+            Verdict::Mismatch(mismatch) => {
+                let offset = mismatch.offset;
+                let expected = mismatch.expected;
+                let got = mismatch.got;
+                ui.label(
+                    RichText::new("A releitura do macro não confere")
+                        .strong()
+                        .color(p.danger),
+                );
+                ui.label(
+                    RichText::new(format!(
+                        "byte {offset}: esperado {expected:02x}, lido {got:02x} ({} páginas enviadas)",
+                        outcome.sent
+                    ))
+                    .monospace()
+                    .small(),
+                );
+            }
+            Verdict::Canceled => {
+                ui.label(RichText::new("cancelado; nada foi confirmado").color(p.warn));
+            }
+            Verdict::Failed(error) => {
+                ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
+            }
+        }
+        if !outcome.read_back.is_empty() && outcome.verdict != Verdict::Simulated {
+            let head: Vec<String> = outcome
+                .read_back
+                .iter()
+                .take(12)
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            ui.label(
+                RichText::new(format!("relido: {} …", head.join(" ")))
+                    .monospace()
+                    .small(),
+            );
+        }
+    }
+}
+
+impl MacroPage {
+    /// The page's one entry point. The shell hands over the frame, the page
+    /// draws from its own state, and the shell gets back an optional action.
+    ///
+    /// The state is swapped into the shell for the duration so the existing
+    /// `impl GuiApp` body sees `self.pages.macro_page` without a second borrow;
+    /// it is swapped back before returning, so the page ends up owning the
+    /// state again.
+    pub(crate) fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        app: &mut GuiApp,
+    ) -> Option<Action> {
+        std::mem::swap(&mut app.pages.macro_page, self);
+        app.macro_tab(ui);
+        std::mem::swap(&mut app.pages.macro_page, self);
+        None
+    }
+}

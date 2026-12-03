@@ -21,7 +21,9 @@ use ch585_codec::report_rate::{self, PollingRate, RatePolicy};
 use ch585_codec::sensor::{self, SensorProfile};
 use ch585_codec::{Frame, Opcode, Report, REPORT_LEN};
 
+use crate::confirm::{ConfirmView, Confirmed};
 use crate::frame::hex;
+use crate::writeflow::{self, TextMismatch, Verdict, WriteFlow};
 
 /// Colours the vendor keeps per DPI stage for its own UI (not a mouse LED).
 /// A stage read from the board keeps its colour; a new stage gets one of these.
@@ -332,7 +334,7 @@ impl MousePlan {
     /// The confirmation token. Only this method produces one, and [`execute`]
     /// accepts nothing else.
     pub fn confirm(self) -> ConfirmedMouse {
-        ConfirmedMouse { plan: self }
+        Confirmed::new(self, ConfirmView::default())
     }
 
     pub fn frame_hex(&self) -> String {
@@ -346,17 +348,9 @@ impl MousePlan {
     }
 }
 
-/// Proof that the operator answered the confirmation dialog.
-#[derive(Clone, Debug)]
-pub struct ConfirmedMouse {
-    plan: MousePlan,
-}
-
-impl ConfirmedMouse {
-    pub fn plan(&self) -> &MousePlan {
-        &self.plan
-    }
-}
+/// Proof that the operator answered the confirmation dialog: the shared
+/// generic token, not a mouse-local one.
+pub type ConfirmedMouse = Confirmed<MousePlan>;
 
 fn frame_result(frame: Result<Frame, ch585_codec::Error>) -> Result<Report, String> {
     frame.map(Frame::into_report).map_err(|error| error.to_string())
@@ -582,18 +576,10 @@ pub fn matches(plan: &MousePlan, actual: &MouseValue) -> bool {
     }
 }
 
-/// What one write did.
-#[derive(Clone, Debug, PartialEq)]
-pub enum MouseVerdict {
-    Simulated,
-    Landed,
-    Mismatch { expected: String, got: String },
-    Failed(String),
-}
-
+/// What one write did: the shared verdict plus the values around it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MouseOutcome {
-    pub verdict: MouseVerdict,
+    pub verdict: Verdict<TextMismatch>,
     pub sent: usize,
     pub before: Option<MouseValue>,
     pub read_back: Option<MouseValue>,
@@ -608,19 +594,6 @@ pub trait MouseIo {
     /// Send one `SET` frame with the vendor cadence (10 ms before, 100 ms
     /// after). No reply is expected.
     fn write(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String>;
-}
-
-/// Dry-run's [`MouseIo`]: every call is an error, so a dry-run that touched the
-/// device would fail loudly instead of pretending.
-pub struct NullMouseIo;
-
-impl MouseIo for NullMouseIo {
-    fn read(&mut self, _request: &[u8; REPORT_LEN]) -> Result<[u8; REPORT_LEN], String> {
-        Err("dry-run não abre o dispositivo".to_string())
-    }
-    fn write(&mut self, _frame: &[u8; REPORT_LEN]) -> Result<(), String> {
-        Err("dry-run não abre o dispositivo".to_string())
-    }
 }
 
 fn read_field(
@@ -640,59 +613,52 @@ fn read_field(
     parse_value(field, &reply)
 }
 
+impl<'io> WriteFlow<dyn MouseIo + 'io> for MousePlan {
+    type Before = MouseValue;
+    type ReadBack = MouseValue;
+    type Mismatch = TextMismatch;
+
+    fn dry_run(&self) -> bool {
+        self.dry_run
+    }
+
+    fn read_before(&self, io: &mut (dyn MouseIo + 'io)) -> Result<MouseValue, String> {
+        read_field(io, self.field, self.profile)
+    }
+
+    fn send_all(&self, io: &mut (dyn MouseIo + 'io)) -> Result<usize, (usize, String)> {
+        io.write(&self.frame).map(|_| 1).map_err(|error| (0, error))
+    }
+
+    fn reread(&self, io: &mut (dyn MouseIo + 'io)) -> Result<MouseValue, String> {
+        read_field(io, self.field, self.profile)
+    }
+
+    fn compare(&self, got: &MouseValue) -> Verdict<TextMismatch> {
+        if matches(self, got) {
+            Verdict::Landed
+        } else {
+            Verdict::Mismatch(TextMismatch {
+                expected: self.expected.label(),
+                got: got.label(),
+            })
+        }
+    }
+
+    fn simulated(&self) -> (Option<MouseValue>, Option<MouseValue>) {
+        (Some(self.before.clone()), None)
+    }
+}
+
 /// One write: before, one frame, read-back, comparison.
 pub fn execute(io: &mut dyn MouseIo, accepted: &ConfirmedMouse) -> MouseOutcome {
     let plan = accepted.plan();
-    if plan.dry_run {
-        return MouseOutcome {
-            verdict: MouseVerdict::Simulated,
-            sent: 0,
-            before: Some(plan.before.clone()),
-            read_back: None,
-        };
-    }
-    let before = match read_field(io, plan.field, plan.profile) {
-        Ok(value) => value,
-        Err(error) => {
-            return MouseOutcome {
-                verdict: MouseVerdict::Failed(error),
-                sent: 0,
-                before: None,
-                read_back: None,
-            }
-        }
-    };
-    if let Err(error) = io.write(&plan.frame) {
-        return MouseOutcome {
-            verdict: MouseVerdict::Failed(error),
-            sent: 0,
-            before: Some(before),
-            read_back: None,
-        };
-    }
-    match read_field(io, plan.field, plan.profile) {
-        Ok(actual) => {
-            let verdict = if matches(plan, &actual) {
-                MouseVerdict::Landed
-            } else {
-                MouseVerdict::Mismatch {
-                    expected: plan.expected.label(),
-                    got: actual.label(),
-                }
-            };
-            MouseOutcome {
-                verdict,
-                sent: 1,
-                before: Some(before),
-                read_back: Some(actual),
-            }
-        }
-        Err(error) => MouseOutcome {
-            verdict: MouseVerdict::Failed(error),
-            sent: 1,
-            before: Some(before),
-            read_back: None,
-        },
+    let flow = writeflow::run(plan, io);
+    MouseOutcome {
+        verdict: flow.verdict,
+        sent: flow.sent,
+        before: flow.before,
+        read_back: flow.read_back,
     }
 }
 
@@ -1081,7 +1047,7 @@ mod tests {
         let outcome = execute(&mut io, &plan.clone().confirm());
         assert_eq!(outcome.sent, 1);
         assert_eq!(io.sent.len(), 1);
-        assert_eq!(outcome.verdict, MouseVerdict::Landed);
+        assert_eq!(outcome.verdict, Verdict::Landed);
     }
 
     #[test]
@@ -1091,7 +1057,7 @@ mod tests {
         plan.dry_run = true;
         let mut io = FakeMouse::new();
         let outcome = execute(&mut io, &plan.clone().confirm());
-        assert_eq!(outcome.verdict, MouseVerdict::Simulated);
+        assert_eq!(outcome.verdict, Verdict::Simulated);
         assert_eq!(outcome.sent, 0);
         assert_eq!(io.sent.len(), 0);
         assert_eq!(io.reads, 0);
@@ -1108,7 +1074,7 @@ mod tests {
         assert_eq!(io.sent[0][0], 0x04);
         assert_eq!(outcome.before, Some(MouseValue::Byte(4)));
         assert_eq!(outcome.read_back, Some(MouseValue::Byte(8)));
-        assert_eq!(outcome.verdict, MouseVerdict::Landed);
+        assert_eq!(outcome.verdict, Verdict::Landed);
     }
 
     #[test]
@@ -1126,7 +1092,7 @@ mod tests {
         let plan = debounce_plan(&context);
         let mut io = Stubborn(FakeMouse::new());
         let outcome = execute(&mut io, &plan.confirm());
-        assert!(matches!(outcome.verdict, MouseVerdict::Mismatch { .. }));
+        assert!(matches!(outcome.verdict, Verdict::Mismatch(_)));
         assert_eq!(outcome.sent, 1);
     }
 
@@ -1148,7 +1114,7 @@ mod tests {
         assert_eq!(outcome.sent, 0);
         assert_eq!(io.0.sent.len(), 0);
         match outcome.verdict {
-            MouseVerdict::Failed(error) => assert!(error.contains("eco"), "{error}"),
+            Verdict::Failed(error) => assert!(error.contains("eco"), "{error}"),
             other => panic!("esperava Failed, veio {other:?}"),
         }
     }

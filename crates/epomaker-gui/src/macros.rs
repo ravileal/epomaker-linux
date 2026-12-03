@@ -24,7 +24,9 @@ use royuan_codec::macro_edit::{
 };
 use royuan_codec::{Family};
 
+use crate::confirm::{ConfirmView, Confirmed};
 use crate::frame::hex;
+use crate::writeflow::{self, ByteMismatch, Verdict, WriteFlow};
 
 /// One row of the device macro list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -202,21 +204,14 @@ impl MacroWritePlan {
     }
 
     /// The dialog's "Enviar" button is the only source of this token.
-    pub fn confirmed(self) -> ConfirmedMacro {
-        ConfirmedMacro(self)
+    pub fn confirmed(self) -> Confirmed<MacroWritePlan> {
+        Confirmed::new(self, ConfirmView::default())
     }
 }
 
-/// A plan the operator accepted, frames and all. No public field, no other
-/// constructor: [`execute`] cannot be called on a plan that was merely shown.
-#[derive(Clone, Debug)]
-pub struct ConfirmedMacro(MacroWritePlan);
-
-impl ConfirmedMacro {
-    pub fn plan(&self) -> &MacroWritePlan {
-        &self.0
-    }
-}
+/// A prepared macro the operator accepted. The shared token carries it; there
+/// is no macro-local confirmation type.
+pub type ConfirmedMacro = Confirmed<MacroWritePlan>;
 
 // ---------------------------------------------------------------------------
 // Execution, testable without a board
@@ -228,44 +223,10 @@ pub trait MacroIo {
     fn read_slot(&mut self, slot: u8) -> Result<Vec<u8>, String>;
 }
 
-/// Refuses everything: used by dry-run so "nada foi enviado" is a fact.
-pub struct NullMacroIo;
-
-impl MacroIo for NullMacroIo {
-    fn send_frame(&mut self, _frame: &Report) -> Result<(), String> {
-        Err("dry-run não abre o dispositivo".to_string())
-    }
-    fn read_slot(&mut self, _slot: u8) -> Result<Vec<u8>, String> {
-        Err("dry-run não abre o dispositivo".to_string())
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum MacroVerdict {
-    /// Nothing was sent.
-    Simulated,
-    /// The read-back matched the bytes the frames carried.
-    Landed,
-    /// The board answered, but a byte differs.
-    Mismatch {
-        offset: usize,
-        expected: u8,
-        got: u8,
-    },
-    /// Transport failure, before or after sending.
-    Failed(String),
-}
-
-impl MacroVerdict {
-    pub fn is_loud(&self) -> bool {
-        !matches!(self, MacroVerdict::Landed | MacroVerdict::Simulated)
-    }
-}
-
-/// What a save did, for the UI.
+/// What one save did: the shared verdict plus the prefix it compared.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MacroOutcome {
-    pub verdict: MacroVerdict,
+    pub verdict: Verdict<ByteMismatch>,
     /// Frames that left the process.
     pub sent: usize,
     /// Prefix the read-back was compared over.
@@ -274,57 +235,70 @@ pub struct MacroOutcome {
     pub read_back: Vec<u8>,
 }
 
+impl<'io> WriteFlow<dyn MacroIo + 'io> for MacroWritePlan {
+    type Before = ();
+    type ReadBack = Vec<u8>;
+    type Mismatch = ByteMismatch;
+
+    fn dry_run(&self) -> bool {
+        self.dry_run
+    }
+
+    fn read_before(&self, _io: &mut (dyn MacroIo + 'io)) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn send_all(&self, io: &mut (dyn MacroIo + 'io)) -> Result<usize, (usize, String)> {
+        let mut sent = 0usize;
+        for frame in &self.frames {
+            if let Err(error) = io.send_frame(frame) {
+                return Err((sent, error));
+            }
+            sent += 1;
+        }
+        Ok(sent)
+    }
+
+    fn reread(&self, io: &mut (dyn MacroIo + 'io)) -> Result<Vec<u8>, String> {
+        let reply = io.read_slot(self.slot)?;
+        let mut padded = vec![0u8; SLOT_BYTES];
+        let copied = reply.len().min(SLOT_BYTES);
+        padded[..copied].copy_from_slice(&reply[..copied]);
+        Ok(padded)
+    }
+
+    fn compare(&self, got: &Vec<u8>) -> Verdict<ByteMismatch> {
+        (0..self.compared_bytes())
+            .find(|&at| got[at] != self.bytes[at])
+            .map(|at| {
+                Verdict::Mismatch(ByteMismatch {
+                    offset: at,
+                    expected: self.bytes[at],
+                    got: got[at],
+                })
+            })
+            .unwrap_or(Verdict::Landed)
+    }
+
+    fn simulated(&self) -> (Option<()>, Option<Vec<u8>>) {
+        (None, Some(self.bytes.to_vec()))
+    }
+}
+
 /// Send the plan and read the slot back; dry-run touches nothing.
 pub fn execute(io: &mut dyn MacroIo, accepted: &ConfirmedMacro) -> MacroOutcome {
     let plan = accepted.plan();
-    if plan.dry_run {
-        return MacroOutcome {
-            verdict: MacroVerdict::Simulated,
-            sent: 0,
-            compared: 0,
-            read_back: plan.bytes.to_vec(),
-        };
-    }
-    let mut sent = 0usize;
-    for frame in &plan.frames {
-        if let Err(error) = io.send_frame(frame) {
-            return MacroOutcome {
-                verdict: MacroVerdict::Failed(error),
-                sent,
-                compared: 0,
-                read_back: Vec::new(),
-            };
-        }
-        sent += 1;
-    }
-    let compared = plan.compared_bytes();
-    let reply = match io.read_slot(plan.slot) {
-        Ok(reply) => reply,
-        Err(error) => {
-            return MacroOutcome {
-                verdict: MacroVerdict::Failed(error),
-                sent,
-                compared,
-                read_back: Vec::new(),
-            }
-        }
+    let flow = writeflow::run(plan, io);
+    let compared = if plan.dry_run {
+        0
+    } else {
+        plan.compared_bytes()
     };
-    let mut padded = vec![0u8; SLOT_BYTES];
-    let copied = reply.len().min(SLOT_BYTES);
-    padded[..copied].copy_from_slice(&reply[..copied]);
-    let verdict = (0..compared)
-        .find(|&at| padded[at] != plan.bytes[at])
-        .map(|at| MacroVerdict::Mismatch {
-            offset: at,
-            expected: plan.bytes[at],
-            got: padded[at],
-        })
-        .unwrap_or(MacroVerdict::Landed);
     MacroOutcome {
-        verdict,
-        sent,
+        verdict: flow.verdict,
+        sent: flow.sent,
         compared,
-        read_back: padded,
+        read_back: flow.read_back.unwrap_or_default(),
     }
 }
 
@@ -497,7 +471,7 @@ mod tests {
         assert_eq!(io.sent.len(), plan.frames.len(), "só o token envia");
         assert_eq!(io.reads, 1, "uma releitura do slot");
         assert_eq!(outcome.sent, plan.frames.len());
-        assert_eq!(outcome.verdict, MacroVerdict::Landed);
+        assert_eq!(outcome.verdict, Verdict::Landed);
         assert_eq!(outcome.compared, plan.compared_bytes());
     }
 
@@ -520,7 +494,7 @@ mod tests {
         assert_eq!(outcome.sent, 0);
         assert_eq!(io.sent.len(), 0);
         assert_eq!(io.reads, 0);
-        assert_eq!(outcome.verdict, MacroVerdict::Simulated);
+        assert_eq!(outcome.verdict, Verdict::Simulated);
         assert!(!plan.frame_hexes().is_empty(), "o frame aparece mesmo no dry-run");
     }
 
@@ -543,7 +517,7 @@ mod tests {
         let mut io = Stubborn(MockIo::default());
         let outcome = execute(&mut io, &plan().confirmed());
         match outcome.verdict {
-            MacroVerdict::Mismatch { offset, expected, got } => {
+            Verdict::Mismatch(ByteMismatch { offset, expected, got }) => {
                 assert_eq!(offset, 0);
                 assert_eq!(expected, 2, "repeat=2 em LE");
                 assert_eq!(got, 0xFF);
@@ -561,7 +535,7 @@ mod tests {
         };
         let outcome = execute(&mut io, &plan().confirmed());
         assert_eq!(outcome.sent, 0);
-        assert!(matches!(outcome.verdict, MacroVerdict::Failed(_)));
+        assert!(matches!(outcome.verdict, Verdict::Failed(_)));
         assert_eq!(io.reads, 0, "sem escrita não há releitura");
     }
 

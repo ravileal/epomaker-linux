@@ -1,0 +1,1480 @@
+//! The Keyboard screen: the keymap grid, the slot editor and the
+//! proven single-slot write.
+
+#[allow(unused_imports)]
+use crate::prelude::*;
+
+/// The four tabs under the keyboard, in the vendor app's order and wording.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EditorTab {
+    Custom,
+    Magnetic,
+    Advanced,
+    Other,
+}
+
+
+impl EditorTab {
+    pub(crate) const ALL: [EditorTab; 4] = [
+        EditorTab::Custom,
+        EditorTab::Magnetic,
+        EditorTab::Advanced,
+        EditorTab::Other,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            EditorTab::Custom => "Teclas",
+            EditorTab::Magnetic => "Chaves Magnéticas",
+            EditorTab::Advanced => "Teclas Avançadas",
+            EditorTab::Other => "Outras Configurações",
+        }
+    }
+}
+
+
+/// The secondary, vertical navigation inside Custom Keys — the same four rows
+/// the vendor app stacks down the left edge of the content card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CustomSub {
+    CustomKeys,
+    KeyScheme,
+    Functions,
+    DualKey,
+}
+
+
+impl CustomSub {
+    pub(crate) const ALL: [CustomSub; 4] = [
+        CustomSub::CustomKeys,
+        CustomSub::KeyScheme,
+        CustomSub::Functions,
+        CustomSub::DualKey,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            CustomSub::CustomKeys => "Teclas",
+            CustomSub::KeyScheme => "Esquema de Teclas",
+            CustomSub::Functions => "Funções",
+            CustomSub::DualKey => "Tecla Dupla",
+        }
+    }
+}
+
+
+/// One loaded layer plus the values it had when it was read.
+#[derive(Clone, Debug)]
+pub(crate) struct LayerView {
+    pub(crate) source: Source,
+    pub(crate) profile: u8,
+    pub(crate) slots: Vec<KeySlot>,
+    pub(crate) original: Vec<KeySlot>,
+}
+
+
+impl crate::gates::LayerSnapshot for LayerView {
+    fn source(&self) -> &Source {
+        &self.source
+    }
+    fn profile(&self) -> u8 {
+        self.profile
+    }
+}
+
+
+impl LayerView {
+    pub(crate) fn from_bytes(source: Source, profile: u8, bytes: &[u8]) -> Self {
+        let mut slots = Vec::with_capacity(128);
+        for chunk in bytes.chunks_exact(4) {
+            slots.push(KeySlot::decode([chunk[0], chunk[1], chunk[2], chunk[3]]));
+        }
+        while slots.len() < 128 {
+            slots.push(KeySlot::None);
+        }
+        Self {
+            source,
+            profile,
+            original: slots.clone(),
+            slots,
+        }
+    }
+
+    pub(crate) fn dirty(&self) -> bool {
+        self.slots != self.original
+    }
+}
+
+
+#[derive(Clone, Debug)]
+pub(crate) struct WriteReport {
+    pub(crate) plan: WritePlan,
+    pub(crate) outcome: Outcome,
+}
+
+
+/// Truncate a key label so it fits a key of `w` units.
+pub(crate) fn cap(text: &str, w: f32, unit: f32) -> String {
+    let max_chars = ((w * unit) / (unit * 0.16)).max(3.0) as usize;
+    if text.chars().count() <= max_chars {
+        text.to_string()
+    } else {
+        let shortened: String = text.chars().take(max_chars.saturating_sub(1)).collect();
+        format!("{shortened}.")
+    }
+}
+
+
+/// Read the keycode field: `3a`, `0x3a` (keyboard page) or a wider value such
+/// as `e9`/`0xe9` (consumer page). Zero means the transparent slot.
+pub(crate) fn parse_keycode(text: &str) -> Option<UsageCode> {
+    let digits = text
+        .trim()
+        .trim_start_matches("0x")
+        .trim_start_matches("0X");
+    if digits.is_empty() {
+        return None;
+    }
+    let value = u32::from_str_radix(digits, 16).ok()?;
+    match value {
+        0 => Some(UsageCode::Transparent),
+        v if v <= 0xFF => Some(UsageCode::Hid(v as u8)),
+        v if v <= 0xFFFF => Some(UsageCode::Consumer(v as u16)),
+        _ => None,
+    }
+}
+
+
+/// How many character keys fit on one row: a fixed 20 cut the grid on a
+/// 1024 px window. About 44 px per cap, kept between 4 and 20.
+pub(crate) fn grid_columns(width: f32) -> usize {
+    ((width / 44.0).floor() as usize).clamp(4, 20)
+}
+
+
+/// "Ler da placa" only works when there is a board to read: the demo already
+/// holds the embedded capture and has no HID.
+pub(crate) fn read_button_enabled(is_demo: bool, job_busy: bool) -> bool {
+    !is_demo && !job_busy
+}
+
+pub(crate) struct KeyboardPage {
+    pub(crate) editor_tab: EditorTab,
+    pub(crate) custom_sub: CustomSub,
+    pub(crate) layer: Option<LayerView>,
+    pub(crate) selected_slot: Option<u8>,
+    pub(crate) choice: UsageCode,
+    pub(crate) keycode_input: String,
+    pub(crate) last_write: Option<WriteReport>,
+    pub(crate) sample_loaded: bool,
+}
+
+impl Default for KeyboardPage {
+    fn default() -> Self {
+        Self {
+            editor_tab: EditorTab::Custom,
+            custom_sub: CustomSub::CustomKeys,
+            layer: None,
+            selected_slot: None,
+            choice: UsageCode::Transparent,
+            keycode_input: String::new(),
+            last_write: None,
+            sample_loaded: false,
+        }
+    }
+}
+
+impl GuiApp {
+    /// Show something in the grid before the operator presses "Ler".
+    pub(crate) fn preload_capture(&mut self, profile: u8) {
+        if self.pages.keyboard.layer.is_none() {
+            let bytes = layout::real_read();
+            self.pages.keyboard.layer = Some(LayerView::from_bytes(Source::Capture, profile, &bytes));
+        }
+    }
+    pub(crate) fn read_layer(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if self.is_demo() {
+            self.enter_demo();
+            return;
+        }
+        if !board.supports_slot_write() {
+            self.note(
+                false,
+                "esta placa não expõe a coleção 0xFFFF/2; leitura recusada",
+            );
+            return;
+        }
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
+        let profile = self.profile;
+        let (tx, rx) = channel();
+        let (vid, pid) = (board.vendor_id, board.product_id);
+        std::thread::spawn(move || {
+            let result = session::read_layer(vid, pid, profile).map(|bytes| (profile, bytes));
+            let _ = tx.send(Msg::Layer(result));
+        });
+        if let Err(error) = self.start("lendo 8 páginas do mapa de teclas", rx) {
+            self.note(false, error);
+        }
+    }
+    /// Move the profile cursor. The old layer belongs to another profile and is
+    /// discarded: building a plan with its `before` would mix two layers.
+    pub(crate) fn set_profile(&mut self, profile: u8) {
+        if self.profile == profile {
+            return;
+        }
+        self.profile = profile;
+        self.pages.keyboard.layer = None;
+        self.pages.keyboard.selected_slot = None;
+        self.note(
+            true,
+            format!(
+                "perfil {} selecionado: leia a placa para carregar a camada deste perfil",
+                profile + 1
+            ),
+        );
+    }
+    pub(crate) fn open_confirm_for_slot(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        let Some(slot) = self.pages.keyboard.selected_slot else {
+            self.note(false, "selecione uma tecla antes de escrever");
+            return;
+        };
+        let Some(layer) = self.pages.keyboard.layer.as_ref() else {
+            self.note(false, Refusal::LayerMissing(self.profile).message());
+            return;
+        };
+        if layer.profile != self.profile {
+            self.note(
+                false,
+                Refusal::LayerForOtherProfile {
+                    shown: layer.profile,
+                    selected: self.profile,
+                }
+                .message(),
+            );
+            return;
+        }
+        if layer.source != Source::Device && !self.dry_run && !self.is_demo() {
+            self.note(false, Refusal::LayerNotFromDevice.message());
+            return;
+        }
+        let Some(before_slot) = layer.slots.get(slot as usize) else {
+            self.note(false, Refusal::SlotOutOfLayer(slot).message());
+            return;
+        };
+        let before = before_slot.encode();
+        let after = self.pages.keyboard.choice.bytes();
+        let plan = WritePlan {
+            vendor_id: board.vendor_id,
+            product_id: board.product_id,
+            model: board.model.clone(),
+            profile: layer.profile,
+            slot,
+            before,
+            after,
+            dry_run: self.dry_run || self.is_demo(),
+        };
+        if plan.is_noop() {
+            self.note(
+                true,
+                format!("tecla {slot} já tem esse valor; nada a escrever"),
+            );
+            return;
+        }
+        self.confirm = Some(Confirmed::new(
+            ConfirmAction::Slot(plan.clone()),
+            confirm_view_slot(&plan),
+        ));
+    }
+    pub(crate) fn execute_slot_write(&mut self, plan: WritePlan) {
+        if plan.dry_run {
+            // A dry-run is answered locally: no thread, no HID, no send.
+            let outcome = frame::perform(&mut writeflow::NullIo, &plan);
+            self.pages.keyboard.last_write = Some(WriteReport { plan, outcome });
+            self.note(true, "dry-run: nada foi enviado à placa");
+            return;
+        }
+        let board = self.board();
+        let layer = self
+            .pages.keyboard.layer
+            .as_ref()
+            .map(|layer| layer as &dyn crate::gates::LayerSnapshot);
+        if let Err(refusal) = gates::can_send(
+            board.as_ref(),
+            gates::PlanKind::Slot {
+                layer,
+                profile: self.profile,
+            },
+            plan.dry_run,
+            self.advanced,
+            self.job.as_ref(),
+        ) {
+            self.note(false, refusal.message());
+            return;
+        }
+        let (tx, rx) = channel();
+        let for_thread = plan.clone();
+        std::thread::spawn(move || {
+            let result = session::write_slot(&for_thread)
+                .map(|outcome| (outcome, for_thread.clone()));
+            let _ = tx.send(Msg::Written(result));
+        });
+        if let Err(error) = self.start("enviando um frame de slot", rx) {
+            self.note(false, error);
+        }
+    }
+    /// The area under the keyboard: four tabs plus the panel they open, exactly
+    /// the shape of the vendor app (keyboard on top, editor below in tabs).
+    pub(crate) fn editor_tabs(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let labels: Vec<&str> = EditorTab::ALL.iter().map(|tab| tab.label()).collect();
+        let current = EditorTab::ALL
+            .iter()
+            .position(|tab| *tab == self.pages.keyboard.editor_tab)
+            .unwrap_or(0);
+        if let Some(index) = widgets::tab_strip(ui, &theme, &labels, current) {
+            self.pages.keyboard.editor_tab = EditorTab::ALL[index];
+        }
+        // The panel hangs from the tab row: flat top, rounded bottom, hairline.
+        // It fills the rest of the window so the silhouette matches the vendor
+        // card, which reaches almost to the bottom bar.
+        let fill_height = (ui.available_height() - 10.0).max(200.0);
+        egui::Frame::new()
+            .fill(p.surface)
+            .stroke(Stroke::new(1.0_f32, p.border))
+            .corner_radius(CornerRadius {
+                nw: 0,
+                ne: theme.radius.md,
+                sw: theme.radius.md,
+                se: theme.radius.md,
+            })
+            .inner_margin(theme.spacing.md)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.set_min_height(fill_height);
+                match self.pages.keyboard.editor_tab {
+                    EditorTab::Custom => {
+                        // The secondary, vertical rail on the left edge of the
+                        // card, exactly where the vendor app puts it.
+                        ui.horizontal_top(|ui| {
+                            self.custom_sub_nav(ui);
+                            let (line, _) = ui.allocate_exact_size(
+                                Vec2::new(1.0, ui.available_height().max(180.0)),
+                                Sense::hover(),
+                            );
+                            ui.painter().rect_filled(line, CornerRadius::ZERO, p.border);
+                            ui.add_space(theme.spacing.md);
+                            ui.vertical(|ui| {
+                                ui.set_width(ui.available_width());
+                                match self.pages.keyboard.custom_sub {
+                                    CustomSub::CustomKeys => self.slot_editor(ui),
+                                    CustomSub::KeyScheme => self.key_scheme_page(ui),
+                                    CustomSub::Functions => self.functions_page(ui),
+                                    CustomSub::DualKey => self.dual_key_page(ui),
+                                }
+                            });
+                        });
+                    }
+                    EditorTab::Magnetic => self.magnetic_page(ui),
+                    EditorTab::Advanced => self.advanced_editor(ui),
+                    EditorTab::Other => self.other_editor(ui),
+                }
+            });
+    }
+    /// The four rows of the Custom Keys sub-navigation: a dark column that
+    /// belongs to the same family as the sidebar, with a mint bar on the
+    /// active row (the vendor app marks it on the left edge, not as a pill).
+    pub(crate) fn custom_sub_nav(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let height = ui.available_height().max(220.0);
+        egui::Frame::new()
+            .fill(p.sidebar_bg)
+            .corner_radius(theme.radius.md())
+            .inner_margin(egui::Margin::same(0))
+            .show(ui, |ui| {
+                ui.set_width(150.0);
+                ui.set_min_height(height);
+                ui.vertical(|ui| {
+                    ui.add_space(8.0);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for sub in CustomSub::ALL {
+                        let (rect, response) =
+                            ui.allocate_exact_size(Vec2::new(150.0, 46.0), Sense::click());
+                        let active = self.pages.keyboard.custom_sub == sub;
+                        if response.hovered() && !active {
+                            ui.painter().rect_filled(
+                                rect,
+                                CornerRadius::ZERO,
+                                Color32::from_white_alpha(16),
+                            );
+                        }
+                        if active {
+                            let bar = Rect::from_min_size(rect.min, Vec2::new(4.0, rect.height()));
+                            ui.painter().rect_filled(bar, CornerRadius::ZERO, p.accent);
+                        }
+                        ui.painter().text(
+                            egui::pos2(rect.left() + 18.0, rect.center().y),
+                            Align2::LEFT_CENTER,
+                            sub.label(),
+                            FontId::new(
+                                theme.type_scale.small,
+                                if active {
+                                    FontFamily::Name(theme.fonts.strong.into())
+                                } else {
+                                    FontFamily::Proportional
+                                },
+                            ),
+                            if active {
+                                p.accent
+                            } else {
+                                Color32::from_white_alpha(210)
+                            },
+                        );
+                        if response.clicked() {
+                            self.pages.keyboard.custom_sub = sub;
+                        }
+                    }
+                });
+            });
+    }
+    /// A page for one of the paths this build does not implement: the title,
+    /// a one-line lead and an inventory of what is missing, each row marked
+    /// "não existe" instead of pretending to be a control.
+    pub(crate) fn honest_page(&mut self, ui: &mut egui::Ui, title: &str, lead: &str, rows: &[(&str, &str)]) {
+        let theme = self.theme;
+        let p = theme.palette;
+        ui.label(
+            RichText::new(title)
+                .font(FontId::new(
+                    theme.type_scale.heading,
+                    FontFamily::Name(theme.fonts.strong.into()),
+                ))
+                .color(p.text),
+        );
+        ui.add_space(2.0);
+        ui.label(
+            RichText::new(lead)
+                .size(theme.type_scale.small)
+                .color(p.text_muted),
+        );
+        ui.add_space(8.0);
+        for (name, why) in rows {
+            ui.horizontal_top(|ui| {
+                ui.allocate_ui_with_layout(
+                    Vec2::new(260.0, 20.0),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.label(
+                            RichText::new(*name)
+                                .size(theme.type_scale.small)
+                                .color(p.text)
+                                .strong(),
+                        );
+                    },
+                );
+                widgets::pill(ui, &theme, "não existe", PillTone::Warn);
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new(*why)
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+            });
+            ui.add_space(4.0);
+        }
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new(
+                "nada nesta página escreve na placa; os caminhos provados continuam em Teclas.",
+            )
+            .size(theme.type_scale.micro)
+            .color(p.text_muted),
+        );
+    }
+    /// Key Scheme: the vendor library of ready-made layouts. This build has
+    /// the measured layout only, so the page lists what it would need.
+    pub(crate) fn key_scheme_page(&mut self, ui: &mut egui::Ui) {
+        self.honest_page(
+            ui,
+            "Esquema de Teclas",
+            "layouts prontos do fabricante (QWERTY, Colemak, Dvorak…) trocados de uma vez.",
+            &[
+                (
+                    "biblioteca de layouts",
+                    "o catálogo do fabricante não traz os mapas; só o Common67_beat65 foi medido.",
+                ),
+                (
+                    "aplicar em bloco",
+                    "não há frame provado que escreva 66 slots numa passada.",
+                ),
+                (
+                    "pré-visualização",
+                    "sem os mapas, uma prévia seria invenção — a grade real está em Teclas.",
+                ),
+            ],
+        );
+    }
+    /// Functions: the vendor's list of special actions (media, macro, layer).
+    pub(crate) fn functions_page(&mut self, ui: &mut egui::Ui) {
+        self.honest_page(
+            ui,
+            "Funções",
+            "atalhos prontos por função (mídia, brilho, camada, macro) em um clique.",
+            &[
+                (
+                    "mídia e brilho",
+                    "existem como códigos no catálogo de Teclas; aqui ainda não há atalho.",
+                ),
+                (
+                    "camada Fn",
+                    "a camada Fn tem tela própria (Fn) e leitura 0x90; não é esta página.",
+                ),
+                (
+                    "macro",
+                    "macros são entradas de 256 bytes na tela Macro, não um valor de tecla.",
+                ),
+            ],
+        );
+    }
+    /// Dual-Key: two actions on one key (tap / hold), a vendor-only feature.
+    pub(crate) fn dual_key_page(&mut self, ui: &mut egui::Ui) {
+        self.honest_page(
+            ui,
+            "Tecla Dupla",
+            "duas funções numa tecla, separadas por toque curto e toque longo.",
+            &[
+                (
+                    "tap / hold",
+                    "o codec conhece um valor por slot; não há campo duplo decodificado.",
+                ),
+                (
+                    "gravação",
+                    "nenhum frame dual-key foi capturado ou provado no hardware.",
+                ),
+                (
+                    "leitura",
+                    "um slot dual lido hoje aparece como valor que o editor não produz.",
+                ),
+            ],
+        );
+    }
+    /// Magnetic Switch Settings: the HIT controller screens the vendor app
+    /// shows. Outside the 59 catalogued records, so an honest empty page.
+    pub(crate) fn magnetic_page(&mut self, ui: &mut egui::Ui) {
+        self.honest_page(
+            ui,
+            "Chaves Magnéticas",
+            "curso de atuação, ponto de gatilho e histerese dos switches magnéticos (controlador HIT).",
+            &[
+                (
+                    "controlador HIT",
+                    "fora dos 59 registros do catálogo; nenhum destes quadros está mapeado.",
+                ),
+                (
+                    "curso de atuação",
+                    "sem protocolo lido, um slider aqui só simularia um número.",
+                ),
+                (
+                    "calibração",
+                    "a tela do fornecedor existe na referência; o frame não.",
+                ),
+            ],
+        );
+    }
+    /// The remap editor in the vendor app's shape: instructions on top, the
+    /// wide Basic Characters grid below, a compact slot bar between them, and
+    /// Confirm at the top-right corner of the content area.
+    pub(crate) fn slot_editor(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let slot = self.pages.keyboard.selected_slot;
+        let (current, geo) = match (slot, self.pages.keyboard.layer.as_ref()) {
+            (Some(slot), Some(layer)) => (
+                layer.slots[slot as usize],
+                layout::key_for_slot(slot).copied(),
+            ),
+            _ => (KeySlot::None, None),
+        };
+        let before = current.encode();
+        let after = self.pages.keyboard.choice.bytes();
+        let can_write = slot.is_some() && after != before;
+
+        // ------------------------------------------------- top: notices + Confirm
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.label(
+                    RichText::new("* Selecione a tecla acima do teclado primeiro")
+                        .size(theme.type_scale.small)
+                        .color(p.danger),
+                );
+                ui.label(
+                    RichText::new("* Combinação: no máximo 3 caracteres")
+                        .size(theme.type_scale.small)
+                        .color(p.danger),
+                );
+            });
+            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                if widgets::primary_button_enabled(
+                    ui,
+                    &theme,
+                    can_write,
+                    "Confirmar",
+                    if slot.is_none() {
+                        "selecione uma tecla antes de confirmar"
+                    } else {
+                        "a tecla já tem esse valor; escolha outro na lista"
+                    },
+                )
+                .clicked()
+                {
+                    self.open_confirm_for_slot();
+                }
+                ui.add_space(theme.spacing.sm);
+                if ui
+                    .add_enabled(
+                        self.pages.keyboard.layer.as_ref().map(|l| l.dirty()).unwrap_or(false),
+                        egui::Button::new(RichText::new("Descartar").size(theme.type_scale.button)),
+                    )
+                    .clicked()
+                {
+                    if let Some(layer) = self.pages.keyboard.layer.as_mut() {
+                        layer.slots = layer.original.clone();
+                    }
+                    self.note(true, "alterações pendentes descartadas");
+                }
+            });
+        });
+        if self.is_demo() {
+            ui.label(
+                RichText::new(
+                    "captura real: confirmar aqui só simula, porque nenhum HID está aberto",
+                )
+                .size(theme.type_scale.micro)
+                .color(p.warn),
+            );
+        }
+        ui.add_space(6.0);
+
+        // ------------------------------------- compact slot bar above the grid
+        egui::Frame::new()
+            .fill(p.surface_sunken)
+            .stroke(Stroke::new(1.0_f32, p.border))
+            .corner_radius(theme.radius.md())
+            .inner_margin(egui::Margin::symmetric(12, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let title = match slot {
+                        Some(slot) => format!(
+                            "Tecla {slot}{}",
+                            geo.map(|g| format!("  ·  {}", g.name)).unwrap_or_default()
+                        ),
+                        None => "Nenhuma tecla selecionada".to_string(),
+                    };
+                    ui.label(
+                        RichText::new(title)
+                            .font(FontId::new(
+                                theme.type_scale.heading,
+                                FontFamily::Name(theme.fonts.strong.into()),
+                            ))
+                            .color(p.text),
+                    );
+                    ui.label(
+                        RichText::new(format!(
+                            "atual {} · {}",
+                            usage::slot_label(current),
+                            frame::hex(&before)
+                        ))
+                        .monospace()
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(
+                            RichText::new(format!(
+                                "{}  →  {}",
+                                frame::hex(&before),
+                                frame::hex(&after)
+                            ))
+                            .monospace()
+                            .size(theme.type_scale.small)
+                            .color(p.text),
+                        );
+                    });
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    ui.label(
+                        RichText::new("Nova tecla")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    egui::ComboBox::from_id_salt("catalogo")
+                        .selected_text(
+                            RichText::new(self.pages.keyboard.choice.full()).size(theme.type_scale.small),
+                        )
+                        .width(240.0)
+                        .show_ui(ui, |ui| {
+                            for group in usage::groups() {
+                                ui.label(
+                                    RichText::new(group)
+                                        .size(theme.type_scale.small)
+                                        .color(p.text_muted),
+                                );
+                                for option in usage::CATALOG.iter().filter(|o| o.group == group) {
+                                    ui.selectable_value(
+                                        &mut self.pages.keyboard.choice,
+                                        option.code,
+                                        option.label,
+                                    );
+                                }
+                                ui.separator();
+                            }
+                        });
+                    ui.add_space(12.0);
+                    ui.label(
+                        RichText::new("keycode")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    let response = ui.add(
+                        egui::TextEdit::singleline(&mut self.pages.keyboard.keycode_input)
+                            .hint_text("0x3a")
+                            .desired_width(74.0),
+                    );
+                    if response.changed() {
+                        if let Some(code) = parse_keycode(&self.pages.keyboard.keycode_input) {
+                            self.pages.keyboard.choice = code;
+                        }
+                    }
+                });
+                if UsageCode::from_slot(current).is_none() && slot.is_some() {
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new(
+                            "este slot guarda um valor que o editor não produz (macro, \
+                             combo, mouse); escolher uma tecla abaixo o substitui.",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                    );
+                }
+            });
+        ui.add_space(10.0);
+
+        // ------------------------------------------------ wide Basic Characters
+        ui.label(
+            RichText::new("Caracteres básicos")
+                .font(FontId::new(
+                    theme.type_scale.heading,
+                    FontFamily::Name(theme.fonts.strong.into()),
+                ))
+                .color(p.text),
+        );
+        ui.label(
+            RichText::new("letras, dígitos e símbolos")
+                .size(theme.type_scale.small)
+                .color(p.text_muted),
+        );
+        ui.add_space(6.0);
+        egui::Grid::new("grade-caracteres")
+            .num_columns(grid_columns(ui.available_width()))
+            .spacing(Vec2::new(4.0, 4.0))
+            .show(ui, |ui| {
+                let columns = grid_columns(ui.available_width());
+                let mut column = 0;
+                for group in ["Letras", "Dígitos", "Símbolos"] {
+                    for option in usage::CATALOG.iter().filter(|o| o.group == group) {
+                        if widgets::keycap(ui, &theme, option.label, self.pages.keyboard.choice == option.code)
+                            .clicked()
+                        {
+                            self.pages.keyboard.choice = option.code;
+                        }
+                        column += 1;
+                        if column == columns {
+                            ui.end_row();
+                            column = 0;
+                        }
+                    }
+                }
+                if column != 0 {
+                    ui.end_row();
+                }
+            });
+    }
+    /// The advanced inventory: the keys the 65 % block does not draw and the
+    /// matrix slots that have no cap, where they used to live beside the
+    /// keyboard. Only reachable with the advanced switch on.
+    pub(crate) fn advanced_editor(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        ui.label(
+            RichText::new("Teclas fora do bloco")
+                .font(FontId::new(
+                    theme.type_scale.heading,
+                    FontFamily::Name(theme.fonts.strong.into()),
+                ))
+                .color(p.text),
+        );
+        ui.label(
+            RichText::new(
+                "três teclas que o firmware endereça mas o bloco de layout 65% não desenha",
+            )
+            .size(theme.type_scale.small)
+            .color(p.text_muted),
+        );
+        ui.add_space(6.0);
+        self.media_cluster(ui);
+        ui.add_space(10.0);
+        ui.label(
+            RichText::new("Matriz")
+                .font(FontId::new(
+                    theme.type_scale.heading,
+                    FontFamily::Name(theme.fonts.strong.into()),
+                ))
+                .color(p.text),
+        );
+        ui.label(
+            RichText::new(format!(
+                "{} slots sem tecla física; clicar seleciona igual",
+                layout::unmapped_slots().len()
+            ))
+            .size(theme.type_scale.small)
+            .color(p.text_muted),
+        );
+        ui.add_space(4.0);
+        self.matrix_strip(ui);
+    }
+    /// The session read-out: what the last write did and where the grid came
+    /// from. This is the same report the old right-hand panel ended with.
+    pub(crate) fn other_editor(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let (source, profile) = match &self.pages.keyboard.layer {
+            Some(layer) => (
+                match layer.source {
+                    Source::Device => "lido da placa (HID)",
+                    Source::Capture => "captura real embutida",
+                },
+                profile_label(Some(layer.profile)),
+            ),
+            None => ("nenhuma leitura nesta sessão", profile_label(None)),
+        };
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(300.0);
+                ui.label(
+                    RichText::new("Origem da grade")
+                        .font(FontId::new(
+                            theme.type_scale.heading,
+                            FontFamily::Name(theme.fonts.strong.into()),
+                        ))
+                        .color(p.text),
+                );
+                ui.add_space(4.0);
+                for (key, value) in [
+                    ("Fonte", source.to_string()),
+                    ("Perfil", profile.clone()),
+                    (
+                        "Alterações pendentes",
+                        if self.pages.keyboard.layer.as_ref().map(|l| l.dirty()).unwrap_or(false) {
+                            "sim".to_string()
+                        } else {
+                            "não".to_string()
+                        },
+                    ),
+                    ("dry-run", sim(self.dry_run).to_string()),
+                ] {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(key)
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                        ui.label(
+                            RichText::new(value)
+                                .size(theme.type_scale.small)
+                                .color(p.text),
+                        );
+                    });
+                }
+            });
+            ui.add_space(theme.spacing.lg);
+            ui.vertical(|ui| {
+                ui.label(
+                    RichText::new("Última escrita")
+                        .font(FontId::new(
+                            theme.type_scale.heading,
+                            FontFamily::Name(theme.fonts.strong.into()),
+                        ))
+                        .color(p.text),
+                );
+                ui.add_space(4.0);
+                self.write_report_ui(ui);
+            });
+        });
+    }
+    pub(crate) fn write_report_ui(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let Some(report) = self.pages.keyboard.last_write.clone() else {
+            ui.label(
+                RichText::new("nenhuma escrita nesta sessão")
+                    .small()
+                    .color(p.text_muted),
+            );
+            return;
+        };
+        let plan = &report.plan;
+        ui.label(RichText::new("última escrita").small().color(p.text_muted));
+        ui.label(
+            RichText::new(format!(
+                "tecla {} · perfil {} · {}",
+                plan.slot,
+                plan.profile + 1,
+                plan.model
+            ))
+            .small(),
+        );
+        let read_line = match &report.outcome.verdict {
+            Verdict::Simulated => "lido   — (dry-run não lê)".to_string(),
+            _ => format!(
+                "lido   {}",
+                report
+                    .outcome
+                    .read_back
+                    .map(|value| frame::hex(&value))
+                    .unwrap_or_else(|| "—".to_string())
+            ),
+        };
+        ui.label(
+            RichText::new(format!(
+                "antes {}\ndepois {}\n{read_line}",
+                plan.before_hex(),
+                plan.after_hex(),
+            ))
+            .monospace()
+            .small(),
+        );
+        match &report.outcome.verdict {
+            Verdict::Landed => {
+                ui.label(RichText::new("read-back confere: o firmware aceitou").color(p.ok));
+            }
+            Verdict::Simulated => {
+                ui.label(
+                    RichText::new("dry-run: nada foi enviado; este é o frame que sairia")
+                        .color(p.accent_text),
+                );
+                ui.label(RichText::new(plan.frame_head_hex()).monospace().small());
+            }
+            Verdict::Mismatch(mismatch) => {
+                let expected = &mismatch.expected;
+                let got = &mismatch.got;
+                ui.label(
+                    RichText::new("A leitura de volta não confere")
+                        .strong()
+                        .color(p.danger),
+                );
+                ui.label(
+                    RichText::new(format!(
+                        "esperado {} · lido {}",
+                        frame::hex(expected),
+                        frame::hex(got)
+                    ))
+                    .monospace()
+                    .small(),
+                );
+                if ui.button("Restaurar o valor original…").clicked() {
+                    let restore = plan.reversed();
+                    self.confirm = Some(Confirmed::new(
+                        ConfirmAction::Slot(restore.clone()),
+                        confirm_view_slot(&restore),
+                    ));
+                }
+            }
+            Verdict::Canceled => {
+                ui.label(RichText::new("cancelado; nada foi confirmado").color(p.warn));
+            }
+            Verdict::Failed(error) => {
+                ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
+            }
+        }
+    }
+    pub(crate) fn keymap_page(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let mut want_read = false;
+        let mut want_capture = false;
+        // The page scrolls vertically: on a 1024 px window the keyboard plus
+        // the editor does not fit, and a clipped grid was the bug.
+        egui::ScrollArea::vertical()
+            .id_salt("pagina-teclado")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                // The dense strip (device, mode, profile, toggles) is the only chrome
+                // above the keyboard: one line, embedded in the content area.
+                self.control_strip(ui);
+                ui.add_space(6.0);
+
+                // Keyboard on the left, the state legend in a vertical column on its
+                // right, drawn straight on the workspace like the vendor app — no
+                // extra card around them.
+                ui.add_space(2.0);
+                ui.horizontal_top(|ui| {
+                    let legend_width = 164.0;
+                    let keyboard_width = (ui.available_width() - legend_width - theme.spacing.lg)
+                        .clamp(420.0, 700.0);
+                    ui.vertical(|ui| {
+                        ui.set_width(keyboard_width);
+                        self.keyboard(ui, None, keyboard_width);
+                    });
+                    ui.add_space(theme.spacing.lg);
+                    ui.vertical(|ui| {
+                        ui.set_width(legend_width);
+                        if widgets::primary_button_enabled(
+                            ui,
+                            &theme,
+                            read_button_enabled(self.is_demo(), self.job.is_some()),
+                            "Ler da placa",
+                            if self.is_demo() {
+                                "modo captura real: a grade já é a captura embutida; não há HID para ler"
+                            } else {
+                                "uma leitura já está em andamento"
+                            },
+                        )
+                        .clicked()
+                        {
+                            want_read = true;
+                        }
+                        ui.add_space(4.0);
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new("Captura real (troca a placa e liga o dry-run)")
+                                        .size(theme.type_scale.small),
+                                )
+                                .min_size(Vec2::new(0.0, 24.0)),
+                            )
+                            .clicked()
+                        {
+                            want_capture = true;
+                        }
+                        ui.add_space(6.0);
+                        self.keyboard_legend(ui);
+                    });
+                });
+
+                ui.add_space(6.0);
+                self.editor_tabs(ui);
+            });
+
+        if want_read {
+            self.read_layer();
+        }
+        if want_capture {
+            // Switching boards is destructive to the current view, so it asks
+            // first instead of silently replacing the selection.
+            self.confirm = Some(Confirmed::new(
+                ConfirmAction::DemoCapture,
+                confirm_view_demo_capture(),
+            ));
+        }
+    }
+    /// The colour legend as a compact vertical column to the right of the
+    /// keyboard, the way the vendor app stacks it: four chips plus the block's
+    /// name and the source of what is on screen.
+    pub(crate) fn keyboard_legend(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        ui.label(
+            RichText::new("Estados")
+                .size(theme.type_scale.micro)
+                .color(p.text_muted)
+                .strong(),
+        );
+        ui.add_space(2.0);
+        widgets::legend_chip(ui, &theme, p.key_bg, p.key_border_idle, "repouso");
+        widgets::legend_chip(ui, &theme, p.key_bg_selected, p.text, "selecionada");
+        widgets::legend_chip(
+            ui,
+            &theme,
+            p.key_bg_forbidden,
+            p.key_border_forbidden,
+            "desabilitada",
+        );
+        widgets::legend_chip(ui, &theme, p.key_bg_dirty, p.key_bg_dirty, "alterada");
+        if self.is_demo() {
+            ui.label(
+                RichText::new("cores ilustrativas no modo de demonstração")
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+            );
+        }
+        ui.add_space(6.0);
+        let (rule, _) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+        ui.painter().rect_filled(rule, CornerRadius::ZERO, p.border);
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new("Common67_beat65")
+                .size(theme.type_scale.micro)
+                .color(p.text)
+                .strong(),
+        );
+        ui.label(
+            RichText::new("66 teclas + knob · geometria do SVG (746×236)")
+                .size(theme.type_scale.micro)
+                .color(p.text_muted),
+        );
+        ui.add_space(2.0);
+        let (source, profile) = match &self.pages.keyboard.layer {
+            Some(layer) => (
+                match layer.source {
+                    Source::Device => "lido da placa",
+                    Source::Capture => "captura real",
+                },
+                profile_label(Some(layer.profile)),
+            ),
+            None => ("não lido", profile_label(None)),
+        };
+        ui.label(
+            RichText::new(format!("{source} · perfil {profile}"))
+                .size(theme.type_scale.micro)
+                .color(p.text_muted),
+        );
+    }
+    /// The keyboard. `fn_slots`, when an image was read, adds the Fn legend to
+    /// every key that the Fn layer overrides.
+    pub(crate) fn keyboard(&mut self, ui: &mut egui::Ui, fn_slots: Option<&[KeySlot]>, width_cap: f32) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let Some(layer) = self.pages.keyboard.layer.clone() else {
+            ui.label(
+                RichText::new("nenhuma camada carregada")
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+            );
+            return;
+        };
+        let width = ui.available_width().min(width_cap).max(360.0);
+        let metrics = Metrics::for_width(width);
+        let pad = theme.spacing.md;
+        let (plate, _) = ui.allocate_exact_size(
+            Vec2::new(width + pad * 2.0, metrics.height() + pad * 2.0),
+            Sense::hover(),
+        );
+        let painter = ui.painter_at(plate);
+        painter.rect_filled(plate, theme.radius.lg(), p.surface_sunken);
+        painter.rect_stroke(
+            plate,
+            theme.radius.lg(),
+            Stroke::new(1.0_f32, p.border),
+            StrokeKind::Inside,
+        );
+        let origin = plate.min + Vec2::splat(pad);
+
+        let mut clicked = None;
+        // The demo fixture shows the three states the vendor screen explains:
+        // mint = modified, yellow = disabled, grey = untouched. These marks are
+        // display-only — the captured bytes are never altered.
+        const DEMO_CHANGED: &[u8] = &[
+            7, 13, 19, 25, 31, 37, 43, 49, 55, 61, 67, 73, 8, 14, 20, 26, 32, 38, 44, 50, 56, 62,
+            9, 15, 21, 27, 33, 39, 45, 51,
+        ];
+        const DEMO_DISABLED: &[u8] = &[2, 79, 80, 86];
+        let showcase = self
+            .is_demo()
+            .then_some(())
+            .filter(|_| layer.source == Source::Capture);
+        for key in keygrid::KEYS {
+            let key_rect = metrics.rect(origin, key);
+            let response = ui.interact(key_rect, ui.id().with(("tecla", key.slot)), Sense::click());
+            let value = layer.slots[key.slot as usize];
+            let changed = match showcase {
+                Some(()) => DEMO_CHANGED.contains(&key.slot),
+                None => layer.original[key.slot as usize] != value,
+            };
+            let disabled = match showcase {
+                Some(()) => DEMO_DISABLED.contains(&key.slot),
+                None => matches!(value, KeySlot::None),
+            };
+            let selected = self.pages.keyboard.selected_slot == Some(key.slot);
+            let label = usage::slot_label(value);
+            let fn_text = fn_slots
+                .and_then(|slots| slots.get(key.slot as usize).copied())
+                .map(fnpage::func_label);
+            let overlay = fn_text
+                .as_deref()
+                .filter(|text| *text != "—" && *text != label);
+            let look = if selected {
+                KeyLook::Selected
+            } else if changed {
+                KeyLook::Dirty
+            } else if disabled {
+                KeyLook::Disabled
+            } else if overlay.is_some() {
+                KeyLook::FnLayer
+            } else if response.hovered() {
+                KeyLook::Hover
+            } else {
+                KeyLook::Rest
+            };
+            let visual = KeyVisual {
+                label: &label,
+                sub: Some(key.slot.to_string()),
+                fn_label: overlay,
+                look,
+                dim: false,
+            };
+            keygrid::draw_key(&painter, &theme, &metrics, key_rect, &visual);
+            if response.clicked() {
+                clicked = Some(key.slot);
+            }
+            if response.hovered() {
+                let mut text = format!("tecla {} · {}\n{}", key.slot, key.name, label);
+                if let Some(fn_text) = &fn_text {
+                    text.push_str(&format!("\nFn: {fn_text}"));
+                }
+                response.on_hover_text(text);
+            }
+        }
+        // The 67th element of the SVG: the rotary knob. It has no keymap slot,
+        // so it never joins `clicked`/`selected_slot` — a click only explains
+        // that the control belongs to the firmware.
+        let knob = keygrid::knob();
+        let knob_rect = metrics.knob_rect(origin, &knob);
+        let knob_response = ui.interact(knob_rect, ui.id().with("knob"), Sense::click());
+        keygrid::draw_knob(
+            &painter,
+            &theme,
+            &metrics,
+            knob_rect,
+            knob_response.hovered(),
+        );
+        if knob_response.clicked() {
+            self.note(
+                true,
+                "o knob é controle do firmware: não tem slot de keymap e não entra na seleção de tecla",
+            );
+        }
+        knob_response.on_hover_text("Knob · controle do firmware, fora do keymap (sem slot)");
+        if let Some(slot) = clicked {
+            self.select_slot(slot);
+        }
+    }
+    pub(crate) fn media_cluster(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let Some(layer) = self.pages.keyboard.layer.clone() else {
+            return;
+        };
+        ui.horizontal_wrapped(|ui| {
+            for slot in layout::EXTRA_SLOTS {
+                let value = layer.slots[*slot as usize];
+                let changed = layer.original[*slot as usize] != value;
+                let selected = self.pages.keyboard.selected_slot == Some(*slot);
+                let text = format!("{}  ·  tecla {slot}", usage::slot_label(value));
+                let mut button = egui::Button::new(
+                    RichText::new(text)
+                        .size(theme.type_scale.small)
+                        .color(if changed { p.key_text } else { p.text })
+                        .font(FontId::new(
+                            theme.type_scale.small,
+                            FontFamily::Name(theme.fonts.strong.into()),
+                        )),
+                )
+                .corner_radius(theme.radius.sm())
+                .min_size(Vec2::new(150.0, 34.0));
+                button = if selected {
+                    button
+                        .fill(p.key_bg_selected)
+                        .stroke(Stroke::new(2.0_f32, p.text))
+                } else if changed {
+                    button
+                        .fill(p.key_bg_dirty)
+                        .stroke(Stroke::new(1.0_f32, p.key_bg_dirty))
+                } else if matches!(value, KeySlot::None) {
+                    button
+                        .fill(p.key_bg_forbidden)
+                        .stroke(Stroke::new(1.0_f32, p.key_border_forbidden))
+                } else {
+                    button
+                        .fill(p.key_bg)
+                        .stroke(Stroke::new(1.0_f32, p.key_border_idle))
+                };
+                if ui.add(button).clicked() {
+                    self.select_slot(*slot);
+                }
+            }
+        });
+    }
+    pub(crate) fn matrix_strip(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let Some(layer) = self.pages.keyboard.layer.clone() else {
+            return;
+        };
+        ui.label(
+            RichText::new(
+                "o firmware endereça 128 posições por camada; estas não têm posição no bloco de layout 65% \
+                 e continuam editáveis por aqui",
+            )
+            .size(theme.type_scale.small)
+            .color(p.text_muted),
+        );
+        ui.add_space(theme.spacing.sm);
+        ui.horizontal_wrapped(|ui| {
+            for slot in layout::unmapped_slots() {
+                let value = layer.slots[slot as usize];
+                let label = usage::slot_label(value);
+                let short = if label == "transparente" {
+                    "—".to_string()
+                } else {
+                    cap(&label, 1.0, 20.0)
+                };
+                let selected = self.pages.keyboard.selected_slot == Some(slot);
+                let text = RichText::new(format!("{slot:3} {short}"))
+                    .monospace()
+                    .size(theme.type_scale.micro);
+                let mut button = egui::Button::new(text).min_size(Vec2::new(62.0, 24.0));
+                if selected {
+                    button = button
+                        .fill(p.key_bg_selected)
+                        .stroke(Stroke::new(1.0_f32, p.accent));
+                } else {
+                    button = button
+                        .fill(p.surface_raised)
+                        .stroke(Stroke::new(1.0_f32, p.border));
+                }
+                if ui
+                    .add(button)
+                    .on_hover_text(format!("tecla {slot} · {label}"))
+                    .clicked()
+                {
+                    self.select_slot(slot);
+                }
+            }
+        });
+    }
+    pub(crate) fn select_slot(&mut self, slot: u8) {
+        self.pages.keyboard.selected_slot = Some(slot);
+        if let Some(value) = self
+            .pages.keyboard.layer
+            .as_ref()
+            .and_then(|layer| layer.slots.get(slot as usize))
+        {
+            self.pages.keyboard.choice = UsageCode::from_slot(*value).unwrap_or(UsageCode::Transparent);
+        } else {
+            self.pages.keyboard.choice = UsageCode::Transparent;
+        }
+    }
+    /// The inventory of paths that exist in the repository but were never
+    /// confirmed on hardware. It lives inside Sobre now; the top-bar switch is
+    /// the only thing that unlocks them.
+    pub(crate) fn advanced_inventory(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let rows: [(&str, &str); 4] = [
+            (
+                "Keymap inteiro (bulk 0x0A, 80 páginas)",
+                "aplica a região keymap_layers de um backup",
+            ),
+            ("Iluminação (LEDPARAM)", "sem caminho verificado nesta GUI"),
+            (
+                "Macros (SET_MACRO 0x0B, 5 páginas por slot)",
+                "aba Macro; só salva com confirmação mostrando os frames",
+            ),
+            (
+                "Configurações do teclado e ajustes do mouse",
+                "abas Ajustes e Mouse; um frame por escrita, com o hex no diálogo",
+            ),
+        ];
+        for (index, (title, note)) in rows.iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.label(widgets::strong(&theme, *title, theme.type_scale.body));
+                widgets::pill(ui, &theme, "não verificado", PillTone::Danger);
+            });
+            ui.label(
+                RichText::new(*note)
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+            );
+            ui.add_space(theme.spacing.xs);
+            if index == 0 {
+                let can = self.advanced
+                    && self.pages.backup.preview.is_some()
+                    && !self.is_demo()
+                    && self.job.is_none();
+                if ui
+                    .add_enabled(can, egui::Button::new("Aplicar o keymap do backup…"))
+                    .clicked()
+                {
+                    if let Some(preview) = self.pages.backup.preview.clone() {
+                        self.confirm = Some(Confirmed::new(
+                            ConfirmAction::Restore {
+                                preview: preview.clone(),
+                                keymap_only: true,
+                            },
+                            confirm_view_restore(&preview, true),
+                        ));
+                    }
+                }
+                if self.pages.backup.preview.is_none() {
+                    ui.label(
+                        RichText::new("leia um backup na aba Backup para escolher o arquivo")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                }
+            } else if index == 2 {
+                if ui.button("Abrir a aba Macro").clicked() {
+                    self.tab = Tab::Macro;
+                }
+            } else if index == 3 {
+                if ui.button("Abrir a aba Ajustes").clicked() {
+                    self.tab = Tab::Settings;
+                }
+                if ui.button("Abrir a aba Mouse").clicked() {
+                    self.tab = Tab::Mouse;
+                }
+            } else {
+                let _ = ui.add_enabled(false, egui::Button::new("indisponível nesta GUI"));
+            }
+            ui.add_space(theme.spacing.md);
+        }
+    }
+}
+
+impl KeyboardPage {
+    /// The page's one entry point. The shell hands over the frame, the page
+    /// draws from its own state, and the shell gets back an optional action.
+    ///
+    /// The state is swapped into the shell for the duration so the existing
+    /// `impl GuiApp` body sees `self.pages.keyboard` without a second borrow;
+    /// it is swapped back before returning, so the page ends up owning the
+    /// state again.
+    pub(crate) fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        app: &mut GuiApp,
+    ) -> Option<Action> {
+        std::mem::swap(&mut app.pages.keyboard, self);
+        app.keymap_page(ui);
+        std::mem::swap(&mut app.pages.keyboard, self);
+        None
+    }
+}

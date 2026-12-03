@@ -1,0 +1,1320 @@
+//! The Mouse screen: fourteen CH585 settings, one GET/SET each.
+
+#[allow(unused_imports)]
+use crate::prelude::*;
+
+/// The fourteen mouse values, both as read ("loaded") and as being edited
+/// ("draft"). A plan is only built when `loaded` exists, so an edit can never
+/// pretend a value came from the board.
+#[derive(Clone, Debug)]
+pub(crate) struct MouseValues {
+    pub(crate) dpi: DpiBlock,
+    pub(crate) polling: PollingRate,
+    pub(crate) key_response: KeyResponse,
+    pub(crate) motion_sync: bool,
+    pub(crate) angle_tune: i8,
+    pub(crate) always_fire: u8,
+    pub(crate) lift_off: u8,
+    pub(crate) debounce: u8,
+    pub(crate) wheel_release: u8,
+    pub(crate) line_correction: bool,
+    pub(crate) ripple: bool,
+    pub(crate) kill_mode: bool,
+    pub(crate) led: ReceiverLed,
+    pub(crate) onboard_profile: u8,
+}
+
+
+impl MouseValues {
+    /// A local example, used by `--demo`/fixtures only and always labelled as
+    /// such in the UI.
+    pub(crate) fn fixture() -> MouseValues {
+        let mut dpi = DpiBlock::new();
+        dpi.count = 4;
+        dpi.current = 1;
+        for (index, value) in [800u16, 1600, 3200, 6400].iter().enumerate() {
+            dpi.slots[index] = DpiSlot::symmetric(*value, DPI_PALETTE[index]);
+        }
+        MouseValues {
+            dpi,
+            polling: PollingRate::Hz8000,
+            key_response: KeyResponse::Extreme,
+            motion_sync: true,
+            angle_tune: -5,
+            always_fire: 120,
+            lift_off: 1,
+            debounce: 4,
+            wheel_release: 120,
+            line_correction: true,
+            ripple: false,
+            kill_mode: false,
+            led: ReceiverLed {
+                enabled: true,
+                mode: 2,
+                speed: 2,
+                brightness: 3,
+                option: 0,
+                rgb: [0x7f, 0xb2, 0xff],
+            },
+            onboard_profile: 1,
+        }
+    }
+
+    /// A neutral draft used before any read: never the demo fixture. The
+    /// editable values start at the codec's empty defaults and the write
+    /// buttons stay locked until a real read answers each field.
+    pub(crate) fn unread() -> MouseValues {
+        MouseValues {
+            dpi: DpiBlock::new(),
+            polling: PollingRate::Hz1000,
+            key_response: KeyResponse::Stable,
+            motion_sync: false,
+            angle_tune: 0,
+            always_fire: 0,
+            lift_off: 0,
+            debounce: 0,
+            wheel_release: 0,
+            line_correction: false,
+            ripple: false,
+            kill_mode: false,
+            led: ReceiverLed {
+                enabled: false,
+                mode: 0,
+                speed: 0,
+                brightness: 0,
+                option: 0,
+                rgb: [0, 0, 0],
+            },
+            onboard_profile: 0,
+        }
+    }
+
+    /// The fixture as a snapshot: every field `Some`, so the demo path can be
+    /// labelled "exemplo local" without pretending it was measured.
+    pub(crate) fn to_snapshot(&self) -> MouseSnapshot {
+        MouseSnapshot {
+            dpi: Some(self.dpi),
+            polling: Some(self.polling),
+            key_response: Some(self.key_response),
+            motion_sync: Some(self.motion_sync),
+            angle_tune: Some(self.angle_tune),
+            always_fire: Some(self.always_fire),
+            lift_off: Some(self.lift_off),
+            debounce: Some(self.debounce),
+            wheel_release: Some(self.wheel_release),
+            line_correction: Some(self.line_correction),
+            ripple: Some(self.ripple),
+            kill_mode: Some(self.kill_mode),
+            receiver_led: Some(self.led),
+            profile: Some(self.onboard_profile),
+            refused: Vec::new(),
+            unsupported: Vec::new(),
+        }
+    }
+
+    /// Merge only the fields the board answered into the editable draft, so a
+    /// refused field keeps what the operator had, never a fixture value.
+    pub(crate) fn apply_snapshot(&mut self, snapshot: &MouseSnapshot) {
+        if let Some(value) = snapshot.dpi {
+            self.dpi = value;
+        }
+        if let Some(value) = snapshot.polling {
+            self.polling = value;
+        }
+        if let Some(value) = snapshot.key_response {
+            self.key_response = value;
+        }
+        if let Some(value) = snapshot.motion_sync {
+            self.motion_sync = value;
+        }
+        if let Some(value) = snapshot.angle_tune {
+            self.angle_tune = value;
+        }
+        if let Some(value) = snapshot.always_fire {
+            self.always_fire = value;
+        }
+        if let Some(value) = snapshot.lift_off {
+            self.lift_off = value;
+        }
+        if let Some(value) = snapshot.debounce {
+            self.debounce = value;
+        }
+        if let Some(value) = snapshot.wheel_release {
+            self.wheel_release = value;
+        }
+        if let Some(value) = snapshot.line_correction {
+            self.line_correction = value;
+        }
+        if let Some(value) = snapshot.ripple {
+            self.ripple = value;
+        }
+        if let Some(value) = snapshot.kill_mode {
+            self.kill_mode = value;
+        }
+        if let Some(value) = snapshot.receiver_led {
+            self.led = value;
+        }
+        if let Some(value) = snapshot.profile {
+            self.onboard_profile = value;
+        }
+    }
+
+    pub(crate) fn stage_count(&self) -> usize {
+        self.dpi.count as usize
+    }
+
+    pub(crate) fn add_stage(&mut self) {
+        if self.stage_count() >= DPI_SLOTS {
+            return;
+        }
+        let index = self.stage_count();
+        let last = self.dpi.slots[index.saturating_sub(1)].x.max(800);
+        self.dpi.slots[index] =
+            DpiSlot::symmetric(last.saturating_add(800).min(40_000), DPI_PALETTE[index]);
+        self.dpi.count += 1;
+    }
+
+    pub(crate) fn remove_stage(&mut self) {
+        if self.stage_count() <= 1 {
+            return;
+        }
+        let index = self.stage_count() - 1;
+        self.dpi.slots[index] = DpiSlot::default();
+        self.dpi.count -= 1;
+        if self.dpi.current >= self.dpi.count {
+            self.dpi.current = self.dpi.count - 1;
+        }
+    }
+
+    pub(crate) fn before(&self, field: Field) -> MouseValue {
+        match field {
+            Field::Dpi => MouseValue::Dpi(self.dpi),
+            Field::Polling => MouseValue::Polling(self.polling),
+            Field::KeyResponse => MouseValue::KeyResponse(self.key_response),
+            Field::MotionSync => MouseValue::Flag(self.motion_sync),
+            Field::AngleTune => MouseValue::Angle(self.angle_tune),
+            Field::AlwaysFire => MouseValue::Byte(self.always_fire),
+            Field::LiftOff => MouseValue::Byte(self.lift_off),
+            Field::Debounce => MouseValue::Byte(self.debounce),
+            Field::WheelRelease => MouseValue::Byte(self.wheel_release),
+            Field::LineCorrection => MouseValue::Flag(self.line_correction),
+            Field::Ripple => MouseValue::Flag(self.ripple),
+            Field::KillMode => MouseValue::Flag(self.kill_mode),
+            Field::ReceiverLed => MouseValue::Led(self.led),
+            Field::Profile => MouseValue::Profile(self.onboard_profile),
+        }
+    }
+
+    pub(crate) fn draft(&self, field: Field) -> MouseValue {
+        self.before(field)
+    }
+
+    /// Apply a confirmed read-back to the model, so the panel shows what the
+    /// board says after a landed write.
+    pub(crate) fn set_value(&mut self, field: Field, value: &MouseValue) {
+        match (field, value) {
+            (Field::Dpi, MouseValue::Dpi(block)) => self.dpi = *block,
+            (Field::Polling, MouseValue::Polling(rate)) => self.polling = *rate,
+            (Field::KeyResponse, MouseValue::KeyResponse(mode)) => self.key_response = *mode,
+            (Field::MotionSync, MouseValue::Flag(on)) => self.motion_sync = *on,
+            (Field::AngleTune, MouseValue::Angle(angle)) => self.angle_tune = *angle,
+            (Field::AlwaysFire, MouseValue::Byte(bytes)) => self.always_fire = *bytes,
+            (Field::LiftOff, MouseValue::Byte(bytes)) => self.lift_off = *bytes,
+            (Field::Debounce, MouseValue::Byte(bytes)) => self.debounce = *bytes,
+            (Field::WheelRelease, MouseValue::Byte(bytes)) => self.wheel_release = *bytes,
+            (Field::LineCorrection, MouseValue::Flag(on)) => self.line_correction = *on,
+            (Field::Ripple, MouseValue::Flag(on)) => self.ripple = *on,
+            (Field::KillMode, MouseValue::Flag(on)) => self.kill_mode = *on,
+            (Field::ReceiverLed, MouseValue::Led(led)) => self.led = *led,
+            (Field::Profile, MouseValue::Profile(profile)) => self.onboard_profile = *profile,
+            _ => {}
+        }
+    }
+}
+
+
+pub(crate) struct MouseView {
+    /// One `Option` per field: only a field the board really answered is
+    /// `Some`. A refused field stays `None` and its "antes" reads "—".
+    pub(crate) loaded: MouseSnapshot,
+    pub(crate) draft: MouseValues,
+    pub(crate) source: Source,
+    pub(crate) sensor: Option<SensorProfile>,
+    /// Fields the last read refused; their write stays locked.
+    pub(crate) refused: Vec<Field>,
+    pub(crate) unsupported: Vec<String>,
+}
+
+
+/// PT-BR name for a mouse field: the technical term stays in parentheses on
+/// the first occurrence, and no row keeps the English-only label.
+pub(crate) fn mouse_field_name_pt(field: Field) -> &'static str {
+    match field {
+        Field::Dpi => "DPI (estágios)",
+        Field::Polling => "taxa de polling (polling rate)",
+        Field::KeyResponse => "resposta da tecla",
+        Field::MotionSync => "sincronia de movimento (motion sync)",
+        Field::AngleTune => "ajuste de ângulo (angle tune)",
+        Field::AlwaysFire => "tiro contínuo (always fire)",
+        Field::LiftOff => "altura de desligamento (lift-off)",
+        Field::Debounce => "debounce",
+        Field::WheelRelease => "liberação da roda",
+        Field::LineCorrection => "correção de linha",
+        Field::Ripple => "controle de ondulação (ripple control)",
+        Field::KillMode => "modo de resposta máxima (kill mode)",
+        Field::ReceiverLed => "LED do receptor",
+        Field::Profile => "perfil onboard",
+    }
+}
+
+
+/// The value a snapshot holds for one field, or `None` when the board did not
+/// answer it.
+pub(crate) fn snapshot_value(snapshot: &MouseSnapshot, field: Field) -> Option<MouseValue> {
+    match field {
+        Field::Dpi => snapshot.dpi.map(MouseValue::Dpi),
+        Field::Polling => snapshot.polling.map(MouseValue::Polling),
+        Field::KeyResponse => snapshot.key_response.map(MouseValue::KeyResponse),
+        Field::MotionSync => snapshot.motion_sync.map(MouseValue::Flag),
+        Field::AngleTune => snapshot.angle_tune.map(MouseValue::Angle),
+        Field::AlwaysFire => snapshot.always_fire.map(MouseValue::Byte),
+        Field::LiftOff => snapshot.lift_off.map(MouseValue::Byte),
+        Field::Debounce => snapshot.debounce.map(MouseValue::Byte),
+        Field::WheelRelease => snapshot.wheel_release.map(MouseValue::Byte),
+        Field::LineCorrection => snapshot.line_correction.map(MouseValue::Flag),
+        Field::Ripple => snapshot.ripple.map(MouseValue::Flag),
+        Field::KillMode => snapshot.kill_mode.map(MouseValue::Flag),
+        Field::ReceiverLed => snapshot.receiver_led.map(MouseValue::Led),
+        Field::Profile => snapshot.profile.map(MouseValue::Profile),
+    }
+}
+
+
+/// Write a single confirmed read-back value into a snapshot, so a landed write
+/// updates only the field it touched.
+pub(crate) fn set_snapshot_value(snapshot: &mut MouseSnapshot, field: Field, value: &MouseValue) {
+    match (field, value) {
+        (Field::Dpi, MouseValue::Dpi(block)) => snapshot.dpi = Some(*block),
+        (Field::Polling, MouseValue::Polling(rate)) => snapshot.polling = Some(*rate),
+        (Field::KeyResponse, MouseValue::KeyResponse(mode)) => snapshot.key_response = Some(*mode),
+        (Field::MotionSync, MouseValue::Flag(on)) => snapshot.motion_sync = Some(*on),
+        (Field::AngleTune, MouseValue::Angle(angle)) => snapshot.angle_tune = Some(*angle),
+        (Field::AlwaysFire, MouseValue::Byte(bytes)) => snapshot.always_fire = Some(*bytes),
+        (Field::LiftOff, MouseValue::Byte(bytes)) => snapshot.lift_off = Some(*bytes),
+        (Field::Debounce, MouseValue::Byte(bytes)) => snapshot.debounce = Some(*bytes),
+        (Field::WheelRelease, MouseValue::Byte(bytes)) => snapshot.wheel_release = Some(*bytes),
+        (Field::LineCorrection, MouseValue::Flag(on)) => snapshot.line_correction = Some(*on),
+        (Field::Ripple, MouseValue::Flag(on)) => snapshot.ripple = Some(*on),
+        (Field::KillMode, MouseValue::Flag(on)) => snapshot.kill_mode = Some(*on),
+        (Field::ReceiverLed, MouseValue::Led(led)) => snapshot.receiver_led = Some(*led),
+        (Field::Profile, MouseValue::Profile(profile)) => snapshot.profile = Some(*profile),
+        _ => {}
+    }
+}
+
+
+impl MouseView {
+    pub(crate) fn empty() -> MouseView {
+        MouseView {
+            loaded: MouseSnapshot::default(),
+            draft: MouseValues::unread(),
+            source: Source::Device,
+            sensor: None,
+            refused: Vec::new(),
+            unsupported: Vec::new(),
+        }
+    }
+
+    pub(crate) fn fixture(sensor: Option<SensorProfile>) -> MouseView {
+        let values = MouseValues::fixture();
+        MouseView {
+            loaded: values.to_snapshot(),
+            draft: values,
+            source: Source::Capture,
+            sensor,
+            refused: Vec::new(),
+            unsupported: Vec::new(),
+        }
+    }
+
+    /// The "antes" for one field, or `None` when it was never read.
+    pub(crate) fn before(&self, field: Field) -> Option<MouseValue> {
+        snapshot_value(&self.loaded, field)
+    }
+
+    /// `true` once at least one field came from a read.
+    pub(crate) fn read_any(&self) -> bool {
+        Field::ALL.iter().any(|field| self.before(*field).is_some())
+    }
+}
+
+
+/// The "antes" text for a mouse field, from the per-field snapshot. A field the
+/// board never answered reads "—"; a demo fixture says so.
+pub(crate) fn mouse_before_text(view: &MouseView, field: Field) -> String {
+    match view.before(field) {
+        Some(value) => value.label(),
+        None => "—".to_string(),
+    }
+}
+
+
+/// A field's write stays locked until that exact field was read.
+pub(crate) fn mouse_write_allowed(view: &MouseView, field: Field, base_enabled: bool) -> bool {
+    base_enabled && view.before(field).is_some() && !view.refused.contains(&field)
+}
+
+
+/// A mouse row's name plus the value it had when read, on one compact line so
+/// the whole fourteen-row table fits the window.
+pub(crate) fn field_label(ui: &mut egui::Ui, title: &str, view: &MouseView, field: Field) {
+    let before = mouse_before_text(view, field);
+    let tag = if view.source == Source::Capture {
+        "exemplo local"
+    } else if view.before(field).is_some() {
+        "lido da placa"
+    } else {
+        "não lido"
+    };
+    ui.label(
+        RichText::new(format!("{title}  ·  antes: {before}  ·  {tag}"))
+            .small()
+            .strong(),
+    );
+}
+
+
+pub(crate) fn write_cell(
+    ui: &mut egui::Ui,
+    view: &MouseView,
+    field: Field,
+    enabled: bool,
+    dry: bool,
+    action: &mut Option<Field>,
+) {
+    let enabled = mouse_write_allowed(view, field, enabled);
+    let label = if dry { "Simular" } else { "Escrever" };
+    let hover = if view.before(field).is_none() {
+        "este campo ainda não foi lido; use \"Ler do mouse\" antes"
+    } else if dry {
+        "abre o diálogo com o frame e não envia nada"
+    } else {
+        "leia o mouse antes; a escrita mostra o frame e espera confirmação"
+    };
+    // A minimum width keeps "Simular" whole in the write column; the old
+    // label ended in an ellipsis and the button clipped it to "Simu…".
+    let response = ui
+        .add_enabled(
+            enabled,
+            egui::Button::new(label).min_size(Vec2::new(88.0, 24.0)),
+        )
+        .on_disabled_hover_text(hover);
+    if response.clicked() {
+        *action = Some(field);
+    }
+}
+
+
+pub(crate) fn checkbox(ui: &mut egui::Ui, enabled: bool, value: &mut bool, text: &str) {
+    ui.add_enabled(enabled, egui::Checkbox::new(value, text));
+}
+
+
+pub(crate) fn mouse_outcome_ui(ui: &mut egui::Ui, theme: &Theme, outcome: Option<&(MousePlan, MouseOutcome)>) {
+    let p = theme.palette;
+    let Some((plan, outcome)) = outcome else {
+        return;
+    };
+    ui.add_space(8.0);
+    ui.separator();
+    ui.label(
+        RichText::new(format!("última escrita do mouse · {}", mouse_field_name_pt(plan.field)))
+            .small()
+            .color(p.text_muted),
+    );
+    ui.label(
+        RichText::new(format!(
+            "antes {}   →   depois {}",
+            plan.before.label(),
+            plan.expected.label()
+        ))
+        .small(),
+    );
+    match &outcome.verdict {
+        Verdict::Simulated => {
+            ui.label(
+                RichText::new("dry-run: nada foi enviado; este é o frame que sairia")
+                    .color(p.accent_text),
+            );
+            ui.label(RichText::new(plan.header_hex()).monospace().small());
+        }
+        Verdict::Landed => {
+            ui.label(
+                RichText::new(format!(
+                    "read-back confere: {}",
+                    outcome
+                        .read_back
+                        .as_ref()
+                        .map(MouseValue::label)
+                        .unwrap_or_default()
+                ))
+                .color(p.ok),
+            );
+        }
+        Verdict::Mismatch(mismatch) => {
+            let (expected, got) = (&mismatch.expected, &mismatch.got);
+            ui.label(
+                RichText::new("A leitura de volta não confere")
+                    .strong()
+                    .color(p.danger),
+            );
+            ui.label(
+                RichText::new(format!("esperado {expected} · lido {got}"))
+                    .monospace()
+                    .small(),
+            );
+        }
+        Verdict::Canceled => {
+            ui.label(RichText::new("cancelado; nada foi confirmado").color(p.warn));
+        }
+        Verdict::Failed(error) => {
+            ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
+        }
+    }
+}
+
+pub(crate) struct MousePage {
+    pub(crate) mouse_view: Option<MouseView>,
+    pub(crate) last_mouse: Option<(MousePlan, MouseOutcome)>,
+}
+
+impl Default for MousePage {
+    fn default() -> Self {
+        Self {
+            mouse_view: None,
+            last_mouse: None,
+        }
+    }
+}
+
+impl GuiApp {
+    /// Create the mouse panel state for the selected board, if missing. A real
+    /// board starts with nothing loaded; a fixture starts loaded and labelled.
+    pub(crate) fn ensure_mouse_view(&mut self) {
+        if self.pages.mouse.mouse_view.is_some() {
+            return;
+        }
+        let sensor = self
+            .board()
+            .and_then(|board| board.mouse.and_then(|info| info.sensor))
+            .as_deref()
+            .and_then(mouse::sensor_named);
+        self.pages.mouse.mouse_view = Some(if self.is_demo() {
+            MouseView::fixture(sensor)
+        } else {
+            let mut view = MouseView::empty();
+            view.sensor = sensor;
+            view
+        });
+    }
+    pub(crate) fn mouse_context(&self) -> Option<MouseContext> {
+        let board = self.board()?;
+        let info: MouseInfo = board.mouse?;
+        let view = self.pages.mouse.mouse_view.as_ref()?;
+        Some(MouseContext::new(
+            board.vendor_id,
+            board.product_id,
+            board.model.clone(),
+            info.max_dpi,
+            &info.polling_hz,
+            view.sensor,
+        ))
+    }
+    pub(crate) fn read_mouse_board(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if !board.is_mouse() {
+            self.note(false, "esta placa não é um mouse CH585; nada a ler");
+            return;
+        }
+        self.ensure_mouse_view();
+        if self.is_demo() {
+            self.note(
+                true,
+                "demonstração do mouse: valores de exemplo locais (fixture); nenhum HID foi aberto",
+            );
+            return;
+        }
+        let profile = self
+            .pages.mouse.mouse_view
+            .as_ref()
+            .map(|view| view.draft.onboard_profile)
+            .unwrap_or(0);
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
+        let (tx, rx) = channel();
+        let (vid, pid) = (board.vendor_id, board.product_id);
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::Mouse(session::read_mouse(vid, pid, profile)));
+        });
+        if let Err(error) = self.start("lendo 14 ajustes do mouse (um GET cada)", rx) {
+            self.note(false, error);
+        }
+    }
+    pub(crate) fn open_confirm_for_mouse(&mut self, field: Field) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if !board.is_mouse() {
+            self.note(false, "esta placa não é um mouse CH585");
+            return;
+        }
+        let Some(context) = self.mouse_context() else {
+            self.note(false, "mouse sem contexto de catálogo");
+            return;
+        };
+        let Some(view) = self.pages.mouse.mouse_view.as_ref() else {
+            self.note(false, "abra a aba Mouse antes de escrever");
+            return;
+        };
+        let Some(before) = view.before(field) else {
+            self.note(
+                false,
+                format!(
+                    "{}: este campo ainda não foi lido; clique em \"Ler do mouse\" antes de \
+                     escrever (o antes só existe depois de uma leitura)",
+                    mouse_field_name_pt(field)
+                ),
+            );
+            return;
+        };
+        if view.refused.contains(&field) {
+            self.note(
+                false,
+                format!(
+                    "{}: a placa devolveu eco neste campo; sem o antes lido a escrita fica \
+                     travada",
+                    mouse_field_name_pt(field)
+                ),
+            );
+            return;
+        }
+        let value = view.draft.draft(field);
+        if before == value {
+            self.note(
+                true,
+                format!(
+                    "{}: já está nesse valor; nada a escrever",
+                    mouse_field_name_pt(field)
+                ),
+            );
+            return;
+        }
+        let edit = MouseEdit { field, value };
+        let dry_run = self.dry_run || self.is_demo();
+        match MousePlan::prepare(&context, view.draft.onboard_profile, edit, before, dry_run) {
+            Ok(plan) => {
+                self.confirm = Some(Confirmed::new(
+                    ConfirmAction::Mouse(plan.clone()),
+                    confirm_view_mouse(&plan),
+                ));
+            }
+            Err(error) => self.note(false, format!("não dá para escrever: {error}")),
+        }
+    }
+    pub(crate) fn execute_mouse_write(&mut self, plan: MousePlan) {
+        let board = self.board();
+        if let Err(refusal) = gates::can_send(
+            board.as_ref(),
+            gates::PlanKind::Mouse,
+            plan.dry_run,
+            self.advanced,
+            self.job.as_ref(),
+        ) {
+            self.note(false, refusal.message());
+            return;
+        }
+        let accepted = plan.clone().confirm();
+        if plan.dry_run {
+            let outcome = mouse::execute(&mut writeflow::NullIo, &accepted);
+            self.pages.mouse.last_mouse = Some((plan, outcome));
+            self.note(true, "dry-run: nenhum frame do mouse foi enviado");
+            return;
+        }
+        let (tx, rx) = channel();
+        let for_thread = plan.clone();
+        std::thread::spawn(move || {
+            let result = session::write_mouse(&accepted)
+                .map(|outcome| (outcome, for_thread));
+            let _ = tx.send(Msg::MouseWritten(result));
+        });
+        if let Err(error) = self.start("enviando um frame do mouse", rx) {
+            self.note(false, error);
+        }
+    }
+    pub(crate) fn mouse_tab(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        ui.label(
+            RichText::new(
+                "DPI (até 8 estágios), taxa de polling, resposta da tecla, \
+                 sincronia de movimento, ajuste de ângulo, tiro contínuo, altura de \
+                 desligamento, debounce, liberação da roda, correção de linha, controle de \
+                 ondulação, modo de resposta máxima, LED do receptor e perfil onboard. Cada \
+                 escrita: um GET do bloco, um frame, 100 ms, releitura e comparação.",
+            )
+            .small()
+            .color(p.text_muted),
+        );
+        ui.add_space(4.0);
+
+        let Some(board) = self.board() else {
+            ui.label(RichText::new("nenhuma placa selecionada").color(p.text_muted));
+            return;
+        };
+        if !board.is_mouse() {
+            ui.label(
+                RichText::new(
+                    "A aba Mouse só existe para uma placa que o catálogo resolve como mouse \
+                     CH585; esta não é.",
+                )
+                .color(p.warn),
+            );
+            return;
+        }
+        if !self.advanced {
+            ui.label(
+                RichText::new(
+                    "Esta tela está atrás do switch \"avançado\": nenhum frame do mouse foi \
+                     provado em hardware. Marque-o no topo para ler, editar e escrever.",
+                )
+                .small()
+                .color(p.warn),
+            );
+            return;
+        }
+
+        self.ensure_mouse_view();
+        let Some(mut view) = self.pages.mouse.mouse_view.take() else {
+            return;
+        };
+        let mut action: Option<Field> = None;
+        let mut read_clicked = false;
+        let dry = self.dry_run || self.is_demo();
+        let can_write = view.read_any() && self.job.is_none();
+
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new("sensor do modelo:")
+                    .small()
+                    .color(p.text_muted),
+            );
+            let current = view
+                .sensor
+                .map(|sensor| sensor.name.to_string())
+                .unwrap_or_else(|| "não declarado".to_string());
+            egui::ComboBox::from_id_salt("mouse-sensor")
+                .selected_text(current)
+                .show_ui(ui, |ui| {
+                    if ui
+                        .selectable_label(
+                            view.sensor.is_none(),
+                            "não declarado (recusa LOD/motion)",
+                        )
+                        .clicked()
+                    {
+                        view.sensor = None;
+                    }
+                    for (name, sensor) in [
+                        ("PAW3395", SensorProfile::PAW3395),
+                        ("PAW3399", SensorProfile::PAW3399),
+                        ("PAW3950", SensorProfile::PAW3950),
+                        ("PAW3311", SensorProfile::PAW3311),
+                        ("S205", SensorProfile::S205),
+                    ] {
+                        if ui
+                            .selectable_label(
+                                view.sensor.map(|s| s.name) == Some(sensor.name),
+                                name,
+                            )
+                            .clicked()
+                        {
+                            view.sensor = Some(sensor);
+                        }
+                    }
+                });
+            if let Some(sensor) = view.sensor {
+                ui.label(
+                    RichText::new(format!(
+                        "LOD: {} · motion {} · 20K {} · angle {}",
+                        if sensor.lift_levels.is_empty() {
+                            "—".to_string()
+                        } else {
+                            sensor
+                                .lift_levels
+                                .iter()
+                                .map(|mm| format!("{mm} mm"))
+                                .collect::<Vec<_>>()
+                                .join(" / ")
+                        },
+                        sim(sensor.motion_sync),
+                        sim(sensor.fps_20000),
+                        sim(sensor.angle_tune)
+                    ))
+                    .small()
+                    .color(p.text_muted),
+                );
+            }
+        });
+
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(
+                    self.job.is_none() && !self.is_demo(),
+                    egui::Button::new("Ler do mouse"),
+                )
+                .on_disabled_hover_text(if self.is_demo() {
+                    "modo demo: não há HID aberto; os valores são fixture"
+                } else {
+                    "um GET por ajuste, 14 frames"
+                })
+                .clicked()
+            {
+                read_clicked = true;
+            }
+            let (source, loaded) = match (&view.source, view.read_any()) {
+                (Source::Device, true) => ("placa (HID)", true),
+                (Source::Device, false) => ("—", false),
+                (Source::Capture, _) => ("fixture local (exemplo, não lido da placa)", true),
+            };
+            ui.label(
+                RichText::new(format!("fonte: {source}"))
+                    .small()
+                    .color(if loaded { p.text_muted } else { p.warn }),
+            );
+            if self.is_demo() {
+                ui.label(
+                    RichText::new("demo: escrever abre o diálogo e simula; nada é enviado")
+                        .small()
+                        .color(p.warn),
+                );
+            }
+        });
+        ui.add_space(4.0);
+        let max_dpi = board
+            .mouse
+            .as_ref()
+            .map(|info| info.max_dpi)
+            .unwrap_or(12_000);
+        let policy = if board
+            .mouse
+            .as_ref()
+            .is_some_and(|info| info.polling_hz.iter().any(|hz| *hz >= 2_000))
+        {
+            ch585_codec::report_rate::RatePolicy::EightK
+        } else {
+            ch585_codec::report_rate::RatePolicy::Standard
+        };
+        let sensor = view.sensor;
+
+        egui::Grid::new("mouse-ajustes")
+            .num_columns(4)
+            .striped(true)
+            .spacing([16.0, 8.0])
+            .show(ui, |ui| {
+                // --- DPI
+                field_label(ui, mouse_field_name_pt(Field::Dpi), &view, Field::Dpi);
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("perfil onboard").small().color(p.text_muted));
+                        let mut shown_profile = i32::from(view.draft.onboard_profile) + 1;
+                        if ui
+                            .add(
+                                egui::DragValue::new(&mut shown_profile)
+                                    .range(1..=8)
+                                    .speed(1)
+                                    .prefix("perfil "),
+                            )
+                            .changed()
+                        {
+                            view.draft.onboard_profile = (shown_profile - 1).clamp(0, 7) as u8;
+                        }
+                        ui.label(
+                            RichText::new("estágio de DPI atual")
+                                .small()
+                                .color(p.text_muted),
+                        );
+                        let max_slot = view.draft.stage_count().saturating_sub(1) as u8;
+                        let mut shown_stage = view.draft.dpi.current + 1;
+                        if ui
+                            .add(
+                                egui::DragValue::new(&mut shown_stage)
+                                    .range(1..=max_slot + 1)
+                                    .prefix("#"),
+                            )
+                            .changed()
+                        {
+                            view.draft.dpi.current = (shown_stage - 1).min(max_slot);
+                        }
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        for index in 0..view.draft.stage_count() {
+                            let response = ui.add(
+                                egui::DragValue::new(&mut view.draft.dpi.slots[index].x)
+                                    .range(50..=max_dpi)
+                                    .speed(50)
+                                    .prefix(format!("#{} ", index + 1))
+                                    .suffix(" dpi"),
+                            );
+                            if response.changed() {
+                                view.draft.dpi.slots[index].y = view.draft.dpi.slots[index].x;
+                            }
+                        }
+                        if ui
+                            .add_enabled(
+                                view.draft.stage_count() < DPI_SLOTS,
+                                egui::Button::new("+ estágio"),
+                            )
+                            .clicked()
+                        {
+                            view.draft.add_stage();
+                        }
+                        if ui
+                            .add_enabled(
+                                view.draft.stage_count() > 1,
+                                egui::Button::new("− estágio"),
+                            )
+                            .clicked()
+                        {
+                            view.draft.remove_stage();
+                        }
+                    });
+                });
+                ui.label(
+                    RichText::new("0x10 SET_SENSOR_DPI")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::Dpi, can_write, dry, &mut action);
+                ui.end_row();
+
+                // --- polling
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::Polling),
+                    &view,
+                    Field::Polling,
+                );
+                let mut rate = view.draft.polling;
+                egui::ComboBox::from_id_salt("mouse-polling")
+                    .selected_text(format!("{} Hz", rate.hz()))
+                    .show_ui(ui, |ui| {
+                        for candidate in PollingRate::ALL {
+                            if policy.allows(candidate)
+                                && ui
+                                    .selectable_value(
+                                        &mut rate,
+                                        candidate,
+                                        format!("{} Hz", candidate.hz()),
+                                    )
+                                    .clicked()
+                            {
+                                view.draft.polling = candidate;
+                            }
+                        }
+                    });
+                ui.label(
+                    RichText::new("0x08 SET_POLLING_RATE")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::Polling, can_write, dry, &mut action);
+                ui.end_row();
+
+                // --- key response
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::KeyResponse),
+                    &view,
+                    Field::KeyResponse,
+                );
+                ui.horizontal(|ui| {
+                    for (mode, text) in [
+                        (KeyResponse::Stable, "stable"),
+                        (KeyResponse::Extreme, "extreme"),
+                    ] {
+                        ui.selectable_value(&mut view.draft.key_response, mode, text);
+                    }
+                });
+                ui.label(
+                    RichText::new("0x0C SET_KEY_RESPONSE")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::KeyResponse, can_write, dry, &mut action);
+                ui.end_row();
+
+                // --- motion sync
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::MotionSync),
+                    &view,
+                    Field::MotionSync,
+                );
+                checkbox(
+                    ui,
+                    sensor.is_some_and(|s| s.motion_sync),
+                    &mut view.draft.motion_sync,
+                    "ligado",
+                );
+                ui.label(
+                    RichText::new("0x14 SET_MOTION_SYNC")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::MotionSync, can_write, dry, &mut action);
+                ui.end_row();
+
+                // --- angle tune
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::AngleTune),
+                    &view,
+                    Field::AngleTune,
+                );
+                ui.horizontal(|ui| {
+                    ui.add_enabled_ui(sensor.is_some_and(|s| s.angle_tune), |ui| {
+                        ui.add(
+                            egui::DragValue::new(&mut view.draft.angle_tune)
+                                .range(-90..=90)
+                                .speed(1)
+                                .suffix("°"),
+                        );
+                    });
+                });
+                ui.label(
+                    RichText::new("0x18 SET_ANGLE_TUNE")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(
+                    ui,
+                    &view,
+                    Field::AngleTune,
+                    can_write && sensor.is_some_and(|s| s.angle_tune),
+                    dry,
+                    &mut action,
+                );
+                ui.end_row();
+
+                // --- always fire
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::AlwaysFire),
+                    &view,
+                    Field::AlwaysFire,
+                );
+                ui.add(
+                    egui::DragValue::new(&mut view.draft.always_fire)
+                        .range(1..=255)
+                        .speed(1)
+                        .suffix(" s"),
+                );
+                ui.label(
+                    RichText::new("0x0B SET_DOWNCOUNT")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::AlwaysFire, can_write, dry, &mut action);
+                ui.end_row();
+
+                // --- lift-off
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::LiftOff),
+                    &view,
+                    Field::LiftOff,
+                );
+                let lift_ok = sensor.is_some_and(|s| !s.lift_levels.is_empty());
+                ui.add_enabled_ui(lift_ok, |ui| {
+                    let text = sensor
+                        .and_then(|s| s.lift_cutoff_mm(view.draft.lift_off))
+                        .map(|mm| format!("índice {} · {mm} mm", view.draft.lift_off))
+                        .unwrap_or_else(|| format!("índice {}", view.draft.lift_off));
+                    egui::ComboBox::from_id_salt("mouse-lift")
+                        .selected_text(text)
+                        .show_ui(ui, |ui| {
+                            if let Some(profile) = sensor {
+                                for (index, mm) in profile.lift_levels.iter().enumerate() {
+                                    let index = index as u8;
+                                    if ui
+                                        .selectable_label(
+                                            view.draft.lift_off == index,
+                                            format!("índice {index} · {mm} mm"),
+                                        )
+                                        .clicked()
+                                    {
+                                        view.draft.lift_off = index;
+                                    }
+                                }
+                            }
+                        });
+                });
+                ui.label(
+                    RichText::new("0x11 SET_LIFT_CUTOFF")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(
+                    ui,
+                    &view,
+                    Field::LiftOff,
+                    can_write && lift_ok,
+                    dry,
+                    &mut action,
+                );
+                ui.end_row();
+
+                // --- debounce
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::Debounce),
+                    &view,
+                    Field::Debounce,
+                );
+                ui.add(
+                    egui::DragValue::new(&mut view.draft.debounce)
+                        .range(1..=255)
+                        .speed(1)
+                        .suffix(" ms"),
+                );
+                ui.label(
+                    RichText::new("0x04 SET_DEBOUNCE")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::Debounce, can_write, dry, &mut action);
+                ui.end_row();
+
+                // --- wheel release
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::WheelRelease),
+                    &view,
+                    Field::WheelRelease,
+                );
+                ui.add(
+                    egui::DragValue::new(&mut view.draft.wheel_release)
+                        .range(1..=255)
+                        .speed(1)
+                        .suffix(" ms"),
+                );
+                ui.label(
+                    RichText::new("0x05 SET_WHEEL_RELEASE_TIME")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::WheelRelease, can_write, dry, &mut action);
+                ui.end_row();
+
+                // --- line correction
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::LineCorrection),
+                    &view,
+                    Field::LineCorrection,
+                );
+                checkbox(
+                    ui,
+                    sensor.is_some_and(|s| s.line_correction),
+                    &mut view.draft.line_correction,
+                    "ligado",
+                );
+                ui.label(
+                    RichText::new("0x12 SET_LINE_CORRECTION")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(
+                    ui,
+                    &view,
+                    Field::LineCorrection,
+                    can_write,
+                    dry,
+                    &mut action,
+                );
+                ui.end_row();
+
+                // --- ripple
+                field_label(ui, mouse_field_name_pt(Field::Ripple), &view, Field::Ripple);
+                checkbox(
+                    ui,
+                    sensor.is_some_and(|s| s.ripple_control),
+                    &mut view.draft.ripple,
+                    "ligado",
+                );
+                ui.label(
+                    RichText::new("0x13 SET_RIPPLE_CONTROL")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::Ripple, can_write, dry, &mut action);
+                ui.end_row();
+
+                // --- kill mode
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::KillMode),
+                    &view,
+                    Field::KillMode,
+                );
+                checkbox(
+                    ui,
+                    sensor.is_some_and(|s| s.fps_20000),
+                    &mut view.draft.kill_mode,
+                    "ligado",
+                );
+                ui.label(
+                    RichText::new("0x15 SET_FPS_20000")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::KillMode, can_write, dry, &mut action);
+                ui.end_row();
+
+                // --- receiver LED
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::ReceiverLed),
+                    &view,
+                    Field::ReceiverLed,
+                );
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut view.draft.led.enabled, "ligado");
+                        ui.label(RichText::new("modo").small().color(p.text_muted));
+                        ui.add(egui::DragValue::new(&mut view.draft.led.mode).range(0..=5));
+                        ui.label(RichText::new("vel").small().color(p.text_muted));
+                        ui.add(egui::DragValue::new(&mut view.draft.led.speed).range(0..=4));
+                        ui.label(RichText::new("brilho").small().color(p.text_muted));
+                        ui.add(egui::DragValue::new(&mut view.draft.led.brightness).range(0..=4));
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("rgb").small().color(p.text_muted));
+                        for (index, channel) in ["r", "g", "b"].iter().enumerate() {
+                            ui.label(RichText::new(*channel).small().color(p.text_muted));
+                            ui.add(
+                                egui::DragValue::new(&mut view.draft.led.rgb[index]).range(0..=255),
+                            );
+                        }
+                    });
+                });
+                ui.label(
+                    RichText::new("0x19 SET_RECEIVER_LED")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::ReceiverLed, can_write, dry, &mut action);
+                ui.end_row();
+
+                // --- onboard profile
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::Profile),
+                    &view,
+                    Field::Profile,
+                );
+                ui.add(
+                    egui::DragValue::new(&mut view.draft.onboard_profile)
+                        .range(0..=7)
+                        .speed(1)
+                        .prefix("perfil "),
+                );
+                ui.label(
+                    RichText::new("0x02 SET_PROFILE")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::Profile, can_write, dry, &mut action);
+                ui.end_row();
+            });
+
+        ui.add_space(6.0);
+        if view.source == Source::Capture {
+            ui.label(
+                RichText::new(
+                    "os valores acima são um exemplo local (fixture), não uma leitura desta \
+                     placa; a escrita em demo só simula.",
+                )
+                .small()
+                .color(p.warn),
+            );
+        }
+        if !view.read_any() {
+            ui.label(
+                RichText::new("nada lido ainda: use \"Ler do mouse\" antes de escrever.")
+                    .small()
+                    .color(p.warn),
+            );
+        }
+        for reason in &view.unsupported {
+            ui.label(
+                RichText::new(format!("recusado · {reason}"))
+                    .small()
+                    .color(p.warn),
+            );
+        }
+        mouse_outcome_ui(ui, &theme, self.pages.mouse.last_mouse.as_ref());
+
+        self.pages.mouse.mouse_view = Some(view);
+        if read_clicked {
+            self.read_mouse_board();
+        }
+        if let Some(field) = action {
+            if self.job.is_some() {
+                self.note(false, "espere a leitura atual terminar");
+            } else {
+                self.open_confirm_for_mouse(field);
+            }
+        }
+    }
+}
+
+impl MousePage {
+    /// The page's one entry point. The shell hands over the frame, the page
+    /// draws from its own state, and the shell gets back an optional action.
+    ///
+    /// The state is swapped into the shell for the duration so the existing
+    /// `impl GuiApp` body sees `self.pages.mouse` without a second borrow;
+    /// it is swapped back before returning, so the page ends up owning the
+    /// state again.
+    pub(crate) fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        app: &mut GuiApp,
+    ) -> Option<Action> {
+        std::mem::swap(&mut app.pages.mouse, self);
+        app.mouse_tab(ui);
+        std::mem::swap(&mut app.pages.mouse, self);
+        None
+    }
+}

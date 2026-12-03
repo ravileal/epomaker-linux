@@ -1,0 +1,773 @@
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backup_page::{restore_header_pill, restore_warning_text};
+    use crate::keyboard::{cap, grid_columns, read_button_enabled, CustomSub, EditorTab, LayerView, WriteReport};
+    use crate::mouse_page::{mouse_before_text, mouse_field_name_pt, mouse_write_allowed, MouseView};
+    use crate::settings_page::{setting_before_text, setting_write_allowed, SettingsView};
+    use crate::prelude::*;
+
+    /// The GUI's own sources, concatenated: a label can live on any page
+    /// module, so a vocabulary/scroll test must read all of them.
+    fn sources() -> String {
+        [
+            include_str!("app.rs"),
+            include_str!("keyboard.rs"),
+            include_str!("macro_page.rs"),
+            include_str!("fn_page.rs"),
+            include_str!("mouse_page.rs"),
+            include_str!("settings_page.rs"),
+            include_str!("screen_page.rs"),
+            include_str!("backup_page.rs"),
+            include_str!("about_page.rs"),
+        ]
+        .join("\n")
+    }
+
+    #[test]
+    fn a_click_on_a_key_selects_that_slot_and_not_its_neighbour() {
+        // The mapping the grid paints is the same one the editor reads.
+        for key in layout::HE65_KEYS {
+            assert_eq!(
+                layout::key_for_slot(key.slot).map(|geo| geo.slot),
+                Some(key.slot)
+            );
+        }
+    }
+
+    /// The dialog the window opens is the proven slot frame, byte for byte:
+    /// the redesign touched the drawing, not the write.
+    #[test]
+    fn the_slot_dialog_still_shows_the_proven_frame() {
+        let plan = WritePlan {
+            vendor_id: 0x3151,
+            product_id: 0x5030,
+            model: "EPOMAKER HE65 V2".to_string(),
+            profile: 0,
+            slot: 12,
+            before: [0, 0, 0, 0],
+            after: [0x00, 0x00, 0x0a, 0x00],
+            dry_run: true,
+        };
+        let head: Vec<String> = plan
+            .frame_hex()
+            .split(' ')
+            .take(12)
+            .map(str::to_string)
+            .collect();
+        assert_eq!(
+            head.join(" "),
+            "0a 00 0c 00 00 01 00 e8 00 00 0a 00",
+            "o frame do diálogo é o frame provado no hardware"
+        );
+        assert_eq!(plan_frame(&plan), "perfil 1 · tecla 12");
+    }
+
+    /// Every unverified screen stays behind the switch; the verified one does
+    /// not need it.
+    #[test]
+    fn only_the_unverified_screens_sit_behind_the_switch() {
+        assert!(!Tab::Keymap.is_unverified());
+        assert!(!Tab::Backup.is_unverified());
+        assert!(Tab::Screen.is_unverified());
+        assert!(!Tab::About.is_unverified());
+        for tab in [Tab::Macro, Tab::Fn, Tab::Mouse, Tab::Settings, Tab::Screen] {
+            assert!(tab.is_unverified(), "{} deveria estar marcada", tab.label());
+        }
+        // The sidebar shows all eight sections, in order, once each.
+        let mut labels: Vec<&str> = Tab::NAV.iter().map(|tab| tab.label()).collect();
+        labels.dedup();
+        assert_eq!(
+            labels,
+            ["Teclado", "Mouse", "Macro", "Fn", "Ajustes", "Tela", "Backup", "Sobre"]
+        );
+    }
+
+    #[test]
+    fn the_editor_has_four_tabs_and_four_sub_rows_in_the_vendor_order() {
+        let tabs: Vec<&str> = EditorTab::ALL.iter().map(|tab| tab.label()).collect();
+        assert_eq!(
+            tabs,
+            [
+                "Teclas",
+                "Chaves Magnéticas",
+                "Teclas Avançadas",
+                "Outras Configurações",
+            ]
+        );
+        let subs: Vec<&str> = CustomSub::ALL.iter().map(|sub| sub.label()).collect();
+        assert_eq!(
+            subs,
+            ["Teclas", "Esquema de Teclas", "Funções", "Tecla Dupla"]
+        );
+    }
+
+    #[test]
+    fn the_fn_fixture_fills_the_number_row_and_stays_labelled() {
+        let image = fn_fixture_image();
+        assert_eq!(image.len(), 512);
+        let slots = fnpage::decode_image(&image).unwrap();
+        assert_eq!(slots[7], KeySlot::Hid { usage: 0x3A });
+        assert_eq!(slots[73], KeySlot::Hid { usage: 0x45 });
+        assert_eq!(slots[90], KeySlot::Consumer { usage: 0x00E9 });
+        assert_eq!(slots[0], KeySlot::None, "o resto fica transparente");
+    }
+
+    #[test]
+    fn cap_shortens_only_what_does_not_fit() {
+        assert_eq!(cap("A", 1.0, 40.0), "A");
+        assert!(cap("transparente", 1.0, 40.0).chars().count() <= 6);
+    }
+
+    #[test]
+    fn the_demo_board_is_the_captured_pair() {
+        let board = demo_board();
+        assert_eq!(board.usb(), "3151:5030");
+        assert_eq!(board.family_key, Some("gen2"));
+        assert!(!board.is_unique());
+    }
+
+    // ---------------------------------------------------- hardening (onda 1)
+
+    fn mouse_plan(dry_run: bool) -> MousePlan {
+        MousePlan {
+            vendor_id: 0x3151,
+            product_id: 0x5030,
+            model: "EPOMAKER HE65 V2".to_string(),
+            profile: 0,
+            field: Field::Debounce,
+            frame: [0u8; 64],
+            before: MouseValue::Byte(4),
+            expected: MouseValue::Byte(8),
+            dry_run,
+        }
+    }
+
+    fn setting_plan(dry_run: bool) -> SettingPlan {
+        SettingPlan {
+            vendor_id: 0x3151,
+            product_id: 0x5030,
+            model: "EPOMAKER HE65 V2".to_string(),
+            family: royuan_codec::Family::Gen2,
+            knob: SettingKnob::Debounce(8),
+            frame: [0u8; 64],
+            before: Some(SettingValue::Byte(4)),
+            dry_run,
+        }
+    }
+
+    fn macro_plan(dry_run: bool) -> MacroWritePlan {
+        MacroWritePlan::prepare(
+            0x3151,
+            0x5030,
+            "EPOMAKER HE65 V2",
+            0,
+            "",
+            &macros::example_text(0),
+            dry_run,
+        )
+        .expect("o exemplo local é um plano válido")
+    }
+
+    fn restore_preview() -> RestorePreview {
+        RestorePreview {
+            path: PathBuf::from("/tmp/3151-5030-1.json"),
+            family: "ROYUAN gen2".to_string(),
+            model: "EPOMAKER HE65 V2".to_string(),
+            regions: Vec::new(),
+            first_frame: None,
+            keymap_pages: 0,
+        }
+    }
+
+    #[test]
+    fn the_window_starts_in_dry_run_and_the_dialog_offers_simulation() {
+        let app = GuiApp::for_test();
+        assert!(app.dry_run, "dry-run é o padrão do construtor");
+        assert!(!app.advanced);
+        assert_eq!(confirm_send_label(true), "Simular (nada é enviado)");
+        assert_eq!(confirm_send_label(false), "Enviar frame");
+    }
+
+    #[test]
+    fn gate_write_allows_simulation_but_refuses_a_real_write_without_advanced() {
+        assert_eq!(gate_write(false, false), Err(Refusal::AdvancedOff));
+        assert!(gate_write(false, true).is_ok(), "simular não toca o HID");
+        assert!(gate_write(true, false).is_ok());
+    }
+
+    #[test]
+    fn every_unverified_execute_refuses_a_real_write_with_advanced_off() {
+        let mut app = GuiApp::for_test();
+        app.advanced = false;
+        app.pages.macro_page.macro_source = Some(Source::Device);
+
+        app.execute_mouse_write(mouse_plan(false));
+        app.execute_setting_write(setting_plan(false));
+        app.execute_macro_write(macro_plan(false));
+        app.start_restore(restore_preview(), false);
+
+        assert!(app.job.is_none(), "nenhum worker pode ser criado");
+        assert!(app.pages.mouse.last_mouse.is_none(), "nenhum resultado de mouse pode existir");
+        assert!(app.pages.settings.last_setting.is_none());
+        assert!(app.pages.macro_page.macro_outcome.is_none());
+        let refusals: Vec<&(bool, String)> = app
+            .status
+            .iter()
+            .filter(|(ok, text)| !ok && text.contains("avançado"))
+            .collect();
+        assert_eq!(refusals.len(), 4, "{}", app.status.len());
+    }
+
+    #[test]
+    fn start_is_single_flight_and_keeps_the_running_job() {
+        let mut app = GuiApp::for_test();
+        let (_tx, rx) = channel();
+        app.start("primeiro", rx).expect("o primeiro job entra");
+        let (_tx2, rx2) = channel();
+        let error = app
+            .start("segundo", rx2)
+            .expect_err("o segundo tem de ser recusado");
+        assert!(error.contains("primeiro"), "{error}");
+        assert_eq!(
+            app.job.as_ref().map(|job| job.label.as_str()),
+            Some("primeiro")
+        );
+    }
+
+    #[test]
+    fn an_execute_while_a_job_runs_does_not_replace_it() {
+        let mut app = GuiApp::for_test();
+        app.advanced = true;
+        let (_tx, rx) = channel();
+        app.job = Some(Job {
+            label: "leitura em andamento".to_string(),
+            rx,
+            cancel: None,
+            progress: None,
+        });
+
+        app.execute_mouse_write(mouse_plan(false));
+
+        assert_eq!(
+            app.job.as_ref().map(|job| job.label.as_str()),
+            Some("leitura em andamento")
+        );
+        assert!(app.pages.mouse.last_mouse.is_none());
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("andamento"))
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn a_macro_fixture_is_refused_until_the_slot_is_read_from_the_board() {
+        let mut app = GuiApp::for_test();
+        app.advanced = true;
+        app.load_sample();
+        // Even if an earlier board read set the global source, the editor
+        // itself is the fixture; its provenance is what gates the save.
+        app.pages.macro_page.macro_source = Some(Source::Device);
+        assert_eq!(
+            app.pages.macro_page.macro_editor.as_ref().map(|editor| &editor.source),
+            Some(&Source::Capture)
+        );
+
+        app.open_confirm_for_macro();
+        assert!(
+            app.confirm.is_none(),
+            "o fixture não pode abrir confirmação"
+        );
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("leia o slot da placa antes de gravar"))
+            .unwrap_or(false));
+
+        app.pages.macro_page.macro_source = None;
+        app.execute_macro_write(macro_plan(false));
+        assert!(app.job.is_none(), "nenhuma página pode sair");
+        assert!(app.pages.macro_page.macro_outcome.is_none());
+    }
+
+    #[test]
+    fn changing_the_profile_discards_the_old_layer_and_blocks_the_plan() {
+        let mut app = GuiApp::for_test();
+        assert_eq!(app.profile, 0);
+        assert!(app.pages.keyboard.layer.is_some(), "a captura preenche o perfil 1");
+
+        app.set_profile(1);
+        assert_eq!(app.profile, 1);
+        assert!(app.pages.keyboard.layer.is_none(), "os slots do perfil anterior não ficam");
+        assert!(app.pages.keyboard.selected_slot.is_none());
+
+        app.pages.keyboard.selected_slot = Some(41);
+        app.open_confirm_for_slot();
+        assert!(app.confirm.is_none());
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("não lido"))
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn a_layer_from_another_profile_never_builds_a_plan() {
+        let mut app = GuiApp::for_test();
+        let bytes = layout::real_read();
+        app.pages.keyboard.layer = Some(LayerView::from_bytes(Source::Capture, 0, &bytes));
+        app.profile = 1;
+        app.pages.keyboard.selected_slot = Some(41);
+        app.open_confirm_for_slot();
+        assert!(app.confirm.is_none());
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("a grade em tela é do perfil 1"))
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn select_slot_never_panics_outside_the_128_slots() {
+        let mut app = GuiApp::for_test();
+        app.select_slot(200);
+        assert_eq!(app.pages.keyboard.selected_slot, Some(200));
+        assert_eq!(app.pages.keyboard.choice, UsageCode::Transparent);
+        app.open_confirm_for_slot();
+        assert!(app.confirm.is_none());
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("fora da camada"))
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn a_capture_layer_cannot_build_a_real_write_plan() {
+        let mut app = GuiApp::for_test();
+        app.boards = vec![demo_board()];
+        app.selection = Some(Selection::Device(0));
+        let bytes = layout::real_read();
+        app.pages.keyboard.layer = Some(LayerView::from_bytes(Source::Capture, 0, &bytes));
+        app.profile = 0;
+        app.pages.keyboard.selected_slot = Some(41);
+        app.dry_run = false;
+        app.open_confirm_for_slot();
+        assert!(app.confirm.is_none());
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("captura embutida"))
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn a_screen_ack_that_is_missing_or_wrong_is_not_success() {
+        let (ok, text) = screen_note_fields(false, false, None, 3, 12);
+        assert!(!ok, "sem ack não é sucesso");
+        assert!(text.contains("sem confirmação"), "{text}");
+
+        let (ok, _) = screen_note_fields(
+            false,
+            false,
+            Some("resposta aa bb — limpeza não confirmada"),
+            1,
+            5,
+        );
+        assert!(!ok, "ack textual de falha não pode pintar verde");
+
+        let (ok, _) = screen_note_fields(
+            false,
+            false,
+            Some("AC AA AA 55 55 — limpeza confirmada pelo painel"),
+            1,
+            5,
+        );
+        assert!(ok);
+
+        let (ok, _) = screen_note_fields(true, false, None, 0, 0);
+        assert!(ok, "simulação não é falha");
+    }
+
+    #[test]
+    fn a_restore_report_renders_one_line_per_region_and_flags_unverifiable() {
+        use epomaker_ops::RegionRestoreLine;
+
+        let report = RestoreReport {
+            lines: vec![
+                RegionRestoreLine {
+                    kind: epomaker_ops::RegionKind::Identity,
+                    outcome: RegionRestore::Verified,
+                    writes: 0,
+                    bytes: 8,
+                },
+                RegionRestoreLine {
+                    kind: epomaker_ops::RegionKind::KeymapLayers,
+                    outcome: RegionRestore::Restored,
+                    writes: 40,
+                    bytes: 2048,
+                },
+                RegionRestoreLine {
+                    kind: epomaker_ops::RegionKind::Macros,
+                    outcome: RegionRestore::FillerNormalized {
+                        bytes: 12,
+                        first_offset: 4,
+                    },
+                    writes: 230,
+                    bytes: 12_800,
+                },
+                RegionRestoreLine {
+                    kind: epomaker_ops::RegionKind::Settings,
+                    outcome: RegionRestore::Unverifiable {
+                        reason: "leitura de conferência voltou como eco".to_string(),
+                    },
+                    writes: 1,
+                    bytes: 8,
+                },
+                RegionRestoreLine {
+                    kind: epomaker_ops::RegionKind::Lighting,
+                    outcome: RegionRestore::Skipped {
+                        reason: "não suportada".to_string(),
+                    },
+                    writes: 0,
+                    bytes: 0,
+                },
+            ],
+        };
+
+        let notes = restore_notes(&report);
+        assert_eq!(notes.len(), report.lines.len(), "uma linha por região");
+        assert!(notes
+            .iter()
+            .any(|(ok, text)| *ok && text.contains("keymap_layers")));
+        let settings = notes
+            .iter()
+            .find(|(_, text)| text.contains("settings"))
+            .expect("settings tem linha");
+        assert!(
+            !settings.0,
+            "Unverifiable não pode ser verde: {}",
+            settings.1
+        );
+
+        let mut app = GuiApp::for_test();
+        app.handle(Msg::Restored(Ok(report)));
+        assert!(app.pages.backup.restore_report.is_some());
+        assert!(
+            app.status
+                .iter()
+                .filter(|(_, text)| text.contains("restauração · "))
+                .count()
+                >= 5
+        );
+        assert!(app.status.iter().any(|(ok, _)| !ok));
+    }
+
+    // ------------------------------------------- honestidade (onda 2)
+
+    #[test]
+    fn a_snapshot_without_fields_reads_dash_and_locks_every_write() {
+        let mut app = GuiApp::for_test();
+        app.pages.mouse.mouse_view = Some(MouseView::empty());
+        app.handle(Msg::Mouse(Ok(MouseSnapshot::default())));
+        let view = app.pages.mouse.mouse_view.as_ref().expect("view existe");
+
+        assert!(!view.read_any(), "snapshot vazio não é leitura");
+        assert_eq!(mouse_before_text(view, Field::Dpi), "—");
+        assert_eq!(mouse_before_text(view, Field::Debounce), "—");
+        for field in Field::ALL {
+            assert!(
+                !mouse_write_allowed(view, field, true),
+                "{} não pode ficar gravável sem leitura",
+                field.name()
+            );
+        }
+    }
+
+    #[test]
+    fn a_settings_snapshot_without_blocks_reads_dash_and_locks_writes() {
+        let mut app = GuiApp::for_test();
+        app.pages.settings.settings_view = Some(SettingsView::empty());
+        app.handle(Msg::Settings(Ok(SettingsSnapshot::default())));
+        let view = app.pages.settings.settings_view.as_ref().expect("view existe");
+
+        assert!(!view.read_any());
+        assert_eq!(setting_before_text(view, &SettingKnob::Debounce(0)), "—");
+        assert!(!setting_write_allowed(
+            view,
+            &SettingKnob::Debounce(2),
+            true
+        ));
+    }
+
+    #[test]
+    fn a_refused_field_keeps_dash_while_a_read_one_shows_its_value() {
+        let mut app = GuiApp::for_test();
+        app.pages.mouse.mouse_view = Some(MouseView::empty());
+        let snapshot = MouseSnapshot {
+            debounce: Some(4),
+            ..MouseSnapshot::default()
+        };
+        app.handle(Msg::Mouse(Ok(snapshot)));
+        let view = app.pages.mouse.mouse_view.as_ref().expect("view existe");
+
+        assert_eq!(mouse_before_text(view, Field::Debounce), "4");
+        assert_eq!(
+            mouse_before_text(view, Field::Polling),
+            "—",
+            "o campo não lido não herda valor nenhum"
+        );
+        assert!(mouse_write_allowed(view, Field::Debounce, true));
+        assert!(!mouse_write_allowed(view, Field::Polling, true));
+    }
+
+    #[test]
+    fn the_demo_fixture_is_labelled_as_a_local_example() {
+        let view = MouseView::fixture(None);
+        assert_eq!(view.source, Source::Capture);
+        assert!(view.read_any());
+        assert_ne!(mouse_before_text(&view, Field::Dpi), "—");
+    }
+
+    #[test]
+    fn the_proven_settings_note_names_this_board_only_for_the_measured_pair() {
+        let here = settings_proven_note(0x3151, 0x5030);
+        let elsewhere = settings_proven_note(0x3151, 0x5047);
+        assert!(here.contains("nesta placa"), "{here}");
+        assert!(elsewhere.contains("não foi medido"), "{elsewhere}");
+        assert!(!elsewhere.contains("respondem nesta placa"), "{elsewhere}");
+    }
+
+    #[test]
+    fn the_proven_card_only_claims_this_plate_for_the_measured_pair() {
+        let (title, _) = proven_card_header(0x3151, 0x5030);
+        assert_eq!(title, "Provado nesta placa");
+        let (title, subtitle) = proven_card_header(0x3151, 0x5047);
+        assert!(title.contains("HE65 V2"), "{title}");
+        assert!(subtitle.contains("não foi medido"), "{subtitle}");
+        assert!(proven_pair(0x3151, 0x5030));
+        assert!(!proven_pair(0x3151, 0x5047));
+    }
+
+    #[test]
+    fn the_screen_and_the_modal_number_the_profile_the_same_way() {
+        assert_eq!(profile_label(None), "—");
+        assert_eq!(profile_label(Some(0)), "1");
+        assert_eq!(profile_label(Some(3)), "4");
+
+        let plan = WritePlan {
+            vendor_id: 0x3151,
+            product_id: 0x5030,
+            model: "EPOMAKER HE65 V2".to_string(),
+            profile: 0,
+            slot: 12,
+            before: [0; 4],
+            after: [0, 0, 0x0a, 0],
+            dry_run: true,
+        };
+        assert!(plan_frame(&plan).contains("perfil 1"));
+        assert_eq!(profile_label(Some(plan.profile)), "1");
+    }
+
+    #[test]
+    fn the_restore_warning_is_visible_with_the_switch_on_or_off() {
+        for advanced in [false, true] {
+            let text = restore_warning_text(advanced);
+            assert!(text.contains("verificado") || text.contains("verificada"));
+            assert!(!text.is_empty());
+        }
+        assert!(!restore_header_pill(false));
+        assert!(restore_header_pill(true));
+    }
+
+    #[test]
+    fn reading_from_the_board_is_disabled_in_the_demo() {
+        assert!(!read_button_enabled(true, false));
+        assert!(read_button_enabled(false, false));
+        assert!(!read_button_enabled(false, true));
+    }
+
+    #[test]
+    fn the_embedded_capture_forces_the_safe_switch_and_says_so() {
+        let mut app = GuiApp::for_test();
+        app.dry_run = false;
+        app.enter_demo();
+        assert!(app.dry_run, "a captura não pode deixar o dry-run desligado");
+        assert!(matches!(app.confirm, None));
+        // The dialog exists as a distinct action.
+        let confirm = Confirmed::new(ConfirmAction::DemoCapture, confirm_view_demo_capture());
+        assert!(matches!(confirm.action(), ConfirmAction::DemoCapture));
+        assert_eq!(confirm.view().primary, "Trocar para a captura");
+    }
+
+    #[test]
+    fn a_missing_native_dialog_explains_itself_and_a_typed_path_still_works() {
+        let mut path = "/tmp/a.png".to_string();
+        let mut error = None;
+        let picked = apply_pick(
+            &mut path,
+            &mut error,
+            PickOutcome::Unavailable(picker_unavailable_message(false)),
+        );
+        assert!(!picked);
+        assert_eq!(path, "/tmp/a.png", "o caminho digitado não é apagado");
+        let message = error.expect("erro visível");
+        assert!(message.contains("zenity"), "{message}");
+        assert!(message.contains("digite o caminho"), "{message}");
+
+        let mut error = Some("antigo".to_string());
+        let picked = apply_pick(
+            &mut path,
+            &mut error,
+            PickOutcome::Picked("/tmp/b.png".to_string()),
+        );
+        assert!(picked);
+        assert_eq!(path, "/tmp/b.png");
+        assert!(error.is_none());
+
+        let mut path = "/tmp/a.png".to_string();
+        let mut error = None;
+        assert!(!apply_pick(&mut path, &mut error, PickOutcome::Cancelled));
+        assert_eq!(path, "/tmp/a.png");
+        assert!(error.is_none());
+        assert!(picker_unavailable_message(true).contains("pasta"));
+    }
+
+    #[test]
+    fn the_character_grid_columns_follow_the_window_width() {
+        assert_eq!(grid_columns(1024.0), 20);
+        assert_eq!(grid_columns(600.0), 13);
+        assert_eq!(grid_columns(120.0), 4);
+    }
+
+    #[test]
+    fn the_keyboard_page_scrolls_vertically() {
+        let source = sources();
+        assert!(source.contains("id_salt(\"pagina-teclado\")"));
+        assert!(source.contains("ScrollArea::vertical()"));
+    }
+
+    #[test]
+    fn the_mouse_vocabulary_is_pt_br_with_the_technical_term_once() {
+        for field in Field::ALL {
+            let name = mouse_field_name_pt(field);
+            assert!(!name.is_empty());
+        }
+        assert!(mouse_field_name_pt(Field::Polling).contains("taxa de polling"));
+        assert!(mouse_field_name_pt(Field::MotionSync).contains("sincronia de movimento"));
+        assert!(mouse_field_name_pt(Field::KillMode).contains("modo de resposta máxima"));
+        let source = sources();
+        assert!(
+            source.contains("painel 320×172"),
+            "o sinal de multiplicação é ×"
+        );
+        assert!(source.contains("tempo de suspensão (sleeptime)"));
+    }
+
+    #[test]
+    fn cancelling_a_screen_job_interrupts_it_and_releases_the_slot() {
+        let mut app = GuiApp::for_test();
+        let token = CancelToken::new();
+        let (tx, rx) = channel();
+        app.start_cancellable("planejando a animação (0 quadros)", rx, Some(token.clone()))
+            .expect("o slot estava livre");
+        assert!(!token.is_cancelled());
+
+        app.cancel_job();
+        assert!(token.is_cancelled(), "o botão dispara o CancelToken");
+        assert!(
+            app.job.is_some(),
+            "o slot segue reservado até o worker parar"
+        );
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| *ok && text.contains("cancelamento pedido"))
+            .unwrap_or(false));
+
+        tx.send(Msg::ScreenProgress { done: 2, total: 5 }).unwrap();
+        app.poll(None);
+        let job = app.job.as_ref().expect("progresso não libera o slot");
+        assert_eq!(job.progress, Some((2, 5)));
+        assert!(job.label_with_progress().contains("(2/5)"));
+
+        tx.send(Msg::ScreenPlanned(Err(
+            "planejamento cancelado: nenhum byte foi enviado à tela".to_string(),
+        )))
+        .unwrap();
+        app.poll(None);
+        assert!(
+            app.job.is_none(),
+            "o job é liberado quando o worker responde"
+        );
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("cancelado"))
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn a_worker_that_dies_without_an_answer_frees_the_slot_and_says_so() {
+        let mut app = GuiApp::for_test();
+        let (_tx, rx) = channel();
+        app.start("job órfão", rx).unwrap();
+        drop(_tx);
+        app.poll(None);
+        assert!(app.job.is_none());
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("sem resposta"))
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn every_write_gate_refuses_end_to_end_without_opening_hid() {
+        let mut app = GuiApp::for_test();
+        app.dry_run = false;
+        app.advanced = false;
+
+        // Three unverified paths, each with a real plan: the switch is the
+        // first refusal and no worker may be created.
+        app.execute_mouse_write(mouse_plan(false));
+        app.execute_setting_write(setting_plan(false));
+        app.execute_macro_write(macro_plan(false));
+        assert!(app.job.is_none(), "nenhum worker pode nascer de uma recusa");
+        let advanced_refusals = app
+            .status
+            .iter()
+            .filter(|(ok, text)| !ok && text.contains("avançado"))
+            .count();
+        assert_eq!(advanced_refusals, 3, "{:?}", app.status);
+
+        // With the switch on, the slot write still refuses a capture layer:
+        // the gate checks provenance at send time, not only when the dialog
+        // opened.
+        app.advanced = true;
+        let plan = WritePlan {
+            vendor_id: 0x3151,
+            product_id: 0x5030,
+            model: "EPOMAKER HE65 V2".to_string(),
+            profile: 0,
+            slot: 12,
+            before: [0x00, 0x00, 0x0A, 0x00],
+            after: [0x00, 0x00, 0x29, 0x00],
+            dry_run: false,
+        };
+        assert_eq!(
+            app.pages.keyboard.layer.as_ref().map(|layer| &layer.source),
+            Some(&Source::Capture),
+            "o fixture começa na captura embutida"
+        );
+        app.execute_slot_write(plan);
+        assert!(app.job.is_none());
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("captura embutida"))
+            .unwrap_or(false));
+    }
+
+}

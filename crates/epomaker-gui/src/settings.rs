@@ -17,7 +17,9 @@ use royuan_codec::opcodes::{Family, Os};
 use royuan_codec::read::{self, Framing, KbOption, SleepTime};
 use royuan_codec::REPORT_LEN;
 
+use crate::confirm::{ConfirmView, Confirmed};
 use crate::frame::hex;
+use crate::writeflow::{self, TextMismatch, Verdict, WriteFlow};
 
 /// What a settings row is, independent of the value it carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -262,7 +264,7 @@ impl SettingPlan {
 
     /// The confirmation token; [`execute`] accepts only this.
     pub fn confirm(self) -> ConfirmedSetting {
-        ConfirmedSetting { plan: self }
+        Confirmed::new(self, ConfirmView::default())
     }
 
     pub fn frame_hex(&self) -> String {
@@ -274,30 +276,13 @@ impl SettingPlan {
     }
 }
 
-/// Proof the operator answered the dialog.
-#[derive(Clone, Debug)]
-pub struct ConfirmedSetting {
-    plan: SettingPlan,
-}
+/// Proof the operator answered the dialog: the shared generic token.
+pub type ConfirmedSetting = Confirmed<SettingPlan>;
 
-impl ConfirmedSetting {
-    pub fn plan(&self) -> &SettingPlan {
-        &self.plan
-    }
-}
-
-/// What a settings write did.
-#[derive(Clone, Debug, PartialEq)]
-pub enum SettingVerdict {
-    Simulated,
-    Landed,
-    Mismatch { expected: String, got: String },
-    Failed(String),
-}
-
+/// What a settings write did: the shared verdict plus the values around it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SettingOutcome {
-    pub verdict: SettingVerdict,
+    pub verdict: Verdict<TextMismatch>,
     pub sent: usize,
     pub before: Option<SettingValue>,
     pub read_back: Option<SettingValue>,
@@ -307,18 +292,6 @@ pub struct SettingOutcome {
 pub trait SettingIo {
     fn read(&mut self, request: &[u8; REPORT_LEN]) -> Result<[u8; REPORT_LEN], String>;
     fn write(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String>;
-}
-
-/// Refuses everything: dry-run must fail loudly if it ever touches hardware.
-pub struct NullSettingIo;
-
-impl SettingIo for NullSettingIo {
-    fn read(&mut self, _request: &[u8; REPORT_LEN]) -> Result<[u8; REPORT_LEN], String> {
-        Err("dry-run não abre o dispositivo".to_string())
-    }
-    fn write(&mut self, _frame: &[u8; REPORT_LEN]) -> Result<(), String> {
-        Err("dry-run não abre o dispositivo".to_string())
-    }
 }
 
 fn read_field(
@@ -338,60 +311,53 @@ fn read_field(
     parse_value(family, knob, &reply)
 }
 
+impl<'io> WriteFlow<dyn SettingIo + 'io> for SettingPlan {
+    type Before = SettingValue;
+    type ReadBack = SettingValue;
+    type Mismatch = TextMismatch;
+
+    fn dry_run(&self) -> bool {
+        self.dry_run
+    }
+
+    fn read_before(&self, io: &mut (dyn SettingIo + 'io)) -> Result<SettingValue, String> {
+        read_field(io, self.family, &self.knob)
+    }
+
+    fn send_all(&self, io: &mut (dyn SettingIo + 'io)) -> Result<usize, (usize, String)> {
+        io.write(&self.frame).map(|_| 1).map_err(|error| (0, error))
+    }
+
+    fn reread(&self, io: &mut (dyn SettingIo + 'io)) -> Result<SettingValue, String> {
+        read_field(io, self.family, &self.knob)
+    }
+
+    fn compare(&self, got: &SettingValue) -> Verdict<TextMismatch> {
+        let expected = expected_value(&self.knob);
+        if *got == expected {
+            Verdict::Landed
+        } else {
+            Verdict::Mismatch(TextMismatch {
+                expected: expected.label(),
+                got: got.label(),
+            })
+        }
+    }
+
+    fn simulated(&self) -> (Option<SettingValue>, Option<SettingValue>) {
+        (self.before.clone(), None)
+    }
+}
+
 /// One write: read before, one frame, read back, compare.
 pub fn execute(io: &mut dyn SettingIo, accepted: &ConfirmedSetting) -> SettingOutcome {
     let plan = accepted.plan();
-    if plan.dry_run {
-        return SettingOutcome {
-            verdict: SettingVerdict::Simulated,
-            sent: 0,
-            before: plan.before.clone(),
-            read_back: None,
-        };
-    }
-    let before = match read_field(io, plan.family, &plan.knob) {
-        Ok(value) => value,
-        Err(error) => {
-            return SettingOutcome {
-                verdict: SettingVerdict::Failed(error),
-                sent: 0,
-                before: None,
-                read_back: None,
-            }
-        }
-    };
-    if let Err(error) = io.write(&plan.frame) {
-        return SettingOutcome {
-            verdict: SettingVerdict::Failed(error),
-            sent: 0,
-            before: Some(before),
-            read_back: None,
-        };
-    }
-    match read_field(io, plan.family, &plan.knob) {
-        Ok(actual) => {
-            let expected = expected_value(&plan.knob);
-            let verdict = if actual == expected {
-                SettingVerdict::Landed
-            } else {
-                SettingVerdict::Mismatch {
-                    expected: expected.label(),
-                    got: actual.label(),
-                }
-            };
-            SettingOutcome {
-                verdict,
-                sent: 1,
-                before: Some(before),
-                read_back: Some(actual),
-            }
-        }
-        Err(error) => SettingOutcome {
-            verdict: SettingVerdict::Failed(error),
-            sent: 1,
-            before: Some(before),
-            read_back: None,
-        },
+    let flow = writeflow::run(plan, io);
+    SettingOutcome {
+        verdict: flow.verdict,
+        sent: flow.sent,
+        before: flow.before,
+        read_back: flow.read_back,
     }
 }
 
@@ -634,7 +600,7 @@ mod tests {
         assert_eq!(io.sent.len(), 1);
         assert_eq!(outcome.before, Some(SettingValue::Profile(0)));
         assert_eq!(outcome.read_back, Some(SettingValue::Profile(2)));
-        assert_eq!(outcome.verdict, SettingVerdict::Landed);
+        assert_eq!(outcome.verdict, Verdict::Landed);
     }
 
     #[test]
@@ -643,7 +609,7 @@ mod tests {
         plan.dry_run = true;
         let mut io = FakeSettings::new();
         let outcome = execute(&mut io, &plan.clone().confirm());
-        assert_eq!(outcome.verdict, SettingVerdict::Simulated);
+        assert_eq!(outcome.verdict, Verdict::Simulated);
         assert_eq!(io.sent.len(), 0);
         assert_eq!(io.reads, 0);
         assert!(!plan.frame_hex().is_empty());
@@ -658,7 +624,7 @@ mod tests {
         assert_eq!(outcome.sent, 0);
         assert_eq!(io.sent.len(), 0);
         match outcome.verdict {
-            SettingVerdict::Failed(error) => assert!(error.contains("eco"), "{error}"),
+            Verdict::Failed(error) => assert!(error.contains("eco"), "{error}"),
             other => panic!("esperava Failed, veio {other:?}"),
         }
     }
@@ -677,7 +643,7 @@ mod tests {
         let plan = plan(SettingKnob::Debounce(8)).unwrap();
         let mut io = Stubborn(FakeSettings::new());
         let outcome = execute(&mut io, &plan.confirm());
-        assert!(matches!(outcome.verdict, SettingVerdict::Mismatch { .. }));
+        assert!(matches!(outcome.verdict, Verdict::Mismatch(_)));
         assert_eq!(outcome.sent, 1);
     }
 

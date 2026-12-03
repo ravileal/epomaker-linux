@@ -8,7 +8,9 @@
 //! [`SlotIo`], which is what makes "dry-run sends nothing" a test instead of a
 //! promise.
 
+use crate::writeflow::{self, SlotMismatch, Verdict as GenericVerdict, WriteFlow};
 use epomaker_hid::{packet, REPORT_LEN};
+
 
 /// One pending single-slot edit, with everything the confirmation dialog shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,26 +84,12 @@ pub fn hex(bytes: &[u8]) -> String {
         .join(" ")
 }
 
-/// What a plan did, for the UI to render.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Verdict {
-    /// Nothing was sent: dry-run.
-    Simulated,
-    /// The value came back byte for byte.
-    Landed,
-    /// The board answered, but the slot did not change.
-    Mismatch { expected: [u8; 4], got: [u8; 4] },
-    /// The transport failed before we could compare.
-    Failed(String),
-}
+/// What a plan did, for the UI to render: the shared verdict over the four
+/// bytes of a slot. There is no frame-local verdict type.
+pub type Verdict = GenericVerdict<SlotMismatch>;
 
-impl Verdict {
-    pub fn is_loud(&self) -> bool {
-        !matches!(self, Verdict::Landed | Verdict::Simulated)
-    }
-}
-
-/// Result of [`perform`]: how many frames left the process and what came back.
+/// Result of [`run`](crate::writeflow::run): how many frames left the process
+/// and what came back.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outcome {
     pub verdict: Verdict,
@@ -111,7 +99,7 @@ pub struct Outcome {
 
 impl Outcome {
     pub fn ok(&self) -> bool {
-        matches!(self.verdict, Verdict::Landed | Verdict::Simulated)
+        self.verdict.ok()
     }
 }
 
@@ -121,15 +109,42 @@ pub trait SlotIo {
     fn read_back(&mut self, profile: u8, slot: u8) -> Result<[u8; 4], String>;
 }
 
-/// A [`SlotIo`] that refuses to touch anything: used by dry-run.
-pub struct NullIo;
+impl<'io> WriteFlow<dyn SlotIo + 'io> for WritePlan {
+    type Before = [u8; 4];
+    type ReadBack = [u8; 4];
+    type Mismatch = SlotMismatch;
 
-impl SlotIo for NullIo {
-    fn send(&mut self, _frame: &[u8; REPORT_LEN]) -> Result<(), String> {
-        Err("dry-run não abre o dispositivo".to_string())
+    fn dry_run(&self) -> bool {
+        self.dry_run
     }
-    fn read_back(&mut self, _profile: u8, _slot: u8) -> Result<[u8; 4], String> {
-        Err("dry-run não abre o dispositivo".to_string())
+
+    /// The plan already carries the value read when it was built.
+    fn read_before(&self, _io: &mut (dyn SlotIo + 'io)) -> Result<[u8; 4], String> {
+        Ok(self.before)
+    }
+
+    /// One frame, never a burst. A failed send reports zero frames.
+    fn send_all(&self, io: &mut (dyn SlotIo + 'io)) -> Result<usize, (usize, String)> {
+        io.send(&self.frame()).map(|_| 1).map_err(|error| (0, error))
+    }
+
+    fn reread(&self, io: &mut (dyn SlotIo + 'io)) -> Result<[u8; 4], String> {
+        io.read_back(self.profile, self.slot)
+    }
+
+    fn compare(&self, got: &[u8; 4]) -> Verdict {
+        if *got == self.after {
+            Verdict::Landed
+        } else {
+            Verdict::Mismatch(SlotMismatch {
+                expected: self.after,
+                got: *got,
+            })
+        }
+    }
+
+    fn simulated(&self) -> (Option<[u8; 4]>, Option<[u8; 4]>) {
+        (Some(self.before), Some(self.before))
     }
 }
 
@@ -138,42 +153,11 @@ impl SlotIo for NullIo {
 /// In dry-run the [`SlotIo`] is never called — the plan has already been
 /// rendered by the caller, and the outcome says nothing was sent.
 pub fn perform(io: &mut dyn SlotIo, plan: &WritePlan) -> Outcome {
-    if plan.dry_run {
-        return Outcome {
-            verdict: Verdict::Simulated,
-            sent: 0,
-            read_back: Some(plan.before),
-        };
-    }
-    let frame = plan.frame();
-    if let Err(error) = io.send(&frame) {
-        return Outcome {
-            verdict: Verdict::Failed(error),
-            sent: 0,
-            read_back: None,
-        };
-    }
-    match io.read_back(plan.profile, plan.slot) {
-        Ok(got) => {
-            let verdict = if got == plan.after {
-                Verdict::Landed
-            } else {
-                Verdict::Mismatch {
-                    expected: plan.after,
-                    got,
-                }
-            };
-            Outcome {
-                verdict,
-                sent: 1,
-                read_back: Some(got),
-            }
-        }
-        Err(error) => Outcome {
-            verdict: Verdict::Failed(error),
-            sent: 1,
-            read_back: None,
-        },
+    let flow = writeflow::run(plan, io);
+    Outcome {
+        verdict: flow.verdict,
+        sent: flow.sent,
+        read_back: flow.read_back,
     }
 }
 
@@ -309,10 +293,10 @@ mod tests {
         let outcome = perform(&mut io, &write);
         assert_eq!(
             outcome.verdict,
-            Verdict::Mismatch {
+            Verdict::Mismatch(SlotMismatch {
                 expected: [0x00, 0x00, 0x29, 0x00],
                 got: [0x00, 0x00, 0x0A, 0x00],
-            }
+            })
         );
         assert!(outcome.verdict.is_loud());
 
