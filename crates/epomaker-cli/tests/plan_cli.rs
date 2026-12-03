@@ -37,22 +37,20 @@ fn the_gen2_plan_comes_from_the_codec_and_never_opens_hid() {
     );
 }
 
-/// As linhas do catálogo embutido para um par USB, com a família de cada uma.
+/// As linhas do catálogo embutido para um par USB, como o CLI as imprime.
 ///
 /// Lê o mesmo binário (`epomaker catalog`), sem HID: o teste prova a premissa
 /// de dados no mesmo lugar onde ela é usada, em vez de confiar num comentário.
-fn catalogue_rows(pair: &str) -> Vec<String> {
+fn catalogue_lines(pair: &str) -> Vec<String> {
     let output = Command::new(BIN)
         .arg("catalog")
         .output()
         .expect("rodar epomaker catalog");
     assert!(output.status.success(), "epomaker catalog falhou");
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
-    // Cada linha é "VID:PID  nome  fornecedor  família"; o nome pode ter
-    // espaços, então a família é sempre o último campo.
     text.lines()
         .filter(|line| line.starts_with(pair))
-        .map(|line| line.split_whitespace().last().unwrap_or("").to_string())
+        .map(str::to_string)
         .collect()
 }
 
@@ -62,12 +60,24 @@ fn a_pair_in_two_families_falls_back_to_the_fixed_catalogue_list() {
     // yc3121_fibo75_soc_hall_8k é yc500. O par deixou de ser único quando o
     // catálogo cresceu de 59 para 1342 linhas; escolher uma das famílias em
     // silêncio sondaria a placa com o plano errado.
-    let families = catalogue_rows("3151:5009");
+    let lines = catalogue_lines("3151:5009");
+    assert_eq!(
+        lines.len(),
+        2,
+        "3151:5009 tem de continuar ambíguo (duas famílias): {lines:?}"
+    );
     assert!(
-        families.len() > 1
-            && families.iter().any(|f| f == "RoyuanGen2")
-            && families.iter().any(|f| f == "RoyuanYc500"),
-        "3151:5009 tem de estar em mais de uma família para este teste valer: {families:?}"
+        lines
+            .iter()
+            .any(|line| line.contains("KiiBOOM Cybrix 29") && line.ends_with("RoyuanGen2")),
+        "a linha gen2 do par tem de ser a KiiBOOM Cybrix 29: {lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("yc3121_fibo75_soc_hall_8k")
+                && line.ends_with("RoyuanYc500")),
+        "a linha yc500 do par tem de ser a yc3121_fibo75_soc_hall_8k: {lines:?}"
     );
 
     let (code, out, err) = sweep(&["3151", "5009", "--plan-only"]);
@@ -91,11 +101,12 @@ fn a_pair_in_two_families_falls_back_to_the_fixed_catalogue_list() {
 fn a_unique_gen2_pair_is_detected_without_family() {
     // 374a:a262 (VKMS yc3123_vk99c_3m_1k) é hoje a única linha do catálogo
     // nesse par e a família dela é gen2, então o `--family` não é preciso.
-    let families = catalogue_rows("374a:a262");
-    assert_eq!(
-        families,
-        vec!["RoyuanGen2".to_string()],
-        "374a:a262 precisa continuar sendo uma linha gen2 só: {families:?}"
+    let lines = catalogue_lines("374a:a262");
+    assert!(
+        lines.len() == 1
+            && lines[0].contains("yc3123_vk99c_3m_1k")
+            && lines[0].ends_with("RoyuanGen2"),
+        "374a:a262 precisa continuar sendo uma linha gen2 só: {lines:?}"
     );
 
     let (code, out, err) = sweep(&["374a", "a262", "--plan-only"]);
