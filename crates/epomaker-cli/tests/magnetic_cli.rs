@@ -1,10 +1,13 @@
 //! O subcomando `magnetic` pelo código e pelo binário.
 //!
 //! A lógica de leitura/plano/escrita roda aqui dentro, com o firmware falso de
-//! [`epomaker_cli::magnetic_cmd::SimMagnetic`] e com um canal que falha de
-//! propósito; o binário é exercitado com `EPOMAKER_SIM=1` e com
-//! `EPOMAKER_SIM_MAGNETIC_STUCK=1`. Nenhum teste abre HID nem pede `--yes`
+//! [`epomaker_cli::magnetic_cmd::SimMagnetic`] e com canais que falham ou
+//! corrompem de propósito. O binário é exercitado com `EPOMAKER_SIM=1` e com as
+//! variações `EPOMAKER_SIM_MAGNETIC_*`. Nenhum teste abre HID nem pede `--yes`
 //! contra hardware real.
+//!
+//! O contrato que estes testes guardam: **nenhum plano nasce sem base lida**, e
+//! **nenhum frame difere do lido fora dos bytes da tecla alvo**.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,9 +16,9 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use epomaker_cli::magnetic_cmd::{
-    block_from_region_blob, load_magnetic_backup, parse_mm, plan_changes, render_plan,
-    render_read, render_verdict, verify, write_with_backup, Change, MagneticCmdError, MagneticIo,
-    MagneticSession, SimMagnetic, Verdict,
+    block_from_region_blob, field_payload_from_blob, load_magnetic_backup, parse_mm,
+    plan_from_capture, render_plan, render_read, render_verdict, verify, write_with_backup,
+    Capture, Change, MagneticCmdError, MagneticIo, MagneticSession, SimMagnetic, Verdict,
 };
 use epomaker_ops::{RegionKind, RegionStatus};
 use epomaker_registry::{Family as RegistryFamily, Registry};
@@ -83,7 +86,24 @@ fn run(dir: &Path, sim: bool, args: &[&str]) -> (i32, String, String) {
         command.env_remove("EPOMAKER_SIM");
     }
     command.env_remove("EPOMAKER_SIM_MAGNETIC_STUCK");
+    command.env_remove("EPOMAKER_SIM_MAGNETIC_EMPTY");
+    command.env_remove("EPOMAKER_SIM_MAGNETIC_FAIL");
     command.env_remove("EPOMAKER_SIM_FAMILY");
+    let output = command.args(args).output().expect("executar epomaker");
+    (
+        output.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+fn run_with(dir: &Path, extra: &[(&str, &str)], args: &[&str]) -> (i32, String, String) {
+    let mut command = Command::new(BIN);
+    command.env("EPOMAKER_BACKUP_DIR", dir);
+    command.env("EPOMAKER_SIM", "1");
+    for (key, value) in extra {
+        command.env(key, value);
+    }
     let output = command.args(args).output().expect("executar epomaker");
     (
         output.status.code().unwrap_or(-1),
@@ -97,6 +117,32 @@ fn travel_change(mm: f32) -> Vec<Change> {
         field: MagneticField::Travel,
         mm,
     }]
+}
+
+/// A placa medida: 126 teclas com travel 2.00 mm (200 counts) e 126/127 com a
+/// sentinela `0xFFFF` — o estado exato do bug.
+fn measured_sim() -> SimMagnetic {
+    let model = model();
+    let mut sim = SimMagnetic::new(model);
+    for key in 0..126u16 {
+        sim.set_count(MagneticField::Travel, key, 200);
+    }
+    sim.set_count(MagneticField::Travel, 126, u16::MAX);
+    sim.set_count(MagneticField::Travel, 127, u16::MAX);
+    sim
+}
+
+fn capture_of(sim: SimMagnetic) -> Capture {
+    MagneticSession::new(sim, model())
+        .capture()
+        .expect("captura da base")
+}
+
+/// O count de uma tecla no payload de um frame `0x65` (56 bytes, 28 por página).
+fn frame_count(frame: &Report, key: u16) -> u16 {
+    let page = frame[3] as usize;
+    let offset = key as usize - page * 28;
+    u16::from_le_bytes([frame[8 + offset * 2], frame[9 + offset * 2]])
 }
 
 /// Canal que anota a ordem: o backup tem de existir no instante do primeiro
@@ -147,6 +193,26 @@ impl MagneticIo for FlakyIo {
     fn pause(&mut self, _wait: Duration) {}
 }
 
+/// Firmware que grava o frame e ainda estraga a tecla 5: a releitura mostra uma
+/// tecla fora do plano alterada.
+struct CorruptingIo {
+    sim: SimMagnetic,
+}
+
+impl MagneticIo for CorruptingIo {
+    fn read_page(&mut self, sub: u8, page: u8) -> Result<Report, String> {
+        self.sim.read_page(sub, page)
+    }
+
+    fn write_frame(&mut self, frame: &Report) -> Result<(), String> {
+        self.sim.write_frame(frame)?;
+        self.sim.set_count(MagneticField::Travel, 5, 300);
+        Ok(())
+    }
+
+    fn pause(&mut self, _wait: Duration) {}
+}
+
 // --------------------------------------------------------------- leitura
 
 #[test]
@@ -180,7 +246,6 @@ fn runtime_fields(fields: &[MagneticField]) -> String {
 #[test]
 fn read_shows_the_measured_sentinel_as_a_dash_and_counts_it() {
     // MEDIDO: a HE65 V2 devolve 0xFFFF na tecla 126 do sub 0 (655.35 mm crus).
-    // A leitura não pode falhar; a tecla aparece como "—" e o resumo conta.
     let model = model();
     let mut sim = SimMagnetic::new(model);
     sim.set_count(MagneticField::Travel, 126, u16::MAX);
@@ -199,121 +264,153 @@ fn read_shows_the_measured_sentinel_as_a_dash_and_counts_it() {
     assert!(summary.contains("1 com sentinela"), "{summary}");
 }
 
-#[test]
-fn plan_preserves_the_sentinel_of_a_key_it_does_not_touch() {
-    let model = model();
-    let mut sim = SimMagnetic::new(model);
-    sim.set_count(MagneticField::Travel, 126, u16::MAX);
-    let mut session = MagneticSession::new(sim, model);
-    let base = session.read_block().expect("leitura").block;
+// ------------------------------------------------------------------ plano
 
-    let plan = plan_changes(model, &base, 0, &travel_change(2.00)).expect("plano");
-    assert_eq!(plan.total_pages(), 1, "só a página da tecla 0 muda");
-    let frame = &plan.frames[0];
-    assert_eq!(frame[1], MagneticField::Travel.sub());
-    assert_eq!(frame[3], 0);
-    // Tecla 126 mora na página 4, deslocamento 14; no frame da página 0 ela não
-    // está. A página 4 não é reenviada, e a base conserva o 0xFFFF.
-    assert_eq!(base.raw_count(126, MagneticField::Travel), Some(u16::MAX));
-    // Se a página 4 fosse enviada, o sentinela sairia byte a byte.
-    let all = base.encode().expect("encode da base");
-    let page4 = all
-        .iter()
-        .find(|frame| frame[1] == MagneticField::Travel.sub() && frame[3] == 4)
-        .expect("página 4 do travel");
-    assert_eq!(&page4[8 + 14 * 2..8 + 14 * 2 + 2], &[0xFF, 0xFF]);
+#[test]
+fn the_measured_case_changes_key_12_only_and_keeps_125_keys_and_both_sentinels() {
+    // O caso medido: base 200 counts em 126 teclas, alvo a tecla 12 para 120.
+    let base = capture_of(measured_sim());
+    let plan = plan_from_capture(&base, 12, &travel_change(1.20)).expect("plano");
+
+    assert_eq!(plan.total_pages(), 1, "só a página 0 da tecla 12 muda");
+    assert_eq!(plan.frames[0][3], 0);
+    for key in 0..28u16 {
+        let counts = frame_count(&plan.frames[0], key);
+        if key == 12 {
+            assert_eq!(counts, 120, "a tecla alvo é a única que muda");
+        } else {
+            assert_eq!(counts, 200, "tecla {key} tinha de ficar em 200");
+        }
+    }
+    // As 125 outras teclas com valor continuam em 200; 126/127 continuam FFFF.
+    let payload = field_payload_from_blob(&base.blob, model(), MagneticField::Travel).unwrap();
+    for key in 0..128u16 {
+        let at = key as usize * 2;
+        let counts = u16::from_le_bytes([payload[at], payload[at + 1]]);
+        match key {
+            12 => assert_eq!(counts, 200, "a base lida é 200 na tecla alvo"),
+            126 | 127 => assert_eq!(counts, u16::MAX, "sentinela preservada na {key}"),
+            _ => assert_eq!(counts, 200),
+        }
+    }
 }
 
 #[test]
-fn plan_refuses_to_write_zero_over_an_unread_key_without_raw_bytes() {
-    let model = model();
-    let mut keys: Vec<royuan_codec::MagneticKey> = (0..model.keys)
-        .map(|index| {
-            let mut key = royuan_codec::MagneticKey::new(index);
-            key.set(MagneticField::Travel, Some(1.0)).unwrap();
-            key
-        })
-        .collect();
-    // A tecla 1 perdeu o valor e não tem valor cru; a 126 tem sentinela.
-    keys[1].travel_mm = None;
-    let mut base = MagneticBlock::new(model, keys).unwrap();
-    base.set_raw_count(126, MagneticField::Travel, u16::MAX);
+fn a_plan_changes_only_the_target_key_bytes_in_every_sent_frame() {
+    let base = capture_of(measured_sim());
+    let plan = plan_from_capture(&base, 12, &travel_change(1.20)).expect("plano");
+    let before = field_payload_from_blob(&base.blob, model(), MagneticField::Travel).unwrap();
 
-    let error = plan_changes(model, &base, 0, &travel_change(2.0)).expect_err("recusa");
+    for frame in &plan.frames {
+        let start = frame[3] as usize * 56;
+        let len = (before.len() - start).min(56);
+        for offset in 0..len {
+            let key = ((start + offset) / 2) as u16;
+            let got = frame[8 + offset];
+            if key == 12 {
+                continue;
+            }
+            assert_eq!(
+                got,
+                before[start + offset],
+                "byte {offset} da página {} mudou fora da tecla 12",
+                frame[3]
+            );
+        }
+        // Na tecla alvo, só os dois bytes dela podem diferir.
+        let at = 8 + (12 - frame[3] as usize * 28) * 2;
+        let counts = u16::from_le_bytes([frame[at], frame[at + 1]]);
+        assert_eq!(counts, 120);
+    }
+}
+
+#[test]
+fn a_page_that_carries_a_sentinel_resends_it_byte_for_byte() {
+    let base = capture_of(measured_sim());
+    // Alvo na tecla 126, que mora na página 4 junto com a 127 (0xFFFF).
+    let plan = plan_from_capture(&base, 126, &travel_change(2.00)).expect("plano");
+    assert_eq!(plan.total_pages(), 1);
+    assert_eq!(plan.frames[0][3], 4);
+    assert_eq!(frame_count(&plan.frames[0], 126), 200, "2.00 mm explícito");
+    assert_eq!(
+        frame_count(&plan.frames[0], 127),
+        u16::MAX,
+        "a tecla 127 não lida sai byte a byte como 0xFFFF"
+    );
+}
+
+#[test]
+fn a_plan_never_comes_from_an_empty_read() {
+    let base = capture_of(SimMagnetic::empty(model()));
+    let error = plan_from_capture(&base, 12, &travel_change(1.20)).expect_err("base vazia");
+    assert!(matches!(error, MagneticCmdError::NoBase(_)), "{error}");
     let text = error.to_string();
-    assert!(text.contains("não foi lida"), "{text}");
-    assert!(text.contains("recusado em vez de gravar 0"), "{text}");
+    assert!(text.contains("sem valor"), "{text}");
+    assert!(text.contains("nenhum plano foi montado"), "{text}");
+}
+
+#[test]
+fn a_plan_never_comes_from_a_failed_read() {
+    let mut session = MagneticSession::new(SimMagnetic::new(model()).failing_reads(), model());
+    let error = session.capture().expect_err("a leitura tem de falhar");
+    assert!(matches!(error, MagneticCmdError::Io(_)), "{error}");
+    assert_eq!(session.writes(), 0, "sem base, nenhum frame");
+}
+
+#[test]
+fn a_field_that_came_back_all_sentinel_is_not_a_base() {
+    let model = model();
+    let mut sim = SimMagnetic::new(model);
+    // rt-press inteiro em 0xFFFF: o campo não tem base, mesmo com travel lido.
+    for key in 0..128u16 {
+        sim.set_count(MagneticField::RtPress, key, u16::MAX);
+    }
+    let base = capture_of(sim);
+    let error = plan_from_capture(
+        &base,
+        12,
+        &[Change {
+            field: MagneticField::RtPress,
+            mm: 1.4,
+        }],
+    )
+    .expect_err("campo vazio");
+    assert!(matches!(error, MagneticCmdError::NoBase(_)), "{error}");
+    assert!(error.to_string().contains("veio vazio"), "{error}");
 }
 
 #[test]
 fn plan_writes_an_unread_key_only_when_the_value_is_explicit() {
-    let model = model();
-    let mut sim = SimMagnetic::new(model);
-    sim.set_count(MagneticField::Travel, 126, u16::MAX);
-    let mut session = MagneticSession::new(sim, model);
-    let base = session.read_block().expect("leitura").block;
-
-    // Explicit value on the unread key: allowed, and the plan says the "before"
-    // was never read.
-    let plan = plan_changes(model, &base, 126, &travel_change(2.00)).expect("plano explícito");
-    let text = render_plan(&plan, "captura ao vivo").join("\n");
+    let base = capture_of(measured_sim());
+    let plan = plan_from_capture(&base, 126, &travel_change(2.00)).expect("plano explícito");
+    let text = render_plan(&plan, "leitura da placa").join("\n");
     assert!(text.contains("não lida"), "{text}");
+    assert!(text.contains("base  : leitura da placa"), "{text}");
     assert_eq!(plan.total_pages(), 1);
-    let page4 = &plan.frames[0];
-    assert_eq!(page4[3], 4, "a tecla 126 mora na página 4");
-    let at = 8 + 14 * 2;
-    assert_eq!(
-        u16::from_le_bytes([page4[at], page4[at + 1]]),
-        200,
-        "2.00 mm foi escrito explicitamente"
-    );
-}
-
-// ------------------------------------------------------------------ plano
-
-#[test]
-fn plan_from_an_empty_base_writes_five_pages_and_shows_the_wire() {
-    let model = model();
-    let base = MagneticBlock::empty(model);
-    let plan = plan_changes(model, &base, 12, &travel_change(1.20)).expect("plano");
-
-    assert_eq!(plan.total_pages(), 5, "256 bytes de campo = cinco páginas de 56");
-    assert_eq!(plan.rows.len(), 1);
-    assert_eq!(plan.rows[0].before, None);
-    assert_eq!(plan.rows[0].after, 1.20);
-    assert_eq!(plan.rows[0].after_counts, 120);
-
-    let hex = render_plan(&plan, "base vazia").join("\n");
-    assert!(hex.contains("120"), "o valor cru aparece: {hex}");
-    assert!(hex.contains("65 00 01 00"), "o primeiro frame em hex: {hex}");
-    assert_eq!(plan.frames[0][0], 0x65);
-    assert_eq!(plan.frames[0][1], MagneticField::Travel.sub());
-    assert_eq!(plan.frames[0][4], 0, "só a última página leva o flag de último");
-    assert_eq!(plan.frames[4][4], 1);
 }
 
 #[test]
-fn plan_only_sends_the_pages_that_change() {
-    let model = model();
-    let mut base = MagneticBlock::empty(model);
-    base.key_mut(12).unwrap().set(MagneticField::Travel, Some(1.00)).unwrap();
-    // Teclas da mesma página (0..28) com valor: só a página 0 difere.
-    for key in 0..20u16 {
-        base.key_mut(key)
-            .unwrap()
-            .set(MagneticField::Travel, Some(1.00))
-            .unwrap();
-    }
-    let plan = plan_changes(model, &base, 12, &travel_change(1.20)).expect("plano");
-    assert_eq!(plan.total_pages(), 1, "a tecla 12 mora na página 0");
+fn plan_from_a_read_base_sends_only_the_page_of_the_target() {
+    let base = capture_of(SimMagnetic::new(model()));
+    let plan = plan_from_capture(&base, 12, &travel_change(1.40)).expect("plano");
+    // A base tem travel 1.00 em todas as teclas; a 12 mora na página 0.
+    assert_eq!(plan.total_pages(), 1, "só a página da tecla 12 difere");
     assert_eq!(plan.frames[0][3], 0);
+    assert_eq!(frame_count(&plan.frames[0], 0), 100, "a tecla 0 fica em 1.00 mm");
+    assert_eq!(frame_count(&plan.frames[0], 12), 140);
+    assert_eq!(plan.rows[0].before_counts, Some(100));
+    assert_eq!(plan.rows[0].after_counts, 140);
+
+    let text = render_plan(&plan, "leitura da placa").join("\n");
+    assert!(text.contains("140"), "o valor cru aparece: {text}");
+    assert!(text.contains("65 00 01 00"), "o frame em hex: {text}");
+    assert!(text.contains("base  : leitura da placa"), "{text}");
 }
 
 #[test]
 fn plan_refuses_out_of_range_with_the_codec_message() {
-    let model = model();
-    let base = MagneticBlock::empty(model);
-    let error = plan_changes(model, &base, 12, &travel_change(5.0)).expect_err("fora de faixa");
+    let base = capture_of(SimMagnetic::new(model()));
+    let error = plan_from_capture(&base, 12, &travel_change(5.0)).expect_err("fora de faixa");
     let text = error.to_string();
     assert_eq!(text, "magnetic travel is 5.00 mm, outside 0.10..=4.00 mm");
     assert!(matches!(
@@ -324,10 +421,8 @@ fn plan_refuses_out_of_range_with_the_codec_message() {
 
 #[test]
 fn plan_refuses_dead_zone_because_the_block_is_never_read_back() {
-    let model = model();
-    let base = MagneticBlock::empty(model);
-    let error = plan_changes(
-        model,
+    let base = capture_of(SimMagnetic::new(model()));
+    let error = plan_from_capture(
         &base,
         3,
         &[Change {
@@ -342,9 +437,8 @@ fn plan_refuses_dead_zone_because_the_block_is_never_read_back() {
 
 #[test]
 fn plan_refuses_a_key_outside_the_model() {
-    let model = model();
-    let error = plan_changes(model, &MagneticBlock::empty(model), 200, &travel_change(1.2))
-        .expect_err("tecla fora");
+    let base = capture_of(SimMagnetic::new(model()));
+    let error = plan_from_capture(&base, 200, &travel_change(1.2)).expect_err("tecla fora");
     assert!(error.to_string().contains("200"));
     assert!(error.to_string().contains("128"));
 }
@@ -422,7 +516,10 @@ fn set_saves_the_backup_before_the_first_frame_and_verifies() {
     );
 
     let reading = session.read_block().expect("releitura");
-    assert_eq!(verify(&outcome.plan, &reading.block), Verdict::Applied);
+    assert_eq!(
+        verify(&outcome.plan, &outcome.capture, &reading.block),
+        Verdict::Applied
+    );
     assert_eq!(
         reading.block.key(12).unwrap().travel_mm,
         Some(1.20)
@@ -438,6 +535,83 @@ fn set_saves_the_backup_before_the_first_frame_and_verifies() {
     // O backup é o estado de ANTES: travel 1.00 na tecla 12.
     let before = block_from_region_blob(&dump.bytes, model).expect("blob decodifica");
     assert_eq!(before.key(12).unwrap().travel_mm, Some(1.00));
+}
+
+#[test]
+fn set_that_starts_from_the_measured_block_keeps_the_other_keys_at_200() {
+    let model = model();
+    let dir = scratch("set-measured");
+    let backup = dir.join("board.magnetic.epbk");
+    let mut session = MagneticSession::new(measured_sim(), model);
+    let outcome = write_with_backup(
+        &mut session,
+        12,
+        &travel_change(1.20),
+        epomaker_ops::BoardFamily::RoyuanGen2,
+        epomaker_ops::RegionIdentity::new(0x3151, 0x5030, "EPOMAKER HE65 V2"),
+        &backup,
+        |_plan, _bytes| {},
+    )
+    .expect("set");
+
+    assert_eq!(outcome.frames_sent, 1, "uma página só");
+    // Cada frame enviado só difere do lido nos dois bytes da tecla 12.
+    let before = field_payload_from_blob(&outcome.capture.blob, model, MagneticField::Travel)
+        .expect("payload do travel");
+    for frame in &outcome.plan.frames {
+        let start = frame[3] as usize * 56;
+        for offset in 0..(before.len() - start).min(56) {
+            if (start + offset) / 2 == 12 {
+                continue;
+            }
+            assert_eq!(frame[8 + offset], before[start + offset]);
+        }
+    }
+    let reading = session.read_block().expect("releitura");
+    assert_eq!(
+        verify(&outcome.plan, &outcome.capture, &reading.block),
+        Verdict::Applied
+    );
+    assert_eq!(reading.block.key(12).unwrap().travel_mm, Some(1.20));
+    assert_eq!(reading.block.key(11).unwrap().travel_mm, Some(2.00));
+    assert_eq!(reading.block.key(125).unwrap().travel_mm, Some(2.00));
+    assert_eq!(reading.block.key(126).unwrap().travel_mm, None);
+}
+
+#[test]
+fn a_read_back_that_changes_another_key_is_a_loud_failure_with_the_list() {
+    let model = model();
+    let dir = scratch("collateral");
+    let backup = dir.join("board.magnetic.epbk");
+    let io = CorruptingIo {
+        sim: measured_sim(),
+    };
+    let mut session = MagneticSession::new(io, model);
+    let outcome = write_with_backup(
+        &mut session,
+        12,
+        &travel_change(1.20),
+        epomaker_ops::BoardFamily::RoyuanGen2,
+        epomaker_ops::RegionIdentity::new(0x3151, 0x5030, "EPOMAKER HE65 V2"),
+        &backup,
+        |_plan, _bytes| {},
+    )
+    .expect("set");
+
+    let reading = session.read_block().expect("releitura");
+    let verdict = verify(&outcome.plan, &outcome.capture, &reading.block);
+    match &verdict {
+        Verdict::Collateral { changes } => {
+            assert!(
+                changes.iter().any(|change| change.key == 5),
+                "a tecla 5 tem de aparecer na lista: {changes:?}"
+            );
+        }
+        other => panic!("veredito devia ser colateral, veio {other:?}"),
+    }
+    let line = render_verdict(&outcome.plan, &verdict, outcome.frames_sent);
+    assert!(line.contains("FALHA"), "{line}");
+    assert!(line.contains("tecla 5"), "{line}");
 }
 
 #[test]
@@ -458,7 +632,7 @@ fn a_stuck_firmware_is_reported_as_divergent_with_field_and_value() {
     .expect("set");
 
     let reading = session.read_block().expect("releitura");
-    let verdict = verify(&outcome.plan, &reading.block);
+    let verdict = verify(&outcome.plan, &outcome.capture, &reading.block);
     match &verdict {
         Verdict::Divergent { field, key, expected, read } => {
             assert_eq!(*field, MagneticField::Travel);
@@ -509,7 +683,7 @@ fn a_read_back_that_times_out_is_reported_as_timeout() {
 }
 
 #[test]
-fn a_capture_that_fails_writes_no_frame_at_all() {
+fn a_capture_that_fails_writes_no_frame_and_no_plan() {
     let model = model();
     let dir = scratch("capture-fail");
     let backup = dir.join("board.magnetic.epbk");
@@ -551,18 +725,19 @@ fn a_backup_without_the_magnetic_region_is_refused() {
 // -------------------------------------------------------------------- CLI
 
 #[test]
-fn cli_plan_never_opens_hid_and_prints_the_frames() {
+fn cli_plan_reads_the_board_and_prints_the_frames() {
     let (vid, pid) = magnetic_pair();
     let dir = scratch("cli-plan");
     let (code, out, err) = run(
         &dir,
-        false,
+        true,
         &[
             "magnetic", "plan", &vid, &pid, "--family", "gen2", "--key", "12", "--travel",
             "1.20mm",
         ],
     );
-    assert_eq!(code, 0, "plan sem HID: {out}\n{err}");
+    assert_eq!(code, 0, "plan com EPOMAKER_SIM: {out}\n{err}");
+    assert!(out.contains("base  : leitura da placa"), "{out}");
     assert!(out.contains("65 00 01 00"), "frame em hex: {out}");
     assert!(out.contains("0x65"), "{out}");
     assert!(out.contains("120"), "{out}");
@@ -574,12 +749,116 @@ fn cli_plan_never_opens_hid_and_prints_the_frames() {
 }
 
 #[test]
+fn cli_plan_says_when_it_used_an_explicit_backup_file() {
+    let (vid, pid) = magnetic_pair();
+    let dir = scratch("cli-plan-file");
+    // Um set simulado produz o arquivo de base.
+    let (code, _out, err) = run(
+        &dir,
+        true,
+        &[
+            "magnetic", "set", &vid, &pid, "--family", "gen2", "--key", "12", "--travel",
+            "1.20mm", "--yes",
+        ],
+    );
+    assert_eq!(code, 0, "set simulado: {err}");
+    let backup = dir.join(format!("{vid}-{pid}.magnetic.epbk"));
+    let (code, out, err) = run(
+        &dir,
+        false,
+        &[
+            "magnetic",
+            "plan",
+            &vid,
+            &pid,
+            "--family",
+            "gen2",
+            "--key",
+            "12",
+            "--travel",
+            "1.30mm",
+            "--backup",
+            &backup.to_string_lossy(),
+        ],
+    );
+    assert_eq!(code, 0, "plan por arquivo: {out}\n{err}");
+    assert!(
+        out.contains(&format!("base  : arquivo {}", backup.display())),
+        "{out}"
+    );
+    assert!(!out.contains("base  : leitura da placa"), "{out}");
+}
+
+#[test]
+fn cli_plan_refuses_a_base_file_that_does_not_exist() {
+    let (vid, pid) = magnetic_pair();
+    let dir = scratch("cli-plan-missing");
+    let missing = dir.join("nao-existe.epbk");
+    let (code, out, err) = run(
+        &dir,
+        false,
+        &[
+            "magnetic",
+            "plan",
+            &vid,
+            &pid,
+            "--family",
+            "gen2",
+            "--key",
+            "12",
+            "--travel",
+            "1.20mm",
+            "--backup",
+            &missing.to_string_lossy(),
+        ],
+    );
+    assert_ne!(code, 0, "{out}");
+    assert!(err.contains("não existe"), "{err}");
+    assert!(!out.contains("frames 0x65"), "{out}");
+}
+
+#[test]
+fn cli_plan_refuses_an_empty_read() {
+    let (vid, pid) = magnetic_pair();
+    let dir = scratch("cli-plan-empty");
+    let (code, out, err) = run_with(
+        &dir,
+        &[("EPOMAKER_SIM_MAGNETIC_EMPTY", "1")],
+        &[
+            "magnetic", "plan", &vid, &pid, "--family", "gen2", "--key", "12", "--travel",
+            "1.20mm",
+        ],
+    );
+    assert_ne!(code, 0, "leitura vazia não pode gerar plano: {out}");
+    assert!(err.contains("nenhum plano foi montado"), "{err}");
+    assert!(err.contains("sem valor"), "{err}");
+    assert!(!out.contains("frames 0x65"), "{out}");
+}
+
+#[test]
+fn cli_plan_refuses_a_read_that_fails() {
+    let (vid, pid) = magnetic_pair();
+    let dir = scratch("cli-plan-fail");
+    let (code, out, err) = run_with(
+        &dir,
+        &[("EPOMAKER_SIM_MAGNETIC_FAIL", "1")],
+        &[
+            "magnetic", "plan", &vid, &pid, "--family", "gen2", "--key", "12", "--travel",
+            "1.20mm",
+        ],
+    );
+    assert_ne!(code, 0, "{out}");
+    assert!(err.contains("nenhum plano foi montado"), "{err}");
+    assert!(!out.contains("frames 0x65"), "{out}");
+}
+
+#[test]
 fn cli_plan_refuses_out_of_range_before_anything() {
     let (vid, pid) = magnetic_pair();
     let dir = scratch("cli-range");
     let (code, _out, err) = run(
         &dir,
-        false,
+        true,
         &[
             "magnetic", "plan", &vid, &pid, "--family", "gen2", "--key", "12", "--travel", "9mm",
         ],
@@ -592,7 +871,7 @@ fn cli_plan_refuses_out_of_range_before_anything() {
 }
 
 #[test]
-fn cli_set_without_yes_prints_the_plan_and_exits_two() {
+fn cli_set_without_yes_prints_the_live_plan_and_exits_two() {
     let (vid, pid) = magnetic_pair();
     let dir = scratch("cli-no-yes");
     let backup = dir.join(format!("{vid}-{pid}.magnetic.epbk"));
@@ -605,6 +884,7 @@ fn cli_set_without_yes_prints_the_plan_and_exits_two() {
         ],
     );
     assert_eq!(code, 2, "sem --yes: {out}\n{err}");
+    assert!(out.contains("base  : leitura da placa"), "{out}");
     assert!(out.contains("65 00 01 00"), "{out}");
     assert!(!backup.exists(), "sem --yes nada é gravado");
 }
@@ -624,6 +904,7 @@ fn cli_set_applies_reads_back_and_keeps_a_magnetic_backup() {
     );
     assert_eq!(code, 0, "set: {out}\n{err}");
     assert!(out.contains("região magnetic"), "{out}");
+    assert!(out.contains("base  : leitura da placa"), "{out}");
     assert!(out.contains("veredito: aplicado"), "{out}");
     assert!(backup.exists(), "backup magnético em disco");
     let backup = epomaker_ops::RegionBackup::load(&backup).expect("backup legível");

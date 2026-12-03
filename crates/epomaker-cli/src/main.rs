@@ -108,11 +108,13 @@ USAGE:
     epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]
                           [--rt-press MM] [--rt-lift MM] [--dynamic MM]
                           [--backup PATH] [--precision P]
-                                  print the plan without touching HID: before and
-                                  after in mm, the raw wire count, the 0x65 frames
-                                  in hex of the pages that change, and the page
-                                  total. The baseline is the magnetic backup on
-                                  disk (empty block when there is none)
+                                  print the plan without writing: before and after
+                                  in mm, the raw wire count, the 0x65 frames in
+                                  hex of the pages that change, and the page
+                                  total. The baseline is always a read - the live
+                                  0xE5 block, or the blob of an explicit --backup
+                                  file - and the plan prints which one. A failed or
+                                  empty read is refused: no plan, no frame
     epomaker magnetic set [VID PID] --key N --travel MM ... --yes
                                   capture the block, save a Magnetic-region backup
                                   before the first frame, then write only the

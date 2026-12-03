@@ -22,15 +22,18 @@
 //!   byte, e é o que vai para o backup: é a mesma captura do caminho por região
 //!   ([`crate::royuan_region`]), com a geometria de leitura do fornecedor.
 //!
-//! # Plano sem HID
+//! # Plano sem base inventada
 //!
-//! `plan` não abre dispositivo. O "antes" vem de uma base: o backup magnético em
-//! disco (`--backup PATH`, ou o arquivo convencional da placa) quando existe, e
-//! um bloco vazio — todas as teclas sem valor, como o fornecedor grava o que não
-//! tem valor — quando não existe. O plano então compara os frames `0x65` do
-//! alvo com os da base e mostra **só as páginas que mudam**, com o payload em
-//! hex. No `set` a base é a captura ao vivo, então o plano impresso antes da
-//! escrita é exatamente o que vai para o fio.
+//! `plan` só monta frames sobre bytes que existem. A base é **sempre** uma
+//! leitura: a do `0xE5` feita agora (read-only, segura) ou, quando o operador
+//! passa `--backup PATH` de propósito, o blob daquele arquivo. As duas nunca se
+//! misturam: o plano imprime `base: leitura da placa` ou `base: arquivo X`, e
+//! não existe o antigo "bloco vazio quando não há backup" — uma leitura que
+//! falha ou volta vazia é recusada, sem plano e sem frame.
+//!
+//! Os frames saem do **payload lido**, byte a byte: só os dois bytes da tecla
+//! alvo, no campo alterado, são reescritos. Todo o resto — outras teclas,
+//! outros campos e as sentinelas `0xFFFF`/`0x0000` — é reenviado idêntico.
 //!
 //! # Escrita
 //!
@@ -42,7 +45,7 @@
 //! [`save_magnetic_backup`].
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use epomaker_ops::{
@@ -50,7 +53,8 @@ use epomaker_ops::{
 };
 use royuan_codec::frame::{checksum_bit7, Report, REPORT_LEN};
 use royuan_codec::magnetic::{
-    counts_to_mm, mm_to_counts, MagneticBlock, MagneticError, MagneticField, MagneticModel,
+    counts_to_mm, is_unset_count, mm_to_counts, MagneticBlock, MagneticError, MagneticField,
+    MagneticModel,
 };
 use royuan_codec::read::MAGNETISM_SUBS;
 
@@ -143,6 +147,57 @@ pub enum MagneticCmdError {
          valor cru para reenviar; recusado em vez de gravar 0 — passe o valor explicitamente"
     )]
     Unread { index: u16 },
+
+    /// Não há base: a leitura falhou, voltou vazia, ou o campo alvo não veio.
+    /// Sem base não existe plano — nunca se grava sobre um bloco inventado.
+    #[error("recusado: {0}; nenhum plano foi montado e nenhum frame seria enviado")]
+    NoBase(String),
+
+    /// O frame montado divergiria do lido fora dos bytes da tecla alvo. É a
+    /// trava de último recurso do contrato "só a tecla alvo muda".
+    #[error(
+        "o frame do campo {field} diferiria do lido fora da tecla {key}; recusado em vez de \
+         gravar em cima do bloco lido"
+    )]
+    OutOfScope { field: &'static str, key: u16 },
+}
+
+/// De onde veio a base de um plano. Nunca é inferida nem misturada: o plano
+/// imprime exatamente uma destas origens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BaseSource {
+    /// A leitura `0xE5` feita agora, nesta sessão.
+    Board,
+    /// O blob da região `magnetic` de um arquivo passado explicitamente.
+    File(PathBuf),
+}
+
+impl BaseSource {
+    /// `base: leitura da placa` / `base: arquivo X`.
+    pub fn label(&self) -> String {
+        match self {
+            BaseSource::Board => "leitura da placa".to_string(),
+            BaseSource::File(path) => format!("arquivo {}", path.display()),
+        }
+    }
+}
+
+/// A base de um plano: os bytes como foram lidos, o bloco decodificado e a
+/// procedência. Construída só por uma leitura de placa ou por um arquivo.
+#[derive(Clone, Debug)]
+pub struct MagneticBase {
+    pub capture: Capture,
+    pub source: BaseSource,
+}
+
+impl MagneticBase {
+    pub fn new(capture: Capture, source: BaseSource) -> Self {
+        Self { capture, source }
+    }
+
+    pub fn label(&self) -> String {
+        self.source.label()
+    }
 }
 
 /// Um campo com o valor que se quer gravar.
@@ -168,6 +223,22 @@ pub struct Capture {
     pub blob: Vec<u8>,
     pub block: MagneticBlock,
     pub pages_read: usize,
+}
+
+impl Capture {
+    /// Reconstrói uma captura a partir de um blob já lido (o da região
+    /// `magnetic` de um arquivo). É o único jeito de uma base de arquivo virar
+    /// plano, e ele não inventa byte nenhum.
+    pub fn from_blob(blob: Vec<u8>, model: MagneticModel) -> Result<Self, MagneticCmdError> {
+        let frames = frames_from_region_blob(&blob, model);
+        let block = MagneticBlock::decode(model, &frames)?;
+        let pages_read = blob.len() / READ_PAGE_BYTES;
+        Ok(Capture {
+            blob,
+            block,
+            pages_read,
+        })
+    }
 }
 
 /// Uma linha do plano: um campo e o antes/depois em milímetros e em counts.
@@ -214,6 +285,17 @@ impl MagneticPlan {
     }
 }
 
+/// Uma tecla que o plano **não** tocou e que mesmo assim mudou na releitura.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CollateralChange {
+    pub key: u16,
+    pub field: MagneticField,
+    /// Counts crus que a base lida tinha.
+    pub expected: u16,
+    /// Counts crus que a releitura devolveu (None = sem valor nem sentinela).
+    pub read: Option<u16>,
+}
+
 /// O resultado da releitura depois da escrita.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Verdict {
@@ -224,6 +306,10 @@ pub enum Verdict {
         expected: f32,
         read: Option<f32>,
     },
+    /// O valor da tecla alvo pode ter chegado, mas a releitura mostra outra
+    /// tecla (ou outro campo) diferente da base lida. Nada além do alvo podia
+    /// mudar: o veredito é falha, com a lista do que mudou.
+    Collateral { changes: Vec<CollateralChange> },
     Timeout(String),
 }
 
@@ -363,18 +449,18 @@ impl<IO: MagneticIo> MagneticSession<IO> {
         })
     }
 
-    /// Monta o plano de uma tecla contra uma base conhecida, sem tocar no fio.
+    /// Monta o plano de uma tecla contra uma base lida, sem tocar no fio.
     ///
-    /// A base é o estado atual (no `set`) ou o backup em disco (no `plan`). Só
-    /// as páginas cujo conteúdo muda entram no plano; uma página cujo payload é
-    /// idêntico ao da base não é reenviada.
+    /// A base é a captura desta sessão (leitura da placa) ou o blob de um
+    /// arquivo escolhido explicitamente. Só as páginas cujo conteúdo muda entram
+    /// no plano, e os bytes fora da tecla alvo são os da base, byte a byte.
     pub fn plan(
         &self,
-        base: &MagneticBlock,
+        base: &Capture,
         key: u16,
         changes: &[Change],
     ) -> Result<MagneticPlan, MagneticCmdError> {
-        plan_changes(self.model, base, key, changes)
+        plan_from_capture(base, key, changes)
     }
 
     /// Envia as páginas do plano com o ritmo do fornecedor.
@@ -401,17 +487,147 @@ impl<IO: MagneticIo> MagneticSession<IO> {
     }
 }
 
-/// Monta o plano de uma tecla contra uma base conhecida, sem tocar no fio.
+/// Onde um campo vive no blob da captura: `(offset, bytes)`.
 ///
-/// A base é o estado atual (no `set`) ou o backup em disco (no `plan`). Só as
-/// páginas cujo payload muda entram no plano: uma página idêntica à da base não
-/// é reenviada, e a escrita fica restrita ao que de fato difere.
-pub fn plan_changes(
+/// O blob tem as 38 páginas na ordem de [`MAGNETISM_SUBS`], então o offset de um
+/// campo não é `sub * algo` — tem de ser caminhado.
+fn field_offset(field: MagneticField) -> Option<(usize, usize)> {
+    let mut offset = 0usize;
+    for (sub, pages) in MAGNETISM_SUBS {
+        let span = pages as usize * READ_PAGE_BYTES;
+        if sub == field.sub() {
+            return Some((offset, span));
+        }
+        offset += span;
+    }
+    None
+}
+
+/// Os bytes de um campo exatamente como vieram na leitura (2 por tecla), ou
+/// `None` quando o blob não tem esse campo.
+pub fn field_payload_from_blob(
+    blob: &[u8],
     model: MagneticModel,
-    base: &MagneticBlock,
+    field: MagneticField,
+) -> Option<Vec<u8>> {
+    let (offset, span) = field_offset(field)?;
+    if offset + span > blob.len() {
+        return None;
+    }
+    let want = model.block_bytes();
+    let mut payload = blob[offset..offset + span.min(want)].to_vec();
+    payload.resize(want, 0);
+    Some(payload)
+}
+
+/// O count cru de uma tecla num campo, direto do blob lido.
+fn blob_count(blob: &[u8], key: u16, field: MagneticField) -> Option<u16> {
+    let (offset, span) = field_offset(field)?;
+    let at = offset + key as usize * 2;
+    if at + 1 >= (offset + span).min(blob.len()) {
+        return None;
+    }
+    Some(u16::from_le_bytes([blob[at], blob[at + 1]]))
+}
+
+/// O count cru de uma tecla num bloco decodificado (valor em mm ou a sentinela
+/// que a leitura lembrou).
+pub fn block_count(block: &MagneticBlock, key: u16, field: MagneticField) -> Option<u16> {
+    let slot = block.key(key)?;
+    match slot.get(field) {
+        Some(mm) => mm_to_counts(mm, block.model.precision).ok(),
+        None => block.raw_count(key, field),
+    }
+}
+
+/// A base existe e tem valor? Uma leitura que falhou, voltou só com página
+/// vazia, ou um bloco todo sem valor não é base de plano nenhum.
+pub fn ensure_base_usable(capture: &Capture) -> Result<(), MagneticCmdError> {
+    if capture.pages_read == 0 || capture.blob.is_empty() {
+        return Err(MagneticCmdError::NoBase(
+            "a leitura 0xE5 não devolveu nenhuma página desta placa".to_string(),
+        ));
+    }
+    if capture.block.keys.iter().all(|slot| slot.is_empty()) {
+        return Err(MagneticCmdError::NoBase(
+            "a leitura 0xE5 decodificou todas as 128 teclas sem valor (bloco vazio); \
+             gravar sobre isso apagaria o ponto de acionamento das teclas"
+                .to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// Todo o payload de um campo é sentinela (`0x0000`/`0xFFFF`)?
+fn payload_is_all_unset(payload: &[u8]) -> bool {
+    payload
+        .chunks_exact(2)
+        .all(|pair| is_unset_count(u16::from_le_bytes([pair[0], pair[1]])))
+}
+
+/// O frame novo difere do lido só nos dois bytes da tecla `key` (e nos bytes de
+/// cabeçalho que mudam por construção: `last` e checksum)?
+fn frames_touch_only_key(
+    sub: u8,
+    old: &[Report],
+    new: &[Report],
+    key: u16,
+) -> Result<(), MagneticCmdError> {
+    let field = MagneticField::from_sub(sub);
+    let field_name = field.map(field_label).unwrap_or("sub");
+    if old.len() != new.len() {
+        return Err(MagneticCmdError::OutOfScope {
+            field: field_name,
+            key,
+        });
+    }
+    for (old, new) in old.iter().zip(new.iter()) {
+        let page = old[3] as usize;
+        for (at, (before, after)) in old.iter().zip(new.iter()).enumerate() {
+            if before == after {
+                continue;
+            }
+            // `last` (4) e o checksum (7) mudam quando o payload muda; o resto
+            // do cabeçalho não pode mudar.
+            if at == 4 || at == 7 {
+                continue;
+            }
+            if at < WRITE_HEADER_BYTES {
+                return Err(MagneticCmdError::OutOfScope {
+                    field: field_name,
+                    key,
+                });
+            }
+            let index = page * (WRITE_PAGE_BYTES / 2) + (at - WRITE_HEADER_BYTES) / 2;
+            if index != key as usize {
+                return Err(MagneticCmdError::OutOfScope {
+                    field: field_name,
+                    key,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Número de bytes de cabeçalho num frame `0x65` (o payload começa no 8).
+const WRITE_HEADER_BYTES: usize = 8;
+
+/// Monta o plano de uma tecla sobre a base **lida**, sem tocar no fio.
+///
+/// Os frames nascem do payload da captura: a única coisa que muda são os dois
+/// bytes da tecla alvo, no campo alterado. Outras teclas, outros campos e as
+/// sentinelas saem byte a byte como vieram — e [`frames_touch_only_key`] recusa
+/// se algum dia isso deixar de valer.
+///
+/// Sem base utilizável — leitura falha, vazia, ou campo alvo todo sentinela —
+/// devolve [`MagneticCmdError::NoBase`] e nenhum frame.
+pub fn plan_from_capture(
+    capture: &Capture,
     key: u16,
     changes: &[Change],
 ) -> Result<MagneticPlan, MagneticCmdError> {
+    let model = capture.block.model;
     if changes.is_empty() {
         return Err(MagneticCmdError::Usage(
             "nenhuma mudança: passe --travel, --lift, --rt-press, --rt-lift ou --dynamic".to_string(),
@@ -423,43 +639,81 @@ pub fn plan_changes(
             keys: model.keys,
         });
     }
-    let mut target = base.clone();
-    {
-        let slot = target.key_mut(key).ok_or(MagneticCmdError::Key {
-            index: key,
-            keys: model.keys,
-        })?;
-        for change in changes {
-            if !model.fields().contains(&change.field)
-                || !MAGNETISM_SUBS
-                    .iter()
-                    .any(|(sub, _)| *sub == change.field.sub())
-            {
-                return Err(MagneticCmdError::NotReadable {
-                    field: change.field.name(),
-                });
-            }
-            slot.set(change.field, Some(change.mm))?;
+    ensure_base_usable(capture)?;
+    let base = &capture.block;
+
+    for change in changes {
+        if !model.fields().contains(&change.field) || field_offset(change.field).is_none() {
+            return Err(MagneticCmdError::NotReadable {
+                field: change.field.name(),
+            });
+        }
+        // A faixa é a do codec, com a mensagem dele: nada entra no payload sem
+        // passar pelo mesmo portão que a escrita sempre passou.
+        let range = change.field.range();
+        if !change.mm.is_finite() {
+            return Err(MagneticCmdError::Codec(MagneticError::NotFinite {
+                field: change.field.name(),
+                value: change.mm,
+            }));
+        }
+        if !range.contains(change.mm) {
+            return Err(MagneticCmdError::Codec(MagneticError::Range {
+                field: change.field.name(),
+                value: change.mm,
+                min: range.min,
+                max: range.max,
+            }));
         }
     }
 
-    let current_frames = base.encode().map_err(|error| match error {
-        MagneticError::UnsetKey { index, .. } => MagneticCmdError::Unread { index },
-        other => MagneticCmdError::Codec(other),
-    })?;
-    let target_frames = target.encode().map_err(|error| match error {
-        MagneticError::UnsetKey { index, .. } => MagneticCmdError::Unread { index },
-        other => MagneticCmdError::Codec(other),
-    })?;
-    let mut current: BTreeMap<(u8, u8), Report> = BTreeMap::new();
-    for frame in current_frames {
-        current.insert((frame[1], frame[3]), frame);
+    // Um payload de trabalho por campo; só ele é remexido.
+    let mut edited: BTreeMap<u8, Vec<u8>> = BTreeMap::new();
+    for change in changes {
+        let sub = change.field.sub();
+        if !edited.contains_key(&sub) {
+            let payload = field_payload_from_blob(&capture.blob, model, change.field).ok_or_else(
+                || {
+                    MagneticCmdError::NoBase(format!(
+                        "a base lida não tem o campo {} (o blob não cobre esse sub)",
+                        field_label(change.field)
+                    ))
+                },
+            )?;
+            if payload_is_all_unset(&payload) {
+                return Err(MagneticCmdError::NoBase(format!(
+                    "o campo {} veio vazio na leitura (0x0000/0xFFFF em todas as {} teclas); \
+                     não há base para gravar sobre",
+                    field_label(change.field),
+                    model.keys
+                )));
+            }
+            edited.insert(sub, payload);
+        }
+        let counts = mm_to_counts(change.mm, model.precision)?;
+        let buffer = edited.get_mut(&sub).expect("inserido acima");
+        let at = key as usize * 2;
+        buffer[at..at + 2].copy_from_slice(&counts.to_le_bytes());
     }
+
     let mut frames = Vec::new();
-    for frame in target_frames {
-        match current.get(&(frame[1], frame[3])) {
-            Some(old) if *old == frame => {}
-            _ => frames.push(frame),
+    for (sub, new_payload) in &edited {
+        let field = MagneticField::from_sub(*sub).ok_or(MagneticCmdError::NotReadable {
+            field: "sub",
+        })?;
+        let old_payload = field_payload_from_blob(&capture.blob, model, field).ok_or_else(|| {
+            MagneticCmdError::NoBase(format!(
+                "a base lida não tem o campo {} na hora de comparar",
+                field_label(field)
+            ))
+        })?;
+        let old_frames = frames_from_payload(*sub, &old_payload)?;
+        let new_frames = frames_from_payload(*sub, new_payload)?;
+        frames_touch_only_key(*sub, &old_frames, &new_frames, key)?;
+        for (old, new) in old_frames.iter().zip(new_frames.iter()) {
+            if old != new {
+                frames.push(*new);
+            }
         }
     }
 
@@ -506,12 +760,16 @@ pub fn plan_changes(
     })
 }
 
-/// Compara a releitura com o que o plano pediu, tecla a tecla.
+/// Compara a releitura com o plano **e** com a base lida, tecla a tecla.
 ///
-/// A tolerância é meio count da precisão do modelo: o fio só guarda múltiplos
-/// do passo, então `1.234 mm` a 0.01 mm volta como `1.23 mm` e isso é aplicado,
-/// não divergência.
-pub fn verify(plan: &MagneticPlan, actual: &MagneticBlock) -> Verdict {
+/// Duas coisas são conferidas:
+///
+/// 1. a tecla alvo, em cada campo alterado, está no valor pedido (tolerância de
+///    meio count da precisão: `1.234 mm` vira `1.23 mm` no fio);
+/// 2. nenhuma outra tecla, em nenhum campo que a leitura cobre, saiu do que a
+///    base tinha. Se saiu, o veredito é [`Verdict::Collateral`] com a lista — o
+///    plano era para mexer numa tecla só.
+pub fn verify(plan: &MagneticPlan, base: &Capture, actual: &MagneticBlock) -> Verdict {
     let tol = plan.model.precision.mm_per_count() / 2.0 + 1e-4;
     for row in &plan.rows {
         let read = actual.key(plan.key).and_then(|slot| slot.get(row.field));
@@ -526,6 +784,30 @@ pub fn verify(plan: &MagneticPlan, actual: &MagneticBlock) -> Verdict {
                 }
             }
         }
+    }
+
+    let mut changes: Vec<CollateralChange> = Vec::new();
+    for key_index in 0..plan.model.keys {
+        for field in plan.model.fields() {
+            if key_index == plan.key && plan.rows.iter().any(|row| row.field == field) {
+                continue;
+            }
+            let Some(expected) = blob_count(&base.blob, key_index, field) else {
+                continue;
+            };
+            let read = block_count(actual, key_index, field);
+            if read != Some(expected) {
+                changes.push(CollateralChange {
+                    key: key_index,
+                    field,
+                    expected,
+                    read,
+                });
+            }
+        }
+    }
+    if !changes.is_empty() {
+        return Verdict::Collateral { changes };
     }
     Verdict::Applied
 }
@@ -574,6 +856,8 @@ pub struct SetOutcome {
     pub backup_bytes: usize,
     pub plan: MagneticPlan,
     pub frames_sent: usize,
+    /// A base lida, guardada para a releitura ser comparada contra ela.
+    pub capture: Capture,
 }
 
 /// Captura → backup em disco → plano → escrita: a ordem inteira do `set`.
@@ -597,6 +881,10 @@ where
     F: FnMut(&MagneticPlan, usize),
 {
     let capture = session.capture()?;
+    ensure_base_usable(&capture)?;
+    // O plano nasce dos bytes lidos, antes do primeiro frame; se ele recusa
+    // (base vazia, campo sem valor), nada é gravado nem enviado.
+    let plan = plan_from_capture(&capture, key, changes)?;
     let backup_bytes = save_magnetic_backup(
         &capture,
         family,
@@ -604,7 +892,6 @@ where
         "estado antes de `epomaker magnetic set`",
         backup_path,
     )?;
-    let plan = session.plan(&capture.block, key, changes)?;
     show(&plan, backup_bytes);
     let frames_sent = session.send(&plan)?;
     Ok(SetOutcome {
@@ -612,6 +899,7 @@ where
         backup_bytes,
         plan,
         frames_sent,
+        capture,
     })
 }
 
@@ -896,6 +1184,35 @@ pub fn render_verdict(plan: &MagneticPlan, verdict: &Verdict, pages_sent: usize)
             read.map(|mm| format!("{mm:.2} mm"))
                 .unwrap_or_else(|| "nada (a tecla voltou sem valor)".into())
         ),
+        Verdict::Collateral { changes } => {
+            let mut keys: Vec<u16> = changes.iter().map(|change| change.key).collect();
+            keys.sort_unstable();
+            keys.dedup();
+            const MAX: usize = 8;
+            let mut list: Vec<String> = keys
+                .iter()
+                .take(MAX)
+                .map(|key| {
+                    let fields: Vec<&str> = changes
+                        .iter()
+                        .filter(|change| change.key == *key)
+                        .map(|change| field_label(change.field))
+                        .collect();
+                    format!("tecla {key} ({})", fields.join(", "))
+                })
+                .collect();
+            if keys.len() > MAX {
+                list.push(format!("+{} tecla(s)", keys.len() - MAX));
+            }
+            format!(
+                "veredito: FALHA — a releitura mostrou {} tecla(s) fora do plano alteradas: {}; \
+                 o plano era para mexer só na tecla {} ({} página(s) enviada(s))",
+                keys.len(),
+                list.join(", "),
+                plan.key,
+                pages_sent
+            )
+        }
         Verdict::Timeout(reason) => format!(
             "veredito: timeout — a releitura do bloco falhou ({reason}); {} página(s) foram \
              enviadas e o estado não pôde ser conferido",

@@ -23,7 +23,7 @@
 //! the measured reason, and a board whose `0xE5` echoes keeps the reason the
 //! read returned — never a button over an empty block.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use epomaker_hid::REPORT_LEN;
@@ -237,6 +237,39 @@ impl MagneticRead {
     }
 }
 
+/// Por que a escrita magnética está bloqueada, ou `Ok` quando o plano pode ser
+/// montado. Puro, para o botão e o diálogo usarem a mesma regra.
+///
+/// Sem leitura nesta sessão não existe base — e sem base não existe plano.
+pub fn write_gate(
+    reading: Option<&MagneticReading>,
+    same_board: bool,
+    dirty: usize,
+    busy: bool,
+) -> Result<(), String> {
+    let Some(reading) = reading else {
+        return Err(
+            "leia o bloco magnético (0xE5) antes de montar um plano: sem leitura não há base"
+                .to_string(),
+        );
+    };
+    if reading.fields.is_empty() {
+        return Err(
+            "a leitura não trouxe nenhum campo magnético; sem base não há plano".to_string(),
+        );
+    }
+    if !same_board {
+        return Err("a leitura em tela é de outra placa ou de outro perfil; leia de novo".to_string());
+    }
+    if dirty == 0 {
+        return Err("edite ao menos uma tecla antes de revisar".to_string());
+    }
+    if busy {
+        return Err("espere o trabalho atual terminar".to_string());
+    }
+    Ok(())
+}
+
 /// A reading the operator can edit: the block plus where it came from.
 ///
 /// The profile is only the session's cursor — the `0xE5` request carries no
@@ -288,6 +321,16 @@ impl MagneticReading {
         self.block.key(index).and_then(|key| key.get(field))
     }
 
+    /// O rótulo que o plano e o diálogo mostram: a leitura foi da placa ou é o
+    /// exemplo local.
+    pub fn base_label(&self) -> &'static str {
+        if self.fixture {
+            "exemplo local (fixture) — nunca escreve"
+        } else {
+            "leitura da placa (0xE5, esta sessão)"
+        }
+    }
+
     /// A local example, labelled as such wherever it is drawn. Every field the
     /// page can show except the two the HE65 V2 does not report is filled, so
     /// the table demonstrates the "hide what the model does not have" rule.
@@ -318,6 +361,31 @@ impl MagneticReading {
             fields,
             refused: Vec::new(),
             fixture: true,
+        }
+    }
+}
+
+/// The provenance of a plan's base: a live/this-session reading, or the
+/// labelled local example. A plan never exists without one of these.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MagneticBaseSource {
+    Board,
+    Fixture,
+}
+
+impl MagneticBaseSource {
+    pub fn from_reading(reading: &MagneticReading) -> Self {
+        if reading.fixture {
+            MagneticBaseSource::Fixture
+        } else {
+            MagneticBaseSource::Board
+        }
+    }
+
+    pub fn label(&self) -> String {
+        match self {
+            MagneticBaseSource::Board => "leitura da placa (0xE5, esta sessão)".to_string(),
+            MagneticBaseSource::Fixture => "exemplo local (fixture) — nunca escreve".to_string(),
         }
     }
 }
@@ -457,6 +525,85 @@ pub fn changed_pages(frames: &[[u8; REPORT_LEN]], before: &MagneticBlock) -> Vec
     out
 }
 
+/// Recusa um frame que difira da leitura fora das teclas editadas, no campo
+/// dele. É a prova de "só a tecla alvo muda", byte a byte, aplicada ao plano.
+fn ensure_frames_touch_only(
+    frames: &[[u8; REPORT_LEN]],
+    before: &MagneticBlock,
+    changed: &BTreeMap<MagneticField, BTreeSet<u16>>,
+) -> Result<(), String> {
+    for frame in frames {
+        let Some(field) = MagneticField::from_sub(frame[1]) else {
+            return Err(format!(
+                "frame do sub {} não pertence a nenhum campo do plano; recusado",
+                frame[1]
+            ));
+        };
+        let Some(allowed) = changed.get(&field) else {
+            return Err(format!(
+                "frame do campo {} não estava no rascunho; recusado",
+                field_short(field)
+            ));
+        };
+        let image = field_wire_bytes(before, field);
+        let start = frame[3] as usize * MAGNETIC_PAGE_PAYLOAD;
+        if start >= image.len() {
+            continue;
+        }
+        let end = (start + MAGNETIC_PAGE_PAYLOAD).min(image.len());
+        for (offset, (got, want)) in frame[MAGNETIC_HEADER_LEN..MAGNETIC_HEADER_LEN + (end - start)]
+            .iter()
+            .zip(&image[start..end])
+            .enumerate()
+        {
+            if got == want {
+                continue;
+            }
+            let key = ((start + offset) / 2) as u16;
+            if !allowed.contains(&key) {
+                return Err(format!(
+                    "o plano alteraria a tecla {key} no campo {}, fora do rascunho; recusado em \
+                     vez de gravar em cima do lido",
+                    field_short(field)
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Teclas fora do plano que não voltaram com o valor da leitura. Vazio é o
+/// esperado: o plano mexe numa tecla só.
+fn collateral_changes(plan: &MagneticPlan, got: &MagneticBlock) -> Vec<(u16, MagneticField)> {
+    let mut out = Vec::new();
+    for index in 0..plan.magnetic.keys {
+        for field in plan.magnetic.fields() {
+            if plan.keys.contains(&index) && plan.fields.contains(&field) {
+                continue;
+            }
+            // Só se compara o que a leitura tinha: um campo que ela não trouxe
+            // não tem base, e inventar uma comparação seria pior que ignorar.
+            let Some(before) = wire_count(&plan.before, index, field) else {
+                continue;
+            };
+            if wire_count(got, index, field) != Some(before) {
+                out.push((index, field));
+            }
+        }
+    }
+    out
+}
+
+/// O count de fio de uma tecla: o valor em mm, ou a sentinela que a leitura
+/// lembrou.
+fn wire_count(block: &MagneticBlock, index: u16, field: MagneticField) -> Option<u16> {
+    let key = block.key(index)?;
+    match key.get(field) {
+        Some(mm) => mm_to_counts(mm, block.model.precision).ok(),
+        None => block.raw_count(index, field),
+    }
+}
+
 /// One committed magnetic edit, with every frame the dialog shows.
 #[derive(Clone, Debug)]
 pub struct MagneticPlan {
@@ -465,6 +612,8 @@ pub struct MagneticPlan {
     pub model: String,
     pub profile: u8,
     pub magnetic: MagneticModel,
+    /// De onde veio a base lida (placa ou fixture).
+    pub base: MagneticBaseSource,
     /// Fields whose values changed, in vendor write order.
     pub fields: Vec<MagneticField>,
     /// Keys touched by at least one field, ascending.
@@ -533,6 +682,11 @@ impl MagneticPlan {
     pub fn backup_label(&self) -> String {
         self.backup_path.display().to_string()
     }
+
+    /// De onde veio a base do plano; o diálogo mostra junto das teclas.
+    pub fn base_label(&self) -> String {
+        self.base.label()
+    }
 }
 
 /// Build a plan from the read block and the operator's draft.
@@ -553,23 +707,45 @@ pub fn build_plan(
             "a placa não devolveu nenhum campo magnético; não há o que escrever".to_string(),
         );
     }
+    if reading.fixture && !dry_run {
+        return Err("exemplo local: esta leitura não é da placa, então não vira escrita".to_string());
+    }
+    if !reading.fixture && reading.profile != profile {
+        return Err("a leitura é de outro perfil; leia de novo antes de escrever".to_string());
+    }
     draft.validate().map_err(|error| error.to_string())?;
     let model = reading.model;
     let mut fields = Vec::new();
     let mut keys: BTreeSet<u16> = BTreeSet::new();
+    let mut changed: BTreeMap<MagneticField, BTreeSet<u16>> = BTreeMap::new();
     for field in model.fields() {
-        let mut changed = false;
+        let mut field_keys: BTreeSet<u16> = BTreeSet::new();
         for index in 0..model.keys {
             let before = reading.block.key(index).and_then(|key| key.get(field));
             let after = draft.key(index).and_then(|key| key.get(field));
             if !same_mm(before, after) {
-                changed = true;
-                keys.insert(index);
+                field_keys.insert(index);
             }
         }
-        if changed {
-            fields.push(field);
+        if field_keys.is_empty() {
+            continue;
         }
+        // O campo tem de ter vindo na leitura: um campo todo sem valor não é
+        // base, e gravar sobre ele apagaria as teclas.
+        if reading
+            .block
+            .keys
+            .iter()
+            .all(|key| key.get(field).is_none())
+        {
+            return Err(format!(
+                "a leitura não trouxe o campo {}; sem base para esse campo não há plano",
+                field_short(field)
+            ));
+        }
+        keys.extend(field_keys.iter().copied());
+        changed.insert(field, field_keys);
+        fields.push(field);
     }
     if fields.is_empty() {
         return Err("nada mudou desde a leitura; não há frame a montar".to_string());
@@ -595,6 +771,9 @@ pub fn build_plan(
     if frames.is_empty() {
         return Err("o codec não produziu frame nenhum; nada a escrever".to_string());
     }
+    // A trava do contrato: fora das teclas do rascunho, cada byte tem de ser o
+    // da leitura. Se o encode mexeu em outra tecla, o plano é recusado aqui.
+    ensure_frames_touch_only(&frames, &reading.block, &changed)?;
     let pages = changed_pages(&frames, &reading.block);
 
     Ok(MagneticPlan {
@@ -603,6 +782,7 @@ pub fn build_plan(
         model: format!("{} — chaves magnéticas", model_name(reading)),
         profile,
         magnetic: model,
+        base: MagneticBaseSource::from_reading(reading),
         fields,
         keys: keys.into_iter().collect(),
         before: reading.block.clone(),
@@ -625,7 +805,8 @@ fn model_name(reading: &MagneticReading) -> String {
     )
 }
 
-/// Read-back comparison against the touched cells only.
+/// Read-back comparison: the touched cells must land, and **no other key may
+/// have moved**. A collateral change is a failure with the affected keys named.
 fn compares(plan: &MagneticPlan, got: &MagneticBlock) -> Option<String> {
     let mut differences = Vec::new();
     for index in &plan.keys {
@@ -642,6 +823,33 @@ fn compares(plan: &MagneticPlan, got: &MagneticBlock) -> Option<String> {
                 ));
             }
         }
+    }
+    let collateral = collateral_changes(plan, got);
+    if !collateral.is_empty() {
+        const MAX: usize = 8;
+        let mut keys: Vec<u16> = collateral.iter().map(|(key, _)| *key).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        let mut list: Vec<String> = keys
+            .iter()
+            .take(MAX)
+            .map(|key| {
+                let fields: Vec<&str> = collateral
+                    .iter()
+                    .filter(|(index, _)| index == key)
+                    .map(|(_, field)| field_short(*field))
+                    .collect();
+                format!("tecla {key} ({})", fields.join(", "))
+            })
+            .collect();
+        if keys.len() > MAX {
+            list.push(format!("+{} tecla(s)", keys.len() - MAX));
+        }
+        differences.push(format!(
+            "FALHA: {} tecla(s) fora do plano mudaram no read-back: {}",
+            keys.len(),
+            list.join(", ")
+        ));
     }
     if differences.is_empty() {
         None
@@ -678,8 +886,10 @@ impl<'io> WriteFlow<dyn MagneticIo + 'io> for MagneticPlan {
         Ok(sent)
     }
 
+    /// Reads **every** field the model carries, not just the changed ones: the
+    /// read-back has to prove the other fields did not move.
     fn reread(&self, io: &mut (dyn MagneticIo + 'io)) -> Result<MagneticBlock, String> {
-        let read = read_fields(io, self.magnetic, &self.fields);
+        let read = read_block(io, self.magnetic);
         if read.fields().is_empty() {
             return Err(format!(
                 "a releitura não devolveu nenhum campo ({})",
@@ -693,8 +903,8 @@ impl<'io> WriteFlow<dyn MagneticIo + 'io> for MagneticPlan {
         match compares(self, got) {
             None => Verdict::Landed,
             Some(difference) => Verdict::Mismatch(TextMismatch {
-                expected: format!(
-                    "{} tecla(s) no valor do plano ({})",
+                    expected: format!(
+                    "{} tecla(s) no valor do plano ({}) e as demais intactas",
                     self.keys.len(),
                     self.fields
                         .iter()
@@ -798,6 +1008,7 @@ pub fn confirm_view_magnetic(plan: &MagneticPlan) -> ConfirmView {
     let mut view = ConfirmView::new(plan.model.clone(), primary)
         .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
         .row("perfil", format!("{}", plan.profile + 1))
+        .row("base", plan.base_label())
         .row(
             "teclas",
             format!("{} · {}", plan.keys.len(), plan.key_list()),
@@ -1161,6 +1372,22 @@ impl GuiApp {
                 .size(theme.type_scale.small)
                 .color(p.warn),
             );
+            ui.add_space(6.0);
+            let reason = write_gate(None, false, 0, self.job.is_some())
+                .err()
+                .unwrap_or_default();
+            widgets::primary_button_enabled(
+                ui,
+                &theme,
+                false,
+                "Revisar escrita…",
+                &reason,
+            );
+            ui.label(
+                RichText::new(format!("motivo: {reason}"))
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
+            );
             return;
         };
 
@@ -1432,17 +1659,22 @@ impl GuiApp {
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                let enabled = dirty_count > 0 && self.job.is_none();
+                let same_board = reading.fixture
+                    || reading.valid_for(board.vendor_id, board.product_id, self.profile);
+                let gate = write_gate(
+                    Some(&reading),
+                    same_board,
+                    dirty_count,
+                    self.job.is_some(),
+                );
+                let enabled = gate.is_ok();
+                let reason = gate.err().unwrap_or_default();
                 if widgets::primary_button_enabled(
                     ui,
                     &theme,
                     enabled,
                     "Revisar escrita…",
-                    if dirty_count == 0 {
-                        "edite ao menos uma tecla antes de revisar"
-                    } else {
-                        "espere o trabalho atual terminar"
-                    },
+                    &reason,
                 )
                 .clicked()
                 {
@@ -2101,4 +2333,139 @@ mod tests {
         )
         .is_ok());
     }
+    /// O estado medido: 126 teclas em 2.00 mm (200 counts) e 126/127 em 0xFFFF.
+    fn measured_reading() -> MagneticReading {
+        let mut io = FakeMagnetic::new(&[(MagneticField::Travel, 2.0)]);
+        io.set_count(MagneticField::Travel, 126, u16::MAX);
+        io.set_count(MagneticField::Travel, 127, u16::MAX);
+        let read = read_block(&mut io, MagneticModel::HE65_V2);
+        MagneticReading::new(VID, PID, 0, MagneticModel::HE65_V2, read)
+    }
+
+    #[test]
+    fn the_measured_base_changes_key_12_and_keeps_125_keys_and_both_sentinels() {
+        let reading = measured_reading();
+        let plan = plan_of(&reading, &[12], 1.2);
+        assert_eq!(plan.fields, vec![MagneticField::Travel]);
+        assert_eq!(plan.pages(), 5, "o codec pagina o campo inteiro");
+        assert_eq!(plan.changed_pages, vec![0], "só a página da tecla 12 muda");
+
+        let before = field_wire_bytes(&reading.block, MagneticField::Travel);
+        for frame in &plan.frames {
+            let start = frame[3] as usize * MAGNETIC_PAGE_PAYLOAD;
+            for offset in 0..(before.len() - start).min(MAGNETIC_PAGE_PAYLOAD) {
+                let key = ((start + offset) / 2) as u16;
+                if key == 12 {
+                    continue;
+                }
+                assert_eq!(
+                    frame[MAGNETIC_HEADER_LEN + offset],
+                    before[start + offset],
+                    "byte {offset} da página {} mudou fora da tecla 12",
+                    frame[3]
+                );
+            }
+        }
+        // 125 teclas continuam em 200 counts, e as duas sentinelas continuam.
+        for key in 0..126u16 {
+            if key == 12 {
+                continue;
+            }
+            let at = key as usize * 2;
+            assert_eq!(&before[at..at + 2], &200u16.to_le_bytes(), "tecla {key}");
+        }
+        for key in [126u16, 127] {
+            let at = key as usize * 2;
+            assert_eq!(&before[at..at + 2], &[0xFF, 0xFF], "sentinela da {key}");
+        }
+        // Na página 4 (onde moram 126/127) o sentinela sai byte a byte.
+        let page4 = &plan.frames[4];
+        let at = MAGNETIC_HEADER_LEN + (126 - 4 * 28) * 2;
+        assert_eq!(&page4[at..at + 2], &[0xFF, 0xFF]);
+        let at = MAGNETIC_HEADER_LEN + (127 - 4 * 28) * 2;
+        assert_eq!(&page4[at..at + 2], &[0xFF, 0xFF]);
+    }
+
+    #[test]
+    fn no_reading_means_no_plan_and_the_button_says_why() {
+        let error = write_gate(None, false, 5, false).expect_err("sem leitura");
+        assert!(error.contains("leia o bloco magnético"), "{error}");
+        assert!(error.contains("sem leitura não há base"), "{error}");
+
+        // Uma leitura sem nenhum campo também não é base.
+        let reading = MagneticReading::new(
+            VID,
+            PID,
+            0,
+            MagneticModel::HE65_V2,
+            MagneticRead {
+                block: MagneticBlock::empty(MagneticModel::HE65_V2),
+                refused: vec!["acionamento: eco".to_string()],
+            },
+        );
+        let error = write_gate(Some(&reading), true, 5, false).expect_err("sem campo");
+        assert!(error.contains("nenhum campo"), "{error}");
+
+        // Leitura de outro perfil/placa não monta plano.
+        let reading = reading_with(&[(MagneticField::Travel, 2.0)]);
+        let error = write_gate(Some(&reading), false, 5, false).expect_err("outra placa");
+        assert!(error.contains("outra placa ou de outro perfil"), "{error}");
+
+        // E o caminho feliz.
+        assert!(write_gate(Some(&reading), true, 1, false).is_ok());
+    }
+
+    #[test]
+    fn a_read_back_that_changes_another_key_is_a_loud_failure_with_the_list() {
+        struct Corrupting(FakeMagnetic);
+        impl MagneticIo for Corrupting {
+            fn read_page(
+                &mut self,
+                field: MagneticField,
+                page: u8,
+            ) -> Result<[u8; REPORT_LEN], String> {
+                self.0.read_page(field, page)
+            }
+            fn send(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+                self.0.send(frame)?;
+                // A placa grava o frame e ainda estraga a tecla 5 (3.00 mm).
+                self.0.set_count(MagneticField::Travel, 5, 300);
+                Ok(())
+            }
+        }
+
+        let reading = measured_reading();
+        let plan = plan_of(&reading, &[12], 1.2);
+        let mut io = Corrupting(FakeMagnetic::new(&[(MagneticField::Travel, 2.0)]));
+        let outcome = write_checked(&plan.confirm(), &mut io, |path| {
+            Ok(backup_summary(path, true, 256))
+        })
+        .expect("escrita");
+
+        assert_eq!(outcome.sent, 5);
+        match &outcome.verdict {
+            Verdict::Mismatch(mismatch) => {
+                assert!(mismatch.got.contains("FALHA"), "{mismatch:?}");
+                assert!(mismatch.got.contains("tecla 5"), "{mismatch:?}");
+                assert!(mismatch.expected.contains("as demais intactas"), "{mismatch:?}");
+            }
+            other => panic!("veredito devia ser falha, veio {other:?}"),
+        }
+        assert!(outcome.verdict.is_loud());
+    }
+
+    #[test]
+    fn a_plan_carries_the_base_it_was_built_from() {
+        let reading = reading_with(&[(MagneticField::Travel, 2.0)]);
+        let plan = plan_of(&reading, &[1], 2.5);
+        assert_eq!(plan.base, MagneticBaseSource::Board);
+        assert!(plan.base_label().contains("leitura da placa"));
+        let fixture = MagneticReading::fixture(MagneticModel::HE65_V2);
+        assert_eq!(
+            MagneticBaseSource::from_reading(&fixture),
+            MagneticBaseSource::Fixture
+        );
+    }
+
+
 }

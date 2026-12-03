@@ -14,12 +14,13 @@
 //! * `restore` reusa a máquina de restore por região, restrita à região
 //!   `magnetic`.
 
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
 use epomaker_cli::magnetic_cmd::{
-    self, block_from_region_blob, parse_mm, plan_changes, render_plan, render_read, render_verdict,
-    verify, Change, MagneticIo, MagneticSession, SimMagnetic, Verdict,
+    self, parse_mm, plan_from_capture, render_plan, render_read, render_verdict, verify,
+    BaseSource, Change, MagneticBase, MagneticIo, MagneticSession, SimMagnetic, Verdict,
 };
 use epomaker_hid::Transport;
 use epomaker_ops::{BoardFamily, RegionKind};
@@ -44,18 +45,22 @@ USO:
     epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]
                            [--rt-press MM] [--rt-lift MM] [--dynamic MM]
                            [--backup PATH] [--precision P] [--family gen2]
-        Mostra o plano SEM tocar no HID: antes/depois em mm, o valor cru
+        Mostra o plano SEM escrever: antes/depois em mm, o valor cru
         (counts = mm × precisão), os frames 0x65 em hex das páginas que mudam e
-        o total de páginas. A base é o backup magnético em disco (--backup ou o
-        arquivo convencional da placa); sem ele, todas as teclas começam sem
-        valor, como o fornecedor grava o que não tem valor.
+        o total de páginas. A base é SEMPRE uma leitura: a do 0xE5 feita agora
+        (read-only) ou, se você passar --backup PATH de propósito, o blob daquele
+        arquivo — o plano diz qual usou. Leitura falha ou vazia é recusa (sem
+        plano, sem frame); não existe mais base vazia.
 
     epomaker magnetic set [VID PID] --key N --travel MM [...] [--backup PATH]
                           [--precision P] [--family gen2] --yes
-        Captura o bloco, grava o backup (região magnetic) e só então envia as
-        páginas que mudam: 10 ms antes de cada transferência, 5 ms entre
-        páginas, 100 ms depois da última. Relê o bloco e compara tecla a tecla.
-        Sem --yes imprime o plano e sai 2.
+        Lê o bloco (0xE5), grava o backup (região magnetic) e só então envia as
+        páginas que mudam — só os bytes da tecla alvo diferem do lido: 10 ms
+        antes de cada transferência, 5 ms entre páginas, 100 ms depois da
+        última. Relê o bloco e confere o alvo; se qualquer OUTRA tecla mudou, o
+        veredito é FALHA com a lista e sai diferente de zero. Sem --yes imprime
+        o plano da leitura (nada é escrito) e sai 2. Aqui --backup é o destino
+        do backup; a base é sempre a leitura, nunca o arquivo.
 
     epomaker magnetic restore --backup PATH [VID PID] [--family gen2] [--yes]
         Restaura a região magnetic do arquivo pela máquina de restore por
@@ -262,11 +267,20 @@ fn open_channel(board: &Board, model: MagneticModel) -> Result<Box<dyn MagneticI
     if std::env::var_os("EPOMAKER_SIM").is_some()
         || std::env::var_os("EPOMAKER_SIM_FAMILY").is_some()
     {
-        let mut sim = SimMagnetic::new(model);
+        // Firmware de mentira: bloco normal, vazio (todas as teclas sem valor) ou
+        // surdo, para o caminho do binário exercitar as três recusas de base.
+        let mut sim = if std::env::var_os("EPOMAKER_SIM_MAGNETIC_EMPTY").is_some() {
+            SimMagnetic::empty(model)
+        } else {
+            SimMagnetic::new(model)
+        };
         // Firmware que aceita os frames e não os aplica: existe para exercitar
         // o veredito de divergência no caminho do binário.
         if std::env::var_os("EPOMAKER_SIM_MAGNETIC_STUCK").is_some() {
             sim = sim.ignoring_writes();
+        }
+        if std::env::var_os("EPOMAKER_SIM_MAGNETIC_FAIL").is_some() {
+            sim = sim.failing_reads();
         }
         return Ok(Box::new(sim));
     }
@@ -307,30 +321,39 @@ fn parse_changes(args: &[String]) -> Result<Vec<Change>, CliError> {
     Ok(changes)
 }
 
-/// A base do `plan`: o blob do backup em disco, ou `None` (bloco vazio) quando
-/// não há arquivo. Nunca abre dispositivo.
-fn plan_base(
-    board: &Board,
-    args: &[String],
-) -> Result<(Option<Vec<u8>>, String), CliError> {
-    let explicit = flag_value(args, "--backup").map(std::path::PathBuf::from);
-    let path = explicit
-        .clone()
-        .unwrap_or_else(|| board.magnetic_backup_path());
-    if path.exists() {
-        let (_backup, blob) = magnetic_cmd::load_magnetic_backup(&path).map_err(cmd_error)?;
-        return Ok((Some(blob), format!("arquivo {}", path.display())));
-    }
-    if explicit.is_some() {
+/// O caminho de base que o operador apontou à mão (`--backup PATH`).
+fn explicit_backup(args: &[String]) -> Option<std::path::PathBuf> {
+    flag_value(args, "--backup").map(std::path::PathBuf::from)
+}
+
+/// Base vinda de um arquivo escolhido explicitamente: o blob da região
+/// `magnetic`, como foi capturado. Nunca é misturada com a leitura ao vivo.
+fn base_from_file(path: &Path, model: MagneticModel) -> Result<MagneticBase, CliError> {
+    if !path.exists() {
         return Err(CliError::Usage(format!(
-            "backup {} não existe; capture com `epomaker magnetic set` ou `epomaker backup`",
+            "recusado: o arquivo de base {} não existe; sem base nenhum plano é montado",
             path.display()
         )));
     }
-    Ok((
-        None,
-        "sem backup em disco (todas as teclas sem valor)".to_string(),
-    ))
+    let (_backup, blob) = magnetic_cmd::load_magnetic_backup(path).map_err(cmd_error)?;
+    let capture = magnetic_cmd::Capture::from_blob(blob, model).map_err(cmd_error)?;
+    magnetic_cmd::ensure_base_usable(&capture).map_err(cmd_error)?;
+    Ok(MagneticBase::new(capture, BaseSource::File(path.to_path_buf())))
+}
+
+/// Base vinda do `0xE5` desta sessão — read-only e obrigatória quando nenhum
+/// arquivo foi apontado. Leitura falha ou vazia é recusa, não plano.
+fn base_from_board(board: &Board, model: MagneticModel) -> Result<MagneticBase, CliError> {
+    let channel = open_channel(board, model)?;
+    let mut session = MagneticSession::new(channel, model);
+    let capture = session.capture().map_err(|error| {
+        CliError::Usage(format!(
+            "recusado: a leitura 0xE5 da base falhou ({error}); nenhum plano foi montado e \
+             nenhum frame seria enviado"
+        ))
+    })?;
+    magnetic_cmd::ensure_base_usable(&capture).map_err(cmd_error)?;
+    Ok(MagneticBase::new(capture, BaseSource::Board))
 }
 
 // ------------------------------------------------------------------- read
@@ -449,23 +472,25 @@ fn plan_cmd(args: &[String]) -> ExitCode {
         Ok(changes) => changes,
         Err(error) => return crate::fail(error),
     };
-    let (blob, note) = match plan_base(&board, args) {
-        Ok(base) => base,
-        Err(error) => return crate::fail(error),
-    };
-    let base_block = match &blob {
-        Some(blob) => match block_from_region_blob(blob, model) {
-            Ok(block) => block,
-            Err(error) => return crate::fail(cmd_error(error)),
+    // Base: o arquivo que o operador apontou, ou a leitura 0xE5 desta sessão.
+    // Nunca um bloco vazio.
+
+    let base = match explicit_backup(args) {
+        Some(path) => match base_from_file(&path, model) {
+            Ok(base) => base,
+            Err(error) => return crate::fail(error),
         },
-        None => royuan_codec::MagneticBlock::empty(model),
+        None => match base_from_board(&board, model) {
+            Ok(base) => base,
+            Err(error) => return crate::fail(error),
+        },
     };
-    let plan = match plan_changes(model, &base_block, key, &changes) {
+    let plan = match plan_from_capture(&base.capture, key, &changes) {
         Ok(plan) => plan,
         Err(error) => return crate::fail(cmd_error(error)),
     };
     println!("placa: {} {}", board.usb(), board.model);
-    for line in render_plan(&plan, &note) {
+    for line in render_plan(&plan, &base.label()) {
         println!("{line}");
     }
     println!("dry-run: nada foi enviado; use `epomaker magnetic set ... --yes` para gravar");
@@ -499,28 +524,23 @@ fn set_cmd(args: &[String]) -> ExitCode {
         .unwrap_or_else(|| board.magnetic_backup_path());
 
     if !has(args, "--yes") {
-        // Sem --yes: plano a partir do backup em disco, nada de HID, saída 2.
-        let (blob, note) = match plan_base(&board, args) {
+        // Sem --yes: a base é a leitura 0xE5 (read-only), o mesmo plano que o
+        // --yes mandaria; nada é gravado e a saída é 2.
+        let base = match base_from_board(&board, model) {
             Ok(base) => base,
             Err(error) => return crate::fail(error),
         };
-        let base_block = match &blob {
-            Some(blob) => match block_from_region_blob(blob, model) {
-                Ok(block) => block,
-                Err(error) => return crate::fail(cmd_error(error)),
-            },
-            None => royuan_codec::MagneticBlock::empty(model),
-        };
-        let plan = match plan_changes(model, &base_block, key, &changes) {
+        let plan = match plan_from_capture(&base.capture, key, &changes) {
             Ok(plan) => plan,
             Err(error) => return crate::fail(cmd_error(error)),
         };
         println!("placa: {} {}", board.usb(), board.model);
-        for line in render_plan(&plan, &note) {
+        for line in render_plan(&plan, &base.label()) {
             println!("{line}");
         }
         println!(
-            "dry-run: nada foi escrito; repita com --yes para gravar (o backup vai para {})",
+            "dry-run: leitura feita, nada foi escrito; repita com --yes para gravar (o backup \
+             vai para {})",
             backup_path.display()
         );
         return ExitCode::from(2);
@@ -548,7 +568,7 @@ fn set_cmd(args: &[String]) -> ExitCode {
             backup_bytes
         );
         println!("placa: {usb} {model_name}");
-        for line in render_plan(plan, "captura ao vivo (antes da escrita)") {
+        for line in render_plan(plan, &BaseSource::Board.label()) {
             println!("{line}");
         }
     };
@@ -563,7 +583,7 @@ fn set_cmd(args: &[String]) -> ExitCode {
     ) {
         Ok(outcome) => outcome,
         Err(error) => {
-            eprintln!("erro: {error}; nada além do backup foi escrito em {}", board.usb());
+            eprintln!("erro: {error}; a escrita não foi concluída em {}", board.usb());
             return ExitCode::FAILURE;
         }
     };
@@ -581,7 +601,7 @@ fn set_cmd(args: &[String]) -> ExitCode {
     // Releitura e comparação tecla a tecla.
     match session.read_block() {
         Ok(reading) => {
-            let verdict = verify(&plan, &reading.block);
+            let verdict = verify(&plan, &outcome.capture, &reading.block);
             println!("{}", render_verdict(&plan, &verdict, outcome.frames_sent));
             match verdict {
                 Verdict::Applied => ExitCode::SUCCESS,
