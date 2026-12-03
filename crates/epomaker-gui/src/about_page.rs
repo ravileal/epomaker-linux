@@ -3,6 +3,24 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// The two absences the About page states as decisions, not as pending work.
+///
+/// A test reads this table, so the reasons cannot quietly disappear from the
+/// screen.
+pub(crate) const OUT_OF_SCOPE: [(&str, &str); 2] = [
+    (
+        "Conta e galeria",
+        "não existe nuvem: o app oficial guarda perfis e imagens numa conta do fornecedor; aqui \
+         não há login, servidor, upload nem download. Tudo fica em arquivo local, no seu disco.",
+    ),
+    (
+        "Modo de recuperação",
+        "seria entrar no bootloader da placa (0x7F, 0xF8, 0x30 e 0xBA de OTA); um erro nesse \
+         caminho deixa a placa sem firmware — risco de brick. Não oferecemos esse modo, nem \
+         escondido atrás do switch avançado.",
+    ),
+];
+
 
 
 pub(crate) struct AboutPage {
@@ -74,6 +92,33 @@ impl GuiApp {
                             ui.end_row();
                         }
                     });
+            },
+        );
+        ui.add_space(theme.spacing.xl);
+        // Scope first, before the device details: the two absences are a
+        // decision, and the operator should not have to scroll to find them.
+        widgets::card(
+            ui,
+            &theme,
+            "Fora de escopo (por decisão)",
+            Some("duas ausências que não são esquecimento"),
+            |ui| {
+                for (name, reason) in OUT_OF_SCOPE {
+                    ui.horizontal(|ui| {
+                        widgets::pill(ui, &theme, "fora de escopo", PillTone::Muted);
+                        ui.label(
+                            RichText::new(name)
+                                .size(theme.type_scale.small)
+                                .color(p.text),
+                        );
+                    });
+                    ui.label(
+                        RichText::new(reason)
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add_space(theme.spacing.sm);
+                }
             },
         );
         ui.add_space(theme.spacing.xl);

@@ -189,8 +189,9 @@ impl<T: Transport> Device<T> {
         self.transport.send(&receiver_led::reset_request())
     }
 
-    /// `ENTER_BOOTLOADER` — o mouse reenumerado como bootloader.
-    pub fn enter_bootloader(&mut self) -> Result<(), Error> {
-        self.transport.send(&info::enter_bootloader())
-    }
+    // RECUSA: `ENTER_BOOTLOADER` (0x7F, mágica 55 AA 55 AA) não tem método
+    // público neste transporte. `docs/PROTOCOL-MAP.md` §6: entrada de
+    // bootloader fica fora de escopo porque um byte errado deixa a placa sem
+    // resposta. O frame continua em `info::enter_bootloader()` **como dado**
+    // (golden/conformance leem os bytes), mas nada nesta crate o envia.
 }

@@ -348,6 +348,115 @@ impl Family {
     }
 }
 
+/// Keymap layer targets the vendor publishes per operating system (`fn_sys_layer`).
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct FnSysLayer {
+    #[serde(default)]
+    pub win: Option<u8>,
+    #[serde(default)]
+    pub mac: Option<u8>,
+    #[serde(default)]
+    pub ios: Option<u8>,
+}
+
+/// Deadzone range a magnetic board declares, in millimetres.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct Deadzone {
+    #[serde(default)]
+    pub min: Option<f32>,
+    #[serde(default)]
+    pub max: Option<f32>,
+    #[serde(default)]
+    pub step: Option<f32>,
+    #[serde(default, rename = "default")]
+    pub default_mm: Option<f32>,
+}
+
+/// Screen mode and the switchable layers the vendor lists for it.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct ScreenModes {
+    #[serde(default)]
+    pub mode: Option<String>,
+    #[serde(default)]
+    pub layers: Option<Vec<String>>,
+}
+
+/// Factory brightness and speed of the main and side lighting.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct DefaultLightValues {
+    #[serde(default, rename = "lightSpeed")]
+    pub light_speed: Option<u8>,
+    #[serde(default, rename = "lightBright")]
+    pub light_bright: Option<u8>,
+    #[serde(default, rename = "sideLightSpeed")]
+    pub side_light_speed: Option<u8>,
+    #[serde(default, rename = "sideLightBright")]
+    pub side_light_bright: Option<u8>,
+}
+
+/// DPI stage count and range a mouse declares (`delt` is the step).
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct Dpi {
+    #[serde(default)]
+    pub count: Option<u16>,
+    #[serde(default)]
+    pub max: Option<f32>,
+    #[serde(default)]
+    pub min: Option<f32>,
+    #[serde(default, rename = "delt")]
+    pub step: Option<f32>,
+}
+
+/// One sleep threshold, in seconds.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct SleepRange {
+    #[serde(default)]
+    pub min: Option<u32>,
+    #[serde(default)]
+    pub max: Option<u32>,
+    #[serde(default, rename = "default")]
+    pub default_seconds: Option<u32>,
+}
+
+/// Light-sleep and deep-sleep thresholds for one radio.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct SleepProfile {
+    #[serde(default)]
+    pub sleep: Option<SleepRange>,
+    #[serde(default)]
+    pub deep: Option<SleepRange>,
+}
+
+/// Sleep thresholds for the 2.4G and Bluetooth radios.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct SleepTimers {
+    #[serde(default, rename = "sleep24")]
+    pub sleep_24: Option<SleepProfile>,
+    #[serde(default, rename = "sleepBT")]
+    pub sleep_bt: Option<SleepProfile>,
+}
+
+/// Where one vendor row came from in the vendor bundle.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct VendorSource {
+    /// Bundle file the row was read from, with its byte offset.
+    #[serde(default)]
+    pub src: Option<String>,
+    #[serde(default)]
+    pub line: Option<usize>,
+    #[serde(default)]
+    pub byte: Option<u64>,
+    /// Vendor array (`x5`, `N7`, ...) the row belongs to.
+    #[serde(default)]
+    pub array: Option<String>,
+    /// Protocol chunk the vendor router loads for the model.
+    #[serde(default, rename = "protoChunk")]
+    pub proto_chunk: Option<String>,
+    /// Family chunk the vendor router loads for the model.
+    #[serde(default, rename = "familyChunk")]
+    pub family_chunk: Option<String>,
+}
+
 /// One device record as published by the vendor configurator.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Device {
@@ -378,6 +487,54 @@ pub struct Device {
     /// unique — five vendor models share `0x3151:0x5030`.
     #[serde(default, rename = "productNum")]
     pub product_num: Option<u32>,
+    /// Vendor device class: `keyboard`, `mouse` or `dongle`.
+    #[serde(default, rename = "deviceType")]
+    pub device_type: Option<String>,
+    /// FN layer index the vendor assigns to the board.
+    #[serde(default, rename = "fnLayer")]
+    pub fn_layer: Option<u8>,
+    /// FN layer each OS uses (`fn_sys_layer` in the vendor table).
+    #[serde(default, rename = "fnSysLayer")]
+    pub fn_sys_layer: Option<FnSysLayer>,
+    /// Deadzone range the vendor declares for a magnetic board.
+    #[serde(default)]
+    pub deadzone: Option<Deadzone>,
+    /// Keys the knob drives, as the vendor lists them.
+    #[serde(default, rename = "knobKeys")]
+    pub knob_keys: Option<Vec<String>>,
+    /// Screen mode and switchable layers (`screen.mod` in the vendor table).
+    #[serde(default, rename = "screenModes")]
+    pub screen_modes: Option<ScreenModes>,
+    /// Lighting layout handle the vendor app loads for the board.
+    #[serde(default, rename = "rgbLayout")]
+    pub rgb_layout: Option<String>,
+    /// Factory brightness and speed of the main and side lighting.
+    #[serde(default, rename = "defaultLightValues")]
+    pub default_light_values: Option<DefaultLightValues>,
+    /// DPI stages and range a mouse declares.
+    #[serde(default)]
+    pub dpi: Option<Dpi>,
+    /// Mouse layout class the vendor app binds to the model.
+    #[serde(default, rename = "mouseLayout")]
+    pub mouse_layout: Option<String>,
+    /// 2.4G and Bluetooth sleep thresholds.
+    #[serde(default, rename = "sleepTimers")]
+    pub sleep_timers: Option<SleepTimers>,
+    /// Debounce time in milliseconds the vendor declares.
+    #[serde(default)]
+    pub debounce: Option<u16>,
+    /// Keyboard language code the vendor ships for the board.
+    #[serde(default, rename = "keyboardLanguage")]
+    pub keyboard_language: Option<String>,
+    /// Chip feature flags (`isYC3123`, `isRY6602`, ...) the vendor sets.
+    #[serde(default, rename = "chipFlags")]
+    pub chip_flags: Option<Vec<String>>,
+    /// Whether the vendor links this board's lighting to the system.
+    #[serde(default, rename = "lightSync")]
+    pub light_sync: Option<bool>,
+    /// Provenance of a vendor-table row; `None` for the curated catalogue rows.
+    #[serde(default, rename = "vendorSource")]
+    pub vendor_source: Option<VendorSource>,
     /// `displayName` from the desktop app record, when it differs from `name`.
     #[serde(default, rename = "displayName")]
     pub display_name: Option<String>,
@@ -436,10 +593,7 @@ fn unknown_family_overrides() -> Vec<(u16, u16, Option<String>, Family, Option<S
         ) else {
             continue;
         };
-        let rec_name = rec
-            .get("name")
-            .and_then(|v| v.as_str())
-            .map(str::to_string);
+        let rec_name = rec.get("name").and_then(|v| v.as_str()).map(str::to_string);
         let res = rec.get("resolution");
         let name = res
             .and_then(|r| r.get("family"))
@@ -688,13 +842,28 @@ impl Registry {
 mod tests {
     use super::*;
 
+    /// The curated catalogue rows, i.e. everything that is not a raw vendor row.
+    fn legacy_devices(reg: &Registry) -> Vec<&Device> {
+        reg.devices()
+            .iter()
+            .filter(|d| d.vendor_source.is_none())
+            .collect()
+    }
+
     #[test]
     fn embedded_registry_parses_and_is_not_empty() {
         let reg = Registry::embedded();
-        // One row per distinct vendor model (USB pair + name). The vendor
-        // bundle publishes 59 after collapsing the receiver rows the old
-        // window extractor invented.
-        assert!(reg.len() >= 55, "registry too small: {}", reg.len());
+        // The curated catalogue keeps its 59 rows; the vendor table adds the
+        // 1283 models the official app knows, one row each.
+        assert_eq!(legacy_devices(&reg).len(), 59);
+        assert_eq!(
+            reg.devices()
+                .iter()
+                .filter(|d| d.vendor_source.is_some())
+                .count(),
+            1283
+        );
+        assert_eq!(reg.len(), 1342);
     }
 
     #[test]
@@ -863,7 +1032,7 @@ mod tests {
     fn every_catalogue_row_comes_from_a_vendor_record() {
         let vendor = vendor_records();
         let reg = Registry::embedded();
-        for d in reg.devices() {
+        for d in legacy_devices(&reg) {
             let matches: Vec<&VendorRecord> = vendor
                 .iter()
                 .filter(|v| {
@@ -914,7 +1083,7 @@ mod tests {
         let vendor = vendor_records();
         let reg = Registry::embedded();
         let mut names_by_pair: BTreeMap<(u16, u16), BTreeSet<String>> = BTreeMap::new();
-        for d in reg.devices() {
+        for d in legacy_devices(&reg) {
             names_by_pair
                 .entry((d.vendor_id, d.product_id))
                 .or_default()
@@ -955,13 +1124,14 @@ mod tests {
     fn capabilities_cover_every_catalogue_row_exactly_once() {
         use std::collections::BTreeSet;
         let reg = Registry::embedded();
+        let legacy = legacy_devices(&reg);
         let caps = reg.capabilities();
         assert_eq!(
             caps.len(),
-            reg.len(),
-            "capabilities: {} linhas, catálogo: {}",
+            legacy.len(),
+            "capabilities: {} linhas, catálogo curado: {}",
             caps.len(),
-            reg.len()
+            legacy.len()
         );
         let mut seen = BTreeSet::new();
         for c in &caps {
@@ -975,7 +1145,7 @@ mod tests {
                 c.name
             );
         }
-        for d in reg.devices() {
+        for d in legacy {
             let c = reg
                 .capabilities_of(d)
                 .unwrap_or_else(|| panic!("{} sem ficha de capacidades", d.label()));
@@ -989,7 +1159,7 @@ mod tests {
     fn every_row_with_a_device_id_still_resolves() {
         let reg = Registry::embedded();
         let mut checked = 0;
-        for d in reg.devices() {
+        for d in legacy_devices(&reg) {
             // Every row stays reachable through its USB pair.
             assert!(
                 reg.by_usb_ids(d.vendor_id, d.product_id)
@@ -1007,7 +1177,10 @@ mod tests {
         }
         // 39 of the 59 rows carry a productNum; the rest are identified by USB
         // pair only and are covered by the check above.
-        assert!(checked >= 39, "só {checked} linhas resolvidas por device id");
+        assert!(
+            checked >= 39,
+            "só {checked} linhas resolvidas por device id"
+        );
     }
 
     /// The new fields must actually reach a caller: the HE65 V2 is the row whose
@@ -1048,7 +1221,11 @@ mod tests {
         assert_eq!(c.layers.value, Some(4));
         assert_eq!(c.layers.confidence, Confidence::VendorRecord);
         assert_eq!(c.macro_count.confidence, Confidence::ClassInference);
-        assert!(c.polling_hz.value.as_ref().is_some_and(|p| p.contains(&8000)));
+        assert!(c
+            .polling_hz
+            .value
+            .as_ref()
+            .is_some_and(|p| p.contains(&8000)));
         assert!(c.rapid_trigger.value.as_ref().is_some_and(|r| r.supported));
     }
 
@@ -1085,7 +1262,10 @@ mod tests {
         let caps = reg.capabilities();
         let click = caps
             .iter()
-            .find(|c| c.name.as_deref() == Some("EPOMAKER Click") && c.config_class.as_deref() == Some("Ek"))
+            .find(|c| {
+                c.name.as_deref() == Some("EPOMAKER Click")
+                    && c.config_class.as_deref() == Some("Ek")
+            })
             .expect("Click 8K");
         assert_eq!(
             click.sensor.value.as_ref().and_then(|s| s.model.as_deref()),

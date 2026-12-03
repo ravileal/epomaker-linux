@@ -198,9 +198,19 @@ def read_models(errors):
          "models.json: match.rows diverge de by_product_num", errors)
     unmatched = len(match.get("unmatched") or [])
 
+    # `our_models` são as 59 linhas curadas; `registry_total` é o registro inteiro,
+    # que desde a onda A soma o catálogo do fornecedor (1283) mais as curadas.
+    registry_total = manifest.get("registry_total")
+    need(isinstance(registry_total, int),
+         "models.json: manifest.registry_total ausente", errors)
+    if isinstance(registry_total, int):
+        need(registry_total == len(vendor) + len(ours),
+             f"models.json: registry_total={registry_total} != vendor ({len(vendor)}) + curados ({len(ours)})",
+             errors)
+
     metrics = {
         "mdl.vendor": count_field(manifest, "vendor_models", len(vendor), "models.json/manifest", errors),
-        "mdl.ours": count_field(manifest, "our_models", len(ours), "models.json/manifest", errors),
+        "mdl.ours": registry_total,
         "mdl.fields_vendor": count_field(manifest, "fields_vendor", len(fields_vendor), "models.json/manifest", errors),
         "mdl.fields_ours": count_field(manifest, "fields_ours", len(fields_ours), "models.json/manifest", errors),
         "mdl.magnetic": declared_magnetic,
@@ -345,7 +355,8 @@ def read_ours(families):
         raise Failure("diretório crates/ ausente")
     crates = [d for d in CRATES.iterdir() if d.is_dir() and (d / "Cargo.toml").exists()]
     codecs = [d for d in crates if d.name.endswith("-codec")]
-    pages = list(GUI_SRC.glob("*_page.rs")) if GUI_SRC.exists() else []
+    pages = [p for p in GUI_SRC.glob("*_page.rs")
+             if p.name != "rawtest_page.rs"] if GUI_SRC.exists() else []
     methods = 0
     if DAEMON_SERVICE.exists():
         text = DAEMON_SERVICE.read_text(encoding="utf-8")

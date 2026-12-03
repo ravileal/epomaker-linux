@@ -1,5 +1,6 @@
 //! Launch the window: `epomaker-gui [--demo] [--mouse-demo]
-//! [--tab keymap|macro|fn|mouse|settings|backup|advanced] [--advanced]`.
+//! [--tab keymap|macro|fn|mouse|keytest|mousetest|settings|backup|local|advanced]
+//! [--advanced]`.
 //!
 //! `--demo` starts on the embedded real capture instead of the live board; it
 //! is the same thing the window's "Captura real" entry does, just at startup —

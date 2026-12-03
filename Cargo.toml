@@ -8,6 +8,7 @@ members = [
     "crates/via-codec",
     "crates/sonix-codec",
     "crates/protocol-variants",
+    "crates/protocol-guard",
     "crates/epomaker-ops",
     "crates/epomaker-backup",
     "crates/ruilianwei-codec",

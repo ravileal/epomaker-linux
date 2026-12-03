@@ -487,6 +487,43 @@ impl GuiApp {
         self.pages.backup = page;
     }
 
+    /// Hand the frame to the keyboard raw test and take its state back.
+    pub(crate) fn show_keytest(&mut self, ui: &mut egui::Ui) {
+        let ctx = crate::rawtest_page::RawTestContext {
+            has_board: self.board().is_some(),
+            demo: self.is_demo(),
+            vendor: self.board().map(|board| board.vendor_id).unwrap_or(0),
+            product: self.board().map(|board| board.product_id).unwrap_or(0),
+            profile: self.profile,
+            theme: self.theme,
+        };
+        let mut page = std::mem::take(&mut self.pages.keytest);
+        page.ui(ui, &ctx);
+        self.pages.keytest = page;
+    }
+
+    /// Hand the frame to the mouse raw test and take its state back.
+    pub(crate) fn show_mousetest(&mut self, ui: &mut egui::Ui) {
+        let ctx = crate::rawtest_page::RawTestContext {
+            has_board: self.board().is_some(),
+            demo: self.is_demo(),
+            vendor: self.board().map(|board| board.vendor_id).unwrap_or(0),
+            product: self.board().map(|board| board.product_id).unwrap_or(0),
+            profile: self.profile,
+            theme: self.theme,
+        };
+        let mut page = std::mem::take(&mut self.pages.mousetest);
+        page.ui(ui, &ctx);
+        self.pages.mousetest = page;
+    }
+
+    /// Hand the frame to the local settings page and take its state back.
+    pub(crate) fn show_localsettings(&mut self, ui: &mut egui::Ui) {
+        let mut page = std::mem::take(&mut self.pages.localsettings);
+        let _ = page.ui(ui, self);
+        self.pages.localsettings = page;
+    }
+
     /// Hand the frame to the about page and take its state back.
     pub(crate) fn show_about(&mut self, ui: &mut egui::Ui) {
         let mut page = std::mem::take(&mut self.pages.about);

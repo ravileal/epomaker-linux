@@ -437,6 +437,8 @@ name = "ch585-codec"
 version = "0.1.0"
 dependencies = [
  "protocol-variants",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -950,6 +952,7 @@ dependencies = [
  "image",
  "libc",
  "royuan-codec",
+ "serde_json",
  "sonix-codec",
 ]
 
@@ -2551,6 +2554,10 @@ dependencies = [
  "tempfile",
  "unarray",
 ]
+
+[[package]]
+name = "protocol-guard"
+version = "0.1.0"
 
 [[package]]
 name = "protocol-variants"

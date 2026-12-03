@@ -1,8 +1,136 @@
 {
- "generatedFrom": "git HEAD d55849c:crates/epomaker-registry/data/inventory.json + crates/unknown-mapping/data/mapping.json (71 linhas)",
- "rule": "família efetiva antes do rebuild: classe de config gen2 (ZE/Ry5088_MLCY_EPOMAKERHE65Pro) e device id 2959/3417 primeiro, depois a description, depois a cadeia da fábrica do mapping",
- "note": "Snapshot do catálogo anterior. Só cresce: nenhum modelo listado aqui pode desaparecer nem trocar de família.",
+ "generatedFrom": "tools/gen-family-mapping.py — crates/epomaker-registry/data/inventory.json (1342 linhas)",
+ "rule": "família efetiva: device id/classe gen2 primeiro, depois a entrada do mapping.json (protoFamily+familyChunk do fornecedor), depois a description",
+ "note": "Snapshot do catálogo completo. Só cresce: nenhum modelo listado aqui pode desaparecer nem trocar de família.",
+ "counts": {
+  "yc500": 134,
+  "gen2": 957,
+  "ch585": 162,
+  "oem-sdk": 4,
+  "ruilianwei": 4,
+  "qmk": 10,
+  "pan1080": 71
+ },
  "records": [
+  {
+   "vendorId": 1121,
+   "productId": 16386,
+   "name": "yzw_yz68_dm",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 1121,
+   "productId": 16386,
+   "name": "yzw_yz84_dm",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 1130,
+   "productId": 301,
+   "name": "ry5088_cherrymx82_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 1130,
+   "productId": 321,
+   "name": "ry5088_cherry_k5_tmr_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 3504,
+   "productId": 12992,
+   "name": "ry5088_0001_jc_gk8631gw_uk_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 3504,
+   "productId": 12992,
+   "name": "ry5088_jc_gk8631_8k_0001",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 3504,
+   "productId": 60350,
+   "name": "ry5088_jc_gk8631gw_8k_0001",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 5215,
+   "productId": 889,
+   "name": "yc3123_bd_jk61_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 5215,
+   "productId": 889,
+   "name": "yc3123_bd_jk61_uk_3m_1k_rgb_kb_soc_v100",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 5215,
+   "productId": 909,
+   "name": "yc3123_bd_jk61_3m_1k_3364",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 5215,
+   "productId": 910,
+   "name": "yc3123_bd_jk61_uk_b_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 5215,
+   "productId": 947,
+   "name": "ry6602_bd_gxt873_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 5215,
+   "productId": 947,
+   "name": "ry6602_bd_jk61_uk_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 5215,
+   "productId": 948,
+   "name": "ry6602_bd_jk61_uk_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 5215,
+   "productId": 948,
+   "name": "ry6602_bd_jk61v1_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 5285,
+   "productId": 49222,
+   "name": "ry5088_mb_k114r_hall_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 9642,
+   "productId": 16409,
+   "name": "mouse_ry6608_qfn48_spk9618_3395_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
   {
    "vendorId": 10473,
    "productId": 12321,
@@ -37,6 +165,111 @@
    "name": "EPOMAKER HE30 PRO",
    "family": "ruilianwei",
    "confidence": "description"
+  },
+  {
+   "vendorId": 11944,
+   "productId": 8484,
+   "name": "ry5088_frm_fk5m_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12577,
+   "productId": 20566,
+   "name": "ry6602_bn_cx77_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16386,
+   "name": "yzw_yz1",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16386,
+   "name": "yzw_yz184",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16387,
+   "name": "yc500_yz1108",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16387,
+   "name": "yc580_yi66",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16387,
+   "name": "yc580_yz1108",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16387,
+   "name": "yc580_yz21_dm",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16400,
+   "name": "fb67_rgb_3m_v500",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16400,
+   "name": "yc3121_kc_kc68b_1m_rgb_kb_v500",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16400,
+   "name": "yc3121_qd_sayroseb67_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16400,
+   "name": "yc3121_yzi_mk825b75_dm",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16400,
+   "name": "yc500_yz121",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16400,
+   "name": "yc580_yunili",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16400,
+   "name": "yc580_yz21",
+   "family": "yc500",
+   "confidence": "high"
   },
   {
    "vendorId": 12625,
@@ -103,6 +336,951 @@
   },
   {
    "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_c75pro_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_cl_c98_pro_c_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_cx30_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_cx31_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_cx71d_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_cy_c84_b_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_cy_c87p_b_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_cy_c98_b_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_cy_f108_c_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_cy_rt100_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_fl_k2401e_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_fl_k242b_3m_soc_rgb_v100",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_fl_k247d_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_fr_7193_b_3m_rgb",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_k100max_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_k19_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_k2405b_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_k2406b_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_k75rgb_3m_v100",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_k75rgb_dm",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_kc_kc68a_1m_rgb_kb_v500",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_kf800_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_kf800_soc_hall",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_kf800c_soc_hall",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_kf850_uk_screen",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_kg089_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_kiiboom81xv3_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_kiiboom980x_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_kiioom64_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_lj_l75_uk_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mb_top75_uk_hk610_uk_3m_1k",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mhx_hhkb_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mk11_65_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mk12_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mk12_uk_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mk14_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mk14_soc_uk",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mk18_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mk619_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mk825_rt75_dm_hall",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mk838_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mk866_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mk902v2_dm_hall",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mk906_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mk907_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mk908b_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_mk921_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_nbd_mk82582k_jelly75_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_nbd_mk825_phantom_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_nbd_mk825_qf_gk1_3m_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_nbd_mk825_roninx75_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_nbd_mk825_roninx75plus_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_nbd_mk905_3m",
+   "family": "yc500",
+   "confidence": "medium"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_nbd_mk905_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_nbd_mk905_zeus87_3m_rgb_soc_v100",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_nuobida_mk825_akira_sk13_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_rt100us_lunagrid98_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_rt68_dm_hall",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_rt75_dm_hall",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_sg8967_3m_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_sg8995_3m_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_sg9012_3m_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_top98_uk_force98_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_woao_kiiboom_phantom81_v4_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_x86_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_x87_soc_hall",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_yx_k71_koomze_h71_rgb_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_yx_k71_wu06_085_rgb_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_yx_k71_wu06_rgb_3m",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_yz19_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_yzi_mk825_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_yzi_mk825_soc_jp",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_yzi_mk825_soc_uk",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc3121_yzi_mk825_soc_uk",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc500_c84_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc500_c98_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc500_c98pro_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc500_cl87_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc500_f108_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc500_kc75pro_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc500_kc84pro_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc500_kiiboom68_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc500_kiiboom81_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc500_kiiboom81_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc500_mk9_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc500_y75pro_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc500_yz68_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc500_yz84_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16405,
+   "name": "yc500_yz84pro_soc",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16408,
+   "name": "yc500_yz121_dm",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16408,
+   "name": "yc500_yz68_dm",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_YYX008_2_3950_1k_8k_3m",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_fl_g72_3950_1k_8k_2m",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_frm_f9b_1k_3311",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_fuling_ag68k_3395_2m_1k_1k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g062_zc01_3104",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g182_ajazz_3395_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g182_ajazz_3395_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g182_ajazz_screen3950_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g182_ajazz_screen3950_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g182_daxaprow2_3395_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g182_fwd_zc21_3311",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g182_hwt_zc21_3311",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g182_hwt_zc28_3395_b_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g182_hwtzc28_3395_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g59",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g62_3395_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g62_3950_d_screen_1k_8k_3m",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g62_aj159_3950_1k_8k_3m",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g62_aj159_apex_3955_1k_8k_3m",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g62_meetion3395_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g62_screen_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g63_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g63_4k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g72_3950_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g86e_3950_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_g86g_3395_1k_8k_2m",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_io11pro",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_io11pro52",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_io11promax_3399",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_jy_m682_3395_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_keb_m607pro_3395_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_ksn_m607_3950_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_m513_3395_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_m660_3212",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_m660_s203",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_m680b_3212",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_m8_3311",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_r2b_3950_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_r2b_3950_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_xmg05_1k_8k_3395",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_pan1080_xmg_g16b_3395_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "mouse_r3_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "pan1080_g182aj3311zc21_1k_1k_3311_3m",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16422,
+   "name": "pan1080_g63b_3950_hwt_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
    "productId": 16426,
    "name": "EPOMAKER Click",
    "family": "yc500",
@@ -110,8 +1288,106 @@
   },
   {
    "vendorId": 12625,
+   "productId": 16426,
+   "name": "mouse_m11b_3950_8k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16426,
+   "name": "mouse_pan1080_frm_f9_1k_3311",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16426,
+   "name": "mouse_pan1080_g182_snxzc28_3395_8k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16426,
+   "name": "mouse_pan1080_g182_zc28_3950_screen_8k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16426,
+   "name": "mouse_pan1080_g68b_3395_8k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16426,
+   "name": "mouse_pan1080_g68b_3395_8k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16426,
+   "name": "mouse_pan1080_g68b_3395_8k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16426,
+   "name": "mouse_x3_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
    "productId": 16429,
    "name": "EPOMAKER Click",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16437,
+   "name": "yc3121_cz75_soc_hall_8k",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16437,
+   "name": "yc3121_fibo75a_soc_hall_8k",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16437,
+   "name": "yc3121_mk606_uk_dm_hall_8k",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16437,
+   "name": "yc3121_mk825_dm_hall_8k",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16437,
+   "name": "yc3121_mmdkm29c_dm_8k_hall",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 16437,
+   "name": "yc3121_rt80_soc_hall_8k",
    "family": "yc500",
    "confidence": "high"
   },
@@ -145,6 +1421,804 @@
   },
   {
    "vendorId": 12625,
+   "productId": 20482,
+   "name": "ry6602_sg_sg9045_c_3m_1k_rgb_kb",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_5087sv3_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_afd_fk51g6_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_afd_fk51g8_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_afd_fk5304_1m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_ak65b_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_ak8752_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_ak8753a1_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_ak8753a_v2_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_bd_jk61_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_cx_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_cx_c87d_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_cx_c98d_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_cx_k75_DE_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_cx_k75_uk_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_cx_red75_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_dj_ak8752_us_v3_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_dj_ak8752b_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_dj_ak8752b_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_dj_ka8753_a_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_fl_k2403_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_fl_k245_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_fl_k2503_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_fl_k2507mxa_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_fl_k2507mxc_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_fl_k2507mxe_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_fl_k2509_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_fl_k2509b_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_gjy_k860_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_hf_kf107_3m_oled_1k_rgb_kb_soc_v100",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_hf_kf107b_3m_oled",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_hf_kf111_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_hf_kf112_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_jk82_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_jk_tk75v3_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_k2506mxb_us_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_k2506mxe_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_k81_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_k81jd_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_kaiku_kc84pro_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_kaiku_kc84proa_3m_1k_rgb_kb_soc_v100_99key",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_kf110_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_kk_k21pro_1_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_kk_k98_pro_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_kk_y75pro_v1_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_kk_y75pro_v2_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_kk_y75prov3_3m_1k_rgb_kb_soc_v100",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_kk_y98_1m_1k_rgb_kb_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_kk_y98_3m_1k_rgb_kb_oled_soc_v100",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_kk_y98_3m_1k_rgb_kb_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_kk_y98b_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_lj_xl98_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_m_sg_zyl_sg9048_1m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_mg108b_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_mk1064_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_mk885a_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_mk885a_yunziie87_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_mk921_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_mk980_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_nbd_mk25029_shadow_zeus75_1m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_nbd_mk25029_shadow_zeus75_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_nbd_mk25075_3m_1k_v100",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_nbd_mk25076_3m_1k_v100",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_nbd_mk25083_3m_1k_v100",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_nbd_mk813_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_nbd_mk830_al75_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_nbd_mk907_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_nbdglolal_mk921_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_sfg_ss104_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_sg8995_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_sg8995_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_sg8995variant_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_sg9045_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_sg_sg8967_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_sg_sg9012_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_sg_sg9012b_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_sg_sg9045_b_3m_1k_rgb_kb",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_sg_sg9090_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_sn012_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_ss_sn001",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_xxy_820_uk_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_xxy_820_us_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_xz_eviepad_ft02_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_xz_eviestudioevie_alice01_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_yc75_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_yc_m75pro_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_youxiang_k81_eq_wk_81_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_youxiang_k81_eq_wk_81_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_youxiang_k81max_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_yx_k77b_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_yx_k77b_apex350_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_yx_k77b_b98pro_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_yx_k77b_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_yx_k80e_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_yx_k81_dravox_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_yx_k81_singular_core_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_yzi_mk25029_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20482,
+   "name": "yc3123_zyl_x85max_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "common_dangle",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "dangle_g16b_3395_1k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "dangle_g182_zc28_3950_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "dangle_g62_3950_d_screen_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "dangle_g68b_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "dangle_pan1080_g182_hwtzc28_3395_1k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "dangle_pan1080_g182_hwtzc28_3395_1k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "dangle_pan1080_g182_zc28_3395_b",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "dangle_pan1080_g182_zc28_3395_b",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "dangle_pan1080_g62_g18_ajazz_new_lcd_screen_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "dangle_pan1080_g63b_3950_hwt_1k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "dangle_pan1080_g63b_3950_hwt_1k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "dangle_pan1080_g68e_screen_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "dangle_pan1080_g72_3950_1k_8k_2m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "dangle_pan1080_g72_3950_1k_8k_2m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20487,
+   "name": "mouse_pan1080_g86e_3950_1k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
    "productId": 20489,
    "name": "KiiBOOM Cybrix 29",
    "family": "gen2",
@@ -152,9 +2226,1710 @@
   },
   {
    "vendorId": 12625,
+   "productId": 20489,
+   "name": "yc3121_fibo75_soc_hall_8k",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20512,
+   "name": "dangle_pan1080_g182_zc21_3311",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20512,
+   "name": "dangle_pan1080_g182_zc21_3311",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20512,
+   "name": "pan1080_g18_2aj_3311_zc21_screen_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_c75_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_chuangling_y108_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_ck100_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_cx_choc68_cat_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_cx_choc_68_b_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_dk61_uk_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_dk61_uk_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_dk84_uk_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_dk84_uk_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_fq_x83_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_k19_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_k21pro_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_k60s_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_k62_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_k62v99a_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_k63_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_k72x86_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_k77_gk_98n_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_k77_jp_k98_3m_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_k77_k98_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_k77_luoyika_k98_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_k77_n98_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_k77_n98_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_k77_tk101_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_k77_xl_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_kaiku_k20pro_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_kf202_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_mhx_sky75_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_minghuahsin_mj97c_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_mk673_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_nbd_ik75_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_osd_dk968_b_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_yc_x500pro_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_youxiang_k60s_k60_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_youxiang_k60s_k60_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_yumi17_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_yumi68_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_yx_k72_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_yx_k72_mist75_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_yx_k72_r83_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_yx_k72_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_yx_k87_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_yz19_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "pan1086_yz75pro_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "ry1086_chuangling_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "ry1086_cx_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "ry1086_kaiku_k21pro_b_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20517,
+   "name": "ry5088_x111_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
    "productId": 20521,
    "name": "EPOMAKER HE68 Lite",
    "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_afd_fk51d2_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_aifotu_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_ak680mce_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_akko_fun60_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_akx82v2_dm_8k_008",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_cx_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_cx_k67_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_cx_k73_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_dk68he_dm_0001",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_dyh_1m_8k_ry1049e",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_dyh_1m_8k_ry1049e",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_dyh_cz61_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_dyh_cz61_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_dyh_cz61_dm_8k_uk",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_dyh_h60_pro_8k_1m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_dyh_h60_pro_b_8k_1m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_dyh_h60_pro_uk_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_dyh_h64_pro_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_dyh_uk_1m_8k_ry1049e",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_dyh_uk_1m_8k_ry1049e",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_dyh_yk84cz_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_fl_k2402c_1m_8k_ry1049es_argb",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_fl_k245_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_fq_x110c_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_fq_x111v2_deep68_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_fq_x82_gms_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_fq_x88_v2_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_gk61_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_gzs_ky_mk132_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hf_1m_8k_ry1049e",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hf_k1_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hf_kf068_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hf_kf109_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hf_kf109_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hf_kf109_72_1m_8k_v500l",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hf_kf109_ak8668_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hf_kf109_he68_llte_b_uk_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hf_kf109_swift68he_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hf_kf109astv68_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hf_kf109cokev68_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hf_kf211_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hf_kf213_1m_16k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hf_kf220_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hjk685_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_hongfeng_kf109_koda_a68_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_jc_gk6990gw_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_jc_gk8149g_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_jz_gk68_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_k228_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_k239_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_k239_8k_dm_uk",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_k2402_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_k268_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_kc68rt_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_kcc04a_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_kf109_a68_uk_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_kf304_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_kf304b_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_kg906_agk87_dm_hall_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_kk_yumi68_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_lxl_mk9010_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_lxlrm_z68a_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_mhx_mk1061c_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_mk25031_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_mk636_dm_8k_hall",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_mk658_dm_8k_hall",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_mk825_dm_hall_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_mk825jp_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_mk9060_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_ml_core68_he_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_mod007sv3he_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_mod007sv3he_uk_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_mopao_k67_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_gzanhm_mk25082_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_ik75_1m_16k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_ik75_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_mk25025_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_mk25025_1m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_mk25025_jp_c_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_mk25033_stom68_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_mk25051b_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_mk25057_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_mk25058_us_matataki_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_mk666v2_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_mk811_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_mk812_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_mk825_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nbd_mk826_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_nuobida_mk658glolal_8k_1m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_osd_dk61he_ry1049e_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_osd_dk82he_uk_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_osd_dk82he_uk_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_osd_dk82he_us_3m_8k_1k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_osd_dk82heb_uk_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_osd_dk968_a_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_osd_dk968a_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_osd_ky_mk231_a_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_osd_ky_mk231_c_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_osd_mk230_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_osd_mk230uk_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_osd_mk231_uk_1m_8k_argb_kb_v300",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_osd_mk231a_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_osd_mk231b_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_osd_mk232_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_qd_xxy_st_mks82_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_qd_xxy_st_mks82_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_rts1v2_dm_hall_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_saishun_ka67uk_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg9004_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg9027b_uk_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg9040b_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg9047_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg9098_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg9098b_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg9098e_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg_9004_uk_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg_9004_uk_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg_9006_b_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg_9006_b_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg_sg8948k_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg_sg8967_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg_sg9023_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg_sg9097_b_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg_zyl_sg9097_a_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg_zyl_sg9097_a_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sg_zyl_sg9097_h_1m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sgyfk_sg8905_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_shine60_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sj_mk10_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sk9000uk_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_ss_kb98_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_ss_ke87_8k_1m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_ss_ke87v1_8k_1m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_sskd82uk_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_tk75_1m_8k_hall",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_tk75_8k_dm_hall",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_wa_mmdkm29c_1m_8k_ry1049e",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_wj_kg906_agk87_dm_hall_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_x111c_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_x82he68_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_xg985_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_xs_2338",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_xs_kf068_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_xz_MagexZM_1M_8K",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_xz_gy_01_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_xz_wooting60he_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_yf_vk63_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_yh_h60_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_yh_h60_b_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_yx_k69_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_yx_k80_1m_8k_v400",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_yx_x68pg_ry1049e_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_zap68ultra_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_zcx_g1011_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_zdm_b87_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_zdm_beat65lovely_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_zdm_beat68_v2_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_zdm_beat68_v2_zero_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_zdm_beat68_v2_zero_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_zdm_beat68_v2_zero_68_purple_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_zdm_beat68_zero68_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_zdm_howl75_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_zdm_x68he_1m_16k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_zdm_yb_howl_2_75_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_zdm_zap68_v2_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "ry5088_zw_gmk82jp_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20521,
+   "name": "yc3123_sg9004_m_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "ry5088_nbd_mk606_68k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_fl_k228_1m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_fl_k228d_1m_1k_v400",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_fl_k235c_1m_1k_v300",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_fl_k235d_1m_1k_v300",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_fl_k235e_uk_1m_1k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_fl_k239_1m_1k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_fl_k2403_1m_1k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_fl_k2413_e_uk_ry1049es_1m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_fl_k2413d_1m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_fl_k2601_1m_1k_v300",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_hf_k1_1m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_k80d_dm_v300",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_k80dsl_dm_v300",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_mk606_68k_dm_hall_v300",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_mk606_gkx68_dm_v300",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_nbd_mk606_68k_uk_1m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_nbd_mk606_68k_wcx_uk_1m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_nbd_mk606_uk_dm_v300",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_youxiang_k80c_1m_1k_ry1049e",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_youxiang_k80c_1m_1k_ry1049e",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3121_zap68_1k_dm_nolight_v400",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20524,
+   "name": "yc3123_sg_sg6603_1m_1k",
+   "family": "gen2",
    "confidence": "high"
   },
   {
@@ -166,9 +3941,681 @@
   },
   {
    "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5008_mk638_dm_004",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_akko_tac75he_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_battle68pro_dm_8k_hall_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_beat652_8k_dm_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_epomaker65_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_fl_k2606_tmr_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_fq_ak_x82_velox_6701_ry1049e_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_fq_akx88_dm_8k_008",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_fq_x107_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_fq_x110v2_b_deep80_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_fx_x78_dm_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_gk75_dm_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_gk75_dm_8k_002_nolight",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_hc68_8k_dm_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_jc_gk8145g_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_jc_gk8640g_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_k65rt002_dm_hall_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_k80_dm_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_k80a_dm_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_kf109_defender68_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_kiiboom68c_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_mgk_fun75_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_mk25032_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_mmdkm60c_dm_8k_002",
+   "family": "gen2",
+   "confidence": "medium"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_osd_mk230variant_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_r68he_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg8948j_dm_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg9005_rt004_dm_hall_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg9023_dm_8k_rt002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg9023b_dm_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg9035_8k_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg9038_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg9040_dm_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg9040_dm_8k_002_nolight",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg9041_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg_sg8948_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg_sg8948_1m_8k_v300",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg_sg8948_m_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg_sg8948_p_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg_sg8948g_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg_sg8948n_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg_sg9015_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_sg_sg9015_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_x682_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_x68rt004_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_x68v2_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_yx_k80_ns68_1m_8k_rt002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_yx_k80_x68_dm_8k_hall_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_zdm_beat75v2_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_zdm_beat75v2_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_zdm_e7_68_pro_v2_1m_8k_v400",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_zdm_r82_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry5088_zdm_xm_beat68_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "ry6602_zdm_m75_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20525,
+   "name": "yc3121_sg8948_dm_hall",
+   "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20526,
+   "name": "yc3121_k242uk_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20526,
+   "name": "yc3123_hf_k1_v2_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
    "productId": 20527,
    "name": "EPOMAKER HE75 Mag",
    "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5008_mk25009_8k_1k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_agk75pro_soc_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_agk75prob_8k_1k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_agk75u2_soc_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_beat65_8k_1k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_fq_x83_soc_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_jc_gk6980gw_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_jc_gk8640w_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_jc_gk8640w_ulter_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_k80ns68_8k_1k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_mk666_soc_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_mk666_soc_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_mydj_agk75_u2_1m_pan1080_1K",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_nj68procp_8k_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_nj98cp_8k_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_osd_dk68he_uk_b_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_osd_dk82_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_osd_dk82_uk_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_osd_dk968_uk_b_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_osd_pv82_v9_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_sg8995_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_sg8995_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_sg9005_8k_1k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_sg9005_8k_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_sg9005_ns68_002_8k_1k_nolight",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_sg9006_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_sg9038_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_sg_sg9015_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_wm_agk75_pro_a_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_x68_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_x68v2_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_x87a_dy_8k_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_x87a_he75mag_8k_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_xgh_alice69_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_xgh_alice69_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_xgh_alice69_b_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_zdm_r82_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_zdm_xm_beat68_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20527,
+   "name": "ry5088_zdm_xm_beat68_3m_8k_8k",
+   "family": "gen2",
    "confidence": "high"
   },
   {
@@ -208,6 +4655,1483 @@
   },
   {
    "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_0001_zdm_n98_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_0005_fq_x122_a_us_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_0005_osd_he61_uk_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_0005_osd_he61_uk_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_0005_qd_xxy_st_mks82_b_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_0005_ysx_hj_ak029_v2_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_MLCY_EPOMAKERHE65Pro",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_afd_fk51D2_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_afd_fk51h4he_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_agk75pro_soc_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_ak680mcc_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_ak680mcd_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_akko_fun60_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_akko_fun68_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_akko_m1v5_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_akko_m1v5he_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_akko_m2v5_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_akko_m3v5_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_akko_mjk_m2v5_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_akko_mjk_m3v5_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_bd_jk82_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_beat75_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_chiehko_tk75v5_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_cx_k67_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_cx_k73_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_dke_mag84_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_dyh_h60_pro_8k_1k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_dyh_h60_pro_8k_1k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_dyh_h60_pro_b_8k_1k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_dyh_h64_pro_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_dyh_yk84cz_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_fl_k2402_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_fl_k2402_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_fl_k245_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_fq_vk99_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_fq_x110a_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_fq_x113c_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_fq_x122_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_fq_x78_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_fq_x80_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_gbl_kb001_3m_8k_8k_v500h",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_gk06_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_gk6940_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_gms_kx78he_8k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_hf_kf109_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_hf_kf210b_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_hf_kf800_er_75pro_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_hf_kf810_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_hf_kf810_ry1049es_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_hf_kf810uk_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jb_agx60_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jb_agx60_v1_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jc_cy_gk8652gw_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jc_gk8670wc_8k_0001",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jhtw_7017_jp_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jhtw_702_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jhtw_rk852_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jk_tk75_v6_uk_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jk_tk75_v6_uk_b_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jk_tk75_v6_us_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jk_tk75_v6_us_a_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jk_tk75v5_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jk_tk75v5_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jk_tk84_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jk_tk84_v1_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_juchen_gk6220gw_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jz_gk61_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_jz_gk68_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_k0026_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_k0026_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_k0039_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_k2413a_soc_hall_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_k242_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_k258_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_kk_68rtv1_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_kk_y75pro_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_kk_yumi68_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mb_tk75_v2_hall_3m_8k_1k_ry1049es_rt0_005",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mb_top75_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mb_top75_v2_jp_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mhx_mk20c_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mjk_gem02_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mjk_mineral01_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mjk_mineral02_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mjk_mineral02_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mk231v2_uk_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mk25003_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mk606_68k_dm_8k_uk",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mk610_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mk825_jp_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mod007sv3he_8k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mod007sv3he_uk_8k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mod007v5he_soc_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_mydj_agk75_u2a_3m_pan1080_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_3m_8k_1k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_lsl_mk25001_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk25020_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk25020uk_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk25022_b_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk25022b_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk25022jp_3m_8k_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk25023_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk25023a_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk25025_jp_3m_8k_8k_v500h",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk25025_jp_3m_8k_8k_v500l",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk25065_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk25065_b_jp_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk25065_b_us_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk25069_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "medium"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk825_us_3m_32k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk825_us_matataka_us_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk902_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nbd_mk902b_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nj80cpv3_8k_8k_0001",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nj81cp_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nj81cp_8k_8k_0001",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nj98cpv4_8k_8k_0001",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_nopita_mk825_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_osd_dk68_he_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_osd_dk68he_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_osd_he68pro_v1_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_osd_keyceo_8d_mk231_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_qch_x147b_8k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_qd_xxy_mks82_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_qd_xxy_st_mks82_d_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_qd_xxy_st_mks98_d_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_qd_xxy_st_mks98_e_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_qd_xxy_st_mks98_h_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_qd_xxy_st_mks98b_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_qd_xxy_st_mks98b_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_qn_nj98cpv4s_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_qxz_seek82_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_qxz_seek82_8k_dm",
+   "family": "gen2",
+   "confidence": "medium"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_saishun_ka67_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg8905_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg8967_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg8992_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg8992_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg9000_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg9004_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg9035_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg9041_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg9041_soc_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg9047_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg9061_8k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg9077_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg_3m_8k_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg_sg8948_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg_sg9006_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg_sg9009_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg_sg9009_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg_sg9009_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg_sg9015_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg_sg9023_uk_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg_sg9045_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg_sg9097_c_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg_yfk_sg8905_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sg_zyl_sg9097_d_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_shengkuan_sg9028_3m_8k_8k_ry1049e",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_shengkuan_sg9028_3m_hall_8k_8k_001",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_shengkuan_sg9028nolight_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_shengkuan_sg9028variant_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_shine60_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sj_kg25_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sj_mk10_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_smart875he_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_sy857_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_ty_vn66_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_wj_r701_8k_8k_3m_v400",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_wm_agk75_u2_v2_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_wm_agk75_u2v1_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_womier_sk75he_europe_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_womierkf305_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_womiersk75he_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_x110b_deep80_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_x111a_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_xbc_m81_3m_8k_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_xg985_8k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_xg_3m_8k_1k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_xg_5_1m_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_xgh_magic_80_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_xx_xxy_st_mks98_f_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_yc100_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_yht29003_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_ys_k87_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_ysx_hj_ak029_v2_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_yzi_mk825_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zap68_8k_1k_hall",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zap68ultra_8k_8k_hall",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zap87_8k_1k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_beat68_v2_zero_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_beat68_v2_zero_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_beat68_v2_zero_68_purple_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_beat75v2_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_beat75v2_lovely_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_devo_3m_16k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_k980_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_k980_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_k982drt75pro_white_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_x98v3_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_xm_beat68elite_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_zap68_v2_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_zap87_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_zero75_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_zyl_free_wolf_f68_1m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_zyl_free_wolf_f68_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zdm_zyl_x85ultra_8k_1k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zmd_k982d_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "ry5088_zmd_mtqxz_x87_tmr_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20528,
+   "name": "yc3123_osd_k986_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
    "productId": 20529,
    "name": "EPOMAKER Click Lite",
    "family": "yc500",
@@ -222,8 +6146,589 @@
   },
   {
    "vendorId": 12625,
+   "productId": 20530,
+   "name": "mouse_pan1076_g59b_3104",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "mouse_pan1076_io11pro",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "mouse_pan1076_io11pro52",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "mouse_pan1076_jy_m682_3311",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "mouse_pan1076_kxo_1k_1k_3m",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "mouse_pan1076_m11_3311",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "mouse_pan1076_ms302_1k_1k_3m",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "mouse_pan1076_xmg06_3311",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "mouse_pan1076_yyx0082_3311",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "mouse_pan1076_yyx_018_3311",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "mouse_pan1076_yyx_018_3311",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "mouse_pan1076_yyx_018_s205",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "mouse_pan1080_g16_3395_1k_1k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "mouse_pan1080_zmd_xm_3311_1k_1k_3m",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "mouse_xm_ms301_1k_1k_3m",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "pan1076_m682b_3311_1k_1k_2m",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20530,
+   "name": "pan1076_yyx_018_3311_d_1k_1k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20531,
+   "name": "ry5088_fl_k245_3m_8k_8k_argb",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20531,
+   "name": "ry5088_gv8m_8k_machine",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20531,
+   "name": "ry5088_hc_ff101_machine",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20531,
+   "name": "ry5088_hc_gv10m_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20531,
+   "name": "ry5088_k2414_8k_1k_machine",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20531,
+   "name": "ry5088_mk806b_8k_machine",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20531,
+   "name": "ry5088_nbd_mk25070_8k_machine",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20531,
+   "name": "ry5088_xj_vm108_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20533,
+   "name": "mouse_pan1080_lw101_3395_8k_8k",
+   "family": "pan1080",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
    "productId": 20538,
    "name": "EPOMAKER EM5 PRO",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "dangle_ry6608_qfn48_yj_m1_zc68_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_g15_yj_zc68_3395_screen",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_g15_yj_zc68_3950_screen_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_g33_yj_zc28_3395_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_gx1pro_3950_screen_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_ms305_v2_xm150_3395_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_ms306_v2_xm150_3395_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_ms307_v2_xm150_3395_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_nbd_f03_led_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_ndb_f2_3395_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_ndb_f2_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_ndb_lw101_3395_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_ndb_lw101_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_fl_g75_3955_8k_8k_light_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_g11_3395_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_g13_yj_s312_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_g23_ad110_sg8980_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_g27_3395_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_g27_ad110_sg8993_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_g91_yj_jc_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_hjy_m813_a_3950_3m_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_hjy_mg601_m606_light_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_keb_m607_3950_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_keb_m607_light_c_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_keb_m607_om70se_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_kxo_m618_sg8993_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_m511_3395_3m_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_ms6003_3395_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_ms6003a_3395_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_ms_m690_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_nbd_f03_c_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_nbd_f03_d_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_nbd_lm103_3395_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_nm_am30light_3950_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_px_506pro_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_x3pro_3395_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_xcq_xm02_3395_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_xmg_m11_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_xmg_m37_3395_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_xmg_m37_s312_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_xmg_m513_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_xmg_mg683_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_yj_g91_yj_zg169_3955_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_qfn48_ytdz_thm_gaming_mouse_3395_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_sxj_s19_3395_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_yj_g23_3950_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "mouse_ry6608_yj_jc_g23_3950_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "ry6608_qfn48_hjy_mg601m606_3950_icarus_3m_8k_8k_mouse_v800",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "ry6608_qfn48_hjy_mg601m606_3950_m600_v3_ultra_3m_8k_8k_mouse_v800",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "ry6608_qfn48_hjy_mg601m606_light_a_3395_3m_8k_8k_mouse_v800",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "ry6608_qfn48_xmg_x12_s312_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "ry6608_qfn48_yj_g91yj_zg1693395_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "ry6608_qfn48_yj_m1_zc68_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "ry6608_qfn48_yj_m2_yj_zc28_light_led_3395_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "ry6608_qfn48_yj_m4_yj_zc28_light_led_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "ry6608_qfn48_yj_ms955_yj_zc28_light_led_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20538,
+   "name": "ry6608_qfn48_yyx_r3_3395_8k_8k_3m",
    "family": "ch585",
    "confidence": "high"
   },
@@ -232,6 +6737,125 @@
    "productId": 20544,
    "name": "EPOMAKER EM5 PRO",
    "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20544,
+   "name": "commonDgCh585",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20544,
+   "name": "commonDgCh585",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20544,
+   "name": "commonDgCh585",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20544,
+   "name": "dangle_qfn48_yj_g91yj_zg1693395_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20544,
+   "name": "dangle_ry6608_g33_yj_zc28_screen_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20544,
+   "name": "dangle_ry6608_nbd_f03_led_8k",
+   "family": "ch585",
+   "confidence": "medium"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20544,
+   "name": "dangle_ry6608_qfn48_yj_m4_yj_zc28_light_led_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20544,
+   "name": "dangle_ry6608_yj_zg169_8k_led_screen_dongle",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20545,
+   "name": "pan1086_chaorun_ach105_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20545,
+   "name": "pan1086_chaorun_ach105_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20545,
+   "name": "pan1086_chaorun_spm_pl87w_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20545,
+   "name": "pan1086_gkg108_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20545,
+   "name": "pan1086_ousaide_dk218_3m_rgb_kb",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20545,
+   "name": "pan1086_ousaide_dk218_3m_rgb_kb",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20545,
+   "name": "pan1086_spm_pl108w_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20545,
+   "name": "pan1086_spm_pl108w_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20545,
+   "name": "pan1086_spm_pl108w_soc",
+   "family": "gen2",
    "confidence": "high"
   },
   {
@@ -254,6 +6878,321 @@
    "name": "EPOMAKER EM5",
    "family": "ch585",
    "confidence": "description"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_frm_3311_3m_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_g15_zc61_3311_screen",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_gx1_zc61_3311_screen",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_ms302_v2_3311_1k_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_g33_yj_zc5_3315_1k_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_g33_yj_zc5_3315_1k_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_g62zc213311_screen_1k_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_gpw3_3311_1k_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_jc_gm6300_3311_1k_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_jy_m682_3395_3m_1k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_keb_m607_b_3395_1k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_m706_s203_3m_1k_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_m706b_3311_3m_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_ms302_3311_1k_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_ms302_v4_s205_1k_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_ms302v3_3311_1k_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_ms302v3_m3lite_3311_1k_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_ms305_zero3_3311_1k_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_ms305_zero3_3311_1k_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_ms305_zero3_3311_1k_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_ms305_zero3_3311_1k_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_ms306light_3311_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_ms306omo701_3311_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_ms306zero1_3311_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_ms306zero1_3311_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_ms307light_3311_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_osd_m70_3311_3m_1k_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_osd_rf620_3311_3m_1k_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_r2_1k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_xmg_m11_3311_1k_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_yj_9130_3315_3m_1k_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_yj_g63_3311_1k_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_yj_g63_snx_6601_m32_3315_1k_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_yj_g69_sg8960_1k_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_yyx_r3_3395_3m_1k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_yyx_r3_3395_3m_1k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_qfn48_zdm_ms306_v3_s205_1k_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_xh_wg14_3950_1k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_xh_wg14e_3311_1k_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_zcx_g398_3311_1k_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_zj_v3plus_s205_1k_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_zj_v3plus_s205_1k_2k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_zj_v53_s205_1k_2k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "mouse_ry6601_zj_v72_3395_1k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20547,
+   "name": "ry6601_qfn48_yj_g53_3104_led_1k_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
   },
   {
    "vendorId": 12625,
@@ -292,6 +7231,307 @@
   },
   {
    "vendorId": 12625,
+   "productId": 20555,
+   "name": "dangle_ry6601_dfn10_g62zc211k_screen_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20555,
+   "name": "dangle_ry6601_g15_zc61_3311_screen",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_afd_fk2115_aj68_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_afd_fk52a3s87_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_dm_g68_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_fq_x128b_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_hc_gv10m_b_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_hc_gv8m_b_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_hc_qn_aj100_b_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_hf_kf800_walker_75_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_jc_gk7002_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_jhtw_777_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_jhtw_8008_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_k2518_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_kaiku_votin_84_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_kk_k19_1k_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_kk_y87_v1_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_lj_xl98v2_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_lj_xs98_8k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_nbd_mk26013_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_nbd_mk26015_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_nbd_mk26023_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_pfs_muse65_pro_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_pfs_muse75_pro_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_qn_nj81_max_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_sg_9089_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_sg_9093_a_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_sg_9102_b_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_sg_sg9097_e_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_sg_sg9097_f_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_tk75_v7_uk_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_tk75_v7_us_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_xxy_mkgp82_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_xxy_st_mks98_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_yc_bj87_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_yh_mk108pro_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_zdm_m101_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_zdm_s98_max_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_zmd_s872_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_zmd_x87_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_zmd_x87_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20556,
+   "name": "ry6609_zmd_x98v3_meta98_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20559,
+   "name": "yc3123_chaorun_spm_pl108w_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
    "productId": 20564,
    "name": "EPOMAKER HE75 V2",
    "family": "yc500",
@@ -299,9 +7539,548 @@
   },
   {
    "vendorId": 12625,
+   "productId": 20564,
+   "name": "ry5088_jc_8642_tmr_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20564,
+   "name": "ry5088_jc_gk8640v1_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20564,
+   "name": "ry5088_jc_gk8642gw_bmq_v1_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
    "productId": 20566,
    "name": "EPOMAKER TH80 V2",
    "family": "yc500",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_ak8671_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_ak_x160d_b_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_cr_cr104_b_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_cr_cr104_b_bmq_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_dj_ak8402_b_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_dj_ak8753_d_uk_3m_1k_rgb_soc_key79",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_dj_ak8753c_2m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_dj_ak8753c_2m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_dj_ao08_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_dm_t100_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_dyh_h60_pro_uk_8k_1m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_dyh_yk68_pro_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_dyhbt_ck75se_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_fq_ak_x159d_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_fq_ak_x159e_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_fq_ak_x160d_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_fq_x159a_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_ggdj104_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_hc_gdjj104_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_hc_qn_aj100_c_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_hyh_gs75b_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_hyh_gs75b_a_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_hyh_yg102b_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_k2518_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_kk_al21_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_kk_g75_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_kk_k19_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_kk_k19_a_3m_1k_1k_kb_argb_v100",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_kk_k21_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_kk_k21_3m_1k_kb_21_argb",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_kk_k21_a_1m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_kk_k21_a_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_kk_k21b_3m_1k_argb_v100_key21",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_kk_k75pro_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_kk_kbdiy_qk75_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_kk_qk75_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_mg108b_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_mhx_mk1064_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_mhx_skypad_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_nbd_mk25072_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_nbd_mk26024_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_qn_nj68_ap700_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_qn_nj98ep_v2_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_qn_nj98ep_v2_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_qn_nj98ep_v2_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_qn_nj98ep_v2_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_qn_nj98ep_v2_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_qn_nj98ep_v2_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_s21b_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_saishun_sn020_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_sg_9002_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_sg_9012_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_sg_sg8948_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_sg_sg8948uk_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_sg_sg8967_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_sg_sg9015_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_sg_sg9098_c_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_sp_ak1980w_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_wa_kiboom_phantom81_v4_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_xj_vm71_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_xj_vm87_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_xy_k71_v3_cr_f81_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_xz_jimicoco_q5_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_yc_bj87_3m_1k_1k_argb_kb_v100",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_yx_k48_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_zdm_m101_b_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_zm_minnie75_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20566,
+   "name": "ry6602_zmd_s87_1k_1k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20568,
+   "name": "mouse_nrf54l15_xmg_x16_3395_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20568,
+   "name": "mouse_nrf54l15_zdm_ms305_3395_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20596,
+   "name": "yc3123_osd_dk986a_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12625,
+   "productId": 20803,
+   "name": "mouse_ry6601_qfn48_yj_g69light_3315_yf_1k_1k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 12953,
+   "productId": 10047,
+   "name": "ry5088_nbd_mk825_us_krux_morr_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 13082,
+   "productId": 12304,
+   "name": "ry5088_gzs_mk129us_1m_8k",
+   "family": "gen2",
    "confidence": "high"
   },
   {
@@ -375,6 +8154,895 @@
    "confidence": "high"
   },
   {
+   "vendorId": 14154,
+   "productId": 41491,
+   "name": "ry5088_x78rt004_mag75_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41494,
+   "name": "ry5088_x78rt001_mag75_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41494,
+   "name": "ry5088_x78rt001_mag75_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41497,
+   "name": "ry5088_fq_vk99_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41509,
+   "name": "ry5088_x118mag68_dm_8k_002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41512,
+   "name": "ry5088_fq_ns68_3m_8k_8k_rt002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41522,
+   "name": "ry5088_fx_x82_vknb68max_dm_8k_0001",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41523,
+   "name": "ry5088_fq_x82vknb68max_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41526,
+   "name": "ry5088_0001_fq_x82_vk_nb68_max_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41526,
+   "name": "ry5088_fq_x82vk_nb68max_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41526,
+   "name": "ry5088_jc_gk6980gw_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41526,
+   "name": "ry5088_jc_gk8640gw1_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41538,
+   "name": "yc3123_nbd_mk25037_1M_1K",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41552,
+   "name": "ry6609_fengqi_x78_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41552,
+   "name": "yc3123_fq_x87_mag75_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41568,
+   "name": "yc3123_vk99b_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41570,
+   "name": "yc3123_vk99c_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41572,
+   "name": "ry5088_fq_ns68_3m_8k_8k_rt002",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41572,
+   "name": "ry5088_nbd_vk_mk25061_vk_cyber_68pro_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41575,
+   "name": "ry6609_nbd_mk25073_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41584,
+   "name": "ry6609_nbd_mk25073_vk_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41744,
+   "name": "ry6601_g11yjzc683311_1k_1k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41761,
+   "name": "mouse_ry6608_g11_3395_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41768,
+   "name": "mouse_ry6608_g11yjzc68_3950_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41769,
+   "name": "dangle_ry6608_g11yjzc68_3950_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14154,
+   "productId": 41812,
+   "name": "nrf54l15_yj_g27_3395_8k_8k_3m_mag",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6147,
+   "name": "ry5088_fl_k2506_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6147,
+   "name": "ry5088_fl_k2506_uk_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6147,
+   "name": "ry5088_k2404_uk_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6147,
+   "name": "ry5088_k2405_uk_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6147,
+   "name": "ry5088_k2505_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6147,
+   "name": "ry5088_k2505_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6147,
+   "name": "ry5088_k2505he_ua_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6147,
+   "name": "ry5088_k2505he_ua_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6147,
+   "name": "ry5088_k2505hee_8k_uk",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6147,
+   "name": "ry5088_k2506he_a_ua_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6147,
+   "name": "ry5088_k2506he_b_us_8k_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6147,
+   "name": "ry5088_k2506he_c_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6147,
+   "name": "ry5088_k2506he_c_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6147,
+   "name": "ry5088_k2506hee_uk_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6149,
+   "name": "yc3123_k2505_1m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6149,
+   "name": "yc3123_k2505_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6149,
+   "name": "yc3123_k2505_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6149,
+   "name": "yc3123_k2505_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6149,
+   "name": "yc3123_k2505uk_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6149,
+   "name": "yc3123_k2506mxa_1m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6149,
+   "name": "yc3123_k2506mxc_ua_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6150,
+   "name": "yc3123_fl_k2507m_mx_b_1m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6150,
+   "name": "yc3123_fl_k2507m_mx_d_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6150,
+   "name": "yc3123_fl_k2507m_mx_f_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6150,
+   "name": "yc3123_fl_k2507mxe_soc_uk",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6150,
+   "name": "yc3123_k2505_1m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6150,
+   "name": "yc3123_k2505_1m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6150,
+   "name": "yc3123_k2505_1m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6150,
+   "name": "yc3123_k2505_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6150,
+   "name": "yc3123_k2506mxa_ua_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6150,
+   "name": "yc3123_k2506mxc_ua_soc_noscreen",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6150,
+   "name": "yc3123_k2506mxd_us_soc_noscreen",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6150,
+   "name": "yc3123_k2506mxe_3m_1k_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14234,
+   "productId": 6150,
+   "name": "yc3123_k2506mxg_uk_soc",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 0,
+   "name": "ry5088_fl_k232_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 0,
+   "name": "ry5088_fl_k232_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 0,
+   "name": "ry5088_fl_k232hec_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 0,
+   "name": "ry5088_fl_k2405_1m_16k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 0,
+   "name": "ry5088_fl_k247_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 0,
+   "name": "ry5088_fl_k247_3m_8k_8k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 0,
+   "name": "ry5088_fl_k2610_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 6,
+   "name": "yc3121_fl_k2516_1m_1k_ry1049es",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 21,
+   "name": "ry5088_fl_k239_tmr_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 21,
+   "name": "ry6609_fl_2401_g_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 21,
+   "name": "ry6609_fl_k2401f_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 21,
+   "name": "ry6609_fl_k245_nx87pro_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 21,
+   "name": "ry6609_k2519_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 23,
+   "name": "ry6602_fl_k245_nx87_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 23,
+   "name": "ry6602_fl_k2509_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 23,
+   "name": "ry6602_fl_k2605_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 23,
+   "name": "ry6602_k2519_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 25,
+   "name": "mouse_ry6608_qfn48_fl_g75_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 25,
+   "name": "mouse_ry6608_qfn48_fl_g77_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 33,
+   "name": "mouse_nrf54l15_fl_g73_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 33,
+   "name": "mouse_nrf54l15_fl_g76_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 33,
+   "name": "mouse_nrf54l15_fl_g78_3955_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14505,
+   "productId": 36886,
+   "name": "ry5088_hf_kf109_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14574,
+   "productId": 56,
+   "name": "mouse_nrf54l15_akko_m0016_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14621,
+   "productId": 4100,
+   "name": "mouse_ry6608_lxl_gpw_3395_8k_8k",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14621,
+   "productId": 4104,
+   "name": "mouse_ry6608_qfn48_vgn_xm150_3395_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14621,
+   "productId": 4117,
+   "name": "mouse_ry6608_qfn48_ag1_3395_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14621,
+   "productId": 4136,
+   "name": "mouse_ry6608_qfn48_lxl_gpw_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14621,
+   "productId": 4143,
+   "name": "mouse_ry6608_qfn48_vgn_ag1_dragonfly_f1_v2_ultra_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14621,
+   "productId": 4154,
+   "name": "ry6608_qfn48_xcq_vgn_xm03_3950_dragonfly_3_mini_ultra_8k_8k_3m_mouse",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14621,
+   "productId": 8193,
+   "name": "ry5088_jc_gk8670gw_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14621,
+   "productId": 8193,
+   "name": "ry5088_jc_gk8670w_v1_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14621,
+   "productId": 8193,
+   "name": "ry5088_jc_gk8670wc_8k_0001_dm",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14621,
+   "productId": 8205,
+   "name": "ry5088_jc_gk8640gw_b_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14621,
+   "productId": 8207,
+   "name": "ry5088_jc_gk8640g_he_b_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14621,
+   "productId": 8215,
+   "name": "ry5088_jc_gk8640gw_c_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14724,
+   "productId": 1000,
+   "name": "ry5088_gk8140g_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14724,
+   "productId": 1001,
+   "name": "ry5088_dyh_yk84cz_uk_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14724,
+   "productId": 1002,
+   "name": "ry5088_dyh_yk84cz_b_uk_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14760,
+   "productId": 36886,
+   "name": "ry5088_dm_gt60_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14760,
+   "productId": 36886,
+   "name": "ry5088_dm_k808_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14760,
+   "productId": 36886,
+   "name": "ry5088_dm_k811_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 24577,
+   "name": "nrf54l15_xmg_m37_3950_54l_8k_8k_led_screen_mouse_v800",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 28673,
+   "name": "dangle_ry6608_qfn48_yj_m4_yj_zc28_light_led_3950_8k_8k_3m",
+   "family": "ch585",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_hf_kf20_2m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_jz_mok84_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_kaiku_qk66_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_kk_k19_1k_c_3m_1k_1k_kb_argb_19key_v100",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_mhx_MK15_3M_1K",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_mhx_mk20_a_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_mz_cake65_3m_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_mz_zeno80_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_nbd_mk25101_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_nbd_mk25101_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_nbd_mk25101_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_nbd_mk26023_Wood98_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_qd_xxy_mks84_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_sg8995_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_sg_9002UK_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_sg_sg9023_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_sg_zyl_sg9102_a_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36871,
+   "name": "ry6602_wj_kg183_3m_1k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36872,
+   "name": "ry6609_kk_y21_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36872,
+   "name": "ry6609_qn_nj80_ap800_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36872,
+   "name": "ry6609_sg_sg9102_d_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36872,
+   "name": "ry6609_xg_kb_837_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36872,
+   "name": "ry6609_zmd_x87_8k_8k_3m",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
    "vendorId": 14763,
    "productId": 36886,
    "name": "EPOMAKER G84 HE JIS",
@@ -396,11 +9064,333 @@
    "confidence": "description"
   },
   {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_0001_zdm_ndiy_n75_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_0001_zdm_ndiy_n75he_b_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_0005_qd_xxy_st_mks67_3m_8k_8k_ry1049es_w_l",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_dj_ak8754_cz_b_1m_8k_ry1049es_v500l_key79",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_dj_ak8754_cz_uk_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_dm_gt64_1m_ry1049es_v500l",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_dm_gt64_1m_ry1049es_w_v500l",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_dyh_mi68_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_fq_x122_ry1049es_3m_jp",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_fq_x80_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_hc_gv10m_c_3m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_hjy_k004_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_jc_gk6220gw_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_jc_gk6950_se_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_jc_gk8774gw_tmr_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_juchen_gk6230g_1m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_juchen_gk6230gw_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_ktks_neo_code_98_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_mf_kg0253mry_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_mhx_cnc60_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_mhx_cnc60_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_mhx_mk12c_r_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_ml_ck35_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_qd_xxy_st_mks98_a_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_qn_nj81_max_cp_3m_8k_8k_ry1033dfn4_diylcd096_81keys_v400h",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_saishun_sn038_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_sg9000_1m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_sg9010_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_sg9040c_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_sg9041_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_sg_sg9002_uk_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_sg_sg9041_c_1m_ry1049es_w",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_sg_sg9068_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_sg_sg9068_3m_8k_8k_uk",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_sg_sg9068_c_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_sg_sg9068_d_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_sg_sg9068_e_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_sg_sg9146_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_sg_zyl_sg9102_c_3m_8k_8k_argb_kb_ry1049es_rt0_005",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_womier_m68_he_pro_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_x159f_v2_3m_8k_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_x159f_v2b_dm_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_zdm_beat68_x68he_1m_ry1049es_w",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_zdm_beat75_v4_urx75_1m_8k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
+   "vendorId": 14763,
+   "productId": 36886,
+   "name": "ry5088_zmd_k982d_3m_8k_1k",
+   "family": "gen2",
+   "confidence": "high"
+  },
+  {
    "vendorId": 21315,
    "productId": 128,
    "name": "Kiiboom Cybrix 16",
    "family": "qmk",
    "confidence": "description"
+  },
+  {
+   "vendorId": 21675,
+   "productId": 53282,
+   "name": "ry5088_xby_k1_1m_8k_001",
+   "family": "gen2",
+   "confidence": "high"
   },
   {
    "vendorId": 46756,

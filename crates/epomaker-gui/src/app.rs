@@ -57,26 +57,32 @@ pub enum Selection {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tab {
     Keymap,
+    Mouse,
+    KeyTest,
+    MouseTest,
     Macro,
     Fn,
-    Mouse,
     Settings,
     Screen,
     Backup,
+    LocalSettings,
     About,
 }
 
 impl Tab {
     /// Sidebar order: keyboards first, then the verified and unverified tool
     /// screens, then the reference pages.
-    const NAV: [Tab; 8] = [
+    const NAV: [Tab; 11] = [
         Tab::Keymap,
         Tab::Mouse,
+        Tab::KeyTest,
+        Tab::MouseTest,
         Tab::Macro,
         Tab::Fn,
         Tab::Settings,
         Tab::Screen,
         Tab::Backup,
+        Tab::LocalSettings,
         Tab::About,
     ];
 
@@ -84,24 +90,27 @@ impl Tab {
         match self {
             Tab::Keymap => "Teclado",
             Tab::Mouse => "Mouse",
+            Tab::KeyTest => "Teste de teclado",
+            Tab::MouseTest => "Teste de mouse",
             Tab::Macro => "Macro",
             Tab::Fn => "Fn",
             Tab::Settings => "Ajustes",
             Tab::Screen => "Tela",
             Tab::Backup => "Backup",
+            Tab::LocalSettings => "Configurações locais",
             Tab::About => "Sobre",
         }
     }
 
     fn icon(self) -> Icon {
         match self {
-            Tab::Keymap => Icon::Keyboard,
-            Tab::Mouse => Icon::Mouse,
+            Tab::Keymap | Tab::KeyTest => Icon::Keyboard,
+            Tab::Mouse | Tab::MouseTest => Icon::Mouse,
             Tab::Macro => Icon::Macro,
             Tab::Fn => Icon::Fn,
             Tab::Settings => Icon::Settings,
             Tab::Screen => Icon::Screen,
-            Tab::Backup => Icon::Backup,
+            Tab::Backup | Tab::LocalSettings => Icon::Backup,
             Tab::About => Icon::About,
         }
     }
@@ -111,11 +120,14 @@ impl Tab {
         match self {
             Tab::Keymap => "Teclado · layout",
             Tab::Mouse => "Dispositivo · mouse",
+            Tab::KeyTest => "Dispositivo · teste de teclado",
+            Tab::MouseTest => "Dispositivo · teste de mouse",
             Tab::Macro => "Teclado · macro",
             Tab::Fn => "Teclado · camada Fn",
             Tab::Settings => "Teclado · ajustes",
             Tab::Screen => "Dispositivo · tela",
             Tab::Backup => "Arquivo · backup",
+            Tab::LocalSettings => "Arquivo · configurações locais",
             Tab::About => "Aplicativo",
         }
     }
@@ -124,7 +136,12 @@ impl Tab {
     fn is_unverified(self) -> bool {
         matches!(
             self,
-            Tab::Macro | Tab::Fn | Tab::Mouse | Tab::Settings | Tab::Screen
+            Tab::Macro
+                | Tab::Fn
+                | Tab::Mouse
+                | Tab::Settings
+                | Tab::Screen
+                | Tab::LocalSettings
         )
     }
 }
@@ -296,10 +313,13 @@ pub(crate) struct Pages {
     pub(crate) macro_page: crate::macro_page::MacroPage,
     pub(crate) fn_page: crate::fn_page::FnPage,
     pub(crate) mouse: crate::mouse_page::MousePage,
+    pub(crate) keytest: crate::keytest_page::KeyTestPage,
+    pub(crate) mousetest: crate::mousetest_page::MouseTestPage,
     pub(crate) magnetic: crate::magnetic_page::MagneticPage,
     pub(crate) settings: crate::settings_page::SettingsPage,
     pub(crate) screen: crate::screen_page::ScreenPage,
     pub(crate) backup: crate::backup_page::BackupPage,
+    pub(crate) localsettings: crate::localsettings_page::LocalSettingsPage,
     pub(crate) about: crate::about_page::AboutPage,
 }
 
@@ -418,9 +438,12 @@ impl GuiApp {
                 "macro" => Tab::Macro,
                 "fn" => Tab::Fn,
                 "mouse" => Tab::Mouse,
+                "keytest" | "teste-teclado" => Tab::KeyTest,
+                "mousetest" | "teste-mouse" => Tab::MouseTest,
                 "settings" | "ajustes" => Tab::Settings,
                 "tela" | "screen" => Tab::Screen,
                 "backup" => Tab::Backup,
+                "local" | "config" | "configuracoes" | "locais" => Tab::LocalSettings,
                 "sobre" | "about" => Tab::About,
                 // The inventory of unverified paths moved into Sobre; keep the
                 // old screenshot flag working.
@@ -519,6 +542,11 @@ impl GuiApp {
                 self.open_confirm_for_setting(SettingKnob::Debounce(8));
             }
         }
+        // Local containers: the listing is a directory read, so it can happen
+        // during startup without opening a device.
+        if self.tab == Tab::LocalSettings {
+            self.pages.localsettings.refresh();
+        }
         // Tela: a sample image or the clock dialog, always as a dry-run plan.
         if self.tab == Tab::Screen {
             if let Ok(path) = std::env::var("EPOMAKER_GUI_SCREEN_IMAGE") {
@@ -559,9 +587,28 @@ impl GuiApp {
             Some(Selection::Demo) | Some(Selection::MouseDemo) | Some(Selection::ScreenDemo)
         )
     }
+    /// Stop both raw listeners and forget the node lists. Called when the
+    /// selected board changes: the nodes belong to the previous USB pair.
+    pub(crate) fn stop_raw_tests(&mut self) {
+        self.pages.keytest.page.panel.reset();
+        self.pages.mousetest.page.panel.reset();
+    }
+
+    /// Stop the listener whose page is off screen; the reader would otherwise
+    /// keep filling a channel nobody drains. Read-only either way.
+    pub(crate) fn pause_inactive_raw_tests(&mut self) {
+        if self.tab != Tab::KeyTest {
+            self.pages.keytest.page.panel.stop();
+        }
+        if self.tab != Tab::MouseTest {
+            self.pages.mousetest.page.panel.stop();
+        }
+    }
+
     /// Demo mode: the embedded capture, so the grid is populated without a board.
     pub(crate) fn enter_demo(&mut self) {
         self.selection = Some(Selection::Demo);
+        self.stop_raw_tests();
         // The capture is only an example: the safe switch goes on with it.
         self.dry_run = true;
         self.pages.mouse.mouse_view = None;
@@ -585,6 +632,7 @@ impl GuiApp {
     /// are labelled as a fixture everywhere, and writes stay dry-run.
     pub(crate) fn enter_mouse_demo(&mut self) {
         self.selection = Some(Selection::MouseDemo);
+        self.stop_raw_tests();
         self.pages.keyboard.layer = None;
         self.pages.keyboard.selected_slot = None;
         self.pages.macro_page.macro_rows.clear();
@@ -618,6 +666,7 @@ impl GuiApp {
     /// opened; every plan built from here is dry-run and says so.
     pub(crate) fn enter_screen_demo(&mut self) {
         self.selection = Some(Selection::ScreenDemo);
+        self.stop_raw_tests();
         self.pages.keyboard.layer = None;
         self.pages.keyboard.selected_slot = None;
         self.pages.macro_page.macro_rows.clear();
@@ -643,6 +692,7 @@ impl GuiApp {
     }
     pub(crate) fn select_device(&mut self, index: usize) {
         self.selection = Some(Selection::Device(index));
+        self.stop_raw_tests();
         self.pages.backup.preview = None;
         self.pages.backup.backup = None;
         self.pages.keyboard.layer = None;
@@ -1162,6 +1212,14 @@ impl GuiApp {
             Tab::Macro => {
                 "50 macros de 256 bytes, lidas por 0x8B; salvar exige o frame exato na confirmação."
             }
+            Tab::KeyTest => {
+                "Evento cru do kernel (evdev): posição física, código, ação, perfil e instante. \
+                 Somente leitura — esta página não tem rota de escrita."
+            }
+            Tab::MouseTest => {
+                "Eixos e botões crus do mouse (evdev), com o perfil selecionado e o instante. \
+                 Sem mouse presente, o estado vazio diz o que falta."
+            }
             Tab::Fn => "Camada Fn (0x90), oito páginas; base e Fn lado a lado, sem inventar valor.",
             Tab::Mouse => "CH585: 14 ajustes, um frame por escrita, releitura comparada.",
             Tab::Settings => "Perfil, debounce, temporizadores de sleep, auto-OS e KB option.",
@@ -1171,6 +1229,10 @@ impl GuiApp {
             }
             Tab::Backup => {
                 "API de regiões schema 2: guarda o que a placa aceita ler e anota o que ela recusa."
+            }
+            Tab::LocalSettings => {
+                "Arquivos .epbak e .json no disco do usuário: listar, conferir, exportar em cópia \
+                 create-only e importar pela confirmação — dry-run é o padrão."
             }
             Tab::About => "Versão, fontes e o inventário honesto do que ainda não foi provado.",
         };
@@ -1302,6 +1364,7 @@ impl eframe::App for GuiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.ctx = Some(ctx.clone());
         self.poll(Some(ctx));
+        self.pause_inactive_raw_tests();
         self.nav_panel(ctx);
 
         let theme = self.theme;
@@ -1355,9 +1418,12 @@ impl eframe::App for GuiApp {
                         Tab::Macro => self.show_macro_page(ui),
                         Tab::Fn => self.show_fn_page(ui),
                         Tab::Mouse => self.show_mouse(ui),
+                        Tab::KeyTest => self.show_keytest(ui),
+                        Tab::MouseTest => self.show_mousetest(ui),
                         Tab::Settings => self.show_settings(ui),
                         Tab::Screen => self.show_screen(ui),
                         Tab::Backup => self.show_backup(ui),
+                        Tab::LocalSettings => self.show_localsettings(ui),
                         Tab::About => self.show_about(ui),
                     }
                 });

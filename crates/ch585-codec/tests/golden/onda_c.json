@@ -1,0 +1,492 @@
+{
+  "generated_by": "Onda C fixture extraction",
+  "note": "Bytes do vendor; checksum Bit7 recalculado para frames de 64 B. file@offset aponta o chunk; para 82819faf/960b540a/fde61d29 é offset de caractere na linha 1 (minificado).",
+  "entries": [
+    {
+      "name": "mag_top_cal_100",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@1815",
+      "command": "SET_MAG_AXIS_TOP_CAL 0x40",
+      "len": 64,
+      "bytes": "406400000000005b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "mag_bottom_cal_7",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@2150",
+      "command": "SET_MAG_AXIS_BOTTOM_CAL 0x41",
+      "len": 64,
+      "bytes": "41070000000000b70000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "release_travel_left_12",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@2598",
+      "command": "SET_RELEASE_TRAVEL 0x42 left",
+      "len": 64,
+      "bytes": "42010c00000000b00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "release_travel_right_13",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@2598",
+      "command": "SET_RELEASE_TRAVEL 0x42 right",
+      "len": 64,
+      "bytes": "420000010d0000af0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "release_travel_both_14",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@2598",
+      "command": "SET_RELEASE_TRAVEL 0x42 both",
+      "len": 64,
+      "bytes": "42010e010e00009f0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "press_travel_left_9",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@2848",
+      "command": "SET_PRESS_TRAVEL 0x43 left",
+      "len": 64,
+      "bytes": "43010900000000b20000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "rt_interval_right_5",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@3370",
+      "command": "SET_RT_INTERVAL 0x44 right",
+      "len": 64,
+      "bytes": "44000001050000b50000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "rt_enable_both_on",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@3769",
+      "command": "SET_RT_ENABLE 0x45 both on",
+      "len": 64,
+      "bytes": "45010101010000b60000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "key_travel_0x46",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@4025",
+      "command": "SET_KEY_TRAVEL 0x46",
+      "len": 64,
+      "bytes": "46000000000000b90000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "level_auto_report_on",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@4168",
+      "command": "SET_LEVEL_AUTO_REPORT 0x47 on",
+      "len": 64,
+      "bytes": "47010000000000b70000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "haptic_left_60",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@4418",
+      "command": "SET_HAPTIC_STRENGTH 0x48 left",
+      "len": 64,
+      "bytes": "48013c000000007a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "clear_binding_both",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@1678",
+      "command": "SET_CLEAR_BINDING 0x6E",
+      "len": 64,
+      "bytes": "6eaa5501010000900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "get_top_cal_0xc0",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@1910",
+      "command": "GET_MAG_AXIS_TOP_CAL 0xC0",
+      "len": 64,
+      "bytes": "c00000000000003f0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "get_bottom_cal_0xc1",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@2245",
+      "command": "GET_MAG_AXIS_BOTTOM_CAL 0xC1",
+      "len": 64,
+      "bytes": "c10000000000003e0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "get_release_travel_0xc2",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@2943",
+      "command": "GET_RELEASE_TRAVEL 0xC2",
+      "len": 64,
+      "bytes": "c20000000000003d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "get_press_travel_0xc3",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@3066",
+      "command": "GET_PRESS_TRAVEL 0xC3",
+      "len": 64,
+      "bytes": "c30000000000003c0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "get_rt_interval_0xc4",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@3467",
+      "command": "GET_RT_INTERVAL 0xC4",
+      "len": 64,
+      "bytes": "c40000000000003b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "get_rt_enable_0xc5",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@3864",
+      "command": "GET_RT_ENABLE 0xC5",
+      "len": 64,
+      "bytes": "c50000000000003a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "get_haptic_strength_0xc8",
+      "family": "CH585 · mouse",
+      "source": "82819faf.js@4513",
+      "command": "GET_HAPTIC_STRENGTH 0xC8",
+      "len": 64,
+      "bytes": "c8000000000000370000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "all_buttons_page0",
+      "family": "CH585 · mouse",
+      "source": "960b540a.js@2352",
+      "command": "SET_ALL_BUTTONS 0x01 page 0",
+      "len": 64,
+      "bytes": "01020000000000fc000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+      "note": ""
+    },
+    {
+      "name": "all_buttons_page1",
+      "family": "CH585 · mouse",
+      "source": "960b540a.js@2352",
+      "command": "SET_ALL_BUTTONS 0x01 page 1",
+      "len": 64,
+      "bytes": "01020100000000fb38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+      "note": ""
+    },
+    {
+      "name": "sleep_24g_300",
+      "family": "CH585 · mouse",
+      "source": "960b540a.js@5625",
+      "command": "SET_24G_SLEEP_TIME 0x06",
+      "len": 64,
+      "bytes": "062c0100000000cc0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "sleep_bt_600",
+      "family": "CH585 · mouse",
+      "source": "960b540a.js@5910",
+      "command": "SET_BT_SLEEP_TIME 0x07",
+      "len": 64,
+      "bytes": "075802000000009e0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "get_sleep_24g_0x86",
+      "family": "CH585 · mouse",
+      "source": "960b540a.js@5774",
+      "command": "GET_24G_SLEEP_TIME 0x86",
+      "len": 64,
+      "bytes": "86000000000000790000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "get_sleep_bt_0x87",
+      "family": "CH585 · mouse",
+      "source": "960b540a.js@6057",
+      "command": "GET_BT_SLEEP_TIME 0x87",
+      "len": 64,
+      "bytes": "87000000000000780000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "recoil_set_page0",
+      "family": "CH585 · mouse",
+      "source": "960b540a.js@6706",
+      "command": "SET_RECOIL_MACRO 0x09 page 0",
+      "len": 64,
+      "bytes": "09030038010000ba000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+      "note": ""
+    },
+    {
+      "name": "recoil_get_page0",
+      "family": "CH585 · mouse",
+      "source": "960b540a.js@7453",
+      "command": "GET_RECOIL_MACRO 0x89",
+      "len": 64,
+      "bytes": "89030000000000730000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "all_params0_set",
+      "family": "CH585 · mouse",
+      "source": "960b540a.js@9857",
+      "command": "SET_ALL_PARAMS_0 0x1F",
+      "len": 64,
+      "bytes": "1f000000000000e00308052c01580201020100010804020184828108000000000000000000000000030000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "all_params0_get",
+      "family": "CH585 · mouse",
+      "source": "960b540a.js@10243",
+      "command": "GET_ALL_PARAMS_0 0x9F",
+      "len": 64,
+      "bytes": "9f000000000000600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "tft_lcd_get_0xa5",
+      "family": "CH585 · receptor",
+      "source": "cfb90a2fd.js:63-67",
+      "command": "GETTFTLCDDATA 0xA5",
+      "len": 64,
+      "bytes": "a501040520fd00330a14f58700000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "screen_24bit_get_0xa9",
+      "family": "CH585 · receptor",
+      "source": "cfb90a2fd.js:63-67",
+      "command": "GET_SCREEN_24BITDATA 0xA9",
+      "len": 64,
+      "bytes": "a901040520fd002f0a14f58700000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "screen_menu_on_0x2f",
+      "family": "CH585 · receptor",
+      "source": "cfb90a2fd.js:123-127",
+      "command": "SET_MENU 0x2F",
+      "len": 64,
+      "bytes": "2f011e00000000b10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "usb_version_0xf0",
+      "family": "CH585 · receptor",
+      "source": "80abe9f8.js getUSBVersion",
+      "command": "GET_REV 0xF0",
+      "len": 64,
+      "bytes": "f00000000000000f0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "rf_version_0xfb",
+      "family": "CH585 · receptor",
+      "source": "cfb90a2fd.js:33-38",
+      "command": "GET_RF_VERSION 0xFB",
+      "len": 64,
+      "bytes": "fb000000000000040000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "pan_report_1000",
+      "family": "Pan1080 · mouse",
+      "source": "fde61d29.js@7789",
+      "command": "FEA_CMD_SET_REPORT 0x04",
+      "len": 64,
+      "bytes": "04010100000000f90000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "pan_profile_3",
+      "family": "Pan1080 · mouse",
+      "source": "fde61d29.js@7955",
+      "command": "FEA_CMD_SET_PROFILE 0x05",
+      "len": 64,
+      "bytes": "05030000000000f70000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "pan_keymap_page0",
+      "family": "Pan1080 · mouse",
+      "source": "fde61d29.js@9087",
+      "command": "FEA_CMD_SET_KEYMATRIX 0x09",
+      "len": 64,
+      "bytes": "09014000000000b5000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+      "note": ""
+    },
+    {
+      "name": "pan_macro_page0",
+      "family": "Pan1080 · mouse",
+      "source": "fde61d29.js@9813",
+      "command": "FEA_CMD_SET_MACRO_SIMPLE 0x16",
+      "len": 64,
+      "bytes": "16010038010000af000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+      "note": ""
+    },
+    {
+      "name": "pan_key_simple",
+      "family": "Pan1080 · mouse",
+      "source": "fde61d29.js@8477",
+      "command": "FEA_CMD_MOUSE_SET_KEYMATRIX 0x50",
+      "len": 64,
+      "bytes": "50020500000000a80bf1140200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "pan_option0_set",
+      "family": "Pan1080 · mouse",
+      "source": "fde61d29.js@5951",
+      "command": "FEA_CMD_MOUSE_SET_OPTIONPARAM0 0x53",
+      "len": 64,
+      "bytes": "53000000000000ac010104001100010a0aff08000000000000000000000000000000000000000000780090067800900600006464000000000000ff0000000000",
+      "note": ""
+    },
+    {
+      "name": "pan_option1_set",
+      "family": "Pan1080 · mouse",
+      "source": "fde61d29.js@7508",
+      "command": "FEA_CMD_MOUSE_SET_OPTIONPARAM1 0x54",
+      "len": 64,
+      "bytes": "54010002000000a82003400600000000000000000000000020034006000000000000000000000000ff000000ff00000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "pan_recoil_page0",
+      "family": "Pan1080 · mouse",
+      "source": "fde61d29.js@10952",
+      "command": "FEA_CMD_SET_CONTROLRECOIL 0x60",
+      "len": 64,
+      "bytes": "6001003801000065000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+      "note": ""
+    },
+    {
+      "name": "pan_get_version_0x80",
+      "family": "Pan1080 · mouse",
+      "source": "fde61d29.js@11490",
+      "command": "FEA_CMD_GET_REV 0x80",
+      "len": 64,
+      "bytes": "800000000000007f0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "pan_get_keymap_0xd0",
+      "family": "Pan1080 · mouse",
+      "source": "fde61d29.js@9290",
+      "command": "FEA_CMD_MOUSE_GET_KEYMATRIX 0xD0",
+      "len": 64,
+      "bytes": "d00100000000002e0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "pan_get_option0_0xd3",
+      "family": "Pan1080 · mouse",
+      "source": "fde61d29.js@6052",
+      "command": "FEA_CMD_MOUSE_GET_OPTIONPARAM0 0xD3",
+      "len": 64,
+      "bytes": "d30000000000002c0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "pan_get_option1_0xd4",
+      "family": "Pan1080 · mouse",
+      "source": "fde61d29.js@6867",
+      "command": "FEA_CMD_MOUSE_GET_OPTIONPARAM1 0xD4",
+      "len": 64,
+      "bytes": "d4030000000000280000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "pan_get_recoil_0xe0",
+      "family": "Pan1080 · mouse",
+      "source": "fde61d29.js@11342",
+      "command": "FEA_CMD_GET_CONTROLRECOIL 0xE0",
+      "len": 64,
+      "bytes": "e00100000000001e0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "pan_get_boot_0xf7",
+      "family": "Pan1080 · mouse",
+      "source": "fde61d29.js@12242",
+      "command": "GET_DEVICE_IS_BOOT 0xF7",
+      "len": 64,
+      "bytes": "f7000000000000080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "rlw_deadband_read",
+      "family": "睿联威 · RLW",
+      "source": "hid-manager.pretty.js:1799-1827",
+      "command": "readDeadBand 0x26 read",
+      "len": 63,
+      "bytes": "260000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "rlw_deadband_write",
+      "family": "睿联威 · RLW",
+      "source": "hid-manager.pretty.js:1828-1847",
+      "command": "setDeadBand 0x26 write",
+      "len": 63,
+      "bytes": "260100003a000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30313233343536373839",
+      "note": ""
+    },
+    {
+      "name": "relay_status_poll_bt",
+      "family": "transporte · 24G/dongle",
+      "source": "index.e985458e.js checkStatus",
+      "command": "STATUS_POLL_BT 0x77",
+      "len": 1,
+      "bytes": "77",
+      "note": ""
+    },
+    {
+      "name": "relay_notice_send_len_56",
+      "family": "transporte · 24G/dongle",
+      "source": "index.e985458e.js ___dongleNoticeSendLenByFe",
+      "command": "RELAY_SEND_LEN 0xFE",
+      "len": 2,
+      "bytes": "fe38",
+      "note": ""
+    },
+    {
+      "name": "audio_who_am_i",
+      "family": "áudio · A5 5A",
+      "source": "51139f2c.js ___encodeData",
+      "command": "whoAmI control 17 param 255",
+      "len": 64,
+      "bytes": "a55a1101ff1600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    },
+    {
+      "name": "audio_set_volume_50",
+      "family": "áudio · A5 5A",
+      "source": "51139f2c.js setVolume",
+      "command": "setVolume control 18 param 2",
+      "len": 64,
+      "bytes": "a55a1202023216000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": ""
+    }
+  ]
+}

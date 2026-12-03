@@ -109,6 +109,17 @@ impl Frame {
     /// cur, max, 0, 0, 0, 0, ...corpo]` para `buildPacket`
     /// (`re/vendor/bundle.pretty.js:75940`).
     pub fn with_body(op: Opcode, header: &[u8], body: &[u8]) -> Result<Frame, Error> {
+        Frame::with_raw_opcode(op.wire(), header, body)
+    }
+
+    /// Igual a [`Frame::with_body`], mas com o opcode como número cru.
+    ///
+    /// Existe porque nem toda família do app v4 usa o enum [`Opcode`] do
+    /// CH585: Pan1080 (`fde61d29.js@130`), o receptor (`cfb90a2fd.js`) e o
+    /// bloco magnético (`82819faf.js`) têm tabelas próprias dentro da mesma
+    /// casca de 64 bytes com checksum `Bit7` (`index.e985458e.js`
+    /// `___encodeCmd`). O leiaute do frame é o mesmo; só o número muda.
+    pub fn with_raw_opcode(op: u8, header: &[u8], body: &[u8]) -> Result<Frame, Error> {
         if header.len() > MAX_HEADER_PAYLOAD {
             return Err(Error::PayloadTooLong {
                 got: header.len(),
@@ -119,7 +130,7 @@ impl Frame {
             return Err(Error::BodyTooLong { got: body.len() });
         }
         let mut bytes = [0u8; REPORT_LEN];
-        bytes[0] = op.wire();
+        bytes[0] = op;
         bytes[1..1 + header.len()].copy_from_slice(header);
         bytes[BODY_OFFSET..BODY_OFFSET + body.len()].copy_from_slice(body);
         bytes[CHECKSUM_INDEX] = checksum(&bytes);
@@ -193,9 +204,14 @@ impl Frame {
     /// partir do índice 1, assumindo o eco — p.ex. `t?.[1]` em
     /// `re/vendor/bundle.pretty.js:75594`).
     pub fn expect_opcode(&self, op: Opcode) -> Result<(), Error> {
-        if self.bytes[0] != op.wire() {
+        self.expect_opcode_raw(op.wire())
+    }
+
+    /// Igual a [`Frame::expect_opcode`], com o número cru.
+    pub fn expect_opcode_raw(&self, op: u8) -> Result<(), Error> {
+        if self.bytes[0] != op {
             return Err(Error::UnexpectedOpcode {
-                expected: op.wire(),
+                expected: op,
                 found: self.bytes[0],
             });
         }

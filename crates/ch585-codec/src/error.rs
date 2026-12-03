@@ -105,6 +105,36 @@ pub enum Error {
     #[error("tecla {0} fora de 0..=15")]
     KeyOutOfRange(u8),
 
+    /// Página de um bloco paginado (keymap, macro, recuo) fora da faixa.
+    #[error("página {page} fora de 0..={max}")]
+    PageOutOfRange {
+        /// Página recebida.
+        page: u8,
+        /// Maior página aceita.
+        max: u8,
+    },
+
+    /// Payload variável maior que o bloco de uma página.
+    #[error("payload de {got} bytes não cabe em {max}")]
+    PayloadOverflow {
+        /// Bytes recebidos.
+        got: usize,
+        /// Máximo do bloco.
+        max: usize,
+    },
+
+    /// Resposta sem o terminador que o vendor exige (`0x16` no áudio A5 5A,
+    /// `(t[4+len] === 22)`, `51139f2c.js@___decodeData`).
+    #[error("terminador 0x{expected:02X} ausente na posição {at} (achei 0x{found:02X})")]
+    MissingTerminator {
+        /// Byte esperado.
+        expected: u8,
+        /// Posição conferida.
+        at: usize,
+        /// Byte encontrado.
+        found: u8,
+    },
+
     /// Valor de um byte de ajuste fora da faixa que o vendor valida no
     /// `setter` citado no item correspondente.
     #[error("{field} = {value} fora de {min}..={max}")]
@@ -127,4 +157,8 @@ pub enum Error {
     /// [`crate::unsupported`]). Carrega o motivo, não um palpite.
     #[error("não estabelecido pelo fornecedor: {0}")]
     Unsupported(&'static str),
+
+    /// Frame fora do leiaute documentado, com o motivo curto.
+    #[error("frame inválido: {0}")]
+    Malformed(&'static str),
 }

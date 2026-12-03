@@ -30,6 +30,9 @@ pub enum Error {
     #[error("payload is {0} bytes, a bulk page carries at most 56")]
     Payload(usize),
 
+    #[error("colour buffer is {got} bytes; this command takes at most {max} (one RGB triple per matrix slot)")]
+    ColourBuffer { got: usize, max: usize },
+
     #[error("entry list is {0} bytes, a layer is exactly 512")]
     LayerLength(usize),
 
@@ -51,6 +54,9 @@ pub enum Error {
 
     #[error("LED layout: {0}")]
     Layout(String),
+
+    #[error("{0}")]
+    Refused(String),
 
     #[error("no per-key LED layout is known for this board: {0}")]
     NoLayout(String),

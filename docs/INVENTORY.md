@@ -30,12 +30,12 @@
 | SERVIÇOS | portas TCP | 9 |
 | SERVIÇOS | URLs externas | 17 |
 | MODELOS | modelos do fornecedor | 1283 |
-| MODELOS | modelos no nosso registro | 59 |
+| MODELOS | modelos no nosso registro | 1342 |
 | MODELOS | campos no fornecedor | 34 |
 | MODELOS | campos nossos | 32 |
 | MODELOS | com eixo magnético | 619 |
 | MODELOS | com RT declarado | 184 |
-| MODELOS | pareados por productNum | 36 |
+| MODELOS | pareados por productNum | 1319 |
 | MODELOS | sem par no fornecedor | 23 |
 | FORMATOS | tipos de arquivo | 15 |
 | FORMATOS | locais de persistência | 13 |
@@ -44,19 +44,19 @@
 | FORMATOS | validações de serializador | 16 |
 | PROTOCOLO | linhas de comando | 315 |
 | PROTOCOLO | provados em hardware | 8 |
-| PROTOCOLO | implementados não testados | 195 |
-| PROTOCOLO | não implementados | 88 |
-| PROTOCOLO | recusados com motivo | 16 |
+| PROTOCOLO | implementados não testados | 271 |
+| PROTOCOLO | não implementados | 5 |
+| PROTOCOLO | recusados com motivo | 23 |
 | PROTOCOLO | não existe neste modelo | 1 |
 | PROTOCOLO | semântica não determinada | 7 |
 | PROTOCOLO | pares no bundle | 138 |
 | PROTOCOLO | pares sem linha no mapa | 9 |
-| PROTOCOLO | com frame no nosso código | 203 |
-| NOSSO LADO | crates no workspace | 24 |
+| PROTOCOLO | com frame no nosso código | 279 |
+| NOSSO LADO | crates no workspace | 25 |
 | NOSSO LADO | codecs de família | 6 |
 | NOSSO LADO | famílias no nosso registro | 6 |
 | NOSSO LADO | métodos JSON-RPC no daemon | 28 |
-| NOSSO LADO | páginas de função no GUI | 8 |
+| NOSSO LADO | páginas de função no GUI | 11 |
 <!-- END contagens -->
 
 ---
@@ -82,11 +82,11 @@ Detalhe: [`re/analysis/inventory/ui.md`](../re/analysis/inventory/ui.md) (dados 
 
 ### Cobertura nossa — UI
 
-Temos um GUI nativo (Rust) com 8 páginas de função mais o shell: keymap e camada Fn, iluminação, macros, tela/OLED, mouse (DPI, polling, performance), configuração do dispositivo, backup/restore e "sobre". A matriz de teclas, o editor de macro e as páginas de eixo magnético/curso são funcionais sobre o codec, sem depender do app do fornecedor.
+Temos um GUI nativo (Rust) com 11 páginas de função mais o shell: keymap e camada Fn, iluminação, macros, tela/OLED, mouse (DPI, polling, performance), configuração do dispositivo, backup/restore, "sobre" e as três páginas desta onda — teste de teclado, teste de mouse e configurações locais. As duas de teste são somente leitura sobre o raw HID, sem rota de escrita; a de configurações locais importa e exporta o nosso container, sem nuvem. A matriz de teclas, o editor de macro e as páginas de eixo magnético/curso são funcionais sobre o codec, sem depender do app do fornecedor.
 
 | Implementado | Falta | Razão |
 |---|---|---|
-| editor de keymap e Fn, iluminação, macros, tela, mouse, configuração, backup/restore, sobre | biblioteca e compartilhamento de perfis (键方案库), sincronia de luz entre dispositivos (灯光协同), central de conta e galeria da comunidade (个人中心/社区分享), modo resgate/atualização de firmware (救援模式), páginas de teste de teclado e mouse | conta/galeria dependem da nuvem do fornecedor, produto que não temos; resgate exige placa entrando em bootloader, hardware ausente; teste e sincronia de luz ficam fora por decisão de escopo (a CLI já faz o probe; sincronia exige vários dispositivos na mesma máquina) |
+| editor de keymap e Fn, iluminação, macros, tela, mouse, configuração, backup/restore, sobre, teste de teclado e mouse (raw read-only), configurações locais (import/export do nosso container) | biblioteca e compartilhamento de perfis (键方案库), sincronia de luz entre dispositivos (灯光协同), central de conta e galeria da comunidade (个人中心/社区分享), modo resgate/atualização de firmware (救援模式) | conta/galeria dependem da nuvem do fornecedor, produto que não temos; resgate exige placa entrando em bootloader, hardware ausente; sincronia de luz exige vários dispositivos na mesma máquina e fica fora por decisão de escopo |
 
 ## 2. Serviços e rede — o que o app sobe e para onde fala
 
@@ -113,17 +113,17 @@ Do nosso lado há um daemon (`epomakerd`) em socket Unix, com 28 métodos JSON-R
 
 ## 3. Modelos — o catálogo que o app conhece
 
-O catálogo do fornecedor tem 1283 modelos de teclado, mouse e dongle, com 34 campos no esquema; 619 têm eixo magnético e 184 declaram faixa de atuação (rapid trigger). O nosso registro tem 59 modelos em 6 famílias e 32 campos; 36 casam com o fornecedor pelo `productNum` e 23 não têm par.
+O catálogo do fornecedor tem 1283 modelos de teclado, mouse e dongle, com 34 campos no esquema; 619 têm eixo magnético e 184 declaram faixa de atuação (rapid trigger). O nosso registro tem 1342 modelos — 1283 importados do fornecedor mais 59 curados — em 6 famílias e 32 campos; 1319 linhas casam com o fornecedor pelo `productNum` e 23 não têm par.
 
 | métrica | valor medido |
 |---|---|
 | modelos do fornecedor | 1283 modelos do fornecedor |
-| modelos no nosso registro | 59 modelos no nosso registro |
+| modelos no nosso registro | 1342 modelos no nosso registro |
 | campos no fornecedor | 34 campos no fornecedor |
 | campos nossos | 32 campos nossos |
 | com eixo magnético | 619 com eixo magnético |
 | com RT declarado | 184 com RT declarado |
-| pareados por productNum | 36 pareados por productNum |
+| pareados por productNum | 1319 pareados por productNum |
 | sem par no fornecedor | 23 sem par no fornecedor |
 
 Detalhe: [`re/analysis/inventory/models.md`](../re/analysis/inventory/models.md) (dados em `models.json`).
@@ -134,7 +134,7 @@ Dos 48 campos semânticos, 34 existem no fornecedor e 32 no nosso registro; 15 e
 
 | Implementado | Falta | Razão |
 |---|---|---|
-| registro com os modelos que temos ou que o vendor documenta, família de protocolo por chunk, campos de codec (perfis, LED por tecla, macro, DKS, NKRO, bateria, IDs wireless) | a maior parte dos modelos do catálogo do fornecedor; campos de apresentação e de mouse (DPI, layout, modos de tela, teclas do knob, defaults de luz, timers, debounce, idioma do teclado, flags de chip, sincronia de luz) | só registramos modelo com placa na bancada ou registro do vendor verificável — hardware ausente; DPI/layout/modos de tela ainda não foram transcritos — decisão de escopo; dongles e linhas fora do catálogo não existem como produto nosso |
+| registro com 1342 modelos (1283 importados do fornecedor + 59 curados), família de protocolo por chunk, os 34 campos do fornecedor e os campos de codec (perfis, LED por tecla, macro, DKS, NKRO, bateria, IDs wireless) | campos de apresentação e de mouse que o fornecedor não publica (DPI, layout, modos de tela, teclas do knob, defaults de luz, timers, flags de chip, sincronia de luz) | o catálogo agora é importado inteiro por `tools/gen-registry.py` com paridade 1283/1283; o que falta é campo que o fornecedor não declara — inventar zero seria pior que deixar `None` |
 
 ## 4. Formatos e persistência — o que o app lê, grava e compartilha
 
@@ -160,31 +160,33 @@ O nosso backup é um container próprio (`.epbak`): texto puro com versão na pr
 
 ## 5. Protocolo — o que cada família fala no fio
 
-O mapa de protocolo tem 315 linhas de comando em treze recortes de família. Desses, 8 estão provados em hardware (todos na HE65 V2, família gen2), 195 estão implementados sem teste em placa, 88 não estão implementados, 16 são recusados com motivo, 1 não existe no modelo e 7 têm semântica não determinada. O bundle do vendor tem 138 pares `(nome, opcode)`; 9 ficaram sem linha no mapa, por escopo declarado — os 46 pares da pilha Pan1080 entraram como família própria, junto do transporte 24G/dongle e do frame de áudio A5 5A, para que todo ponto de envio do bundle tenha linha.
+O mapa de protocolo tem 315 linhas de comando em treze recortes de família. Desses, 8 estão provados em hardware (todos na HE65 V2, família gen2), 271 estão implementados sem teste em placa, 5 não estão implementados, 23 são recusados com motivo, 1 não existe no modelo e 7 têm semântica não determinada. O bundle do vendor tem 138 pares `(nome, opcode)`; 9 ficaram sem linha no mapa, por escopo declarado — os 46 pares da pilha Pan1080 entraram como família própria, junto do transporte 24G/dongle e do frame de áudio A5 5A, para que todo ponto de envio do bundle tenha linha.
 
 | métrica | valor medido |
 |---|---|
 | linhas de comando | 315 linhas de comando |
 | provados em hardware | 8 provados em hardware |
-| implementados não testados | 195 implementados não testados |
-| não implementados | 88 não implementados |
-| recusados com motivo | 16 recusados com motivo |
+| implementados não testados | 271 implementados não testados |
+| não implementados | 5 não implementados |
+| recusados com motivo | 23 recusados com motivo |
 | não existe neste modelo | 1 não existe neste modelo |
 | semântica não determinada | 7 semânticas não determinadas |
 | pares no bundle | 138 pares no bundle |
 | pares sem linha no mapa | 9 pares sem linha |
-| com frame no nosso código | 203 com frame no nosso código |
+| com frame no nosso código | 279 com frame no nosso código |
 
 Detalhe: [`docs/PROTOCOL-MAP.md`](PROTOCOL-MAP.md), conferido por `tools/protocol-map-count.py`; a origem mecânica é `re/analysis/protocol-map/raw-commands.json`. A cobertura de pontos de envio é conferida por `tools/send-coverage.py`, que resolve o primeiro byte dos 285 frames do bundle contra a tabela.
 
 ### Cobertura nossa — protocolo
 
-203 comandos têm frame no nosso código (8 provados + 195 implementados sem prova). A lacuna tem quatro naturezas diferentes e não pode ser somada como se fosse uma só: falta de bancada, falta de frame, decisão de não enviar e dúvida de semântica.
+279 comandos têm frame no nosso código (8 provados + 271 implementados sem prova). A lacuna tem quatro naturezas diferentes e não pode ser somada como se fosse uma só: falta de bancada, falta de frame, decisão de não enviar e dúvida de semântica.
 
 | Implementado | Falta | Razão |
 |---|---|---|
-| codecs para as seis famílias, leitura/escrita com plano e verificação, 8 comandos provados na HE65 V2 | 88 comandos sem frame; 9 pares do bundle sem linha; 195 comandos sem prova em placa; 7 semânticas não determinadas | hardware ausente: só a HE65 V2 está na bancada, nenhuma outra família tem placa; escopo: o boot Nordic e o reset de fábrica ficam fora do mapa; produto inexistente: a variante SONIX não está no catálogo; recusa deliberada: 16 comandos perigosos recusam de forma tipada em vez de arriscar escrita |
+| codecs para as seis famílias, leitura/escrita com plano e verificação, 8 comandos provados na HE65 V2, frames novos das ondas B e C com golden contra o bundle | 5 comandos sem frame; 9 pares do bundle sem linha; 271 comandos sem prova em placa; 7 semânticas não determinadas | hardware ausente: só a HE65 V2 está na bancada, nenhuma outra família tem placa; escopo: o boot Nordic e o reset de fábrica ficam fora do mapa; produto inexistente: a variante SONIX não está no catálogo; recusa deliberada: 23 comandos perigosos recusam de forma tipada em vez de arriscar escrita |
 
 ---
+
+**Testes do workspace.** `cargo test --workspace -- --list` lista **1904 testes** na data desta revisão, doctests incluídos; todos contra dublê, vetor ou simulação, nenhum em placa. O número é medido na suíte — sai da execução, não de uma cópia que envelhece.
 
 **Veredito:** o software oficial é grande em catálogo e em UI, mas o que importa para o nosso código — comandos, campos e formatos — está medido e separado por natureza de lacuna; nenhum total deste documento é redondo por invenção, todos saem do script de conferência.

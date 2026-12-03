@@ -21,6 +21,7 @@ use crate::write_path as wp;
 
 mod board;
 mod error;
+mod extras_cmd;
 mod fnread;
 mod kmread;
 mod lighting_cmd;
@@ -100,6 +101,14 @@ USAGE:
                     [--plan|--yes] [--family F]
                                   read and write SET_LEDPARAM (mode, speed,
                                   brightness, colour) with one frame
+    epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|
+                        sync-color|screen-read|macro-legacy> [--plan|--yes]
+                                  Onda B: o bloco magnético (0x1B/0x1C/0x1E/0x1D),
+                                  as versões de painel (0xAD/0xAE), o bitfield do
+                                  yc500 (0x06/0x86), a taxa (0x03/0x83, 0x04/0x84),
+                                  o GIF por tecla, a previsão do OLED, o SKU, a cor
+                                  sincronizada e a leitura de quadro. Plano e hex
+                                  sem --yes; a blocklist é checada antes de tudo.
     epomaker magnetic read [VID PID] [--key N] [--json]
                           [--precision 0.01|0.005|0.001]
                                   read the 0xE5 magnetic block per key: travel and
@@ -225,6 +234,7 @@ fn main() -> ExitCode {
         "settings" => settings_cmd_cli(&args[1..]),
         "lighting" => lighting_cmd_cli(&args[1..]),
         "magnetic" => magnetic_cli::cli(&args[1..]),
+        "extras" => royuan_cmd(&args[1..], extras_cmd::cli),
         "mouse" => mouse_cmd::cli(&args[1..]),
         "macro" => royuan_cmd(&args[1..], macro_cmd::cli),
         "fn-read" => royuan_cmd(&args[1..], fnread::cli),

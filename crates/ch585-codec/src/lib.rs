@@ -48,9 +48,23 @@
 //! ambíguos no próprio vendor (duas leituras, ambas expostas em
 //! [`info::DeviceInfo`]) e os bytes 4..=6 do cabeçalho são reservados-zero
 //! ([`frame::RESERVED_HEADER`]).
+//!
+//! ## Onda C — famílias sem hardware
+//!
+//! Esta crate também hospeda os builders puros das famílias vizinhas que usam
+//! a mesma casca de 64 bytes com checksum `Bit7`: o bloco magnético/háptico do
+//! CH585 ([`magnetic`]), os comandos básicos que faltavam ([`mouse_basic`]), o
+//! receptor ([`receiver`]), o Pan1080 ([`pan1080`]) e o transporte 24G
+//! ([`relay`]). O RLW ([`rlw`]) e o áudio A5 5A ([`audio`]) têm framing próprio.
+//!
+//! **Nenhum deles foi exercitado em placa.** O status de todos é
+//! `IMPLEMENTADO NÃO TESTADO`; o golden test prova o frame, não o efeito. A
+//! blocklist de boot/flash/reset está em [`refusals`] e em
+//! [`receiver::REFUSED`], sem nenhuma função que produza os bytes.
 
 #![forbid(unsafe_code)]
 
+pub mod audio;
 pub mod buttons;
 pub mod dongle;
 pub mod dpi;
@@ -58,10 +72,17 @@ pub mod error;
 pub mod frame;
 pub mod info;
 pub mod macro_slots;
+pub mod magnetic;
+pub mod mouse_basic;
 pub mod opcodes;
+pub mod pan1080;
 pub mod performance;
+pub mod receiver;
 pub mod receiver_led;
+pub mod refusals;
+pub mod relay;
 pub mod report_rate;
+pub mod rlw;
 pub mod sensor;
 pub mod transport;
 pub mod unsupported;
@@ -75,8 +96,12 @@ pub use frame::{
     RESERVED_HEADER,
 };
 pub use info::{DeviceInfo, BOOTLOADER_MAGIC};
+pub use magnetic::{AxisCalibration, Side, Sides};
+pub use mouse_basic::AllParams0;
 pub use opcodes::Opcode;
+pub use pan1080::{MouseOption0, OptionFlags, PanDpiSlot};
 pub use performance::KeyResponse;
+pub use receiver::{ImageRequest, Rect};
 pub use receiver_led::{DongleReceiverLed, ReceiverLed};
 pub use report_rate::{PollingRate, RatePolicy};
 pub use sensor::SensorProfile;

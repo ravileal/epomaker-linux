@@ -115,6 +115,35 @@ do passo de 50, slot/contagem de DPI fora de 0..7 / 1..8, report rate fora da
 política do modelo, perfil fora de 0..7, id/página de macro fora da faixa, eco
 de opcode errado na resposta.
 
+## Onda C — famílias sem hardware
+
+Esta crate também hospeda os builders puros das famílias que o app v4 entrega
+sem codec nosso. **Nenhum foi exercitado em placa**: o status de todos é
+`IMPLEMENTADO NÃO TESTADO`; o golden prova o frame, não o efeito.
+
+| família | opcodes | módulo | fixture |
+| --- | --- | --- | --- |
+| CH585 · mouse (magnético/háptico) | `0x40`–`0x48`, `0x6E`, `0xC0`–`0xC5`, `0xC8` | `src/magnetic.rs` | `82819faf.js` |
+| CH585 · mouse (básicos) | `0x01`, `0x06/0x86`, `0x07/0x87`, `0x09/0x89`, `0x1F/0x9F` | `src/mouse_basic.rs` | `960b540a.js` |
+| CH585 · receptor | `0xA5`, `0xA9`, `0x2F`, `0xF0`, `0xFB` | `src/receiver.rs` | `cfb90a2fd.js`, `80abe9f8.js` |
+| Pan1080 | `0x04`, `0x05`, `0x09`, `0x16`, `0x50`, `0x53`, `0x54`, `0x60`, `0x80`, `0xD0`, `0xD3`, `0xD4`, `0xE0`, `0xF7` | `src/pan1080.rs` | `fde61d29.js` |
+| 睿联威 RLW | `0x26` (dead band) | `src/rlw.rs` | `hid-manager.pretty.js` |
+| transporte 24G | `0x77`, `0xFE` | `src/relay.rs` | `index.e985458e.js` |
+| áudio A5 5A | `0xA5` header | `src/audio.rs` | `51139f2c.js` |
+
+`tests/golden/onda_c.json` guarda **54** frames com o `arquivo:offset` de cada
+um; `tests/golden.rs` reconstrói todos e compara byte a byte. O checksum
+`Bit7` é recalculado na fixture porque o chunk só entrega o cabeçalho ao
+`sendMsg`. RLW (63 B), poll BT (1 B) e aviso de tamanho (2 B) não têm checksum.
+
+### Recusas (sem caminho de envio)
+
+`src/refusals.rs` lista os 12 opcodes deliberadamente ausentes: Pan1080 `0x02`
+(reset de MCU) e `0xD6` (reset de fábrica); receptor `0x30/0x31/0x32` e
+`0xB0/0xB1/0xB2` (boot/flash da tela); transporte `0x7F`/`0xF8` (bootloader) e
+`0xBA` (OTA); RLW `0x0B` (bootloader). Não existe função que produza esses
+bytes — a lista é dado, para relatório e teste.
+
 ## Documentado mas não implementado
 
 Nada aqui é silencioso: cada item abaixo está em `src/unsupported.rs` com a
@@ -174,9 +203,9 @@ mouse.set_dpi(0, &bloco)?;   // 1601 aqui devolveria Error::DpiStep
 
 ## Testes
 
-`cargo test -p ch585-codec` — 34 testes: fixtures byte-a-byte (bateria, DPI
-get/set, macro, perfil, reset, bootloader, `F6`/`F7`/`FC`, frame de status),
-round-trip de DPI pelo fio, limites (passo de DPI, slot, contagem, report rate
-fora da política, perfil, macro) e a sequência exata do canal do dongle,
-inclusive mouse dormindo e orçamento de polls esgotado. Um teste cruza os
-opcodes de LED do receptor com a tabela `dongle-ch585` de `protocol-variants`.
+`cargo test -p ch585-codec` — 79 testes: 54 fixtures golden da Onda C (byte a
+byte contra o chunk), 19 testes de contrato da Onda C (faixas, pisos de
+leitura, recusas) e os anteriores — bateria, DPI get/set, macro, perfil,
+reset, bootloader, `F6`/`F7`/`FC`, frame de status, limites e a sequência exata
+do canal do dongle. Um teste cruza os opcodes de LED do receptor com a tabela
+`dongle-ch585` de `protocol-variants`.

@@ -12,8 +12,9 @@ cargo build -p epomaker-gui
 ```
 
 A janela tem menu lateral escuro de 265 px com o logo EPOMAKER num bloco branco
-no topo e as oito seções (Teclado, Mouse, Macro, Fn, Ajustes, Tela, Backup,
-Sobre); o item ativo é uma faixa menta de largura total e o cartão do
+no topo e as onze seções (Teclado, Mouse, Teste de teclado, Teste de mouse,
+Macro, Fn, Ajustes, Tela, Backup, Configurações locais, Sobre); o item ativo é
+uma faixa menta de largura total e o cartão do
 dispositivo fica simples no rodapé da trilha (nome, selo e ícone — o detalhe
 técnico vive em Sobre). O conteúdo começa numa faixa fina com perfil 1–4 e os
 switches `avançado`/`dry-run` alinhados à direita, e a tela Teclado põe o
@@ -38,6 +39,9 @@ como fixture na tela).
 | Restaurar | replica um backup pelo mesmo backend de regiões | não — atrás da chave "avançado" |
 | Mouse | 14 ajustes do CH585 (DPI até 8 estágios, polling, key response, motion sync, angle tune, always fire, lift-off, debounce, roda, linha, ripple, kill mode, LED do receptor, perfil). A aba só aparece quando o catálogo resolve a placa como mouse CH585 | não — atrás de "avançado", etiqueta na tela |
 | Ajustes | perfil ativo, debounce, quatro temporizadores de sleep, auto-OS e KB option (OS/Fn/anti/RT/WASD), lidos por 0x84/0x86/0x89/0x91 | não — atrás de "avançado", etiqueta na tela |
+| Teste de teclado | eventos crus do nó evdev da placa (tecla, código, ação, perfil e instante), aberto `O_RDONLY` e nunca agarrado | leitura do kernel; nenhuma escrita existe nesta página |
+| Teste de mouse | os mesmos eventos crus para eixos e botões do mouse; sem mouse presente, estado vazio com o motivo | leitura do kernel; nenhuma escrita |
+| Configurações locais | lista os `.json` por região e os `.epbak` selados do disco do usuário, confere o arquivo, exporta cópia `create_new` (sobrescrever só com checkbox) e importa o JSON por região pela confirmação e pelo motor de restore | exportação local; importação atrás de "avançado" e da confirmação, com dry-run padrão |
 | Keymap inteiro / iluminação / macros | existem no repositório, não na GUI; marcados "não verificado em hardware" e desligados | não |
 
 ## Camada visual

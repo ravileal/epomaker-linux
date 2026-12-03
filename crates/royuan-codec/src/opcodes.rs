@@ -266,6 +266,123 @@ impl Family {
         0x3B
     }
 
+    /// `SET_MAGNETISM_REPOR`, 0x1B in both families: `[0|1]` toggles the live
+    /// travel stream (`base_1ce4de03.pretty.js:1270-1275`,
+    /// `yc500_a44a7b2b.pretty.js:451-457`).
+    pub fn magnetism_report_set(self) -> u8 {
+        0x1B
+    }
+
+    /// `SET_MAGNETISM_CAL`, 0x1C in both families: `[0|1]` starts/stops the
+    /// minimum-travel calibration (`base_1ce4de03.pretty.js:1276-1281`).
+    pub fn magnetism_cal_set(self) -> u8 {
+        0x1C
+    }
+
+    /// `SET_MAGNETISM_MAXIMUM_CALIBRATION`, 0x1E in both families
+    /// (`base_1ce4de03.pretty.js:1282-1287`).
+    pub fn magnetism_cal_max_set(self) -> u8 {
+        0x1E
+    }
+
+    /// `SET_KEY_MAGNETISM_MODE`, yc500 only: 0x1D
+    /// (`yc500_a44a7b2b.pretty.js:912-931`). gen2 has no such command.
+    pub fn key_magnetism_mode_set(self) -> Option<u8> {
+        match self {
+            Family::Yc500 => Some(0x1D),
+            Family::Gen2 => None,
+        }
+    }
+
+    /// `GET_KEY_MAGNETISM_MODE`, yc500 only: 0x9D
+    /// (`yc500_a44a7b2b.pretty.js:932-947`).
+    pub fn key_magnetism_mode_get(self) -> Option<u8> {
+        match self {
+            Family::Yc500 => Some(0x9D),
+            Family::Gen2 => None,
+        }
+    }
+
+    /// `SET_USERGIF`: 0x19 (yc500) / 0x12 (gen2). yc500 uses 0x12 for
+    /// `SET_SLEEPTIME`, so this must never be shared.
+    pub fn user_gif_set(self) -> u8 {
+        match self {
+            Family::Yc500 => 0x19,
+            Family::Gen2 => 0x12,
+        }
+    }
+
+    /// `SET_USERGIFSTART`: 0x18 on yc500. gen2 has no separate start frame — it
+    /// sends `SET_USERGIF` with byte 3 = 0 (`1ce4de03.js@36438`), so `None`
+    /// here and the caller uses [`Family::user_gif_set`]. Note 0x18 is
+    /// `SET_KEYMATRIX_SIMPLE`'s neighbour on gen2, never a GIF command.
+    pub fn user_gif_start(self) -> Option<u8> {
+        match self {
+            Family::Yc500 => Some(0x18),
+            Family::Gen2 => None,
+        }
+    }
+
+    /// `GETTFTLCDDATA`, 0xA5 in both families
+    /// (`1ce4de03.js@8026`, `a44a7b2b.js@12566`).
+    pub fn screen_read_16(self) -> u8 {
+        0xA5
+    }
+
+    /// `GET_SCREEN_24BITDATA`, 0xA9 in both families.
+    pub fn screen_read_24(self) -> u8 {
+        0xA9
+    }
+
+    /// `GETOLED_VERSION`, 0xAD in both families
+    /// (`1ce4de03.js@5060`, `a44a7b2b.js@9415`).
+    pub fn oled_version(self) -> u8 {
+        0xAD
+    }
+
+    /// `GETMLED_VERSION`, 0xAE in both families
+    /// (`1ce4de03.js@4825`, `a44a7b2b.js@9132`).
+    pub fn mled_version(self) -> u8 {
+        0xAE
+    }
+
+    /// `SET_SKU`, gen2 only: 0x50. The vendor gates it on
+    /// `company === "TITANHUB"` (`1ce4de03.js@36276`).
+    pub fn sku_set(self) -> Option<u8> {
+        match self {
+            Family::Gen2 => Some(0x50),
+            Family::Yc500 => None,
+        }
+    }
+
+    /// `sendSyncColor`, gen2 only: 0x0F, pages of 56 colour bytes
+    /// (`1ce4de03.js@38965`). yc500 has no equivalent in either table.
+    pub fn sync_color(self) -> Option<u8> {
+        match self {
+            Family::Gen2 => Some(0x0F),
+            Family::Yc500 => None,
+        }
+    }
+
+    /// `SET_REPORT` / `GET_REPORT`: gen2 0x03/0x83 (seven rates, index at byte
+    /// 2), yc500 0x04/0x84 (`64cb1bcf.js@781`, six rates, index at byte 2).
+    pub fn report_rate_pair(self) -> (u8, u8) {
+        match self {
+            Family::Gen2 => (0x03, 0x83),
+            Family::Yc500 => (0x04, 0x84),
+        }
+    }
+
+    /// `GET_REV` on the yc500 Yc3121 subclass: 0xF0, bare request, USB version
+    /// `LE16` at bytes 1..3 (`64cb1bcf.js@179`). Different from 0x80, which
+    /// the same subclass still declares as `GET_RF_VERSION`.
+    pub fn legacy_revision(self) -> Option<u8> {
+        match self {
+            Family::Yc500 => Some(0xF0),
+            Family::Gen2 => None,
+        }
+    }
+
     /// Header bytes 1..4 of a bulk keymap page, before the page index.
     ///
     /// yc500: `[profile, 0xF8, 1, page]`; gen2: `[profile, 0xFF, page, len]`

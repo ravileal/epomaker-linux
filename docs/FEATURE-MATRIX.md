@@ -4,10 +4,17 @@
 > **2026-12-03**. Onde esta matriz divergir do mapa sobre família, opcode, direção ou status de
 > implementação, vale o mapa; esta matriz é a projeção de tela e foi reconciliada com ele nesta
 > data (E1 e E2, bloco magnético).
+>
+> **Nota de sincronização (ondas B/C, 2026-12-03).** A distribuição corrente do protocolo é
+> **8 provados · 271 implementados não testados · 5 não implementados · 23 recusados · 1 não
+> existe · 7 semântica aberta**, medida por `tools/protocol-map-count.py`. As linhas de §2 e o
+> resumo de §3 ainda projetam a rodada anterior (28/64/9/57/17 em 175 funcionalidades); a
+> reconciliação funcionalidade a funcionalidade fica pendente e não deve ser lida como o estado
+> do código.
 
 ## Estado final desta rodada
 
-- **1602 testes** no workspace, contados por `cargo test --list` — todos contra
+- **1904 testes** no workspace, contados por `cargo test --workspace -- --list` — todos contra
   dublê, vetor ou simulação, nenhum em aparelho.
 - **6 commits** entre a entrega anterior e esta, cobrindo as ondas 1–4.
 - Nenhuma escrita nova foi feita em placa nesta rodada: as **27** linhas

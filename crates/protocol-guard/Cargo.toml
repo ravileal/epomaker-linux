@@ -1,0 +1,11 @@
+[package]
+name = "protocol-guard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+
+[lib]
+path = "src/lib.rs"

@@ -1,8 +1,7 @@
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::backup_page::{restore_header_pill, restore_warning_text};
-    use crate::keyboard::{cap, grid_columns, read_button_enabled, CustomSub, EditorTab, LayerView, WriteReport};
+    use crate::keyboard::{cap, grid_columns, read_button_enabled, CustomSub, EditorTab, LayerView};
     use crate::mouse_page::{mouse_before_text, mouse_field_name_pt, mouse_write_allowed, MouseView};
     use crate::settings_page::{setting_before_text, setting_write_allowed, SettingsView};
     use crate::prelude::*;
@@ -19,6 +18,10 @@ mod tests {
             include_str!("settings_page.rs"),
             include_str!("screen_page.rs"),
             include_str!("backup_page.rs"),
+            include_str!("keytest_page.rs"),
+            include_str!("mousetest_page.rs"),
+            include_str!("rawtest_page.rs"),
+            include_str!("localsettings_page.rs"),
             include_str!("about_page.rs"),
         ]
         .join("\n")
@@ -71,16 +74,90 @@ mod tests {
         assert!(!Tab::Backup.is_unverified());
         assert!(Tab::Screen.is_unverified());
         assert!(!Tab::About.is_unverified());
-        for tab in [Tab::Macro, Tab::Fn, Tab::Mouse, Tab::Settings, Tab::Screen] {
+        // The raw tests observe the kernel input stream: nothing to prove on
+        // the wire, so no "unverified in hardware" seal.
+        assert!(!Tab::KeyTest.is_unverified());
+        assert!(!Tab::MouseTest.is_unverified());
+        // The import path in Configurações locais writes through restore.
+        assert!(Tab::LocalSettings.is_unverified());
+        for tab in [
+            Tab::Macro,
+            Tab::Fn,
+            Tab::Mouse,
+            Tab::Settings,
+            Tab::Screen,
+            Tab::LocalSettings,
+        ] {
             assert!(tab.is_unverified(), "{} deveria estar marcada", tab.label());
         }
-        // The sidebar shows all eight sections, in order, once each.
+        // The sidebar shows all eleven sections, in order, once each.
         let mut labels: Vec<&str> = Tab::NAV.iter().map(|tab| tab.label()).collect();
         labels.dedup();
         assert_eq!(
             labels,
-            ["Teclado", "Mouse", "Macro", "Fn", "Ajustes", "Tela", "Backup", "Sobre"]
+            [
+                "Teclado",
+                "Mouse",
+                "Teste de teclado",
+                "Teste de mouse",
+                "Macro",
+                "Fn",
+                "Ajustes",
+                "Tela",
+                "Backup",
+                "Configurações locais",
+                "Sobre",
+            ]
         );
+    }
+
+    #[test]
+    fn the_about_page_declares_the_two_absences_by_scope() {
+        let names: Vec<&str> = crate::about_page::OUT_OF_SCOPE
+            .iter()
+            .map(|(name, _)| *name)
+            .collect();
+        assert_eq!(names, ["Conta e galeria", "Modo de recuperação"]);
+        let reasons: Vec<&str> = crate::about_page::OUT_OF_SCOPE
+            .iter()
+            .map(|(_, reason)| *reason)
+            .collect();
+        assert!(
+            reasons[0].contains("não existe nuvem"),
+            "conta/galeria é recusada por não haver nuvem"
+        );
+        assert!(
+            reasons[1].contains("bootloader") && reasons[1].contains("brick"),
+            "recuperação é recusada por ser bootloader com risco de brick"
+        );
+        let sources = sources();
+        for name in names {
+            assert!(sources.contains(name), "o Sobre precisa nomear {name}");
+        }
+    }
+
+    #[test]
+    fn the_new_pages_are_in_the_router_and_keep_writing_off_by_default() {
+        let app = GuiApp::for_test();
+        assert!(app.dry_run, "o construtor continua em dry-run");
+        assert!(!app.advanced, "nada novo libera escrita por padrão");
+        assert!(Tab::NAV.contains(&Tab::KeyTest));
+        assert!(Tab::NAV.contains(&Tab::MouseTest));
+        assert!(Tab::NAV.contains(&Tab::LocalSettings));
+        // The two observation pages never name a write engine (the test body
+        // itself names the forbidden strings, so only the page code is read).
+        let raw = include_str!("keytest_page.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        let mouse = include_str!("mousetest_page.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        for source in [raw, mouse] {
+            assert!(!source.contains("can_send"));
+            assert!(!source.contains("ConfirmAction"));
+        }
     }
 
     #[test]

@@ -20,23 +20,34 @@
 //! Nothing in this crate touches a HID device: it only produces and parses byte
 //! strings, which is what makes every shaped packet testable against a fixture.
 
+pub mod blocklist;
 pub mod config;
 pub mod error;
 pub mod fn_layer;
 pub mod frame;
 pub mod json;
+pub mod kboption;
 pub mod keymap;
 pub mod led;
 pub mod led_map;
 pub mod macro_blob;
 pub mod macro_edit;
 pub mod magnetic;
+pub mod magnetism_ctl;
 pub mod opcodes;
 pub mod per_key;
 pub mod read;
 pub mod receiver;
+pub mod report_rate;
+pub mod screen_data;
+pub mod sku;
+pub mod sync_color;
+pub mod user_gif;
 pub mod userpic;
 
+pub use blocklist::{
+    for_family as blocklist_for_family, refusal as blocklist_refusal, Refusal, REFUSALS,
+};
 pub use config::{
     decode_auto_os, decode_revision, encode_reset, encode_revision, encode_set_auto_os,
     encode_set_debounce, encode_set_kboption, encode_set_profile, encode_set_report_rate,
@@ -56,13 +67,31 @@ pub use led_map::{
     HE65_V2_SLOTS, LED_BYTES_PER_KEY, LED_LAYER_BYTES, LED_SLOTS,
 };
 pub use macro_blob::{
-    encode_macro_read, join_macro_pages, macro_page_is_terminal, macro_read_frames, Macro,
-    MacroPage, MacroRead, MacroStep, MACRO_READ_PAGES,
+    encode_legacy_yc500_page, encode_macro_read, encode_page_with_opcode, join_macro_pages,
+    macro_page_is_terminal, macro_read_frames, Macro, MacroPage, MacroRead, MacroStep,
+    MACRO_READ_PAGES,
 };
+pub use kboption::{Yc500KbOption};
 pub use magnetic::{
     counts_to_mm, decode_page, mm_to_counts, MagneticBlock, MagneticError, MagneticField,
     MagneticKey, MagneticModel, MmRange, Precision, HE65_V2_BLOCK_BYTES, HE65_V2_KEYS,
     MAGNETIC_GET_OPCODE, MAGNETIC_HEADER_LEN, MAGNETIC_PAGE_PAYLOAD, MAGNETIC_SET_OPCODE,
+};
+pub use magnetism_ctl::{
+    encode_calibrate_max, encode_calibrate_min, encode_key_mode, encode_report_stream,
+    KeyMagnetismMode,
+};
+pub use report_rate::{
+    parse_rate, yc500_index, yc500_rate, LEGACY_REVISION_OPCODE,
+};
+pub use screen_data::{
+    encode_mled_version, encode_oled_version, encode_read as encode_screen_read, OledVersion,
+    ScreenKind, ScreenRequest,
+};
+pub use sync_color::{SYNC_COLOR_MAX_BYTES, SYNC_COLOR_PAGE_PAYLOAD};
+pub use user_gif::{
+    pages as user_gif_pages, GifFrame, GEN2_GIF_PAGES, GIF_MAX_BYTES, GIF_PAGE_PAYLOAD,
+    YC500_GIF_DELAY_MAX,
 };
 pub use opcodes::{Family, Os, RelayTarget};
 pub use per_key::{Block, LayerHeader, LayerPage, Layout, LedPage};
@@ -81,3 +110,4 @@ pub use userpic::{
     USERPIC_PAGE_PAYLOAD, USERPIC_READ_PAGES, USERPIC_SLOTS_GEN2, USERPIC_SLOTS_YC500,
     USERPIC_YC500_BYTES,
 };
+pub use sku::{company_allows_sku, encode_set_sku, SKU_COMPANY};

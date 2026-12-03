@@ -14,3 +14,5 @@ thiserror = { workspace = true }
 # tabela `dongle-ch585` que a crate `protocol-variants` já extraiu do vendor.
 [dev-dependencies]
 protocol-variants = { path = "../protocol-variants" }
+serde = { workspace = true }
+serde_json = { workspace = true }

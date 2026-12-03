@@ -30,7 +30,7 @@ CH585 sob o nome `_OLED_BOOT`), 0 do `9fc7ce46.js` e 0 do `210f50c8.js` — esse
 entraram em `royuan · gen2` (`SET_LEDONOFF 0x05` e `SET_WANGBA_RESET 0xD6`). O que sobra são
 os dois boots, fora deste mapa por escopo (§6). Nenhum par foi descartado por conveniência.
 
-**PROVADO EM HARDWARE** 8 · **IMPLEMENTADO NÃO TESTADO** 195 · **NÃO IMPLEMENTADO** 88 · **RECUSADO COM MOTIVO** 16 · **NÃO EXISTE NESTE MODELO** 1 · **SEMÂNTICA NÃO DETERMINADA** 7 · **soma 315**
+**PROVADO EM HARDWARE** 8 · **IMPLEMENTADO NÃO TESTADO** 271 · **NÃO IMPLEMENTADO** 5 · **RECUSADO COM MOTIVO** 23 · **NÃO EXISTE NESTE MODELO** 1 · **SEMÂNTICA NÃO DETERMINADA** 7 · **soma 315**
 
 **Nota sobre Sonix e OEM/VIA/RLW.** Nenhum dos 138 pares `FEA_CMD_*` pertence a essas
 famílias: o app v4 é o app ROYUAN/0x3151, Sonix (`0x0C45`) está fora do catálogo dele, e
@@ -72,17 +72,17 @@ Nenhuma outra família tem placa nesta bancada; ausência de prova ali é ausên
 | royuan · gen2 | `FEA_CMD_SET_USERPIC` | `0x0c` | SET | cor por tecla (126 slots) | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/userpic.rs:219` e `:315`; bloqueado em prova (`blocklist.rs:51-56`) |
 | royuan · gen2 | `FEA_CMD_SET_FN` | `0x10` | SET | grava a camada Fn | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/keymap.rs:621`; `epomaker-cli/src/royuan_region.rs:890` |
 | royuan · gen2 | `FEA_CMD_SET_SLEEPTIME` | `0x11` | SET | timers de suspensão | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/config.rs:119` |
-| royuan · gen2 | `FEA_CMD_SET_USERGIF` | `0x12` | SET | anima um GIF por tecla | NÃO IMPLEMENTADO | nenhum accessor em `royuan-codec/src/opcodes.rs`; vendor `base_1ce4de03.pretty.js:1458-1483` |
+| royuan · gen2 | `FEA_CMD_SET_USERGIF` | `0x12` | SET | anima um GIF por tecla | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/user_gif.rs:83` monta as 7 páginas `[0x12, frame, página, 1, total, delay]`; golden `royuan-codec/tests/onda_b_golden.rs:374` |
 | royuan · gen2 | `FEA_CMD_SET_CMD_AUTOOSEN` | `0x17` | SET | liga a troca automática de SO | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/config.rs:155`; `epomaker-cli/src/settings_cmd.rs:130` |
-| royuan · gen2 | `FEA_CMD_SET_MAGNETISM_REPOR` | `0x1b` | SET | liga/desliga o stream de fluxo magnético | NÃO IMPLEMENTADO | `royuan-codec/src/read.rs:363-370` só conhece o número; não há encoder de escrita |
-| royuan · gen2 | `FEA_CMD_SET_MAGNETISM_CAL` | `0x1c` | SET | calibração de curso mínimo (2 s em 1) | NÃO IMPLEMENTADO | idem: `royuan-codec/src/read.rs:365` declara o opcode, sem frame |
-| royuan · gen2 | `FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION` | `0x1e` | SET | calibração de curso máximo | NÃO IMPLEMENTADO | idem: `royuan-codec/src/read.rs:366` |
+| royuan · gen2 | `FEA_CMD_SET_MAGNETISM_REPOR` | `0x1b` | SET | liga/desliga o stream de fluxo magnético | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/magnetism_ctl.rs:40` (`encode_report_stream`); golden `royuan-codec/tests/onda_b_golden.rs:399` |
+| royuan · gen2 | `FEA_CMD_SET_MAGNETISM_CAL` | `0x1c` | SET | calibração de curso mínimo (2 s em 1) | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/magnetism_ctl.rs:50` (`encode_calibrate_min`); golden `royuan-codec/tests/onda_b_golden.rs:411` |
+| royuan · gen2 | `FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION` | `0x1e` | SET | calibração de curso máximo | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/magnetism_ctl.rs:59` (`encode_calibrate_max`); golden `royuan-codec/tests/onda_b_golden.rs:425` |
 | royuan · gen2 | `FEA_CMD_SET_OLEDOPTION` | `0x22` | SET | painel de sistema no OLED | IMPLEMENTADO NÃO TESTADO | `epomaker-sensors/src/frame.rs:94`; `epomaker-cli/src/stream_cmd.rs:457`; o próprio crate avisa que nunca foi confirmado nesta placa (`stream_cmd.rs:96`) |
 | royuan · gen2 | `FEA_CMD_SETTFTLCDDATA` | `0x25` | SET | envia imagem 16-bit ao painel | IMPLEMENTADO NÃO TESTADO | builder em `sonix-codec/src/screen.rs:46`/`:219`; `epomaker-cli/src/screen_cmd.rs:552`. O header vem do serviço de tela do bundle, não da classe gen2 |
 | royuan · gen2 | `FEA_CMD_SET_OLEDLUANGAGE` | `0x27` | SET | alterna o idioma do OLED | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/screen.rs:527`; `epomaker-cli/src/screen_cmd.rs:88`. Divergência: nosso `--language` manda 0/1/2 (`screen.rs:492-509`), o corpo gen2 só usa booleano — medir antes de confiar |
 | royuan · gen2 | `FEA_CMD_SET_OLEDCLOCK` | `0x28` | SET | acerta o relógio do OLED | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/screen.rs:636`; `epomaker-cli/src/screen_cmd.rs:665` |
 | royuan · gen2 | `FEA_CMD_SET_SCREEN_24BITDATA` | `0x29` | SET | envia imagem 24-bit ao painel | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/screen.rs:55`/`:220`; `epomaker-cli/src/screen_cmd.rs:553` |
-| royuan · gen2 | `FEA_CMD_SET_SKU` | `0x50` | SET | grava o SKU — o vendor só envia se `company === "TITANHUB"` | NÃO IMPLEMENTADO | ausente de `royuan-codec/src/opcodes.rs`; gate do vendor em `base_1ce4de03.pretty.js:1453-1456` |
+| royuan · gen2 | `FEA_CMD_SET_SKU` | `0x50` | SET | grava o SKU — o vendor só envia se `company === "TITANHUB"` | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/sku.rs:34` (`encode_set_sku`; gate `TITANHUB` em `:25`); golden `royuan-codec/tests/onda_b_golden.rs:439` |
 | royuan · gen2 | `FEA_CMD_SET_MULTI_MAGNETISM` | `0x65` | SET | grava o bloco magnético por tecla (2 B por tecla) | PROVADO EM HARDWARE | `royuan-codec/src/magnetic.rs:749`; `proofs/gen2-he65v2-magnetic-key12.json` (1 frame, releitura igual, tecla 12) |
 | royuan · gen2 | `FEA_CMD_SET_FLASHCHIPERASSE` | `0xac` | SET | limpa a tela do painel; o mesmo 0xAC é o erase do flash do receptor | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/screen.rs:595` monta o frame e `epomaker-cli/src/screen_cmd.rs:768` o envia, conferindo o ACK `AC AA AA 55 55`; o uso destrutivo (erase do flash) fica fora de escopo (§6) |
 | royuan · gen2 | `FEA_CMD_GET_RF_VERSION` | `0x80` | GET | versão do firmware RF | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/config.rs:172`; único chamador é o vetor `conformance-vectors/src/families/royuan.rs:830` |
@@ -100,15 +100,15 @@ Nenhuma outra família tem placa nesta bancada; ausência de prova ali é ausên
 | royuan · gen2 | `FEA_CMD_GET_FN` | `0x90` | GET | lê a camada Fn | PROVADO EM HARDWARE | `royuan-codec/src/fn_layer.rs:55`/`:158`; `proofs/gen2-he65v2-probe-1.3.json` (8 páginas, 6 e 7 vazias) |
 | royuan · gen2 | `FEA_CMD_GET_SLEEPTIME` | `0x91` | GET | lê os timers | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/read.rs:1034`; `epomaker-cli/src/profile_cmd.rs:299` |
 | royuan · gen2 | `FEA_CMD_GET_CMD_AUTOOSEN` | `0x97` | GET | lê o auto-OS | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/config.rs:160`; `epomaker-cli/src/profile_cmd.rs:308` |
-| royuan · gen2 | `FEA_CMD_GETTFTLCDDATA` | `0xa5` | GET | pede a leitura de um quadro 16-bit | NÃO IMPLEMENTADO | sem encoder em `royuan-codec` nem em `sonix-codec`; só `epomaker-cli/src/screen_cmd.rs:552` cita o número |
-| royuan · gen2 | `FEA_CMD_GET_SCREEN_24BITDATA` | `0xa9` | GET | pede a leitura de um quadro 24-bit | NÃO IMPLEMENTADO | sem encoder em `royuan-codec` nem em `sonix-codec`; só `epomaker-cli/src/screen_cmd.rs:553` cita o número |
-| royuan · gen2 | `FEA_CMD_GETOLED_VERSION` | `0xad` | GET | versão do painel OLED | NÃO IMPLEMENTADO | só o decoder `sonix-codec/src/screen.rs:787`; não existe builder de request |
-| royuan · gen2 | `FEA_CMD_GETMLED_VERSION` | `0xae` | GET | versão do módulo de LED | NÃO IMPLEMENTADO | o nome só existe na tabela congelada `protocol-variants/src/data.rs:15`; nenhum encoder ou decoder |
+| royuan · gen2 | `FEA_CMD_GETTFTLCDDATA` | `0xa5` | GET | pede a leitura de um quadro 16-bit | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/screen_data.rs:129` (`encode_read`, quadro RGB565); golden `royuan-codec/tests/onda_b_golden.rs:453` |
+| royuan · gen2 | `FEA_CMD_GET_SCREEN_24BITDATA` | `0xa9` | GET | pede a leitura de um quadro 24-bit | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/screen_data.rs:129` (`encode_read`, quadro RGB888); golden `royuan-codec/tests/onda_b_golden.rs:469` |
+| royuan · gen2 | `FEA_CMD_GETOLED_VERSION` | `0xad` | GET | versão do painel OLED | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/screen_data.rs:184` (`encode_oled_version`) com decoder em `:194`; golden `royuan-codec/tests/onda_b_golden.rs:488` |
+| royuan · gen2 | `FEA_CMD_GETMLED_VERSION` | `0xae` | GET | versão do módulo de LED | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/screen_data.rs:189` (`encode_mled_version`) com decoder em `:207`; golden `royuan-codec/tests/onda_b_golden.rs:510` |
 | royuan · gen2 | `FEA_CMD_GET_SKU` | `0xd0` | GET | lê o SKU (vendor: só TITANHUB) | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/read.rs:586` e `:1112`; entra no plano de leitura (`read.rs:884`) |
 | royuan · gen2 | `FEA_CMD_GET_MULTI_MAGNETISM` | `0xe5` | GET | lê o bloco magnético | PROVADO EM HARDWARE | `royuan-codec/src/magnetic.rs:804`; `proofs/gen2-he65v2-magnetic-key12.json` e `probe-1.3` comentado (`c8 00 …`) |
 | royuan · gen2 | `FEA_CMD_GET_FEATURE_LIST` | `0xe6` | GET | descobre recursos do modelo | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/read.rs:591` e `:1119`; `read_plan` (`read.rs:884`) |
 | royuan · gen2 | `FEA_CMD_SET_LEDONOFF` | `0x05` | SET | byte 3 igual a 1 ou 0; o vendor chama o método de `setKbPowerSaveMode` | SEMÂNTICA NÃO DETERMINADA | `9fc7ce46.js@233`; falta medir se o byte 3 desliga o LED ou entra em power-save — o GET 0x85 carrega a mesma dúvida |
-| royuan · gen2 | `sendSyncColor` | `0x0f` | SET | páginas de 56 B de cor sincronizada: `[0x0F, 1, página, 56, último]`; sem constante no vendor | NÃO IMPLEMENTADO | `1ce4de03.js@39250` monta o frame; nada em `royuan-codec/src/opcodes.rs`; o fluxo só aparece se `supportsLightSync` (0x8F[11] igual a 1) |
+| royuan · gen2 | `sendSyncColor` | `0x0f` | SET | páginas de 56 B de cor sincronizada: `[0x0F, 1, página, 56, último]`; sem constante no vendor | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/sync_color.rs:36` (`encode_page`, gated por `0x8F[11]` em `:18`); golden `royuan-codec/tests/onda_b_golden.rs:527` |
 | royuan · gen2 | `OTA_0xBA` | `0xba` | SET | handshake do upgrade: `[0xBA, 0xC0, páginas]` e `[0xBA, 0xC2, checksum]`, resposta com 0x55 | RECUSADO COM MOTIVO | `b50099e8.js@305` e `@546`; OTA fora de escopo por decisão (§6) |
 | royuan · yc500 | `FEA_CMD_SET_MACRO` | `0x16` | SET | grava uma macro de 256 B | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/macro_blob.rs:227`; `epomaker-cli/src/royuan_region.rs:1066`; bloqueado em prova (`epomaker-acceptance/src/blocklist.rs:39-44`) |
 | royuan · yc500 | `FEA_CMD_GET_MACRO` | `0x8b` | GET | lê uma macro | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/macro_blob.rs:291` |
@@ -123,7 +123,7 @@ Nenhuma outra família tem placa nesta bancada; ausência de prova ali é ausên
 | royuan · yc500 | `FEA_CMD_GET_KEYMATRIX` | `0x89` | GET | lê a keymap | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/read.rs:884`; `keymap.rs:530`. Atenção: `0x89` é `GET_KBOPTION` no gen2 |
 | royuan · yc500 | `FEA_CMD_SET_FN` | `0x10` | SET | grava a camada Fn | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/keymap.rs:481` (ramo yc500, `LayerKind::Fn`) |
 | royuan · yc500 | `FEA_CMD_GET_FN` | `0x90` | GET | lê a camada Fn | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/fn_layer.rs:55` |
-| royuan · yc500 | `FEA_CMD_GET_KBOPTION` | `0x86` | GET | lê as opções de teclado | NÃO IMPLEMENTADO | `royuan-codec/src/opcodes.rs:144` tem o número, mas `KbOption::decode` (`read.rs:995`) é o layout de 5 campos do gen2; o bitfield do yc500 não está decodificado |
+| royuan · yc500 | `FEA_CMD_GET_KBOPTION` | `0x86` | GET | lê as opções de teclado | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/kboption.rs:146` (`encode_get`) com decoder em `:156`; golden `royuan-codec/tests/onda_b_golden.rs:574` |
 | royuan · yc500 | `FEA_CMD_SET_LEDPARAM` | `0x07` | SET | retroiluminação | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/led.rs:199` (velocidade yc500 = 5 - host, `led.rs:110`); `epomaker-cli/src/lighting_cmd.rs:293` |
 | royuan · yc500 | `FEA_CMD_GET_LEDPARAM` | `0x87` | GET | lê a retroiluminação | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/led.rs:224` |
 | royuan · yc500 | `FEA_CMD_SET_RESERT` | `0x02` | SET | factory reset | RECUSADO COM MOTIVO | `royuan-codec/src/config.rs:203`; `blocklist.rs:27-32` |
@@ -131,47 +131,47 @@ Nenhuma outra família tem placa nesta bancada; ausência de prova ali é ausên
 | royuan · yc500 | `FEA_CMD_GET_SLEEPTIME` | `0x92` | GET | lê os timers | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/read.rs:1034` — mas o decoder lê 8..16; o yc500 devolve em 1..8 (`yc500_a44a7b2b.pretty.js:62-65`). Divergência a corrigir antes de usar |
 | royuan · yc500 | `FEA_CMD_SET_SLEDPARAM` | `0x08` | SET | luz lateral | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/led.rs:305`; só codec |
 | royuan · yc500 | `FEA_CMD_GET_SLEDPARAM` | `0x88` | GET | lê a luz lateral | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/led.rs:329` |
-| royuan · yc500 | `FEA_CMD_SET_KBOPTION` | `0x06` | SET | opções de teclado em bitfield | NÃO IMPLEMENTADO | `royuan-codec/src/config.rs:86-90` recusa de propósito (`Family::Yc500`), com a base do vendor sem setter em `ycbase_f756a515.pretty.js:318`. O setter existe no ramo yc500 novo (`yc500_a44a7b2b.pretty.js:129-142`) e não foi modelado |
-| royuan · yc500 | `FEA_CMD_SET_OLEDWEATHER` | `0x2a` | SET | previsão do tempo no OLED | NÃO IMPLEMENTADO | ausente de `royuan-codec`; vendor `yc500_a44a7b2b.pretty.js:182-189` |
-| royuan · yc500 | `FEA_CMD_GETMLED_VERSION` | `0xae` | GET | versão do módulo de LED | NÃO IMPLEMENTADO | `yc500_a44a7b2b.pretty.js:296` declara o opcode; nenhuma implementação em `crates/` |
-| royuan · yc500 | `FEA_CMD_GETOLED_VERSION` | `0xad` | GET | versão do painel | NÃO IMPLEMENTADO | só o decoder `sonix-codec/src/screen.rs:787`; sem builder |
+| royuan · yc500 | `FEA_CMD_SET_KBOPTION` | `0x06` | SET | opções de teclado em bitfield | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/kboption.rs:129` (`encode_set`, bitfield yc500 de 8 flags); golden `royuan-codec/tests/onda_b_golden.rs:557` |
+| royuan · yc500 | `FEA_CMD_SET_OLEDWEATHER` | `0x2a` | SET | previsão do tempo no OLED | IMPLEMENTADO NÃO TESTADO | `epomaker-cli/src/extras_cmd.rs:522` monta o frame de 64 B (`frame[0] = 0x2A`, até 3 previsões em 8..14) com checksum; golden `royuan-codec/tests/onda_b_golden.rs:591` |
+| royuan · yc500 | `FEA_CMD_GETMLED_VERSION` | `0xae` | GET | versão do módulo de LED | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/screen_data.rs:189` (`encode_mled_version`) com decoder em `:207`; golden `royuan-codec/tests/onda_b_golden.rs:610` |
+| royuan · yc500 | `FEA_CMD_GETOLED_VERSION` | `0xad` | GET | versão do painel | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/screen_data.rs:184` (`encode_oled_version`) com decoder em `:194`; golden `royuan-codec/tests/onda_b_golden.rs:601` |
 | royuan · yc500 | `FEA_CMD_SET_CMD_AUTOOSEN` | `0x17` | SET | liga o auto-OS | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/config.rs:155`; `epomaker-cli/src/settings_cmd.rs:130` |
 | royuan · yc500 | `FEA_CMD_GET_CMD_AUTOOSEN` | `0x97` | GET | lê o auto-OS | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/config.rs:160` |
 | royuan · yc500 | `FEA_CMD_SET_KEYMATRIX_SIMPLE` | `0x13` | SET | grava um único slot | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/keymap.rs:552` (`Family::Yc500.single_slot_set(false)` = 0x13, `opcodes.rs:155`) |
 | royuan · yc500 | `FEA_CMD_SET_FN_SIMPLE` | `0x15` | SET | grava um slot da camada Fn | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/keymap.rs:552` (`single_slot_set(true)` = 0x15) |
-| royuan · yc500 | `FEA_CMD_SET_USERGIFSTART` | `0x18` | SET | inicia a gravação do GIF | NÃO IMPLEMENTADO | sem accessor; vendor `yc500_a44a7b2b.pretty.js:359` |
-| royuan · yc500 | `FEA_CMD_SET_USERGIF` | `0x19` | SET | anima um GIF por tecla | NÃO IMPLEMENTADO | sem accessor; vendor `yc500_a44a7b2b.pretty.js:361-377` |
-| royuan · yc500 | `FEA_CMD_GETTFTLCDDATA` | `0xa5` | GET | lê um quadro do painel | NÃO IMPLEMENTADO | sem encoder; vendor `yc500_a44a7b2b.pretty.js:381-391` |
-| royuan · yc500 | `FEA_CMD_GET_SCREEN_24BITDATA` | `0xa9` | GET | lê um quadro 24-bit | NÃO IMPLEMENTADO | sem encoder em `royuan-codec` nem em `sonix-codec`; só `epomaker-cli/src/screen_cmd.rs:553` cita o número |
+| royuan · yc500 | `FEA_CMD_SET_USERGIFSTART` | `0x18` | SET | inicia a gravação do GIF | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/user_gif.rs:72` (`encode_start`, só yc500); golden `royuan-codec/tests/onda_b_golden.rs:620` |
+| royuan · yc500 | `FEA_CMD_SET_USERGIF` | `0x19` | SET | anima um GIF por tecla | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/user_gif.rs:83` (`encode_page`, ramo yc500 `[0x19, página, frame, total, delay]`); golden `royuan-codec/tests/onda_b_golden.rs:629` |
+| royuan · yc500 | `FEA_CMD_GETTFTLCDDATA` | `0xa5` | GET | lê um quadro do painel | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/screen_data.rs:129` (`encode_read`, quadro RGB565); golden `royuan-codec/tests/onda_b_golden.rs:653` |
+| royuan · yc500 | `FEA_CMD_GET_SCREEN_24BITDATA` | `0xa9` | GET | lê um quadro 24-bit | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/screen_data.rs:129` (`encode_read`, quadro RGB888); golden `royuan-codec/tests/onda_b_golden.rs:669` |
 | royuan · yc500 | `FEA_CMD_SETTFTLCDDATA` | `0x25` | SET | envia imagem 16-bit | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/screen.rs:219`; `epomaker-cli/src/screen_cmd.rs:552` |
 | royuan · yc500 | `FEA_CMD_SET_SCREEN_24BITDATA` | `0x29` | SET | envia imagem 24-bit | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/screen.rs:220`; `epomaker-cli/src/screen_cmd.rs:553` |
 | royuan · yc500 | `FEA_CMD_SET_OLEDCLOCK` | `0x28` | SET | acerta o relógio do OLED | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/screen.rs:636`; `epomaker-cli/src/screen_cmd.rs:665` |
 | royuan · yc500 | `FEA_CMD_SET_OLEDOPTION` | `0x22` | SET | painel de sistema no OLED | IMPLEMENTADO NÃO TESTADO | `epomaker-sensors/src/frame.rs:94`; `epomaker-cli/src/stream_cmd.rs:457` |
 | royuan · yc500 | `FEA_CMD_SET_OLEDLUANGAGE` | `0x27` | SET | alterna o idioma do OLED | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/screen.rs:527`; divergência 0/1/2 vs booleano, como no gen2 |
 | royuan · yc500 | `FEA_CMD_SET_FLASHCHIPERASSE` | `0xac` | SET | limpa a tela do painel; o mesmo 0xAC é o erase do flash do receptor | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/screen.rs:595` monta o frame e `epomaker-cli/src/screen_cmd.rs:768` o envia, conferindo o ACK `AC AA AA 55 55`; o uso destrutivo (erase do flash) fica fora de escopo (§6) |
-| royuan · yc500 | `FEA_CMD_SET_MAGNETISM_REPOR` | `0x1b` | SET | liga o stream de fluxo magnético | NÃO IMPLEMENTADO | `royuan-codec/src/read.rs:367` só declara o número |
-| royuan · yc500 | `FEA_CMD_SET_MAGNETISM_CAL` | `0x1c` | SET | calibração de curso mínimo | NÃO IMPLEMENTADO | `royuan-codec/src/read.rs:365`; sem frame |
-| royuan · yc500 | `FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION` | `0x1e` | SET | calibração de curso máximo | NÃO IMPLEMENTADO | `royuan-codec/src/read.rs:366`; sem frame |
+| royuan · yc500 | `FEA_CMD_SET_MAGNETISM_REPOR` | `0x1b` | SET | liga o stream de fluxo magnético | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/magnetism_ctl.rs:40` (`encode_report_stream`); golden `royuan-codec/tests/onda_b_golden.rs:684` |
+| royuan · yc500 | `FEA_CMD_SET_MAGNETISM_CAL` | `0x1c` | SET | calibração de curso mínimo | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/magnetism_ctl.rs:50` (`encode_calibrate_min`); golden `royuan-codec/tests/onda_b_golden.rs:693` |
+| royuan · yc500 | `FEA_CMD_SET_MAGNETISM_MAXIMUM_CALIBRATION` | `0x1e` | SET | calibração de curso máximo | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/magnetism_ctl.rs:59` (`encode_calibrate_max`); golden `royuan-codec/tests/onda_b_golden.rs:702` |
 | royuan · yc500 | `FEA_CMD_GET_MAGNETISM_CALMAX` | `0x9e` | GET | lê o valor de calibração máximo por tecla | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/read.rs:356` (`MagnetismCalMax`); aqui o número é o do vendor, não um palpite |
 | royuan · yc500 | `FEA_CMD_GET_MAGNETISM_CAL` | `0x9c` | GET | lê o valor de calibração mínimo por tecla | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/read.rs:355` |
 | royuan · yc500 | `FEA_CMD_GET_MULTI_MAGNETISM` | `0xe5` | GET | lê o bloco magnético | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/magnetic.rs:804` (mesmo codec do gen2, que é o provado) |
 | royuan · yc500 | `FEA_CMD_SET_MULTI_MAGNETISM` | `0x65` | SET | grava o bloco magnético | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/magnetic.rs:749`; mesma prova gen2, mas o `sub` do yc500 não foi medido nesta placa |
-| royuan · yc500 | `FEA_CMD_SET_KEY_MAGNETISM_MODE` | `0x1d` | SET | modo de sensibilidade global do eixo | NÃO IMPLEMENTADO | ausente de `royuan-codec`; vendor `yc500_a44a7b2b.pretty.js:914-931` |
-| royuan · yc500 | `FEA_CMD_GET_KEY_MAGNETISM_MODE` | `0x9d` | GET | lê o modo de sensibilidade | NÃO IMPLEMENTADO | ausente; vendor `yc500_a44a7b2b.pretty.js:933-947` |
-| royuan · yc500 | `FEA_CMD_SET_REPORT` | `0x04` | SET | taxa de polling só no Yc3121 8K: `[0x04, perfil, código]`, com 8000→0, 4000→1, 2000→2, 1000→3, 500→4, 125→5 | NÃO IMPLEMENTADO | `64cb1bcf.js@995`; `royuan-codec/src/config.rs:137` recusa por desenho porque a base yc500 não tem o comando |
-| royuan · yc500 | `FEA_CMD_GET_REPORT` | `0x84` | GET | lê a taxa: `[0x84, perfil]`, resposta com o código no byte 2 | NÃO IMPLEMENTADO | `64cb1bcf.js@1162`; sem decoder em `royuan-codec/src/read.rs` |
-| royuan · yc500 | `FEA_CMD_GET_REV` | `0xf0` | GET | versão USB no Yc3121, onde a constante sobrescreve 0x80 por 0xF0 | NÃO IMPLEMENTADO | `64cb1bcf.js@243`; `royuan-codec/src/config.rs:172` fixa 0x80 para a família |
-| royuan · yc500 | `FEA_CMD_SET_MACRO` | `0x0b` | SET | macro em 5 páginas de 56 B na classe base: `[0x0B, perfil, 0, 1, página]` | NÃO IMPLEMENTADO | `f756a515.js@1040` envia 0x0B; a yc500 concreta sobrescreve por 0x16 (`a44a7b2b.js`), que é a linha vizinha |
+| royuan · yc500 | `FEA_CMD_SET_KEY_MAGNETISM_MODE` | `0x1d` | SET | modo de sensibilidade global do eixo | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/magnetism_ctl.rs:119` (`encode_key_mode`, 4 modos); golden `royuan-codec/tests/onda_b_golden.rs:711` |
+| royuan · yc500 | `FEA_CMD_GET_KEY_MAGNETISM_MODE` | `0x9d` | GET | lê o modo de sensibilidade | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/magnetism_ctl.rs:132` (`decode_key_mode`, byte 1 em 0..=3); golden `royuan-codec/tests/onda_b_golden.rs:724` |
+| royuan · yc500 | `FEA_CMD_SET_REPORT` | `0x04` | SET | taxa de polling só no Yc3121 8K: `[0x04, perfil, código]`, com 8000→0, 4000→1, 2000→2, 1000→3, 500→4, 125→5 | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/report_rate.rs:42` (`encode_set`; escala yc500 em `:81`); golden `royuan-codec/tests/onda_b_golden.rs:743` |
+| royuan · yc500 | `FEA_CMD_GET_REPORT` | `0x84` | GET | lê a taxa: `[0x84, perfil]`, resposta com o código no byte 2 | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/report_rate.rs:60` (`encode_get`) com decoder em `:70`; golden `royuan-codec/tests/onda_b_golden.rs:761` |
+| royuan · yc500 | `FEA_CMD_GET_REV` | `0xf0` | GET | versão USB no Yc3121, onde a constante sobrescreve 0x80 por 0xF0 | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/report_rate.rs:135` (`encode_legacy_revision`) com decoder em `:146`; golden `royuan-codec/tests/onda_b_golden.rs:780` |
+| royuan · yc500 | `FEA_CMD_SET_MACRO` | `0x0b` | SET | macro em 5 páginas de 56 B na classe base: `[0x0B, perfil, 0, 1, página]` | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/macro_blob.rs:301` (`encode_legacy_yc500_page`, opcode 0x0B da base); golden `royuan-codec/tests/onda_b_golden.rs:801` |
 | CH585 · mouse | `SET_BUTTON` | `0x00` | SET | grava a função de uma tecla do `defaultMatrix` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/buttons.rs:222` |
-| CH585 · mouse | `SET_ALL_BUTTONS` | `0x01` | SET | grava a matriz inteira em 2 páginas de 56 B | NÃO IMPLEMENTADO | `ch585-codec/src/opcodes.rs:167` declara o opcode; `buttons.rs:278` só reescreve tecla a tecla |
+| CH585 · mouse | `SET_ALL_BUTTONS` | `0x01` | SET | grava a matriz inteira em 2 páginas de 56 B | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/mouse_basic.rs:54` (`set_all_buttons`, 2 páginas de 56 B); golden `ch585-codec/tests/golden/onda_c.json` |
 | CH585 · mouse | `SET_PROFILE` | `0x02` | SET | troca o perfil onboard ativo | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/info.rs:114` |
 | CH585 · mouse | `SET_MACRO` | `0x03` | SET | grava uma página do macro (até 5) | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/macro_slots.rs:52` |
 | CH585 · mouse | `SET_DEBOUNCE` | `0x04` | SET | debounce das teclas do mouse | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/performance.rs:61` |
 | CH585 · mouse | `SET_WHEEL_RELEASE_TIME` | `0x05` | SET | tempo de liberação do clique da roda | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/performance.rs:67` |
-| CH585 · mouse | `SET_24G_SLEEP_TIME` | `0x06` | SET | sleep no modo 2.4 GHz | NÃO IMPLEMENTADO | `ch585-codec/src/opcodes.rs:165-211` não tem `0x06` |
-| CH585 · mouse | `SET_BT_SLEEP_TIME` | `0x07` | SET | sleep no modo Bluetooth | NÃO IMPLEMENTADO | `ch585-codec/src/opcodes.rs:165-211` não tem `0x07` |
+| CH585 · mouse | `SET_24G_SLEEP_TIME` | `0x06` | SET | sleep no modo 2.4 GHz | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/mouse_basic.rs:65` (`set_sleep_24g`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `SET_BT_SLEEP_TIME` | `0x07` | SET | sleep no modo Bluetooth | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/mouse_basic.rs:71` (`set_sleep_bt`); golden `ch585-codec/tests/golden/onda_c.json` |
 | CH585 · mouse | `SET_POLLING_RATE` | `0x08` | SET | taxa de report | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/report_rate.rs:144` |
-| CH585 · mouse | `SET_RECOIL_MACRO` | `0x09` | SET | macro de recuo ("anti-recoil") | NÃO IMPLEMENTADO | `ch585-codec/src/opcodes.rs:165-211` não tem `0x09` |
+| CH585 · mouse | `SET_RECOIL_MACRO` | `0x09` | SET | macro de recuo ("anti-recoil") | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/mouse_basic.rs:100` (`set_recoil_page`); golden `ch585-codec/tests/golden/onda_c.json` |
 | CH585 · mouse | `SET_DOWNCOUNT` | `0x0B` | SET | Always Fire / contagem regressiva | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/performance.rs:75` |
 | CH585 · mouse | `SET_KEY_RESPONSE` | `0x0C` | SET | latência de resposta da tecla; o hub chama o mesmo byte de Stable/Extreme (`opcodes.rs:54-56`) | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/performance.rs:80` |
 | CH585 · mouse | `SET_24G_TRUE_8K` | `0x0D` | SET | liga o 8K real no 2.4 GHz | NÃO IMPLEMENTADO | `ch585-codec/src/opcodes.rs:165-211` não tem `0x0D` |
@@ -184,7 +184,7 @@ Nenhuma outra família tem placa nesta bancada; ausência de prova ali é ausên
 | CH585 · mouse | `SET_FPS_20000` | `0x15` | SET | 20 000 FPS do sensor; na EM5 PRO a UI chama o mesmo bit de Kill Mode (`opcodes.rs:70-73`) | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/sensor.rs:256` |
 | CH585 · mouse | `SET_MOUSE_LIGHT_PARAM` | `0x17` | SET | LED do corpo do mouse | RECUSADO COM MOTIVO | `ch585-codec/src/unsupported.rs:34` e `:92` recusam o payload |
 | CH585 · mouse | `SET_ANGLE_TUNE` | `0x18` | SET | angle tune em complemento de dois | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/sensor.rs:277` |
-| CH585 · mouse | `SET_ALL_PARAMS_0` | `0x1F` | SET | grava perfil, debounce, roda, sleeps, taxa, LOD, correções, 8 taxas e latência num frame só | NÃO IMPLEMENTADO | `ch585-codec/src/opcodes.rs:165-211` não tem `0x1F` |
+| CH585 · mouse | `SET_ALL_PARAMS_0` | `0x1F` | SET | grava perfil, debounce, roda, sleeps, taxa, LOD, correções, 8 taxas e latência num frame só | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/mouse_basic.rs:201` (`set_all_params_0`, struct `AllParams0`); golden `ch585-codec/tests/golden/onda_c.json` |
 | CH585 · mouse | `ENTER_BOOTLOADER` | `0x7F` | SET | entra no bootloader; não está na classe do app v4, só na tabela do hub | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/info.rs:135`, `transport.rs:193` |
 | CH585 · mouse | `GET_BUTTON` | `0x80` | GET | lê uma tecla; o vendor não usa (lê tudo com 0x81) | NÃO IMPLEMENTADO | `ch585-codec/src/opcodes.rs:188` só tem o enum; `buttons.rs:232` usa 0x81 |
 | CH585 · mouse | `GET_ALL_BUTTONS` | `0x81` | GET | lê a matriz de botões | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/buttons.rs:232` |
@@ -192,10 +192,10 @@ Nenhuma outra família tem placa nesta bancada; ausência de prova ali é ausên
 | CH585 · mouse | `GET_MACRO` | `0x83` | GET | lê o macro | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/macro_slots.rs:83` |
 | CH585 · mouse | `GET_DEBOUNCE` | `0x84` | GET | debounce atual | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/performance.rs:102` |
 | CH585 · mouse | `GET_WHEEL_RELEASE_TIME` | `0x85` | GET | liberação da roda | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/performance.rs:102` |
-| CH585 · mouse | `GET_24G_SLEEP_TIME` | `0x86` | GET | sleep 2.4 GHz | NÃO IMPLEMENTADO | `ch585-codec/src/opcodes.rs:165-211` não tem `0x86` |
-| CH585 · mouse | `GET_BT_SLEEP_TIME` | `0x87` | GET | sleep Bluetooth | NÃO IMPLEMENTADO | `ch585-codec/src/opcodes.rs:165-211` não tem `0x87` |
+| CH585 · mouse | `GET_24G_SLEEP_TIME` | `0x86` | GET | sleep 2.4 GHz | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/mouse_basic.rs:77` (`get_sleep_24g`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `GET_BT_SLEEP_TIME` | `0x87` | GET | sleep Bluetooth | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/mouse_basic.rs:82` (`get_sleep_bt`); golden `ch585-codec/tests/golden/onda_c.json` |
 | CH585 · mouse | `GET_POLLING_RATE` | `0x88` | GET | taxa atual | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/report_rate.rs:136` |
-| CH585 · mouse | `GET_RECOIL_MACRO` | `0x89` | GET | macro de recuo | NÃO IMPLEMENTADO | `ch585-codec/src/opcodes.rs:165-211` não tem `0x89` |
+| CH585 · mouse | `GET_RECOIL_MACRO` | `0x89` | GET | macro de recuo | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/mouse_basic.rs:124` (`get_recoil`); golden `ch585-codec/tests/golden/onda_c.json` |
 | CH585 · mouse | `GET_BATTERY` | `0x8A` | GET | bateria | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/info.rs:13` |
 | CH585 · mouse | `GET_DOWNCOUNT` | `0x8B` | GET | Always Fire | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/performance.rs:102` |
 | CH585 · mouse | `GET_KEY_RESPONSE` | `0x8C` | GET | latência da tecla | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/performance.rs:127` |
@@ -210,45 +210,45 @@ Nenhuma outra família tem placa nesta bancada; ausência de prova ali é ausên
 | CH585 · mouse | `GET_MOUSE_LIGHT_PARAM` | `0x97` | GET | LED do corpo do mouse | RECUSADO COM MOTIVO | `ch585-codec/src/unsupported.rs:34` (lector existe no vendor; a crate recusa) |
 | CH585 · mouse | `GET_ANGLE_TUNE` | `0x98` | GET | angle tune | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/sensor.rs:325` |
 | CH585 · mouse | `GET_KEY_MODULE` | `0x99` | GET | nenhum: o campo é declarado e nunca usado na classe do mouse | SEMÂNTICA NÃO DETERMINADA | `ch585-codec/src/opcodes.rs:207` lê `0x99` como LED do receptor, não como módulo de teclas |
-| CH585 · mouse | `GET_ALL_PARAMS_0` | `0x9F` | GET | lê o bloco inteiro num frame | NÃO IMPLEMENTADO | `ch585-codec/src/opcodes.rs:165-211` não tem `0x9F` |
-| CH585 · mouse | `SET_MAG_AXIS_TOP_CAL` | `0x40` | SET | calibração do topo do eixo magnético: `[0x40, valor]` | NÃO IMPLEMENTADO | `82819faf.js@1815` (`set磁轴顶部校准`) |
-| CH585 · mouse | `SET_MAG_AXIS_BOTTOM_CAL` | `0x41` | SET | calibração da base do eixo magnético: `[0x41, valor]` | NÃO IMPLEMENTADO | `82819faf.js@2150` (`set磁轴底部校准`) |
-| CH585 · mouse | `SET_RELEASE_TRAVEL` | `0x42` | SET | nível de liberação por lado: esquerda em `[1, valor]`, direita em `[3, valor]`, ou as duas | NÃO IMPLEMENTADO | `82819faf.js@2598` (`set释放行程档位`) |
-| CH585 · mouse | `SET_PRESS_TRAVEL` | `0x43` | SET | nível de pressionamento por lado, mesmo leiaute do 0x42 | NÃO IMPLEMENTADO | `82819faf.js@2848` (`set按下行程档位`) |
-| CH585 · mouse | `SET_RT_INTERVAL` | `0x44` | SET | intervalo do rapid trigger por lado: `[1, valor]` ou `[3, valor]` | NÃO IMPLEMENTADO | `82819faf.js@3370` (`set快速触发行程间隔`) |
-| CH585 · mouse | `SET_RT_ENABLE` | `0x45` | SET | liga ou desliga o rapid trigger por lado | NÃO IMPLEMENTADO | `82819faf.js@3769` (`set快速触发使能`) |
+| CH585 · mouse | `GET_ALL_PARAMS_0` | `0x9F` | GET | lê o bloco inteiro num frame | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/mouse_basic.rs:222` (`get_all_params_0`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `SET_MAG_AXIS_TOP_CAL` | `0x40` | SET | calibração do topo do eixo magnético: `[0x40, valor]` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:86` (`set_top_calibration`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `SET_MAG_AXIS_BOTTOM_CAL` | `0x41` | SET | calibração da base do eixo magnético: `[0x41, valor]` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:91` (`set_bottom_calibration`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `SET_RELEASE_TRAVEL` | `0x42` | SET | nível de liberação por lado: esquerda em `[1, valor]`, direita em `[3, valor]`, ou as duas | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:97` (`set_release_travel`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `SET_PRESS_TRAVEL` | `0x43` | SET | nível de pressionamento por lado, mesmo leiaute do 0x42 | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:103` (`set_press_travel`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `SET_RT_INTERVAL` | `0x44` | SET | intervalo do rapid trigger por lado: `[1, valor]` ou `[3, valor]` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:109` (`set_rt_interval`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `SET_RT_ENABLE` | `0x45` | SET | liga ou desliga o rapid trigger por lado | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:115` (`set_rt_enable`); golden `ch585-codec/tests/golden/onda_c.json` |
 | CH585 · mouse | `SET_KEY_TRAVEL` | `0x46` | SET | frame de 64 B só com o opcode e corpo zerado, à espera de ACK; o nome diz "obter curso" mas o método é de escrita | SEMÂNTICA NÃO DETERMINADA | `82819faf.js@4025` (`set获取按键行程`); falta captura da resposta e de quem inicia o stream |
-| CH585 · mouse | `SET_LEVEL_AUTO_REPORT` | `0x47` | SET | `[0x47, 0 ou 1]` liga o upload automático quando o nível muda | NÃO IMPLEMENTADO | `82819faf.js@4168` (`set档位变化自动上传`) |
-| CH585 · mouse | `SET_HAPTIC_STRENGTH` | `0x48` | SET | intensidade do motor háptico por lado: `[1, valor]` ou `[3, valor]` | NÃO IMPLEMENTADO | `82819faf.js@4418` (`set马达震动强度`) |
-| CH585 · mouse | `SET_CLEAR_BINDING` | `0x6e` | SET | `[0x6E, 0xAA, 0x55, bt, 24g]` limpa os vínculos e liga ou desliga BT e 24G | NÃO IMPLEMENTADO | `82819faf.js@1678` (`Set_设置清除绑定信息`) |
-| CH585 · mouse | `GET_MAG_AXIS_TOP_CAL` | `0xc0` | GET | lê ADC esquerdo e direito como u16 e as flags de calibração 0xAA | NÃO IMPLEMENTADO | `82819faf.js@1910` (`get磁轴顶部校准`) |
-| CH585 · mouse | `GET_MAG_AXIS_BOTTOM_CAL` | `0xc1` | GET | mesmo leiaute do 0xC0, para a base | NÃO IMPLEMENTADO | `82819faf.js@2245` (`get磁轴底部校准`) |
-| CH585 · mouse | `GET_RELEASE_TRAVEL` | `0xc2` | GET | esquerda no byte 1 e direita no byte 2 | NÃO IMPLEMENTADO | `82819faf.js@2943` (`get释放行程档位`) |
-| CH585 · mouse | `GET_PRESS_TRAVEL` | `0xc3` | GET | leitura do pressionamento com piso 1 em cada lado | NÃO IMPLEMENTADO | `82819faf.js@3066` (`get按下行程档位`) |
-| CH585 · mouse | `GET_RT_INTERVAL` | `0xc4` | GET | leitura do intervalo do rapid trigger, piso 1 | NÃO IMPLEMENTADO | `82819faf.js@3467` (`get快速触发行程间隔`) |
-| CH585 · mouse | `GET_RT_ENABLE` | `0xc5` | GET | estado do rapid trigger por lado | NÃO IMPLEMENTADO | `82819faf.js@3864` (`get快速触发使能`) |
-| CH585 · mouse | `GET_HAPTIC_STRENGTH` | `0xc8` | GET | intensidade do motor nos bytes 1 e 2 | NÃO IMPLEMENTADO | `82819faf.js@4513` (`get马达震动强度`) |
+| CH585 · mouse | `SET_LEVEL_AUTO_REPORT` | `0x47` | SET | `[0x47, 0 ou 1]` liga o upload automático quando o nível muda | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:132` (`set_level_auto_report`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `SET_HAPTIC_STRENGTH` | `0x48` | SET | intensidade do motor háptico por lado: `[1, valor]` ou `[3, valor]` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:138` (`set_haptic_strength`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `SET_CLEAR_BINDING` | `0x6e` | SET | `[0x6E, 0xAA, 0x55, bt, 24g]` limpa os vínculos e liga ou desliga BT e 24G | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:152` (`clear_binding`, `6E AA 55 bt 24g`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `GET_MAG_AXIS_TOP_CAL` | `0xc0` | GET | lê ADC esquerdo e direito como u16 e as flags de calibração 0xAA | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:161` (`get_top_calibration`) com decoder em `:215`; golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `GET_MAG_AXIS_BOTTOM_CAL` | `0xc1` | GET | mesmo leiaute do 0xC0, para a base | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:166` (`get_bottom_calibration`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `GET_RELEASE_TRAVEL` | `0xc2` | GET | esquerda no byte 1 e direita no byte 2 | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:171` (`get_release_travel`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `GET_PRESS_TRAVEL` | `0xc3` | GET | leitura do pressionamento com piso 1 em cada lado | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:176` (`get_press_travel`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `GET_RT_INTERVAL` | `0xc4` | GET | leitura do intervalo do rapid trigger, piso 1 | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:181` (`get_rt_interval`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `GET_RT_ENABLE` | `0xc5` | GET | estado do rapid trigger por lado | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:186` (`get_rt_enable`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · mouse | `GET_HAPTIC_STRENGTH` | `0xc8` | GET | intensidade do motor nos bytes 1 e 2 | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/magnetic.rs:191` (`get_haptic_strength`); golden `ch585-codec/tests/golden/onda_c.json` |
 | CH585 · receptor | `SET_LEDPARAM` | `0x19` | SET | LED do receptor | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/receiver_led.rs:88` |
 | CH585 · receptor | `GET_LEDPARAM` | `0x99` | GET | lê o LED do receptor | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/receiver_led.rs:109` |
 | CH585 · receptor | `SET_RESERT` | `0x1A` | SET | o vendor chama de reset; o hub chama `0x1A` de `RESET_RECEIVER_LED` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/receiver_led.rs:175`, `transport.rs:188` |
 | CH585 · receptor | `GETOLED_VERSION` | `0xAD` | GET | versão da tela | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/screen.rs:780` |
-| CH585 · receptor | `GETTFTLCDDATA` | `0xA5` | GET | lê um quadro RGB565 da tela | NÃO IMPLEMENTADO | `sonix-codec/src/screen.rs:43-71` só tem o lado de escrita |
-| CH585 · receptor | `GET_SCREEN_24BITDATA` | `0xA9` | GET | lê um quadro 24-bit | NÃO IMPLEMENTADO | `sonix-codec/src/screen.rs:43-71` só tem o lado de escrita |
+| CH585 · receptor | `GETTFTLCDDATA` | `0xA5` | GET | lê um quadro RGB565 da tela | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/receiver.rs:98` (`get_tft_lcd_data`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · receptor | `GET_SCREEN_24BITDATA` | `0xA9` | GET | lê um quadro 24-bit | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/receiver.rs:103` (`get_screen_24bit_data`); golden `ch585-codec/tests/golden/onda_c.json` |
 | CH585 · receptor | `SETTFTLCDDATA` | `0x25` | SET | grava um pedaço RGB565 | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/screen.rs:196` e `:363` |
 | CH585 · receptor | `SET_SCREEN_24BITDATA` | `0x29` | SET | grava um pedaço RGB888 | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/screen.rs:363` |
 | CH585 · receptor | `SET_OLEDCLOCK` | `0x28` | SET | relógio da tela | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/screen.rs:633` |
 | CH585 · receptor | `SET_FLASHCHIPERASSE` | `0xAC` | SET | limpa a tela; o enum de teclado usa 44 (`0x2C`) para o nome parecido | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/screen.rs:595` |
-| CH585 · receptor | `SET_MENU` | `0x2F` | SET | liga/desliga o menu da tela | NÃO IMPLEMENTADO | `sonix-codec/src/screen.rs:43-71` não tem `0x2F` |
+| CH585 · receptor | `SET_MENU` | `0x2F` | SET | liga/desliga o menu da tela | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/receiver.rs:111` (`set_screen_menu`); golden `ch585-codec/tests/golden/onda_c.json` |
 | CH585 · receptor | `GET_MENU` | `0xAF` | GET | intenção obscura; o leitor do vendor parece copiado de `getOledVersion` | SEMÂNTICA NÃO DETERMINADA | `sonix-codec/src/screen.rs:43-71` não tem `0xAF` |
-| CH585 · receptor | `GET_REV` | `0xF0` | GET | versão USB do receptor | NÃO IMPLEMENTADO | `ch585-codec/src/info.rs:31` só lê `0x8F` do mouse |
-| CH585 · receptor | `GET_RF_VERSION` | `0xFB` | GET | versão de RF do receptor | NÃO IMPLEMENTADO | `ch585-codec/src/opcodes.rs:165-211` não tem `0xFB` |
+| CH585 · receptor | `GET_REV` | `0xF0` | GET | versão USB do receptor | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/receiver.rs:116` (`get_usb_version`); golden `ch585-codec/tests/golden/onda_c.json` |
+| CH585 · receptor | `GET_RF_VERSION` | `0xFB` | GET | versão de RF do receptor | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/receiver.rs:121` (`get_rf_version`); golden `ch585-codec/tests/golden/onda_c.json` |
 | CH585 · receptor | `GET_DEVICE_IS_BOOT` | `0xF7` | GET | o mesmo `0xF7` é o poll de status do relay (`dongle.rs:106`) | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/dongle.rs:106` |
-| CH585 · receptor | `GET_OLED_BOOT` | `0xB0` | GET | confirma entrada no bootloader da tela | NÃO IMPLEMENTADO | ausência: `ch585-codec/src/opcodes.rs:165-211` não tem `0xB0` |
-| CH585 · receptor | `GET_OLED_BOOTSTART` | `0xB1` | GET | confere o checksum do firmware gravado | NÃO IMPLEMENTADO | ausência: `ch585-codec/src/opcodes.rs:165-211` não tem `0xB1` |
-| CH585 · receptor | `GETTFTFLASHDATA` | `0xB2` | GET | prepara a gravação da flash da tela | NÃO IMPLEMENTADO | ausência: `ch585-codec/src/opcodes.rs:165-211` não tem `0xB2` |
-| CH585 · receptor | `SET_OLED_BOOT` | `0x30` | SET | entra no bootloader da tela | NÃO IMPLEMENTADO | ausência deliberada: `sonix-codec/src/profile.rs:152` mantém `bootloader: false` |
-| CH585 · receptor | `SET_OLED_BOOTSTART` | `0x31` | SET | inicia a gravação | NÃO IMPLEMENTADO | ausência deliberada: `sonix-codec/src/profile.rs:152` |
-| CH585 · receptor | `SETTFTFLASHDATA` | `0x32` | SET | escreve a flash da tela | NÃO IMPLEMENTADO | ausência deliberada: `sonix-codec/src/profile.rs:152` |
+| CH585 · receptor | `GET_OLED_BOOT` | `0xB0` | GET | confirma entrada no bootloader da tela | RECUSADO COM MOTIVO | `ch585-codec/src/receiver.rs:168` lista em `REFUSED`; nenhuma função monta os bytes — boot da tela, §6 |
+| CH585 · receptor | `GET_OLED_BOOTSTART` | `0xB1` | GET | confere o checksum do firmware gravado | RECUSADO COM MOTIVO | `ch585-codec/src/receiver.rs:168` lista em `REFUSED`; nenhuma função monta os bytes — checksum do firmware da tela, §6 |
+| CH585 · receptor | `GETTFTFLASHDATA` | `0xB2` | GET | prepara a gravação da flash da tela | RECUSADO COM MOTIVO | `ch585-codec/src/receiver.rs:168` lista em `REFUSED`; nenhuma função monta os bytes — flash da tela, §6 |
+| CH585 · receptor | `SET_OLED_BOOT` | `0x30` | SET | entra no bootloader da tela | RECUSADO COM MOTIVO | `ch585-codec/src/receiver.rs:168` lista em `REFUSED`; nenhuma função monta os bytes — boot da tela, §6 |
+| CH585 · receptor | `SET_OLED_BOOTSTART` | `0x31` | SET | inicia a gravação | RECUSADO COM MOTIVO | `ch585-codec/src/receiver.rs:168` lista em `REFUSED`; nenhuma função monta os bytes — flash da tela, §6 |
+| CH585 · receptor | `SETTFTFLASHDATA` | `0x32` | SET | escreve a flash da tela | RECUSADO COM MOTIVO | `ch585-codec/src/receiver.rs:168` lista em `REFUSED`; nenhuma função monta os bytes — flash da tela, §6 |
 | SONIX · B (0xFF13) | `START` | `0x18` | SET | abre a sessão de escrita | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/session.rs:22` |
 | SONIX · B (0xFF13) | `COMMIT` | `0x02` | SET | confirma o bloco | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/session.rs:25` |
 | SONIX · B (0xFF13) | `FINISH` | `0xF0` | SET | fecha a sessão; sem ele a placa recusa por ~2 s | IMPLEMENTADO NÃO TESTADO | `sonix-codec/src/session.rs:28` |
@@ -337,7 +337,7 @@ Nenhuma outra família tem placa nesta bancada; ausência de prova ali é ausên
 | 睿联威 · RLW | `get/setLightingConfig(side)` | `0x08` | ambos | efeito da luz lateral | IMPLEMENTADO NÃO TESTADO | `crates/ruilianwei-codec/src/lighting.rs:135, 182` |
 | 睿联威 · RLW | `getCustomNumber` | `0x09` | ambos | cor por tecla | IMPLEMENTADO NÃO TESTADO | `crates/ruilianwei-codec/src/lighting.rs:338-388` |
 | 睿联威 · RLW | `getLightingList(main)` | `0x0A` | host→dev | lista de efeitos da luz principal | IMPLEMENTADO NÃO TESTADO | `crates/ruilianwei-codec/src/lighting.rs:209` |
-| 睿联威 · RLW | `bootloader` | `0x0B` | host→dev | reinicia no bootloader | NÃO IMPLEMENTADO | ausente da enumeração `Command` em `crates/ruilianwei-codec/src/frame.rs:40-78` |
+| 睿联威 · RLW | `bootloader` | `0x0B` | host→dev | reinicia no bootloader | RECUSADO COM MOTIVO | `ch585-codec/src/rlw.rs:44` (`BOOTLOADER_OPCODE` + `REFUSED_REASON`) e `refusals.rs:100`; sem builder — bootloader, §6 |
 | 睿联威 · RLW | `initProduct` | `0x0D` | host→dev | identifica o modelo | IMPLEMENTADO NÃO TESTADO | `crates/ruilianwei-codec/src/identify.rs:47` |
 | 睿联威 · RLW | `getFnKey` | `0x0E` | host→dev | estado do Fn lock | IMPLEMENTADO NÃO TESTADO | `crates/ruilianwei-codec/src/fn_lock.rs:16` |
 | 睿联威 · RLW | `settings` | `0x14` | ambos | Win Lock, reset de teclado e modo 6K/NKRO | IMPLEMENTADO NÃO TESTADO | `crates/ruilianwei-codec/src/settings.rs:30, 41` (parcial: sono, reset `[1]=2` e gamepad não estão no codec) |
@@ -348,34 +348,33 @@ Nenhuma outra família tem placa nesta bancada; ausência de prova ali é ausên
 | 睿联威 · RLW | `rlw_open_adc` | `0x23` | ambos | stream de tensão por tecla | IMPLEMENTADO NÃO TESTADO | `crates/ruilianwei-codec/src/adc.rs:19-47` |
 | 睿联威 · RLW | `rlw_socd_*` | `0x24` | ambos | SOCD | IMPLEMENTADO NÃO TESTADO | `crates/ruilianwei-codec/src/socd.rs:79-125` |
 | 睿联威 · RLW | `rlw_switch_*` | `0x25` | ambos | tipo de eixo por tecla | IMPLEMENTADO NÃO TESTADO | `crates/ruilianwei-codec/src/shaft.rs:24-88` |
-| 睿联威 · RLW | `dead band` | `0x26` | ambos | zona morta | NÃO IMPLEMENTADO | comando ausente de `crates/ruilianwei-codec/src/frame.rs:40-78`; evidência vendor em `re/vendor/hid-manager.pretty.js:1799-1865` |
+| 睿联威 · RLW | `dead band` | `0x26` | ambos | zona morta | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/rlw.rs:77` (`dead_band_write`) e leitura em `:65`, pacote de 63 B; golden `ch585-codec/tests/golden/onda_c.json` |
 | Pan1080 · mouse | `FEA_CMD_SET_RESERT` | `0x02` | SET | `[0x02]` reinicia a MCU; o vendor espera ACK e dorme | RECUSADO COM MOTIVO | `fde61d29.js@11884` (`reset`) monta o frame de 1 byte; reset fora de escopo por política (§6) |
-| Pan1080 · mouse | `FEA_CMD_SET_REPORT` | `0x04` | SET | taxa de polling: `[0x04, perfil, código]`, com 1000→1, 500→2, 250→4, 125→8 | NÃO IMPLEMENTADO | `fde61d29.js@7789` (`setReportRate`) |
-| Pan1080 · mouse | `FEA_CMD_SET_PROFILE` | `0x05` | SET | troca o perfil ativo: `[0x05, perfil]` | NÃO IMPLEMENTADO | `fde61d29.js@7955` (`setCurrentProfile`) |
-| Pan1080 · mouse | `FEA_CMD_SET_KEYMATRIX` | `0x09` | SET | keymap em 2 páginas de 56 B: `[0x09, perfil, 64, 0, página, 56 B]` | NÃO IMPLEMENTADO | `fde61d29.js@9087` (`setKeyConfig`) |
-| Pan1080 · mouse | `FEA_CMD_SET_MACRO_SIMPLE` | `0x16` | SET | macro em até 5 páginas de 56 B: `[0x16, perfil, página, 56, último]` | NÃO IMPLEMENTADO | `fde61d29.js@9813` (`_setMacro`) |
-| Pan1080 · mouse | `FEA_CMD_MOUSE_SET_KEYMATRIX` | `0x50` | SET | grava uma tecla: `[0x50, perfil, índice]` com os 4 B de função em 8..11 | NÃO IMPLEMENTADO | `fde61d29.js@8477` (`setKeyConfigSimple`) |
-| Pan1080 · mouse | `FEA_CMD_MOUSE_SET_OPTIONPARAM0` | `0x53` | SET | bloco de opções do mouse de 64 B: perfil, polling, debounce, flags de energia e superfície, luz em 24, logo em 32, sleep em 40, sensibilidade em 50..52, lift e snap em 53, cores de bateria em 54..59 e carga em 60 | NÃO IMPLEMENTADO | `fde61d29.js@5951` (`setMouseOption0`) e `bf925499.js@1047`, que dobra o debounce |
-| Pan1080 · mouse | `FEA_CMD_MOUSE_SET_OPTIONPARAM1` | `0x54` | SET | tabela de DPI: `[0x54, perfil, atual, contagem]` com X u16 em 8, Y u16 em 24 e RGB em 40 | NÃO IMPLEMENTADO | `fde61d29.js@7508` (`setMouseOption1`) |
+| Pan1080 · mouse | `FEA_CMD_SET_REPORT` | `0x04` | SET | taxa de polling: `[0x04, perfil, código]`, com 1000→1, 500→2, 250→4, 125→8 | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/pan1080.rs:81` (`set_report_rate`); golden `ch585-codec/tests/golden/onda_c.json` |
+| Pan1080 · mouse | `FEA_CMD_SET_PROFILE` | `0x05` | SET | troca o perfil ativo: `[0x05, perfil]` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/pan1080.rs:87` (`set_profile`); golden `ch585-codec/tests/golden/onda_c.json` |
+| Pan1080 · mouse | `FEA_CMD_SET_KEYMATRIX` | `0x09` | SET | keymap em 2 páginas de 56 B: `[0x09, perfil, 64, 0, página, 56 B]` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/pan1080.rs:96` (`set_keymap_page`); golden `ch585-codec/tests/golden/onda_c.json` |
+| Pan1080 · mouse | `FEA_CMD_SET_MACRO_SIMPLE` | `0x16` | SET | macro em até 5 páginas de 56 B: `[0x16, perfil, página, 56, último]` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/pan1080.rs:107` (`set_macro_page`); golden `ch585-codec/tests/golden/onda_c.json` |
+| Pan1080 · mouse | `FEA_CMD_MOUSE_SET_KEYMATRIX` | `0x50` | SET | grava uma tecla: `[0x50, perfil, índice]` com os 4 B de função em 8..11 | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/pan1080.rs:126` (`set_key_simple`); golden `ch585-codec/tests/golden/onda_c.json` |
+| Pan1080 · mouse | `FEA_CMD_MOUSE_SET_OPTIONPARAM0` | `0x53` | SET | bloco de opções do mouse de 64 B: perfil, polling, debounce, flags de energia e superfície, luz em 24, logo em 32, sleep em 40, sensibilidade em 50..52, lift e snap em 53, cores de bateria em 54..59 e carga em 60 | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/pan1080.rs:241` (`set_mouse_option0`); golden `ch585-codec/tests/golden/onda_c.json` |
+| Pan1080 · mouse | `FEA_CMD_MOUSE_SET_OPTIONPARAM1` | `0x54` | SET | tabela de DPI: `[0x54, perfil, atual, contagem]` com X u16 em 8, Y u16 em 24 e RGB em 40 | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/pan1080.rs:287` (`set_mouse_option1`); golden `ch585-codec/tests/golden/onda_c.json` |
 | Pan1080 · mouse | `FEA_CMD_SET_DOWNCOUNT` | `0x55` | SET | frame de 24 B com o valor no byte 8; o que conta (sleep, desligamento, timer) não está estabelecido | SEMÂNTICA NÃO DETERMINADA | `fde61d29.js@12097` (`setCountDown`); falta captura do aparelho antes e depois de o valor estourar |
-| Pan1080 · mouse | `FEA_CMD_SET_CONTROLRECOIL` | `0x60` | SET | tabela de recuo em páginas de 56 B de triplas (delay, X, Y): `[0x60, perfil, página, tamanho, último]` | NÃO IMPLEMENTADO | `fde61d29.js@10952` (`_setGun`) |
-| Pan1080 · mouse | `FEA_CMD_GET_REV` | `0x80` | GET | versão de firmware lida dos bytes 1 e 2; no 8K o mesmo frame é `getRFVersion` | NÃO IMPLEMENTADO | `fde61d29.js@11490` (`getUSBVersion`) e `700c063d.js@330` (`getRFVersion`) |
+| Pan1080 · mouse | `FEA_CMD_SET_CONTROLRECOIL` | `0x60` | SET | tabela de recuo em páginas de 56 B de triplas (delay, X, Y): `[0x60, perfil, página, tamanho, último]` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/pan1080.rs:320` (`set_recoil_page`); golden `ch585-codec/tests/golden/onda_c.json` |
+| Pan1080 · mouse | `FEA_CMD_GET_REV` | `0x80` | GET | versão de firmware lida dos bytes 1 e 2; no 8K o mesmo frame é `getRFVersion` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/pan1080.rs:345` (`get_version_0x80`); golden `ch585-codec/tests/golden/onda_c.json` |
 | Pan1080 · mouse | `FEA_CMD_GETOLED_VERSION` | `0xad` | GET | pede versão; o 8K usa o mesmo 173 como `getUSBVersion`, então quem responde (painel ou USB) não está separado | SEMÂNTICA NÃO DETERMINADA | `700c063d.js@175` (`getUSBVersion` manda 173); a base declara `getOledVersion` vazio |
-| Pan1080 · mouse | `FEA_CMD_MOUSE_GET_KEYMATRIX` | `0xd0` | GET | lê a matriz de teclas do mouse: `[0xD0, perfil]` | NÃO IMPLEMENTADO | `fde61d29.js@9290` (`_getKeyMatrix`) |
-| Pan1080 · mouse | `FEA_CMD_MOUSE_GET_OPTIONPARAM0` | `0xd3` | GET | lê o bloco de 64 B de opções, mesmo leiaute do 0x53 | NÃO IMPLEMENTADO | `fde61d29.js@6052` e `bf925499.js@1148` (`getMouseOption0`) |
-| Pan1080 · mouse | `FEA_CMD_MOUSE_GET_OPTIONPARAM1` | `0xd4` | GET | lê a tabela de DPI: `[0xD4, índice]` | NÃO IMPLEMENTADO | `fde61d29.js@6867` (`getMouseOption1`) |
+| Pan1080 · mouse | `FEA_CMD_MOUSE_GET_KEYMATRIX` | `0xd0` | GET | lê a matriz de teclas do mouse: `[0xD0, perfil]` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/pan1080.rs:350` (`get_keymap`); golden `ch585-codec/tests/golden/onda_c.json` |
+| Pan1080 · mouse | `FEA_CMD_MOUSE_GET_OPTIONPARAM0` | `0xd3` | GET | lê o bloco de 64 B de opções, mesmo leiaute do 0x53 | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/pan1080.rs:356` (`get_mouse_option0`); golden `ch585-codec/tests/golden/onda_c.json` |
+| Pan1080 · mouse | `FEA_CMD_MOUSE_GET_OPTIONPARAM1` | `0xd4` | GET | lê a tabela de DPI: `[0xD4, índice]` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/pan1080.rs:361` (`get_mouse_option1`); golden `ch585-codec/tests/golden/onda_c.json` |
 | Pan1080 · mouse | `FEA_CMD_SET_WANGBA_RESET` | `0xd6` | GET | apesar do nome SET, é pedido com resposta no byte 1 e restaura a configuração de fábrica | RECUSADO COM MOTIVO | `210f50c8.js@242` (`getWangBaReset`); reset de fábrica fora de escopo (§6) |
-| Pan1080 · mouse | `FEA_CMD_GET_CONTROLRECOIL` | `0xe0` | GET | lê o recuo em 4 páginas: `[0xE0, perfil, página]` | NÃO IMPLEMENTADO | `fde61d29.js@11342` (`getGun`) |
-| Pan1080 · mouse | `GET_DEVICE_IS_BOOT` | `0xf7` | GET | pergunta se o aparelho está em boot: resposta com os bytes 7 e 8 iguais a 1 | NÃO IMPLEMENTADO | `fde61d29.js@12242` (`getDeviceIsBoot`) |
-| transporte · 24G/dongle | `STATUS_POLL_BT` | `0x77` | SET | escrita de 1 byte `[0x77]` para acordar e pollar o status no transporte Bluetooth; a leitura vem depois | NÃO IMPLEMENTADO | `index.e985458e.js@216617` (`checkStatus`) e `@216775` (`instantlyCheckStatus`) |
+| Pan1080 · mouse | `FEA_CMD_GET_CONTROLRECOIL` | `0xe0` | GET | lê o recuo em 4 páginas: `[0xE0, perfil, página]` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/pan1080.rs:366` (`get_recoil`); golden `ch585-codec/tests/golden/onda_c.json` |
+| Pan1080 · mouse | `GET_DEVICE_IS_BOOT` | `0xf7` | GET | pergunta se o aparelho está em boot: resposta com os bytes 7 e 8 iguais a 1 | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/pan1080.rs:373` (`get_device_is_boot`); golden `ch585-codec/tests/golden/onda_c.json` |
+| transporte · 24G/dongle | `STATUS_POLL_BT` | `0x77` | SET | escrita de 1 byte `[0x77]` para acordar e pollar o status no transporte Bluetooth; a leitura vem depois | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/relay.rs:27` (`status_poll_bt`, 1 byte cru sem checksum); golden `ch585-codec/tests/golden/onda_c.json` |
 | transporte · 24G/dongle | `RELAY_TARGET` | `0xf6` | SET | seleciona o alvo do relay 24G: `[0xF6, 10 teclado, 5 mouse, 13 ambos]` | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/receiver.rs:102` (`select_target`); `index.e985458e.js@206583` |
 | transporte · 24G/dongle | `RELAY_RELEASE` | `0xfc` | SET | libera a resposta relayada para leitura: `[0xFC]` | IMPLEMENTADO NÃO TESTADO | `royuan-codec/src/receiver.rs:107` (`release`); `index.e985458e.js@209530` |
-| transporte · 24G/dongle | `RELAY_SEND_LEN` | `0xfe` | SET | anuncia ao dongle o tamanho do bloco que vem: `[0xFE, tamanho]` | NÃO IMPLEMENTADO | `index.e985458e.js@209620` (`___dongleNoticeSendLenByFe`); nada em `royuan-codec` |
+| transporte · 24G/dongle | `RELAY_SEND_LEN` | `0xfe` | SET | anuncia ao dongle o tamanho do bloco que vem: `[0xFE, tamanho]` | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/relay.rs:32` (`notice_send_len`, frame de 2 B `[0xFE, n]`); golden `ch585-codec/tests/golden/onda_c.json` |
 | transporte · 24G/dongle | `ENTER_BOOTLOADER_USB` | `0x7f` | SET | entra no bootloader USB: `7F 55 AA 55 AA 00 00` | RECUSADO COM MOTIVO | `index.e985458e.js@79236` (`boot_usb`); bootloader fora de escopo (§6) |
 | transporte · 24G/dongle | `ENTER_BOOTLOADER_RF` | `0xf8` | SET | entra no bootloader de RF: `F8 55 AA 55 AA 00 00` e depois poll de 0xF7 até os bytes 7 e 8 valerem 1 | RECUSADO COM MOTIVO | `index.e985458e.js@79443` (`boot_rf`); bootloader fora de escopo (§6) |
 | transporte · 24G/dongle | `OTA_DATA` | `payload` | DATA | bloco de firmware: 64 B por `sendMsg`, primeiro byte é dado e não opcode | RECUSADO COM MOTIVO | `index.e985458e.js@78631` (`upgradeFirmware`); OTA fora de escopo (§6) |
-| áudio · A5 5A | `A5_5A_FRAME` | `0xa5` | SET | header `A5 5A`, control, tamanho, paramCode, dados e terminador 0x16; `whoAmI` usa control 17 com param 255 e `setVolume` usa control 18 com param 2 | NÃO IMPLEMENTADO | `51139f2c.js@833` (`___encodeData`); `epomaker-music/src/frame.rs:161` só monta o frame 52 59 |
-<!-- END main-table -->
+| áudio · A5 5A | `A5_5A_FRAME` | `0xa5` | SET | header `A5 5A`, control, tamanho, paramCode, dados e terminador 0x16; `whoAmI` usa control 17 com param 255 e `setVolume` usa control 18 com param 2 | IMPLEMENTADO NÃO TESTADO | `ch585-codec/src/audio.rs:66` (`encode`) com `who_am_i` em `:86` e `set_volume` em `:95`; golden `ch585-codec/tests/golden/onda_c.json` |<!-- END main-table -->
 
 ## 1. Royuan — gen2 (50) e yc500 (52)
 
@@ -404,8 +403,8 @@ com essa ressalva na evidência.
 | `SET_FN` / `GET_FN` | `0x10` / `0x90` | `0x10` / `0x90` | mesmo número, header diferente (gen2 tem byte de SO na frente) |
 | `SET_MULTI_MAGNETISM` / `GET_MULTI_MAGNETISM` | `0x65` / `0xE5` | `0x65` / `0xE5` | iguais nas duas; o `sub` é que muda |
 
-**Gen2 — 50 linhas: 8 provadas, 28 implementadas sem prova, 12 faltando (2 com semântica
-aberta), 2 recusadas.**
+**Gen2 — 50 linhas: 8 provadas, 38 implementadas sem prova, 0 faltando, 2 recusadas, 2 com
+semântica aberta.**
 Os oito provados são `SET_KEYMATRIX 0x0A`, `GET_PROFILE 0x84`, `GET_LEDPARAM 0x87`,
 `GET_KEYMATRIX 0x8A`, `GET_USB_VERSION 0x8F`, `GET_FN 0x90`, `SET_MULTI_MAGNETISM 0x65` e
 `GET_MULTI_MAGNETISM 0xE5`. As recusas são `SET_RESERT 0x01` (blocklist de aceitação) e o
@@ -418,7 +417,14 @@ Duas semânticas abertas: `GET_LEDONOFF 0x85`, cujo nome diz LED on/off mas o ve
 chama de `getKbPowerSaveMode`, e o par de escrita `SET_LEDONOFF 0x05`, montado em
 `9fc7ce46.js` sobre a mesma dúvida (byte 3 igual a 1 ou 0).
 
-**Yc500 — 52 linhas: 0 provadas, 33 implementadas sem prova, 18 faltando, 1 recusada.**
+**Os dez que faltavam ganharam frame.** `SET_USERGIF 0x12`, o trio `SET_MAGNETISM_*`
+(`0x1B`/`0x1C`/`0x1E`), `SET_SKU 0x50`, as leituras de quadro `0xA5`/`0xA9`, as versões
+`0xAD`/`0xAE` e `sendSyncColor 0x0F` saíram de `NÃO IMPLEMENTADO` para `IMPLEMENTADO NÃO
+TESTADO`: `royuan-codec/src/{user_gif,magnetism_ctl,sku,screen_data,sync_color}.rs` monta
+o frame e `royuan-codec/tests/onda_b_golden.rs` compara byte a byte com o bundle. Nenhum
+tocou placa, então nenhum vira `PROVADO`.
+
+**Yc500 — 52 linhas: 0 provadas, 51 implementadas sem prova, 0 faltando, 1 recusada.**
 Nenhum yc500 foi medido na HE65 V2 (a placa é gen2), então o teto aqui é implementação sem
 prova. Três defeitos ficam registrados para não virarem surpresa: `decode_profile` fixa
 `0x84` no `classify_echo` (`read.rs:960`), então a resposta `0x85` seria recusada; o decode
@@ -427,28 +433,35 @@ de `GET_SLEEPTIME` lê 8..16 enquanto o yc500 devolve em 1..8; e o `*4` do perfi
 comandos só existem no ramo Yc3121 8K (`0x04`, `0x84`, `0xF0` e o `0x0B` da base): por isso
 o codec gen2 recusa report-rate em yc500, e o 8K precisa da sua própria linha.
 
-**Os 30 comandos que faltam** estão agrupados em §5, por assunto e por custo. Em resumo:
-animação GIF por tecla (3), calibração/stream magnético (8), leitura de quadro TFT/OLED (4),
-versões de painel (4), opções e painel (4), SKU gen2 (1), cor sincronizada e LEDONOFF (2),
-polling do yc500 8K (3), macro da base yc500 (1).
+**Os dezoito que faltavam ganharam frame**, inclusive `SET_OLEDWEATHER 0x2A`, cujo builder
+de 64 B mora na CLI (`epomaker-cli/src/extras_cmd.rs:522`) porque o leiaute é um recorde de
+três previsões, não um campo do codec. `kboption`, `report_rate`, `user_gif`,
+`magnetism_ctl`, `screen_data` e `macro_blob` cobrem o resto; `onda_b_golden.rs` prova cada
+frame. Zero linhas Royuan continuam sem frame; as duas semânticas abertas do gen2 não são
+lacuna de código, são dúvida de nome que §5 mantém fora da lista de trabalho. As recusas
+continuam as mesmas (`0x01`/`0x02` da blocklist e o OTA `0xBA`).
 
 ## 2. CH585 (mouse e receptor) e SONIX — 119 linhas
 
-**CH585 — 87 linhas (66 mouse + 21 receptor): 0 provadas, 43 implementadas, 42 faltando
-(3 com semântica aberta), 2 recusadas.** O mouse é `CommonMSCH585` (`960b540a.js`), frame de 64 B com checksum no byte
+**CH585 — 87 linhas (66 mouse + 21 receptor): 0 provadas, 73 implementadas, 3 faltando,
+8 recusadas, 3 com semântica aberta.** O mouse é `CommonMSCH585` (`960b540a.js`), frame de 64 B com checksum no byte
 7; o receptor é `CommonDgCh585` (`80abe9f8.js`) sobre `CommonDongle` (`fb90a2fd.js`), com o
 serviço de boot/tela em `020f657e.js`. Nenhum mouse CH585 existe nesta bancada, por isso
-zero provas — inclusive nos 43 frames que o código monta byte a byte. As duas recusas são o
-LED do corpo (`0x17`/`0x97`): o payload está publicado no chunk, mas a crate recusa antes de
-decidir se o leiaute do app v4 é o mesmo da EM5 PRO.
+zero provas — inclusive nos 73 frames que o código monta byte a byte. Oito recusas: o LED do
+corpo (`0x17`/`0x97`), cujo payload está publicado mas a crate recusa antes de decidir se o
+leiaute do app v4 é o mesmo da EM5 PRO, e o bloco de boot/flash da tela do receptor
+(`0x30`–`0x32`, `0xB0`–`0xB2`), que fica sem builder por risco de brick (§6).
 
 **O bloco que faltava é o eixo magnético do mouse.** O chunk `82819faf.js` (`CommonMsNRF54L`)
 publica 17 comandos que não estavam no mapa: calibração de topo e base (`0x40`/`0xC0`,
 `0x41`/`0xC1`), nível de liberação e de pressionamento (`0x42`/`0xC2`, `0x43`/`0xC3`),
 intervalo e liga/desliga do rapid trigger (`0x44`/`0xC4`, `0x45`/`0xC5`), intensidade do motor
 háptico (`0x48`/`0xC8`), upload automático na troca de nível (`0x47`) e limpeza de vínculo
-(`0x6E`). O `0x46` (`set获取按键行程`) fica com semântica aberta: manda só o opcode, corpo
-zerado, e espera ACK — o nome promete leitura, o método é escrita.
+(`0x6E`). Todo esse bloco tem builder em `ch585-codec/src/magnetic.rs` e golden em
+`tests/golden/onda_c.json`; o `0x46` (`set获取按键行程`) continua com semântica aberta —
+manda só o opcode, corpo zerado, e espera ACK: o nome promete leitura, o método é escrita.
+Três comandos do mouse seguem sem frame: `0x0D`/`0x8D` (8K real, ausentes da tabela de
+opcodes) e `0x80` (`GET_BUTTON`, que o vendor nunca envia — lê tudo com `0x81`).
 
 **Três semânticas abertas** (as demais linhas são determinadas): `0x99` do mouse
 (`Get_获取按键模组`, sem chamador), `0x46` do bloco magnético e, no receptor, `0xAF`
@@ -478,7 +491,7 @@ firmware, não lacuna nossa.
 
 ## 2A. Pan1080 — 18 linhas
 
-**18 linhas: 0 provadas, 14 faltando, 2 recusadas, 2 com semântica aberta.** A pilha é
+**18 linhas: 0 provadas, 14 implementadas sem prova, 2 recusadas, 2 com semântica aberta.** A pilha é
 `CommonMsPan1080` (`fde61d29.js`), classe de mouse `type="mousePan1080"` com a tabela de
 constantes em `fde61d29.js@130` (os `FEA_CMD_*`), estendida por `CommonMs8KPan1080`
 (`700c063d.js`), por `Pan1080_g182aj3311zc21_1k_1k_3311_3m` (`bf925499.js`) e pela variante
@@ -491,6 +504,10 @@ leituras devolvem blocos de 64 B: opções do mouse (`0x53`/`0xD3`), tabela de D
 (`0x54`/`0xD4`), keymap (`0x09`/`0xD0` e a variante de uma tecla `0x50`) e recuo
 (`0x60`/`0xE0`).
 
+**O que entrou.** Os quatorze opcodes de trabalho têm builder em `ch585-codec/src/pan1080.rs`
+(blocos `0x53`/`0x54`, keymap `0x09`/`0x50`, macro e recuo, versões e o poll de boot) e
+golden em `tests/golden/onda_c.json`; nenhum tocou um mouse Pan1080.
+
 **Colisões com as famílias ROYUAN.** `0x50` é `MOUSE_SET_KEYMATRIX` aqui e `SET_SKU` no gen2;
 `0xD0` é `MOUSE_GET_KEYMATRIX` aqui e `GET_SKU` no gen2. Dentro da própria pilha, `0x05` é
 `SET_PROFILE` e `SET_LEDONOFF` no gen2 é outro `0x05` de outra família; `0x80` e `0xAD` têm
@@ -500,7 +517,7 @@ fica com semântica aberta até uma captura separar painel de USB.
 
 ## 2B. Transporte 24G/dongle — 7 linhas
 
-**7 linhas: 2 implementadas sem prova, 2 faltando, 3 recusadas.** A classe base de dispositivo
+**7 linhas: 4 implementadas sem prova, 0 faltando, 3 recusadas.** A classe base de dispositivo
 (`index.e985458e.js`) fala com o dongle por frames crus que não passam pelo `sendMsg` de
 família: `0xF6` seleciona o alvo do relay, `0xF7` lê o status (documentado na família
 `CH585 · receptor`, não é ponto de envio aqui), `0xFC` libera a resposta relayada, `0xFE`
@@ -509,30 +526,34 @@ entram no bootloader, USB e RF respectivamente, e o chunk de firmware do OTA é 
 de envio do corpus sem opcode: 64 B por `sendMsg`, primeiro byte é dado.
 
 **O que já temos.** `royuan-codec/src/receiver.rs` monta `0xF6` (`select_target`) e `0xFC`
-(`release`), com o checksum Bit7 no byte 7 e teste de vetor; nunca tocaram placa, por isso
-IMPLEMENTADO NÃO TESTADO. `0x77` e `0xFE` não têm frame nosso, e `0x7F`, `0xF8` e o bloco de
-firmware são recusa por política (§6), não lacuna.
+(`release`), com o checksum Bit7 no byte 7 e teste de vetor; `ch585-codec/src/relay.rs`
+monta `0x77` (`status_poll_bt`, 1 byte cru) e `0xFE` (`notice_send_len`, `[0xFE, n]`), sem
+casca nem checksum, como o vendor. Nenhum dos quatro tocou placa. `0x7F`, `0xF8` e o bloco
+de firmware são recusa por política (§6), não lacuna.
 
 ## 2C. Áudio A5 5A — 1 linha
 
-**1 linha: 0 faltando para o mapa, 1 não implementada.** `commonAudio` (`51139f2c.js`) monta
+**1 linha: 0 faltando, 1 implementada sem prova.** `commonAudio` (`51139f2c.js`) monta
 frames com header `A5 5A`, `control`, tamanho, `paramCode`, dados e terminador `0x16`, e os
 entrega por `sendFeature`. Dois usos aparecem: `whoAmI` (control 17, param 255, devolve o ID
 em u16 no offset 50) e `setVolume` (control 18, param 2, 0..100). Não é teclado nem mouse —
-é a classe de dispositivo de áudio do app. O nosso `epomaker-music` monta outro frame, o
-`52 59` de 64 B (`crates/epomaker-music/src/frame.rs:161`), então este protocolo continua sem
-implementação.
+é a classe de dispositivo de áudio do app. `ch585-codec/src/audio.rs:66` monta esse frame
+(`whoAmI` em `:86`, `setVolume` em `:95`) com golden em `tests/golden/onda_c.json`; o nosso
+`epomaker-music` continua montando outro frame, o `52 59` de 64 B
+(`crates/epomaker-music/src/frame.rs:161`), e é por isso que os dois protocolos convivem sem
+se confundir.
 
 ## 3. OEM SDK, VIA e 睿联威 — 68 linhas
 
-**68 linhas: 0 provadas, 62 implementadas sem prova, 2 faltando, 4 recusadas.** Nenhuma
+**68 linhas: 0 provadas, 63 implementadas sem prova, 0 faltando, 5 recusadas.** Nenhuma
 delas toca os 138 pares `FEA_CMD_*`: OEM SDK usa a enumeração `XA` e frame de 16 B (Nex Pro)
 ou cabeçalho de 8 B com report ID 6 (Nex LITE); VIA é raw HID de 32 B na usage page
 `0xFF60`; RLW é pacote de 63 B com cabeçalho de 5 B. Quatro recusas OEM (`0x18`, `0x19`,
 `0x2C`, `0x2D`) são de leiaute não publicado: só o nome existe na enumeração. As duas faltas
-RLW são `0x0B` (bootloader) e `0x26` (dead band), ambas com leiaute no SDK e nenhum código
-nosso. VIA é o único conjunto completo: 21 de 21 comandos com montagem, decodificação,
-chunking e simulador.
+RLW eram `0x0B` (bootloader) e `0x26` (dead band): o dead band agora tem builder em
+`ch585-codec/src/rlw.rs:77` (leitura em `:65`) e golden em `tests/golden/onda_c.json`; o
+`0x0B` virou recusa tipada, sem caminho de envio. VIA é o único conjunto completo: 21 de 21
+comandos com montagem, decodificação, chunking e simulador.
 
 ## 4. Serviços, conta e OTA
 
@@ -544,109 +565,27 @@ O app oficial também sobe seis executáveis (`rhythm_service` 3839, `screen_cap
 comando de teclado e por isso não entra nas 315. Detalhe e citações:
 `re/analysis/protocol-map/by-family/servicos-e-apps.md`.
 
-## 5. O que falta — 99 comandos
+## 5. O que falta — 5 comandos
 
-A lista abaixo é trabalho real, não auditoria: **30 Royuan + 42 CH585 + 2 SONIX + 2 RLW +
-4 OEM + 16 Pan1080 + 3 transporte/áudio** (VIA não falta nenhum). A ordem é custo/benefício —
-primeiro o que se implementa e se confere **sem hardware novo**, porque a HE65 V2 (gen2) já
-está na bancada. Os grupos por bancada recombinam as famílias: o grupo C leva os 2 RLW junto
-de CH585/SONIX, o grupo D leva as 4 recusas OEM e os grupos E/F são as pilhas sem bancada
-nenhuma.
+A lista de trabalho caiu de 99 para 5 linhas: 3 no mouse CH585 e 2 no SONIX. Todas as linhas
+Royuan (102), Pan1080 (14), RLW (2), transporte (2) e áudio (1) que faltavam ganharam frame;
+as recusas por política (§6) não entram nesta lista.
 
-### Grupo A — gen2, com a HE65 V2 na bancada (12)
+| família | opcode | comando | por que continua faltando |
+|---|---|---|---|
+| CH585 · mouse | `0x0D` | `SET_24G_TRUE_8K` | ausente de `ch585-codec/src/opcodes.rs:165-211`; o frame de `0x1F` não carrega o bit de 8K real |
+| CH585 · mouse | `0x8D` | `GET_24G_TRUE_8K` | idem, a leitura simétrica |
+| CH585 · mouse | `0x80` | `GET_BUTTON` | o vendor nunca envia `0x80`; lê as 16 teclas com `GET_ALL_BUTTONS 0x81` (`ch585-codec/src/buttons.rs:232`) |
+| SONIX · B (0xFF13) | — | `BOOTLOADER/DFU` | entrada de ISP; nenhum projeto aberto implementa (`sonix-codec/src/profile.rs:181`) |
+| SONIX · A (AA 55) | — | `CLOCK/SLEEP` | o leiaute do perfil A não foi transcrito; só o perfil B tem builder (`sonix-codec/src/feature_settings.rs:41`) |
 
-Custo baixo. O trio `SET_MAGNETISM_*` e `0x85` implementam e se conferem na HE65 V2 já
-conectada, fechando o bloco magnético cuja leitura/escrita está provada. Os demais são
-tela/painel, SKU/GIF e cor sincronizada: o código sai sem hardware novo, mas a prova espera um
-modelo com OLED/TFT — a HE65 V2 não tem tela.
-
-| opcode | comando | o que falta |
-|---|---|---|
-| `0x1B` | `SET_MAGNETISM_REPOR` | encoder do corpo `[0/1]`; o número já existe em `read.rs:363-370` |
-| `0x1C` | `SET_MAGNETISM_CAL` | idem, calibração de curso mínimo |
-| `0x1E` | `SET_MAGNETISM_MAXIMUM_CALIBRATION` | idem, curso máximo |
-| `0x85` | `GET_LEDONOFF` | medir: é power-save, não LED on/off (semântica não determinada) |
-| `0x05` | `SET_LEDONOFF` | idem, par de escrita: byte 3 igual a 1 ou 0 |
-| `0x12` | `SET_USERGIF` | accessor e header de 7 páginas; só no vendor |
-| `0x0F` | `sendSyncColor` | páginas de 56 B de cor sincronizada; sem constante no vendor |
-| `0x50` | `SET_SKU` | ausente do codec; o vendor só envia se `company === "TITANHUB"` |
-| `0xA5` | `GETTFTLCDDATA` | pedido publicado; payload da resposta não está em fonte alguma |
-| `0xA9` | `GET_SCREEN_24BITDATA` | idem, 24-bit |
-| `0xAD` | `GETOLED_VERSION` | decoder existe; falta o builder do pedido |
-| `0xAE` | `GETMLED_VERSION` | só o nome na tabela congelada; nenhum encoder/decoder |
-
-### Grupo B — yc500, só código (18)
-
-Custo baixo (todos os leiautes estão no vendor), benefício médio: não há placa yc500 para
-conferir, então o resultado é codec + vetor. Há três defeitos de número para corrigir antes
-de usar (`0x85` no `classify_echo`, `GET_SLEEPTIME` em 1..8, `*4` do perfil). Os quatro
-últimos são do ramo Yc3121 8K e não existem na base.
-
-| opcode | comando | o que falta |
-|---|---|---|
-| `0x06` | `SET_KBOPTION` | setter yc500 existe no vendor; o nosso recusa de propósito |
-| `0x86` | `GET_KBOPTION` | bitfield de 8 flags; o decoder atual é o de 5 campos do gen2 |
-| `0x2A` | `SET_OLEDWEATHER` | três previsões de 2 B em 8..13 |
-| `0x18` | `SET_USERGIFSTART` | frame vazio que abre a gravação |
-| `0x19` | `SET_USERGIF` | header yc500 `[página, frameAtual, frameNum, delay]` |
-| `0x1B` | `SET_MAGNETISM_REPOR` | encoder do corpo `[0/1]` |
-| `0x1C` | `SET_MAGNETISM_CAL` | idem |
-| `0x1E` | `SET_MAGNETISM_MAXIMUM_CALIBRATION` | idem |
-| `0x1D` | `SET_KEY_MAGNETISM_MODE` | quatro modos nomeados (comfort/sensitive/gaming/custom) |
-| `0x9D` | `GET_KEY_MAGNETISM_MODE` | leitura do modo, byte 1 = 0..3 |
-| `0xA5` | `GETTFTLCDDATA` | sem encoder; payload de resposta não publicado |
-| `0xA9` | `GET_SCREEN_24BITDATA` | idem |
-| `0xAD` | `GETOLED_VERSION` | decoder existe; falta builder |
-| `0xAE` | `GETMLED_VERSION` | nenhuma implementação |
-| `0x04` | `SET_REPORT` | taxa de polling do 8K, com escala própria (8000→0 … 125→5) |
-| `0x84` | `GET_REPORT` | leitura pelo mesmo `[perfil]`, código no byte 2 |
-| `0xF0` | `GET_REV` | o 8K sobrescreve a constante de 0x80 para 0xF0 |
-| `0x0B` | `SET_MACRO` | header da base `[perfil, 0, 1, página]`, 5 páginas |
-
-### Grupo C — famílias sem bancada (46: CH585 42, SONIX 2, RLW 2)
-
-Custo médio, benefício baixo **até haver placa**: os payloads estão publicados e o trabalho
-é escrever frame + vetor; a conferência fica para quando existir mouse CH585, placa Sonix ou
-teclado RLW. Os 42 do CH585 incluem três com semântica aberta (`0x99`, `0x46`, `0xAF`), que
-exigem captura antes do código; os 17 novos são o bloco magnético e háptico do mouse.
-
-| família | opcodes | o que falta |
-|---|---|---|
-| CH585 mouse (30) | `0x01 0x06 0x07 0x09 0x0D 0x1F 0x40 0x41 0x42 0x43 0x44 0x45 0x46 0x47 0x48 0x6E 0x80 0x86 0x87 0x89 0x8D 0x99 0x9F 0xC0 0xC1 0xC2 0xC3 0xC4 0xC5 0xC8` | escrita em bloco da matriz, sleeps u16, macro de recuo, 8K real, frame único de parâmetros, leituras simétricas, módulo de teclas, calibração do eixo magnético, níveis de curso, rapid trigger e motor háptico |
-| CH585 receptor (12) | `0x2F 0x30 0x31 0x32 0xA5 0xA9 0xAF 0xB0 0xB1 0xB2 0xF0 0xFB` | menu da tela, leitura de quadro, boot/flash da tela (6), versões USB/RF |
-| SONIX (2) | — (layouts no upstream) | clock/sleep no perfil A; entrada de bootloader/DFU |
-| 睿联威 (2) | `0x0B 0x26` | bootloader; dead band (2 B por tecla, leiaute no SDK) |
-
-Nota de contagem: mouse 30 (13 que já faltavam + os 17 do bloco magnético) e receptor 12
-fecham os 42 do CH585. `0x06` aparece nas duas famílias com significados diferentes — a chave
-é `(família, comando, opcode)`, não o opcode sozinho.
-
-### Grupo D — bloqueado por payload inexistente (4, todos OEM)
-
-Custo zero hoje: não há frame a escrever. As quatro recusas tipadas
-(`oemsdk-codec/src/unsupported.rs`) continuam até aparecer captura ou documentação do
-fabricante — inventar o leiaute seria pior que recusar.
-
-`0x18 SetDongleRGBBar` · `0x19 GetDongleRGBBar` · `0x2C SetDongle3RGB` ·
-`0x2D GetDongle3RGB`.
-
-### Grupo E — Pan1080, sem bancada e sem codec (16)
-
-Custo médio: os 18 opcodes estão inteiros no chunk `fde61d29.js`, com payload em páginas de
-56 B e leitura em blocos de 64 B. Não existe nenhum codec Pan1080 nosso, então o trabalho é
-um crate novo + vetores; a conferência espera um mouse Pan1080 na bancada. Duas linhas ficam
-fora da lista de trabalho porque são recusa (§6): `0x02` (reset) e `0xD6` (reset de fábrica).
-
-`0x04 0x05 0x09 0x16 0x50 0x53 0x54 0x55 0x60 0x80 0xAD 0xD0 0xD3 0xD4 0xE0 0xF7` — taxa de
-polling, perfil, keymap (página inteira e uma tecla), macro, opções do mouse, tabela de DPI,
-contador `0x55` (semântica aberta), recuo, versões e o poll de boot.
-
-### Grupo F — transporte e áudio (3)
-
-`0x77` (poll de status no Bluetooth) e `0xFE` (anúncio de tamanho ao dongle) completam o
-transporte depois que `0xF6`/`0xFC` já existem; o frame `A5 5A` do áudio é uma classe de
-dispositivo inteira, com `control`/`paramCode` e terminador `0x16`, e o nosso
-`epomaker-music` monta outro frame (`52 59`). Sem bancada para os três.
+**A divergência da onda C.** O relatório da onda falava em 53 comandos fechados; o código
+entrega 48 linhas novas mais 7 recusas. As três linhas de mouse acima são a diferença: os 54
+fixtures de `tests/golden/onda_c.json` cobrem `0x40`–`0x48`, `0xC0`–`0xC8`, os básicos, o
+receptor, o Pan1080, o RLW, o transporte e o áudio, mas não têm frame para `0x0D`, `0x8D` nem
+`0x80` — por isso o status delas não mudou. Os dois SONIX nunca estiveram no escopo da onda.
+A lacuna restante é de código, não de bancada: os payloads estão publicados no chunk; falta
+escrever o frame e o vetor.
 
 ## 6. Fora de escopo — decisão do usuário
 
@@ -679,22 +618,22 @@ linhas. Saída desta versão:
 
 ```
 docs/PROTOCOL-MAP.md — 315 linhas de comando
-status: PROVADO EM HARDWARE 8 · IMPLEMENTADO NÃO TESTADO 195 · NÃO IMPLEMENTADO 88 · RECUSADO COM MOTIVO 16 · NÃO EXISTE NESTE MODELO 1 · SEMÂNTICA NÃO DETERMINADA 7
+status: PROVADO EM HARDWARE 8 · IMPLEMENTADO NÃO TESTADO 271 · NÃO IMPLEMENTADO 5 · RECUSADO COM MOTIVO 23 · NÃO EXISTE NESTE MODELO 1 · SEMÂNTICA NÃO DETERMINADA 7
 soma por status: 315 | linhas na tabela: 315
 por família:
-  royuan · gen2: 50 = PROVADO EM HARDWARE 8 · IMPLEMENTADO NÃO TESTADO 28 · NÃO IMPLEMENTADO 10 · RECUSADO COM MOTIVO 2 · SEMÂNTICA NÃO DETERMINADA 2
-  royuan · yc500: 52 = IMPLEMENTADO NÃO TESTADO 33 · NÃO IMPLEMENTADO 18 · RECUSADO COM MOTIVO 1
-  CH585 · mouse: 66 = IMPLEMENTADO NÃO TESTADO 34 · NÃO IMPLEMENTADO 28 · RECUSADO COM MOTIVO 2 · SEMÂNTICA NÃO DETERMINADA 2
-  CH585 · receptor: 21 = IMPLEMENTADO NÃO TESTADO 9 · NÃO IMPLEMENTADO 11 · SEMÂNTICA NÃO DETERMINADA 1
+  royuan · gen2: 50 = PROVADO EM HARDWARE 8 · IMPLEMENTADO NÃO TESTADO 38 · RECUSADO COM MOTIVO 2 · SEMÂNTICA NÃO DETERMINADA 2
+  royuan · yc500: 52 = IMPLEMENTADO NÃO TESTADO 51 · RECUSADO COM MOTIVO 1
+  CH585 · mouse: 66 = IMPLEMENTADO NÃO TESTADO 59 · NÃO IMPLEMENTADO 3 · RECUSADO COM MOTIVO 2 · SEMÂNTICA NÃO DETERMINADA 2
+  CH585 · receptor: 21 = IMPLEMENTADO NÃO TESTADO 14 · RECUSADO COM MOTIVO 6 · SEMÂNTICA NÃO DETERMINADA 1
   SONIX · B (0xFF13): 17 = IMPLEMENTADO NÃO TESTADO 13 · NÃO IMPLEMENTADO 1 · RECUSADO COM MOTIVO 2 · NÃO EXISTE NESTE MODELO 1
   SONIX · A (AA 55): 15 = IMPLEMENTADO NÃO TESTADO 14 · NÃO IMPLEMENTADO 1
   OEM SDK · Nex Pro: 22 = IMPLEMENTADO NÃO TESTADO 18 · RECUSADO COM MOTIVO 4
   OEM SDK · Nex LITE: 7 = IMPLEMENTADO NÃO TESTADO 7
   VIA · QMK: 21 = IMPLEMENTADO NÃO TESTADO 21
-  睿联威 · RLW: 18 = IMPLEMENTADO NÃO TESTADO 16 · NÃO IMPLEMENTADO 2
-  Pan1080 · mouse: 18 = NÃO IMPLEMENTADO 14 · RECUSADO COM MOTIVO 2 · SEMÂNTICA NÃO DETERMINADA 2
-  transporte · 24G/dongle: 7 = IMPLEMENTADO NÃO TESTADO 2 · NÃO IMPLEMENTADO 2 · RECUSADO COM MOTIVO 3
-  áudio · A5 5A: 1 = NÃO IMPLEMENTADO 1
+  睿联威 · RLW: 18 = IMPLEMENTADO NÃO TESTADO 17 · RECUSADO COM MOTIVO 1
+  Pan1080 · mouse: 18 = IMPLEMENTADO NÃO TESTADO 14 · RECUSADO COM MOTIVO 2 · SEMÂNTICA NÃO DETERMINADA 2
+  transporte · 24G/dongle: 7 = IMPLEMENTADO NÃO TESTADO 4 · RECUSADO COM MOTIVO 3
+  áudio · A5 5A: 1 = IMPLEMENTADO NÃO TESTADO 1
 OK: status no enum, evidência em toda linha, soma fecha
 ```
 

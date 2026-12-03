@@ -66,6 +66,8 @@ pub enum Family {
     Huafenda,
     /// Sonix SN32F2xx.
     Sonix,
+    /// Panchip PAN1080 (mouse), família própria do app v4 (`fde61d29.js`).
+    Pan1080,
     /// Não resolvido — deve ser zero para todos os registros mapeados.
     #[serde(rename = "unresolved")]
     Unresolved,
@@ -82,6 +84,7 @@ impl Family {
             Family::OemSdk => "oem-sdk",
             Family::Huafenda => "huafenda",
             Family::Sonix => "sonix",
+            Family::Pan1080 => "pan1080",
             Family::Unresolved => "unresolved",
         }
     }
@@ -853,22 +856,38 @@ mod tests {
     }
 
     #[test]
-    fn citacoes_existem_no_bundle() {
+    fn citacoes_existem_no_arquivo_citado() {
         let m = m();
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let bundle = root.join("re/vendor/bundle.pretty.js");
-        let Ok(text) = std::fs::read_to_string(&bundle) else {
+        let Ok(_) = std::fs::read_to_string(&bundle) else {
             eprintln!("bundle ausente em {:?}, pulando checagem de citação", bundle);
             return;
         };
-        let lines: Vec<&str> = text.lines().collect();
+        // Cada citação é conferida no arquivo que ela declara: o bundle do HUB
+        // para a fábrica e os chunks da app v4 para a família do fornecedor.
+        // Nenhuma linha é aceita sem o token esperado no arquivo real.
+        let mut cache: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for e in m.entries() {
             let r = &e.resolution;
-            let check = |cite: &Citation, token: &str, what: &str| {
-                assert!(cite.file.ends_with("bundle.pretty.js"), "arquivo inesperado: {cite}");
+            let mut check = |cite: &Citation, token: &str, what: &str| {
+                assert!(
+                    cite.file.ends_with("bundle.pretty.js")
+                        || cite.file.starts_with("re/vendor/app_v4/resources/app/dist/js/"),
+                    "arquivo inesperado: {cite}"
+                );
+                if !cache.contains_key(&cite.file) {
+                    let text = std::fs::read_to_string(root.join(&cite.file))
+                        .unwrap_or_else(|_| panic!("arquivo citado ausente: {cite}"));
+                    cache.insert(
+                        cite.file.clone(),
+                        text.lines().map(str::to_string).collect(),
+                    );
+                }
+                let lines = cache.get(&cite.file).expect("arquivo em cache");
                 let line = lines
                     .get(cite.line - 1)
-                    .unwrap_or_else(|| panic!("{what} fora do bundle: {cite}"));
+                    .unwrap_or_else(|| panic!("{what} fora do arquivo: {cite}"));
                 assert!(
                     line.contains(token),
                     "{what} {cite} não contém {token:?}: {line}"

@@ -274,11 +274,11 @@ impl<T: Transport> Device<T> {
         Ok(())
     }
 
-    /// `ClearSetting` (`resetMouse`, `:78615`).
-    pub fn reset(&mut self) -> Result<(), Error> {
-        self.query(Request::new(Cmd::ClearSetting))?;
-        Ok(())
-    }
+    // RECUSA: `ClearSetting` (0x09, `resetMouse` em `:78615`) restaura os
+    // padrões de fábrica e apaga a configuração. `docs/PROTOCOL-MAP.md` §6 e a
+    // linha 292: reset de fábrica fica fora de escopo; não há método público
+    // que envie esse comando. A variante `Cmd::ClearSetting` permanece apenas
+    // como dado da enumeração do vendor.
 
     /// `DongleEnterPair` com o `cid` lido de `EncryptionData` (`enterPair`,
     /// `:78712`).

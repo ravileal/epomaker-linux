@@ -77,6 +77,38 @@ echo "escrevendo em $out"
 # Fixtures determinísticas para a aba Tela (o repo não guarda binários).
 fixtures="$out/fixtures"
 mkdir -p "$fixtures/anim"
+# Containers for the Configurações locais shot: the repo's own acceptance
+# backups, copied into the fixture dir so the page lists real files without
+# reading the user's home.
+mkdir -p "$fixtures/backups"
+for name in epomaker-accept.backup.epbak epomaker-accept.backup.json; do
+  if [ -f "$here/../../$name" ]; then
+    cp "$here/../../$name" "$fixtures/backups/$name"
+  fi
+done
+# A minimal schema-3 region backup, so the shot shows a recognised container
+# and the import card. It carries only the identity region: enough to verify
+# the schema and the format label, not a fabricated keyboard state.
+cat > "$fixtures/backups/3151-5030-fixture.json" <<'JSON'
+{
+  "schema": 3,
+  "family": "royuan-gen2",
+  "scope": "gen2",
+  "identity": {
+    "vendor_id": 12625,
+    "product_id": 20528,
+    "model": "EPOMAKER HE65 V2"
+  },
+  "note": "fixture local para a captura de tela (sem HID)",
+  "regions": [
+    {
+      "kind": "identity",
+      "status": "supported",
+      "bytes": [51, 49, 53, 49]
+    }
+  ]
+}
+JSON
 im=""
 if command -v magick >/dev/null 2>&1; then im=magick; elif command -v convert >/dev/null 2>&1; then im=convert; fi
 if [ -n "$im" ]; then
@@ -114,4 +146,8 @@ shot 15-dual-key             EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_SELECT=41 EPOMAKER
 shot 16-magnetic-switch      EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_EDITOR_TAB=magnetic
 shot 25-magnetic-editor      EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_EDITOR_TAB=magnetic
 shot 26-confirmacao-magnetic EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_EDITOR_TAB=magnetic EPOMAKER_GUI_CONFIRM=magnetic
+shot 27-teste-teclado       EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_TAB=keytest
+shot 28-teste-mouse         EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_TAB=mousetest
+shot 29-configuracoes-locais EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_TAB=local EPOMAKER_BACKUP_DIR="$fixtures/backups"
+shot_scrolled 30-configuracoes-locais-importar EPOMAKER_GUI_DEMO=1 EPOMAKER_GUI_TAB=local EPOMAKER_BACKUP_DIR="$fixtures/backups"
 echo "pronto"

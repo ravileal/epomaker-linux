@@ -269,6 +269,44 @@ pub fn verify_page(report: &[u8]) -> Result<(), Error> {
     crate::frame::verify(report, crate::frame::ChecksumSlot::Byte7)
 }
 
+/// `SET_MACRO` as the **yc500 base class** declares it: `0x0B`.
+///
+/// The base table spells `FEA_CMD_SET_MACRO = 11` (`f756a515.js@758`) and the
+/// concrete `CommonKbYc500` overrides it with `0x16`
+/// (`a44a7b2b.js@357`), which is what [`Family::macro_set`] returns. A board
+/// that still runs the older base therefore needs `0x0B` on the same
+/// `[op, slot, page, len, last, 0, 0, ck]` + 56-byte shape — and on yc500
+/// `0x0B` is not a gen2 command, it is *this* family's earlier revision.
+///
+/// Kept as an explicit opcode parameter instead of a third [`Family`] value:
+/// the family is a property of the board, the revision of its base class is a
+/// property of the frame.
+pub fn encode_page_with_opcode(
+    opcode: u8,
+    slot: u8,
+    page: u8,
+    last: bool,
+    payload: &[u8],
+) -> Result<Report, Error> {
+    if payload.len() > MACRO_PAGE_PAYLOAD {
+        return Err(Error::Payload(payload.len()));
+    }
+    let fields = [slot, page, MACRO_PAGE_PAYLOAD as u8, u8::from(last), 0, 0];
+    let mut report = frame_with(opcode, &fields);
+    place_payload(&mut report, BULK_OFFSET, payload)?;
+    Ok(crate::frame::seal(report, crate::frame::ChecksumSlot::Byte7))
+}
+
+/// The legacy yc500 macro page, `0x0B`.
+pub fn encode_legacy_yc500_page(
+    slot: u8,
+    page: u8,
+    last: bool,
+    payload: &[u8],
+) -> Result<Report, Error> {
+    encode_page_with_opcode(0x0B, slot, page, last, payload)
+}
+
 /// Exposed for callers that want to compute the checksum before sealing.
 pub fn page_checksum(report: &[u8]) -> u8 {
     checksum_bit7(report)

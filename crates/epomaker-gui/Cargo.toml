@@ -25,4 +25,5 @@ royuan-codec = { path = "../royuan-codec" }
 sonix-codec = { path = "../sonix-codec" }
 ch585-codec = { path = "../ch585-codec" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+serde_json = { workspace = true }
 libc = { workspace = true }
