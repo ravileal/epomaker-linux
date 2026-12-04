@@ -1366,6 +1366,7 @@ impl GuiApp {
             );
         }
         mouse_outcome_ui(ui, &theme, self.pages.mouse.last_mouse.as_ref());
+        self.mouse_magnetic_card(ui);
 
         self.pages.mouse.mouse_view = Some(view);
         if read_clicked {

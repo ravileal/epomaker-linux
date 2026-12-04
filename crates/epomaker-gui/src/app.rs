@@ -183,6 +183,10 @@ pub(crate) enum ConfirmAction {
     Slot(WritePlan),
     Macro(MacroWritePlan),
     Mouse(MousePlan),
+    /// Um plano do eixo magnético do mouse CH585 (`0x42`..`0x48`).
+    MouseMagnetic(crate::mouse_magnetic::MouseMagneticPlan),
+    /// Calibração de topo/fundo (`0x40`/`0x41`) ou travel da tecla (`0x46`).
+    MouseCalibration(crate::mouse_magnetic::MouseCalibrationPlan),
     Setting(SettingPlan),
     /// A profile preset: several settings written in order, one frame each.
     SettingBatch(Vec<SettingPlan>),
@@ -239,6 +243,27 @@ pub(crate) enum Msg {
     Fn(Result<FnReadResult, String>),
     Mouse(Result<MouseSnapshot, String>),
     MouseWritten(Result<(MouseOutcome, MousePlan), String>),
+    /// Bloco magnético do mouse lido de `0x9F`.
+    MouseMagnetic(Result<crate::mouse_magnetic::MouseMagneticReading, String>),
+    MouseMagneticWritten(
+        Result<
+            (
+                crate::mouse_magnetic::MouseMagneticOutcome,
+                crate::mouse_magnetic::MouseMagneticPlan,
+            ),
+            String,
+        >,
+    ),
+    /// Calibração do sensor do eixo magnético enviada (sem releitura).
+    MouseCalibrationSent(
+        Result<
+            (
+                crate::mouse_magnetic::MagCalAction,
+                crate::mouse_magnetic::MouseCalibrationOutcome,
+            ),
+            String,
+        >,
+    ),
     Settings(Result<SettingsSnapshot, String>),
     SettingWritten(Result<(SettingOutcome, SettingPlan), String>),
     /// Um lote de ajustes (preset de perfil), um frame por campo.
@@ -395,6 +420,7 @@ pub(crate) struct Pages {
     pub(crate) fn_page: crate::fn_page::FnPage,
     pub(crate) light: crate::light_page::LightPage,
     pub(crate) mouse: crate::mouse_page::MousePage,
+    pub(crate) mouse_magnetic: crate::mouse_magnetic::MouseMagneticPage,
     pub(crate) recoil: crate::recoil_page::RecoilPage,
     pub(crate) remap: crate::remap_page::RemapPage,
     pub(crate) keytest: crate::keytest_page::KeyTestPage,
@@ -1469,6 +1495,8 @@ impl GuiApp {
             ConfirmAction::Slot(plan) => self.execute_slot_write(plan),
             ConfirmAction::Macro(plan) => self.execute_macro_write(plan),
             ConfirmAction::Mouse(plan) => self.execute_mouse_write(plan),
+            ConfirmAction::MouseMagnetic(plan) => self.execute_mouse_magnetic_write(plan),
+            ConfirmAction::MouseCalibration(plan) => self.execute_mouse_calibration_write(plan),
             ConfirmAction::Setting(plan) => self.execute_setting_write(plan),
             ConfirmAction::SettingBatch(plans) => self.execute_setting_batch(plans),
             ConfirmAction::MouseSleep(plan) => self.execute_mouse_sleep_write(plan),

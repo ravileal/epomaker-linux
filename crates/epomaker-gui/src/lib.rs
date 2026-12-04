@@ -49,6 +49,7 @@ pub mod magnetic_page;
 pub mod magnetic_status;
 pub mod mousetest_page;
 pub mod mouse;
+pub mod mouse_magnetic;
 pub mod mouse_page;
 pub mod mouse_sleep;
 pub mod perkey;

@@ -526,6 +526,68 @@ pub fn write_mouse_sleep(
     Ok((mouse_sleep::execute(&mut io, accepted), plan))
 }
 
+/// Lê o bloco magnético do mouse (`0x9F`) e o classifica. Eco, tamanho errado
+/// ou bloco zerado viram `Err` com o motivo medido — nunca um nível inventado.
+pub fn read_mouse_magnetic(
+    vendor_id: u16,
+    product_id: u16,
+    model: &str,
+) -> Result<crate::mouse_magnetic::MouseMagneticReading, String> {
+    let mut io = HidMouseIo::open(vendor_id, product_id)?;
+    std::thread::sleep(Duration::from_millis(10));
+    let params = crate::mouse_magnetic::read_params(&mut io).map_err(|error| error.to_string())?;
+    if !crate::mouse_magnetic::MouseMagneticReading::is_magnetic(&params) {
+        return Err(crate::mouse_magnetic::MagneticRefusal::NotMagnetic {
+            reason: format!(
+                "press esquerdo {} e direito {} vieram fora de 1..=10",
+                params.press_left, params.press_right
+            ),
+        }
+        .to_string());
+    }
+    Ok(crate::mouse_magnetic::MouseMagneticReading {
+        vendor_id,
+        product_id,
+        model: model.to_string(),
+        params: params.normalized(),
+        fixture: false,
+    })
+}
+
+/// Roda um plano magnético confirmado contra a placa.
+pub fn write_mouse_magnetic(
+    accepted: &crate::mouse_magnetic::ConfirmedMouseMagnetic,
+) -> Result<crate::mouse_magnetic::MouseMagneticOutcome, String> {
+    let plan = accepted.plan();
+    if plan.dry_run {
+        return Ok(crate::mouse_magnetic::execute(&mut NullIo, accepted));
+    }
+    let mut io = HidMouseIo::open(plan.vendor_id, plan.product_id)?;
+    std::thread::sleep(Duration::from_millis(10));
+    Ok(crate::mouse_magnetic::execute(&mut io, accepted))
+}
+
+/// Envia uma calibração de topo/fundo/travel; sem releitura (não há GET do byte).
+pub fn send_mouse_calibration(
+    accepted: &crate::mouse_magnetic::ConfirmedMouseCalibration,
+) -> Result<
+    (
+        crate::mouse_magnetic::MagCalAction,
+        crate::mouse_magnetic::MouseCalibrationOutcome,
+    ),
+    String,
+> {
+    let plan = accepted.plan();
+    let action = plan.action;
+    if plan.dry_run {
+        return crate::mouse_magnetic::execute_calibration(&mut NullIo, accepted)
+            .map(|outcome| (action, outcome));
+    }
+    let mut io = HidMouseIo::open(plan.vendor_id, plan.product_id)?;
+    std::thread::sleep(Duration::from_millis(10));
+    crate::mouse_magnetic::execute_calibration(&mut io, accepted).map(|outcome| (action, outcome))
+}
+
 // ---------------------------------------------------------------------------
 // Keyboard settings: GET/SET profile, debounce, sleep, auto-OS, KB option
 // ---------------------------------------------------------------------------

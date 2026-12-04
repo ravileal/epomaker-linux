@@ -192,6 +192,70 @@ impl GuiApp {
             Msg::MouseWritten(Err(error)) => {
                 self.note(false, format!("escrita do mouse falhou: {error}"));
             }
+            Msg::MouseMagnetic(Ok(reading)) => {
+                let draft = reading.draft();
+                self.pages.mouse_magnetic.reading = Some(reading.clone());
+                self.pages.mouse_magnetic.draft = Some(draft);
+                self.pages.mouse_magnetic.empty_reason = None;
+                self.note(
+                    true,
+                    format!(
+                        "eixo magnético lido (0x9F): {} · {}",
+                        reading.describe_pairs(),
+                        reading.label()
+                    ),
+                );
+            }
+            Msg::MouseMagnetic(Err(error)) => {
+                self.pages.mouse_magnetic.clear();
+                self.pages.mouse_magnetic.empty_reason = Some(error.clone());
+                self.note(false, format!("eixo magnético: {error}"));
+            }
+            Msg::MouseMagneticWritten(Ok((outcome, plan))) => {
+                if outcome.verdict == Verdict::Landed {
+                    if let Some(draft) = outcome.read_back {
+                        self.pages.mouse_magnetic.draft = Some(draft);
+                        if let Some(reading) = self.pages.mouse_magnetic.reading.as_mut() {
+                            let params =
+                                crate::mouse_magnetic::params_from_draft(&draft);
+                            reading.params = params.normalized();
+                        }
+                    }
+                    self.note(
+                        true,
+                        format!(
+                            "eixo magnético: {} frame(s) enviados, o 0x9F confere nos cinco níveis",
+                            outcome.sent
+                        ),
+                    );
+                } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
+                    self.note(
+                        false,
+                        format!(
+                            "eixo magnético: a leitura de volta não confere — {}",
+                            mismatch.got
+                        ),
+                    );
+                } else if let Verdict::Failed(error) = &outcome.verdict {
+                    self.note(false, format!("eixo magnético: {error}"));
+                }
+                self.pages.mouse_magnetic.last = Some((plan, outcome));
+            }
+            Msg::MouseMagneticWritten(Err(error)) => {
+                self.note(false, format!("escrita do eixo magnético falhou: {error}"));
+            }
+            Msg::MouseCalibrationSent(Ok((action, outcome))) => {
+                let text = if outcome.dry_run {
+                    format!("dry-run: calibração não enviada · {}", outcome.frame_hex)
+                } else {
+                    format!("calibração enviada ({} frame), sem releitura", outcome.sent)
+                };
+                self.note(true, text);
+                self.pages.mouse_magnetic.last_cal = Some((action, outcome));
+            }
+            Msg::MouseCalibrationSent(Err(error)) => {
+                self.note(false, format!("calibração do eixo magnético falhou: {error}"));
+            }
             Msg::Settings(Ok(snapshot)) => {
                 let unsupported = snapshot.unsupported.len();
                 self.ensure_settings_view();

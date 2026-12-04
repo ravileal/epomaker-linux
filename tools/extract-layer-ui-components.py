@@ -37,6 +37,10 @@
 #     veredito da tela: cada unidade tem veredito declarado em REMAP_UNITS /
 #     KEYCODE_UNITS, com agulha de evidência no corpo e âncora resolvida no nosso
 #     código a cada extração.
+#   - O editor de layout (ativos de layout, 25 unidades) não herda mais "temos um
+#     layout só": cada `Keyboard_*_KeyMappings_RT` é casado por nome com a tabela
+#     de layout_builtin.rs e medido nome a nome contra o mapa do fornecedor
+#     (LAYOUT_UNITS cobre as 8 peças compartilhadas).
 #   - Estrutura diferente não rebaixa: se a AÇÃO existe no nosso código, é COVERED.
 #
 # IDEMPOTENTE: uma linha por unidade, ordenada por id, sha256 do arquivo igual em duas
@@ -274,6 +278,91 @@ SCREEN_ANCHOR = {
 }
 SHELL_ANCHOR = ("app.rs", "nav_panel")
 LAYOUT_ANCHOR = ("layout.rs", "key_for_slot")
+LAYOUT_BUILTIN = "layout_builtin.rs"
+
+# ------------------------------------------- ativos de layout: as 25 unidades
+#
+# 17 componentes `Keyboard_*_KeyMappings_RT` (um por modelo) + 8 peças
+# compartilhadas: o canvas genérico `KeyMappingsRtKeyboard` (8ed55dcb.js, 3) e o
+# preview de iluminação `LightSettingsKeyboard` (edf718cb.js, 5). O vínculo de
+# cada tabela é medido nos DOIS lados, não declarado: os nomes de tecla que o
+# componente do fornecedor publica no estado `default` do seu mapa
+# `id:{default:{…}}` e os caps + `absent` que layout_builtin.rs desenha. Nome do
+# fornecedor sem cap e sem `absent` reprova a extração (main), em vez de virar
+# COVERED por herança da vizinha. As 8 peças compartilhadas têm veredito próprio
+# com agulha `ev` no corpo, como WAVE_UNITS.
+LAYOUT_UNITS: dict[tuple[str, int, str, int], dict] = {
+    # canvas genérico: cap por tecla, canvas que percorre a tabela, conteúdo
+    ("8ed55dcb.js", 2, "ke", 1): {
+        "ev": "KnobRectLeft_KeyMappings_RT",
+        "status": "PARTIAL",
+        "reason": "peça por tecla do canvas: o cap vem da tabela e é redesenhado "
+                  "com legenda e estado (keygrid::draw_key); as três zonas de knob "
+                  "do fornecedor (esquerda/meio/direita, cada uma com keycode "
+                  "próprio) não existem — nosso knob é controle do firmware, sem "
+                  "slot de tecla",
+        "anchor": ("fn", "keygrid.rs", "draw_key"),
+    },
+    ("8ed55dcb.js", 2, "Te", 1): {
+        "ev": "shouldSwitchBeDisplayed",
+        "status": "PARTIAL",
+        "reason": "canvas que percorre a tabela inteira: desenhamos cada tecla com "
+                  "legenda, Fn, estados e tipo de switch no hover "
+                  "(keyboard.rs::keyboard, seletor em canvas_controls); o cap do "
+                  "fornecedor ainda imprime cor por tipo de switch e os números de "
+                  "travel/RT por tecla, que a nossa grade não pinta no cap",
+        "anchor": ("fn", "keyboard.rs", "keyboard"),
+    },
+    ("8ed55dcb.js", 2, "(anonymous)", 1): {
+        "ev": "knobKeyCodes",
+        "status": "PARTIAL",
+        "reason": "conteúdo por tecla (legenda, cor do switch, travel/RT, índice do "
+                  "knob): legenda e estado existem em keyboard.rs::keyboard; a cor "
+                  "por tipo no cap e os números de travel/RT por tecla não são "
+                  "impressos, e o knob não tem índice de tecla",
+        "anchor": ("fn", "keyboard.rs", "keyboard"),
+    },
+    # preview de iluminação: retângulo por tecla, canvas, grupo por estado,
+    # cartão por tecla, alvo de clique
+    ("edf718cb.js", 1, "N", 1): {
+        "ev": "lightSettingsKeyShadow",
+        "status": "COVERED",
+        "reason": "retângulo por tecla do preview: a grade pinta a cor do rascunho "
+                  "sobre cada cap e mostra a legenda (light_page.rs::grid)",
+        "anchor": ("fn", "light_page.rs", "grid"),
+    },
+    ("edf718cb.js", 1, "O", 1): {
+        "ev": "lightSettingsKeyboardSvg",
+        "status": "PARTIAL",
+        "reason": "canvas do preview com o SVG publicado para o app e clique por "
+                  "tecla: nossa grade pinta e aceita clique por tecla, mas sobre a "
+                  "geometria fixa do HE65 V2 (keygrid::KEYS), não sobre a tabela do "
+                  "modelo; sem preview ao vivo do efeito — não há mapa tecla→LED",
+        "anchor": ("fn", "light_page.rs", "grid"),
+    },
+    ("edf718cb.js", 1, "(anonymous)", 1): {
+        "ev": ".map(n=>o.jsx(N,{keyCode:n",
+        "status": "PARTIAL",
+        "reason": "grupo por estado (default/hover/current/current_hover) que "
+                  "desenha a tabela inteira de uma vez: nossa grade desenha um "
+                  "estado só (o do rascunho), sem camada por estado de interação",
+        "anchor": ("fn", "light_page.rs", "grid"),
+    },
+    ("edf718cb.js", 1, "(anonymous)", 2): {
+        "ev": "o.jsx(N,{keyCode:n,keyLayout:e[n]",
+        "status": "PARTIAL",
+        "reason": "cartão por tecla ligado ao estado visível (visibleStatus): a "
+                  "grade pinta a tecla direto, sem o cartão por estado",
+        "anchor": ("fn", "light_page.rs", "grid"),
+    },
+    ("edf718cb.js", 1, "(anonymous)", 3): {
+        "ev": "onMouseEnter",
+        "status": "COVERED",
+        "reason": "alvo de clique invisível sobre cada tecla (hover e seleção): a "
+                  "grade responde por tecla, com clique e seleção múltipla",
+        "anchor": ("fn", "light_page.rs", "grid"),
+    },
+}
 KEYBOARD_RENDER_ANCHOR = ("keyboard.rs", "keyboard")
 MAGNETIC_ANCHOR = ("magnetic_page.rs", "magnetic_editor")
 
@@ -728,6 +817,108 @@ def anchored_symbol(status: str, reason: str | None, file: str, needle: str):
     return status, reason, cite
 
 
+# ------------------------------------------------ tabelas de layout medidas
+# `component` -> caps/absent/knobs/linha, preenchido uma vez em main a partir de
+# layout_builtin.rs. Vazio = o arquivo sumiu, e toda tabela cai para PARTIAL.
+TABLES: dict[str, dict] = {}
+
+LAYOUT_COMPONENT_RX = re.compile(r'component: "([A-Za-z0-9_]+)",')
+VENDOR_LAYOUT_RX = re.compile(r"id:\{default:\{(.*?)\},hover:", re.S)
+
+
+def layout_tables() -> dict[str, dict]:
+    """As tabelas extraídas, lidas do nosso código: caps, absent, knobs, linha."""
+    path = GUI / LAYOUT_BUILTIN
+    if not path.exists():
+        return {}
+    text = path.read_text(encoding="utf-8")
+    tables: dict[str, dict] = {}
+    for match in LAYOUT_COMPONENT_RX.finditer(text):
+        start = text.rfind("Layout {", 0, match.start())
+        end = text.find("\n    },", match.end())
+        if start < 0 or end < 0:
+            continue
+        block = text[start:end]
+        keys_start = block.find("keys: &[")
+        keys_end = block.find("],", keys_start)
+        caps = re.findall(r'Cap \{ name: "([^"]+)"', block[keys_start:keys_end])
+        absent: list[str] = []
+        absent_start = block.find("absent: &[")
+        if absent_start >= 0:
+            absent_end = block.find("]", absent_start)
+            absent = re.findall(r'"([^"]+)"', block[absent_start:absent_end])
+        tables[match.group(1)] = {
+            "caps": caps,
+            "absent": absent,
+            "knobs": len(re.findall(r"Knob \{", block)),
+            "line": text.count("\n", 0, match.start()) + 1,
+        }
+    return tables
+
+
+def vendor_layout_tables(chunk: str) -> list[set[str]]:
+    """Nomes de tecla de cada variante `id:{default:{…}}` que o chunk declara.
+
+    O fornecedor guarda a tabela de um modelo e a variante `_RT_On` no mesmo
+    chunk; as duas têm de concordar com o que desenhamos.
+    """
+    src = (DIST / chunk).read_text(encoding="utf-8", errors="replace")
+    return [set(re.findall(r'([A-Za-z0-9]+):"g"', body))
+            for body in VENDOR_LAYOUT_RX.findall(src)]
+
+
+def layout_verdict(u: dict, component: str):
+    """Veredito de uma peça do editor de layout.
+
+    Tabela de modelo: COVERED só quando todo nome de tecla do fornecedor é cap
+    desenhado ou `absent` declarado, e nenhum cap é inventado; senão PARTIAL com
+    a contagem do que sobrou. Peça compartilhada: LAYOUT_UNITS, com a agulha `ev`
+    presa ao corpo.
+    """
+    chunk, body = u["file"], u["body"]
+    table = TABLES.get(component)
+    if table is not None and component.endswith("_KeyMappings_RT"):
+        variants = vendor_layout_tables(chunk)
+        vendor = variants[0] if variants else set()
+        caps, absent = set(table["caps"]), set(table["absent"])
+        drawn = len(table["caps"])
+        cite = f"crates/epomaker-gui/src/{LAYOUT_BUILTIN}:{table['line']}"
+        knob = ("" if not table["knobs"] else
+                f" e {table['knobs']} knob" if table["knobs"] == 1 else
+                f" e {table['knobs']} knobs")
+        if not vendor:
+            return ("PARTIAL",
+                    f"{component}: a tabela desenha {drawn} teclas{knob}, mas o chunk "
+                    f"não declara mapa id.default para conferir nome a nome", cite)
+        loose = vendor - caps - absent
+        if loose:
+            return ("PARTIAL",
+                    f"{component}: {len(loose)} teclas do mapa do fornecedor ficaram "
+                    f"sem cap e sem absent na tabela ({', '.join(sorted(loose)[:3])})",
+                    cite)
+        extra = caps - vendor
+        if extra:
+            return ("PARTIAL",
+                    f"{component}: a tabela desenha {len(extra)} caps que o mapa do "
+                    f"fornecedor não declara ({', '.join(sorted(extra)[:3])})", cite)
+        tail = ("; as zonas do knob que o mapa declara não ganham posição inventada: "
+                f"{len(absent)} nomes ficam em absent") if absent else ""
+        return ("COVERED",
+                f"{component}: a tabela desenha {drawn} teclas{knob}, casando nome a "
+                f"nome com as {len(vendor)} do mapa do fornecedor{tail}", cite)
+
+    entry = LAYOUT_UNITS.get((chunk, u["line"], u["name"], u["ordinal"]))
+    if entry is None:
+        return ("PARTIAL",
+                "peça do editor de layout sem veredito declarado para esta unidade",
+                rust_anchor(*LAYOUT_ANCHOR))
+    if entry["ev"] not in body:
+        return ("MISSING",
+                f"a unidade não contém mais {entry['ev']!r}: o bundle mudou de forma",
+                None)
+    return anchor_status(entry["status"], entry["reason"], entry["anchor"])
+
+
 def lazy_aliases() -> tuple[dict[str, str], dict[str, list[str]]]:
     src = (DIST / ENTRY).read_text(encoding="utf-8", errors="replace")
     alias: dict[str, str] = {}
@@ -796,11 +987,13 @@ def screen_of_chunk(chunk: str, alias: dict, importers: dict, root_screen: dict,
 
 
 def decide(u: dict, unit_class: str, screen: str, verdict: dict,
-           is_root: bool = False) -> tuple[str, str | None, str | None]:
+           is_root: bool = False, component: str = "") -> tuple[str, str | None, str | None]:
     """Veredito de UMA unidade: biblioteca, indeterminado, shell ou tela de rota.
 
     `is_root` marca a unidade que É a página/rota: ela herda o veredito da tela e não
     é rebaixada por um controle ausente dentro dela (o controle tem linha própria).
+    `component` é o nome exportado do chunk (o símbolo que layouts.rs cita para as
+    tabelas de teclado).
     """
     chunk, body = u["file"], u["body"]
 
@@ -841,9 +1034,7 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
         return status, reason, (rust_anchor(*anchor) if anchor else None)
 
     if screen == "ativos de layout":
-        return ("PARTIAL",
-                "nosso keymap desenha um layout único (demo); não temos as tabelas por modelo",
-                rust_anchor(*LAYOUT_ANCHOR))
+        return layout_verdict(u, component)
 
     if screen == "assistente AI":
         return ("OUT_OF_SCOPE",
@@ -1133,6 +1324,45 @@ def main() -> int:
         return 1
 
     alias, _deps = lazy_aliases()
+
+    # As tabelas de layout são medidas nos dois lados antes de qualquer veredito:
+    # todo componente `Keyboard_*_KeyMappings_RT` tem de existir em
+    # layout_builtin.rs e todo nome de tecla do mapa do fornecedor tem de ser cap
+    # desenhado ou `absent` declarado. Tabela sem componente no bundle também
+    # reprova (tabela órfã nunca seria citada). É o que separa "17 tabelas
+    # extraídas" de "17 layouts iguais ao fornecedor".
+    TABLES.update(layout_tables())
+    layout_errors: list[str] = []
+    matched: set[str] = set()
+    for chunk in sorted(alias):
+        comp = alias[chunk]
+        if not comp.endswith("_KeyMappings_RT") or chunk == ENTRY:
+            continue
+        matched.add(comp)
+        table = TABLES.get(comp)
+        if table is None:
+            layout_errors.append(f"{comp}: componente sem tabela em {LAYOUT_BUILTIN}")
+            continue
+        variants = vendor_layout_tables(chunk)
+        if not variants:
+            layout_errors.append(f"{chunk} ({comp}): sem mapa id.default no bundle")
+            continue
+        for names in variants:
+            loose = sorted(names - set(table["caps"]) - set(table["absent"]))
+            extra = sorted(set(table["caps"]) - names)
+            if loose:
+                layout_errors.append(
+                    f"{comp}: {len(loose)} teclas do fornecedor sem cap/absent ({loose[:4]})")
+            if extra:
+                layout_errors.append(
+                    f"{comp}: {len(extra)} caps fora do mapa do fornecedor ({extra[:4]})")
+    for comp in sorted(set(TABLES) - matched):
+        layout_errors.append(f"{comp}: tabela sem componente no bundle")
+    if layout_errors:
+        print("REPROVADO (tabelas de layout):")
+        for e in layout_errors[:20]:
+            print("  " + e)
+        return 1
     root_screen = route_screens()
     order = [r["name"] for r in ui["route_list"]]
     route_alias = {route: alias.get(chunk, "") for chunk, route in root_screen.items()}
@@ -1201,7 +1431,8 @@ def main() -> int:
         is_root = (u["name"] == root_name.get(chunk)) if chunk in root_name else (
             u["line"] == root_line.get(chunk))
         status, reason, ours = decide(u, unit_class, screen or "shell", verdict,
-                                      is_root=is_root)
+                                      is_root=is_root,
+                                      component=alias.get(chunk, ""))
 
         exported = exports.get(chunk, {}).get(u["name"], "")
         if not exported and is_root:
