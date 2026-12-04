@@ -317,53 +317,167 @@ pub(crate) fn setting_fields(filter: &str) -> Vec<&'static SettingFieldSpec> {
         .collect()
 }
 
-/// A settings row's name plus the value it had when read, on one line.
-pub(crate) fn setting_label(
-    ui: &mut egui::Ui,
-    title: &str,
-    view: &SettingsView,
-    knob: &SettingKnob,
-) {
-    let before = setting_before_text(view, knob);
-    let tag = if view.source == Source::Capture {
-        "exemplo local"
-    } else if view.before(knob).is_some() {
-        "lido da placa"
-    } else {
-        "não lido"
-    };
-    ui.label(
-        RichText::new(format!("{title}  ·  antes: {before}  ·  {tag}"))
-            .small()
-            .strong(),
-    );
+/// Widths the settings rows reserve per column, in one place.
+///
+/// The vendor table has four cells: the name, the controls, the protocol
+/// opcode and the action button. egui's `Grid` gives every cell the whole row
+/// width unless the cell caps itself, so the long label ("report rate do
+/// teclado (Keyboard report rate) · antes: … · exemplo local") used to push the
+/// opcode and the `Simular` button past the right edge, where they were
+/// clipped to `0x03 SE…` and `Sim…`. The caps live here and every row is built
+/// from them, so the sum can never exceed the usable width.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct SettingsRowWidths {
+    pub label: f32,
+    pub controls: f32,
+    pub opcode: f32,
+    pub action: f32,
+    /// True when the label cell has no room for the source tag and the long
+    /// title, and the row prints the short form instead.
+    pub short_label: bool,
 }
 
-pub(crate) fn setting_write_cell(
-    ui: &mut egui::Ui,
-    view: &SettingsView,
-    knob: SettingKnob,
-    enabled: bool,
-    dry: bool,
-    action: &mut Option<SettingKnob>,
-) {
-    let enabled = setting_write_allowed(view, &knob, enabled);
-    let label = if dry { "Simular" } else { "Escrever" };
-    let hover = if view.before(&knob).is_none() {
-        "este bloco ainda não foi lido; use \"Ler ajustes\" antes"
-    } else if dry {
-        "abre o diálogo com o frame e não envia nada"
+/// Width reserved for the action cell: the `Simular`/`Escrever` button plus
+/// its padding, with room for the word itself at the button size.
+pub(crate) const SETTING_ACTION_WIDTH: f32 = 112.0;
+/// Width reserved for the opcode cell: the longest code the rows print
+/// (`0x11 SET_SLEEPTIME`) in monospace at the small size, plus a hair.
+pub(crate) const SETTING_OPCODE_WIDTH: f32 = 150.0;
+/// The longest opcode text the settings table prints.
+pub(crate) const LONGEST_SETTING_OPCODE: &str = "0x11 SET_SLEEPTIME";
+/// The grid's horizontal spacing between two cells.
+pub(crate) const SETTING_COLUMN_GAP: f32 = 16.0;
+/// Monospace glyphs advance ~0.62 em against the proportional 0.58.
+const MONO_ADVANCE: f32 = 0.62;
+/// The small size the opcode and label cells use.
+const SETTING_TEXT_SIZE: f32 = 12.0;
+
+/// Width the opcode cell needs for `code`, with the same estimator the rest of
+/// the widgets use.
+pub(crate) fn opcode_width(code: &str) -> f32 {
+    code.chars().count() as f32 * SETTING_TEXT_SIZE * MONO_ADVANCE + 4.0
+}
+
+/// Split the row's usable width into the four cells, never past `available`.
+///
+/// The action and opcode cells are fixed: a button that is not fully painted
+/// is the bug, so it gets its width first and the label and controls share the
+/// rest. When the rest is narrow the label goes short (no source tag, no
+/// parenthetical) instead of overflowing.
+pub(crate) fn settings_row_widths(available: f32) -> SettingsRowWidths {
+    let available = if available.is_finite() {
+        available.max(0.0)
     } else {
-        "leia os ajustes antes; a escrita mostra o frame e espera confirmação"
+        0.0
     };
-    let response = ui
-        .add_enabled(
-            enabled,
-            egui::Button::new(label).min_size(Vec2::new(88.0, 24.0)),
-        )
-        .on_disabled_hover_text(hover);
-    if response.clicked() {
-        *action = Some(knob);
+    let rest = (available
+        - SETTING_ACTION_WIDTH
+        - SETTING_OPCODE_WIDTH.max(opcode_width(LONGEST_SETTING_OPCODE).ceil())
+        - SETTING_COLUMN_GAP * 3.0)
+        .max(0.0);
+    let short_label = rest < 520.0;
+    let label_floor = if short_label { 150.0 } else { 220.0 };
+    let label = (rest * 0.38).clamp(label_floor, 360.0).min(rest);
+    // The opcode column is never narrower than the longest code it prints.
+    let opcode = SETTING_OPCODE_WIDTH.max(opcode_width(LONGEST_SETTING_OPCODE).ceil());
+    SettingsRowWidths {
+        label,
+        controls: (rest - label).max(0.0),
+        opcode,
+        action: SETTING_ACTION_WIDTH,
+        short_label,
+    }
+}
+
+/// The label cell's text: the full form carries the source tag, the short one
+/// drops the tag and the parenthetical title so the row keeps its height.
+pub(crate) fn setting_row_label(title: &str, before: &str, tag: &str, short: bool) -> String {
+    if short {
+        let short_title = title.split(" (").next().unwrap_or(title).trim();
+        format!("{short_title} · antes: {before}")
+    } else {
+        format!("{title}  ·  antes: {before}  ·  {tag}")
+    }
+}
+
+impl SettingsRowWidths {
+    /// A grid cell that can never draw past `width`, whatever it holds.
+    fn cell(&self, ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
+        ui.vertical(|ui| {
+            ui.set_max_width(width.max(1.0));
+            add(ui);
+        });
+    }
+
+    /// A settings row's name plus the value it had when read.
+    pub(crate) fn label_cell(
+        &self,
+        ui: &mut egui::Ui,
+        title: &str,
+        view: &SettingsView,
+        knob: &SettingKnob,
+    ) {
+        let before = setting_before_text(view, knob);
+        let tag = if view.source == Source::Capture {
+            "exemplo local"
+        } else if view.before(knob).is_some() {
+            "lido da placa"
+        } else {
+            "não lido"
+        };
+        let text = setting_row_label(title, &before, tag, self.short_label);
+        self.cell(ui, self.label, |ui| {
+            ui.label(RichText::new(text).small().strong());
+        });
+    }
+
+    /// The editable controls of the row, wrapped inside their column.
+    pub(crate) fn controls_cell(&self, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+        self.cell(ui, self.controls, add);
+    }
+
+    /// The protocol opcode of the row, never wider than its column.
+    pub(crate) fn opcode(&self, ui: &mut egui::Ui, color: Color32, code: &str) {
+        self.cell(ui, self.opcode, |ui| {
+            ui.label(RichText::new(code).monospace().small().color(color));
+        });
+    }
+
+    pub(crate) fn write_cell(
+        &self,
+        ui: &mut egui::Ui,
+        view: &SettingsView,
+        knob: SettingKnob,
+        enabled: bool,
+        dry: bool,
+        action: &mut Option<SettingKnob>,
+    ) {
+        let enabled = setting_write_allowed(view, &knob, enabled);
+        let label = if dry { "Simular" } else { "Escrever" };
+        let hover = if view.before(&knob).is_none() {
+            "este bloco ainda não foi lido; use \"Ler ajustes\" antes"
+        } else if dry {
+            "abre o diálogo com o frame e não envia nada"
+        } else {
+            "leia os ajustes antes; a escrita mostra o frame e espera confirmação"
+        };
+        let mut clicked = false;
+        self.cell(ui, self.action, |ui| {
+            // The label never wraps: a two-line "Simula/r" is the same defect
+            // as a clipped "Sim…", only harder to notice.
+            clicked = ui
+                .add_enabled(
+                    enabled,
+                    egui::Button::new(label)
+                        .min_size(Vec2::new((self.action - 8.0).max(72.0), 24.0))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                )
+                .on_disabled_hover_text(hover)
+                .clicked();
+        });
+        if clicked {
+            *action = Some(knob);
+        }
     }
 }
 
@@ -1299,14 +1413,17 @@ impl GuiApp {
         let allowed_rates = self.cached_rates(board.vendor_id, board.product_id);
         let rate_supported = family == royuan_codec::Family::Gen2;
         let profile_total = self.profile_count().count;
+        // One row width map for the whole table: every cell caps itself, so the
+        // opcode and the action button keep their column at 1440 and at 1024.
+        let widths = settings_row_widths(ui.available_width());
         egui::Grid::new("settings-ajustes")
             .num_columns(4)
             .striped(true)
             .spacing([16.0, 8.0])
             .show(ui, |ui| {
                 // --- profile
-                setting_label(ui, "perfil ativo", &view, &SettingKnob::Profile(0));
-                ui.vertical(|ui| {
+                widths.label_cell(ui, "perfil ativo", &view, &SettingKnob::Profile(0));
+                widths.controls_cell(ui, |ui| {
                     let mut shown = i32::from(view.draft.profile) + 1;
                     if ui
                         .add(
@@ -1330,13 +1447,8 @@ impl GuiApp {
                         }
                     }
                 });
-                ui.label(
-                    RichText::new("0x04 SET_PROFILE")
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                setting_write_cell(
+                widths.opcode(ui, p.text_muted, "0x04 SET_PROFILE");
+                widths.write_cell(
                     ui,
                     &view,
                     SettingKnob::Profile(view.draft.profile),
@@ -1347,8 +1459,8 @@ impl GuiApp {
                 ui.end_row();
 
                 // --- debounce
-                setting_label(ui, "debounce", &view, &SettingKnob::Debounce(0));
-                ui.vertical(|ui| {
+                widths.label_cell(ui, "debounce", &view, &SettingKnob::Debounce(0));
+                widths.controls_cell(ui, |ui| {
                     ui.add(
                         egui::DragValue::new(&mut view.draft.debounce)
                             .range(1..=255)
@@ -1363,13 +1475,8 @@ impl GuiApp {
                         view.draft.debounce = picked;
                     }
                 });
-                ui.label(
-                    RichText::new("0x06 SET_DEBOUNCE")
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                setting_write_cell(
+                widths.opcode(ui, p.text_muted, "0x06 SET_DEBOUNCE");
+                widths.write_cell(
                     ui,
                     &view,
                     SettingKnob::Debounce(view.draft.debounce),
@@ -1380,13 +1487,14 @@ impl GuiApp {
                 ui.end_row();
 
                 // --- sleep timers
-                setting_label(
+                widths.label_cell(
                     ui,
                     "tempo de suspensão (sleeptime)",
                     &view,
                     &SettingKnob::SleepTime(SleepTime::vendor_default()),
                 );
-                ui.horizontal_wrapped(|ui| {
+                widths.controls_cell(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
                     for (label, field) in [
                         ("BT", &mut view.draft.sleep.time_bt),
                         ("2.4G", &mut view.draft.sleep.time_24),
@@ -1401,14 +1509,10 @@ impl GuiApp {
                                 .suffix(" min"),
                         );
                     }
+                    });
                 });
-                ui.label(
-                    RichText::new("0x11 SET_SLEEPTIME")
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                setting_write_cell(
+                widths.opcode(ui, p.text_muted, "0x11 SET_SLEEPTIME");
+                widths.write_cell(
                     ui,
                     &view,
                     SettingKnob::SleepTime(view.draft.sleep.clone()),
@@ -1419,15 +1523,12 @@ impl GuiApp {
                 ui.end_row();
 
                 // --- auto OS
-                setting_label(ui, "auto-OS", &view, &SettingKnob::AutoOs(false));
-                ui.checkbox(&mut view.draft.auto_os, "ligado");
-                ui.label(
-                    RichText::new("0x17 SET_AUTOOS")
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                setting_write_cell(
+                widths.label_cell(ui, "auto-OS", &view, &SettingKnob::AutoOs(false));
+                widths.controls_cell(ui, |ui| {
+                    ui.checkbox(&mut view.draft.auto_os, "ligado");
+                });
+                widths.opcode(ui, p.text_muted, "0x17 SET_AUTOOS");
+                widths.write_cell(
                     ui,
                     &view,
                     SettingKnob::AutoOs(view.draft.auto_os),
@@ -1438,14 +1539,14 @@ impl GuiApp {
                 ui.end_row();
 
                 // --- KB option
-                setting_label(
+                widths.label_cell(
                     ui,
                     "KB option",
                     &view,
                     &SettingKnob::KbOption(settings::default_kboption()),
                 );
-                ui.vertical(|ui| {
-                    ui.horizontal(|ui| {
+                widths.controls_cell(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new("SO").small().color(p.text_muted));
                         for (os, text) in [
                             (Os::Win, "Win"),
@@ -1456,7 +1557,7 @@ impl GuiApp {
                             ui.selectable_value(&mut view.draft.kboption.system, os, text);
                         }
                     });
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new("Fn").small().color(p.text_muted));
                         ui.add(
                             egui::DragValue::new(&mut view.draft.kboption.fn_index).range(0..=3),
@@ -1479,13 +1580,8 @@ impl GuiApp {
                             });
                     });
                 });
-                ui.label(
-                    RichText::new("0x09 SET_KBOPTION")
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                setting_write_cell(
+                widths.opcode(ui, p.text_muted, "0x09 SET_KBOPTION");
+                widths.write_cell(
                     ui,
                     &view,
                     SettingKnob::KbOption(view.draft.kboption.clone()),
@@ -1498,7 +1594,7 @@ impl GuiApp {
                 // --- report rate (gen2 only; range from the registry)
                 if rate_supported {
                     let candidate = view.draft.rate.or_else(|| allowed_rates.first().copied());
-                    setting_label(
+                    widths.label_cell(
                         ui,
                         "report rate do teclado (Keyboard report rate)",
                         &view,
@@ -1507,24 +1603,22 @@ impl GuiApp {
                         ),
                     );
                     if allowed_rates.is_empty() {
-                        ui.label(
-                            RichText::new(
-                                "o registro não publica polling_hz para este par: nenhuma \
-                                 faixa para oferecer",
-                            )
-                            .small()
-                            .color(p.warn),
-                        );
-                        ui.label(
-                            RichText::new("0x03 SET_REPORT")
-                                .monospace()
+                        widths.controls_cell(ui, |ui| {
+                            ui.label(
+                                RichText::new(
+                                    "o registro não publica polling_hz para este par: nenhuma \
+                                     faixa para oferecer",
+                                )
                                 .small()
-                                .color(p.text_muted),
-                        );
+                                .color(p.warn),
+                            );
+                        });
+                        widths.opcode(ui, p.text_muted, "0x03 SET_REPORT");
                         ui.label("");
                     } else {
                         let current = candidate.unwrap_or(allowed_rates[0]);
                         let mut chosen = current;
+                        widths.controls_cell(ui, |ui| {
                         egui::ComboBox::from_id_salt("settings-report-rate")
                             .selected_text(format!("{} Hz", chosen.hz()))
                             .show_ui(ui, |ui| {
@@ -1549,33 +1643,31 @@ impl GuiApp {
                                 view.draft.rate = Some(picked);
                             }
                         }
-                        ui.label(
-                            RichText::new("0x03 SET_REPORT")
-                                .monospace()
-                                .small()
-                                .color(p.text_muted),
-                        );
+                        });
+                        widths.opcode(ui, p.text_muted, "0x03 SET_REPORT");
                         let knob = SettingKnob::ReportRate(chosen);
-                        setting_write_cell(ui, &view, knob, can_write, dry, &mut action);
+                        widths.write_cell(ui, &view, knob, can_write, dry, &mut action);
                     }
                     ui.end_row();
                 } else {
                     // yc500 has no report-rate command in its base class; the
                     // row says so instead of hiding the field.
-                    setting_label(
+                    widths.label_cell(
                         ui,
                         "report rate do teclado (Keyboard report rate)",
                         &view,
                         &SettingKnob::ReportRate(royuan_codec::read::ReportRate::Hz1000),
                     );
-                    ui.label(
-                        RichText::new(
-                            "yc500 não tem comando de report rate (0x03/0x83 só existe no gen2): \
-                             nada a ler nem a escrever",
-                        )
-                        .small()
-                        .color(p.warn),
-                    );
+                    widths.controls_cell(ui, |ui| {
+                        ui.label(
+                            RichText::new(
+                                "yc500 não tem comando de report rate (0x03/0x83 só existe no gen2): \
+                                 nada a ler nem a escrever",
+                            )
+                            .small()
+                            .color(p.warn),
+                        );
+                    });
                     ui.label("");
                     ui.end_row();
                 }
@@ -1997,3 +2089,104 @@ impl SettingsPage {
         None
     }
 }
+
+/// The settings table's widths, as numbers: no screenshot needed to know that
+/// the opcode and the `Simular` button have their column.
+#[cfg(test)]
+mod row_width_tests {
+    use super::*;
+
+    /// Usable width of the Ajustes card: the 1440 window minus the sidebar and
+    /// the card padding, and the 1024 window likewise.
+    const WIDE: f32 = 1160.0;
+    const NARROW: f32 = 740.0;
+
+    /// Every opcode the table prints.
+    const OPCODES: [&str; 6] = [
+        "0x04 SET_PROFILE",
+        "0x06 SET_DEBOUNCE",
+        "0x11 SET_SLEEPTIME",
+        "0x17 SET_AUTOOS",
+        "0x09 SET_KBOPTION",
+        "0x03 SET_REPORT",
+    ];
+
+    #[test]
+    fn every_row_fits_its_cells_at_1440_and_at_1024() {
+        for available in [WIDE, NARROW] {
+            let widths = settings_row_widths(available);
+            let total = widths.label
+                + widths.controls
+                + widths.opcode
+                + widths.action
+                + SETTING_COLUMN_GAP * 3.0;
+            assert!(
+                total <= available + 0.01,
+                "{available}: células somam {total} ({widths:?})"
+            );
+            // The action cell paints an 88 px button; anything less cuts the
+            // label to "Sim…".
+            assert!(
+                widths.action - 8.0 >= 88.0,
+                "botão em {:.1} px: {widths:?}",
+                widths.action - 8.0
+            );
+            // And the opcode text fits the column reserved for it.
+            for code in OPCODES {
+                assert!(
+                    opcode_width(code) <= widths.opcode,
+                    "{code} precisa de {:.1} px, coluna tem {:.1}",
+                    opcode_width(code),
+                    widths.opcode
+                );
+            }
+            // Enough for a label and a control, or the row is a stub.
+            assert!(widths.label >= 140.0, "{widths:?}");
+            assert!(widths.controls >= 200.0, "{widths:?}");
+        }
+        assert!(!settings_row_widths(WIDE).short_label);
+        assert!(settings_row_widths(NARROW).short_label);
+    }
+
+    #[test]
+    fn the_short_label_keeps_the_value_and_drops_the_noise() {
+        let title = "report rate do teclado (Keyboard report rate)";
+        let full = setting_row_label(title, "1000 Hz", "exemplo local", false);
+        assert!(full.contains("Keyboard report rate") && full.contains("exemplo local"));
+        let short = setting_row_label(title, "1000 Hz", "exemplo local", true);
+        assert!(!short.contains("Keyboard report rate"), "{short}");
+        assert!(!short.contains("exemplo local"), "{short}");
+        assert!(short.contains("1000 Hz"), "{short}");
+        // Nothing in the short form is wider than the narrow label cell or
+        // wider than one word, so it wraps instead of being clipped.
+        let widths = settings_row_widths(NARROW);
+        assert!(
+            crate::widgets::estimate_width(&short, 12.0) <= widths.label * 2.0,
+            "rótulo curto não cabe em duas linhas: {short}"
+        );
+        for word in short.split_whitespace() {
+            assert!(
+                crate::widgets::estimate_width(word, 12.0) <= widths.label,
+                "palavra {word} não cabe em {:.1} px",
+                widths.label
+            );
+        }
+    }
+
+    /// A collapsed or absurd width must not produce negative cells.
+    #[test]
+    fn a_width_that_is_not_a_width_still_yields_no_negative_cell() {
+        for available in [f32::NEG_INFINITY, -10.0, 0.0, 100.0, f32::NAN] {
+            let widths = settings_row_widths(available);
+            for value in [
+                widths.label,
+                widths.controls,
+                widths.opcode,
+                widths.action,
+            ] {
+                assert!(value >= 0.0 && value.is_finite(), "{available}: {widths:?}");
+            }
+        }
+    }
+}
+

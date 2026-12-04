@@ -2290,7 +2290,7 @@ mod tests {
             .magnetic
             .load_fixture(royuan_codec::magnetic::MagneticModel::HE65_V2);
         app.pages.keyboard.editor_tab = EditorTab::Travel;
-        paint(&mut app, |app, ui| app.editor_tabs(ui));
+        paint(&mut app, |app, ui| app.editor_tabs(ui, 420.0));
         assert_eq!(
             app.pages.magnetic.field,
             Some(royuan_codec::magnetic::MagneticField::Travel),
@@ -2299,7 +2299,7 @@ mod tests {
 
         app.pages.keyboard.editor_tab = EditorTab::Custom;
         app.pages.keyboard.custom_sub = CustomSub::KeyScheme;
-        paint(&mut app, |app, ui| app.editor_tabs(ui));
+        paint(&mut app, |app, ui| app.editor_tabs(ui, 420.0));
         assert!(app.pages.keyboard.schemes_loaded);
     }
 

@@ -85,6 +85,25 @@ aviso de não verificado), não é defeito.
 
 Dezoito divergências sustentadas por imagem em oito telas. Três são defeito de layout ou
 de rótulo e se corrigem sem placa: **editor fora da janela**, **slot 76 como RGui** e
-**botões cortados em Ajustes**. As demais são ou declarações nossas com motivo medido
+**botões cortados em Ajustes**.
+
+### Corrigidos (build de 4/dez, 796 testes na GUI)
+
+- Editor do teclado: o canvas passou a ter teto (520 px, nunca mais de metade da faixa) e o
+  painel piso de 300 px; a causa real era dupla, porque a coluna de legenda do switch
+  esticava a linha. Em 1440×960 as abas, o rail e `Descartar`/`Confirmar` ficam visíveis;
+  a legenda rola dentro da altura da placa.
+- Slot 76: `layout.rs` diz `RShift`, e a tabela de usage foi corrigida — `0xE5` é Right
+  Shift e `0xE7` Right GUI (HID 1.11 §B.1); os dois estavam trocados, e era isso que fazia
+  a captura real (`0xE5`) sair rotulada `RGui`.
+- Ajustes: as quatro colunas têm largura reservada calculada da largura útil, o rótulo
+  encurta quando falta espaço e o botão não quebra linha; os sete `Simular` e todos os
+  opcodes aparecem inteiros em 1440 e em 1024.
+- Regressão pinada por 11 testes: altura do painel e da legenda, coerência entre o mapa de
+  `layout.rs` e o de `keygrid.rs`, e largura das linhas de Ajustes.
+
+Ressalva registrada: em 1440×960 o conteúdo interno do cartão (grade de caracteres) ainda
+é mais alto que a janela, então o rodapé do cartão pede rolagem — os controles exigidos
+ficam acima da dobra. As demais são ou declarações nossas com motivo medido
 (iluminação por tecla, Fn, restauração de fábrica) ou diferenças de desenho que precisam
 de decisão de produto, não de código novo.

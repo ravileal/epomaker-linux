@@ -106,7 +106,7 @@ pub const HE65_KEYS: &[KeyGeo] = &[
     KeyGeo { slot:  41, row: 4, x:  3.75, w: 6.25, name: "Space" },
     KeyGeo { slot:  65, row: 4, x: 10.0, w: 1.25, name: "RAlt" },
     KeyGeo { slot:  71, row: 4, x: 11.25, w: 1.25, name: "Fn" },
-    KeyGeo { slot:  76, row: 4, x:  12.5, w: 1.25, name: "RGui" },
+    KeyGeo { slot:  76, row: 4, x:  12.5, w: 1.25, name: "RShift" },
     KeyGeo { slot:  77, row: 4, x: 13.75, w:  1.0, name: "Esquerda" },
     KeyGeo { slot:  83, row: 4, x: 14.75, w:  1.0, name: "Baixo" },
     KeyGeo { slot:  89, row: 4, x: 15.75, w:  1.0, name: "Direita" },
@@ -260,5 +260,64 @@ mod tests {
         assert!(is_drawn(90));
         assert!(!is_drawn(0));
         assert_eq!(unmapped_slots().len(), SLOTS_PER_LAYER - HE65_KEYS.len() - EXTRA_SLOTS.len());
+    }
+}
+
+/// The hand table here and the vendor SVG table in `keygrid.rs` describe the
+/// same board. Slot 76 said "RGui" here while `keygrid.rs` said Right Shift
+/// (HID `0xE5`), so the operator selected the key they were told was one thing
+/// and edited another. These tests pin the HID truth and sweep every slot.
+#[cfg(test)]
+mod cross_map_tests {
+    use super::*;
+
+    /// HID 1.11 §B.1: 0xE1 LeftShift, 0xE5 RightShift, 0xE7 RightGui.
+    #[test]
+    fn slot_76_is_right_shift_in_both_maps() {
+        assert_eq!(key_for_slot(76).map(|key| key.name), Some("RShift"));
+        let grid = crate::keygrid::KEYS
+            .iter()
+            .find(|key| key.slot == 76)
+            .expect("slot 76 no mapa do SVG");
+        assert_eq!(grid.name, "ShiftRight");
+        assert_eq!(grid.usage, 0xE5, "o uso do Shift direito é 0xE5");
+        assert_eq!(
+            crate::usage::slot_label(KeySlot::Hid { usage: 0xE5 }),
+            "RShift"
+        );
+        assert_eq!(
+            crate::usage::slot_label(KeySlot::Hid { usage: 0xE7 }),
+            "RGui"
+        );
+    }
+
+    /// Every slot both maps draw must read the same: the name in this table
+    /// against the HID usage the SVG key carries, decoded by `usage.rs`. Two
+    /// maps that disagree on one pixel fail here.
+    #[test]
+    fn the_hand_table_and_the_svg_table_agree_on_every_drawn_slot() {
+        let mut checked = 0;
+        for key in HE65_KEYS {
+            let Some(grid) = crate::keygrid::KEYS
+                .iter()
+                .find(|grid| grid.slot == key.slot)
+            else {
+                continue;
+            };
+            // Slot 71 is the Fn key: the capture stores it as `Special`, so it
+            // has no HID usage to compare against.
+            if key.name == "Fn" {
+                assert_eq!(grid.name, "Fn");
+                continue;
+            }
+            let label = crate::usage::slot_label(KeySlot::Hid { usage: grid.usage });
+            assert_eq!(
+                label, key.name,
+                "slot {}: layout.rs diz \"{}\" mas keygrid.rs diz \"{}\" (0x{:02X})",
+                key.slot, key.name, grid.name, grid.usage
+            );
+            checked += 1;
+        }
+        assert!(checked >= 60, "a varredura cobriu só {checked} teclas");
     }
 }

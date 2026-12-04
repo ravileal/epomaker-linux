@@ -360,10 +360,13 @@ pub static CATALOG: &[UsageOption] = &[
     hid("Modificadores", "LShift", 0xE1),
     hid("Modificadores", "LAlt", 0xE2),
     hid("Modificadores", "LGui", 0xE3),
+    // HID 1.11 §B.1: 0xE5 is Right Shift and 0xE7 is Right GUI. The two were
+    // swapped here once, which made the keymap read a real Right Shift as
+    // "RGui" (layout.rs slot 76) while keygrid.rs called it ShiftRight.
     hid("Modificadores", "RCtrl", 0xE4),
-    hid("Modificadores", "RGui", 0xE5),
+    hid("Modificadores", "RShift", 0xE5),
     hid("Modificadores", "RAlt", 0xE6),
-    hid("Modificadores", "RShift", 0xE7),
+    hid("Modificadores", "RGui", 0xE7),
     // ---------------------------------------------------------- Função
     hid("Função", "F1", 0x3A),
     hid("Função", "F2", 0x3B),
@@ -839,3 +842,32 @@ mod tests {
         assert_eq!(extended_options().count(), options.len());
     }
 }
+
+/// The modifier block of the HID usage page, in spec order. `0xE5` and `0xE7`
+/// were swapped here, which is what made the keymap label a real Right Shift
+/// as "RGui" while `keygrid.rs` called the same key Right Shift.
+#[cfg(test)]
+mod modifier_tests {
+    use super::*;
+
+    #[test]
+    fn the_modifier_block_follows_hid_1_11() {
+        for (usage, name) in [
+            (0xE0u8, "LCtrl"),
+            (0xE1, "LShift"),
+            (0xE2, "LAlt"),
+            (0xE3, "LGui"),
+            (0xE4, "RCtrl"),
+            (0xE5, "RShift"),
+            (0xE6, "RAlt"),
+            (0xE7, "RGui"),
+        ] {
+            assert_eq!(
+                UsageCode::hid(usage).map(|code| code.short()).as_deref(),
+                Some(name),
+                "0x{usage:02X} não é {name}"
+            );
+        }
+    }
+}
+

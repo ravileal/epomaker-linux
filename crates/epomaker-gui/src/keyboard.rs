@@ -209,6 +209,99 @@ pub(crate) fn inline_key(
     }
 }
 
+// ------------------------------------------------------------ the page split
+//
+// The vendor card stacks the keyboard drawing on top and the tabbed editor
+// right below it, and both stay inside the window. That stack is a height
+// budget, not two independent fills: the canvas may not take the whole column
+// (inside a vertical scroll area `available_height()` is infinite, which is
+// what once pushed the tabs and the panel out of a 1440×960 window), and the
+// panel may not collapse to zero when the window is short.
+
+/// Shortest editor card that still shows the four-row rail and its buttons.
+pub(crate) const EDITOR_MIN_HEIGHT: f32 = 300.0;
+/// Tallest the keyboard plate may grow, whatever the window height.
+pub(crate) const KEYBOARD_MAX_HEIGHT: f32 = 520.0;
+/// Shortest keyboard plate the page shrinks to before the editor's floor wins.
+pub(crate) const KEYBOARD_MIN_HEIGHT: f32 = 170.0;
+/// The gap, the tab strip and the gap under it: taken off the band before the
+/// keyboard and the editor split the rest.
+pub(crate) const KEYMAP_TAB_CHROME: f32 = 50.0;
+/// Width of the secondary rail inside the editor card.
+pub(crate) const SUB_NAV_WIDTH: f32 = 150.0;
+
+/// How the page's vertical band is shared between the keyboard and the editor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct KeymapSplit {
+    pub keyboard: f32,
+    pub editor: f32,
+}
+
+/// Split `band` pixels into keyboard + editor.
+///
+/// `natural_keyboard` is the plate height the current width produces. The
+/// keyboard grows with the band up to [`KEYBOARD_MAX_HEIGHT`], never past half
+/// of it, and always leaves [`EDITOR_MIN_HEIGHT`] for the panel — in a window
+/// too short for both, the keyboard is the half that gives way.
+pub(crate) fn keymap_split(band: f32, natural_keyboard: f32) -> KeymapSplit {
+    let usable = (band - KEYMAP_TAB_CHROME).max(0.0);
+    if !usable.is_finite() || usable <= 0.0 {
+        return KeymapSplit {
+            keyboard: 0.0,
+            editor: EDITOR_MIN_HEIGHT,
+        };
+    }
+    let ceiling = (usable * 0.5).clamp(KEYBOARD_MIN_HEIGHT.min(usable), KEYBOARD_MAX_HEIGHT);
+    let floor = KEYBOARD_MIN_HEIGHT.min(usable * 0.4);
+    let wanted = if natural_keyboard.is_finite() {
+        natural_keyboard.clamp(floor, ceiling)
+    } else {
+        ceiling
+    };
+    // The panel's floor is a hard constraint: the keyboard gives the space
+    // back instead of letting the tabs fall below the window.
+    let keyboard = wanted.min((usable - EDITOR_MIN_HEIGHT).max(0.0));
+    KeymapSplit {
+        keyboard,
+        editor: (usable - keyboard).max(EDITOR_MIN_HEIGHT),
+    }
+}
+
+/// Height of the plate the canvas draws for `width`: the SVG aspect plus the
+/// card's padding on both sides.
+pub(crate) fn plate_height(width: f32, canvas_width: f32, canvas_height: f32, pad: f32) -> f32 {
+    if canvas_width <= 0.0 || !width.is_finite() {
+        return 0.0;
+    }
+    (width * (canvas_height / canvas_width)).max(0.0) + pad * 2.0
+}
+
+/// Inverse of [`plate_height`]: the width whose plate is at most `height`
+/// pixels tall. Zero when there is no height to give.
+pub(crate) fn width_for_plate(
+    height: f32,
+    canvas_width: f32,
+    canvas_height: f32,
+    pad: f32,
+) -> f32 {
+    if canvas_height <= 0.0 || !height.is_finite() {
+        return 0.0;
+    }
+    ((height - pad * 2.0).max(0.0) * (canvas_width / canvas_height)).max(0.0)
+}
+
+/// The editor height the window actually paints: the split's share, but never
+/// below the panel's floor. A zero, negative or non-finite leftover (the old
+/// `available_height()` bug) is answered with the floor, never with a panel
+/// that has no room to draw.
+pub(crate) fn editor_panel_height(share: f32) -> f32 {
+    if share.is_finite() {
+        share.max(EDITOR_MIN_HEIGHT)
+    } else {
+        EDITOR_MIN_HEIGHT
+    }
+}
+
 /// The canvas command this frame carries, consuming the key so nothing under
 /// the plate sees the same press.
 ///
@@ -1113,7 +1206,12 @@ impl GuiApp {
     }
     /// The area under the keyboard: four tabs plus the panel they open, exactly
     /// the shape of the vendor app (keyboard on top, editor below in tabs).
-    pub(crate) fn editor_tabs(&mut self, ui: &mut egui::Ui) {
+    ///
+    /// `share` is the height [`keymap_split`] gave this half of the band. It is
+    /// deliberately not `ui.available_height()`: inside the vertical scroll
+    /// area that value is infinite, and using it is what pushed the tab strip
+    /// and the panel out of the 1440×960 window.
+    pub(crate) fn editor_tabs(&mut self, ui: &mut egui::Ui, share: f32) {
         let theme = self.theme;
         let p = theme.palette;
         let labels: Vec<&str> = EditorTab::ALL.iter().map(|tab| tab.label()).collect();
@@ -1125,9 +1223,19 @@ impl GuiApp {
             self.pages.keyboard.editor_tab = EditorTab::ALL[index];
         }
         // The panel hangs from the tab row: flat top, rounded bottom, hairline.
-        // It fills the rest of the window so the silhouette matches the vendor
-        // card, which reaches almost to the bottom bar.
-        let fill_height = (ui.available_height() - 10.0).max(200.0);
+        // It fills exactly the share of the band it was given, so the page ends
+        // where the window ends: no clipped panel, no dead gap below it.
+        let fill_height = (editor_panel_height(share) - 10.0).max(0.0);
+        let inner_height = (fill_height - theme.spacing.md * 2.0).max(210.0);
+        // Width comes from the window, not from whatever the content measured
+        // last frame: inside the page's scroll area a child can be wider than
+        // the visible area, and that is how the right-aligned Confirm used to
+        // land outside a 1024-wide window.
+        let card_width = ui
+            .available_width()
+            .min((ui.clip_rect().right() - ui.cursor().left()).max(240.0));
+        let inner_width = (card_width - theme.spacing.md * 2.0).max(200.0);
+        let content_width = (inner_width - SUB_NAV_WIDTH - 13.0).max(180.0);
         egui::Frame::new()
             .fill(p.surface)
             .stroke(Stroke::new(1.0_f32, p.border))
@@ -1139,22 +1247,22 @@ impl GuiApp {
             })
             .inner_margin(theme.spacing.md)
             .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.set_min_height(fill_height);
+                ui.set_width(inner_width);
+                ui.set_min_height(inner_height);
                 match self.pages.keyboard.editor_tab {
                     EditorTab::Custom => {
                         // The secondary, vertical rail on the left edge of the
                         // card, exactly where the vendor app puts it.
                         ui.horizontal_top(|ui| {
-                            self.custom_sub_nav(ui);
+                            self.custom_sub_nav(ui, inner_height);
                             let (line, _) = ui.allocate_exact_size(
-                                Vec2::new(1.0, ui.available_height().max(180.0)),
+                                Vec2::new(1.0, inner_height.max(180.0)),
                                 Sense::hover(),
                             );
                             ui.painter().rect_filled(line, CornerRadius::ZERO, p.border);
                             ui.add_space(theme.spacing.md);
                             ui.vertical(|ui| {
-                                ui.set_width(ui.available_width());
+                                ui.set_width(content_width);
                                 match self.pages.keyboard.custom_sub {
                                     CustomSub::CustomKeys => self.slot_editor(ui),
                                     CustomSub::KeyScheme => self.key_scheme_page(ui),
@@ -1213,23 +1321,23 @@ impl GuiApp {
     /// The four rows of the Custom Keys sub-navigation: a dark column that
     /// belongs to the same family as the sidebar, with a mint bar on the
     /// active row (the vendor app marks it on the left edge, not as a pill).
-    pub(crate) fn custom_sub_nav(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn custom_sub_nav(&mut self, ui: &mut egui::Ui, card_height: f32) {
         let theme = self.theme;
         let p = theme.palette;
-        let height = ui.available_height().max(220.0);
+        let height = card_height.max(220.0);
         egui::Frame::new()
             .fill(p.sidebar_bg)
             .corner_radius(theme.radius.md())
             .inner_margin(egui::Margin::same(0))
             .show(ui, |ui| {
-                ui.set_width(150.0);
+                ui.set_width(SUB_NAV_WIDTH);
                 ui.set_min_height(height);
                 ui.vertical(|ui| {
                     ui.add_space(8.0);
                     ui.spacing_mut().item_spacing.y = 0.0;
                     for sub in CustomSub::ALL {
-                        let (rect, response) =
-                            ui.allocate_exact_size(Vec2::new(150.0, 46.0), Sense::click());
+                        let (rect, response) = ui
+                            .allocate_exact_size(Vec2::new(SUB_NAV_WIDTH, 46.0), Sense::click());
                         let active = self.pages.keyboard.custom_sub == sub;
                         if response.hovered() && !active {
                             ui.painter().rect_filled(
@@ -2873,73 +2981,116 @@ impl GuiApp {
                 // right, drawn straight on the workspace like the vendor app — no
                 // extra card around them.
                 ui.add_space(2.0);
+                // The band this page has to share, measured against the window
+                // and not against the scroll area: from the current cursor to
+                // the bottom of the clip rect. `available_height()` here is
+                // infinite and must never size the two halves.
+                let band = (ui.clip_rect().bottom() - ui.cursor().top()).max(0.0);
+                let legend_width = 164.0;
+                let width_cap = ((ui.available_width() - legend_width - theme.spacing.lg)
+                    .clamp(360.0, 700.0))
+                .min(700.0);
+                let pad = theme.spacing.md;
+                let canvas = self.pages.keyboard.layout();
+                let natural = plate_height(width_cap, canvas.width, canvas.height, pad);
+                let split = keymap_split(band, natural);
+                // The plate's height follows its width, so the keyboard's share
+                // is honoured by shrinking the width; never below 360 px, where
+                // the keys stop being legible, and never above the row's cap.
+                let keyboard_width = width_cap
+                    .min(width_for_plate(split.keyboard, canvas.width, canvas.height, pad))
+                    .clamp(360.0_f32.min(width_cap), width_cap);
+                // Keyboard on the left, the state legend in a vertical column on its
+                // right, drawn straight on the workspace like the vendor app — no
+                // extra card around them.
                 ui.horizontal_top(|ui| {
-                    let legend_width = 164.0;
-                    let keyboard_width = (ui.available_width() - legend_width - theme.spacing.lg)
-                        .clamp(420.0, 700.0);
                     ui.vertical(|ui| {
                         ui.set_width(keyboard_width);
                         self.keyboard(ui, None, keyboard_width);
                     });
                     ui.add_space(theme.spacing.lg);
-                    ui.vertical(|ui| {
-                        ui.set_width(legend_width);
-                        if widgets::primary_button_enabled(
-                            ui,
-                            &theme,
-                            read_button_enabled(self.is_demo(), self.job.is_some()),
-                            "Ler da placa",
-                            if self.is_demo() {
-                                "modo captura real: a grade já é a captura embutida; não há HID para ler"
-                            } else {
-                                "uma leitura já está em andamento"
-                            },
-                        )
-                        .clicked()
-                        {
-                            want_read = true;
-                        }
-                        ui.add_space(4.0);
-                        // The vendor's `Read from Custom Layer` is the same
-                        // keymap read; this button declares that instead of
-                        // pretending a second map exists.
-                        if widgets::primary_button_enabled(
-                            ui,
-                            &theme,
-                            read_button_enabled(self.is_demo(), self.job.is_some()),
-                            "Ler da camada Custom",
-                            "a leitura da camada Custom é a mesma do keymap: o transporte \
-                             não devolve outro bloco",
-                        )
-                        .clicked()
-                        {
-                            want_custom = true;
-                        }
-                        ui.label(
-                            RichText::new(self.pages.keyboard.custom_layer.line())
-                                .size(theme.type_scale.micro)
-                                .color(theme.palette.text_faint),
-                        );
-                        ui.add_space(4.0);
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new("Captura real (troca a placa e liga o dry-run)")
-                                        .size(theme.type_scale.small),
+                    // The legend is a long column — every switch name the record
+                    // publishes — and it used to stretch this row to 1359 px,
+                    // which pushed the tab strip and the editor below the
+                    // window. It gets the plate's height and scrolls on its own.
+                    egui::ScrollArea::vertical()
+                        .id_salt("legenda-teclado")
+                        .max_height(split.keyboard)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            // The scroll area inherits the row's horizontal
+                            // layout, so the column is built explicitly here;
+                            // otherwise the legend lays itself out sideways and
+                            // the page grows a few thousand pixels wide.
+                            ui.vertical(|ui| {
+                                ui.set_width(legend_width);
+                                if widgets::primary_button_enabled(
+                                    ui,
+                                    &theme,
+                                    read_button_enabled(self.is_demo(), self.job.is_some()),
+                                    "Ler da placa",
+                                    if self.is_demo() {
+                                        "modo captura real: a grade já é a captura \
+                                         embutida; não há HID para ler"
+                                    } else {
+                                        "uma leitura já está em andamento"
+                                    },
                                 )
-                                .min_size(Vec2::new(0.0, 24.0)),
-                            )
-                            .clicked()
-                        {
-                            want_capture = true;
-                        }
-                        ui.add_space(6.0);
-                        self.keyboard_legend(ui);
-                    });
+                                .clicked()
+                                {
+                                    want_read = true;
+                                }
+                                ui.add_space(4.0);
+                                // The vendor's `Read from Custom Layer` is the
+                                // same keymap read; this button declares that
+                                // instead of pretending a second map exists.
+                                if widgets::primary_button_enabled(
+                                    ui,
+                                    &theme,
+                                    read_button_enabled(self.is_demo(), self.job.is_some()),
+                                    "Ler da camada Custom",
+                                    "a leitura da camada Custom é a mesma do keymap: \
+                                     o transporte não devolve outro bloco",
+                                )
+                                .clicked()
+                                {
+                                    want_custom = true;
+                                }
+                                ui.label(
+                                    RichText::new(self.pages.keyboard.custom_layer.line())
+                                        .size(theme.type_scale.micro)
+                                        .color(theme.palette.text_faint),
+                                );
+                                ui.add_space(4.0);
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            RichText::new(
+                                                "Captura real (troca a placa e liga o dry-run)",
+                                            )
+                                            .size(theme.type_scale.small),
+                                        )
+                                        .min_size(Vec2::new(0.0, 24.0)),
+                                    )
+                                    .clicked()
+                                {
+                                    want_capture = true;
+                                }
+                                ui.add_space(6.0);
+                                self.keyboard_legend(ui);
+                            });
+                        });
                 });
 
                 ui.add_space(6.0);
-                self.editor_tabs(ui);
+                // What is left of the window after the row that was just drawn:
+                // the tabs and the panel take exactly this, so the page ends on
+                // the bottom bar with no dead gap and nothing below the fold.
+                let remaining = (ui.clip_rect().bottom() - ui.cursor().top()).max(0.0);
+                self.editor_tabs(
+                    ui,
+                    (remaining - KEYMAP_TAB_CHROME).max(EDITOR_MIN_HEIGHT),
+                );
             });
 
         if want_read {
@@ -4699,5 +4850,116 @@ mod slot_menu_tests {
         app.toggle_slot_selection(19);
         assert_eq!(app.pages.keyboard.selected_slot, Some(7));
         assert_eq!(app.pages.keyboard.selection.len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod page_height_tests {
+    // The page's vertical budget, as numbers.
+    //!
+    // These tests never look at a screenshot: they exercise the one function the
+    // page uses to divide the window between the keyboard plate and the editor
+    // card. A zero, negative or infinite panel height, or a canvas with no
+    // ceiling, fails here before it can be seen in a window.
+
+    use super::*;
+
+    /// The band a window of `height` pixels gives the keymap page: window minus
+    /// the top bar, the status bar and the dense control strip. Measured against
+    /// the window, not against `available_height()` (which is infinite inside the
+    /// vertical scroll area).
+    fn band(window_height: f32) -> f32 {
+        window_height - 40.0 - 26.0 - 44.0
+    }
+
+    /// The plate the current layout produces at the row's widest keyboard.
+    fn natural_at_full_width() -> f32 {
+        plate_height(700.0, 746.0, 236.0, 16.0)
+    }
+
+    #[test]
+    fn the_editor_keeps_its_floor_in_the_default_1440x960_window() {
+        let split = keymap_split(band(960.0), natural_at_full_width());
+        assert!(
+            split.editor >= EDITOR_MIN_HEIGHT,
+            "o painel herdou menos que o piso: {split:?}"
+        );
+        assert!(split.keyboard > 0.0, "o teclado sumiu: {split:?}");
+        assert!(
+            split.editor > split.keyboard,
+            "no 960 o painel tem de ficar com a maior metade: {split:?}"
+        );
+        // Both halves plus the tab strip are exactly the band: no clipped panel
+        // and no dead gap under it.
+        let total = split.keyboard + KEYMAP_TAB_CHROME + split.editor;
+        assert!(
+            (total - band(960.0)).abs() < 0.01,
+            "teclado + abas + painel = {total}, faixa = {}",
+            band(960.0)
+        );
+    }
+
+    #[test]
+    fn a_tall_window_caps_the_keyboard_instead_of_letting_it_grow() {
+        let short = keymap_split(band(960.0), natural_at_full_width());
+        let tall = keymap_split(band(1600.0), natural_at_full_width());
+        let absurd = keymap_split(100_000.0, 10_000.0);
+        assert!(short.keyboard <= tall.keyboard + 0.01);
+        assert!(tall.keyboard <= KEYBOARD_MAX_HEIGHT + 0.01, "{tall:?}");
+        assert_eq!(
+            absurd.keyboard, KEYBOARD_MAX_HEIGHT,
+            "o teto do canvas não foi respeitado: {absurd:?}"
+        );
+        assert!(
+            absurd.editor.is_finite() && absurd.editor > 0.0,
+            "painel com altura infinita é o defeito original: {absurd:?}"
+        );
+    }
+
+    #[test]
+    fn a_panel_never_gets_zero_negative_or_infinite_height() {
+        for share in [f32::NEG_INFINITY, -500.0, -1.0, 0.0, 1.0] {
+            assert!(
+                editor_panel_height(share) >= EDITOR_MIN_HEIGHT,
+                "share {share} virou painel de {}",
+                editor_panel_height(share)
+            );
+        }
+        assert_eq!(editor_panel_height(f32::INFINITY), EDITOR_MIN_HEIGHT);
+        for window in [f32::NEG_INFINITY, -200.0, 0.0, 100.0, 300.0] {
+            let split = keymap_split(band(window), natural_at_full_width());
+            assert!(split.editor >= EDITOR_MIN_HEIGHT, "{window}: {split:?}");
+            assert!(
+                split.keyboard >= 0.0 && split.keyboard.is_finite(),
+                "{window}: {split:?}"
+            );
+            assert!(split.editor.is_finite(), "{window}: {split:?}");
+        }
+    }
+
+    #[test]
+    fn the_short_window_shrinks_the_plate_instead_of_pushing_the_tabs_out() {
+        // 1024×680: the band cannot hold the natural plate plus the panel, so the
+        // plate gives way — it never grows past what the editor leaves.
+        let split = keymap_split(band(680.0), natural_at_full_width());
+        assert!(split.keyboard < natural_at_full_width(), "{split:?}");
+        assert!(split.editor >= EDITOR_MIN_HEIGHT, "{split:?}");
+        let width = width_for_plate(split.keyboard, 746.0, 236.0, 16.0);
+        assert!(width > 0.0 && width.is_finite());
+        assert!(
+            (plate_height(width, 746.0, 236.0, 16.0) - split.keyboard).abs() <= 0.5,
+            "a largura escolhida não produz a altura que o split reservou"
+        );
+    }
+
+    #[test]
+    fn the_width_cap_and_the_plate_height_are_the_same_constraint() {
+        for width in [360.0, 480.0, 700.0] {
+            let height = plate_height(width, 746.0, 236.0, 16.0);
+            let back = width_for_plate(height, 746.0, 236.0, 16.0);
+            assert!((back - width).abs() < 0.01, "{width} -> {height} -> {back}");
+        }
+        assert_eq!(plate_height(100.0, 0.0, 0.0, 16.0), 0.0);
+        assert_eq!(width_for_plate(0.0, 746.0, 236.0, 16.0), 0.0);
     }
 }
