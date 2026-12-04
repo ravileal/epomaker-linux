@@ -301,8 +301,16 @@ R_SCREEN_WORKS = re.compile(r"我的作品|作品|isRenaming|deleteItem|名称�
 R_SCREEN_BOARD = re.compile(r"橡皮|画笔|drawingBoard")
 R_WEATHER = re.compile(r"请输入地区名称|天气查询失败")
 R_FIRE = re.compile(r"子弹数|子弹|火力|循环次数|按下播放")
-R_RECOIL = re.compile(r"压枪|枪械|组合键|未选择枪械")
-R_GAME = re.compile(r"子弹数|枪械|压枪|按下播放|循环次数|组合键")
+# onda "clique L/R e macro por botão": 组合键 (Shortcut) e 火力键 (FireKey)
+# passaram a ser funções emitidas pelo remapeamento; só o que pede o esquema
+# por arma (压枪/枪械/灵敏) continua parcial.
+R_RECOIL = re.compile(r"压枪|枪械|灵敏|子弹数|未选择枪械")
+# painéis que a aba Mouse ganhou: 指针设置 e 性能设置 deixaram de ser "sem tela
+# própria". A unidade só herda o painel quando NÃO pede um controle que ele não
+# tem (mostrador de ângulo arrastável, restaurar padrão, 8K sem fio, standby).
+R_MOUSE_DIAL = re.compile(r"拖拽指针|调节角度|角度调节|角度修改")
+R_MOUSE_RESET = re.compile(r"重置|恢复默认")
+R_MOUSE_WIRELESS = re.compile(r"极限8k|稳定8k|蓝牙待机|倒计时|无线")
 ROUTE_WORDS = ("键盘设置", "Fn层设置", "键方案库", "屏幕设置", "灯光设置", "灯光协同",
                "本地配置", "社区分享", "个人中心", "行程设置", "指针设置", "改键设置",
                "性能设置", "更多", "欢迎页")
@@ -323,11 +331,36 @@ def rust_anchor(file: str, fn: str) -> str | None:
     return None
 
 
+def symbol_anchor(file: str, needle: str) -> str | None:
+    """Linha de uma agulha de símbolo (const, chamada, rótulo) em `file`.
+
+    `rust_anchor` só acha `fn`; painel declarado como `const`/tabela precisa da
+    agulha exata. Comentário é ignorado, e a linha é recalculada a cada execução.
+    """
+    path = GUI / file
+    if not path.exists():
+        return None
+    for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if line.lstrip().startswith("//"):
+            continue
+        if needle in line:
+            return f"crates/epomaker-gui/src/{file}:{i}"
+    return None
+
+
 def anchored(status: str, reason: str | None, file: str, fn: str):
     """Status com a âncora resolvida; se o símbolo sumiu, vira MISSING honesto."""
     cite = rust_anchor(file, fn)
     if cite is None:
         return "MISSING", f"símbolo sumiu: fn {fn} não existe mais em {file}", None
+    return status, reason, cite
+
+
+def anchored_symbol(status: str, reason: str | None, file: str, needle: str):
+    """Igual a `anchored`, para símbolo que não é `fn` (const/tabela)."""
+    cite = symbol_anchor(file, needle)
+    if cite is None:
+        return "MISSING", f"símbolo sumiu: {needle!r} não existe mais em {file}", None
     return status, reason, cite
 
 
@@ -547,22 +580,70 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
                         *SCREEN_ANCHOR["灯光设置"])
 
     if screen == "改键设置":
-        # munição existe (FireKey 0x0B, remap_page.rs::fire_key/FireDraft); recuo
-        # (压枪), troca de arma e combinação de botões não. A unidade que pede o
-        # que falta não herda COVERED.
+        # munição (FireKey 0x0B), clique L/R (click_bind) e macro por botão
+        # (macro_bind) existem com plano e confirmação; recuo por arma (弹方案)
+        # não — o codec guarda as páginas 0x09/0x89 sem tabela arma→página nem
+        # vínculo botão→recuo (click_assist.rs::recoil_gap_reason). A unidade que
+        # pede o esquema por arma não herda o COVERED da tela.
         if R_RECOIL.search(body):
             return anchored("PARTIAL",
-                            "a munição (FireKey 0x0B com alvo, intervalo e repetições) existe com "
-                            "plano e confirmação; recuo (压枪), troca de arma (枪械) e combinação "
-                            "de botões não",
+                            "弹方案 (recuo por arma): ch585_codec::mouse_basic monta as páginas "
+                            "0x09/0x89 de 56 B, mas não há tabela arma→página nem vínculo "
+                            "botão→recuo (click_assist.rs::recoil_gap_reason); a munição FireKey "
+                            "0x0B existe com plano e confirmação",
                             "remap_page.rs", "fire_key")
         if R_FIRE.search(body):
             return anchored("COVERED",
                             "munição do mouse: FireKey 0x0B com alvo, intervalo e repetições, "
                             "plano e confirmação",
                             "remap_page.rs", "fire_key")
-        return anchored("COVERED", "tabela dos 16 botões com função e frame SET_BUTTON",
+        return anchored("COVERED",
+                        "tabela dos 16 botões com função e frame SET_BUTTON; clique L/R "
+                        "(click_assist::click_bind) e macro por botão (macro_bind) com faixa "
+                        "validada no mesmo remapeamento",
                         *SCREEN_ANCHOR["改键设置"])
+
+    # 指针设置 / 性能设置: a aba Mouse ganhou os dois painéis. Cada unidade que
+    # não pede um controle ausente do painel aponta para o símbolo que declara as
+    # linhas (SENSOR_FIELDS / PERFORMANCE_FIELDS), resolvido a cada extração.
+    if screen in ("指针设置", "性能设置"):
+        if not is_root and screen == "指针设置" and R_MOUSE_DIAL.search(body):
+            return anchored_symbol("PARTIAL",
+                                   "o ajuste de ângulo existe como campo numérico no painel de "
+                                   "desempenho; o mostrador arrastável do fornecedor não",
+                                   "mouse_page.rs", "PERFORMANCE_FIELDS")
+        if not is_root and screen == "指针设置" and R_MOUSE_RESET.search(body):
+            return anchored_symbol("PARTIAL",
+                                   "o painel lê e escreve os campos do sensor, mas não tem botão "
+                                   "de restaurar o padrão do ponteiro",
+                                   "mouse_page.rs", "SENSOR_FIELDS")
+        if not is_root and screen == "性能设置" and R_MOUSE_WIRELESS.search(body):
+            return anchored_symbol("PARTIAL",
+                                   "o painel cobre resposta da tecla, ângulo, tiro contínuo, roda, "
+                                   "kill mode e perfil; 8K sem fio, standby BT e contagem no OLED "
+                                   "não estão nele",
+                                   "mouse_page.rs", "PERFORMANCE_FIELDS")
+        if screen == "指针设置":
+            return anchored_symbol("COVERED",
+                                   "painel do sensor na aba Mouse: DPI por estágio com a contagem "
+                                   "que a placa declara, polling, motion sync, lift-off, debounce, "
+                                   "correção de linha e ripple, cada campo lido e escrito",
+                                   "mouse_page.rs", "SENSOR_FIELDS")
+        return anchored_symbol("COVERED",
+                               "painel de desempenho na aba Mouse: resposta da tecla, ângulo, tiro "
+                               "contínuo, liberação da roda, kill mode e perfil onboard",
+                               "mouse_page.rs", "PERFORMANCE_FIELDS")
+
+    # 行程设置: a página do fornecedor edita travel/RT do mouse magnético. Nossa
+    # planilha (colunas travel/lift/RT/zona morta, ordenação por coluna e CSV
+    # somente-leitura) é do teclado gen2 — o painel do mouse magnético não existe.
+    if screen == "行程设置":
+        return anchored_symbol("PARTIAL",
+                               "a página do fornecedor edita o travel/RT do mouse magnético; a nossa "
+                               "planilha por tecla (colunas travel/lift/RT/zona morta, ordenação e CSV "
+                               "somente-leitura) é do teclado gen2 — não há painel de travel por botão "
+                               "L/R do mouse",
+                               "magnetic_page.rs", "pub fn table_fields")
 
     if screen == "行程校准":
         return anchored("PARTIAL",

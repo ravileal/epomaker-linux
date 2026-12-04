@@ -100,6 +100,36 @@
 //! "1 = mais, 2 = menos, resto = ciclo" (`:80360-80366`). Os bytes são copiados
 //! como estão, sem "corrigir" o fornecedor.
 //!
+//! ## O grupo 22: recuo por arma e troca de arma
+//!
+//! `22` (0x16) não está em `Zk` (`re/vendor/bundle.pretty.js:74096`) nem em
+//! `PM` (`:80259`): é do keymapper novo, e três famílias dividem o primeiro
+//! byte — recuo, SnapKey e troca de arma:
+//!
+//! | função | bytes | evidência |
+//! |---|---|---|
+//! | 压枪 / 灵敏 (recuo da arma N) | `16 04 N 00` | `index.beauty.js:98927` |
+//! | 开关压枪（持续） (arma N) | `16 06 N 00` | `index.beauty.js:98927` |
+//! | 开关压枪（切换） (arma N) | `16 07 N 00` | `index.beauty.js:98927` |
+//! | 枪械切换加 | `16 01 00 00` | `index.beauty.js:10404` |
+//! | 枪械切换减 | `16 02 00 00` | `index.beauty.js:10405` |
+//! | 枪械切换（循环） | `16 03 00 00` | `index.beauty.js:10406` |
+//!
+//! O recuo **não** aponta para id de macro: o byte 2 é o índice da arma
+//! (`gunIndex`, 0..=15) e o byte 1 o método —
+//! `i = [22, method === "normal" ? 4 : method === "switch_keep" ? 6 : 7,
+//! t.gunIndex, 0]` (`index.beauty.js:98927`). A leitura reconhece só
+//! `s[1]` 4/6/7 (`index.beauty.js:98821`); fora disso o mesmo `22` cai em
+//! `ConfigSnap` (`index.beauty.js:98830`). Ou seja: **o fabricante não
+//! distingue troca de arma de SnapKey na volta** — `16 01 00 00` volta como
+//! SnapKey número 1. Os bytes são idênticos; o nome é que não sobrevive.
+//!
+//! A tabela antiga de funções (`Bk`, `index.beauty.js:10401`) também tem
+//! `压枪: [22, 5, 0, 0]` — método 5, que o decodificador **não** trata como
+//! recuo. Esse caminho (a lista "功能") grava a arma 0 fixa; o caminho com arma
+//! é o `ConfigControlRecoil` acima. [`ButtonFunction::decode`] devolve
+//! `16 05 ..` como [`ButtonFunction::Raw`], sem fingir que é recuo.
+//!
 //! ## Por que uma camada separada de [`Action`]
 //!
 //! `Action` reproduz `$k` (`:74110`): só 0/1/9/11, e `decode` recusa o resto
@@ -159,9 +189,103 @@ pub mod kind {
     /// `PM.DPI` — 20 (`re/vendor/bundle.pretty.js:80261`). Sem construtor em
     /// `$k`; só existe em `rN` (`:80492-80502`).
     pub const DPI: u8 = 20;
+    /// Grupo 22 dos keymappers novos: recuo (`04`/`06`/`07`), troca de arma
+    /// (`01`/`02`/`03`) e SnapKey (`index.beauty.js:98821-98840`,
+    /// `:98926-98929`). Não está em `Zk` nem em `PM`.
+    pub const ADVANCED: u8 = 22;
     /// O `default:` de `rN` (`:80567-80569`) grava código de sistema cru neste
     /// primeiro byte.
     pub const SYSTEM: u8 = 255;
+}
+
+/// Método do recuo por arma (byte 1 do grupo 22).
+///
+/// Os três vêm do `ConfigControlRecoil`:
+/// `i = [22, method === "normal" ? 4 : method === "switch_keep" ? 6 : 7,
+/// t.gunIndex, 0]` (`re/analysis/js/index.beauty.js:98927`). Os rótulos em
+/// chinês e inglês são os da tela (`57ab9305.js` — 灵敏 / 开关（持续） /
+/// 开关（切换）; `5789724e.js` — "Sensitive" / "Switch (Hold)" /
+/// "Switch (Toggle)").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecoilMethod {
+    /// 压枪 / 灵敏 — byte 1 = 4.
+    Sensitive,
+    /// 开关压枪（持续） — byte 1 = 6.
+    Hold,
+    /// 开关压枪（切换） — byte 1 = 7.
+    Toggle,
+}
+
+impl RecoilMethod {
+    /// O byte 1 do grupo 22.
+    pub fn code(self) -> u8 {
+        match self {
+            RecoilMethod::Sensitive => 4,
+            RecoilMethod::Hold => 6,
+            RecoilMethod::Toggle => 7,
+        }
+    }
+
+    /// Inverso de [`RecoilMethod::code`]; só 4/6/7 são recuo
+    /// (`index.beauty.js:98821`).
+    pub fn from_code(code: u8) -> Option<RecoilMethod> {
+        match code {
+            4 => Some(RecoilMethod::Sensitive),
+            6 => Some(RecoilMethod::Hold),
+            7 => Some(RecoilMethod::Toggle),
+            _ => None,
+        }
+    }
+
+    /// Rótulo em português para o relatório do CLI.
+    pub fn label(self) -> &'static str {
+        match self {
+            RecoilMethod::Sensitive => "recuo (sensível)",
+            RecoilMethod::Hold => "recuo (segurar)",
+            RecoilMethod::Toggle => "recuo (alternar)",
+        }
+    }
+}
+
+/// Direção da troca de arma (byte 1 do grupo 22, valores 1/2/3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GunStep {
+    /// 枪械切换加 — byte 1 = 1 (`index.beauty.js:10404`).
+    Plus,
+    /// 枪械切换减 — byte 1 = 2 (`index.beauty.js:10405`).
+    Minus,
+    /// 枪械切换（循环） — byte 1 = 3 (`index.beauty.js:10406`).
+    Cycle,
+}
+
+impl GunStep {
+    /// O byte 1 do grupo 22.
+    pub fn code(self) -> u8 {
+        match self {
+            GunStep::Plus => 1,
+            GunStep::Minus => 2,
+            GunStep::Cycle => 3,
+        }
+    }
+
+    /// Inverso de [`GunStep::code`].
+    pub fn from_code(code: u8) -> Option<GunStep> {
+        match code {
+            1 => Some(GunStep::Plus),
+            2 => Some(GunStep::Minus),
+            3 => Some(GunStep::Cycle),
+            _ => None,
+        }
+    }
+
+    /// Rótulo em português.
+    pub fn label(self) -> &'static str {
+        match self {
+            GunStep::Plus => "+",
+            GunStep::Minus => "−",
+            GunStep::Cycle => "(ciclo)",
+        }
+    }
 }
 
 /// Modos de repetição da macro (`Qk`, `re/vendor/bundle.pretty.js:74106-74110`).
@@ -438,6 +562,10 @@ pub enum RemapError {
     /// Alvo da tecla de tiro 0x04..=0xF2 (`:75538`).
     #[error("alvo da tecla de tiro {0} fora de 0x04..=0xF2")]
     FireKeyOutOfRange(u32),
+    /// A arma do recuo é 0..=15 (`maxGun = 16`,
+    /// `re/analysis/js/index.beauty.js:101347`).
+    #[error("arma de recuo {0} fora de 0..=15")]
+    RecoilGunOutOfRange(u8),
     /// Campo numérico que não é número.
     #[error("campo {field}: {text:?} não é um número")]
     BadNumber {
@@ -524,6 +652,24 @@ pub enum ButtonFunction {
         /// Repetições; 0 = segurar.
         repeat: u8,
     },
+    /// 压枪 por arma — `16 método arma 00` (`index.beauty.js:98927`).
+    ///
+    /// O byte 2 é o índice da arma, não um id de macro: a tabela de recuo tem
+    /// 16 slots e é gravada por `0x09` (ver [`crate::recoil`]).
+    Recoil {
+        /// Slot da arma, 0..=15.
+        gun: u8,
+        /// Método (灵敏度 / 持续 / 切换).
+        method: RecoilMethod,
+    },
+    /// 枪械切换 — `16 01|02|03 00 00` (`index.beauty.js:10404-10406`).
+    ///
+    /// O vendor lê estes bytes de volta como SnapKey (mesmo primeiro byte `22`),
+    /// então o nome só existe na escrita; os bytes são preservados.
+    GunSwitch {
+        /// Direção da troca.
+        step: GunStep,
+    },
     /// Ação de mouse fora de 240..=245 — preservada byte a byte (o padrão de
     /// fábrica tem `F9`, `:kick`, `01 00 F9 01`).
     OtherMouse {
@@ -580,6 +726,10 @@ impl ButtonFunction {
                 delay_ms,
                 repeat,
             } => [kind::FIRE_KEY, target, delay_ms.max(1), repeat],
+            ButtonFunction::Recoil { gun, method } => {
+                [kind::ADVANCED, method.code(), gun, 0]
+            }
+            ButtonFunction::GunSwitch { step } => [kind::ADVANCED, step.code(), 0, 0],
             ButtonFunction::OtherMouse { code, arg } => [kind::MOUSE_ACTION, 0, code, arg],
             ButtonFunction::Raw(bytes) => bytes,
         }
@@ -638,6 +788,28 @@ impl ButtonFunction {
             kind::SYSTEM => ButtonFunction::System {
                 code: u16::from_le_bytes([k2, k3]),
             },
+            kind::ADVANCED => {
+                // Recuo primeiro, como o vendor (`index.beauty.js:98821`):
+                // `s[0] === 22 && (s[1] === 4 || s[1] === 6 || s[1] === 7)`.
+                if let Some(method) = RecoilMethod::from_code(k1) {
+                    // O vendor ignora o byte 3; aqui ele só vale zero para não
+                    // perder um byte que o vendor nunca escreve.
+                    if k3 == 0 && k2 < crate::recoil::GUN_SLOTS {
+                        ButtonFunction::Recoil { gun: k2, method }
+                    } else {
+                        ButtonFunction::Raw(*bytes)
+                    }
+                } else if k3 == 0 && k2 == 0 {
+                    // `16 01|02|03 00 00` — 枪械切换 (`index.beauty.js:10404`).
+                    match GunStep::from_code(k1) {
+                        Some(step) => ButtonFunction::GunSwitch { step },
+                        None => ButtonFunction::Raw(*bytes),
+                    }
+                } else {
+                    // SnapKey (`22 grupo código 00`, `index.beauty.js:98830`).
+                    ButtonFunction::Raw(*bytes)
+                }
+            }
             _ => ButtonFunction::Raw(*bytes),
         }
     }
@@ -676,6 +848,10 @@ impl ButtonFunction {
                 delay_ms,
                 repeat,
             } => format!("tecla de tiro 0x{target:02X} ({delay_ms} ms × {repeat})"),
+            ButtonFunction::Recoil { gun, method } => {
+                format!("{} da arma {}", method.label(), gun + 1)
+            }
+            ButtonFunction::GunSwitch { step } => format!("troca de arma {}", step.label()),
             ButtonFunction::OtherMouse { code, arg } => {
                 format!("ação de mouse 0x{code:02X}/{arg}")
             }
@@ -820,6 +996,45 @@ pub fn parse_function(text: &str) -> Result<ButtonFunction, RemapError> {
             }
             Ok(ButtonFunction::System { code: code as u16 })
         }
+        "recoil" | "recuo" | "gun" | "arma" => {
+            let tail = tail.ok_or_else(|| RemapError::BadNumber {
+                field: "recoil",
+                text: raw.to_string(),
+            })?;
+            let mut parts = tail.split(':');
+            let gun = number(parts.next(), "recoil arma")?;
+            if gun >= u32::from(crate::recoil::GUN_SLOTS) {
+                return Err(RemapError::RecoilGunOutOfRange(gun as u8));
+            }
+            let method = match parts.next() {
+                None => RecoilMethod::Sensitive,
+                Some(text) => match text.trim() {
+                    "sensitive" | "normal" | "press" | "sensivel" | "sensível" | "压枪"
+                    | "灵敏" => RecoilMethod::Sensitive,
+                    "hold" | "keep" | "switch_keep" | "segurar" | "持续" => RecoilMethod::Hold,
+                    "toggle" | "switch_toggle" | "alternar" | "切换" => RecoilMethod::Toggle,
+                    other => {
+                        return Err(RemapError::BadNumber {
+                            field: "recoil método",
+                            text: other.to_string(),
+                        })
+                    }
+                },
+            };
+            Ok(ButtonFunction::Recoil {
+                gun: gun as u8,
+                method,
+            })
+        }
+        "gun+" | "gun-plus" | "arma+" | "gun-switch+" => {
+            Ok(ButtonFunction::GunSwitch { step: GunStep::Plus })
+        }
+        "gun-" | "gun-minus" | "arma-" | "gun-switch-" => {
+            Ok(ButtonFunction::GunSwitch { step: GunStep::Minus })
+        }
+        "gun-loop" | "gun-cycle" | "arma-ciclo" | "gun-switch-loop" => {
+            Ok(ButtonFunction::GunSwitch { step: GunStep::Cycle })
+        }
         "fire" | "firekey" | "fire-key" | "tiro" => {
             let tail = tail.ok_or_else(|| RemapError::BadNumber {
                 field: "fire",
@@ -889,6 +1104,14 @@ pub fn set_button(profile: u8, key: u8, function: &ButtonFunction) -> Result<Fra
         return Err(RemapError::ProfileOutOfRange(profile));
     }
     check_button(key)?;
+    // O índice da arma só tem validação de faixa aqui: `ButtonFunction::encode`
+    // devolve quatro bytes e não pode falhar, então quem grava confere antes do
+    // fio (`maxGun = 16`, `index.beauty.js:101347`).
+    if let ButtonFunction::Recoil { gun, .. } = function {
+        if *gun >= crate::recoil::GUN_SLOTS {
+            return Err(RemapError::RecoilGunOutOfRange(*gun));
+        }
+    }
     let code = function.encode();
     Frame::with_body(Opcode::SetButton, &[key, 0, 0, 0, 0, 0], &code).map_err(RemapError::Codec)
 }
@@ -933,7 +1156,7 @@ mod remap_tests {
     use super::*;
 
     /// A tabela de `rN` byte a byte, na ordem da doc do módulo.
-    const TABLE: [(&str, [u8; KEYCODE_LEN]); 17] = [
+    const TABLE: [(&str, [u8; KEYCODE_LEN]); 23] = [
         ("desabilitar", [0x00, 0x00, 0x00, 0x00]),
         ("esquerdo", [0x01, 0x00, 0xF0, 0x00]),
         ("direito", [0x01, 0x00, 0xF1, 0x00]),
@@ -951,6 +1174,12 @@ mod remap_tests {
         ("macro", [0x09, 0x01, 0x07, 0x00]),
         ("atalho", [0x00, 0xE0, 0x05, 0x00]),
         ("mídia", [0x03, 0x00, 0xE9, 0x00]),
+        ("recuo sensível arma 3", [0x16, 0x04, 0x03, 0x00]),
+        ("recuo segurar arma 15", [0x16, 0x06, 0x0F, 0x00]),
+        ("recuo alternar arma 0", [0x16, 0x07, 0x00, 0x00]),
+        ("troca de arma +", [0x16, 0x01, 0x00, 0x00]),
+        ("troca de arma -", [0x16, 0x02, 0x00, 0x00]),
+        ("troca de arma ciclo", [0x16, 0x03, 0x00, 0x00]),
     ];
 
     fn from_table(name: &str) -> ButtonFunction {
@@ -972,6 +1201,21 @@ mod remap_tests {
             "macro" => ButtonFunction::Macro { id: 7, mode: 1 },
             "atalho" => ButtonFunction::Shortcut([0xE0, 0x05, 0x00]),
             "mídia" => ButtonFunction::Media { code: 0x00E9 },
+            "recuo sensível arma 3" => ButtonFunction::Recoil {
+                gun: 3,
+                method: RecoilMethod::Sensitive,
+            },
+            "recuo segurar arma 15" => ButtonFunction::Recoil {
+                gun: 15,
+                method: RecoilMethod::Hold,
+            },
+            "recuo alternar arma 0" => ButtonFunction::Recoil {
+                gun: 0,
+                method: RecoilMethod::Toggle,
+            },
+            "troca de arma +" => ButtonFunction::GunSwitch { step: GunStep::Plus },
+            "troca de arma -" => ButtonFunction::GunSwitch { step: GunStep::Minus },
+            "troca de arma ciclo" => ButtonFunction::GunSwitch { step: GunStep::Cycle },
             other => panic!("nome fora da tabela: {other}"),
         }
     }
@@ -1113,6 +1357,144 @@ mod remap_tests {
             RemapError::MacroModeOutOfRange(9)
         );
         assert!(parse_function("shortcut:").is_err());
+    }
+
+    /// O vínculo botão→recuo do vendor: tipo 22, método 4/6/7, arma no byte 2
+    /// (`index.beauty.js:98927`). Não é macro: nenhum byte de id de macro.
+    #[test]
+    fn o_recuo_do_vendor_e_tipo_22_com_arma_no_byte_2() {
+        let frame = set_button(
+            0,
+            5,
+            &ButtonFunction::Recoil {
+                gun: 3,
+                method: RecoilMethod::Sensitive,
+            },
+        )
+        .expect("frame de recuo");
+        assert_eq!(&frame.report()[..2], &[0x00, 0x05]);
+        assert_eq!(&frame.report()[8..12], &[0x16, 0x04, 0x03, 0x00]);
+
+        for (method, code) in [
+            (RecoilMethod::Sensitive, 0x04u8),
+            (RecoilMethod::Hold, 0x06),
+            (RecoilMethod::Toggle, 0x07),
+        ] {
+            assert_eq!(method.code(), code);
+            assert_eq!(RecoilMethod::from_code(code), Some(method));
+            let bytes = ButtonFunction::Recoil { gun: 15, method }.encode();
+            assert_eq!(bytes, [0x16, code, 0x0F, 0x00]);
+            assert_eq!(
+                ButtonFunction::decode(&bytes),
+                ButtonFunction::Recoil { gun: 15, method }
+            );
+        }
+    }
+
+    #[test]
+    fn a_arma_do_recuo_vale_de_0_a_15_e_o_resto_e_erro() {
+        assert_eq!(
+            parse_function("recoil:16").unwrap_err(),
+            RemapError::RecoilGunOutOfRange(16)
+        );
+        assert_eq!(
+            set_button(
+                0,
+                0,
+                &ButtonFunction::Recoil {
+                    gun: 16,
+                    method: RecoilMethod::Sensitive
+                }
+            )
+            .unwrap_err(),
+            RemapError::RecoilGunOutOfRange(16)
+        );
+        assert!(parse_function("recoil:15:hold").is_ok());
+        assert_eq!(
+            parse_function("recoil:3:teleporte").unwrap_err(),
+            RemapError::BadNumber {
+                field: "recoil método",
+                text: "teleporte".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn a_troca_de_arma_e_o_resto_do_grupo_22_ficam_preservados() {
+        // 枪械切换 — `16 01|02|03 00 00` (`index.beauty.js:10404-10406`).
+        for (step, code) in [
+            (GunStep::Plus, 0x01u8),
+            (GunStep::Minus, 0x02),
+            (GunStep::Cycle, 0x03),
+        ] {
+            let bytes = ButtonFunction::GunSwitch { step }.encode();
+            assert_eq!(bytes, [0x16, code, 0x00, 0x00]);
+            assert_eq!(
+                ButtonFunction::decode(&bytes),
+                ButtonFunction::GunSwitch { step }
+            );
+        }
+
+        // A tabela antiga (`Bk`, `index.beauty.js:10401`) grava 压枪 como
+        // `22 05 00 00`; o decodificador do vendor não chama isso de recuo e
+        // aqui volta cru, sem inventar arma.
+        let legacy = [0x16, 0x05, 0x00, 0x00];
+        assert_eq!(ButtonFunction::decode(&legacy), ButtonFunction::Raw(legacy));
+
+        // SnapKey de verdade (`22 grupo código 00`, `index.beauty.js:98830`):
+        // grupo 4 com código 7 é SnapKey no vendor, mas o decodificador dele
+        // come recuo primeiro — nós também, e o byte 3 != 0 volta cru.
+        let snap = [0x16, 0x01, 0x07, 0x00];
+        assert_eq!(ButtonFunction::decode(&snap), ButtonFunction::Raw(snap));
+        let odd = [0x16, 0x04, 0x03, 0x09];
+        assert_eq!(ButtonFunction::decode(&odd), ButtonFunction::Raw(odd));
+        // Arma fora de 0..=15 num frame lido: cru, não "arma 200".
+        let bad_gun = [0x16, 0x04, 0xC8, 0x00];
+        assert_eq!(
+            ButtonFunction::decode(&bad_gun),
+            ButtonFunction::Raw(bad_gun)
+        );
+    }
+
+    #[test]
+    fn o_parse_aceita_o_vocabulario_de_recuo() {
+        let cases = [
+            (
+                "recoil:3",
+                ButtonFunction::Recoil {
+                    gun: 3,
+                    method: RecoilMethod::Sensitive,
+                },
+            ),
+            (
+                "recuo:15:toggle",
+                ButtonFunction::Recoil {
+                    gun: 15,
+                    method: RecoilMethod::Toggle,
+                },
+            ),
+            (
+                "arma:0:segurar",
+                ButtonFunction::Recoil {
+                    gun: 0,
+                    method: RecoilMethod::Hold,
+                },
+            ),
+            ("gun+", ButtonFunction::GunSwitch { step: GunStep::Plus }),
+            ("arma-", ButtonFunction::GunSwitch { step: GunStep::Minus }),
+            (
+                "gun-loop",
+                ButtonFunction::GunSwitch { step: GunStep::Cycle },
+            ),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(parse_function(text).expect(text), expected, "{text}");
+            assert_eq!(
+                ButtonFunction::decode(&expected.encode()),
+                expected,
+                "{text}"
+            );
+        }
     }
 
     #[test]

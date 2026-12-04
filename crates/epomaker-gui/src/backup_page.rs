@@ -151,6 +151,9 @@ impl GuiApp {
             let can = self.selection.is_some() && !self.is_demo() && self.job.is_none();
             if ui
                 .add_enabled(can, egui::Button::new("Fazer backup"))
+                .on_hover_text(
+                    "Salvar configuração: lê as regiões e grava o arquivo de backup no disco.",
+                )
                 .clicked()
             {
                 self.start_backup();
@@ -258,6 +261,10 @@ impl GuiApp {
                 .add_enabled(
                     self.advanced && writable > 0 && !self.is_demo() && self.job.is_none(),
                     egui::Button::new(format!("Restaurar {writable} região(ões)…")),
+                )
+                .on_hover_text(
+                    "Restaurar a placa: reescreve as regiões gravadas no arquivo e relê cada \
+                     uma para conferir.",
                 )
                 .clicked()
             {

@@ -647,6 +647,10 @@ impl GuiApp {
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(can_save, egui::Button::new("Salvar no slot…"))
+                    .on_hover_text(
+                        "Salvar configuração: grava este macro no slot da placa e relê para \
+                         conferir.",
+                    )
                     .on_disabled_hover_text(if self.is_demo() {
                         "modo captura real: o HID não está aberto"
                     } else if !gen2 {
@@ -660,6 +664,7 @@ impl GuiApp {
                 }
                 if ui
                     .add_enabled(can_delete, egui::Button::new("Apagar macro…"))
+                    .on_hover_text("Apagar o macro deste slot depois da confirmação.")
                     .on_disabled_hover_text(
                         "só para um slot que veio da placa; apagar não tem frame no fornecedor",
                     )

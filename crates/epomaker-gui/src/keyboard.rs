@@ -201,7 +201,10 @@ impl SlotAction {
 
     pub(crate) fn hint(self) -> &'static str {
         match self {
-            SlotAction::Clear => "grava KeySlot::None no rascunho; o Confirmar ainda decide",
+            SlotAction::Clear => {
+                "selecione a tecla na grade, aplique Desabilitar a tecla e confirme: a tecla \
+                 deixa de disparar; Restaurar o valor lido volta ao padrão"
+            }
             SlotAction::Restore => "volta ao byte que a placa devolveu na leitura",
             SlotAction::Copy => "guarda a função para colar em outra tecla",
             SlotAction::Paste => "usa a função copiada; nada é enviado",

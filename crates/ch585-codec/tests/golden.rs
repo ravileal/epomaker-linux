@@ -10,8 +10,8 @@
 //! placa. Status de todos: `IMPLEMENTADO NÃO TESTADO`.
 
 use ch585_codec::{
-    audio, magnetic, mouse_basic, pan1080, receiver, relay, report_rate::PollingRate, rlw, Error,
-    Frame,
+    audio, magnetic, mouse_basic, pan1080, recoil, receiver, relay, report_rate::PollingRate, rlw,
+    Error, Frame,
 };
 use serde::Deserialize;
 
@@ -96,6 +96,21 @@ fn image_request() -> receiver::ImageRequest {
     }
 }
 
+/// Frames de `setGun` para 19 tiros na arma 5 — 57 bytes, duas páginas.
+fn recoil_frames() -> Vec<Frame> {
+    let bullets: Vec<recoil::Bullet> = (0..19)
+        .map(|i| {
+            let index = i as i16;
+            recoil::Bullet::new((index + 1) as u8, index as i8, -index as i8).unwrap()
+        })
+        .collect();
+    recoil::write(recoil::Gun::new(5).unwrap(), &bullets).expect("setGun")
+}
+
+fn recoil_frame(page: usize) -> Vec<u8> {
+    recoil_frames()[page].report().to_vec()
+}
+
 fn option0() -> pan1080::MouseOption0 {
     pan1080::MouseOption0 {
         profile: 1,
@@ -166,6 +181,8 @@ fn build(name: &str) -> Vec<u8> {
         "get_sleep_bt_0x87" => frame(mouse_basic::get_sleep_bt(), name),
         "recoil_set_page0" => frame(mouse_basic::set_recoil_page(3, 0, &page(), true), name),
         "recoil_get_page0" => frame(mouse_basic::get_recoil(3, 0), name),
+        "recoil_write_19_page0" => recoil_frame(0),
+        "recoil_write_19_page1" => recoil_frame(1),
         "all_params0_set" => {
             let mut params = mouse_basic::AllParams0::neutral();
             params.profile = 3;
@@ -255,7 +272,7 @@ fn build(name: &str) -> Vec<u8> {
 #[test]
 fn golden_fixtures_cover_every_family_and_every_entry_builds() {
     let fixtures = fixtures();
-    assert_eq!(fixtures.entries.len(), 54, "Onda C: 54 fixtures");
+    assert_eq!(fixtures.entries.len(), 56, "Onda C: 56 fixtures");
     let mut families = std::collections::BTreeSet::new();
     for entry in &fixtures.entries {
         families.insert(entry.family.clone());
@@ -290,5 +307,5 @@ fn every_golden_frame_is_byte_identical_to_the_vendor() {
         );
         checked += 1;
     }
-    assert_eq!(checked, 54);
+    assert_eq!(checked, 56);
 }

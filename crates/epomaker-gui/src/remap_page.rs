@@ -641,6 +641,16 @@ impl GuiApp {
             return;
         }
 
+        ui.label(
+            RichText::new(
+                "Selecione o botão e a função a configurar; o plano só é montado depois da \
+                 confirmação, e a releitura confere o que a placa devolveu.",
+            )
+            .small()
+            .color(p.text_muted),
+        );
+        ui.add_space(6.0);
+
         ui.horizontal(|ui| {
             if widgets::primary_button_enabled(
                 ui,

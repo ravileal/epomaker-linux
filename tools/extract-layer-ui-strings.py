@@ -161,16 +161,47 @@ def ours(file_name, needle):
     return ("gui", file_name, needle)
 
 
-def ours_line(file_name, needle, cache={}):
+def ours_symbol(file_name, needle):
+    """Agulha de símbolo (fn/const/chamada) — não exige literal entre quotes."""
+    return ("sym", file_name, needle)
+
+
+def _lines(file_name, cache):
     path = os.path.join(GUI, file_name)
     if path not in cache:
         cache[path] = open(path, encoding="utf-8").read().split("\n")
+    return cache[path]
+
+
+def ours_line(file_name, needle, cache={}):
+    lines = _lines(file_name, cache)
     hits = []
-    for number, line_text in enumerate(cache[path], 1):
+    for number, line_text in enumerate(lines, 1):
         stripped = line_text.lstrip()
         if stripped.startswith("//"):
             continue
         if needle in line_text and '"' in line_text:
+            hits.append(number)
+    if not hits:
+        return None, "símbolo sumiu: %r não existe mais em %s" % (needle, file_name)
+    note = None
+    if len(hits) > 1:
+        note = (
+            "agulha ambígua: %r aparece %d vezes em %s; usei a primeira (linha %d)"
+            % (needle, len(hits), file_name, hits[0])
+        )
+    return "crates/epomaker-gui/src/%s:%d" % (file_name, hits[0]), note
+
+
+def symbol_line(file_name, needle, cache={}):
+    """Como `ours_line`, mas aceita símbolo que não está numa linha com string."""
+    lines = _lines(file_name, cache)
+    hits = []
+    for number, line_text in enumerate(lines, 1):
+        stripped = line_text.lstrip()
+        if stripped.startswith("//"):
+            continue
+        if needle in line_text:
             hits.append(number)
     if not hits:
         return None, "símbolo sumiu: %r não existe mais em %s" % (needle, file_name)
@@ -234,6 +265,13 @@ SWITCH_MISSING = ("MISSING", None,
                   "registro do par declara (switchTypes), não o catálogo inteiro")
 
 M_TAB = {"MISSING": "MISSING", "PARTIAL": "PARTIAL", "COVERED": "COVERED"}
+
+# Recuo por arma (弹方案): o codec monta as páginas 0x09/0x89, mas não tem
+# tabela arma→página nem vínculo botão→recuo; a GUI declara a lacuna em
+# click_assist.rs::recoil_gap_reason e não inventa a tela.
+RECOIL_GAP = ("弹方案 (recuo por arma): ch585_codec::mouse_basic monta as páginas 0x09/0x89 "
+              "de 56 B, mas não há tabela arma→página nem vínculo botão→recuo "
+              "(click_assist.rs::recoil_gap_reason); a munição FireKey 0x0B existe")
 
 
 # --------------------------------------------------------------------------
@@ -318,6 +356,26 @@ WAVE_RULES = [
       "não há 'salvar após editar o canvas': o plano vai direto para a confirmação, sem "
       "biblioteca de obras")),
 
+    # ------------------- assistente de clique L/R e macro por botão
+    # (click_assist.rs::click_bind/macro_bind, remap_page.rs::remap_tab)
+    (r"^Left Click$|^Right Click$|^鼠标左键$|^鼠标右键$",
+     ("COVERED", ours_symbol("click_assist.rs", "pub fn click_bind"),
+      "o assistente de clique L/R vincula ButtonFunction::Left/Right (01 00 F0 00 / "
+      "01 00 F1 00) ao botão escolhido da tabela dos 16, com índice e perfil validados")),
+    (r"^Mouse Functions$|^鼠标功能$",
+     ("COVERED", ours_symbol("remap_page.rs", "pub fn presets"),
+      "o seletor de função do remapeamento lista esquerdo/direito/meio, voltar/avançar, "
+      "roda, DPI e perfil; o campo aceita também fire/macro/combo")),
+    (r"^Mouse Button$|^鼠标按键$",
+     ("COVERED", ours_symbol("remap_page.rs", "fn remap_tab"),
+      "a tabela dos 16 botões mostra a função atual e o frame SET_BUTTON de cada um; "
+      "clique L/R e macro por botão vivem nos painéis do mesmo remapeamento")),
+    (r"^Macro$|^宏$",
+     ("COVERED", ours_symbol("click_assist.rs", "pub fn macro_bind"),
+      "macro por botão: ButtonFunction::Macro grava 09 modo idLo idHi, com id 0..=63 e modo "
+      "repeat/always/release validados; a biblioteca da macro fica na aba Macro "
+      "(macro_page.rs)")),
+
     # ---------------------------------------- munição/recuo do mouse
     # (remap_page.rs::fire_key/FireDraft)
     (r"^Rapid-fire key$", ("COVERED", ours("remap_page.rs", "Munição e recuo (jogo)"),
@@ -327,15 +385,16 @@ WAVE_RULES = [
      ("COVERED", ours("remap_page.rs", "\"repetições\""),
       "o texto descreve o campo: intervalo (ms) e repetições são o FireKey do plano")),
     (r"^Bullets:$|^Bullet$",
-     ("PARTIAL", ours("remap_page.rs", "\"repetições\""),
-      "as repetições cobrem o disparo em rajada; o esquema de recuo (压枪) por padrão de subida "
-      "não existe")),
-    (r"^No gun selected$|^Gun Switch( Plus| Minus| \(Loop\))?$",
-     ("MISSING", None,
-      "não há troca de arma: o remapeamento do CH585 não tem função 枪械 nem lista de armas")),
+     ("COVERED", ours("remap_page.rs", "\"repetições\""),
+      "as repetições do FireKey (0 a 255) são a contagem de disparos; o esquema de recuo "
+      "por arma segue aberto (click_assist.rs::recoil_gap_reason)")),
+    (r"^No gun selected$|^Gun Switch( Plus| Minus| \(Loop\))?$|枪械切换",
+     ("PARTIAL", ours("remap_page.rs", "Munição e recuo (jogo)"), RECOIL_GAP)),
+    (r"^Ammunition plan$|^弹方案$|弹方案",
+     ("PARTIAL", ours("remap_page.rs", "Munição e recuo (jogo)"), RECOIL_GAP)),
     (r"^Sensitive: Press the bound key to trigger the ammo scheme",
-     ("MISSING", None,
-      "não há esquema de recuo (压枪) com os modos Sensitive/Switch (Hold)/Switch (Toggle)")),
+     ("PARTIAL", ours("remap_page.rs", "Munição e recuo (jogo)"),
+      RECOIL_GAP + "; os modos Sensitive/Switch (Hold)/Switch (Toggle) não existem")),
     (r"^Loop Count$", ("COVERED", ours("remap_page.rs", "\"repetições\""),
                        "as repetições do FireKey (0 a 255) são a contagem de disparos")),
 
@@ -1032,7 +1091,10 @@ def classify(key, english):
             status, our_ref, reason = rule
             if our_ref is None:
                 return status, None, reason, True, False
-            cite, note = ours_line(our_ref[1], our_ref[2])
+            if our_ref[0] == "sym":
+                cite, note = symbol_line(our_ref[1], our_ref[2])
+            else:
+                cite, note = ours_line(our_ref[1], our_ref[2])
             if cite is None:
                 return "MISSING", None, note, True, True
             if note:

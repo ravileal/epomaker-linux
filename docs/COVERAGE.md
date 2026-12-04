@@ -8,19 +8,19 @@ Documento gerado por `tools/merge-coverage.py` a partir dos oito JSONL de `re/an
 
 | status | itens |
 |---|---:|
-| COVERED | 1878 |
-| PARTIAL | 699 |
-| MISSING | 533 |
+| COVERED | 1900 |
+| PARTIAL | 686 |
+| MISSING | 524 |
 | OUT_OF_SCOPE | 890 |
 
-Lacuna real (**MISSING + PARTIAL**): **1232** itens (533 MISSING + 699 PARTIAL), **39.6%** do total sem os OUT_OF_SCOPE (1232/3110).
+Lacuna real (**MISSING + PARTIAL**): **1210** itens (524 MISSING + 686 PARTIAL), **38.9%** do total sem os OUT_OF_SCOPE (1210/3110).
 
 ## Por arquivo (8 camadas)
 
 | arquivo | JSONL | total | COVERED | PARTIAL | MISSING | OUT_OF_SCOPE |
 |---|---|---:|---:|---:|---:|---:|
-| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 196 | 313 | 508 | 572 |
-| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 271 | 100 | 13 | 215 |
+| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 201 | 317 | 499 | 572 |
+| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 288 | 83 | 13 | 215 |
 | service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 33 | 6 | 0 | 57 |
 | format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 26 | 14 | 1 | 22 |
 | field | [field.jsonl](../re/analysis/coverage/field.jsonl) | 66 | 42 | 23 | 1 | 0 |
@@ -42,8 +42,8 @@ Lacuna real (**MISSING + PARTIAL**): **1232** itens (533 MISSING + 699 PARTIAL),
 | route | 19 | 10 | 3 | 1 | 5 |
 | serialvalid | 16 | 6 | 6 | 0 | 4 |
 | service | 96 | 33 | 6 | 0 | 57 |
-| ui-component | 599 | 271 | 100 | 13 | 215 |
-| ui-string | 1589 | 196 | 313 | 508 | 572 |
+| ui-component | 599 | 288 | 83 | 13 | 215 |
+| ui-string | 1589 | 201 | 317 | 499 | 572 |
 | validation | 17 | 10 | 6 | 1 | 0 |
 | wire | 285 | 17 | 240 | 9 | 19 |
 
@@ -87,7 +87,7 @@ Lacuna real (**MISSING + PARTIAL**): **1232** itens (533 MISSING + 699 PARTIAL),
 
 ### ui-string
 
-**chunk `b277685f.js`** — 508 itens
+**chunk `b277685f.js`** — 499 itens
 
 - `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode-893453` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
@@ -106,7 +106,6 @@ Lacuna real (**MISSING + PARTIAL**): **1232** itens (533 MISSING + 699 PARTIAL),
 - `string.after_enabling_the_device_s_lights_screen_and_light_strip_will_automatically_turn_off_and_become_unusable_this_feature_may_reduce_the_device_s_performance_please_proceed_with_caution_if_you_confirm_please_click_the_confirm_button` (After enabling, the device's lights, screen, and light strip will automatically turn off and become unusable. This feature may reduce the device's performance. Please proceed with caution. If you confirm, please click the confirm button.) — a aba Iluminação não tem modo de economia de energia nem bloqueio de edição nesse modo
 - `string.all_pom_magnet_king_axis` (All POM Magnet King Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.always_on-5ab35e` (Always On) — luz lateral (灯带) do fornecedor não existe nesta GUI: a aba Iluminação é só o LEDPARAM do teclado
-- `string.ammunition_plan` (Ammunition plan) — recurso de jogo (munição/recuo) do app oficial; não existe nesta GUI
 - `string.animation_name` (Animation Name) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
 - `string.animation_saving_failed` (Animation saving failed) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
 - `string.animation_saving_successful` (Animation saving successful) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
@@ -237,9 +236,6 @@ Lacuna real (**MISSING + PARTIAL**): **1232** itens (533 MISSING + 699 PARTIAL),
 - `string.gaote_blue_ice_switch` (GaoTe Blue Ice Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.gaote_ice_jade` (GaoTe Ice Jade) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.god_s_eye_switch` (God's Eye Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.gun_switch_loop` (Gun Switch (Loop)) — não há troca de arma: o remapeamento do CH585 não tem função 枪械 nem lista de armas
-- `string.gun_switch_minus` (Gun Switch Minus) — não há troca de arma: o remapeamento do CH585 não tem função 枪械 nem lista de armas
-- `string.gun_switch_plus` (Gun Switch Plus) — não há troca de arma: o remapeamento do CH585 não tem função 枪械 nem lista de armas
 - `string.gute_silent` (Gute Silent) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.gute_touch_bottom_magnetic_switch` (Gute Touch Bottom Magnetic Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.hailan` (Hailan) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
@@ -289,7 +285,6 @@ Lacuna real (**MISSING + PARTIAL**): **1232** itens (533 MISSING + 699 PARTIAL),
 - `string.left_and_right_buttons_have_different_haptic_feedback_settings_drag_the_sliders_below_to_sync_both` (Left and right buttons have different haptic feedback settings. Drag the sliders below to sync both.) — recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos
 - `string.left_and_right_buttons_have_different_rapid_trigger_settings_drag_the_sliders_below_to_sync_both` (Left and right buttons have different rapid trigger settings. Drag the sliders below to sync both.) — recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos
 - `string.left_and_right_buttons_have_different_travel_settings_drag_the_sliders_below_to_sync_both` (Left and right buttons have different travel settings. Drag the sliders below to sync both.) — recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos
-- `string.left_click` (Left Click) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.left_tilt_scroll` (Left tilt scroll) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.light_description` (Light Description) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.light_effect_already_exists` (Light Effect already exists) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
@@ -355,7 +350,6 @@ Lacuna real (**MISSING + PARTIAL**): **1232** itens (533 MISSING + 699 PARTIAL),
 - `string.moonlight_magnetic_switch_v2` (Moonlight Magnetic Switch V2) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.more` (More) — rótulo de menu do app oficial; nossa sidebar fixa não tem 'mais/outros'
 - `string.mouse_dpi` (Mouse Dpi) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.mouse_functions` (Mouse Functions) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.music_beat` (Music beat) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.music_follow_3` (Music Follow 3) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.my_computer` (My Computer) — sem equivalente no catálogo HID desta GUI (usage.rs)
@@ -367,7 +361,6 @@ Lacuna real (**MISSING + PARTIAL**): **1232** itens (533 MISSING + 699 PARTIAL),
 - `string.newcomer` (Newcomer) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.night_blue` (Night Blue) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.no_frame_data_to_save` (No frame data to save) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar/nomear uma obra nem listar as salvas
-- `string.no_gun_selected` (No gun selected) — não há troca de arma: o remapeamento do CH585 não tem função 枪械 nem lista de armas
 - `string.notification_settings` (Notification settings) — não há integração de bandeja/auto-start/notificações nesta GUI
 - `string.nova_magnetic_switch` (Nova Magnetic Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.off-5df8e6` (Off) — luz lateral (灯带) do fornecedor não existe nesta GUI: a aba Iluminação é só o LEDPARAM do teclado
@@ -444,7 +437,6 @@ Lacuna real (**MISSING + PARTIAL**): **1232** itens (533 MISSING + 699 PARTIAL),
 - `string.restoring_factory_settings_please_do_not_touch_the_device` (Restoring factory settings, please do not touch the device) — sem comando de reset de fábrica nesta GUI
 - `string.retry` (Retry) — não há recarga de página: o app é nativo, não web
 - `string.rgb_magnetism` (RGB Magnetism) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.right_click` (Right Click) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.right_tilt_scroll` (Right tilt scroll) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.ring_waterfall` (Ring Waterfall) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.ripple` (Ripple) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
@@ -466,7 +458,6 @@ Lacuna real (**MISSING + PARTIAL**): **1232** itens (533 MISSING + 699 PARTIAL),
 - `string.seawood_silent` (Seawood Silent) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.sensitive` (Sensitive) — não há presets de sensibilidade (só valores por campo)
 - `string.sensitive_mode` (Sensitive Mode) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
-- `string.sensitive_press_the_bound_key_to_trigger_the_ammo_scheme_switch_hold_hold_the_bound_key_left_click_triggers_the_scheme_release_to_restore_normal_left_click_switch_toggle_press_the_bound_key_once_left_click_triggers_the_scheme_press_again_to_restore_normal_left_click` (Sensitive: Press the bound key to trigger the ammo scheme; Switch (Hold): Hold the bound key; left click triggers the scheme; release to restore normal left click; Switch (Toggle): Press the bound key once; left click triggers the scheme; press again to restore normal left click.) — não há esquema de recuo (压枪) com os modos Sensitive/Switch (Hold)/Switch (Toggle)
 - `string.separate` (Separate) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.set_light_brightness` (Set Light Brightness) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.set_light_color` (Set Light Color) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor

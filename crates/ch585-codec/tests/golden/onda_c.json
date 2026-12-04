@@ -230,20 +230,38 @@
     {
       "name": "recoil_set_page0",
       "family": "CH585 · mouse",
-      "source": "960b540a.js@6706",
-      "command": "SET_RECOIL_MACRO 0x09 page 0",
+      "source": "960b540a.js@6645",
+      "command": "SET_RECOIL_MACRO 0x09 gun 3 page 0",
       "len": 64,
       "bytes": "09030038010000ba000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
-      "note": ""
+      "note": "byte 1 = arma (gunIndex), não perfil"
     },
     {
       "name": "recoil_get_page0",
       "family": "CH585 · mouse",
-      "source": "960b540a.js@7453",
-      "command": "GET_RECOIL_MACRO 0x89",
+      "source": "960b540a.js@7395",
+      "command": "GET_RECOIL_MACRO 0x89 gun 3 page 0",
       "len": 64,
       "bytes": "89030000000000730000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
-      "note": ""
+      "note": "byte 1 = arma"
+    },
+    {
+      "name": "recoil_write_19_page0",
+      "family": "CH585 · mouse",
+      "source": "960b540a.js@6645",
+      "command": "setGun 0x09 gun 5, 19 tiros (60 B), página 0 de 2",
+      "len": 64,
+      "bytes": "09050038000000b90100000201ff0302fe0403fd0504fc0605fb0706fa0807f90908f80a09f70b0af60c0bf50d0cf40e0df30f0ef2100ff11110f01211ef1312",
+      "note": "len 56 na página que não é a última"
+    },
+    {
+      "name": "recoil_write_19_page1",
+      "family": "CH585 · mouse",
+      "source": "960b540a.js@6645",
+      "command": "setGun 0x09 gun 5, 19 tiros, última página",
+      "len": 64,
+      "bytes": "09050104010000ebee00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "note": "len = u + 1 = 4 com 1 byte útil (quirk do vendor)"
     },
     {
       "name": "all_params0_set",

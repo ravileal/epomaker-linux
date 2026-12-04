@@ -9,11 +9,11 @@
 //! | `0x01` | SET | `[0x01, perfil, página, 56 B]` ×2 | `960b540a.js@2352` |
 //! | `0x06` | SET | `[0x06, lo, hi]` u16 LE | `960b540a.js@5625` |
 //! | `0x07` | SET | `[0x07, lo, hi]` u16 LE | `960b540a.js@5910` |
-//! | `0x09` | SET | `[0x09, perfil, página, len, último, 0, 0, ck, 56 B]` | `960b540a.js@6706` |
+//! | `0x09` | SET | `[0x09, arma, página, len, último, 0, 0, ck, 56 B]` | `960b540a.js@6645` |
 //! | `0x1F` | SET | `[0x1F, 0×7, perfil…], corpo a partir de 8` | `960b540a.js@9857` |
 //! | `0x86` | GET | `[0x86]` → u16 LE nos bytes 1/2 | `960b540a.js@5774` |
 //! | `0x87` | GET | `[0x87]` → u16 LE nos bytes 1/2 | `960b540a.js@6057` |
-//! | `0x89` | GET | `[0x89, perfil, página]` | `960b540a.js@7453` |
+//! | `0x89` | GET | `[0x89, arma, página]` | `960b540a.js@7395` |
 //! | `0x9F` | GET | `[0x9F]` → 41 bytes de corpo | `960b540a.js@10243` |
 //!
 //! `SET_ALL_BUTTONS` manda **duas** páginas de 56 bytes (112 bytes de matriz);
@@ -34,11 +34,14 @@ pub const MATRIX_PAGE_LEN: usize = 56;
 pub const MATRIX_PAGES: u8 = 2;
 
 /// Bytes úteis de uma página de macro de recuo (triplas `delay,x,y`).
-pub const RECOIL_PAGE_LEN: usize = 56;
-/// Páginas de leitura da macro de recuo (`for n<4`, `960b540a.js@7453`).
-pub const RECOIL_READ_PAGES: u8 = 4;
+///
+/// O bloco de recuo inteiro — 16 slots, paginação e o `len` do vendor — está em
+/// [`crate::recoil`].
+pub const RECOIL_PAGE_LEN: usize = crate::recoil::PAGE_LEN;
+/// Páginas de leitura da macro de recuo (`for n<4`, `960b540a.js@7395`).
+pub const RECOIL_READ_PAGES: u8 = crate::recoil::READ_PAGES;
 /// Páginas máximas de escrita da macro de recuo (256 bytes / 56).
-pub const RECOIL_WRITE_PAGES: u8 = 5;
+pub const RECOIL_WRITE_PAGES: u8 = crate::recoil::WRITE_PAGES;
 
 fn check_profile(profile: u8) -> Result<(), Error> {
     if profile > 7 {
@@ -92,44 +95,27 @@ pub fn parse_sleep(opcode: u8, report: &Report) -> Result<u16, Error> {
     Ok(u16::from_le_bytes([report[1], report[2]]))
 }
 
-/// `SET_RECOIL_MACRO` (`0x09`): uma página da macro de recuo.
+/// `SET_RECOIL_MACRO` (`0x09`): uma página da tabela de recuo de **uma arma**.
 ///
-/// Header do vendor: `[0x09, perfil, página, len, último]`; o restante do
-/// cabeçalho é zero e o byte 7 é o checksum. `payload` são as triplas
-/// `delay,x,y`, no máximo 56 bytes nesta página (`960b540a.js@6706`).
+/// Header do vendor (`_setGun`, `960b540a.js@6645`): `[0x09, arma, página, len,
+/// último]`; o restante do cabeçalho é zero e o byte 7 é o checksum. O byte 1 é
+/// o índice da arma (`i[1] = e`, `e` = `gunIndex`), **não** o perfil. `payload`
+/// são as triplas `delay,x,y`, no máximo 56 bytes nesta página.
+///
+/// Para gravar a tabela inteira — com a paginação e o `len` que o vendor calcula
+/// — use [`crate::recoil::write`]; esta função é a página solta.
 pub fn set_recoil_page(
-    profile: u8,
+    gun_index: u8,
     page: u8,
     payload: &[u8],
     last: bool,
 ) -> Result<Frame, Error> {
-    check_profile(profile)?;
-    if page >= RECOIL_WRITE_PAGES {
-        return Err(Error::PageOutOfRange {
-            page,
-            max: RECOIL_WRITE_PAGES - 1,
-        });
-    }
-    if payload.len() > RECOIL_PAGE_LEN {
-        return Err(Error::PayloadOverflow {
-            got: payload.len(),
-            max: RECOIL_PAGE_LEN,
-        });
-    }
-    let len = u8::try_from(payload.len()).expect("payload ≤ 56");
-    Frame::with_raw_opcode(0x09, &[profile, page, len, u8::from(last)], payload)
+    crate::recoil::page(crate::recoil::Gun::new(gun_index)?, page, payload, last)
 }
 
-/// `GET_RECOIL_MACRO` (`0x89`): `[0x89, perfil, página]` — `960b540a.js@7453`.
-pub fn get_recoil(profile: u8, page: u8) -> Result<Frame, Error> {
-    check_profile(profile)?;
-    if page >= RECOIL_READ_PAGES {
-        return Err(Error::PageOutOfRange {
-            page,
-            max: RECOIL_READ_PAGES - 1,
-        });
-    }
-    Frame::with_raw_opcode(0x89, &[profile, page], &[])
+/// `GET_RECOIL_MACRO` (`0x89`): `[0x89, arma, página]` — `960b540a.js@7395`.
+pub fn get_recoil(gun_index: u8, page: u8) -> Result<Frame, Error> {
+    crate::recoil::read(crate::recoil::Gun::new(gun_index)?, page)
 }
 
 /// `SET_ALL_PARAMS_0` (`0x1F`): o frame único de ajustes.

@@ -828,6 +828,10 @@ impl GuiApp {
                     );
                     if ui
                         .add_enabled(!busy, egui::Button::new("Escolher arquivo…"))
+                        .on_hover_text(
+                            "Selecionar foto: PNG, JPEG ou BMP; um GIF entra pela aba de \
+                             animação, porque traz todos os quadros.",
+                        )
                         .clicked()
                     {
                         action = Some(ScreenUiAction::PickImage);
@@ -905,7 +909,18 @@ impl GuiApp {
                     });
                     let can = !busy;
                     if ui
-                        .add_enabled(can, egui::Button::new("Enviar imagem…"))
+                        .add_enabled(
+                            can,
+                            egui::Button::new(if busy {
+                                "Gravando…"
+                            } else {
+                                "Enviar imagem…"
+                            }),
+                        )
+                        .on_hover_text(
+                            "Gravar na placa: envia as páginas da imagem e confere a leitura \
+                             de volta antes de dizer que concluiu.",
+                        )
                         .on_disabled_hover_text("espere o envio atual terminar")
                         .clicked()
                     {
@@ -1052,7 +1067,18 @@ impl GuiApp {
                 }
                 if !form.files.is_empty() || form.gif.is_some() {
                     if ui
-                        .add_enabled(!busy, egui::Button::new("Enviar animação…"))
+                        .add_enabled(
+                            !busy,
+                            egui::Button::new(if busy {
+                                "Gravando…"
+                            } else {
+                                "Enviar animação…"
+                            }),
+                        )
+                        .on_hover_text(
+                            "Gravar animação na tela: todos os quadros na ordem da lista, no \
+                             atraso por quadro, com releitura de confirmação.",
+                        )
                         .clicked()
                     {
                         action = Some(ScreenUiAction::ConfirmAnimation);
@@ -1087,6 +1113,10 @@ impl GuiApp {
                         ui.label("");
                         if ui
                             .add_enabled(!busy, egui::Button::new("Enviar relógio…"))
+                            .on_hover_text(
+                                "Relógio: acerta a hora da tela com a hora local do sistema, \
+                                 no frame 0x28.",
+                            )
                             .clicked()
                         {
                             action = Some(ScreenUiAction::ConfirmSimple(SimpleCommand::Clock));
@@ -1102,6 +1132,10 @@ impl GuiApp {
                         ui.label("");
                         if ui
                             .add_enabled(!busy, egui::Button::new("Limpar tela…"))
+                            .on_hover_text(
+                                "Limpar a tela num clique: apaga a imagem ou animação atual. \
+                                 A operação não pode ser desfeita.",
+                            )
                             .clicked()
                         {
                             action = Some(ScreenUiAction::ConfirmSimple(SimpleCommand::Clear));
@@ -1208,6 +1242,17 @@ impl GuiApp {
                             p.danger
                         }),
                     );
+                    if !outcome.simulated {
+                        ui.label(
+                            RichText::new(if ok {
+                                "Gravação concluída: a placa devolveu a leitura de conferência."
+                            } else {
+                                "Falha na gravação: a placa não devolveu a leitura de conferência."
+                            })
+                            .size(theme.type_scale.small)
+                            .color(if ok { p.text } else { p.danger }),
+                        );
+                    }
                 },
             );
         }

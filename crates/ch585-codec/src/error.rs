@@ -105,6 +105,21 @@ pub enum Error {
     #[error("tecla {0} fora de 0..=15")]
     KeyOutOfRange(u8),
 
+    /// Slot de recuo (arma) fora da tabela do vendor: `maxGun = 16`
+    /// (`re/analysis/js/index.beauty.js:101347`).
+    #[error("arma {0} fora de 0..=15 (o vendor tem 16 slots de recuo)")]
+    GunOutOfRange(u8),
+
+    /// Mais triplas de recuo que o buffer de 256 bytes do vendor
+    /// (`new Uint8Array(256)`, `960b540a.js@6646`).
+    #[error("{got} tiros não cabem no buffer de recuo (máximo {max})")]
+    TooManyBullets {
+        /// Tiros recebidos.
+        got: usize,
+        /// Máximo do buffer (85 triplas de 3 bytes).
+        max: usize,
+    },
+
     /// Página de um bloco paginado (keymap, macro, recuo) fora da faixa.
     #[error("página {page} fora de 0..={max}")]
     PageOutOfRange {

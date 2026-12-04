@@ -189,7 +189,12 @@ impl RawTestPage {
 
     fn table(&mut self, ui: &mut egui::Ui, theme: &Theme) {
         let p = theme.palette;
-        widgets::card(ui, theme, "Eventos crus", Some("mais recente primeiro"), |ui| {
+        widgets::card(
+            ui,
+            theme,
+            "Eventos crus",
+            Some("fluxo de eventos ao vivo · mais recente primeiro"),
+            |ui| {
             egui::Grid::new(format!("raw-grid-{}", self.panel.kind.label_pt()))
                 .num_columns(5)
                 .striped(true)

@@ -66,6 +66,7 @@ impl GuiApp {
                     .spacing([24.0, 8.0])
                     .show(ui, |ui| {
                         let rows = [
+                            ("versão do app", env!("CARGO_PKG_VERSION")),
                             ("interface", "egui 0.31 + eframe (glow)"),
                             ("fonte de UI", theme.fonts.ui),
                             ("fonte de hex", theme.fonts.mono),
@@ -136,7 +137,7 @@ impl GuiApp {
                         let mut rows: Vec<(&str, String)> = Vec::new();
                         match &board {
                             Some(board) => {
-                                rows.push(("USB", board.usb()));
+                                rows.push(("VID/PID (USB)", board.usb()));
                                 rows.push(("modelo", board.model.clone()));
                                 rows.push(("família", board.family.clone()));
                                 rows.push((
