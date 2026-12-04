@@ -1016,6 +1016,37 @@ mod tests {
     }
 
     #[test]
+    fn the_screen_image_card_paints_the_size_editor_and_the_free_canvas() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::ScreenDemo);
+        app.tab = Tab::Screen;
+        app.advanced = true;
+        let loaded = crate::screen::LoadedImage {
+            width: 64,
+            height: 32,
+            rgb: vec![0x40; 64 * 32 * 3],
+        };
+        app.pages.screen.screen_form.image.path = "exemplo.png".to_string();
+        app.pages.screen.screen_form.image.preview =
+            Some(crate::screen_page::ScreenPreview {
+                path: "exemplo.png".to_string(),
+                loaded,
+                texture: None,
+            });
+        assert!(app.screen_panel().is_some());
+        paint(&mut app, |app, ui| app.screen_tab(ui));
+        // O canvas livre foi inicializado no painel publicado, sem plano.
+        let placement = app
+            .pages
+            .screen
+            .image_placement
+            .expect("canvas livre da imagem");
+        assert_eq!(placement.panel(), (320, 172));
+        assert!(placement.size().0 > 0);
+        assert!(app.confirm.is_none());
+    }
+
+    #[test]
     fn the_screen_playback_layers_and_library_paint_and_save_create_only() {
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::ScreenDemo);
@@ -1156,33 +1187,30 @@ mod tests {
             app.pages.calibration.assistant.phase,
             crate::calibration_page::AssistantPhase::Idle
         );
-        // Gen2 sem o bloco lido: o preset recusa em vez de montar o frame com
-        // sistema/Fn/WASD inventados.
+        // Gen2 não tem 0x1D e o preset do fornecedor é travel/RT por tecla: a
+        // tela recusa com o motivo, em vez de gravar um RT stab inventado.
         app.pages.calibration.kboption = None;
         app.apply_sensitivity_preset(crate::calibration_page::SENSITIVITY_PRESETS[0]);
         assert!(app.confirm.is_none());
-        assert!(app
-            .status
-            .last()
-            .map(|(ok, text)| !ok && text.contains("leia o RT"))
-            .unwrap_or(false));
+        assert!(
+            app.status
+                .last()
+                .map(|(ok, text)| !ok
+                    && text.contains("0x65")
+                    && text.contains("nada foi enviado"))
+                .unwrap_or(false),
+            "a recusa nomeia o caminho por tecla: {:?}",
+            app.status.last()
+        );
+        // O cartão carrega o aviso do fornecedor sobre o gatilho.
+        assert!(crate::calibration_page::TRIGGER_LOCK_NOTICE
+            .contains("cannot adjust the trigger settings"));
 
-        // Em modo fixture a leitura preenche o bloco; o preset então abre o
-        // diálogo dry-run do ajuste.
+        // A leitura do bloco continua disponível para os controles soltos.
         app.read_calibration_settings();
         assert!(app.pages.calibration.kboption.is_some());
         app.apply_sensitivity_preset(crate::calibration_page::SENSITIVITY_PRESETS[0]);
-        let confirmed = app.confirm.take().expect("diálogo do preset");
-        match confirmed.plan() {
-            ConfirmAction::Setting(plan) => {
-                assert!(plan.dry_run);
-                assert_eq!(plan.frame[0], 0x09);
-                // Comfort sobre o bloco neutro: anti ligado, RT 50/25 = 2.
-                assert_eq!(plan.frame[3], 1, "anti-toque ligado");
-                assert_eq!(plan.frame[4], 2, "RT 50 ms / 25");
-            }
-            other => panic!("diálogo errado: {other:?}"),
-        }
+        assert!(app.confirm.is_none(), "gen2 não ganha frame de preset");
 
         // RT contínuo tem frame próprio (0x1B) e nenhuma leitura de volta.
         app.open_confirm_for_magnet(crate::calibration_page::MagnetAction::Stream(true));
@@ -1246,6 +1274,27 @@ mod tests {
         // pintar os dois painéis não abre plano nem toca o HID.
         assert!(app.pages.remap.last.is_none());
         assert!(app.confirm.is_none());
+    }
+
+    #[test]
+    fn the_remap_function_section_paints_the_keycode_grid_and_the_quick_presets() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::MouseDemo);
+        app.tab = Tab::Remap;
+        app.advanced = true;
+        app.pages.remap.fixture();
+        app.pages.remap.section = crate::remap_page::RemapSection::Function;
+        app.pages.remap.keycode_query = "volume".to_string();
+        paint(&mut app, |app, ui| app.remap_tab(ui));
+        // O frame não muda o rascunho nem abre escrita.
+        assert_eq!(app.pages.remap.keycode_query, "volume");
+        assert!(app.pages.remap.last.is_none());
+        assert!(app.confirm.is_none());
+        assert_eq!(
+            crate::keycode_picker::search("volume", None).len(),
+            2,
+            "a grade filtra Volume Up e Volume Down"
+        );
     }
 
     #[test]

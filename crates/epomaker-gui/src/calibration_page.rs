@@ -68,66 +68,86 @@ pub fn rt_root() -> std::path::PathBuf {
     crate::session::backup_dir()
 }
 
-/// Um ajuste de sensibilidade fixo, documentado aqui em vez de escondido na
-/// tela.
+/// Um dos três presets de sensibilidade do fornecedor.
 ///
-/// O codec transporta três coisas distintas, e o preset usa só o que cada
-/// família entende:
+/// Os valores vêm do texto do próprio app v4, não desta bancada:
 ///
-/// * `mode` — `SET_KEY_MAGNETISM_MODE 0x1D`, só yc500 (`a44a7b2b.js@27044`:
-///   `comfort|sensitive|gaming|custom`);
-/// * `rt_stab_ms` — byte 4 do `SET_KBOPTION 0x09`, só gen2, múltiplo de 25 e
-///   no máximo 125 ms (`base_1ce4de03.pretty.js:1230-1233`);
-/// * `anti_mistouch` — byte 3 do mesmo bloco, só gen2.
+/// * `Beginner` — "default trigger travel is 1.5 mm, and the fast trigger (RT)
+///   is disabled" (`app_v4/dist/js/5789724e.js`, locale EN; alemão em
+///   `16265489.js`);
+/// * `Sensitive` (o `Game Configuration` do fornecedor) — "WASD keys set to
+///   0.1 mm trigger travel and RT, while other keys maintain 1.5 mm travel";
+/// * `Ultimate` — "WASD keys set to 0.1 mm trigger travel, and RT set to the
+///   most sensitive 0.04 mm".
 ///
-/// `travel_mm`/`lift_mm`/`rt_mm` são a **referência** que a tabela por tecla
-/// deve mostrar depois do preset; nenhum comando de preset grava esses três
-/// valores por tecla, e a tela diz isso. Os números são escolha desta bancada,
-/// não valores publicados pelo fornecedor.
+/// O próprio fornecedor avisa: "Note: This configuration cannot adjust the
+/// trigger settings". Este módulo repete o aviso e **não escreve** travel/RT
+/// por tecla: o caminho de preset só transporta o modo `0x1D` (yc500). Os
+/// quatro modos são os do vendor (`comfort|sensitive|gaming|custom`); o
+/// mapeamento nome→modo é declarado na tela, porque o app v4 não publica qual
+/// modo cada preset escolhe.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SensitivityPreset {
     pub name: &'static str,
-    pub mode: KeyMagnetismMode,
-    pub rt_stab_ms: u8,
-    pub anti_mistouch: bool,
+    /// O rótulo do fornecedor, para a paridade ficar legível.
+    pub vendor_name: &'static str,
+    /// Acionamento documentado, em mm, para as teclas do escopo.
     pub travel_mm: f32,
-    pub lift_mm: f32,
-    pub rt_mm: f32,
+    /// Acionamento das demais teclas (`0.1` só em WASD; as outras ficam em 1.5).
+    pub other_travel_mm: f32,
+    /// `true` quando o preset vale só para WASD.
+    pub wasd_only: bool,
+    /// RT documentado em mm; `None` quando o fornecedor não publica o valor.
+    pub rt_mm: Option<f32>,
+    /// RT ligado/desligado, como o texto do fornecedor diz.
+    pub rt_enabled: bool,
+    /// Modo `0x1D` que este preset manda no yc500 (mapeamento declarado).
+    pub mode: KeyMagnetismMode,
 }
 
 /// Maior RT stab que o byte 4 do `SET_KBOPTION` aceita (5 × 25 ms).
 pub const MAX_RT_STAB_MS: u8 = 125;
 
-/// Os três presets. `rt_stab_ms` é múltiplo de 25 e cabe em `0..=125`, o que o
-/// [`royuan_codec::config::encode_set_kboption`] exige; `mode` é um dos quatro
-/// nomes do vendor.
+/// O aviso do fornecedor sobre o preset travar o ajuste fino do gatilho.
+///
+/// Texto EN original: "Note: This configuration cannot adjust the trigger
+/// settings" (`app_v4/dist/js/5789724e.js`). A tela mostra o original e a
+/// consequência: os valores por tecla são referência, não são gravados.
+pub const TRIGGER_LOCK_NOTICE: &str = "Nota do fornecedor: \"This configuration cannot adjust the \
+     trigger settings\" — com este preset, o acionamento por tecla não é ajustado; os valores \
+     documentados são referência, e o preset não grava travel/RT por tecla";
+
+/// Os três presets do fornecedor, na ordem da tela.
 pub const SENSITIVITY_PRESETS: [SensitivityPreset; 3] = [
     SensitivityPreset {
-        name: "Comfort",
+        name: "Beginner",
+        vendor_name: "新手配置 (Beginner Configuration)",
+        travel_mm: 1.5,
+        other_travel_mm: 1.5,
+        wasd_only: false,
+        rt_mm: None,
+        rt_enabled: false,
         mode: KeyMagnetismMode::Comfort,
-        rt_stab_ms: 50,
-        anti_mistouch: true,
-        travel_mm: 2.0,
-        lift_mm: 0.4,
-        rt_mm: 0.5,
     },
     SensitivityPreset {
-        name: "Game",
+        name: "Sensitive",
+        vendor_name: "游戏配置 (Game Configuration)",
+        travel_mm: 0.1,
+        other_travel_mm: 1.5,
+        wasd_only: true,
+        rt_mm: None,
+        rt_enabled: true,
         mode: KeyMagnetismMode::Gaming,
-        rt_stab_ms: 0,
-        anti_mistouch: false,
-        travel_mm: 1.2,
-        lift_mm: 0.2,
-        rt_mm: 0.1,
     },
     SensitivityPreset {
-        name: "Office",
+        name: "Ultimate",
+        vendor_name: "极限配置 (Ultimate Configuration)",
+        travel_mm: 0.1,
+        other_travel_mm: 1.5,
+        wasd_only: true,
+        rt_mm: Some(0.04),
+        rt_enabled: true,
         mode: KeyMagnetismMode::Sensitive,
-        rt_stab_ms: 75,
-        anti_mistouch: true,
-        travel_mm: 1.8,
-        lift_mm: 0.5,
-        rt_mm: 0.6,
     },
 ];
 
@@ -138,29 +158,68 @@ impl SensitivityPreset {
         self.name
     }
 
-    /// Aplica o preset sobre um bloco lido, preservando os campos que o preset
-    /// não governa (sistema, Fn, WASD): o `SET_KBOPTION` grava os cinco bytes
-    /// de uma vez, então mandar o resto zerado apagaria a configuração.
-    pub fn kboption(self, base: &KbOption) -> KbOption {
-        KbOption {
-            anti_mistouch: self.anti_mistouch,
-            rt_stab: self.rt_stab_ms,
-            ..base.clone()
+    /// A frase do fornecedor que este preset resume, em PT, com a fonte no
+    /// módulo. Não é um segundo conjunto de valores: é a leitura do texto.
+    pub fn documented_hint(self) -> &'static str {
+        match self.mode {
+            KeyMagnetismMode::Comfort => {
+                "simula a sensibilidade de uma tecla mecânica para trabalho e jogos: acionamento \
+                 padrão de 1,5 mm e RT desligado (Beginner Configuration)"
+            }
+            KeyMagnetismMode::Gaming => {
+                "otimizado para jogos: WASD em 0,1 mm com RT, demais teclas em 1,5 mm \
+                 (Game Configuration)"
+            }
+            _ => {
+                "para quem busca velocidade máxima: WASD em 0,1 mm e RT em 0,04 mm \
+                 (Ultimate Configuration)"
+            }
         }
     }
 
-    /// Uma linha para a tela: os valores fixos e a origem de cada um.
+    /// A regra documentada em uma linha: escopo, acionamento e RT.
     pub fn summary(self) -> String {
+        let scope = if self.wasd_only {
+            format!(
+                "WASD {:.2} mm · demais {:.2} mm",
+                self.travel_mm, self.other_travel_mm
+            )
+        } else {
+            format!("todas as teclas {:.2} mm", self.travel_mm)
+        };
+        let rt = if !self.rt_enabled {
+            "RT desligado".to_string()
+        } else if let Some(mm) = self.rt_mm {
+            format!("RT {mm:.2} mm")
+        } else {
+            "RT ligado (sem valor publicado)".to_string()
+        };
         format!(
-            "{} · modo vendor {} · RT stab {} ms · anti-toque {} · referência travel {:.1} / lift {:.1} / RT {:.1} mm",
+            "{} · {scope} · {rt} · modo vendor {} (mapeamento declarado)",
             self.name,
-            self.mode.name(),
-            self.rt_stab_ms,
-            if self.anti_mistouch { "ligado" } else { "desligado" },
-            self.travel_mm,
-            self.lift_mm,
-            self.rt_mm
+            self.mode.name()
         )
+    }
+}
+
+/// O que o preset manda no fio, por família.
+///
+/// yc500 tem `SET_KEY_MAGNETISM_MODE 0x1D`, então o preset vira o modo.
+/// gen2 NÃO tem `0x1D` e o preset do fornecedor é travel/RT por tecla: escrever
+/// o `SET_KBOPTION` com um RT stab escolhido aqui seria inventar um byte que o
+/// fornecedor não publica. Por isso o gen2 recusa, com o motivo nomeado.
+pub fn preset_action(
+    family: royuan_codec::Family,
+    preset: SensitivityPreset,
+) -> Result<MagnetAction, String> {
+    match family {
+        royuan_codec::Family::Yc500 => Ok(MagnetAction::Mode(preset.mode)),
+        other => Err(format!(
+            "preset {} no {:?}: o fornecedor define travel/RT por tecla e esta família não tem \
+             0x1D; o caminho por tecla é o bloco 0x65 da aba Chaves Magnéticas — nada foi enviado",
+            preset.label(),
+            other
+        )),
     }
 }
 
@@ -1062,9 +1121,10 @@ impl GuiApp {
         }
     }
 
-    /// Aplica o preset escolhido: no yc500 manda o modo `0x1D`; no gen2 manda
-    /// o `SET_KBOPTION 0x09` com RT stab e anti-toque, preservando os campos
-    /// que o preset não governa. Sem o bloco lido, o gen2 recusa.
+    /// Aplica o preset escolhido. No yc500 ele manda o modo `0x1D`; no gen2 a
+    /// tela recusa com o motivo (o preset do fornecedor é travel/RT por tecla,
+    /// e esta família não tem `0x1D`). O aviso de que a configuração não ajusta
+    /// o gatilho acompanha o cartão.
     pub(crate) fn apply_sensitivity_preset(&mut self, preset: SensitivityPreset) {
         let Some(board) = self.board() else {
             self.note(false, "nenhuma placa selecionada");
@@ -1075,49 +1135,23 @@ impl GuiApp {
             return;
         };
         let dry_run = self.dry_run || self.is_demo();
-        if family == Family::Yc500 {
-            match MagnetPlan::build(&board, MagnetAction::Mode(preset.mode), dry_run) {
-                Ok(plan) => {
-                    self.pages.calibration.preset = preset;
-                    self.pages.calibration.mode = Some(preset.mode);
-                    self.pages.calibration.control_error = None;
-                    self.confirm = Some(Confirmed::new(
-                        ConfirmAction::Magnet(plan.clone()),
-                        confirm_view_magnet(&plan),
-                    ));
-                }
-                Err(error) => {
-                    self.pages.calibration.control_error = Some(error.clone());
-                    self.note(false, error);
-                }
+        let action = match preset_action(family, preset) {
+            Ok(action) => action,
+            Err(error) => {
+                self.pages.calibration.preset = preset;
+                self.pages.calibration.control_error = Some(error.clone());
+                self.note(false, error);
+                return;
             }
-            return;
-        }
-        // gen2: o modo 0x1D não existe; o preset vira o bloco KBOPTION.
-        let Some(base) = self.pages.calibration.kboption.clone() else {
-            let text = "preset no gen2 escreve o bloco KBOPTION: leia o RT stab/anti-toque \
-                        antes (sem o antes, a escrita apagaria sistema/Fn/WASD)"
-                .to_string();
-            self.pages.calibration.control_error = Some(text.clone());
-            self.note(false, text);
-            return;
         };
-        let knob = crate::settings::SettingKnob::KbOption(preset.kboption(&base));
-        match crate::settings::SettingPlan::prepare(
-            board.vendor_id,
-            board.product_id,
-            board.model.clone(),
-            family,
-            knob,
-            Some(crate::settings::SettingValue::KbOption(base)),
-            dry_run,
-        ) {
+        match MagnetPlan::build(&board, action, dry_run) {
             Ok(plan) => {
                 self.pages.calibration.preset = preset;
+                self.pages.calibration.mode = Some(preset.mode);
                 self.pages.calibration.control_error = None;
                 self.confirm = Some(Confirmed::new(
-                    ConfirmAction::Setting(plan.clone()),
-                    confirm_view_setting(&plan),
+                    ConfirmAction::Magnet(plan.clone()),
+                    confirm_view_magnet(&plan),
                 ));
             }
             Err(error) => {
@@ -1437,8 +1471,8 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Sensibilidade: Comfort · Game · Office",
-            Some("valores fixos deste módulo · modo 0x1D (yc500) · RT/anti 0x09 (gen2)"),
+            "Sensibilidade do fornecedor: Beginner · Sensitive · Ultimate",
+            Some("valores publicados no app v4 · modo 0x1D no yc500 · gen2 declara por que não grava"),
             |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for preset in SensitivityPreset::ALL {
@@ -1506,15 +1540,22 @@ impl GuiApp {
                         .color(p.text),
                 );
                 ui.label(
+                    RichText::new(self.pages.calibration.preset.vendor_name)
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                );
+                ui.label(
+                    RichText::new(TRIGGER_LOCK_NOTICE)
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                );
+                ui.label(
                     RichText::new(
-                        "O preset grava o que o codec transporta: no yc500, o modo de \
-                         sensibilidade (0x1D); no gen2, os bytes de RT stab e anti-toque do \
-                         SET_KBOPTION 0x09. O fornecedor não tem modo 'office': o Office usa o \
-                         sensitive do 0x1D, o Game usa gaming e o Comfort usa comfort — o \
-                         mapeamento é declarado aqui, não inventado na tela. Travel/lift/RT são \
-                         a referência que a tabela por tecla deve atingir — nenhum comando de \
-                         preset grava esses três por tecla, e a tela não finge que grava. Os \
-                         números são fixos deste módulo, não valores publicados pelo fornecedor.",
+                        "Origem dos valores: texto do app v4 (locale EN, 5789724e.js) — o \
+                         fornecedor publica acionamento e RT por tecla, não um byte de preset. \
+                         O único transporte que este caminho tem é o modo de sensibilidade do \
+                         yc500 (0x1D); o mapeamento nome→modo é declarado aqui. No gen2 o \
+                         preset recusa em vez de gravar um RT stab que o fornecedor não publica.",
                     )
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
@@ -1556,9 +1597,9 @@ impl GuiApp {
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
-                    let mut rt = self.pages.calibration.rt_stab.min(125);
+                    let mut rt = self.pages.calibration.rt_stab.min(MAX_RT_STAB_MS);
                     let response = ui.add(
-                        egui::Slider::new(&mut rt, 0..=125)
+                        egui::Slider::new(&mut rt, 0..=MAX_RT_STAB_MS)
                             .step_by(25.0)
                             .suffix(" ms"),
                     );
@@ -2224,88 +2265,75 @@ mod tests {
     // ------------------------------------------- presets, RT e RT contínuo
 
     #[test]
-    fn os_presets_aplicam_os_valores_fixos_documentados() {
-        let comfort = SensitivityPreset::ALL[0];
-        assert_eq!(comfort.label(), "Comfort");
-        assert_eq!(comfort.mode, KeyMagnetismMode::Comfort);
-        assert_eq!(comfort.rt_stab_ms, 50);
-        assert!(comfort.anti_mistouch);
-        assert_eq!((comfort.travel_mm, comfort.lift_mm, comfort.rt_mm), (2.0, 0.4, 0.5));
+    fn os_presets_do_fornecedor_tem_os_valores_publicados_no_app_v4() {
+        let [beginner, sensitive, ultimate] = SensitivityPreset::ALL;
+        assert_eq!(beginner.label(), "Beginner");
+        assert!(beginner.vendor_name.contains("Beginner Configuration"));
+        assert_eq!(beginner.travel_mm, 1.5);
+        assert!(!beginner.wasd_only, "Beginner vale para todas as teclas");
+        assert!(!beginner.rt_enabled, "RT desligado");
+        assert!(beginner.rt_mm.is_none(), "o fornecedor não publica RT para o Beginner");
 
-        let game = SensitivityPreset::ALL[1];
-        assert_eq!(game.label(), "Game");
-        assert_eq!(game.mode, KeyMagnetismMode::Gaming);
-        assert_eq!(game.rt_stab_ms, 0);
-        assert!(!game.anti_mistouch);
-        assert_eq!((game.travel_mm, game.lift_mm, game.rt_mm), (1.2, 0.2, 0.1));
-
-        let office = SensitivityPreset::ALL[2];
-        assert_eq!(office.label(), "Office");
-        assert_eq!(office.mode, KeyMagnetismMode::Sensitive);
-        assert_eq!(office.rt_stab_ms, 75);
-        assert!(office.anti_mistouch);
-        assert_eq!((office.travel_mm, office.lift_mm, office.rt_mm), (1.8, 0.5, 0.6));
+        assert_eq!(sensitive.label(), "Sensitive");
+        assert!(sensitive.vendor_name.contains("Game Configuration"));
+        assert_eq!((sensitive.travel_mm, sensitive.other_travel_mm), (0.1, 1.5));
+        assert!(sensitive.wasd_only);
+        assert!(sensitive.rt_enabled);
         assert!(
-            office.summary().contains("modo vendor sensitive"),
-            "Office é declarado como o modo sensitive do vendor"
+            sensitive.rt_mm.is_none(),
+            "o texto do Game diz RT ligado, mas não publica o valor"
         );
 
-        // O byte do RT stab só aceita múltiplos de 25 até 125.
+        assert_eq!(ultimate.label(), "Ultimate");
+        assert!(ultimate.vendor_name.contains("Ultimate Configuration"));
+        assert_eq!((ultimate.travel_mm, ultimate.other_travel_mm), (0.1, 1.5));
+        assert!(ultimate.wasd_only);
+        assert!(ultimate.rt_enabled);
+        assert_eq!(ultimate.rt_mm, Some(0.04));
+
+        // O resumo mostra o que o fornecedor publica, e nada além.
+        assert!(beginner.summary().contains("todas as teclas 1.50 mm"));
+        assert!(beginner.summary().contains("RT desligado"));
+        assert!(sensitive.summary().contains("WASD 0.10 mm"));
+        assert!(sensitive.summary().contains("demais 1.50 mm"));
+        assert!(ultimate.summary().contains("RT 0.04 mm"));
         for preset in SensitivityPreset::ALL {
-            assert_eq!(preset.rt_stab_ms % 25, 0, "{}", preset.label());
-            assert!(preset.rt_stab_ms <= MAX_RT_STAB_MS, "{}", preset.label());
-            assert!(preset.summary().contains("RT stab"));
-            // A referência por tecla é declarada, não gravada.
-            assert!(preset.summary().contains("referência travel"));
+            assert!(preset.summary().contains("mapeamento declarado"));
+            assert!(!preset.summary().contains("RT stab"), "não é um valor nosso");
         }
     }
 
     #[test]
-    fn o_preset_do_gen2_vira_o_frame_kboption_e_preserva_o_resto() {
-        let base = KbOption {
-            system: royuan_codec::Os::Mac,
-            fn_index: 2,
-            anti_mistouch: false,
-            rt_stab: 0,
-            wasd_swap: true,
-        };
-        let knob = crate::settings::SettingKnob::KbOption(
-            SensitivityPreset::ALL[0].kboption(&base),
+    fn o_aviso_do_fornecedor_diz_que_o_preset_nao_ajusta_o_gatilho() {
+        assert!(
+            TRIGGER_LOCK_NOTICE.contains("cannot adjust the trigger settings"),
+            "o texto original é citado"
         );
-        let plan = crate::settings::SettingPlan::prepare(
-            0x3151,
-            0x5030,
-            "HE65 V2",
-            Family::Gen2,
-            knob,
-            Some(crate::settings::SettingValue::KbOption(base.clone())),
-            true,
-        )
-        .expect("frame do preset");
-        assert_eq!(plan.frame[0], 0x09, "SET_KBOPTION");
-        // sistema Mac=1, Fn 2, anti 1, RT 50/25 = 2, WASD 1.
-        assert_eq!(&plan.frame[1..6], &[1, 2, 1, 2, 1]);
+        assert!(TRIGGER_LOCK_NOTICE.contains("não é ajustado"));
+        assert!(TRIGGER_LOCK_NOTICE.contains("não grava travel/RT por tecla"));
+        // Os três presets aceitam o aviso sem contradizer o resumo.
+        for preset in SensitivityPreset::ALL {
+            assert!(!preset.documented_hint().is_empty());
+        }
+    }
 
-        // O preset não inventa campos: só os dois bytes que governa mudam.
-        let mut after = base.clone();
-        after.rt_stab = SensitivityPreset::ALL[2].rt_stab_ms;
-        after.anti_mistouch = SensitivityPreset::ALL[2].anti_mistouch;
-        assert_eq!(SensitivityPreset::ALL[2].kboption(&base), after);
-
-        // RT fora do passo não vira frame.
-        let mut bad = base.clone();
-        bad.rt_stab = 30;
-        let error = crate::settings::SettingPlan::prepare(
-            0x3151,
-            0x5030,
-            "HE65 V2",
-            Family::Gen2,
-            crate::settings::SettingKnob::KbOption(bad),
-            None,
-            true,
-        )
-        .expect_err("30 ms não é múltiplo de 25");
-        assert!(!error.is_empty());
+    #[test]
+    fn o_preset_vira_modo_no_yc500_e_recusa_no_gen2_sem_inventar_byte() {
+        for preset in SensitivityPreset::ALL {
+            assert_eq!(
+                preset_action(Family::Yc500, preset),
+                Ok(MagnetAction::Mode(preset.mode)),
+                "yc500 tem 0x1D"
+            );
+            let error = preset_action(Family::Gen2, preset).expect_err("gen2 não tem 0x1D");
+            assert!(error.contains(preset.label()), "{error}");
+            assert!(error.contains("0x65"), "o caminho por tecla é nomeado: {error}");
+            assert!(error.contains("nada foi enviado"), "{error}");
+        }
+        // O modo é o único byte que o preset carrega; o mapeamento é declarado.
+        assert_eq!(SensitivityPreset::ALL[0].mode, KeyMagnetismMode::Comfort);
+        assert_eq!(SensitivityPreset::ALL[1].mode, KeyMagnetismMode::Gaming);
+        assert_eq!(SensitivityPreset::ALL[2].mode, KeyMagnetismMode::Sensitive);
     }
 
     #[test]

@@ -44,6 +44,29 @@ pub const MAX_SIDE: u32 = 8_192;
 /// O aviso que continua em toda a aba Tela.
 pub const UNVERIFIED_WARNING: &str = "não verificado em hardware";
 
+/// A file stem for the PNG export: letters, digits, `-` and `_` survive; every
+/// other run becomes `-`. An empty name falls back to `prancheta`, so an
+/// untitled draft still exports to a predictable file instead of `.png`.
+pub fn export_file_stem(name: &str) -> String {
+    let mut out = String::new();
+    let mut last_dash = true;
+    for character in name.chars() {
+        if character.is_ascii_alphanumeric() || character == '_' {
+            out.push(character);
+            last_dash = false;
+        } else if !last_dash {
+            out.push('-');
+            last_dash = true;
+        }
+    }
+    let trimmed = out.trim_matches('-');
+    if trimmed.is_empty() {
+        "prancheta".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
 /// O que o clique/arrasto faz na prancheta.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tool {
@@ -909,6 +932,76 @@ impl ScreenCanvas {
         hash
     }
 
+    /// Escreve o quadro selecionado como PNG.
+    ///
+    /// A extensão é exigida `.png`: salvar um bitmap da tela como outro formato
+    /// não é o que o botão promete, e `save` adivinharia pela extensão. Um
+    /// arquivo existente só é sobrescrito com `overwrite` — a exportação não
+    /// apaga trabalho anterior sem o segundo gesto do operador.
+    pub fn export_png(&self, path: &Path, overwrite: bool) -> Result<(), String> {
+        self.export_png_frame(self.selected(), path, overwrite)
+    }
+
+    /// Write one frame by index; [`ScreenCanvas::export_png`] is the selected
+    /// frame's shorthand.
+    fn export_png_frame(&self, index: usize, path: &Path, overwrite: bool) -> Result<(), String> {
+        let png = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .map(|extension| extension.eq_ignore_ascii_case("png"))
+            .unwrap_or(false);
+        if !png {
+            return Err(format!(
+                "{}: a exportação é PNG; use uma extensão .png",
+                path.display()
+            ));
+        }
+        if path.exists() && !overwrite {
+            return Err(format!(
+                "{}: já existe; confirme para sobrescrever (a prancheta não sobrescreve sozinha)",
+                path.display()
+            ));
+        }
+        let frame = self
+            .frames
+            .get(index)
+            .ok_or_else(|| format!("quadro {} não existe; nada foi gravado", index + 1))?;
+        let width = u32::from(self.width);
+        let height = u32::from(self.height);
+        let buffer = image::RgbImage::from_raw(width, height, frame.pixels.clone())
+            .ok_or_else(|| "quadro com tamanho inconsistente; nada foi gravado".to_string())?;
+        buffer
+            .save_with_format(path, image::ImageFormat::Png)
+            .map_err(|error| format!("{}: {error}", path.display()))
+    }
+
+    /// Exporta todos os quadros como `prefixo-01.png`, `prefixo-02.png`…
+    ///
+    /// Um nome de arquivo por quadro, na ordem da animação. Qualquer falha
+    /// devolve o motivo e o conjunto que já foi gravado, para a tela não dizer
+    /// "exportado" quando só metade saiu.
+    pub fn export_frames_png(
+        &self,
+        dir: &Path,
+        prefix: &str,
+        overwrite: bool,
+    ) -> Result<Vec<std::path::PathBuf>, String> {
+        let prefix = export_file_stem(prefix);
+        let mut written = Vec::with_capacity(self.frames.len());
+        for index in 0..self.frames.len() {
+            let path = dir.join(format!("{prefix}-{:02}.png", index + 1));
+            if let Err(error) = self.export_png_frame(index, &path, overwrite) {
+                return Err(format!(
+                    "quadro {}: {error} (já gravados: {})",
+                    index + 1,
+                    written.len()
+                ));
+            }
+            written.push(path);
+        }
+        Ok(written)
+    }
+
     pub fn snapshot(&self) -> CanvasSnapshot {
         CanvasSnapshot {
             frames: self
@@ -1620,5 +1713,79 @@ mod tests {
         let mut empty = snapshot.clone();
         empty.frames.clear();
         assert!(other.restore(&empty).is_err());
+    }
+
+    fn export_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "epomaker-export-{tag}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("pasta de exportação");
+        dir
+    }
+
+    #[test]
+    fn export_png_writes_the_selected_frame_with_the_panel_size() {
+        let dir = export_dir("um");
+        let mut canvas = canvas();
+        canvas.paint(0, 0, [0x11, 0x22, 0x33]);
+        canvas.add_frame().expect("segundo quadro");
+        canvas.paint(1, 1, [0x44, 0x55, 0x66]);
+        assert_eq!(canvas.selected(), 1, "o plano exporta o quadro selecionado");
+        let path = dir.join("quadro.png");
+        canvas.export_png(&path, false).expect("PNG gravado");
+        assert!(path.exists());
+        let decoded = image::open(&path).expect("PNG legível").to_rgb8();
+        assert_eq!(decoded.dimensions(), (320, 172));
+        // O pixel do quadro 2, não o do quadro 1.
+        assert_eq!(decoded.get_pixel(1, 1).0, [0x44, 0x55, 0x66]);
+        assert_eq!(decoded.get_pixel(0, 0).0, [0, 0, 0]);
+        // Extensão errada não vira PNG disfarçado.
+        let bmp = dir.join("quadro.bmp");
+        let error = canvas.export_png(&bmp, false).expect_err("só .png");
+        assert!(error.contains(".png"), "{error}");
+        assert!(!bmp.exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn export_png_refuses_to_overwrite_without_the_second_gesture() {
+        let dir = export_dir("dois");
+        let mut canvas = canvas();
+        canvas.paint(0, 0, [1, 2, 3]);
+        let path = dir.join("obra.png");
+        canvas.export_png(&path, false).expect("primeira gravação");
+        let error = canvas.export_png(&path, false).expect_err("não sobrescreve");
+        assert!(error.contains("já existe"), "{error}");
+        // O conteúdo antigo continua lá até o operador confirmar.
+        canvas.paint(0, 0, [9, 9, 9]);
+        canvas.export_png(&path, true).expect("sobrescrita confirmada");
+        let decoded = image::open(&path).expect("PNG relido").to_rgb8();
+        assert_eq!(decoded.get_pixel(0, 0).0, [9, 9, 9]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn export_frames_png_numbers_every_frame_and_stops_on_a_refusal() {
+        let dir = export_dir("todos");
+        let mut canvas = canvas();
+        canvas.add_frame().expect("segundo quadro");
+        assert_eq!(canvas.len(), 2);
+        let written = canvas
+            .export_frames_png(&dir, "minha obra!", false)
+            .expect("dois PNGs");
+        assert_eq!(written.len(), 2);
+        assert!(written[0].ends_with("minha-obra-01.png"), "{written:?}");
+        assert!(written[1].ends_with("minha-obra-02.png"), "{written:?}");
+        // Sem confirmar, o segundo conjunto é recusado no primeiro arquivo.
+        let error = canvas
+            .export_frames_png(&dir, "minha obra!", false)
+            .expect_err("arquivos já existem");
+        assert!(error.contains("já existe") && error.contains("já gravados: 0"), "{error}");
+        // Nome vazio tem um prefixo previsível em vez de começar por `.`.
+        assert_eq!(export_file_stem("  ***  "), "prancheta");
+        assert_eq!(export_file_stem("A_B-1"), "A_B-1");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

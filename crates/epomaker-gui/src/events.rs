@@ -1133,9 +1133,11 @@ impl GuiApp {
                     texture: None,
                 });
                 self.pages.screen.screen_form.image.error = None;
+                self.pages.screen.screen_form.image.preview_error = None;
                 self.note(true, "imagem decodificada no worker; preview pronto");
             }
             Msg::ScreenLoaded(Err(error)) => {
+                self.pages.screen.screen_form.image.preview_error = Some(error.clone());
                 self.pages.screen.screen_form.image.error = Some(error.clone());
                 self.note(false, error);
             }

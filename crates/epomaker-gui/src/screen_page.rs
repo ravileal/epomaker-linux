@@ -19,6 +19,10 @@ pub(crate) struct ScreenImageForm {
     pub(crate) format: PixelFormat,
     pub(crate) preview: Option<ScreenPreview>,
     pub(crate) error: Option<String>,
+    /// Why the preview itself failed, when it did: the card prints its own
+    /// "prévia falhou" line with this reason instead of leaving the operator
+    /// with a generic send error.
+    pub(crate) preview_error: Option<String>,
 }
 
 
@@ -29,6 +33,7 @@ impl Default for ScreenImageForm {
             format: PixelFormat::Rgb565,
             preview: None,
             error: None,
+            preview_error: None,
         }
     }
 }
@@ -143,6 +148,201 @@ pub fn frame_preview_caption(index: usize, total: usize) -> String {
     )
 }
 
+/// A "prévia falhou" line, with the real reason the decoder returned.
+///
+/// A send error and a preview error are different events: the first means the
+/// board refused a frame, the second means nothing could be drawn. Reusing the
+/// send wording for a decode failure makes the operator look for a write that
+/// never happened, so the card prints its own line.
+pub fn preview_failed_line(reason: &str) -> String {
+    format!("prévia falhou: {reason} · nada foi enviado")
+}
+
+/// A contagem regressiva da tela não tem comando neste mapa.
+///
+/// O único rastro é o texto do próprio fornecedor — "Screen Countdown" /
+/// "*Can set any screen countdown" (`app_v4/dist/js/5789724e.js`, o chunk de
+/// locale EN) — e nenhum dos opcodes de tela que o `sonix-codec` transporta
+/// (`0x22`, `0x25`, `0x27`, `0x28`, `0x29`, `0x2B`, `0x2E`, `0xAC`, `0xAD`)
+/// carrega um alvo de contagem. É função de firmware/chave do fornecedor, não
+/// frame de tela: a aba declara a ausência em vez de inventar um byte.
+pub const COUNTDOWN_DECLARATION: &str = "Contagem regressiva: sem comando de tela. \
+     O fornecedor a oferece como widget (\"Screen Countdown\" / \"*Can set any screen \
+     countdown\", locale EN do app v4, 5789724e.js), mas nenhum opcode do caminho de tela \
+     (0x22/0x25/0x27/0x28/0x29/0x2B/0x2E/0xAC/0xAD) leva um alvo de contagem — é função de \
+     firmware/chave do fornecedor, não frame. Esta aba não inventa o byte que falta.";
+
+/// The declaration the card prints; a function so the test pins the wording.
+pub fn countdown_declaration() -> &'static str {
+    COUNTDOWN_DECLARATION
+}
+
+/// Onde a imagem carregada fica no canvas livre da tela: tamanho em pixels do
+/// painel e deslocamento do canto superior esquerdo.
+///
+/// É rascunho de pré-visualização, não frame: o plano continua sendo o encoder
+/// de imagem que já existe. A roda muda o tamanho mantendo a proporção; um
+/// arrasto muda a posição. O deslocamento é preso para pelo menos um pixel da
+/// imagem continuar dentro do painel — arrastar não pode escondê-la de vez.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ImagePlacement {
+    panel: (u16, u16),
+    source: (u32, u32),
+    size: (u32, u32),
+    offset: (i32, i32),
+}
+
+/// Smallest side the size editor accepts, in panel pixels.
+pub const IMAGE_MIN_SIDE: u32 = 8;
+/// How far past the panel the free canvas lets the image grow (3×).
+pub const IMAGE_MAX_FACTOR: f32 = 3.0;
+
+impl ImagePlacement {
+    /// Aspect-fit the source into the panel and centre it.
+    pub fn fit(panel: (u16, u16), source: (u32, u32)) -> Self {
+        let panel_w = f32::from(panel.0.max(1));
+        let panel_h = f32::from(panel.1.max(1));
+        let source_w = source.0.max(1) as f32;
+        let source_h = source.1.max(1) as f32;
+        let scale = (panel_w / source_w).min(panel_h / source_h);
+        let width = (source_w * scale).round().max(1.0) as u32;
+        let height = (source_h * scale).round().max(1.0) as u32;
+        let width = width.min(panel.0 as u32).max(1);
+        let height = height.min(panel.1 as u32).max(1);
+        let mut placement = Self {
+            panel,
+            source,
+            size: (width, height),
+            offset: (
+                (i32::from(panel.0) - width as i32) / 2,
+                (i32::from(panel.1) - height as i32) / 2,
+            ),
+        };
+        placement.clamp();
+        placement
+    }
+
+    pub fn panel(&self) -> (u16, u16) {
+        self.panel
+    }
+
+    pub fn source(&self) -> (u32, u32) {
+        self.source
+    }
+
+    pub fn size(&self) -> (u32, u32) {
+        self.size
+    }
+
+    pub fn offset(&self) -> (i32, i32) {
+        self.offset
+    }
+
+    /// Whether this placement still belongs to the panel/source on screen.
+    pub fn matches(&self, panel: (u16, u16), source: (u32, u32)) -> bool {
+        self.panel == panel && self.source == source
+    }
+
+    /// Set width and height explicitly (the size editor), keeping the centre
+    /// where it was so a resize does not jump the picture to a corner.
+    pub fn set_size(&mut self, width: u32, height: u32) -> bool {
+        let max_w = (f32::from(self.panel.0) * IMAGE_MAX_FACTOR).round() as u32;
+        let max_h = (f32::from(self.panel.1) * IMAGE_MAX_FACTOR).round() as u32;
+        let width = width.clamp(IMAGE_MIN_SIDE, max_w.max(IMAGE_MIN_SIDE));
+        let height = height.clamp(IMAGE_MIN_SIDE, max_h.max(IMAGE_MIN_SIDE));
+        if (width, height) == self.size {
+            return false;
+        }
+        let centre = (
+            self.offset.0 + self.size.0 as i32 / 2,
+            self.offset.1 + self.size.1 as i32 / 2,
+        );
+        self.size = (width, height);
+        self.offset = (
+            centre.0 - width as i32 / 2,
+            centre.1 - height as i32 / 2,
+        );
+        self.clamp();
+        true
+    }
+
+    /// One wheel notch: ±10 % on both axes, aspect kept. Positive zooms in.
+    pub fn wheel(&mut self, delta: f32) -> bool {
+        if delta.abs() <= 0.5 {
+            return false;
+        }
+        let factor = if delta > 0.0 { 1.1 } else { 1.0 / 1.1 };
+        let width = ((self.size.0 as f32 * factor).round() as u32).max(IMAGE_MIN_SIDE);
+        let height = ((self.size.1 as f32 * factor).round() as u32).max(IMAGE_MIN_SIDE);
+        self.set_size(width, height)
+    }
+
+    /// Move the top-left corner by a drag delta, clamped to the panel.
+    pub fn drag(&mut self, dx: f32, dy: f32) -> bool {
+        if dx == 0.0 && dy == 0.0 {
+            return false;
+        }
+        self.offset.0 += dx.round() as i32;
+        self.offset.1 += dy.round() as i32;
+        self.clamp();
+        true
+    }
+
+    /// Keep at least one pixel of the image inside the panel.
+    fn clamp(&mut self) {
+        let panel_w = i32::from(self.panel.0);
+        let panel_h = i32::from(self.panel.1);
+        self.offset.0 = self
+            .offset
+            .0
+            .clamp(-(self.size.0 as i32 - 1), panel_w - 1);
+        self.offset.1 = self
+            .offset
+            .1
+            .clamp(-(self.size.1 as i32 - 1), panel_h - 1);
+    }
+
+    /// Render the source into a full panel-sized RGB buffer, black where the
+    /// image is not.
+    pub fn render(&self, rgb: &[u8]) -> Vec<u8> {
+        let panel_w = usize::from(self.panel.0.max(1));
+        let panel_h = usize::from(self.panel.1.max(1));
+        let mut out = vec![0u8; panel_w * panel_h * 3];
+        let (source_w, source_h) = (self.source.0.max(1), self.source.1.max(1));
+        if rgb.len() < source_w as usize * source_h as usize * 3 {
+            return out;
+        }
+        for y in 0..self.size.1 {
+            let py = self.offset.1 + y as i32;
+            if py < 0 || py >= panel_h as i32 {
+                continue;
+            }
+            let sy = (u64::from(y) * u64::from(source_h) / u64::from(self.size.1.max(1))) as usize;
+            for x in 0..self.size.0 {
+                let px = self.offset.0 + x as i32;
+                if px < 0 || px >= panel_w as i32 {
+                    continue;
+                }
+                let sx =
+                    (u64::from(x) * u64::from(source_w) / u64::from(self.size.0.max(1))) as usize;
+                let from = (sy * source_w as usize + sx) * 3;
+                let to = (py as usize * panel_w + px as usize) * 3;
+                out[to..to + 3].copy_from_slice(&rgb[from..from + 3]);
+            }
+        }
+        out
+    }
+
+    /// One line for the card: size, origin and the two gestures.
+    pub fn summary(&self) -> String {
+        format!(
+            "na tela: {}×{} px em ({}, {}) · roda ajusta o tamanho · arrastar move",
+            self.size.0, self.size.1, self.offset.0, self.offset.1
+        )
+    }
+}
+
+
 pub(crate) struct ScreenPage {
     pub(crate) screen_form: ScreenForm,
     pub(crate) screen_outcome: Option<ScreenOutcome>,
@@ -217,6 +417,15 @@ pub(crate) struct ScreenPage {
     pub(crate) canvas_preview_texture: Option<(u64, egui::TextureHandle)>,
     /// Último pixel do arrasto, para a linha não deixar buraco.
     pub(crate) canvas_drag_from: Option<(u32, u32)>,
+    /// Zoom e deslocamento da prancheta, os mesmos cinco degraus do editor por
+    /// tecla (`Zoom`/`Pan`). Só mudam a vista; nenhum pixel da arte muda.
+    pub(crate) canvas_zoom: crate::widgets::canvas::Zoom,
+    pub(crate) canvas_pan: crate::widgets::canvas::Pan,
+    /// Onde a imagem carregada está no canvas livre (rascunho de prévia).
+    pub(crate) image_placement: Option<ImagePlacement>,
+    /// Caminho do PNG exportado e se a sobrescrita já foi confirmada.
+    pub(crate) canvas_export_path: String,
+    pub(crate) canvas_export_armed: bool,
     /// "Limpar todos" armado espera o segundo gesto.
     pub(crate) canvas_clear: crate::screen_canvas::ClearAllGuard,
     /// "Apagar todos os quadros" é gesto próprio, com guarda próprio.
@@ -304,6 +513,11 @@ impl Default for ScreenPage {
             canvas_texture: None,
             canvas_preview_texture: None,
             canvas_drag_from: None,
+            canvas_zoom: crate::widgets::canvas::Zoom::default(),
+            canvas_pan: crate::widgets::canvas::Pan::default(),
+            image_placement: None,
+            canvas_export_path: String::new(),
+            canvas_export_armed: false,
             canvas_clear: crate::screen_canvas::ClearAllGuard::new(),
             canvas_auto_count: 2,
             canvas_rename: None,
@@ -543,14 +757,14 @@ impl GuiApp {
         let form = &mut self.pages.screen.screen_form.image;
         form.preview = None;
         form.error = None;
+        form.preview_error = None;
         let path = form.path.trim().to_string();
         if path.is_empty() {
             form.error = Some("escolha um arquivo PNG ou JPEG".to_string());
+            form.preview_error = Some("nenhum caminho escolhido".to_string());
             return;
         }
-        match screen::load_image(std::path::Path::new(&path))
-            .and_then(|loaded| screen::panel_for(loaded.width, loaded.height).map(|_| loaded))
-        {
+        match screen::load_image(std::path::Path::new(&path)) {
             Ok(loaded) => {
                 form.preview = Some(ScreenPreview {
                     path,
@@ -558,7 +772,10 @@ impl GuiApp {
                     texture: None,
                 })
             }
-            Err(error) => form.error = Some(error),
+            Err(error) => {
+                form.preview_error = Some(error.clone());
+                form.error = Some(error);
+            }
         }
     }
     /// Screenshot/startup path for the animation dialog: plan inline.
@@ -617,20 +834,22 @@ impl GuiApp {
         let form = &mut self.pages.screen.screen_form.image;
         form.preview = None;
         form.error = None;
+        form.preview_error = None;
         let path = form.path.trim().to_string();
         if path.is_empty() {
             form.error = Some("escolha um arquivo PNG ou JPEG".to_string());
+            form.preview_error = Some("nenhum caminho escolhido".to_string());
             return;
         }
         if self.job.is_some() {
             form.error = Some("espere o job atual terminar antes de decodificar".to_string());
+            form.preview_error = Some("job atual ainda em andamento".to_string());
             return;
         }
         let (tx, rx) = channel();
         let file = PathBuf::from(path.clone());
         std::thread::spawn(move || {
-            let result = screen::load_image(&file)
-                .and_then(|loaded| screen::panel_for(loaded.width, loaded.height).map(|_| loaded));
+            let result = screen::load_image(&file);
             let _ = tx.send(Msg::ScreenLoaded(result.map(|loaded| (path, loaded))));
         });
         if let Err(error) = self.start("decodificando a imagem da tela", rx) {
@@ -789,29 +1008,53 @@ impl GuiApp {
             return;
         }
         let loaded = preview.loaded.clone();
-        if let Some(declared) = self.screen_panel() {
-            if u32::from(declared.width) != loaded.width
-                || u32::from(declared.height) != loaded.height
-            {
-                self.note(
-                    false,
-                    format!(
-                        "a placa declara {}x{}; a imagem é {}x{}; nada foi enviado",
-                        declared.width, declared.height, loaded.width, loaded.height
-                    ),
-                );
-                return;
-            }
-        }
         let format = self.pages.screen.screen_form.image.format;
         let origin = self.pages.screen.screen_form.image.path.trim().to_string();
+        // O rascunho de tamanho/posição é o que vai: a imagem é desenhada no
+        // canvas do painel (vizinho mais próximo) e o plano usa os pixels do
+        // painel. Sem painel publicado, o plano continua exigindo que a imagem
+        // já tenha a geometria da tela.
+        let (width, height, pixels, origin) = match self.screen_panel() {
+            Some(panel) => {
+                let dimensions = (panel.width, panel.height);
+                let placement = self
+                    .pages
+                    .screen
+                    .image_placement
+                    .filter(|placement| placement.matches(dimensions, (loaded.width, loaded.height)))
+                    .unwrap_or_else(|| {
+                        ImagePlacement::fit(dimensions, (loaded.width, loaded.height))
+                    });
+                let rendered = placement.render(&loaded.rgb);
+                let origin = format!(
+                    "{origin} · posicionada {}×{} em ({}, {})",
+                    placement.size().0,
+                    placement.size().1,
+                    placement.offset().0,
+                    placement.offset().1
+                );
+                (u32::from(panel.width), u32::from(panel.height), rendered, origin)
+            }
+            None => {
+                if u32::from(loaded.width) == 0 || u32::from(loaded.height) == 0 {
+                    self.note(false, "a imagem não tem dimensões; nada foi enviado");
+                    return;
+                }
+                (
+                    loaded.width,
+                    loaded.height,
+                    loaded.rgb.clone(),
+                    origin,
+                )
+            }
+        };
         match screen::plan_for_pixels(
             board.vendor_id,
             board.product_id,
             &board.model,
-            loaded.width,
-            loaded.height,
-            &loaded.rgb,
+            width,
+            height,
+            &pixels,
             format,
             origin,
             self.dry_run || self.is_demo(),
@@ -1199,6 +1442,20 @@ impl GuiApp {
                 );
             },
         );
+        ui.add_space(theme.spacing.sm);
+        widgets::card(
+            ui,
+            &theme,
+            "Contagem regressiva",
+            Some("declarada: não há comando de tela neste mapa"),
+            |ui| {
+                ui.label(
+                    RichText::new(countdown_declaration())
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                );
+            },
+        );
         ui.add_space(theme.spacing.xl);
 
         if !self.advanced {
@@ -1227,6 +1484,10 @@ impl GuiApp {
 
         // ------------------------------------------------------- imagem
         self.ensure_screen_texture(ui.ctx());
+        let board_panel = self.screen_panel();
+        let panel_dims = board_panel.map(|panel| (panel.width, panel.height));
+        let current_placement = self.pages.screen.image_placement;
+        let mut next_placement: Option<ImagePlacement> = None;
         let form = &mut self.pages.screen.screen_form.image;
         widgets::card(
             ui,
@@ -1268,7 +1529,13 @@ impl GuiApp {
                     ui.selectable_value(&mut form.format, PixelFormat::Rgb565, "RGB565 (0x25)");
                     ui.selectable_value(&mut form.format, PixelFormat::Rgb888, "RGB888 (0x29)");
                 });
-                if let Some(error) = &form.error {
+                if let Some(error) = &form.preview_error {
+                    ui.label(
+                        RichText::new(preview_failed_line(error))
+                            .size(theme.type_scale.small)
+                            .color(p.danger),
+                    );
+                } else if let Some(error) = &form.error {
                     ui.label(
                         RichText::new(error)
                             .size(theme.type_scale.small)
@@ -1299,7 +1566,7 @@ impl GuiApp {
                                 .size(theme.type_scale.small)
                                 .color(p.text),
                             );
-                            if let Ok(panel) = screen::panel_for(loaded.width, loaded.height) {
+                            if let Some(panel) = board_panel {
                                 ui.label(
                                     RichText::new(format!(
                                         "{} páginas em RGB565 · {} em RGB888 (56 B/página)",
@@ -1325,6 +1592,117 @@ impl GuiApp {
                             }
                         });
                     });
+                    // ------------------------- tamanho e canvas livre (rascunho)
+                    if let Some(panel_dims) = panel_dims {
+                        let source = (loaded.width, loaded.height);
+                        let mut placement = current_placement
+                            .filter(|placement| placement.matches(panel_dims, source))
+                            .unwrap_or_else(|| ImagePlacement::fit(panel_dims, source));
+                        ui.add_space(theme.spacing.xs);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(
+                                RichText::new("tamanho na tela")
+                                    .size(theme.type_scale.small)
+                                    .color(p.text_muted),
+                            );
+                            let (mut width, mut height) = placement.size();
+                            let max_w = (f32::from(panel_dims.0) * IMAGE_MAX_FACTOR) as u32;
+                            let max_h = (f32::from(panel_dims.1) * IMAGE_MAX_FACTOR) as u32;
+                            let changed_w = ui
+                                .add(
+                                    egui::DragValue::new(&mut width)
+                                        .range(IMAGE_MIN_SIDE..=max_w)
+                                        .speed(1.0)
+                                        .suffix(" px"),
+                                )
+                                .changed();
+                            let changed_h = ui
+                                .add(
+                                    egui::DragValue::new(&mut height)
+                                        .range(IMAGE_MIN_SIDE..=max_h)
+                                        .speed(1.0)
+                                        .suffix(" px"),
+                                )
+                                .changed();
+                            if changed_w || changed_h {
+                                placement.set_size(width, height);
+                            }
+                            if ui
+                                .button("Encaixar")
+                                .on_hover_text("volta ao tamanho que cabe no painel, centralizado")
+                                .clicked()
+                            {
+                                placement = ImagePlacement::fit(panel_dims, source);
+                            }
+                            ui.label(
+                                RichText::new(placement.summary())
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_faint),
+                            );
+                        });
+                        // O canvas livre: a imagem no tamanho/posição escolhidos.
+                        let aspect =
+                            f32::from(panel_dims.1) / f32::from(panel_dims.0).max(1.0);
+                        let canvas_w = (ui.available_width() * 0.6).clamp(200.0, 420.0);
+                        let (rect, response) = ui.allocate_exact_size(
+                            Vec2::new(canvas_w, (canvas_w * aspect).clamp(90.0, 360.0)),
+                            Sense::click_and_drag(),
+                        );
+                        ui.painter().rect_filled(
+                            rect,
+                            theme.radius.sm(),
+                            Color32::from_rgb(8, 10, 12),
+                        );
+                        let scale_x = rect.width() / f32::from(panel_dims.0.max(1));
+                        let scale_y = rect.height() / f32::from(panel_dims.1.max(1));
+                        if let Some(texture) = &preview.texture {
+                            let origin = egui::pos2(
+                                rect.left() + placement.offset().0 as f32 * scale_x,
+                                rect.top() + placement.offset().1 as f32 * scale_y,
+                            );
+                            let size = Vec2::new(
+                                placement.size().0 as f32 * scale_x,
+                                placement.size().1 as f32 * scale_y,
+                            );
+                            ui.painter_at(rect).image(
+                                texture.id(),
+                                Rect::from_min_size(origin, size),
+                                Rect::from_min_max(
+                                    egui::pos2(0.0, 0.0),
+                                    egui::pos2(1.0, 1.0),
+                                ),
+                                Color32::WHITE,
+                            );
+                        }
+                        ui.painter().rect_stroke(
+                            rect,
+                            theme.radius.sm(),
+                            Stroke::new(1.0_f32, p.border),
+                            StrokeKind::Inside,
+                        );
+                        let _ = response.clone().on_hover_text(
+                            "roda do mouse ajusta o tamanho · arraste para posicionar a imagem \
+                             no canvas · o bitmap enviado continua sendo a imagem inteira",
+                        );
+                        if response.hovered() {
+                            let wheel = ui.input(|input| input.raw_scroll_delta.y);
+                            if wheel.abs() > 0.5 {
+                                placement.wheel(wheel);
+                                ui.input_mut(|input| {
+                                    input.raw_scroll_delta = Vec2::ZERO;
+                                    input.smooth_scroll_delta = Vec2::ZERO;
+                                });
+                            }
+                        }
+                        if response.dragged() {
+                            let delta = response.drag_delta();
+                            placement.drag(
+                                delta.x / scale_x.max(0.001),
+                                delta.y / scale_y.max(0.001),
+                            );
+                        }
+                        next_placement = Some(placement);
+                    }
                     let can = !busy;
                     if ui
                         .add_enabled(
@@ -1347,6 +1725,9 @@ impl GuiApp {
                 }
             },
         );
+        if let Some(placement) = next_placement {
+            self.pages.screen.image_placement = Some(placement);
+        }
         ui.add_space(theme.spacing.xl);
 
         // ------------------------------------------------------ animação
@@ -2174,6 +2555,24 @@ impl GuiApp {
         let p = theme.palette;
         let busy = self.job.is_some();
         self.canvas_sync();
+        if self.pages.screen.canvas_export_path.trim().is_empty() {
+            let name = if self.pages.screen.canvas_name.trim().is_empty() {
+                "prancheta".to_string()
+            } else {
+                crate::screen_canvas::export_file_stem(&self.pages.screen.canvas_name)
+            };
+            let frame = self
+                .pages
+                .screen
+                .canvas
+                .as_ref()
+                .map(|canvas| canvas.selected() + 1)
+                .unwrap_or(1);
+            self.pages.screen.canvas_export_path = crate::session::backup_dir()
+                .join(format!("{name}-quadro-{frame:02}.png"))
+                .display()
+                .to_string();
+        }
         let mut want_confirm = false;
         widgets::card(
             ui,
@@ -2647,6 +3046,8 @@ impl GuiApp {
                     });
 
                     // --------------------------------- o bitmap editável
+                    let mut zoom = self.pages.screen.canvas_zoom;
+                    let mut pan = self.pages.screen.canvas_pan;
                     let max_w = (ui.available_width() * 0.9).clamp(240.0, 560.0);
                     let aspect = f32::from(height) / f32::from(width).max(1.0);
                     let size = Vec2::new(max_w, (max_w * aspect).clamp(80.0, 420.0));
@@ -2656,11 +3057,14 @@ impl GuiApp {
                         theme.radius.md(),
                         Color32::from_rgb(8, 10, 12),
                     );
+                    let content = Vec2::new(f32::from(width), f32::from(height));
+                    let view = crate::widgets::canvas::Viewport::new(rect, content, zoom, &mut pan);
                     self.ensure_canvas_texture(ui.ctx(), false);
                     if let Some((_, texture)) = &self.pages.screen.canvas_texture {
-                        ui.painter().image(
+                        let drawn = Rect::from_min_size(view.origin, content * zoom.scale());
+                        ui.painter_at(rect).image(
                             texture.id(),
-                            rect,
+                            drawn,
                             Rect::from_min_max(
                                 egui::pos2(0.0, 0.0),
                                 egui::pos2(1.0, 1.0),
@@ -2674,23 +3078,46 @@ impl GuiApp {
                         Stroke::new(1.0_f32, p.border),
                         StrokeKind::Inside,
                     );
-                    let _ = response.clone().on_hover_text(
-                        "arraste para pintar ou apagar; com o balde, um clique preenche a região",
-                    );
-                    let to_pixel = |pos: egui::Pos2| -> (u32, u32) {
-                        let fx = ((pos.x - rect.left()) / rect.width().max(1.0)).clamp(0.0, 0.999);
-                        let fy =
-                            ((pos.y - rect.top()) / rect.height().max(1.0)).clamp(0.0, 0.999);
-                        (
-                            (fx * f32::from(width)) as u32,
-                            (fy * f32::from(height)) as u32,
-                        )
+                    let space = ui.input(|input| input.key_down(egui::Key::Space));
+                    let _ = response.clone().on_hover_text(if space {
+                        "Espaço segurado: arraste para mover a prancheta; solte para voltar a pintar"
+                    } else {
+                        "arraste para pintar ou apagar; com o balde, um clique preenche a região · \
+                         roda = zoom · Espaço + arrastar = mover"
+                    });
+                    // A roda sobre o bitmap muda o zoom, um degrau por evento; o
+                    // deslocamento continua preso ao tamanho do conteúdo.
+                    if response.hovered() {
+                        let wheel = ui.input(|input| input.raw_scroll_delta.y);
+                        if wheel.abs() > 0.5 {
+                            zoom.wheel(wheel);
+                            // A roda é do canvas: sem isto o mesmo gesto também
+                            // rolaria a aba e o desenho sairia de baixo do cursor.
+                            ui.input_mut(|input| {
+                                input.raw_scroll_delta = Vec2::ZERO;
+                                input.smooth_scroll_delta = Vec2::ZERO;
+                            });
+                            pan.clamp(rect.size(), content * zoom.scale());
+                        }
+                    }
+                    if response.dragged_by(egui::PointerButton::Primary) && space {
+                        pan.drag(true, response.drag_delta());
+                    }
+                    let to_pixel = |pos: egui::Pos2| -> Option<(u32, u32)> {
+                        let local = (pos - view.origin) / zoom.scale();
+                        if local.x < 0.0
+                            || local.y < 0.0
+                            || local.x >= f32::from(width)
+                            || local.y >= f32::from(height)
+                        {
+                            return None;
+                        }
+                        Some((local.x as u32, local.y as u32))
                     };
                     let tool = self.pages.screen.canvas_tool;
                     let color = self.pages.screen.canvas_color.to_rgb();
-                    if response.drag_started() {
-                        if let Some(pos) = response.interact_pointer_pos() {
-                            let pixel = to_pixel(pos);
+                    if !space && response.drag_started() {
+                        if let Some(pixel) = response.interact_pointer_pos().and_then(to_pixel) {
                             if let Some(canvas) = self.pages.screen.canvas.as_mut() {
                                 canvas.apply(tool, pixel.0, pixel.1, color);
                             }
@@ -2698,9 +3125,8 @@ impl GuiApp {
                             self.pages.screen.canvas_texture = None;
                         }
                     }
-                    if response.dragged() {
-                        if let Some(pos) = response.interact_pointer_pos() {
-                            let pixel = to_pixel(pos);
+                    if !space && response.dragged() {
+                        if let Some(pixel) = response.interact_pointer_pos().and_then(to_pixel) {
                             let from = self.pages.screen.canvas_drag_from.unwrap_or(pixel);
                             if let Some(canvas) = self.pages.screen.canvas.as_mut() {
                                 canvas.stroke_line(tool, from, pixel, color);
@@ -2712,17 +3138,27 @@ impl GuiApp {
                     if response.drag_stopped() {
                         self.pages.screen.canvas_drag_from = None;
                     }
-                    if response.clicked() {
-                        if let Some(pos) = response.interact_pointer_pos() {
-                            let pixel = to_pixel(pos);
+                    if !space && response.clicked() {
+                        if let Some(pixel) = response.interact_pointer_pos().and_then(to_pixel) {
                             if let Some(canvas) = self.pages.screen.canvas.as_mut() {
                                 canvas.apply(tool, pixel.0, pixel.1, color);
                             }
                             self.pages.screen.canvas_texture = None;
                         }
                     }
+                    self.pages.screen.canvas_zoom = zoom;
+                    self.pages.screen.canvas_pan = pan;
                     let _ = response;
                 });
+                ui.add_space(theme.spacing.xs);
+                {
+                    let mut zoom = self.pages.screen.canvas_zoom;
+                    let changed = crate::widgets::canvas::zoom_bar(ui, &theme, &mut zoom);
+                    self.pages.screen.canvas_zoom = zoom;
+                    // O `Viewport` do próximo frame prende o deslocamento ao
+                    // tamanho novo; aqui só o degrau muda.
+                    let _ = changed;
+                }
                 ui.add_space(theme.spacing.sm);
 
                 // ------------------------------- importar GIF/PNG/BMP
@@ -2760,6 +3196,85 @@ impl GuiApp {
                             .color(if *ok { p.info } else { p.danger }),
                     );
                 }
+
+                // ---------------------------------------- exportar PNG
+                ui.add_space(theme.spacing.sm);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("exportar PNG")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.pages.screen.canvas_export_path)
+                            .hint_text("caminho do .png")
+                            .desired_width(260.0),
+                    );
+                    let mut export_one = false;
+                    let mut export_all = false;
+                    if ui
+                        .add_enabled(!busy, egui::Button::new("Exportar quadro atual"))
+                        .on_hover_text(
+                            "grava o quadro selecionado como PNG na resolução do painel; \
+                             arquivo existente só é sobrescrito com um segundo clique",
+                        )
+                        .clicked()
+                    {
+                        export_one = true;
+                    }
+                    if ui
+                        .add_enabled(!busy, egui::Button::new("Exportar todos os quadros"))
+                        .on_hover_text("um PNG numerado por quadro, na pasta do caminho")
+                        .clicked()
+                    {
+                        export_all = true;
+                    }
+                    if export_one || export_all {
+                        let raw = self.pages.screen.canvas_export_path.trim().to_string();
+                        let path = PathBuf::from(&raw);
+                        let overwrite = self.pages.screen.canvas_export_armed;
+                        let result = match self.pages.screen.canvas.as_ref() {
+                            Some(canvas) if export_one => {
+                                canvas.export_png(&path, overwrite).map(|()| 1usize)
+                            }
+                            Some(canvas) => {
+                                let dir = path
+                                    .parent()
+                                    .filter(|dir| !dir.as_os_str().is_empty())
+                                    .map(PathBuf::from)
+                                    .unwrap_or_else(|| PathBuf::from("."));
+                                let stem = path
+                                    .file_stem()
+                                    .and_then(|stem| stem.to_str())
+                                    .unwrap_or("prancheta");
+                                canvas
+                                    .export_frames_png(&dir, stem, overwrite)
+                                    .map(|paths| paths.len())
+                            }
+                            None => Err("a prancheta ainda não existe".to_string()),
+                        };
+                        self.pages.screen.canvas_note = Some(match result {
+                            Ok(count) => {
+                                self.pages.screen.canvas_export_armed = false;
+                                (
+                                    true,
+                                    format!("{count} PNG(s) gravado(s) em {raw} · nada foi enviado"),
+                                )
+                            }
+                            Err(error) if error.contains("já existe") && !overwrite => {
+                                self.pages.screen.canvas_export_armed = true;
+                                (
+                                    false,
+                                    format!("{error}; clique de novo para confirmar a sobrescrita"),
+                                )
+                            }
+                            Err(error) => {
+                                self.pages.screen.canvas_export_armed = false;
+                                (false, format!("exportar PNG: {error}"))
+                            }
+                        });
+                    }
+                });
 
                 // --------------------------- conjunto e biblioteca
                 ui.add_space(theme.spacing.sm);
@@ -4122,5 +4637,123 @@ mod undo_tests {
         assert!(SYNC_SECTION_NAME.contains("0x28"));
         let caption = frame_preview_caption(0, 3);
         assert!(caption.contains("1 de 3"));
+    }
+
+    #[test]
+    fn the_image_placement_fits_centres_and_renders_at_the_offset() {
+        // Painel 320×172, imagem 64×32: escala 5× → 320×160, centrada em y=6.
+        let placement = ImagePlacement::fit((320, 172), (64, 32));
+        assert_eq!(placement.size(), (320, 160));
+        assert_eq!(placement.offset(), (0, 6));
+        assert!(placement.summary().contains("320×160"));
+        // Uma imagem quadrada cabe pela altura e fica centrada em x.
+        let square = ImagePlacement::fit((320, 172), (100, 100));
+        assert_eq!(square.size(), (172, 172));
+        assert_eq!(square.offset(), (74, 0));
+        // O render põe a cor da imagem só onde ela está; o resto fica preto.
+        let rgb = vec![0xAAu8; 64 * 32 * 3];
+        let mut small = ImagePlacement::fit((20, 20), (2, 2));
+        small.set_size(10, 10);
+        small.drag(-100.0, -100.0); // preso: o canto não sai do painel
+        let frame = small.render(&rgb);
+        assert_eq!(frame.len(), 20 * 20 * 3);
+        let inside = (0 * 20 + 0) * 3;
+        assert_eq!(&frame[inside..inside + 3], &[0xAA, 0xAA, 0xAA]);
+        let outside = (19 * 20 + 19) * 3;
+        assert_eq!(&frame[outside..outside + 3], &[0, 0, 0]);
+        // Fonte curta não vira lixo: o que não existe fica preto.
+        assert!(small.render(&[]).iter().all(|byte| *byte == 0));
+    }
+
+    #[test]
+    fn the_wheel_and_the_drag_edit_only_the_draft_size_and_position() {
+        let mut placement = ImagePlacement::fit((320, 172), (320, 172));
+        assert_eq!(placement.size(), (320, 172));
+        assert_eq!(placement.offset(), (0, 0));
+        // Uma volta para cima cresce ~10 % mantendo a proporção.
+        assert!(placement.wheel(20.0));
+        let (width, height) = placement.size();
+        assert_eq!(width, 352);
+        assert_eq!(height, 189, "a proporção 320:172 é mantida");
+        // Uma volta para baixo volta ao tamanho anterior (arredondamento à parte).
+        assert!(placement.wheel(-20.0));
+        assert_eq!(placement.size(), (320, 172));
+        // Ruído de trackpad não mexe.
+        assert!(!placement.wheel(0.2));
+        // O arrasto move e é preso: pelo menos um pixel fica dentro do painel.
+        assert!(placement.drag(30.0, -12.0));
+        assert_eq!(placement.offset(), (30, -12));
+        placement.drag(10_000.0, 10_000.0);
+        assert_eq!(placement.offset(), (319, 171));
+        placement.drag(-100_000.0, -100_000.0);
+        assert_eq!(placement.offset(), (-319, -171));
+        // O editor de tamanho aceita valores independentes e prende no mínimo.
+        assert!(placement.set_size(64, 32));
+        assert_eq!(placement.size(), (64, 32));
+        placement.set_size(1, 1);
+        assert_eq!(placement.size(), (IMAGE_MIN_SIDE, IMAGE_MIN_SIDE));
+        assert!(!placement.matches((320, 172), (1, 1)));
+    }
+
+    #[test]
+    fn the_placed_image_becomes_a_panel_sized_plan_draft() {
+        let panel = screen::ScreenPanel::KEYBOARD_320X172;
+        let source = (64u32, 32u32);
+        let rgb = vec![0x11u8; 64 * 32 * 3];
+        let mut placement = ImagePlacement::fit((panel.width, panel.height), source);
+        // A imagem menor que o painel fica centrada; o plano recebe o painel.
+        placement.set_size(64, 32);
+        let rendered = placement.render(&rgb);
+        assert_eq!(rendered.len(), 320 * 172 * 3);
+        let (ox, oy) = placement.offset();
+        let inside = ((oy as usize + 5) * 320 + (ox as usize + 5)) * 3;
+        assert_eq!(&rendered[inside..inside + 3], &[0x11, 0x11, 0x11]);
+        assert_eq!(&rendered[0..3], &[0, 0, 0], "fora da imagem o canvas é preto");
+        let plan = screen::plan_for_pixels(
+            0x3151,
+            0x5030,
+            "RT85",
+            320,
+            172,
+            &rendered,
+            PixelFormat::Rgb565,
+            "teste.png · posicionada".to_string(),
+            true,
+        )
+        .expect("plano do rascunho posicionado");
+        assert_eq!(
+            plan.total_pages,
+            screen::pages_for(panel, PixelFormat::Rgb565)
+        );
+        assert!(plan.dry_run, "o rascunho não envia sozinho");
+    }
+
+    #[test]
+    fn the_preview_failure_has_its_own_line_with_the_real_reason() {
+        let line = preview_failed_line("formato não reconhecido: cabeçalho inválido");
+        assert!(line.starts_with("prévia falhou:"), "{line}");
+        assert!(line.contains("cabeçalho inválido"), "{line}");
+        assert!(line.contains("nada foi enviado"), "{line}");
+        let mut page = ScreenPage::default();
+        page.screen_form.image.preview_error = Some("sem pixels".to_string());
+        assert!(page.screen_form.image.preview.is_none());
+        // A tela não inventa prévia: o erro é estado próprio da imagem.
+        assert_eq!(
+            page.screen_form.image.preview_error.as_deref(),
+            Some("sem pixels")
+        );
+    }
+
+    #[test]
+    fn the_countdown_is_declared_because_no_screen_opcode_carries_it() {
+        let line = countdown_declaration();
+        assert!(line.contains("Screen Countdown"), "{line}");
+        assert!(line.contains("nenhum opcode"), "{line}");
+        assert!(line.contains("firmware/chave"), "{line}");
+        assert!(line.contains("5789724e.js"), "a evidência é citada: {line}");
+        // Nenhum dos opcodes de tela do codec é oferecido como contagem.
+        for opcode in ["0x22", "0x25", "0x27", "0x28", "0x29", "0x2B", "0x2E", "0xAC", "0xAD"] {
+            assert!(line.contains(opcode), "o caminho de tela é nomeado: {opcode}");
+        }
     }
 }

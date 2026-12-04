@@ -15,6 +15,7 @@ use crate::click_assist::{self, ClickSide};
 use crate::prelude::*;
 use crate::writeflow::TextMismatch;
 use ch585_codec::buttons::{self, ButtonFunction};
+use royuan_codec::keycodes::{self, Category, Keycode};
 
 /// As cinco abas do `改键设置` do fornecedor (`组合键`, `键方案`, `弹方案`,
 /// `功能`, `其他`).
@@ -272,6 +273,196 @@ pub const FIRE_PRESETS: [(u8, &str); 12] = [
     (0x1D, "Z"),
     (0x2C, "Espaço"),
 ];
+
+/// Os botões do mouse que a munição aceita como alvo.
+///
+/// O fornecedor não limita o alvo a teclas: `fireKeyConfig.targetKeyTypes` é
+/// `[H.NORMAL, H.EXTENDED, H.MOUSE]` (`re/vendor/bundle.pretty.js:72580`) e o
+/// seletor grava `bytes[2]` da linha escolhida (`:149578-149590`). Na tabela
+/// `Ib`, o esquerdo/direito/meio são `01 00 F0/F1/F2 00`, então os três cabem
+/// na faixa `0x04..=0xF2` que o codec já valida. Voltar/avançar/roda
+/// (`F3`/`F4`/`F5`) ficam fora dessa faixa e o codec os recusaria — a tela
+/// não os oferece, em vez de mandar um alvo que viraria erro.
+pub const FIRE_MOUSE_PRESETS: [(u8, &str); 3] = [
+    (0xF0, "botão esquerdo (mouse)"),
+    (0xF1, "botão direito (mouse)"),
+    (0xF2, "botão do meio (mouse)"),
+];
+
+/// A prova do alvo de mouse, citada para o comportamento não parecer invenção.
+pub const FIRE_MOUSE_EVIDENCE: &str = "targetKeyTypes inclui H.MOUSE \
+     (bundle.pretty.js:72580) e o alvo é o bytes[2] da tabela \
+     (bundle.pretty.js:149578-149590): Mouse Left/Right/Middle = 01 00 F0/F1/F2 00";
+
+/// Nome do alvo, seja tecla de jogo ou botão do mouse.
+pub fn fire_target_name(target: u8) -> String {
+    FIRE_PRESETS
+        .iter()
+        .chain(FIRE_MOUSE_PRESETS.iter())
+        .find(|(code, _)| *code == target)
+        .map(|(_, name)| (*name).to_string())
+        .unwrap_or_else(|| format!("0x{target:02X}"))
+}
+
+/// A trava do fornecedor: pelo menos um botão tem de continuar sendo o
+/// esquerdo.
+///
+/// Texto original: "At least one button must stay bound to Mouse Left. Assign
+/// another button to Left first." (`bundle.pretty.js:4871`). Sem a trava, um
+/// clique errado deixa o mouse sem botão esquerdo e o operador não consegue
+/// nem confirmar o próximo frame.
+pub const LEFT_LOCK_MESSAGE: &str = "pelo menos um botão tem de continuar como mouse \
+     esquerdo; vincule outro botão ao esquerdo antes de mudar este (trava do fornecedor, \
+     bundle.pretty.js:4871)";
+
+/// Quantos botões estão no mouse esquerdo.
+pub fn left_button_count(map: &[ButtonFunction; BUTTONS]) -> usize {
+    map.iter()
+        .filter(|function| **function == ButtonFunction::Left)
+        .count()
+}
+
+/// Recusa a mudança que deixaria o mapa sem nenhum botão esquerdo.
+///
+/// Só é recusado o caso em que `index` é o ÚLTIMO esquerdo: transformar outro
+/// botão em esquerdo primeiro libera a troca. `next == Left` nunca é recusado.
+pub fn check_left_button_lock(
+    map: &[ButtonFunction; BUTTONS],
+    index: usize,
+    next: ButtonFunction,
+) -> Result<(), String> {
+    if next == ButtonFunction::Left
+        || map.get(index).copied() != Some(ButtonFunction::Left)
+        || left_button_count(map) > 1
+    {
+        return Ok(());
+    }
+    Err(LEFT_LOCK_MESSAGE.to_string())
+}
+
+/// Como um keycode do catálogo vira função de botão, sem mover byte.
+///
+/// * HID (`00 00 code 00`) → [`ButtonFunction::Key`]; os combos de dois usages
+///   (`00 00 E3 2E`) → [`ButtonFunction::Shortcut`], cujo `encode` devolve
+///   exatamente os mesmos quatro bytes;
+/// * consumer (`03 00 lo hi`) → [`ButtonFunction::Media`] com o código de 16
+///   bits little-endian;
+/// * mouse (`01 00 F0 00`) → [`ButtonFunction::decode`], que já conhece os sete
+///   botões do keymapper;
+/// * sistema/firmware → [`ButtonFunction::Raw`], preservado byte a byte. O
+///   `ButtonFunction::System` do botão é `FF 00 lo hi`, outro vocabulário: os
+///   códigos de sistema do catálogo são `02 xx 00 00` e converter mudaria os
+///   bytes, então eles viajam crus.
+///
+/// O teste percorre as 191 entradas e exige `encode() == keycode.bytes`: é essa
+/// igualdade que prova que a grade não inventa função.
+pub fn function_for_keycode(keycode: &Keycode) -> ButtonFunction {
+    match keycode.category {
+        Category::Hid => {
+            let [_, first, second, third] = keycode.bytes;
+            if first == 0 && second == 0 && third == 0 {
+                ButtonFunction::Disabled
+            } else if first == 0 && third == 0 {
+                ButtonFunction::Key { code: second }
+            } else {
+                ButtonFunction::Shortcut([first, second, third])
+            }
+        }
+        Category::Consumer => ButtonFunction::Media {
+            code: u16::from_le_bytes([keycode.bytes[2], keycode.bytes[3]]),
+        },
+        Category::Mouse => ButtonFunction::decode(&keycode.bytes),
+        Category::System | Category::Firmware => ButtonFunction::Raw(keycode.bytes),
+    }
+}
+
+/// Um nome que o operador reconhece, sem perder o valor de volta.
+pub fn function_label(function: ButtonFunction) -> String {
+    let bytes = function.encode();
+    if let Some(keycode) = keycodes::KEYCODES.iter().find(|entry| entry.bytes == bytes) {
+        return keycode.name.to_string();
+    }
+    function.label()
+}
+
+/// A grade completa do catálogo, cada entrada com a função de botão que os
+/// mesmos quatro bytes representam.
+pub fn keycode_buttons() -> Vec<(&'static Keycode, ButtonFunction)> {
+    keycodes::KEYCODES
+        .iter()
+        .map(|keycode| (keycode, function_for_keycode(keycode)))
+        .collect()
+}
+
+/// Rótulo curto da categoria, o mesmo que a grade do keymap usa.
+pub fn kind_label(keycode: &Keycode) -> &'static str {
+    crate::keycode_picker::category_label(keycode.category)
+}
+
+/// Os quatro grupos de preset rápido que o seletor do fornecedor agrupa.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum QuickPreset {
+    /// Play/Pause, faixas, stop, mudo e volume.
+    #[default]
+    Media,
+    /// Brilho: ciclo, mais e menos (`0D 02 xx 00`).
+    Brightness,
+    /// Calculadora (`03 00 92 01`).
+    Calculator,
+    /// Correio (`03 00 8A 01`).
+    Mail,
+}
+
+impl QuickPreset {
+    pub const ALL: [QuickPreset; 4] = [
+        QuickPreset::Media,
+        QuickPreset::Brightness,
+        QuickPreset::Calculator,
+        QuickPreset::Mail,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            QuickPreset::Media => "mídia",
+            QuickPreset::Brightness => "brilho",
+            QuickPreset::Calculator => "calculadora",
+            QuickPreset::Mail => "correio",
+        }
+    }
+
+    /// Os nomes do catálogo que este grupo oferece, na ordem da tabela.
+    pub fn names(self) -> Vec<&'static str> {
+        match self {
+            QuickPreset::Media => vec![
+                "Play/ Pause",
+                "Scan Next Track",
+                "Scan Previous Track",
+                "Stop",
+                "Mute",
+                "Volume Up",
+                "Volume Down",
+            ],
+            QuickPreset::Brightness => {
+                vec!["Brightness Loop", "Brightness Inc", "Brightness Dec"]
+            }
+            QuickPreset::Calculator => vec!["Calculator"],
+            QuickPreset::Mail => vec!["Mail"],
+        }
+    }
+
+    /// As entradas resolvidas contra o catálogo do codec. Um nome que sumisse
+    /// da tabela falha aqui, em vez de virar botão vazio na tela.
+    pub fn entries(self) -> Result<Vec<(&'static Keycode, ButtonFunction)>, String> {
+        self.names()
+            .into_iter()
+            .map(|name| {
+                keycodes::lookup(name)
+                    .map(|keycode| (keycode, function_for_keycode(keycode)))
+                    .map_err(|_| format!("preset {}: {name} não está no catálogo", self.label()))
+            })
+            .collect()
+    }
+}
 
 /// A tecla de tiro ("munição") como `ButtonFunction::FireKey`.
 ///
@@ -580,6 +771,8 @@ pub(crate) struct RemapPage {
     pub macro_mode: u8,
     /// Seletor função/botão do fornecedor.
     pub pick_mode: PickMode,
+    /// Busca da grade completa de keycodes.
+    pub keycode_query: String,
 }
 
 impl Default for RemapPage {
@@ -598,6 +791,7 @@ impl Default for RemapPage {
             macro_id: 0,
             macro_mode: 0,
             pick_mode: PickMode::default(),
+            keycode_query: String::new(),
         }
     }
 }
@@ -662,6 +856,30 @@ impl RemapPage {
             self.macro_id = id;
             self.macro_mode = mode;
         }
+    }
+
+    /// A única porta de edição do rascunho do botão.
+    ///
+    /// Toda escolha da tela (seletor, grade de keycodes, preset, munição,
+    /// macro, clique) passa por aqui, então a trava do botão esquerdo não pode
+    /// ser contornada por um caminho esquecido. Um índice fora da tabela e uma
+    /// função que deixaria o mouse sem esquerdo voltam como erro nomeado; o
+    /// rascunho não muda.
+    pub(crate) fn assign(&mut self, index: usize, function: ButtonFunction) -> Result<(), String> {
+        if index >= BUTTONS {
+            return Err(format!(
+                "botão {index} fora de faixa: o mouse expõe {BUTTONS} botões"
+            ));
+        }
+        let drafts = self
+            .drafts
+            .as_mut()
+            .ok_or_else(|| "leia os botões do mouse antes de escolher uma função".to_string())?;
+        check_left_button_lock(drafts, index, function)?;
+        drafts[index] = function;
+        self.input = function_label(function);
+        self.error = None;
+        Ok(())
     }
 
     /// Entry point, same swap the other pages use.
@@ -748,6 +966,14 @@ impl GuiApp {
             return;
         };
         let index = self.pages.remap.selected as u8;
+        // Última linha de defesa: mesmo que um rascunho antigo tenha sido
+        // editado por outro caminho, a escrita não deixa o mouse sem esquerdo.
+        if let Some(drafts) = self.pages.remap.drafts {
+            if let Err(message) = check_left_button_lock(&drafts, index as usize, function) {
+                self.note(false, message);
+                return;
+            }
+        }
         let profile = self
             .pages
             .mouse
@@ -983,14 +1209,106 @@ impl GuiApp {
                             ui.end_row();
                         }
                     });
+                ui.add_space(theme.spacing.sm);
+                ui.separator();
+                ui.label(
+                    RichText::new("presets rápidos (bytes do fornecedor, no botão em foco)")
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+                let mut preset_error: Option<String> = None;
+                for preset in QuickPreset::ALL {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new(preset.label())
+                                .size(theme.type_scale.small)
+                                .color(p.text),
+                        );
+                        match preset.entries() {
+                            Ok(entries) => {
+                                for (keycode, function) in entries {
+                                    if ui
+                                        .small_button(kind_label(keycode))
+                                        .on_hover_text(format!(
+                                            "{} · {}",
+                                            keycode.name,
+                                            frame::hex(&function.encode())
+                                        ))
+                                        .clicked()
+                                    {
+                                        apply = Some(function);
+                                    }
+                                }
+                            }
+                            Err(error) => preset_error = Some(error),
+                        }
+                    });
+                }
+                if let Some(error) = &preset_error {
+                    ui.label(RichText::new(error).small().color(p.danger));
+                }
+                ui.add_space(theme.spacing.sm);
+                ui.separator();
+                ui.label(
+                    RichText::new(
+                        "grade completa de keycodes: as 191 entradas do catálogo do codec, com \
+                         busca por nome ou apelido (inclusive o nome chinês)",
+                    )
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("busca")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.pages.remap.keycode_query)
+                            .hint_text("volume · calculadora · 鼠标左键")
+                            .desired_width(220.0),
+                    );
+                });
+                let found = crate::keycode_picker::search(&self.pages.remap.keycode_query, None);
+                ui.label(
+                    RichText::new(format!("{} entrada(s) na grade", found.len()))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                );
+                egui::ScrollArea::vertical()
+                    .id_salt("grade-keycodes-remapeamento")
+                    .max_height(190.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            for keycode in found {
+                                let function = function_for_keycode(keycode);
+                                let picked = selected == Some(function);
+                                let hover = format!(
+                                    "{} · {} · {}",
+                                    keycode.name,
+                                    kind_label(keycode),
+                                    frame::hex(&function.encode())
+                                );
+                                if ui
+                                    .selectable_label(
+                                        picked,
+                                        RichText::new(keycode.name).small(),
+                                    )
+                                    .on_hover_text(hover)
+                                    .clicked()
+                                {
+                                    apply = Some(function);
+                                }
+                            }
+                        });
+                    });
             },
         );
         if let Some(function) = apply {
-            if let Some(drafts) = self.pages.remap.drafts.as_mut() {
-                drafts[current] = function;
+            if let Err(message) = self.pages.remap.assign(current, function) {
+                self.pages.remap.error = Some(message);
             }
-            self.pages.remap.input = function.label();
-            self.pages.remap.error = None;
             self.pages.remap.section = RemapSection::Scheme;
         }
     }
@@ -1232,11 +1550,9 @@ impl GuiApp {
                             .selectable_label(picked, RichText::new(function.label()).small())
                             .clicked()
                         {
-                            if let Some(drafts) = self.pages.remap.drafts.as_mut() {
-                                drafts[current] = function;
+                            if let Err(message) = self.pages.remap.assign(current, function) {
+                                self.pages.remap.error = Some(message);
                             }
-                            self.pages.remap.input = function.label();
-                            self.pages.remap.error = None;
                         }
                     }
                 });
@@ -1249,10 +1565,9 @@ impl GuiApp {
                 let text = self.pages.remap.input.clone();
                 match buttons::parse_function(&text) {
                     Ok(function) => {
-                        if let Some(drafts) = self.pages.remap.drafts.as_mut() {
-                            drafts[current] = function;
+                        if let Err(message) = self.pages.remap.assign(current, function) {
+                            self.pages.remap.error = Some(message);
                         }
-                        self.pages.remap.error = None;
                     }
                     Err(error) => {
                         self.pages.remap.error = Some(format!("função {text:?}: {error}"));
@@ -1331,16 +1646,25 @@ impl GuiApp {
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
-                    let target_label = FIRE_PRESETS
-                        .iter()
-                        .find(|(code, _)| *code == fire.target)
-                        .map(|(_, name)| (*name).to_string())
-                        .unwrap_or_else(|| format!("0x{:02X}", fire.target));
+                    let target_label = fire_target_name(fire.target);
                     egui::ComboBox::from_id_salt("fire-alvo")
                         .selected_text(RichText::new(target_label).small())
-                        .width(90.0)
+                        .width(120.0)
                         .show_ui(ui, |ui| {
                             for (code, name) in FIRE_PRESETS {
+                                ui.selectable_value(
+                                    &mut fire.target,
+                                    code,
+                                    format!("{name} · 0x{code:02X}"),
+                                );
+                            }
+                            ui.separator();
+                            ui.label(
+                                RichText::new("botões do mouse (targetKeyTypes H.MOUSE)")
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_muted),
+                            );
+                            for (code, name) in FIRE_MOUSE_PRESETS {
                                 ui.selectable_value(
                                     &mut fire.target,
                                     code,
@@ -1402,17 +1726,23 @@ impl GuiApp {
                     if ui.button("Usar neste botão").clicked() {
                         match self.pages.remap.fire.function() {
                             Ok(function) => {
-                                if let Some(drafts) = self.pages.remap.drafts.as_mut() {
-                                    drafts[current] = function;
+                                if let Err(message) = self.pages.remap.assign(current, function) {
+                                    self.pages.remap.error = Some(message);
                                 }
-                                self.pages.remap.input = function.label();
-                                self.pages.remap.error = None;
                             }
                             Err(error) => self.pages.remap.error = Some(error),
                         }
                     }
                 });
                 ui.add_space(4.0);
+                ui.label(
+                    RichText::new(format!(
+                        "alvo do mouse: {FIRE_MOUSE_EVIDENCE}; voltar/avançar/roda (F3–F5) \
+                         ficam fora de 0x04..=0xF2 e não são oferecidos"
+                    ))
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+                );
                 ui.label(
                     RichText::new(click_assist::recoil_pointer_note())
                         .size(theme.type_scale.small)
@@ -1494,11 +1824,9 @@ impl GuiApp {
                 if bind.clicked() {
                     match click_assist::click_bind(profile, current as u8, side) {
                         Ok(_) => {
-                            if let Some(mut drafts) = self.pages.remap.drafts {
-                                drafts[current] = side.function();
-                                self.pages.remap.drafts = Some(drafts);
-                                self.pages.remap.input = side.function().label();
-                                self.pages.remap.error = None;
+                            if let Err(message) = self.pages.remap.assign(current, side.function())
+                            {
+                                self.pages.remap.error = Some(message);
                             }
                         }
                         Err(error) => self.pages.remap.error = Some(error.to_string()),
@@ -1600,11 +1928,8 @@ impl GuiApp {
                 {
                     match click_assist::macro_function(id, mode) {
                         Ok(function) => {
-                            if let Some(mut drafts) = self.pages.remap.drafts {
-                                drafts[current] = function;
-                                self.pages.remap.drafts = Some(drafts);
-                                self.pages.remap.input = function.label();
-                                self.pages.remap.error = None;
+                            if let Err(message) = self.pages.remap.assign(current, function) {
+                                self.pages.remap.error = Some(message);
                             }
                         }
                         Err(error) => self.pages.remap.error = Some(error.to_string()),
@@ -1907,6 +2232,138 @@ mod tests {
                 .any(|function| function.label().to_lowercase().contains("microfone")),
             "o microfone não pode aparecer como preset se o codec não o tem"
         );
+    }
+
+    #[test]
+    fn the_keycode_grid_round_trips_every_catalogue_entry_to_the_same_bytes() {
+        let all = keycode_buttons();
+        assert_eq!(all.len(), keycodes::KEYCODES.len(), "a grade é o catálogo inteiro");
+        assert_eq!(all.len(), 191);
+        for (keycode, function) in all {
+            assert_eq!(
+                function.encode(),
+                keycode.bytes,
+                "{} mudou de bytes ao virar função de botão",
+                keycode.name
+            );
+        }
+        // Os três caminhos que a grade usa, um exemplo de cada.
+        let enter = keycodes::lookup("Enter").expect("Enter");
+        assert_eq!(function_for_keycode(enter), ButtonFunction::Key { code: 0x28 });
+        let calculator = keycodes::lookup("Calculator").expect("Calculator");
+        assert_eq!(
+            function_for_keycode(calculator),
+            ButtonFunction::Media { code: 0x0192 }
+        );
+        let mouse_left = keycodes::lookup("Mouse Left").expect("Mouse Left");
+        assert_eq!(function_for_keycode(mouse_left), ButtonFunction::Left);
+        // Um código de firmware continua cru, mas com os bytes do fornecedor.
+        let brightness = keycodes::lookup("Brightness Inc").expect("brilho");
+        assert_eq!(
+            function_for_keycode(brightness),
+            ButtonFunction::Raw([0x0D, 0x02, 0x01, 0x00])
+        );
+        // O nome exibido volta do byte, não de uma tabela paralela.
+        assert_eq!(function_label(ButtonFunction::Media { code: 0x018A }), "Mail");
+        assert_eq!(function_label(ButtonFunction::Key { code: 0x29 }), "Esc");
+    }
+
+    #[test]
+    fn the_fire_target_accepts_mouse_buttons_inside_the_codec_envelope() {
+        for (code, name) in FIRE_MOUSE_PRESETS {
+            let function = fire_key(code, 40, 2).expect("alvo de mouse na faixa");
+            assert_eq!(function.encode(), [0x0B, code, 40, 2]);
+            assert!(is_fire_key(function));
+            assert!(fire_target_name(code).contains("mouse"), "{name}");
+        }
+        // F3/F4/F5 estão fora do teto do codec: recusa nomeada, sem palpite.
+        for code in [0xF3u8, 0xF4, 0xF5] {
+            let error = fire_key(code, 40, 2).expect_err("fora da faixa do codec");
+            assert!(error.contains("fora de"), "{error}");
+        }
+        // Teclas e mouse convivem no mesmo nomeador.
+        assert_eq!(fire_target_name(0x04), "A");
+        assert_eq!(fire_target_name(0xF1), "botão direito (mouse)");
+        assert!(FIRE_MOUSE_EVIDENCE.contains("H.MOUSE"));
+    }
+
+    #[test]
+    fn the_quick_presets_use_the_vendor_bytes_for_media_brightness_calc_and_mail() {
+        let one = |preset: QuickPreset, name: &str| {
+            preset
+                .entries()
+                .expect("preset no catálogo")
+                .into_iter()
+                .find(|(keycode, _)| keycode.name == name)
+                .map(|(_, function)| function)
+                .unwrap_or_else(|| panic!("{name} ausente em {}", preset.label()))
+        };
+        assert_eq!(
+            one(QuickPreset::Calculator, "Calculator").encode(),
+            [0x03, 0x00, 0x92, 0x01]
+        );
+        assert_eq!(
+            one(QuickPreset::Mail, "Mail").encode(),
+            [0x03, 0x00, 0x8A, 0x01]
+        );
+        assert_eq!(
+            one(QuickPreset::Media, "Volume Up").encode(),
+            [0x03, 0x00, 0xE9, 0x00]
+        );
+        assert_eq!(
+            one(QuickPreset::Brightness, "Brightness Inc").encode(),
+            [0x0D, 0x02, 0x01, 0x00]
+        );
+        // Todos os grupos resolvem sem nome inventado.
+        for preset in QuickPreset::ALL {
+            let entries = preset.entries().expect("grupo resolvido");
+            assert!(!entries.is_empty(), "{}", preset.label());
+            for (keycode, function) in entries {
+                assert_eq!(function.encode(), keycode.bytes, "{}", keycode.name);
+            }
+        }
+        assert_eq!(QuickPreset::ALL.len(), 4);
+    }
+
+    #[test]
+    fn the_keycode_search_finds_names_and_chinese_aliases() {
+        let all = crate::keycode_picker::search("", None);
+        assert_eq!(all.len(), keycodes::KEYCODES.len());
+        let mouse = crate::keycode_picker::search("鼠标左键", None);
+        assert!(mouse.iter().any(|keycode| keycode.name == "Mouse Left"));
+        let volume = crate::keycode_picker::search("volume", None);
+        assert!(volume.len() >= 2, "volume acha Volume Up e Down");
+        let mail = crate::keycode_picker::search("邮件", None);
+        assert!(mail.iter().any(|keycode| keycode.name == "Mail"));
+        assert!(crate::keycode_picker::search("coisa que não existe", None).is_empty());
+    }
+
+    #[test]
+    fn the_left_button_lock_refuses_the_only_left_and_allows_the_swap_after() {
+        let mut map = fixture_map();
+        assert_eq!(left_button_count(&map), 1, "o fixture tem um esquerdo");
+        let error = check_left_button_lock(&map, 0, ButtonFunction::Right)
+            .expect_err("o último esquerdo não sai");
+        assert!(error.contains("pelo menos um"), "{error}");
+        assert!(error.contains("bundle.pretty.js:4871"), "a fonte é citada");
+        // Virar esquerdo nunca é recusado; depois disso o outro pode sair.
+        assert!(check_left_button_lock(&map, 1, ButtonFunction::Left).is_ok());
+        map[1] = ButtonFunction::Left;
+        assert_eq!(left_button_count(&map), 2);
+        assert!(check_left_button_lock(&map, 0, ButtonFunction::Right).is_ok());
+        // Índice fora do mapa não é esquerdo: nada a travar.
+        assert!(check_left_button_lock(&map, 99, ButtonFunction::Right).is_ok());
+
+        // A porta de edição aplica a mesma trava e não muda o rascunho.
+        let mut page = RemapPage::default();
+        page.fixture();
+        let error = page.assign(0, ButtonFunction::Right).expect_err("trava");
+        assert!(error.contains("pelo menos um"), "{error}");
+        assert_eq!(page.drafts.expect("rascunho")[0], ButtonFunction::Left);
+        page.assign(1, ButtonFunction::Left).expect("esquerdo no botão 1");
+        page.assign(0, ButtonFunction::Right).expect("agora pode trocar");
+        assert_eq!(page.drafts.expect("rascunho")[0], ButtonFunction::Right);
+        assert_eq!(left_button_count(&page.drafts.expect("rascunho")), 1);
     }
 
     #[test]
