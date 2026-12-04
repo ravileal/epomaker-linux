@@ -21,7 +21,9 @@
 //! refused instead of encoded.
 
 use royuan_codec::keycodes::{self, Keycode};
-use royuan_codec::keymap::{KeySlot, PlaybackMode};
+use royuan_codec::keymap::{
+    ComboError, KeyCombo, KeySlot, PlaybackMode, COMBO_MAX_KEYS,
+};
 
 /// One value the user can pick in the editor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +44,13 @@ pub enum UsageCode {
     /// Um slot `0x09` que liga a tecla ao macro `index` com o modo de
     /// reprodução escolhido (Loop/Auto/Press). O byte 1 é o `PlaybackMode`.
     Macro { mode: PlaybackMode, index: u8 },
+    /// Um combo de 2–3 usos HID (`[0, k1, k2, k3]`), validado por
+    /// [`royuan_codec::keymap::KeyCombo`] ao ser montado pelo
+    /// [`crate::combo_editor`]. `Copy` de propósito: a página guarda a escolha.
+    Combo {
+        keys: [u8; COMBO_MAX_KEYS],
+        len: u8,
+    },
 }
 
 impl UsageCode {
@@ -57,6 +66,12 @@ impl UsageCode {
                 mode: mode.macro_mode(),
                 index,
             },
+            UsageCode::Combo { keys, len } => KeySlot::Raw([
+                0x00,
+                keys[0],
+                keys[1],
+                if len >= 3 { keys[2] } else { 0x00 },
+            ]),
         }
     }
 
@@ -79,6 +94,15 @@ impl UsageCode {
             UsageCode::Macro { mode, index } => {
                 format!("macro {index} ({})", short_playback(mode))
             }
+            UsageCode::Combo { keys, len } => keys[..usize::from(len)]
+                .iter()
+                .map(|usage| {
+                    hid_name(*usage)
+                        .map(str::to_string)
+                        .unwrap_or_else(|| format!("HID {usage:#04x}"))
+                })
+                .collect::<Vec<_>>()
+                .join("+"),
         }
     }
 
@@ -104,6 +128,16 @@ impl UsageCode {
                     mode.label()
                 )
             }
+            UsageCode::Combo { len, .. } => {
+                let bytes = self.bytes();
+                format!(
+                    "combo de {len} teclas: {} (slot 00 {:02x} {:02x} {:02x})",
+                    self.short(),
+                    bytes[1],
+                    bytes[2],
+                    bytes[3]
+                )
+            }
         }
     }
 
@@ -118,6 +152,13 @@ impl UsageCode {
             // usa o nome da tabela, que é o que o operador escolheu no seletor.
             KeySlot::Raw(bytes) => keycodes::by_bytes(bytes)
                 .map(UsageCode::Keycode)
+                .or_else(|| {
+                    // O combo de 3 teclas também é um slot cru `0x00`: o codec
+                    // é quem diz se os usos formam um combo válido.
+                    KeyCombo::decode(bytes)
+                        .and_then(Result::ok)
+                        .map(UsageCode::combo)
+                })
                 .or_else(|| {
                     // DKS/MT/TGL não estão na tabela de 126 nomes: quem os
                     // reconhece é o layout de tecla avançada do codec.
@@ -167,6 +208,25 @@ impl UsageCode {
         (CONSUMER_USAGE_MIN..=CONSUMER_USAGE_MAX)
             .contains(&usage)
             .then_some(UsageCode::Consumer(usage))
+    }
+
+    /// Um combo já validado pelo codec vira a escolha do editor.
+    pub fn combo(combo: KeyCombo) -> Self {
+        let mut keys = [0u8; COMBO_MAX_KEYS];
+        keys[..combo.len()].copy_from_slice(combo.keys());
+        UsageCode::Combo {
+            keys,
+            len: combo.len() as u8,
+        }
+    }
+
+    /// O combo do codec por trás desta escolha, ou a recusa tipada quando o
+    /// valor não é um combo de 2–3 usos HID.
+    pub fn combo_draft(self) -> Result<KeyCombo, ComboError> {
+        match self {
+            UsageCode::Combo { keys, len } => KeyCombo::new(&keys[..usize::from(len)]),
+            _ => Err(ComboError::TooFew { got: 0 }),
+        }
     }
 }
 
@@ -534,6 +594,34 @@ mod tests {
     fn transparent_is_all_zero() {
         assert_eq!(UsageCode::Transparent.bytes(), [0, 0, 0, 0]);
         assert_eq!(usage_label(), "transparente");
+    }
+
+    #[test]
+    fn a_combo_round_trips_through_the_slot_and_the_two_forms() {
+        let combo = KeyCombo::new(&[0x06, 0x04, 0x05]).unwrap();
+        let code = UsageCode::combo(combo);
+        assert_eq!(code.bytes(), [0x00, 0x06, 0x04, 0x05]);
+        assert_eq!(code.short(), "C+A+B");
+        assert!(code.full().contains("combo de 3 teclas"));
+        assert!(code.full().contains("00 06 04 05"));
+        assert_eq!(UsageCode::from_slot(KeySlot::Raw(code.bytes())), Some(code));
+        assert_eq!(code.combo_draft().unwrap(), combo);
+
+        // O combo de duas teclas contíguo (`[0, k1, k2, 0]`) volta do slot cru.
+        let two = KeyCombo::new(&[0x04, 0x05]).unwrap();
+        let code = UsageCode::combo(two);
+        assert_eq!(code.bytes(), [0x00, 0x04, 0x05, 0x00]);
+        assert_eq!(UsageCode::from_slot(KeySlot::Raw(code.bytes())), Some(code));
+        assert_eq!(code.combo_draft().unwrap(), two);
+        // Uma tecla só não é combo: o slot volta como HID comum.
+        assert_eq!(
+            UsageCode::from_slot(KeySlot::Hid { usage: 0x04 }),
+            Some(UsageCode::Hid(0x04))
+        );
+        assert_eq!(
+            UsageCode::Hid(0x04).combo_draft(),
+            Err(ComboError::TooFew { got: 0 })
+        );
     }
 
     #[test]

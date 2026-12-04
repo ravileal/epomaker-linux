@@ -1976,6 +1976,8 @@ pub fn demo_mouse_board() -> BoardInfo {
         mouse: Some(MouseInfo {
             sensor: Some("PAW3395".to_string()),
             max_dpi: 40_000,
+            min_dpi: 50,
+            dpi_step: 50,
             polling_hz: vec![125, 250, 500, 1_000, 2_000, 4_000, 8_000],
         }),
         screen: None,

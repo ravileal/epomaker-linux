@@ -1,0 +1,226 @@
+//! Faixa e passo de DPI do **registro do modelo + sensor**, com `dpiStepRanges`.
+//!
+//! O motor é [`royuan_codec::dpi::DpiSetting`]. A tela antiga prendia o DPI num
+//! `50..=12000` fixo e num passo de 50; o fornecedor usa três fatos:
+//!
+//! * a **faixa** vem do registro (`dpi.min` / `dpi.max`), limitada pelo
+//!   register global `50..=52000`;
+//! * o **passo base** é `dpi.delt` (default `50`);
+//! * o passo de um valor é `base × s`, onde `s` depende do sensor e da posição
+//!   do valor na faixa ([`royuan_codec::dpi::Sensor::multiplier`]);
+//! * um `dpiStepRanges` do modelo, quando existe, vence dentro do seu balde.
+//!
+//! Este módulo só traduz registro → [`DpiSetting`] e valida/snap; nenhum frame.
+
+use royuan_codec::dpi::{
+    DpiError, DpiSetting, DpiStepRange, Sensor, DPI_DEFAULT_STEP, DPI_GLOBAL_MAX, DPI_GLOBAL_MIN,
+};
+
+/// A faixa e o passo efetivos de um mouse, prontos para a tela.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DpiScope {
+    pub setting: DpiSetting,
+    /// Quantos baldes `dpiStepRanges` o modelo declarou (para a legenda).
+    pub ranges_declared: usize,
+    /// O passo base veio do registro (`dpi.delt`) ou do default?
+    pub step_from_record: bool,
+}
+
+impl DpiScope {
+    pub fn min(&self) -> u32 {
+        self.setting.min
+    }
+
+    pub fn max(&self) -> u32 {
+        self.setting.max
+    }
+
+    /// O passo que `dpi` usa neste modelo/sensor.
+    pub fn step_for(&self, dpi: u32) -> u32 {
+        self.setting.step_for(dpi)
+    }
+
+    /// O snap do vendor (`round(dpi / step) * step`).
+    pub fn snap(&self, dpi: u32) -> u32 {
+        self.setting.snap(dpi)
+    }
+
+    /// Aceita só o que está na faixa do registro e no passo do sensor/balde.
+    pub fn validate(&self, dpi: u32) -> Result<u32, DpiError> {
+        self.setting.validate(dpi)
+    }
+
+    /// Valida uma lista de estágios, devolvendo o índice do primeiro recusado.
+    pub fn validate_stages(&self, stages: &[u16]) -> Result<(), (usize, u32, DpiError)> {
+        for (index, stage) in stages.iter().enumerate() {
+            if let Err(error) = self.validate(u32::from(*stage)) {
+                return Err((index, u32::from(*stage), error));
+            }
+        }
+        Ok(())
+    }
+
+    /// Linha da tela: faixa, passo do valor e origem do passo.
+    pub fn describe(&self, dpi: u32) -> String {
+        let step = self.step_for(dpi);
+        let origin = if self.ranges_declared > 0 {
+            "dpiStepRanges do modelo"
+        } else if self.step_from_record {
+            "passo do registro × sensor"
+        } else {
+            "passo default × sensor"
+        };
+        format!(
+            "faixa {}..={} · passo em {dpi} = {step} ({origin})",
+            self.min(),
+            self.max()
+        )
+    }
+}
+
+/// Traduz o registro do mouse num [`DpiSetting`].
+///
+/// * `sensor` é o nome que o catálogo declara (`PAW3311`, …); vazio/desconhecido
+///   vira [`Sensor::Other`], cujo passo usa o split do registro;
+/// * `min`/`max` são `dpi.min`/`dpi.max`; `0` ou fora da faixa global é
+///   grampeado para `50`/`52000` em vez de recusar o mouse inteiro;
+/// * `base_step` é `dpi.delt`; `0`/ausente cai no default `50`;
+/// * `ranges` é `dpiStepRanges`, aceito e sobreposto ao passo base.
+pub fn scope_from_record(
+    sensor: Option<&str>,
+    min: u32,
+    max: u32,
+    base_step: Option<u32>,
+    ranges: Vec<DpiStepRange>,
+) -> Result<DpiScope, DpiError> {
+    let sensor = match sensor {
+        Some(name) if !name.trim().is_empty() => Sensor::parse(name).unwrap_or(Sensor::Other),
+        _ => Sensor::Other,
+    };
+    let min = min.max(DPI_GLOBAL_MIN);
+    let max = if max == 0 {
+        DPI_GLOBAL_MAX
+    } else {
+        max.min(DPI_GLOBAL_MAX).max(min)
+    };
+    let step_from_record = base_step.is_some_and(|step| step > 0);
+    let base_step = base_step.filter(|step| *step > 0).unwrap_or(DPI_DEFAULT_STEP);
+    let mut setting = DpiSetting::new(sensor, min, max, base_step)?;
+    setting = setting.with_ranges(ranges)?;
+    let ranges_declared = setting.ranges.len();
+    Ok(DpiScope {
+        setting,
+        ranges_declared,
+        step_from_record,
+    })
+}
+
+/// Atalho para o default do fornecedor (`50..=52000`, passo 50) de um sensor.
+pub fn default_scope(sensor: Option<&str>) -> DpiScope {
+    let sensor = sensor
+        .and_then(Sensor::parse)
+        .unwrap_or(Sensor::Other);
+    DpiScope {
+        setting: DpiSetting::vendor_default(sensor),
+        ranges_declared: 0,
+        step_from_record: false,
+    }
+}
+
+/// Os baldes de um `dpiStepRanges` declarado como pares `(min, max, step)`.
+///
+/// A ordem não importa: [`DpiSetting::with_ranges`] ordena e recusa sobreposição.
+pub fn ranges_from_pairs(pairs: &[(u32, u32, u32)]) -> Vec<DpiStepRange> {
+    pairs
+        .iter()
+        .map(|(min, max, step)| DpiStepRange {
+            min: *min,
+            max: *max,
+            step: *step,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_faixa_vem_do_registro_e_e_grampeada_no_register_global() {
+        let scope = scope_from_record(Some("PAW3311"), 100, 12_000, Some(50), Vec::new()).unwrap();
+        assert_eq!(scope.min(), 100);
+        assert_eq!(scope.max(), 12_000);
+        assert!(scope.step_from_record);
+        assert!(scope.validate(99).is_err());
+        assert!(scope.validate(12_001).is_err());
+        assert!(scope.validate(400).is_ok());
+
+        // Um registro sem faixa (0) cai no teto global, nunca em 0.
+        let wide = scope_from_record(None, 0, 0, None, Vec::new()).unwrap();
+        assert_eq!(wide.min(), DPI_GLOBAL_MIN);
+        assert_eq!(wide.max(), DPI_GLOBAL_MAX);
+        // Um registro acima do register global é grampeado.
+        let capped = scope_from_record(None, 50, 99_000, Some(50), Vec::new()).unwrap();
+        assert_eq!(capped.max(), DPI_GLOBAL_MAX);
+    }
+
+    #[test]
+    fn o_passo_do_sensor_cresce_com_a_posicao_do_dpi() {
+        let scope = scope_from_record(Some("PAW3311"), 50, 12_000, Some(50), Vec::new()).unwrap();
+        assert_eq!(scope.step_for(8_000), 50);
+        assert_eq!(scope.step_for(11_000), 100);
+        assert_eq!(scope.step_for(12_000), 200);
+        assert!(scope.validate(11_050).is_err(), "passo 100");
+        assert!(scope.validate(11_000).is_ok());
+        assert!(scope.describe(11_000).contains("passo em 11000 = 100"));
+    }
+
+    #[test]
+    fn dpi_step_ranges_vence_o_passo_base_dentro_do_balde() {
+        let ranges = ranges_from_pairs(&[(50, 10_000, 50), (10_000, 52_000, 100)]);
+        let scope = scope_from_record(Some("PAW3955"), 50, 40_000, Some(50), ranges).unwrap();
+        assert_eq!(scope.ranges_declared, 2);
+        assert_eq!(scope.step_for(9_950), 50);
+        // 10.000 é o início do segundo balde (o primeiro é [min, max)).
+        assert_eq!(scope.step_for(10_000), 100);
+        assert!(scope.validate(10_050).is_err());
+        assert!(scope.validate(10_100).is_ok());
+        assert!(scope.describe(10_100).contains("dpiStepRanges"));
+    }
+
+    #[test]
+    fn baldes_sobrepostos_ou_invertidos_sao_recusados() {
+        let overlap = ranges_from_pairs(&[(50, 2_000, 50), (1_500, 3_000, 100)]);
+        assert!(matches!(
+            scope_from_record(None, 50, 12_000, Some(50), overlap),
+            Err(DpiError::OverlappingRanges { .. })
+        ));
+        let inverted = ranges_from_pairs(&[(3_000, 2_000, 50)]);
+        assert!(matches!(
+            scope_from_record(None, 50, 12_000, Some(50), inverted),
+            Err(DpiError::BadRange { .. })
+        ));
+    }
+
+    #[test]
+    fn snap_arredonda_para_o_passo_do_valor_e_a_lista_de_estagios_e_validada() {
+        let scope = scope_from_record(Some("PAW3311"), 50, 12_000, Some(50), Vec::new()).unwrap();
+        assert_eq!(scope.snap(11_020), 11_000);
+        assert_eq!(scope.snap(11_080), 11_100);
+        assert!(scope.validate_stages(&[800, 1_600, 8_000]).is_ok());
+        let (index, value, error) = scope.validate_stages(&[800, 11_050]).unwrap_err();
+        assert_eq!(index, 1);
+        assert_eq!(value, 11_050);
+        assert!(matches!(error, DpiError::OffStep { .. }));
+    }
+
+    #[test]
+    fn o_default_do_fornecedor_aceita_50_e_52000_sem_registro() {
+        let scope = default_scope(None);
+        assert_eq!(scope.min(), DPI_GLOBAL_MIN);
+        assert_eq!(scope.max(), DPI_GLOBAL_MAX);
+        assert!(scope.validate(50).is_ok());
+        assert!(scope.validate(52_000).is_ok());
+        assert!(scope.validate(49).is_err());
+    }
+}

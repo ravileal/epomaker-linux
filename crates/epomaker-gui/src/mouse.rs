@@ -20,6 +20,7 @@ use ch585_codec::receiver_led::{self, ReceiverLed};
 use ch585_codec::report_rate::{self, PollingRate, RatePolicy};
 use ch585_codec::sensor::{self, SensorProfile};
 use ch585_codec::{Frame, Opcode, Report, REPORT_LEN};
+use royuan_codec::dpi::{DpiError, DpiSetting, DpiStepRange};
 
 use crate::confirm::{ConfirmView, Confirmed};
 use crate::frame::hex;
@@ -210,6 +211,9 @@ pub struct MouseContext {
     pub product_id: u16,
     pub model: String,
     pub dpi: DpiRange,
+    /// Faixa + passo do registro e do sensor (`royuan_codec::dpi`), sobrepostos
+    /// pelos `dpiStepRanges` quando o chamador os declarar.
+    pub dpi_setting: DpiSetting,
     pub rates: RatePolicy,
     pub sensor: Option<SensorProfile>,
 }
@@ -231,17 +235,75 @@ impl MouseContext {
         } else {
             RatePolicy::Standard
         };
+        // Um registro sem teto (0) não pode virar faixa 50..=50: usa o teto
+        // global do register, que é o que a tela mostra quando o modelo cala.
+        let dpi_max = if max_dpi == 0 {
+            royuan_codec::dpi::DPI_GLOBAL_MAX.min(u32::from(u16::MAX)) as u16
+        } else {
+            max_dpi.max(50)
+        };
+        let dpi_setting = crate::dpi_editor::scope_from_record(
+            sensor.map(|profile| profile.name),
+            50,
+            u32::from(dpi_max),
+            Some(50),
+            Vec::new(),
+        )
+        .map(|scope| scope.setting)
+        .unwrap_or_else(|_| {
+            royuan_codec::dpi::DpiSetting::vendor_default(royuan_codec::dpi::Sensor::Other)
+        });
         MouseContext {
             vendor_id,
             product_id,
             model: model.into(),
             dpi: DpiRange {
                 min: 50,
-                max: max_dpi.max(50),
+                max: dpi_max,
                 step: 50,
             },
+            dpi_setting,
             rates,
             sensor,
+        }
+    }
+
+    /// Overlay the record's `dpi.min`/`dpi.delt` (and, when declared, its
+    /// `dpiStepRanges`) on the DPI engine. Values that pass
+    /// [`royuan_codec::dpi::DpiSetting::validate`] are exactly the ones the
+    /// step-aware editor accepts; the CH585 `DpiRange` remains the frame's
+    /// coarse guard.
+    pub fn with_dpi_record(mut self, min: u16, step: u16) -> MouseContext {
+        let sensor = self.sensor.map(|profile| profile.name);
+        if let Ok(scope) = crate::dpi_editor::scope_from_record(
+            sensor,
+            u32::from(min),
+            u32::from(self.dpi.max),
+            Some(u32::from(step)),
+            Vec::new(),
+        ) {
+            self.dpi = DpiRange {
+                min: scope.setting.min.min(u32::from(u16::MAX)) as u16,
+                max: scope.setting.max.min(u32::from(u16::MAX)) as u16,
+                step: if step == 0 { 50 } else { step },
+            };
+            self.dpi_setting = scope.setting;
+        }
+        self
+    }
+
+    /// Add the model's `dpiStepRanges`; they win inside their bucket.
+    pub fn with_dpi_ranges(mut self, ranges: Vec<DpiStepRange>) -> Result<MouseContext, DpiError> {
+        self.dpi_setting = self.dpi_setting.clone().with_ranges(ranges)?;
+        Ok(self)
+    }
+
+    /// The scope the DPI editor shows: range, step per value and origin.
+    pub fn dpi_scope(&self) -> crate::dpi_editor::DpiScope {
+        crate::dpi_editor::DpiScope {
+            setting: self.dpi_setting.clone(),
+            ranges_declared: self.dpi_setting.ranges.len(),
+            step_from_record: true,
         }
     }
 }
@@ -378,6 +440,22 @@ fn build_frame(
     let sensor = context.sensor.as_ref();
     match (edit.field, &edit.value) {
         (Field::Dpi, MouseValue::Dpi(block)) => {
+            // A faixa/passo do registro+sensor é a primeira guarda: 11.050 DPI
+            // num sensor de passo 100 é recusado aqui, não arredondado no fio.
+            for slot in block.slots.iter().take(usize::from(block.count)) {
+                if slot.x != 0 {
+                    context
+                        .dpi_setting
+                        .validate(u32::from(slot.x))
+                        .map_err(|error| error.to_string())?;
+                }
+                if slot.y != 0 && slot.y != slot.x {
+                    context
+                        .dpi_setting
+                        .validate(u32::from(slot.y))
+                        .map_err(|error| error.to_string())?;
+                }
+            }
             block.validate(Some(&context.dpi)).map_err(|e| e.to_string())?;
             let frame = dpi::set(profile, block, Some(&context.dpi))
                 .map_err(|error| error.to_string())?;
@@ -428,7 +506,8 @@ fn build_frame(
                 ));
             }
             let frame =
-                sensor::set_angle_tune(*angle).map_err(|error| error.to_string())?;
+                sensor::set_angle_tune_in(*angle, ch585_codec::sensor::AngleRange::Super)
+                    .map_err(|error| error.to_string())?;
             Ok((frame, MouseValue::Angle(*angle)))
         }
         (Field::LiftOff, MouseValue::Byte(index)) => {
@@ -447,9 +526,9 @@ fn build_frame(
         }
         (Field::WheelRelease, MouseValue::Byte(ms)) => {
             if *ms == 0 {
-                return Err("liberação da roda: 1..=255 ms".to_string());
+                return Err("emulação da roda: 1..=255 ms".to_string());
             }
-            let frame = performance::set_wheel_release(*ms)
+            let frame = performance::set_wheel_simulate(*ms)
                 .map_err(|error| error.to_string())?;
             Ok((frame, MouseValue::Byte(*ms)))
         }
@@ -758,6 +837,10 @@ mod tests {
         )
     }
 
+    fn plan_of_in(context: &MouseContext, edit: MouseEdit) -> Result<MousePlan, String> {
+        MousePlan::prepare(context, 0, edit, dpi_before(), false)
+    }
+
     #[test]
     fn a_dpi_edit_is_the_codec_frame_with_the_stages_at_8_and_24() {
         let block = dpi_from_stages(&[800, 1600, 3200], 0, None).unwrap();
@@ -824,8 +907,11 @@ mod tests {
             field: Field::Dpi,
             value: MouseValue::Dpi(block),
         })
-        .expect_err("12 025 não é múltiplo de 50");
-        assert!(error.contains("passo"), "{error}");
+        .expect_err("12 025 não é múltiplo do passo do sensor");
+        assert!(
+            error.contains("passo") || error.contains("step"),
+            "{error}"
+        );
 
         let block = dpi_from_stages(&[40_050], 0, None).unwrap();
         let error = plan_of(MouseEdit {
@@ -1152,5 +1238,100 @@ mod tests {
         assert_eq!(snapshot.unsupported.len(), 10, "os campos fora do mock");
         assert_eq!(snapshot.refused.len(), 10);
         assert!(!snapshot.refused.contains(&Field::Profile), "perfil respondeu");
+    }
+
+    #[test]
+    fn the_wheel_emulation_is_the_1_to_255_ms_codec_frame() {
+        let plan = plan_of(MouseEdit {
+            field: Field::WheelRelease,
+            value: MouseValue::Byte(37),
+        })
+        .expect("37 ms entra");
+        assert_eq!(&plan.frame[..2], &[0x05, 37]);
+        // O slider começa em 1: 0 é recusado antes de montar frame.
+        let error = plan_of(MouseEdit {
+            field: Field::WheelRelease,
+            value: MouseValue::Byte(0),
+        })
+        .expect_err("0 ms recusado");
+        assert!(error.contains("1..=255"), "{error}");
+        assert!(ch585_codec::performance::set_wheel_simulate(0).is_err());
+        assert_eq!(
+            &ch585_codec::performance::set_wheel_simulate(1).unwrap().report()[..2],
+            &[0x05, 1]
+        );
+    }
+
+    #[test]
+    fn the_angle_window_is_validation_only_and_both_windows_send_the_same_byte() {
+        use ch585_codec::sensor::AngleRange;
+        // ±45 e ±90 chegam ao mesmo `[0x18, byte]`: o "super mode" não inventa
+        // opcode, só muda a janela do mostrador.
+        for angle in [-45i8, -5, 0, 30, 45] {
+            let standard = ch585_codec::sensor::set_angle_tune_in(angle, AngleRange::Standard)
+                .unwrap()
+                .into_report();
+            let super_mode = ch585_codec::sensor::set_angle_tune_in(angle, AngleRange::Super)
+                .unwrap()
+                .into_report();
+            assert_eq!(standard, super_mode);
+            assert_eq!(&standard[..2], &[0x18, angle as u8]);
+        }
+        assert_eq!(
+            ch585_codec::sensor::set_angle_tune_reset().unwrap().into_report()[..2],
+            [0x18, 0x00]
+        );
+        assert!(ch585_codec::sensor::set_angle_tune_in(60, AngleRange::Standard).is_err());
+        assert!(ch585_codec::sensor::set_angle_tune_in(60, AngleRange::Super).is_ok());
+        assert!(ch585_codec::sensor::set_angle_tune_in(91, AngleRange::Super).is_err());
+    }
+
+    #[test]
+    fn a_dpi_value_off_the_sensor_step_is_refused_before_the_frame() {
+        // O registro do EM5 PRO declara teto 40 000; PAW3395 usa passo 50 até
+        // 26 000 e 100 acima. 25 950 passa; 26 050 não.
+        let context = context(Some(SensorProfile::PAW3395));
+        let ok = plan_of_in(&context, MouseEdit {
+            field: Field::Dpi,
+            value: MouseValue::Dpi(dpi_from_stages(&[25_950], 0, None).unwrap()),
+        });
+        assert!(ok.is_ok(), "{ok:?}");
+        let refused = plan_of_in(&context, MouseEdit {
+            field: Field::Dpi,
+            value: MouseValue::Dpi(dpi_from_stages(&[26_050], 0, None).unwrap()),
+        })
+        .expect_err("26 050 não é múltiplo de 100");
+        assert!(refused.contains("step") || refused.contains("passo"), "{refused}");
+    }
+
+    #[test]
+    fn the_dpi_scope_carries_the_record_and_accepts_step_ranges() {
+        let context = MouseContext::new(
+            0x3151,
+            0x503A,
+            "EPOMAKER Click Lite",
+            12_000,
+            &[125, 250, 500, 1_000],
+            Some(SensorProfile::PAW3311),
+        )
+        .with_dpi_record(100, 50);
+        let scope = context.dpi_scope();
+        assert_eq!(scope.min(), 100);
+        assert_eq!(scope.max(), 12_000);
+        assert!(scope.step_from_record);
+        // Um `dpiStepRanges` do modelo vence dentro do balde, inclusive o
+        // passo que o sensor sozinho não daria em 8 000 DPI.
+        let ranged = context
+            .with_dpi_ranges(vec![DpiStepRange {
+                min: 100,
+                max: 10_000,
+                step: 10,
+            }])
+            .expect("balde válido");
+        let scope = ranged.dpi_scope();
+        assert_eq!(scope.ranges_declared, 1);
+        assert_eq!(scope.step_for(8_000), 10);
+        assert!(scope.validate(8_010).is_ok());
+        assert!(scope.validate(8_015).is_err());
     }
 }

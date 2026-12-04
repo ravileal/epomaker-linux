@@ -469,6 +469,10 @@ pub(crate) struct KeyboardPage {
     pub(crate) advanced: AdvancedForm,
     /// Grupo SnapKey/MDS: as duas teclas escolhidas e o último envio.
     pub(crate) snapkey: crate::snapkey_page::SnapKeyForm,
+    /// Rascunho do combo de 3 teclas (grade do layout + limite visual).
+    pub(crate) combo: crate::combo_editor::ComboDraft,
+    /// Recusa tipada do combo (1 tecla, repetida, fora da faixa HID).
+    pub(crate) combo_error: Option<String>,
 }
 
 /// What an undo step restores: the pending edit, not a write.
@@ -513,6 +517,8 @@ impl Default for KeyboardPage {
             drag: None,
             advanced: AdvancedForm::default(),
             snapkey: crate::snapkey_page::SnapKeyForm::default(),
+            combo: crate::combo_editor::ComboDraft::new(),
+            combo_error: None,
         }
     }
 }
@@ -1463,6 +1469,106 @@ impl GuiApp {
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
+            });
+        }
+        ui.add_space(10.0);
+
+        // ------------------------------------------- combo de 3 teclas
+        {
+            let kb = &mut self.pages.keyboard;
+            egui::CollapsingHeader::new(
+                RichText::new("Combo de 3 teclas (grade do layout)")
+                    .size(theme.type_scale.body),
+            )
+            .id_salt("combo-tres-teclas")
+            .default_open(false)
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new(
+                        "escolha 2 ou 3 teclas na grade; as já escolhidas ficam em destaque e a \
+                         quarta fica bloqueada. Uma tecla só não é combo, tecla repetida e código \
+                         fora de 0x04..=0xE7 são recusados pelo codec.",
+                    )
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    let mut remove: Option<u8> = None;
+                    for key in kb.combo.keys() {
+                        let name = usage::slot_label(KeySlot::Hid { usage: *key });
+                        if ui
+                            .button(format!("{name}  ✕"))
+                            .on_hover_text("remover do combo")
+                            .clicked()
+                        {
+                            remove = Some(*key);
+                        }
+                    }
+                    if kb.combo.is_empty() {
+                        ui.label(
+                            RichText::new("nenhuma tecla ainda")
+                                .size(theme.type_scale.small)
+                                .color(p.text_faint),
+                        );
+                    } else {
+                        ui.label(
+                            RichText::new(format!("{} de 3", kb.combo.len()))
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                    }
+                    if let Some(usage) = remove {
+                        kb.combo.remove(usage);
+                    }
+                    if ui
+                        .add_enabled(!kb.combo.is_empty(), egui::Button::new("limpar"))
+                        .clicked()
+                    {
+                        kb.combo.clear();
+                    }
+                });
+                let before = kb.combo;
+                crate::combo_editor::combo_picker(ui, &theme, &mut kb.combo);
+                if kb.combo != before {
+                    kb.combo_error = None;
+                }
+                match kb.combo.build() {
+                    Ok(combo) => {
+                        ui.label(
+                            RichText::new(format!(
+                                "combo válido: {} (4 bytes [00, {}, {}, {}])",
+                                UsageCode::combo(combo).short(),
+                                combo.encode()[1],
+                                combo.encode()[2],
+                                combo.encode()[3],
+                            ))
+                            .size(theme.type_scale.small)
+                            .color(p.accent_text),
+                        );
+                        if ui.button("Usar combo nesta tecla").clicked() {
+                            kb.choice = UsageCode::combo(combo);
+                            kb.combo_error = None;
+                        }
+                    }
+                    Err(refusal) => {
+                        ui.label(
+                            RichText::new(format!("combo recusado: {refusal}"))
+                                .size(theme.type_scale.small)
+                                .color(if kb.combo.is_empty() {
+                                    p.text_muted
+                                } else {
+                                    p.warn
+                                }),
+                        );
+                    }
+                }
+                if let Some(error) = &kb.combo_error {
+                    ui.label(
+                        RichText::new(error)
+                            .size(theme.type_scale.small)
+                            .color(p.danger),
+                    );
+                }
             });
         }
         ui.add_space(10.0);

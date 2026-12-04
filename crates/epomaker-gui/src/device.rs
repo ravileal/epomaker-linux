@@ -21,6 +21,10 @@ pub struct MouseInfo {
     pub sensor: Option<String>,
     /// DPI ceiling the config class declares.
     pub max_dpi: u16,
+    /// DPI floor the device record declares (`dpi.min`), default 50.
+    pub min_dpi: u16,
+    /// Base DPI step the device record declares (`dpi.delt`), default 50.
+    pub dpi_step: u16,
     /// Report rates the model exposes, ascending.
     pub polling_hz: Vec<u16>,
 }
@@ -309,6 +313,19 @@ pub fn mouse_info(
         .filter_map(|row| row.sensor.value.as_ref().and_then(|s| s.max_dpi))
         .max()
         .unwrap_or(0);
+    // Faixa e passo do registro do dispositivo (`dpi.min` / `dpi.delt`), não da
+    // classe de capacidade: `by_usb_ids` traz o `Device` com o bloco `dpi`.
+    let devices = registry.by_usb_ids(vendor_id, product_id);
+    let min_dpi = devices
+        .iter()
+        .filter_map(|device| device.dpi.as_ref().and_then(|dpi| dpi.min))
+        .fold(f32::INFINITY, f32::min);
+    let min_dpi = if min_dpi.is_finite() { min_dpi } else { 50.0 };
+    let dpi_step = devices
+        .iter()
+        .filter_map(|device| device.dpi.as_ref().and_then(|dpi| dpi.step))
+        .find(|step| *step > 0.0)
+        .unwrap_or(50.0);
     let mut polling_hz: Vec<u16> = rows
         .iter()
         .filter_map(|row| row.polling_hz.value.clone())
@@ -319,6 +336,8 @@ pub fn mouse_info(
     Some(MouseInfo {
         sensor,
         max_dpi: max_dpi.min(u16::MAX as u32) as u16,
+        min_dpi: (min_dpi as u32).clamp(50, 52_000) as u16,
+        dpi_step: (dpi_step as u32).clamp(1, 52_000) as u16,
         polling_hz,
     })
 }
@@ -425,6 +444,8 @@ mod tests {
         assert!(!board.is_keyboard());
         let mouse = board.mouse.as_ref().expect("mouse resolvido");
         assert_eq!(mouse.max_dpi, 40_000);
+        // O registro do par não publica `dpi`; o piso/passo ficam nos defaults.
+        assert_eq!((mouse.min_dpi, mouse.dpi_step), (50, 50));
         assert!(mouse.polling_hz.contains(&8_000), "{:?}", mouse.polling_hz);
         assert_eq!(
             mouse.sensor.as_deref(),

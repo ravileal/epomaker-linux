@@ -135,6 +135,19 @@ pub const VENDOR_EFFECT_GRID: [&str; 20] = [
 /// Quantas colunas a grade do fornecedor desenha; 20 nomes / 5 = 4 linhas.
 pub const VENDOR_GRID_COLUMNS: usize = 5;
 
+/// Os cartões da aba Light, na ordem em que a tela os desenha.
+///
+/// Brilho e Cor dividem uma linha de duas colunas, então a seção Cor aparece
+/// inteira na primeira tela (sem rolagem). A constante é o contrato que o teste
+/// confere.
+pub const LIGHT_TAB_SECTIONS: [&str; 5] = [
+    "Efeitos",
+    "Brilho e velocidade",
+    "Cor",
+    "Presets",
+    "Estado atual",
+];
+
 /// Um botão da grade: o rótulo do vendor, a identidade do codec que ele nomeia
 /// e o id de fio na família atual — ou o motivo de estar desabilitado.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -150,6 +163,34 @@ impl EffectCell {
     /// Whether the button can be pressed for this family.
     pub fn available(&self) -> bool {
         self.disabled.is_none() && self.id.is_some()
+    }
+
+    /// The button's two lines: the vendor's name and the PT-BR label. A cell
+    /// with no identity shows `—`, never a raw `id N` placeholder — the raw id
+    /// lives only in the tooltip, after the names.
+    pub fn label(&self) -> String {
+        format!(
+            "{}\n{}",
+            self.vendor,
+            self.effect.map(effect_pt).unwrap_or("—")
+        )
+    }
+
+    /// The tooltip: human name first, then the wire id and the codec key.
+    pub fn hover(&self) -> String {
+        match (self.effect, self.id) {
+            (Some(effect), Some(id)) => format!(
+                "{} — {} · id {} ({})",
+                self.vendor,
+                effect_pt(effect),
+                id,
+                effect.key()
+            ),
+            _ => self
+                .disabled
+                .clone()
+                .unwrap_or_else(|| format!("{}: sem id nesta família", self.vendor)),
+        }
     }
 
     /// Resolve a cell from the identity **and** the id that would go on the
@@ -209,7 +250,18 @@ impl EffectCell {
 
 /// One vendor-grid button, resolved for `family`.
 pub fn effect_cell(family: Family, vendor: &'static str) -> EffectCell {
-    match CodecEffect::from_label(vendor) {
+    // The 18th button of the vendor grid is `LightNeon`, whose English label is
+    // exactly `Spectrum Cycle` (`re/vendor/bundle.pretty.js:3957`,
+    // `spectrumCycle: \`Spectrum Cycle\``; the `LightNeon` key carries the same
+    // label). `LightDazzing` is a *different* key — `Colorful Cross`, id 16 —
+    // so resolving by label must never let the two collide. The explicit pin
+    // keeps that map stable even if the catalog normalisation changes.
+    let effect = if vendor == "Spectrum Cycle" {
+        Some(CodecEffect::SpectrumCycle)
+    } else {
+        CodecEffect::from_label(vendor)
+    };
+    match effect {
         Some(effect) => EffectCell::resolve(family, vendor, Some(effect), Some(effect.id(family))),
         None => EffectCell::resolve(family, vendor, None, None),
     }
@@ -1658,11 +1710,16 @@ impl LightPage {
         );
         ui.add_space(theme.spacing.sm);
 
-        widgets::card(
-            ui,
-            theme,
-            "Brilho e velocidade",
-            Some("escala 0..4 do fornecedor; o byte do fio é o nível"),
+        // Brilho e Cor lado a lado: a seção Cor fica inteira na primeira tela,
+        // sem depender de rolagem (o cartão sozinho passava do rodapé).
+        ui.columns(2, |cols| {
+            {
+                let ui = &mut cols[0];
+                widgets::card(
+                    ui,
+                    theme,
+                    "Brilho e velocidade",
+                    Some("escala 0..4 do fornecedor; o byte do fio é o nível"),
             |ui| {
                 let mut level = self.draft.brightness;
                 if ui
@@ -1737,14 +1794,15 @@ impl LightPage {
                     );
                 });
             },
-        );
-        ui.add_space(theme.spacing.sm);
-
-        widgets::card(
-            ui,
-            theme,
-            "Cor",
-            Some("Shining é o flag 8; a cor personalizada é o flag 7 + RGB"),
+                );
+            }
+            {
+                let ui = &mut cols[1];
+                widgets::card(
+                    ui,
+                    theme,
+                    LIGHT_TAB_SECTIONS[2],
+                    Some("Shining é o flag 8; a cor personalizada é o flag 7 + RGB"),
             |ui| {
                 ui.horizontal(|ui| {
                     if ui
@@ -1807,7 +1865,9 @@ impl LightPage {
                     );
                 }
             },
-        );
+                );
+            }
+        });
         ui.add_space(theme.spacing.sm);
 
         widgets::card(ui, theme, "Presets", Some("copiam valores para o formulário"), |ui| {
@@ -1924,11 +1984,7 @@ impl LightPage {
                         (Some(_), Some(id)) => self.draft.effect == id,
                         _ => false,
                     };
-                    let label = format!(
-                        "{}\n{}",
-                        cell.vendor,
-                        cell.effect.map(effect_pt).unwrap_or("—")
-                    );
+                    let label = cell.label();
                     let button = egui::Button::new(
                         RichText::new(label)
                             .size(theme.type_scale.small)
@@ -1939,11 +1995,7 @@ impl LightPage {
                     let response = ui.add_enabled(cell.available(), button);
                     let response = match &cell.disabled {
                         Some(reason) => response.on_disabled_hover_text(reason),
-                        None => response.on_hover_text(format!(
-                            "id {} · {}",
-                            cell.id.unwrap_or_default(),
-                            cell.effect.map(CodecEffect::key).unwrap_or("-")
-                        )),
+                        None => response.on_hover_text(cell.hover()),
                     };
                     if response.clicked() {
                         picked = cell.id;
@@ -4011,6 +4063,77 @@ mod tests {
             // yc500 é o mesmo do gen2.
             assert_eq!(effect_cell(Family::Yc500, vendor).id, Some(id), "{vendor}");
         }
+    }
+
+    #[test]
+    fn o_decimo_oitavo_botao_e_spectrum_cycle_e_nao_o_dazzling_16() {
+        // O 18º botão (índice 17) é `LightNeon` = "Spectrum Cycle", id 3.
+        // `LightDazzing` = "Colorful Cross" é outro efeito, id 16, na 13ª casa.
+        for family in [Family::Gen2, Family::Yc500] {
+            let grid = vendor_grid(family);
+            let spectrum = &grid[17];
+            assert_eq!(spectrum.vendor, "Spectrum Cycle");
+            assert_eq!(spectrum.effect, Some(CodecEffect::SpectrumCycle));
+            assert_eq!(spectrum.id, Some(3));
+            assert_eq!(
+                spectrum.effect.expect("identidade").key(),
+                "LightNeon",
+                "o key do vendor para o Spectrum Cycle é LightNeon"
+            );
+            assert_ne!(spectrum.id, Some(16), "16 é o LightDazzing");
+            assert!(spectrum.label().contains("Espectro"), "{}", spectrum.label());
+            assert!(!spectrum.label().contains("LightDazzing"));
+            assert!(!spectrum.label().contains("id "));
+            assert!(
+                spectrum.hover().starts_with("Spectrum Cycle — Espectro"),
+                "{}",
+                spectrum.hover()
+            );
+
+            let cross = &grid[12];
+            assert_eq!(cross.vendor, "Colorful Cross");
+            assert_eq!(cross.id, Some(16));
+            assert_eq!(cross.effect.expect("identidade").key(), "LightDazzing");
+        }
+    }
+
+    #[test]
+    fn nenhum_dos_vinte_botoes_cai_em_label_de_id_sem_nome() {
+        for family in [Family::Gen2, Family::Yc500] {
+            let grid = vendor_grid(family);
+            for (index, cell) in grid.iter().enumerate() {
+                assert!(
+                    cell.available(),
+                    "botão {} ({}) sem identidade: {:?}",
+                    index + 1,
+                    cell.vendor,
+                    cell.disabled
+                );
+                let label = cell.label();
+                assert!(
+                    !label.contains("id "),
+                    "botão {} caiu no rótulo técnico: {label}",
+                    index + 1
+                );
+                let pt = label.split('\n').nth(1).unwrap_or_default();
+                assert!(
+                    !pt.is_empty() && pt != "—",
+                    "botão {} sem nome PT-BR: {label}",
+                    index + 1
+                );
+                // O tooltip mantém o id, mas depois dos nomes legíveis.
+                assert!(cell.hover().contains("· id "), "{}", cell.hover());
+            }
+        }
+    }
+
+    #[test]
+    fn a_aba_light_desenha_a_secao_cor_entre_brilho_e_presets() {
+        assert_eq!(LIGHT_TAB_SECTIONS[2], "Cor");
+        assert_eq!(LIGHT_TAB_SECTIONS[1], "Brilho e velocidade");
+        assert_eq!(LIGHT_TAB_SECTIONS[3], "Presets");
+        assert!(LIGHT_TAB_SECTIONS.contains(&"Efeitos"));
+        assert!(LIGHT_TAB_SECTIONS.contains(&"Estado atual"));
     }
 
     #[test]

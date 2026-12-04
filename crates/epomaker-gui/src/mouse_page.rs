@@ -233,6 +233,8 @@ impl MouseValues {
 }
 
 
+use ch585_codec::sensor::AngleRange;
+
 pub(crate) struct MouseView {
     /// One `Option` per field: only a field the board really answered is
     /// `Some`. A refused field stays `None` and its "antes" reads "—".
@@ -240,9 +242,26 @@ pub(crate) struct MouseView {
     pub(crate) draft: MouseValues,
     pub(crate) source: Source,
     pub(crate) sensor: Option<SensorProfile>,
+    /// The angle dial's window: `Standard` (±45) or `Super` (±90). This is UI
+    /// only — both send the same `0x18` byte; the codec has no super-mode byte.
+    pub(crate) angle_window: AngleRange,
     /// Fields the last read refused; their write stays locked.
     pub(crate) refused: Vec<Field>,
     pub(crate) unsupported: Vec<String>,
+}
+
+/// PT-BR label of the angle window.
+pub(crate) fn angle_window_label(range: AngleRange) -> &'static str {
+    match range {
+        AngleRange::Standard => "Standard (±45°)",
+        AngleRange::Super => "Super Mode (±90°)",
+    }
+}
+
+/// Clamp an angle into a window before it can be written.
+pub(crate) fn clamp_angle(range: AngleRange, angle: i8) -> i8 {
+    let (min, max) = range.bounds();
+    angle.clamp(min, max)
 }
 
 
@@ -258,7 +277,7 @@ pub(crate) fn mouse_field_name_pt(field: Field) -> &'static str {
         Field::AlwaysFire => "tiro contínuo (always fire)",
         Field::LiftOff => "altura de desligamento (lift-off)",
         Field::Debounce => "debounce",
-        Field::WheelRelease => "liberação da roda",
+        Field::WheelRelease => "emulação da roda (wheel simulate)",
         Field::LineCorrection => "correção de linha",
         Field::Ripple => "controle de ondulação (ripple control)",
         Field::KillMode => "modo de resposta máxima (kill mode)",
@@ -367,6 +386,7 @@ impl MouseView {
             draft: MouseValues::unread(),
             source: Source::Device,
             sensor: None,
+            angle_window: AngleRange::Standard,
             refused: Vec::new(),
             unsupported: Vec::new(),
         }
@@ -379,6 +399,7 @@ impl MouseView {
             draft: values,
             source: Source::Capture,
             sensor,
+            angle_window: AngleRange::Standard,
             refused: Vec::new(),
             unsupported: Vec::new(),
         }
@@ -568,14 +589,17 @@ impl GuiApp {
         let board = self.board()?;
         let info: MouseInfo = board.mouse?;
         let view = self.pages.mouse.mouse_view.as_ref()?;
-        Some(MouseContext::new(
-            board.vendor_id,
-            board.product_id,
-            board.model.clone(),
-            info.max_dpi,
-            &info.polling_hz,
-            view.sensor,
-        ))
+        Some(
+            MouseContext::new(
+                board.vendor_id,
+                board.product_id,
+                board.model.clone(),
+                info.max_dpi,
+                &info.polling_hz,
+                view.sensor,
+            )
+            .with_dpi_record(info.min_dpi, info.dpi_step),
+        )
     }
     pub(crate) fn read_mouse_board(&mut self) {
         let Some(board) = self.board() else {
@@ -647,6 +671,17 @@ impl GuiApp {
                     "{}: a placa devolveu eco neste campo; sem o antes lido a escrita fica \
                      travada",
                     mouse_field_name_pt(field)
+                ),
+            );
+            return;
+        }
+        if field == Field::AngleTune && !view.angle_window.contains(view.draft.angle_tune) {
+            self.note(
+                false,
+                format!(
+                    "ângulo {}° fora da janela {}; ligue Super Mode (±90°) ou reduza o ângulo",
+                    view.draft.angle_tune,
+                    angle_window_label(view.angle_window)
                 ),
             );
             return;
@@ -861,11 +896,6 @@ impl GuiApp {
             }
         });
         ui.add_space(4.0);
-        let max_dpi = board
-            .mouse
-            .as_ref()
-            .map(|info| info.max_dpi)
-            .unwrap_or(12_000);
         let policy = if board
             .mouse
             .as_ref()
@@ -876,6 +906,17 @@ impl GuiApp {
             ch585_codec::report_rate::RatePolicy::Standard
         };
         let sensor = view.sensor;
+        let dpi_scope = match board.mouse.as_ref() {
+            Some(info) => crate::dpi_editor::scope_from_record(
+                info.sensor.as_deref(),
+                u32::from(info.min_dpi),
+                u32::from(info.max_dpi),
+                Some(u32::from(info.dpi_step)),
+                Vec::new(),
+            )
+            .unwrap_or_else(|_| crate::dpi_editor::default_scope(info.sensor.as_deref())),
+            None => crate::dpi_editor::default_scope(None),
+        };
 
         egui::Grid::new("mouse-ajustes")
             .num_columns(4)
@@ -934,15 +975,24 @@ impl GuiApp {
                     );
                     ui.horizontal_wrapped(|ui| {
                         for index in 0..view.draft.stage_count() {
+                            let current = view.draft.dpi.slots[index].x;
+                            let step = dpi_scope.step_for(u32::from(current)).max(1);
+                            let lo = dpi_scope.min().min(u32::from(u16::MAX)) as u16;
+                            let hi = dpi_scope.max().min(u32::from(u16::MAX)) as u16;
                             let response = ui.add(
                                 egui::DragValue::new(&mut view.draft.dpi.slots[index].x)
-                                    .range(50..=max_dpi)
-                                    .speed(50)
+                                    .range(lo..=hi)
+                                    .speed(f64::from(step))
                                     .prefix(format!("#{} ", index + 1))
                                     .suffix(" dpi"),
                             );
                             if response.changed() {
-                                view.draft.dpi.slots[index].y = view.draft.dpi.slots[index].x;
+                                let snapped = dpi_scope
+                                    .snap(u32::from(view.draft.dpi.slots[index].x))
+                                    .min(u32::from(u16::MAX))
+                                    as u16;
+                                view.draft.dpi.slots[index].x = snapped;
+                                view.draft.dpi.slots[index].y = snapped;
                             }
                         }
                         if ui
@@ -964,6 +1014,21 @@ impl GuiApp {
                             view.draft.remove_stage();
                         }
                     });
+                    let current = view.draft.dpi.slots[usize::from(view.draft.dpi.current.min(7))].x;
+                    let step = dpi_scope.step_for(u32::from(current));
+                    let label = RichText::new(dpi_scope.describe(u32::from(current)))
+                        .small()
+                        .color(if dpi_scope.validate(u32::from(current)).is_ok() {
+                            p.text_muted
+                        } else {
+                            p.warn
+                        });
+                    ui.label(label).on_hover_text(format!(
+                        "o passo deste valor é {step} dpi; a faixa é {}..={} com passo base {}",
+                        dpi_scope.min(),
+                        dpi_scope.max(),
+                        royuan_codec::dpi::DPI_DEFAULT_STEP
+                    ));
                 });
                 ui.label(
                     RichText::new("0x10 SET_SENSOR_DPI")
@@ -1187,14 +1252,44 @@ impl GuiApp {
                     &view,
                     Field::AngleTune,
                 );
-                ui.horizontal(|ui| {
+                ui.vertical(|ui| {
                     ui.add_enabled_ui(sensor.is_some_and(|s| s.angle_tune), |ui| {
-                        ui.add(
-                            egui::DragValue::new(&mut view.draft.angle_tune)
-                                .range(-90..=90)
-                                .speed(1)
-                                .suffix("°"),
-                        );
+                        ui.horizontal(|ui| {
+                            for window in [AngleRange::Standard, AngleRange::Super] {
+                                if ui
+                                    .selectable_label(
+                                        view.angle_window == window,
+                                        angle_window_label(window),
+                                    )
+                                    .on_hover_text(if window == AngleRange::Super {
+                                        "Super Mode amplia o mostrador para ±90°; o byte 0x18 é o mesmo"
+                                    } else {
+                                        "janela padrão do fornecedor: ±45°"
+                                    })
+                                    .clicked()
+                                {
+                                    view.angle_window = window;
+                                    view.draft.angle_tune =
+                                        clamp_angle(window, view.draft.angle_tune);
+                                }
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            let (min, max) = view.angle_window.bounds();
+                            ui.add(
+                                egui::Slider::new(&mut view.draft.angle_tune, min..=max)
+                                    .suffix("°")
+                                    .text("ângulo"),
+                            );
+                            if ui
+                                .button("Resetar ângulo")
+                                .on_hover_text("grava 0 no mesmo 0x18; não existe comando de reset do sensor")
+                                .clicked()
+                            {
+                                view.draft.angle_tune = 0;
+                                view.angle_window = AngleRange::Standard;
+                            }
+                        });
                     });
                 });
                 ui.label(
@@ -1243,10 +1338,9 @@ impl GuiApp {
                     Field::WheelRelease,
                 );
                 ui.add(
-                    egui::DragValue::new(&mut view.draft.wheel_release)
-                        .range(1..=255)
-                        .speed(1)
-                        .suffix(" ms"),
+                    egui::Slider::new(&mut view.draft.wheel_release, 1..=255)
+                        .suffix(" ms")
+                        .text("emulação da roda"),
                 );
                 ui.label(
                     RichText::new("0x05 SET_WHEEL_RELEASE_TIME")
@@ -1453,5 +1547,20 @@ mod tests {
         let empty = MouseView::empty();
         assert_eq!(declared_stage_count(&empty), None);
         assert!(stage_count_label(&empty).contains("—"));
+    }
+
+    #[test]
+    fn the_angle_window_starts_standard_and_clamps_before_writing() {
+        let view = MouseView::fixture(None);
+        assert_eq!(view.angle_window, AngleRange::Standard);
+        assert_eq!(clamp_angle(AngleRange::Standard, 60), 45);
+        assert_eq!(clamp_angle(AngleRange::Standard, -60), -45);
+        assert_eq!(clamp_angle(AngleRange::Super, 60), 60);
+        assert_eq!(clamp_angle(AngleRange::Super, -60), -60);
+        assert_eq!(clamp_angle(AngleRange::Super, 91), 90);
+        assert_eq!(angle_window_label(AngleRange::Standard), "Standard (±45°)");
+        assert_eq!(angle_window_label(AngleRange::Super), "Super Mode (±90°)");
+        assert!(!AngleRange::Standard.contains(60));
+        assert!(AngleRange::Super.contains(60));
     }
 }

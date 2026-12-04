@@ -28,8 +28,11 @@ use std::path::{Path, PathBuf};
 
 use epomaker_hid::REPORT_LEN;
 use royuan_codec::magnetic::{
-    counts_to_mm, mm_to_counts, MagneticBlock, MagneticField, MagneticModel, Precision,
+    counts_to_mm, mm_to_counts, MagneticBlock, MagneticField, MagneticModel, MmRange, Precision,
     MAGNETIC_HEADER_LEN, MAGNETIC_PAGE_PAYLOAD, MAGNETIC_SET_OPCODE,
+};
+use royuan_codec::travel_setting::{
+    TravelError, TravelSetting, TRAVEL_MAX_MM, TRAVEL_MIN_MM, TRAVEL_STEP_MM,
 };
 use royuan_codec::checksum_bit7;
 
@@ -259,15 +262,59 @@ pub fn same_mm(a: Option<f32>, b: Option<f32>) -> bool {
     }
 }
 
-/// The pure range gate: refuses before any frame exists. `0.09` is outside,
-/// `4.0` is the inclusive ceiling (see [`royuan_codec::magnetic::MmRange`]).
-pub fn range_gate(field: MagneticField, mm: f32) -> Result<(), String> {
-    let range = field.range();
+/// The scientific interval a field's widgets show and [`range_gate`] accepts.
+///
+/// Travel is the supplier's **UI** envelope `0,1..=3,3 mm`, not the wire's
+/// `4,0` ceiling: every device record publishes `travel.max: 3.3` and the
+/// vendor's own dialog hard-caps at `Vd = 3.3`. The other fields keep the
+/// codec's physical envelope.
+pub fn ui_range(field: MagneticField) -> MmRange {
+    match field {
+        MagneticField::Travel => MmRange::VENDOR_TRAVEL,
+        _ => field.range(),
+    }
+}
+
+/// The travel editor's setting: `0,1..=3,3 mm`, step `0,005` by default, or the
+/// model's own step when it declares one.
+pub fn travel_setting(model_step: Option<f32>) -> Result<TravelSetting, TravelError> {
+    TravelSetting::from_model(
+        TRAVEL_MIN_MM,
+        TRAVEL_MAX_MM,
+        model_step,
+        Some(2.0),
+        Some(2.0),
+    )
+}
+
+/// Gate a travel value through the supplier's setting: range **and** step.
+///
+/// `model_step` is the wire precision the block will encode with (`0.01 mm` on
+/// the HE65 V2); passing it means a value the wire cannot hold is refused here
+/// instead of being silently quantised later. With no model step the default
+/// `0,005 mm` applies.
+pub fn travel_gate(mm: f32, model_step: Option<f32>) -> Result<u32, TravelError> {
+    travel_setting(model_step).and_then(|setting| setting.check(mm))
+}
+
+fn range_gate(field: MagneticField, mm: f32) -> Result<(), String> {
+    let range = ui_range(field);
     if !mm.is_finite() {
         return Err(format!(
             "{}: {mm} não é um número de milímetros",
             field_short(field)
         ));
+    }
+    if field == MagneticField::Travel {
+        // The supplier's setting is the authority: it carries both the range
+        // and the 0.005 mm grid; the generic label below stays for the others.
+        if let Err(error) = travel_gate(mm, None) {
+            return Err(format!(
+                "{}: {mm:.3} mm fora da faixa 0,10..=3,30 mm ou do passo (0,005): {error}",
+                field_short(field)
+            ));
+        }
+        return Ok(());
     }
     if !range.contains(mm) {
         return Err(format!(
@@ -284,6 +331,12 @@ pub fn range_gate(field: MagneticField, mm: f32) -> Result<(), String> {
 /// `f32` — but it is quantised before it can be shown as the plan's value.
 pub fn snap_mm(field: MagneticField, mm: f32, precision: Precision) -> Result<f32, String> {
     range_gate(field, mm)?;
+    if field == MagneticField::Travel {
+        // The model's precision is the model step: a value off it would be
+        // silently moved by `counts_to_mm`, so refuse it here instead.
+        travel_gate(mm, Some(precision.mm_per_count()))
+            .map_err(|error| format!("{}: {error}", field_short(field)))?;
+    }
     let counts = mm_to_counts(mm, precision).map_err(|error| error.to_string())?;
     Ok(counts_to_mm(counts, precision))
 }
@@ -1190,6 +1243,8 @@ pub(crate) struct MagneticPage {
     pub(crate) sort: Option<TableSort>,
     /// Destination typed for the read-only CSV export.
     pub(crate) csv_path: String,
+    /// Rascunho do DKS de quatro funções (tabela magnética de 16 bytes).
+    pub(crate) dks: crate::dks_editor::DksDraft,
 }
 
 impl Default for MagneticPage {
@@ -1203,6 +1258,7 @@ impl Default for MagneticPage {
             last: None,
             sort: None,
             csv_path: String::new(),
+            dks: crate::dks_editor::DksDraft::default(),
         }
     }
 }
@@ -1642,7 +1698,16 @@ impl GuiApp {
                 }
             }
         });
-        let range = field.range();
+        let range = ui_range(field);
+        let step = if field == MagneticField::Travel {
+            reading
+                .model
+                .precision
+                .mm_per_count()
+                .max(TRAVEL_STEP_MM)
+        } else {
+            0.01
+        };
         ui.horizontal_wrapped(|ui| {
             ui.label(
                 RichText::new("Valor para as teclas selecionadas")
@@ -1651,14 +1716,14 @@ impl GuiApp {
             );
             ui.add(
                 egui::Slider::new(&mut bulk_value, range.min..=range.max)
-                    .step_by(0.01)
+                    .step_by(f64::from(step))
                     .fixed_decimals(2)
                     .suffix(" mm"),
             );
             ui.add(
                 egui::DragValue::new(&mut bulk_value)
                     .range(range.min..=range.max)
-                    .speed(0.01)
+                    .speed(f64::from(step))
                     .fixed_decimals(2)
                     .suffix(" mm"),
             );
@@ -2123,6 +2188,20 @@ impl GuiApp {
         if let Some(slot) = restore_request {
             self.restore_advanced_key(slot);
         }
+        ui.add_space(6.0);
+        {
+            // DKS de quatro funções: rascunho validado pelo codec, sem frame —
+            // o motor 16-bytes ainda não tem página de escrita nesta UI.
+            let theme = self.theme;
+            let mut dks = self.pages.magnetic.dks;
+            if crate::dks_editor::dks_card(ui, &theme, &mut dks) {
+                self.note(
+                    true,
+                    "DKS de quatro funções atualizado no rascunho (nenhum frame enviado)",
+                );
+            }
+            self.pages.magnetic.dks = dks;
+        }
         let status_line = self
             .pages
             .magnetic
@@ -2380,17 +2459,45 @@ mod tests {
     }
 
     #[test]
-    fn the_range_gate_refuses_009_mm_and_accepts_the_400_ceiling() {
+    fn the_range_gate_refuses_009_and_the_old_400_ceiling_and_accepts_330() {
         assert!(range_gate(MagneticField::Travel, 0.09).is_err());
         assert!(range_gate(MagneticField::Travel, 0.1).is_ok());
-        assert!(range_gate(MagneticField::Travel, 4.0).is_ok());
-        assert!(range_gate(MagneticField::Travel, 4.01).is_err());
-        // The dead zone has its own envelope (0.0..=1.0), not 0.1..=4.0.
+        // O envelope antigo de 4,0 mm saiu da tela: 3,3 é o teto do fornecedor.
+        assert!(range_gate(MagneticField::Travel, 3.3).is_ok());
+        assert!(range_gate(MagneticField::Travel, 3.31).is_err());
+        assert!(range_gate(MagneticField::Travel, 4.0).is_err());
+        // The dead zone has its own envelope (0.0..=1.0).
         assert!(range_gate(MagneticField::DeadZone, 0.0).is_ok());
         assert!(range_gate(MagneticField::DeadZone, 1.0).is_ok());
         assert!(range_gate(MagneticField::DeadZone, 1.01).is_err());
         let error = range_gate(MagneticField::Travel, 0.09).unwrap_err();
-        assert!(error.contains("0.10..=4.00"), "{error}");
+        assert!(error.contains("fora da faixa"), "{error}");
+        assert_eq!(ui_range(MagneticField::Travel), MmRange::VENDOR_TRAVEL);
+        assert_eq!(
+            ui_range(MagneticField::Lift),
+            MagneticField::Lift.range(),
+            "lift continua no envelope físico do codec"
+        );
+    }
+
+    #[test]
+    fn the_travel_step_is_0005_by_default_and_the_model_step_wins() {
+        // Sem step do modelo, vale o 0,005 do fornecedor.
+        assert_eq!(travel_gate(2.005, None), Ok(401));
+        assert!(travel_gate(2.0025, None).is_err());
+        assert!(travel_gate(2.005, Some(0.01)).is_err(), "0,005 não cabe em 0,01");
+        assert_eq!(travel_gate(2.01, Some(0.01)), Ok(201));
+        // O snap recusa em vez de mover em silêncio um valor fora do passo.
+        let error = snap_mm(MagneticField::Travel, 2.005, Precision::Mm0_01).unwrap_err();
+        assert!(error.contains("0.0100"), "{error}");
+        assert_eq!(
+            snap_mm(MagneticField::Travel, 2.01, Precision::Mm0_01).unwrap(),
+            2.01
+        );
+        let setting = travel_setting(None).expect("default do fornecedor");
+        assert_eq!(setting.step, TRAVEL_STEP_MM);
+        assert_eq!(setting.min, TRAVEL_MIN_MM);
+        assert_eq!(setting.max, TRAVEL_MAX_MM);
     }
 
     #[test]
