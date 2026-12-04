@@ -178,6 +178,29 @@ pub fn haptic_scale() -> Scale<u8> {
     )
 }
 
+/// Keyboard lighting brightness: the vendor's five wire levels `0..=4`
+/// (`light_page::BRIGHTNESS_LEVELS`). The words pick three of those five real
+/// levels; the byte sent is still the level, never a percentage.
+pub fn brightness_scale() -> Scale<u8> {
+    scale(
+        "brilho",
+        "nível",
+        [(Level::Low, 0u8), (Level::Medium, 2), (Level::High, 4)],
+        |value| format!("nível {value}"),
+    )
+}
+
+/// Effect speed, the same `0..=4` range: 0 is the slowest the firmware has and
+/// 4 the fastest, so the shortcut adds no speed the board lacks.
+pub fn speed_scale() -> Scale<u8> {
+    scale(
+        "velocidade",
+        "nível",
+        [(Level::Low, 0u8), (Level::Medium, 2), (Level::High, 4)],
+        |value| format!("nível {value}"),
+    )
+}
+
 fn scale<V: Copy>(
     knob: &'static str,
     unit: &'static str,
@@ -280,6 +303,19 @@ mod tests {
         }
         // The haptic scale never offers 0: that level turns the feature off.
         assert!(haptic_scale().points.iter().all(|point| point.value != 0));
+        // Lighting brightness and speed use the vendor's own 0..=4 range.
+        for scale in [brightness_scale(), speed_scale()] {
+            for point in &scale.points {
+                assert!(
+                    (0..=crate::light_page::BRIGHTNESS_LEVEL_MAX).contains(&point.value),
+                    "{} {} fora de 0..=4",
+                    scale.knob,
+                    point.value
+                );
+            }
+        }
+        assert_eq!(brightness_scale().pick(Level::Medium), 2);
+        assert_eq!(speed_scale().pick(Level::High), 4);
     }
 
     #[test]

@@ -324,6 +324,7 @@ mod tests {
             layer,
             at: format!("00:00:{:02}.000", (at_ms / 1000) % 60),
             at_ms,
+            synthetic: false,
         }
     }
 
@@ -336,6 +337,7 @@ mod tests {
             layer: 1,
             at: "00:00:00.000".to_string(),
             at_ms,
+            synthetic: false,
         }
     }
 

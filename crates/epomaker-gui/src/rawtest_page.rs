@@ -6,8 +6,10 @@
 //! drift apart.
 
 #[allow(unused_imports)]
+use crate::clicksound::ClickSound;
 use crate::prelude::*;
-use crate::rawinput::{InputKind, RawPanel, InputNode};
+use crate::rawinput::{InputKind, InputNode, RawPanel};
+use crate::simulation;
 
 /// What the shell knows and the panel needs; read before the page borrows
 /// itself out of `Pages`, so the page never touches `GuiApp`.
@@ -25,12 +27,18 @@ pub(crate) struct RawTestContext {
 
 pub(crate) struct RawTestPage {
     pub panel: RawPanel,
+    /// Switch and system player of the optional click sound.
+    pub sound: ClickSound,
+    /// The simulation mode: synthetic rows instead of evdev. Off by default.
+    pub simulate: bool,
 }
 
 impl RawTestPage {
     pub fn new(kind: InputKind) -> Self {
         Self {
             panel: RawPanel::new(kind),
+            sound: ClickSound::load(),
+            simulate: false,
         }
     }
 
@@ -47,7 +55,14 @@ impl RawTestPage {
         let theme = ctx.theme;
         let p = theme.palette;
         self.panel.set_layer(ctx.profile + 1);
-        if self.panel.drain() || self.panel.is_listening() {
+        let presses_before = press_count(&self.panel.events);
+        let received = self.panel.drain();
+        if received {
+            // One beep per batch: a held key is many presses in a few frames.
+            let presses = press_count(&self.panel.events).saturating_sub(presses_before);
+            self.sound.play(presses);
+        }
+        if received || self.panel.is_listening() {
             ui.ctx().request_repaint_after(Duration::from_millis(120));
         }
         // First visit with a real board: list the nodes without opening one.
@@ -61,6 +76,12 @@ impl RawTestPage {
             if self.panel.is_listening() {
                 widgets::pill(ui, &theme, "escutando", PillTone::Ok);
             }
+            if self.simulate {
+                widgets::pill(ui, &theme, "simulação · linhas sintéticas", PillTone::Warn);
+            }
+            if self.sound.enabled && self.sound.available() {
+                widgets::pill(ui, &theme, "som de clique", PillTone::Info);
+            }
         });
         ui.add_space(theme.spacing.sm);
         ui.label(
@@ -73,8 +94,30 @@ impl RawTestPage {
         self.controls(ui, &theme, ctx, title, action_label);
 
         ui.add_space(theme.spacing.md);
-        let empty = self.panel.empty_reason(ctx.has_board, ctx.demo);
+        let empty = if self.simulate && !self.panel.events.is_empty() {
+            None
+        } else {
+            self.panel.empty_reason(ctx.has_board, ctx.demo)
+        };
         match empty {
+            Some(_) if self.simulate => {
+                widgets::card(ui, &theme, "Modo de simulação", None, |ui| {
+                    ui.label(
+                        RichText::new(simulation::description(self.panel.kind))
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add_space(theme.spacing.xs);
+                    ui.label(
+                        RichText::new(
+                            "Cada rodada entra no mesmo log e nos mesmos contadores, marcada \
+                             como sintética na coluna Origem; nada é aberto em /dev/input.",
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                    );
+                });
+            }
             Some(reason) => {
                 widgets::card(ui, &theme, "Nada para mostrar ainda", None, |ui| {
                     ui.label(
@@ -171,6 +214,33 @@ impl RawTestPage {
                     self.panel.clear();
                 }
             });
+            ui.add_space(theme.spacing.xs);
+            ui.horizontal_wrapped(|ui| {
+                let mut simulate = self.simulate;
+                if widgets::switch(ui, theme, &mut simulate, "simulação").changed() {
+                    self.simulate = simulate;
+                    if simulate {
+                        // A real listener next to synthetic rows would mix two
+                        // sources with no way to tell them apart: stop it.
+                        self.panel.stop();
+                    }
+                }
+                if self.simulate && ui.button("Injetar uma rodada").clicked() {
+                    simulation::inject(&mut self.panel);
+                    self.sound.play(simulation::presses(self.panel.kind));
+                    ui.ctx().request_repaint();
+                }
+                if self.simulate {
+                    ui.label(
+                        RichText::new(simulation::description(self.panel.kind))
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                    );
+                }
+            });
+            ui.add_space(theme.spacing.xs);
+            self.sound
+                .controls(ui, theme, self.simulate || !self.panel.events.is_empty());
             if let Some(node) = self
                 .panel
                 .selected
@@ -196,11 +266,18 @@ impl RawTestPage {
             Some("fluxo de eventos ao vivo · mais recente primeiro"),
             |ui| {
             egui::Grid::new(format!("raw-grid-{}", self.panel.kind.label_pt()))
-                .num_columns(5)
+                .num_columns(6)
                 .striped(true)
                 .spacing([24.0, 6.0])
                 .show(ui, |ui| {
-                    for column in ["Tecla / eixo", "Código", "Ação", "Camada", "Instante"] {
+                    for column in [
+                        "Tecla / eixo",
+                        "Código",
+                        "Ação",
+                        "Camada",
+                        "Instante",
+                        "Origem",
+                    ] {
                         ui.label(
                             RichText::new(column)
                                 .size(theme.type_scale.micro)
@@ -236,6 +313,11 @@ impl RawTestPage {
                                 .size(theme.type_scale.mono)
                                 .color(p.text_muted),
                         );
+                        ui.label(
+                            RichText::new(if event.synthetic { "sim" } else { "evdev" })
+                                .size(theme.type_scale.micro)
+                                .color(if event.synthetic { p.warn } else { p.text_faint }),
+                        );
                         ui.end_row();
                     }
                 });
@@ -250,6 +332,15 @@ impl RawTestPage {
             );
         });
     }
+}
+
+/// Key/button presses (value 1, not repeats) in a log. Relative axes and
+/// releases are not clicks.
+fn press_count(events: &[crate::rawinput::RawEvent]) -> usize {
+    events
+        .iter()
+        .filter(|event| !event.relative && event.value == 1)
+        .count()
 }
 
 fn node_label(node: &InputNode) -> String {
@@ -281,5 +372,29 @@ mod tests {
             kind: InputKind::Keyboard,
         };
         assert_eq!(node_label(&node), "3151:5030 — HE65 (/dev/input/event3)");
+    }
+
+    #[test]
+    fn a_press_counts_once_and_motion_or_release_does_not() {
+        let mut panel = RawPanel::new(InputKind::Mouse);
+        simulation::inject(&mut panel);
+        assert_eq!(press_count(&panel.events), 1, "só o BTN_LEFT down conta");
+        let keys = simulation::events(InputKind::Keyboard, 1, 0);
+        assert_eq!(press_count(&keys), 3);
+    }
+
+    #[test]
+    fn the_shared_panel_carries_the_simulation_and_the_sound() {
+        let source = include_str!("rawtest_page.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        assert!(source.contains("simulation::inject"));
+        assert!(source.contains("sound.play"));
+        assert!(source.contains("sound\n                .controls") || source.contains("sound.controls"));
+        // The simulation stops the real reader instead of mixing sources.
+        assert!(source.contains("self.panel.stop()"));
+        // Rows say where they came from.
+        assert!(source.contains("\"sim\"") && source.contains("\"evdev\""));
     }
 }

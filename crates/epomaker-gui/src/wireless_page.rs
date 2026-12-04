@@ -270,6 +270,103 @@ impl WirelessPanel {
     }
 }
 
+/// How bad the pairing picture looks. Deliberately a UI tone, not a device
+/// error code: the board's `0x8F` byte has no vendor meaning to copy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkTone {
+    /// The slot read shows this key is not the pairing key: the receiver has
+    /// nothing to detect.
+    Missing,
+    /// The pairing bytes are in the slot; the byte is still unproven.
+    InSlot,
+    /// No slot read: nothing can be said yet.
+    Unverified,
+}
+
+/// The card's own words about pairing, built only from what was read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PairingNote {
+    pub headline: String,
+    pub detail: String,
+    pub tone: LinkTone,
+}
+
+fn status_text(status: Option<&Result<u8, String>>) -> String {
+    match status {
+        Some(Ok(code)) => format!("0x8F devolveu o byte de conexão {code}, cru"),
+        Some(Err(error)) => format!("0x8F não respondeu: {error}"),
+        None => "0x8F ainda não foi lido nesta sessão".to_string(),
+    }
+}
+
+/// What this panel can honestly say about a pairing key.
+///
+/// The `0x8F` byte is read by the vendor and never interpreted, so it is never
+/// turned into "paired"/"not paired". What *is* checkable is the slot: a key
+/// that does not carry `0x0E 0x01 <target> 0` cannot start a pairing, which is
+/// exactly the case that reads as "the receiver never saw the paired device".
+/// `None` for a link function — this note is about pairing only.
+pub fn pairing_note(
+    function: ConnectionFunction,
+    read: Option<[u8; 4]>,
+    status: Option<&Result<u8, String>>,
+) -> Option<PairingNote> {
+    let ConnectionFunction::Pair(pairing) = function else {
+        return None;
+    };
+    let wanted = ConnectionFunction::Pair(pairing).encode().ok()?;
+    let (headline, what) = match pairing {
+        wireless::Pairing::Wireless24G => (
+            "o receptor 2.4G não detectou o pareado",
+            "o pareamento do receptor 2.4G",
+        ),
+        wireless::Pairing::Bluetooth => ("Bluetooth não detectado", "o pareamento Bluetooth"),
+    };
+    let read = match read {
+        None => {
+            return Some(PairingNote {
+                headline: "pareado não verificado: leia o slot desta tecla".to_string(),
+                detail: format!(
+                    "sem os quatro bytes gravados não há como dizer se esta tecla dispara {what}; \
+                     {} — o byte sozinho não é prova de nada.",
+                    status_text(status)
+                ),
+                tone: LinkTone::Unverified,
+            })
+        }
+        Some(bytes) => bytes,
+    };
+    let held = ConnectionFunction::decode(read);
+    let holds_wanted = held == Some(ConnectionFunction::Pair(pairing));
+    if holds_wanted {
+        return Some(PairingNote {
+            headline: "pareamento gravado nesta tecla".to_string(),
+            detail: format!(
+                "os bytes {} são {what}; {} e o fornecedor não nomeia nenhum valor, então esta \
+                 GUI não afirma que o pareado foi detectado — pressione a tecla e observe o LED \
+                 do receptor.",
+                frame::hex(&wanted),
+                status_text(status)
+            ),
+            tone: LinkTone::InSlot,
+        });
+    }
+    let held_text = match held {
+        Some(function) => format!("está gravada como {} ({})", function.label(), frame::hex(&read)),
+        None => format!("guarda {}, que não é função 0x0E", frame::hex(&read)),
+    };
+    Some(PairingNote {
+        headline: headline.to_string(),
+        detail: format!(
+            "esta tecla {held_text}, não como {what} ({}); enquanto o slot não tiver esses \
+             bytes, a tecla não inicia o pareamento e o receptor não tem o que detectar. {}.",
+            frame::hex(&wanted),
+            status_text(status)
+        ),
+        tone: LinkTone::Missing,
+    })
+}
+
 /// The dialog rows for one link change.
 pub(crate) fn confirm_view(plan: &WirelessPlan) -> ConfirmView {
     let primary = if plan.dry_run {
@@ -618,6 +715,29 @@ impl GuiApp {
                         );
                     }
                 }
+                if let Some(note) = pairing_note(
+                    panel.function(),
+                    panel.before_for(panel.profile, panel.slot),
+                    panel.status.as_ref(),
+                ) {
+                    ui.add_space(4.0);
+                    let colour = match note.tone {
+                        LinkTone::Missing => p.warn,
+                        LinkTone::InSlot => p.text_muted,
+                        LinkTone::Unverified => p.text_faint,
+                    };
+                    ui.label(
+                        RichText::new(&note.headline)
+                            .size(theme.type_scale.small)
+                            .color(colour)
+                            .strong(),
+                    );
+                    ui.label(
+                        RichText::new(&note.detail)
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                    );
+                }
                 ui.add_space(4.0);
                 // 8K: control present, refusal from the codec in the tooltip.
                 ui.horizontal_wrapped(|ui| {
@@ -879,5 +999,69 @@ mod tests {
             page_frame(royuan_codec::Family::Yc500, 0, 1).expect("página")[0],
             0x89
         );
+    }
+
+    #[test]
+    fn a_slot_without_the_pairing_bytes_says_the_receiver_did_not_see_it() {
+        // 2.4G pairing chosen, slot holds an ordinary key.
+        let note = pairing_note(
+            ConnectionFunction::Pair(wireless::Pairing::Wireless24G),
+            Some([0x04, 0x00, 0x00, 0x00]),
+            Some(&Ok(0x07)),
+        )
+        .expect("pairing tem nota");
+        assert_eq!(note.tone, LinkTone::Missing);
+        assert_eq!(note.headline, "o receptor 2.4G não detectou o pareado");
+        assert!(note.detail.contains("não é função 0x0E"));
+        assert!(note.detail.contains("byte de conexão 7"));
+
+        // BT pairing chosen, slot holds the 2.4G pairing bytes: still wrong key.
+        let note = pairing_note(
+            ConnectionFunction::Pair(wireless::Pairing::Bluetooth),
+            Some([0x0E, 0x01, 0x00, 0x00]),
+            None,
+        )
+        .expect("pairing tem nota");
+        assert_eq!(note.tone, LinkTone::Missing);
+        assert_eq!(note.headline, "Bluetooth não detectado");
+        assert!(note.detail.contains("pair 2.4g"));
+        assert!(note.detail.contains("0e 01 01 00"));
+    }
+
+    #[test]
+    fn the_pairing_bytes_in_the_slot_do_not_get_a_fabricated_status() {
+        let note = pairing_note(
+            ConnectionFunction::Pair(wireless::Pairing::Bluetooth),
+            Some([0x0E, 0x01, 0x01, 0x00]),
+            Some(&Ok(0x8F)),
+        )
+        .expect("pairing tem nota");
+        assert_eq!(note.tone, LinkTone::InSlot);
+        assert!(note.headline.contains("pareamento gravado"));
+        assert!(note.detail.contains("não nomeia nenhum valor"));
+        assert!(!note.detail.contains("pareado com sucesso"));
+    }
+
+    #[test]
+    fn without_a_slot_read_the_note_admits_it() {
+        let note = pairing_note(
+            ConnectionFunction::Pair(wireless::Pairing::Wireless24G),
+            None,
+            Some(&Err("timeout".to_string())),
+        )
+        .expect("pairing tem nota");
+        assert_eq!(note.tone, LinkTone::Unverified);
+        assert!(note.headline.contains("leia o slot"));
+        assert!(note.detail.contains("timeout"));
+    }
+
+    #[test]
+    fn a_link_function_has_no_pairing_note() {
+        assert!(pairing_note(
+            ConnectionFunction::Link(wireless::Link::Wireless24G),
+            Some([0x0E, 0x00, 0x05, 0x00]),
+            None,
+        )
+        .is_none());
     }
 }

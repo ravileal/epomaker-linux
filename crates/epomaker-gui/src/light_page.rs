@@ -40,6 +40,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 use crate::effectlib;
+use crate::qualitative;
 use crate::widgets::canvas;
 use royuan_codec::effects::{self, Effect as CodecEffect, SledEffect};
 use royuan_codec::kboption::{self, Yc500KbOption};
@@ -1372,6 +1373,23 @@ pub fn power_save_read_only(family: Family) -> bool {
     family == Family::Gen2
 }
 
+/// Shown wherever a light write is paused because the board is in power save.
+pub const POWER_SAVE_EDIT_LOCK: &str =
+    "power save ativo: a placa entra em economia e pode não responder à escrita de luz; a edição \
+     fica bloqueada até você sair do modo (a leitura continua liberada)";
+
+/// Reason a light write is paused, from the last power-save reading alone.
+///
+/// Only a reading that says the mode is on locks anything: a desired-but-not-
+/// written switch or a failed read is not a state of the board, and inventing
+/// a lock from it would block editing for no measured reason.
+pub fn power_save_lock(reading: Option<&PowerSaveReading>) -> Option<&'static str> {
+    match reading {
+        Some(reading) if reading.power_save => Some(POWER_SAVE_EDIT_LOCK),
+        _ => None,
+    }
+}
+
 /// A yc500 power-save write (`SET_KBOPTION 0x06`, byte 4 only changed).
 #[derive(Clone, Debug)]
 pub struct PowerSavePlan {
@@ -1762,10 +1780,55 @@ impl LightPage {
                     .small()
                     .color(p.text_muted),
                 );
-                ui.add(
-                    egui::Slider::new(&mut self.draft.speed, 0..=SPEED_MAX)
-                        .text("Velocidade (0 lento · 4 rápido)"),
+                if let Some(picked) = qualitative::buttons(
+                    ui,
+                    &qualitative::brightness_scale(),
+                    self.draft.brightness,
+                ) {
+                    if let Err(error) = self.draft.set_field(
+                        field_family,
+                        LightField::Brightness,
+                        u16::from(picked),
+                    ) {
+                        self.notice = Some((false, error.to_string()));
+                    }
+                }
+                let mut speed = self.draft.speed;
+                if ui
+                    .add(
+                        egui::Slider::new(&mut speed, 0..=SPEED_MAX)
+                            .text("Velocidade (0 lento · 4 rápido)"),
+                    )
+                    .changed()
+                {
+                    if let Err(error) =
+                        self.draft
+                            .set_field(field_family, LightField::Speed, u16::from(speed))
+                    {
+                        self.notice = Some((false, error.to_string()));
+                    }
+                }
+                if let Some(picked) =
+                    qualitative::buttons(ui, &qualitative::speed_scale(), self.draft.speed)
+                {
+                    if let Err(error) =
+                        self.draft
+                            .set_field(field_family, LightField::Speed, u16::from(picked))
+                    {
+                        self.notice = Some((false, error.to_string()));
+                    }
+                }
+                ui.label(
+                    RichText::new(format!(
+                        "nível {} de {} · 0 é o mais lento que o firmware tem, {} o mais rápido",
+                        self.draft.speed,
+                        SPEED_MAX,
+                        SPEED_MAX
+                    ))
+                    .small()
+                    .color(p.text_muted),
                 );
+                qualitative::note(ui, theme);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
                         RichText::new("Light Play Mode (opção 0..=15)")
@@ -1950,15 +2013,23 @@ impl LightPage {
         ui.add_space(theme.spacing.md);
 
         ui.horizontal(|ui| {
-            if widgets::primary_button(ui, theme, "Montar plano").clicked() {
+            let lock = power_save_lock(self.power_save.as_ref());
+            if ui
+                .add_enabled(lock.is_none(), egui::Button::new("Montar plano"))
+                .on_disabled_hover_text(lock.unwrap_or(""))
+                .clicked()
+            {
                 *request = Some(LightRequest::Plan);
             }
             ui.label(
-                RichText::new(
-                    "O plano mostra o frame exato; sem confirmar, nenhum byte sai do processo.",
-                )
+                RichText::new(match lock {
+                    Some(_) => POWER_SAVE_EDIT_LOCK,
+                    None => {
+                        "O plano mostra o frame exato; sem confirmar, nenhum byte sai do processo."
+                    }
+                })
                 .small()
-                .color(p.text_muted),
+                .color(if lock.is_some() { p.warn } else { p.text_muted }),
             );
         });
     }
@@ -2266,7 +2337,13 @@ impl LightPage {
                         if ui.button("Ler luz lateral (0x88)").clicked() {
                             *request = Some(LightRequest::ReadSled);
                         }
-                        if widgets::primary_button(ui, theme, "Montar plano da luz lateral")
+                        let lock = power_save_lock(self.power_save.as_ref());
+                        if ui
+                            .add_enabled(
+                                lock.is_none(),
+                                egui::Button::new("Montar plano da luz lateral"),
+                            )
+                            .on_disabled_hover_text(lock.unwrap_or(""))
                             .clicked()
                         {
                             *request = Some(LightRequest::PlanSled);
@@ -2362,6 +2439,17 @@ impl LightPage {
                             .small()
                             .color(p.text_muted),
                         );
+                        if power_save_lock(self.power_save.as_ref()).is_some() {
+                            ui.label(
+                                RichText::new(format!(
+                                    "{POWER_SAVE_EDIT_LOCK}. Este modelo não tem saída por \
+                                     escrita: o gen2 não publica o setter, então só o botão \
+                                     físico do teclado tira a placa do modo."
+                                ))
+                                .small()
+                                .color(p.warn),
+                            );
+                        }
                     }
                     Some(_) => {
                         let base_ready = self
@@ -2369,6 +2457,35 @@ impl LightPage {
                             .as_ref()
                             .and_then(|reading| reading.base.as_ref())
                             .is_some();
+                        if let Some(reason) = power_save_lock(self.power_save.as_ref()) {
+                            ui.label(
+                                RichText::new(reason)
+                                    .size(theme.type_scale.small)
+                                    .color(p.warn),
+                            );
+                            ui.label(
+                                RichText::new(
+                                    "Sair do modo prepara o mesmo SET_KBOPTION 0x06 com o byte 4 \
+                                     desligado; o resto do bloco vem da última leitura.",
+                                )
+                                .size(theme.type_scale.micro)
+                                .color(p.text_faint),
+                            );
+                            let can_exit = base_ready;
+                            if ui
+                                .add_enabled(
+                                    can_exit,
+                                    egui::Button::new("Sair do modo (desligar power save)"),
+                                )
+                                .on_disabled_hover_text(
+                                    "leia o bloco KB option (0x86) antes de escrever",
+                                )
+                                .clicked()
+                            {
+                                self.power_save_desired = false;
+                                *request = Some(LightRequest::PlanPowerSave);
+                            }
+                        }
                         widgets::switch(ui, theme, &mut self.power_save_desired, "Power save");
                         if !base_ready {
                             ui.label(
@@ -2468,7 +2585,15 @@ impl LightPage {
                 self.grid(ui, theme);
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    if widgets::primary_button(ui, theme, "Montar plano por tecla").clicked() {
+                    let lock = power_save_lock(self.power_save.as_ref());
+                    if ui
+                        .add_enabled(
+                            lock.is_none(),
+                            egui::Button::new("Montar plano por tecla"),
+                        )
+                        .on_disabled_hover_text(lock.unwrap_or(""))
+                        .clicked()
+                    {
                         *request = Some(LightRequest::PlanPerKey);
                     }
                     if let Some(plan) = &self.last_plan {
@@ -4364,5 +4489,47 @@ mod tests {
         effectlib::delete(&renamed).expect("apaga");
         assert!(effectlib::list(&dir).expect("lista").is_empty());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn power_save_locks_writes_only_from_a_reading_that_says_on() {
+        let mut page = LightPage::default();
+        assert!(power_save_lock(page.power_save.as_ref()).is_none());
+        // A desired switch that was never written is not a board state.
+        page.power_save_desired = true;
+        assert!(power_save_lock(page.power_save.as_ref()).is_none());
+        page.power_save = Some(PowerSaveReading {
+            family: Family::Yc500,
+            power_save: true,
+            base: None,
+            read_only: false,
+            opcode: 0x86,
+        });
+        let reason = power_save_lock(page.power_save.as_ref()).expect("bloqueia");
+        assert!(reason.contains("power save ativo"));
+        assert!(reason.contains("edição fica bloqueada"));
+        // The gen2 reading is read-only, so the lock never offers a write there.
+        page.power_save = Some(PowerSaveReading {
+            family: Family::Gen2,
+            power_save: true,
+            base: None,
+            read_only: true,
+            opcode: 0x85,
+        });
+        assert!(power_save_lock(page.power_save.as_ref()).is_some());
+        assert!(power_save_read_only(Family::Gen2));
+    }
+
+    #[test]
+    fn brightness_and_speed_carry_the_three_word_shortcut() {
+        let source = include_str!("light_page.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        assert!(source.contains("qualitative::brightness_scale"));
+        assert!(source.contains("qualitative::speed_scale"));
+        // The buttons sit next to the sliders, not instead of them.
+        assert!(source.contains("egui::Slider::new(&mut level"));
+        assert!(source.contains("egui::Slider::new(&mut speed"));
     }
 }

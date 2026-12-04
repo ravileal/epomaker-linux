@@ -1291,6 +1291,7 @@ mod tests {
             layer: 1,
             at: "00:00:00.000".to_string(),
             at_ms: 1_000,
+            synthetic: false,
         };
         assert!(app.pages.mouse.wizard.observe(&left));
         paint(&mut app, |app, ui| app.mouse_tab(ui));
@@ -1835,5 +1836,83 @@ mod tests {
         macro_app.selection = Some(Selection::Demo);
         macro_app.load_sample();
         paint(&mut macro_app, |app, ui| app.macro_tab(ui));
+    }
+
+    #[test]
+    fn the_discovery_panel_tracks_the_job_with_its_own_phase() {
+        use crate::discovery::DiscoveryPhase;
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        assert_eq!(app.discovery_phase, DiscoveryPhase::Ready { boards: 0 });
+        app.handle(Msg::Boards(Err("hidraw negado".to_string())));
+        assert_eq!(
+            app.discovery_phase,
+            DiscoveryPhase::Failed {
+                reason: "hidraw negado".to_string()
+            }
+        );
+        assert!(app.discovery_phase.covers_list());
+        app.handle(Msg::Boards(Ok(vec![])));
+        assert_eq!(app.discovery_phase, DiscoveryPhase::Ready { boards: 0 });
+        assert!(!app.discovery_phase.covers_list());
+    }
+
+    #[test]
+    fn the_discovery_window_paints_connecting_loaded_and_failed() {
+        use crate::discovery::DiscoveryPhase;
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.discovery_open = true;
+        for phase in [
+            DiscoveryPhase::Scanning,
+            DiscoveryPhase::Failed {
+                reason: "permissão negada em /dev/hidraw0".to_string(),
+            },
+            DiscoveryPhase::Ready { boards: 0 },
+            DiscoveryPhase::Ready { boards: 1 },
+        ] {
+            app.discovery_phase = phase;
+            app.boards.clear();
+            paint(&mut app, |app, ui| app.discovery_window(ui.ctx()));
+        }
+    }
+
+    #[test]
+    fn the_light_tabs_paint_with_power_save_locking_the_writes() {
+        use crate::light_page::{LightTab, PowerSaveReading};
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.tab = Tab::Light;
+        app.pages.light.power_save = Some(PowerSaveReading {
+            family: royuan_codec::Family::Yc500,
+            power_save: true,
+            base: None,
+            read_only: false,
+            opcode: 0x86,
+        });
+        app.pages.light.tab = LightTab::Light;
+        paint(&mut app, |app, ui| app.show_light(ui));
+        app.pages.light.tab = LightTab::Edit;
+        paint(&mut app, |app, ui| app.show_light(ui));
+    }
+
+    #[test]
+    fn both_test_pages_paint_the_simulation_rows_and_the_absent_sound() {
+        use crate::clicksound::ClickSound;
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.pages.keytest.page.simulate = true;
+        app.pages.keytest.page.sound = ClickSound::with_player(None, true);
+        app.pages.mousetest.page.simulate = true;
+        app.pages.mousetest.page.sound = ClickSound::with_player(None, true);
+        crate::simulation::inject(&mut app.pages.keytest.page.panel);
+        crate::simulation::inject(&mut app.pages.mousetest.page.panel);
+        paint(&mut app, |app, ui| app.show_keytest(ui));
+        paint(&mut app, |app, ui| app.show_mousetest(ui));
+        // The absent reason is what the page shows, not a silent no-op.
+        assert!(app
+            .pages
+            .keytest
+            .page
+            .sound
+            .unavailable_reason()
+            .unwrap()
+            .contains("nenhum reprodutor"));
     }
 }

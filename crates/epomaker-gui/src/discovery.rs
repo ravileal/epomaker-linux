@@ -14,6 +14,7 @@
 
 use crate::device::BoardInfo;
 use crate::theme::Theme;
+use crate::widgets::PillTone;
 
 /// One row of the discovery list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -112,15 +113,219 @@ pub fn summary(boards: &[BoardInfo]) -> String {
     }
 }
 
-/// Draw the list. Returns the index of a row whose button was clicked.
-pub fn panel(ui: &mut egui::Ui, theme: &Theme, boards: &[BoardInfo]) -> Option<usize> {
+/// Where the discovery panel is right now: idle, enumerating, done or refused.
+///
+/// This is *only* the enumeration/connection state the panel drives with the
+/// existing `Job` — it is not a transport handshake, because discovery never
+/// opens one. Reading a page or writing a slot still shows up as a job in the
+/// top bar; the panel says so instead of pretending to be connected.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DiscoveryPhase {
+    /// Nothing was enumerated yet in this session.
+    Idle,
+    /// `device::scan` is running on the worker.
+    Scanning,
+    /// The last scan answered with this many compatible boards.
+    Ready { boards: usize },
+    /// The scan itself failed (no HID access, sysfs refused, …).
+    Failed { reason: String },
+}
+
+impl DiscoveryPhase {
+    /// The phase right after a synchronous scan at startup.
+    pub fn from_boards(boards: &[BoardInfo]) -> Self {
+        Self::Ready {
+            boards: boards.len(),
+        }
+    }
+
+    /// Short word for the pill: `conectando`, `lido`, `falhou`, `ocioso`.
+    pub fn word(&self) -> &'static str {
+        match self {
+            Self::Idle => "ocioso",
+            Self::Scanning => "conectando",
+            Self::Ready { boards: 0 } => "lido · vazio",
+            Self::Ready { .. } => "lido",
+            Self::Failed { .. } => "falhou",
+        }
+    }
+
+    pub fn tone(&self) -> PillTone {
+        match self {
+            Self::Idle => PillTone::Muted,
+            Self::Scanning => PillTone::Info,
+            Self::Ready { boards: 0 } => PillTone::Warn,
+            Self::Ready { .. } => PillTone::Ok,
+            Self::Failed { .. } => PillTone::Danger,
+        }
+    }
+
+    /// The line under the pill: what happened and what the panel is waiting for.
+    pub fn line(&self) -> String {
+        match self {
+            Self::Idle => {
+                "ainda não enumerado nesta sessão; \"Procurar de novo\" lê o HID do sistema".to_string()
+            }
+            Self::Scanning => {
+                "enumerando o HID do sistema: só a lista de interfaces é lida; nenhum transporte \
+                 é aberto e nenhuma página é lida"
+                    .to_string()
+            }
+            Self::Ready { boards: 0 } => {
+                "a enumeração terminou sem nenhum par compatível; o que fazer está logo abaixo"
+                    .to_string()
+            }
+            Self::Ready { boards } => format!(
+                "{boards} par(es) compatível(is) na lista; escolher uma linha não abre transporte — \
+                 ler ou gravar vira job na barra do topo"
+            ),
+            Self::Failed { reason } => format!(
+                "a enumeração falhou: {reason}; nada foi aberto e a lista anterior foi mantida"
+            ),
+        }
+    }
+
+    /// True while the panel covers the list with its own state.
+    pub fn covers_list(&self) -> bool {
+        matches!(self, Self::Scanning | Self::Failed { .. })
+    }
+
+    /// Title and detail the overlay paints over the list area.
+    pub fn overlay_text(&self) -> Option<(String, String)> {
+        match self {
+            Self::Scanning => Some((
+                "Conectando…".to_string(),
+                "enumerando o HID do sistema (só leitura de interfaces)".to_string(),
+            )),
+            Self::Failed { reason } => Some((
+                "A enumeração falhou".to_string(),
+                format!("{reason} — corrija o acesso ao HID e clique em \"Procurar de novo\""),
+            )),
+            _ => None,
+        }
+    }
+
+    /// Whether the list underneath should be hidden (the overlay owns the area).
+    pub fn hides_rows(&self) -> bool {
+        self.covers_list()
+    }
+}
+
+/// The panel's own empty state: what is missing, and what the operator can do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EmptyState {
+    pub title: &'static str,
+    pub lead: &'static str,
+    pub steps: &'static [&'static str],
+}
+
+/// Shown when the scan found no compatible pair. Every step is an action the
+/// operator can take on this machine; no device is invented to fill the list.
+pub const EMPTY: EmptyState = EmptyState {
+    title: "Nenhum dispositivo compatível no HID",
+    lead: "O painel só mostra pares que o catálogo conhece. Um teclado ligado não basta: o \
+           kernel precisa enumerar o par USB que esta lista procura.",
+    steps: &[
+        "confira o cabo ou o receptor 2.4G: no modo sem fio o kernel enumera o par do receptor, \
+         não o da placa",
+        "leia o HID sem root: o usuário precisa de acesso a /dev/hidraw* (grupo plugdev ou uma \
+         regra udev)",
+        "fechar o aplicativo oficial do fabricante: dois processos não seguram a mesma interface",
+        "clique em \"Procurar de novo\" depois de reconectar; a varredura não abre transporte",
+    ],
+};
+
+/// The card the panel draws instead of rows when the list is empty.
+pub fn empty_card(ui: &mut egui::Ui, theme: &Theme) {
     let p = theme.palette;
     ui.label(
-        egui::RichText::new(summary(boards))
+        egui::RichText::new(EMPTY.title)
+            .size(theme.type_scale.body)
+            .color(p.text),
+    );
+    ui.label(
+        egui::RichText::new(EMPTY.lead)
             .size(theme.type_scale.small)
             .color(p.text_muted),
     );
+    ui.add_space(theme.spacing.xs);
+    for step in EMPTY.steps {
+        ui.label(
+            egui::RichText::new(format!("• {step}"))
+                .size(theme.type_scale.micro)
+                .color(p.text_muted),
+        );
+    }
+}
+
+/// Draw the status pill and its line. Always visible, so the panel never leaves
+/// the operator guessing whether the last enumeration worked.
+pub fn status(ui: &mut egui::Ui, theme: &Theme, phase: &DiscoveryPhase) {
+    ui.horizontal_wrapped(|ui| {
+        crate::widgets::pill(ui, theme, phase.word(), phase.tone());
+        ui.label(
+            egui::RichText::new(phase.line())
+                .size(theme.type_scale.micro)
+                .color(theme.palette.text_muted),
+        );
+    });
+}
+
+/// Cover the list area with the panel's own state (connecting / failed).
+pub fn overlay(ui: &mut egui::Ui, theme: &Theme, phase: &DiscoveryPhase) {
+    let Some((title, detail)) = phase.overlay_text() else {
+        return;
+    };
+    let p = theme.palette;
+    let rect = ui.available_rect_before_wrap();
+    let height = rect.height().max(72.0);
+    let rect = egui::Rect::from_min_size(rect.min, egui::Vec2::new(rect.width(), height));
+    ui.allocate_rect(rect, egui::Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, egui::CornerRadius::same(0), p.surface);
+    painter.text(
+        rect.center() - egui::Vec2::new(0.0, 10.0),
+        egui::Align2::CENTER_CENTER,
+        title,
+        egui::FontId::new(theme.type_scale.body, egui::FontFamily::Proportional),
+        p.text,
+    );
+    painter.text(
+        rect.center() + egui::Vec2::new(0.0, 14.0),
+        egui::Align2::CENTER_CENTER,
+        detail,
+        egui::FontId::new(theme.type_scale.micro, egui::FontFamily::Proportional),
+        p.text_muted,
+    );
+    if matches!(phase, DiscoveryPhase::Scanning) {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(120));
+    }
+}
+
+/// Draw the list. Returns the index of a row whose button was clicked.
+pub fn panel(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    boards: &[BoardInfo],
+    phase: &DiscoveryPhase,
+) -> Option<usize> {
+    let p = theme.palette;
+    status(ui, theme, phase);
+    ui.separator();
+    if phase.hides_rows() {
+        overlay(ui, theme, phase);
+        return None;
+    }
+    if boards.is_empty() && phase != &DiscoveryPhase::Idle {
+        empty_card(ui, theme);
+        return None;
+    }
     if boards.is_empty() {
+        ui.label(
+            egui::RichText::new(summary(boards))
+                .size(theme.type_scale.small)
+                .color(p.text_muted),
+        );
         return None;
     }
     let mut picked = None;
@@ -213,5 +418,47 @@ mod tests {
         assert!(source.contains("discovery::enumerate"));
         assert!(!source.contains("Transport::open"));
         assert!(!source.contains("send("));
+    }
+
+    #[test]
+    fn the_phase_names_connecting_loaded_and_failed() {
+        let scanning = DiscoveryPhase::Scanning;
+        assert_eq!(scanning.word(), "conectando");
+        assert!(scanning.covers_list());
+        let (title, detail) = scanning.overlay_text().expect("overlay enquanto enumera");
+        assert!(title.contains("Conectando"));
+        assert!(detail.contains("nenhum transporte") || detail.contains("só leitura"));
+
+        let ready = DiscoveryPhase::Ready { boards: 2 };
+        assert_eq!(ready.word(), "lido");
+        assert!(!ready.covers_list());
+        assert!(ready.line().contains("job na barra"));
+
+        let empty = DiscoveryPhase::Ready { boards: 0 };
+        assert_eq!(empty.word(), "lido · vazio");
+        assert!(empty.line().contains("sem nenhum par compatível"));
+
+        let failed = DiscoveryPhase::Failed {
+            reason: "permissão negada em /dev/hidraw0".to_string(),
+        };
+        assert_eq!(failed.word(), "falhou");
+        let (title, detail) = failed.overlay_text().expect("overlay de falha");
+        assert!(title.contains("falhou"));
+        assert!(detail.contains("permissão negada"));
+
+        assert_eq!(DiscoveryPhase::Idle.word(), "ocioso");
+        assert!(DiscoveryPhase::Idle.overlay_text().is_none());
+    }
+
+    #[test]
+    fn the_empty_state_says_what_to_do_without_inventing_a_device() {
+        assert_eq!(EMPTY.steps.len(), 4);
+        let all = EMPTY.steps.join(" ");
+        assert!(all.contains("receptor 2.4G"));
+        assert!(all.contains("/dev/hidraw"));
+        assert!(all.contains("Procurar de novo"));
+        // No fake pair, no made-up serial: the empty card is advice only.
+        assert!(!all.contains("3151:5030"));
+        assert_eq!(EMPTY.title, "Nenhum dispositivo compatível no HID");
     }
 }

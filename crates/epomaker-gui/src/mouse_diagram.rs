@@ -666,6 +666,7 @@ mod tests {
             layer: 1,
             at: "00:00:00.000".to_string(),
             at_ms: 1_000,
+            synthetic: false,
         }
     }
 

@@ -18,6 +18,7 @@ impl GuiApp {
         match msg {
             Msg::Boards(Ok(boards)) => {
                 self.note(true, format!("{} placa(s) encontrada(s)", boards.len()));
+                self.discovery_phase = crate::discovery::DiscoveryPhase::from_boards(&boards);
                 self.boards = boards;
                 if self.boards.is_empty() {
                     self.enter_demo();
@@ -25,7 +26,12 @@ impl GuiApp {
                     self.select_device(0);
                 }
             }
-            Msg::Boards(Err(error)) => self.note(false, format!("descoberta falhou: {error}")),
+            Msg::Boards(Err(error)) => {
+                self.discovery_phase = crate::discovery::DiscoveryPhase::Failed {
+                    reason: error.clone(),
+                };
+                self.note(false, format!("descoberta falhou: {error}"));
+            }
             Msg::Layer(Ok((profile, bytes))) => {
                 self.profile = profile;
                 self.pages.keyboard.layer = Some(LayerView::from_bytes(Source::Device, profile, &bytes));
@@ -1234,6 +1240,16 @@ impl GuiApp {
                     return;
                 }
                 Err(TryRecvError::Disconnected) => {
+                    // A worker that died mid-scan must not leave the panel
+                    // spinning "conectando" forever.
+                    if matches!(
+                        self.discovery_phase,
+                        crate::discovery::DiscoveryPhase::Scanning
+                    ) {
+                        self.discovery_phase = crate::discovery::DiscoveryPhase::Failed {
+                            reason: "o worker de enumeração terminou sem responder".to_string(),
+                        };
+                    }
                     self.pages
                         .calibration
                         .progress

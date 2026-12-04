@@ -90,6 +90,9 @@ pub struct RawEvent {
     /// The same timestamp as epoch milliseconds, so the counters can measure a
     /// gap without parsing the display string.
     pub at_ms: i64,
+    /// `true` when the row came from the simulation mode, not from evdev. The
+    /// table marks it, so a synthetic row is never read as a real key.
+    pub synthetic: bool,
 }
 
 impl RawEvent {
@@ -399,6 +402,7 @@ pub fn parse_records(bytes: &[u8], layer: u8) -> Vec<RawEvent> {
                 layer,
                 at: clock_label(seconds, micros),
                 at_ms: seconds.saturating_mul(1_000) + micros / 1_000,
+                synthetic: false,
             }),
             EV_REL => events.push(RawEvent {
                 relative: true,
@@ -408,6 +412,7 @@ pub fn parse_records(bytes: &[u8], layer: u8) -> Vec<RawEvent> {
                 layer,
                 at: clock_label(seconds, micros),
                 at_ms: seconds.saturating_mul(1_000) + micros / 1_000,
+                synthetic: false,
             }),
             _ => {}
         }

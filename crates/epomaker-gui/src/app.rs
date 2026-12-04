@@ -498,6 +498,8 @@ pub struct GuiApp {
     /// O painel de descoberta HID está aberto. Ele só enumera; abrir ou
     /// atualizar não lê página nem abre transporte.
     pub(crate) discovery_open: bool,
+    /// Estado da última enumeração, desenhado como overlay no próprio painel.
+    pub(crate) discovery_phase: crate::discovery::DiscoveryPhase,
 }
 
 impl GuiApp {
@@ -519,6 +521,7 @@ impl GuiApp {
     /// but testable without an egui backend. Dry-run is the default here, so
     /// every constructor path starts with the safe switch on.
     pub(crate) fn new_inner(theme: Theme, boards: Vec<BoardInfo>) -> Self {
+        let discovery_phase = crate::discovery::DiscoveryPhase::from_boards(&boards);
         let mut app = Self {
             theme,
             boards,
@@ -533,6 +536,7 @@ impl GuiApp {
             pages: Pages::default(),
             ctx: None,
             discovery_open: false,
+            discovery_phase,
         };
         if app.boards.is_empty() || std::env::var_os("EPOMAKER_GUI_DEMO").is_some() {
             app.enter_demo();
@@ -999,6 +1003,7 @@ impl GuiApp {
             return;
         }
         let (tx, rx) = channel();
+        self.discovery_phase = crate::discovery::DiscoveryPhase::Scanning;
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Boards(device::scan()));
         });
@@ -1508,7 +1513,12 @@ impl GuiApp {
                     }
                 });
                 ui.separator();
-                if let Some(index) = crate::discovery::panel(ui, &theme, &self.boards) {
+                if let Some(index) = crate::discovery::panel(
+                    ui,
+                    &theme,
+                    &self.boards,
+                    &self.discovery_phase,
+                ) {
                     picked = Some(index);
                 }
             });
