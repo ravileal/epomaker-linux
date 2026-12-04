@@ -8,19 +8,19 @@ Documento gerado por `tools/merge-coverage.py` a partir dos oito JSONL de `re/an
 
 | status | itens |
 |---|---:|
-| COVERED | 2539 |
-| PARTIAL | 430 |
-| MISSING | 59 |
-| OUT_OF_SCOPE | 972 |
+| COVERED | 2556 |
+| PARTIAL | 416 |
+| MISSING | 55 |
+| OUT_OF_SCOPE | 973 |
 
-Lacuna real (**MISSING + PARTIAL**): **489** itens (59 MISSING + 430 PARTIAL), **16.1%** do total sem os OUT_OF_SCOPE (489/3028).
+Lacuna real (**MISSING + PARTIAL**): **471** itens (55 MISSING + 416 PARTIAL), **15.6%** do total sem os OUT_OF_SCOPE (471/3027).
 
 ## Por arquivo (8 camadas)
 
 | arquivo | JSONL | total | COVERED | PARTIAL | MISSING | OUT_OF_SCOPE |
 |---|---|---:|---:|---:|---:|---:|
-| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 753 | 134 | 47 | 655 |
-| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 367 | 17 | 1 | 214 |
+| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 769 | 121 | 43 | 656 |
+| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 368 | 16 | 1 | 214 |
 | service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 33 | 6 | 0 | 57 |
 | format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 28 | 12 | 1 | 22 |
 | field | [field.jsonl](../re/analysis/coverage/field.jsonl) | 66 | 48 | 18 | 0 | 0 |
@@ -42,8 +42,8 @@ Lacuna real (**MISSING + PARTIAL**): **489** itens (59 MISSING + 430 PARTIAL), *
 | route | 19 | 10 | 3 | 1 | 5 |
 | serialvalid | 16 | 8 | 4 | 0 | 4 |
 | service | 96 | 33 | 6 | 0 | 57 |
-| ui-component | 599 | 367 | 17 | 1 | 214 |
-| ui-string | 1589 | 753 | 134 | 47 | 655 |
+| ui-component | 599 | 368 | 16 | 1 | 214 |
+| ui-string | 1589 | 769 | 121 | 43 | 656 |
 | validation | 17 | 16 | 1 | 0 | 0 |
 | wire | 285 | 17 | 240 | 9 | 19 |
 
@@ -69,7 +69,7 @@ Lacuna real (**MISSING + PARTIAL**): **489** itens (59 MISSING + 430 PARTIAL), *
 
 ### ui-string
 
-**chunk `b277685f.js`** — 47 itens
+**chunk `b277685f.js`** — 43 itens
 
 - `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode-893453` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
@@ -78,15 +78,12 @@ Lacuna real (**MISSING + PARTIAL**): **489** itens (59 MISSING + 430 PARTIAL), *
 - `string.auto_fill_frame` (Auto fill frame) — não há preenchimento/geração automática de quadros: cada quadro é pintado à mão na grade
 - `string.auto_generate_frame_animation` (Auto generate frame animation) — não há preenchimento/geração automática de quadros: cada quadro é pintado à mão na grade
 - `string.button_calibration_count_indicators_are_not_supported_in_wireless_mode` (Button calibration count indicators are not supported in wireless mode.) — a calibração do fornecedor aqui é a do mouse (L/R magnético, pressionar até o fim); nossa tela calibra o teclado por varredura 0x1C/0x1E
-- `string.close` (Close) — fechar a janela é do SO; sem diálogo de saída
 - `string.command_json_format_error` (Command JSON format error) — execução de comando JSON do fornecedor; nosso app não expõe essa API
 - `string.compatible_with_2_4g_devices` (· Compatible with 2.4G devices) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
-- `string.confirm_close` (Confirm close) — fechar a janela é do SO; sem diálogo de saída
 - `string.continue` (Continue) — não há diálogo em etapas que precise de 'continuar'
 - `string.device_initialization_failed_please_check_if_the_usb_interface_is_stable_and_if_the_device_can_be_used_normally_then_unplug_and_reconnect_the_device_and_reselect_the_device_pairing` (Device initialization failed. Please check if the USB interface is stable and if the device can be used normally. Then unplug and reconnect the device, and reselect the device pairing.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.dpi` (DPI+) — código de tecla/firmware do fornecedor sem entrada nomeada na tabela de 183 keycodes (keycodes.rs::KEYCODES) nem no catálogo HID/consumer (usage.rs)
 - `string.dpi-9ea3be` (DPI-) — código de tecla/firmware do fornecedor sem entrada nomeada na tabela de 183 keycodes (keycodes.rs::KEYCODES) nem no catálogo HID/consumer (usage.rs)
-- `string.exit` (Exit) — fechar a janela é do SO; sem diálogo de saída
 - `string.fn_key_cannot_be_modified` (Fn key cannot be modified) — não há trava/edição de Fn como tecla especial nesta GUI
 - `string.fn_key_matrix` (Fn key matrix) — sem tecla Fn especial no editor; só HID/consumer
 - `string.fn_key_swap` (Fn key swap) — sem tecla Fn especial no editor; só HID/consumer
@@ -112,7 +109,6 @@ Lacuna real (**MISSING + PARTIAL**): **489** itens (59 MISSING + 430 PARTIAL), *
 - `string.something_went_wrong_on_this_page` (Something went wrong on this page) — não há recarga de página: o app é nativo, não web
 - `string.start_on_boot` (Start on boot) — não há integração de bandeja/auto-start/notificações nesta GUI
 - `string.startup_options` (Startup Options) — não há integração de bandeja/auto-start/notificações nesta GUI
-- `string.temporarily_unavailable` (Temporarily unavailable) — fechar a janela é do SO; sem diálogo de saída
 - `string.the_device_initialization_failed_please_check_if_the_usb_interface_is_stable_and_the_device_can_be_used_normally_then_unplug_the_device_and_try_to_reconnect` (The device initialization failed. Please check if the USB interface is stable and the device can be used normally. Then, unplug the device and try to reconnect.) — não há recarga de página: o app é nativo, não web
 - `string.to_ensure_the_effective_use_of_the_keyboard_please_perform_a_travel_calibration_before_the_following_situations_occur_1_plug_replace_the_switch_2_upgrade_the_firmware_3_the_keyboard_does_not_work_it_is_recommended_to_perform_travel_calibration_in_wired_mode_wireless_mode_may_have_a_larger_delay_for_travel_calibration` (To ensure the effective use of the keyboard, please perform a travel calibration before the following situations occur: 1. Plug/replace the switch 2. Upgrade the firmware 3. The keyboard does not work * It is recommended to perform travel calibration in wired mode. Wireless mode may have a larger delay for travel calibration.) — nosso método é a varredura 0x1C/0x1E, não o assistente de pressionar tecla por tecla
 - `string.ultimate_lighting_atmosphere` (Ultimate Lighting Atmosphere) — efeito de atmosfera do fornecedor sem par entre as 26 identidades do codec (royuan_codec::effects::Effect); a aba não inventa modo

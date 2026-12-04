@@ -716,8 +716,10 @@ WAVE_RULES = [
                               "a prévia animada percorre os quadros pelo atraso de cada um "
                               "(PerKeyArt::preview_index)")),
     (r"^Hide frame rate$|^All frame rates$",
-     ("PARTIAL", ours("screen_page.rs", "prévia · quadro {} de {}"),
-      "a prévia sempre mostra o quadro atual; não há alternância ocultar/mostrar taxa")),
+     ("COVERED", ours_symbol("screen_page.rs", "pub fn rate_toggle_label"),
+      "a taxa da tela tem alternância explícita: o botão diz 'Mostrar taxa'/'Ocultar taxa' "
+      "(rate_toggle_label) e com ela oculta a linha diz que o valor é derivado do atraso "
+      "(rate_hidden_line); o valor em si é rate_line(delay), 0 ms nunca é inventado")),
     (r"^At least two frames are required to generate animation$",
      ("COVERED", ours("screen_page.rs", "um quadro só é enviado como imagem estática"),
       "um quadro vai como imagem estática; o atraso só vale a partir do segundo")),
@@ -728,8 +730,10 @@ WAVE_RULES = [
      ("MISSING", None,
       "não há preenchimento/geração automática de quadros: cada quadro é pintado à mão na grade")),
     (r"^Preview failed$",
-     ("PARTIAL", ours("screen_page.rs", "A placa detectada não publica um painel de tela"),
-      "sem painel publicado a prévia fica vazia, sem mensagem de falha própria")),
+     ("PARTIAL", ours_symbol("screen_page.rs", "pub(crate) fn draw_rate_frame_preview"),
+      "a prévia do quadro em envio desenha a arte do rascunho sob a legenda 'prévia do "
+      "quadro atual · N de M (somente o rascunho)' (frame_preview_caption); sem painel "
+      "publicado a área fica vazia e não há mensagem própria de falha")),
 
     # biblioteca de obras (nome, miniatura, lista, apagar) — não existe
     (r"^Image Name$|^Animation Name$|^New Image$|^New Animation$|^Save Image$|^Save Animation$|"
@@ -792,10 +796,32 @@ WAVE_RULES = [
      ("COVERED", ours("recoil_page.rs", "tiros · {} ms"),
       "a lista mostra N de 74 tiros por arma; '+ tiro' acrescenta um "
       "(RecoilDraft::push_default)")),
-    (r"^No gun selected$|^Gun Switch( Plus| Minus| \(Loop\))?$|枪械切换",
-     ("PARTIAL", ours("recoil_page.rs", "sem vínculo"),
-      "a aba Recuo vincula a arma ao botão (função 22) e mostra 'sem vínculo' quando não há "
-      "botão; os keycodes Gun Switch +/-/Loop não existem na tabela de 126 do codec")),
+    # Troca de arma: NÃO é keycode. O fornecedor a desenha como função de botão do
+    # tipo 22 ([16 01|02|03 00 00] = arma +/−/ciclo); o royuan-codec a nomeia em
+    # FUNCTION_ONLY (keycodes::function_only/function_only_by_bytes) e o
+    # ch585-codec a codifica como ButtonFunction::GunSwitch{GunStep}. Por isso o
+    # motivo diz "função", nunca "keycode ausente".
+    (r"^Gun Switch Plus$|枪械切换加|枪械切换\+",
+     ("COVERED", ours_codec("keycodes.rs", 'remap: "gun+"'),
+      "troca de arma para cima é função de botão, não keycode: a tabela FUNCTION_ONLY "
+      "de royuan_codec::keycodes dá [16 01 00 00] (function_only/function_only_by_bytes) "
+      "e o ch585_codec::buttons::ButtonFunction::GunSwitch{GunStep::Plus} é o tipo 22; "
+      "'remap --set N=gun+' grava o slot e 'keycode list --functions' lista o grupo")),
+    (r"^Gun Switch Minus$|枪械切换减|枪械切换-",
+     ("COVERED", ours_codec("keycodes.rs", 'remap: "gun-"'),
+      "troca de arma para baixo é função de botão, não keycode: FUNCTION_ONLY dá "
+      "[16 02 00 00] e ButtonFunction::GunSwitch{GunStep::Minus} codifica/decodifica o "
+      "tipo 22; 'remap --set N=gun-' grava o slot")),
+    (r"^Gun Switch \(Loop\)$|枪械切换\(循环\)|枪械切换（循环）|枪械切换循环",
+     ("COVERED", ours_codec("keycodes.rs", 'remap: "gun-loop"'),
+      "troca de arma em ciclo é função de botão, não keycode: FUNCTION_ONLY dá "
+      "[16 03 00 00] e ButtonFunction::GunSwitch{GunStep::Cycle} é o tipo 22; "
+      "'remap --set N=gun-loop' grava o slot")),
+    (r"^No gun selected$|^No Gun Selected$",
+     ("PARTIAL", ours_symbol("recoil_page.rs", "\"sem vínculo\""),
+      "a aba Recuo mostra os 16 slots de arma e 'sem vínculo' quando nenhum botão carrega "
+      "a função 22; não há mensagem 'nenhuma arma selecionada' porque o slot ativo é "
+      "sempre um dos 16 (não existe estado sem arma)")),
     (r"^Sensitive: Press the bound key to trigger the ammo scheme",
      ("COVERED", ours("recoil_page.rs", "RichText::new(\"Método\")"),
       "o seletor de método da aba Recuo tem os três modos do fornecedor: sensível, "
@@ -1567,11 +1593,22 @@ CURRENT_RULES = [
       "contador de slots por camada, 'camada N · X de Y slots' "
       "(perkey::slot_counter_line/filled_in_layer/slot_total); a macro mostra o orçamento "
       "usado/limite (MacroBudget) e recusa o slot cheio antes de gravar")),
-    (r"(?i)^(please save the keys.*|the current scheme is unsaved.*|"
-     r"unsaved modifications detected.*)$",
-     ("PARTIAL", ours("keyboard.rs", "Alterações pendentes"),
-      "o estado 'alterações pendentes' e o contador de slots existem, mas não há diálogo "
-      "que bloqueie sair ou adicionar outra tecla antes de salvar, como o fornecedor pede")),
+    # Saída com rascunho: o diálogo de saída existe (app::has_pending_draft →
+    # request_close/CloseOutcome → exit_dialog, com 'Descartar e sair' e
+    # 'Continuar editando'). O que ele NÃO cobre é o aviso ao sair da página de
+    # esquema do fornecedor — daí o veredito continuar PARTIAL.
+    (r"(?i)^(unsaved modifications detected.*|please save the keys.*)$",
+     ("COVERED", ours_symbol("app.rs", "pub(crate) fn request_close"),
+      "o aviso de modificações não salvas é o diálogo de saída 'Sair sem gravar?' "
+      "(has_pending_draft decide, request_close devolve CloseOutcome::ConfirmDiscard e "
+      "exit_dialog oferece 'Descartar e sair'/'Continuar editando'); o gatilho é fechar a "
+      "janela, não voltar à home, mas a pergunta e as duas respostas são as mesmas")),
+    (r"(?i)^(the current scheme is unsaved.*)$",
+     ("PARTIAL", ours_symbol("app.rs", "pub(crate) fn request_close"),
+      "o fornecedor pede 'sincronizar ou cancelar' antes de editar a tecla; os nossos "
+      "esquemas são locais com autosave e o diálogo de saída cobre fechar a janela com "
+      "rascunho (request_close/exit_dialog) — não há 'sincronizar' porque não há nuvem "
+      "(decisão registrada na tela Sobre)")),
     (r"(?i)^(advanced options|advanced setting|parameter settings|performance setting|settings|"
      r"increasing the key debouncing time.*)$",
      ("COVERED", ours_symbol("settings_page.rs", "pub(crate) const SETTING_FIELDS"),
@@ -1974,14 +2011,38 @@ RULES = (SYMBOL_RULES + CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_R
     (r"^添加设备$|Add Device", ("PARTIAL", ours_symbol("discovery.rs", "pub fn panel"),
                                 "o painel de descoberta lista os pares compatíveis do HID, cada linha com 'Selecionar'; não há um fluxo separado de 'adicionar dispositivo'")),
     (r"^读取设备配置$|Read Device Configuration", ("COVERED", ours("keyboard.rs", "Ler da placa"), None)),
-    (r"^设备$|^Device$|^设备未连接$|Device is not connected|^Welcome|欢迎", ("PARTIAL", ours_symbol(
-        "discovery.rs", "pub fn summary"),
-        "o painel de descoberta mostra 'N dispositivo(s) compatível(is) encontrados no HID' e o "
-        "estado vazio 'nenhum dispositivo compatível encontrado'; não há tela de conexão/boas-vindas")),
+    # Tela de boas-vindas: a primeira tela do nosso app é a de descoberta
+    # (app::GuiApp::open_welcome/welcome_screen sobre discovery::welcome_panel:
+    # WELCOME_TITLE, WELCOME_LEAD, welcome_line e a lista de placas com
+    # Selecionar → welcome_pick). O texto "Welcome"/"Welcome To" tem par real.
+    (r"^Welcome$|^Welcome To$|^Welcome to use$|^欢迎使用$",
+     ("COVERED", ours_symbol("discovery.rs", "pub const WELCOME_TITLE"),
+      "a primeira tela é a de boas-vindas: título 'Bem-vindo ao EPOMAKER Driver' "
+      "(WELCOME_TITLE), uma linha do que a busca faz (WELCOME_LEAD/welcome_line) e a lista "
+      "de placas do HID com 'Selecionar'; escolher a linha seleciona a placa e cai na aba "
+      "Teclado (app::welcome_pick/dismiss_welcome)")),
+    (r"^Device$|^设备$|^设备未连接$|^Device is not connected$",
+     ("PARTIAL", ours_symbol("discovery.rs", "pub fn panel"),
+      "a tela de boas-vindas e o painel de descoberta listam 'N dispositivo(s) "
+      "compatível(is) encontrados no HID', com o estado vazio 'nenhum dispositivo "
+      "compatível encontrado'; não há tela 'Device' separada nem 'dispositivo não "
+      "conectado' como estado próprio (o vazio é o EmptyState)")),
+    (r"无线模式欢迎页提示文本",
+     ("OUT_OF_SCOPE", None,
+      "aviso do driver do fornecedor sobre a primeira carga em modo sem fio; o nosso app "
+      "abre o HID direto e não tem modo sem fio do driver, então não há 'primeira carga' "
+      "para avisar — o texto não descreve byte nem controle nosso")),
     (r"2\.4G|蓝牙|Bluetooth|无线|Wireless|pairing|接收器|Standby|待机|8K|8k", ("MISSING", None,
      "nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio")),
-    (r"个人作品库|暂无作品|跳转页码|预览$|^Preview$", ("OUT_OF_SCOPE", None,
+    (r"个人作品库|暂无作品|跳转页码", ("OUT_OF_SCOPE", None,
      "galeria/works do fornecedor (community)")),
+    # "Preview" sozinho é a prévia do efeito (faixa do rascunho), não a galeria:
+    # light_page::effect_preview_card desenha a faixa sobre effect_preview_strip.
+    (r"^预览$|^Preview$", ("COVERED", ours_symbol("light_page.rs", "fn effect_preview_card"),
+     "a aba Iluminação tem o cartão 'Prévia do efeito' (effect_preview_card): faixa de 32 "
+     "amostras do rascunho (EFFECT_PREVIEW_SAMPLES/effect_preview_strip), rótulo com "
+     "efeito/velocidade/brilho (effect_preview_label) e a nota de que a prévia por tecla "
+     "depende do mapa tecla→LED (effect_preview_note)")),
 
     # ---------------- keymap editor ----------------
     (r"基本字符|Basic Characters", ("COVERED", ours("keyboard.rs", "Caracteres básicos"), None)),
@@ -2115,8 +2176,25 @@ RULES = (SYMBOL_RULES + CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_R
         "fn_page.rs", "grade lado a lado"),
         "mostrar/ocultar e expandir/recolher uma seção existem como seção colapsável "
         "(CollapsingHeader) da grade Fn")),
-    (r"^退出$|^Exit$|^关闭$|^Close$|Confirm close|Temporarily unavailable", ("MISSING", None,
-                                                                            "fechar a janela é do SO; sem diálogo de saída")),
+    # Saída: fechar a janela pergunta antes de perder rascunho
+    # (app::request_close → CloseOutcome, exit_dialog 'Sair sem gravar?' com
+    # 'Descartar e sair'/'Continuar editando'; has_pending_draft decide).
+    (r"^Close$|^Exit$|^关闭$|^退出$",
+     ("COVERED", ours_symbol("app.rs", "pub(crate) fn exit_dialog"),
+      "fechar a janela pede confirmação quando há rascunho: request_close devolve "
+      "CloseOutcome::ConfirmDiscard e o diálogo 'Sair sem gravar?' oferece 'Descartar e "
+      "sair' (discard_and_exit) e 'Continuar editando' (keep_editing); sem rascunho fecha "
+      "direto (CloseNow)")),
+    (r"^Confirm close$|^确认关闭$",
+     ("COVERED", ours_symbol("app.rs", "pub(crate) fn request_close"),
+      "a confirmação de fechar é o segundo passo do diálogo de saída: request_close "
+      "decide entre CloseNow e ConfirmDiscard antes de qualquer perda de rascunho "
+      "(has_pending_draft cobre keymap, tela e plano pendente)")),
+    (r"^Temporarily unavailable$|^暂不可操作$",
+     ("OUT_OF_SCOPE", None,
+      "aviso do prompt de compatibilidade de dispositivo do fornecedor (跳转 ao driver web "
+      "IOT, 关闭设备兼容性提示); decisão registrada: sem web/IOT no nosso app, então o "
+      "aviso não tem par — não é lacuna de código")),
     # Escala qualitativa: os três degraus são atalhos para o MESMO valor numérico
     # do controle ao lado (qualitative.rs); brilho/velocidade seguem numéricos.
     (r"^高$|^High$|^低$|^Low$|^中$|^Medium$", ("COVERED", ours_symbol(
@@ -2168,7 +2246,10 @@ RULES = (SYMBOL_RULES + CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_R
         "app.rs", "placa(s) encontrada(s)"), "status de espera/erro existe na barra; sem overlay de carregamento")),
     (r"^Fixed$|^固定$", ("PARTIAL", ours("keyboard.rs", "duas funções numa tecla"), "modo 'fixed' só é decodificado")),
     (r"bullet|Bullet|弹药|Ammunition|Gun Switch|枪械|压枪|No gun selected|火力键|Rapid-fire",
-     ("MISSING", None, "recurso de jogo (munição/recuo) do app oficial; não existe nesta GUI")),
+     ("MISSING", None,
+      "rótulo de jogo sem par nomeado nesta tela: munição e recuo têm aba própria "
+      "(recoil_page.rs, planos 0x09/0x89) e a troca de arma é a função 22, mas um rótulo "
+      "solto de 'bullet/fogo rápido' não vira controle nem byte")),
 
     # ---------------- mouse ----------------
     (r"DPI|dpi", ("COVERED", ours("mouse.rs", "DPI (estágios)"), None)),
@@ -2346,10 +2427,26 @@ RULES = (SYMBOL_RULES + CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_R
     (r"Please keep at least one mouse left button|鼠标左键功能", ("MISSING", None,
      "não há editor de botões de mouse (só campos de sensor)")),
     (r"Unable to get version|Failed to read device version|设备版本读取异常|获取不到版本", OOS_OTA),
-    (r"^(No frame data to save|Saving\.\.\.|Preview failed|Hide frame rate|All frame rates|"
-     r"Toggle Playback with Assigned Key|Knobs cannot be set|Time synchronization)", ("PARTIAL", ours(
-         "screen_page.rs", "Último envio"),
-         "o envio de tela relata simulado/confirmado; sem 'frame rate oculto', preview ou sincronização de tempo nomeada")),
+    (r"^(Time synchronization successful|Time synchronization failed|同步时间成功|同步时间失败)$",
+     ("COVERED", ours_symbol("screen_page.rs", "pub const SYNC_SECTION_NAME"),
+      "a seção de envio tem nome próprio, 'Sincronização de hora · frame 0x28' "
+      "(SYNC_SECTION_NAME), com o botão 'Sincronizar hora da tela…' que escreve os seis "
+      "campos no mesmo frame do relógio; o resultado sai como Notice (landed/refused), "
+      "o mesmo caminho de toda escrita")),
+    (r"^Saving\.\.\.$|^正在保存$", ("COVERED", ours(
+         "screen_page.rs", "enviando {} página(s) de tela"),
+         "o envio vira o job 'enviando N página(s) de tela' com progresso e termina na "
+         "linha 'Último envio' (simulado ou confirmado pelo ack)")),
+    (r"^Knobs cannot be set.*$|旋钮不允许设置", ("PARTIAL", ours_symbol(
+         "keygrid.rs", "pub enum KnobZone"),
+         "o knob é uma zona clicável do layout (keygrid::KnobZone, três setores); não há "
+         "tipos de esquema ('tocar ao pressionar') para a regra de recusa do fornecedor "
+         "valer aqui")),
+    (r"^(No frame data to save|Toggle Playback with Assigned Key|Time synchronization)$",
+     ("PARTIAL", ours("screen_page.rs", "Último envio"),
+      "o envio de tela relata simulado/confirmado na linha 'Último envio'; o 'tocar com a "
+      "tecla atribuída' e um comando de sincronização genérico não existem — a hora tem "
+      "seção própria (SYNC_SECTION_NAME) e não há tecla atribuída de reprodução")),
     (r"^(Change Key Setting|改键设置)$", ("COVERED", ours(
         "remap_page.rs", "Remapeamento de botões: os 16 botões do mouse"), None)),
     (r"Please Select a Key|Please select the key above|请选择按键|请先到上方键盘选择按键后设置",

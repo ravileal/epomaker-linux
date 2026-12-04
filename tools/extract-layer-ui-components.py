@@ -547,14 +547,14 @@ REMAP_UNITS: dict[tuple[int, str, int], dict] = {
     (92, "Ze", 1): {
         "ev": "枪械切换加",
         "status": "PARTIAL",
-        "reason": "funções prontas: mouse, DPI, perfil e desabilitar existem nos presets; mídia, brilho, calculadora, correio, pasta, busca, página inicial, atualizar, dormir e as teclas 枪械切换 não",
+        "reason": "funções prontas: mouse, DPI, perfil, desabilitar e a troca de arma (枪械切换 ±/ciclo, função 22) existem no seletor de presets; mídia, brilho, calculadora, correio, pasta, busca, página inicial, atualizar e dormir não",
         "anchor": ("fn", "remap_page.rs", "presets"),
     },
     (92, "(anonymous)", 4): {
         "ev": "枪械切换循环",
-        "status": "PARTIAL",
-        "reason": "枪械切换加/减/循环 não existe como função de botão; trocar de arma é pelo seletor da aba Recuo, não por tecla",
-        "anchor": ("fn", "recoil_page.rs", "show_recoil"),
+        "status": "COVERED",
+        "reason": "枪械切换加/减/循环 são função de botão do tipo 22, não keycode: as três estão no seletor de funções prontas (remap_page::presets → ButtonFunction::GunSwitch{GunStep}), com o label do codec e o mesmo caminho de escrita do CLI (remap --set N=gun+/gun-/gun-loop)",
+        "anchor": ("fn", "remap_page.rs", "presets"),
     },
     (92, "(anonymous)", 5): {
         "ev": "改键_选中的特殊按键===u",
@@ -731,14 +731,15 @@ for _id in ("component.db54e144.1.ne", "component.db54e144.1.render.2"):
     _cov(_id, "settings_page.rs", "apply_named_schema_to_board",
          "o esquema nomeado pode ser gravado na placa: apply_named_schema_to_board "
          "monta só os campos que mudaram, com o antes lido, plano e confirmação")
-# --- preview da iluminação: grade de efeitos existe, preview por estado não
+# --- preview da iluminação: a faixa do efeito existe; a prévia por estado/geometria não
 for _id in ("component.edf718cb.1.O", "component.edf718cb.1.anonymous",
             "component.edf718cb.1.anonymous.2"):
-    _part(_id, "light_page.rs", "grid",
-          "a grade pinta a tecla e a sub-aba Light lista os 20 efeitos do "
-          "fornecedor (VENDOR_EFFECT_GRID/EffectCell); o preview do fornecedor "
-          "ainda sobrepõe camadas por estado (default/hover/current) que nossa "
-          "grade não desenha, e o mapa tecla→LED não existe")
+    _part(_id, "light_page.rs", "effect_preview_card",
+          "a prévia do efeito existe como faixa do rascunho (effect_preview_card sobre "
+          "effect_preview_strip, EFFECT_PREVIEW_SAMPLES amostras, rótulo com efeito/"
+          "velocidade/brilho e a nota de que a prévia por tecla depende do mapa tecla→LED); "
+          "o preview do fornecedor ainda sobrepõe camadas por estado (default/hover/current) "
+          "sobre a geometria das teclas, e esse mapa o registro não publica")
 # --- cartão de efeito salvo e menu do slot/selecionar todas
 _cov("component.index.e985458e.2081.Kie", "light_page.rs", "works_tab",
      "cartão de efeito salvo com miniatura: a sub-aba My Works lista as obras do "
