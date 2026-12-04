@@ -40,6 +40,7 @@ mod stream_cmd;
 mod screen_cmd;
 mod region_path;
 mod snapshot;
+mod wireless_cmd;
 mod write_path;
 
 const USAGE: &str = "\
@@ -132,6 +133,18 @@ USAGE:
                                   o GIF por tecla, a previsão do OLED, o SKU, a cor
                                   sincronizada e a leitura de quadro. Plano e hex
                                   sem --yes; a blocklist é checada antes de tudo.
+    epomaker wireless channels [--json]
+                                  os cinco canais Bluetooth e os destinos 2.4G,
+                                  wired, ciclo e pareamento, com os bytes 0x0E
+    epomaker wireless status VID PID [--json]
+                                  lê 0x8F (só GET) e mostra o byte de conexão
+                                  cru: o fornecedor o lê e não o interpreta
+    epomaker wireless plan --channel 1..5 | --pair 24g|bt
+                           | --target 24g|wired|cycle|bt1..bt5
+                           [--slot N] [--profile N] [--layer base|fn]
+                           [--os win|mac|ios|android] [--family gen2|yc500]
+                                  não há frame de troca de canal: imprime o
+                                  slot 0x0E e o frame de slot write (dry-run)
     epomaker magnetic read [VID PID] [--key N] [--json]
                           [--precision 0.01|0.005|0.001]
                                   read the 0xE5 magnetic block per key: travel and
@@ -265,6 +278,7 @@ fn main() -> ExitCode {
         "sled" => royuan_cmd(&args[1..], effects_cmd::sled_cli),
         "magnetic" => magnetic_cli::cli(&args[1..]),
         "extras" => royuan_cmd(&args[1..], extras_cmd::cli),
+        "wireless" => wireless_cmd::cli(&args[1..]),
         "mouse" => mouse_cmd::cli(&args[1..]),
         "pan1080" => pan1080_cmd::cli(&args[1..]),
         "keycode" => keycode_cmd::cli(&args[1..]),

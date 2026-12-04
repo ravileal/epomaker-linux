@@ -1,0 +1,20 @@
+{
+  "source": "re/analysis/js/index.beauty.js:9196-9205 (s0 table); raw chunk app_v4/resources/app/dist/js/index.e985458e.js@197708-197927",
+  "note": "Literal copy of the vendor's connection rows: [tag, mode, target, 0]. 24G device first, then BLUETOOTH1..5, WIRED, DeviceLoop, 24G Match, BT Match.",
+  "rows": [
+    { "name": "24G device", "slot": [14, 0, 5, 0], "label": "2.4g" },
+    { "name": "BLUETOOTH1", "slot": [14, 0, 0, 0], "label": "bluetooth 1" },
+    { "name": "BLUETOOTH2", "slot": [14, 0, 1, 0], "label": "bluetooth 2" },
+    { "name": "BLUETOOTH3", "slot": [14, 0, 2, 0], "label": "bluetooth 3" },
+    { "name": "BLUETOOTH4", "slot": [14, 0, 3, 0], "label": "bluetooth 4" },
+    { "name": "BLUETOOTH5", "slot": [14, 0, 4, 0], "label": "bluetooth 5" },
+    { "name": "WIRED", "slot": [14, 0, 6, 0], "label": "wired" },
+    {
+      "name": "DeviceLoop     (wired-BT-24G)",
+      "slot": [14, 0, 255, 0],
+      "label": "cycle (wired-bt-2.4g)"
+    },
+    { "name": "24G Match", "slot": [14, 1, 0, 0], "label": "pair 2.4g" },
+    { "name": "BT Match", "slot": [14, 1, 1, 0], "label": "pair bluetooth" }
+  ]
+}

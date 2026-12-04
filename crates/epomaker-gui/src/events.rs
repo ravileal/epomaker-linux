@@ -246,6 +246,99 @@ impl GuiApp {
             Msg::SettingWritten(Err(error)) => {
                 self.note(false, format!("escrita de ajuste falhou: {error}"));
             }
+            Msg::SettingBatchWritten(Ok(results)) => {
+                let total = results.len();
+                let mut landed = 0;
+                let mut failed = 0;
+                for (plan, outcome) in results {
+                    let expected = settings::expected_value(&plan.knob);
+                    if outcome.verdict == Verdict::Landed {
+                        landed += 1;
+                        self.ensure_settings_view();
+                        if let Some(view) = self.pages.settings.settings_view.as_mut() {
+                            view.draft.set_value(&plan.knob, &expected);
+                            set_settings_snapshot_value(
+                                &mut view.loaded,
+                                plan.knob.kind(),
+                                &expected,
+                            );
+                        }
+                    } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
+                        failed += 1;
+                        self.note(
+                            false,
+                            format!(
+                                "preset · {}: esperado {}, lido {}",
+                                plan.knob.field_name(),
+                                mismatch.expected,
+                                mismatch.got
+                            ),
+                        );
+                    } else if let Verdict::Failed(error) = &outcome.verdict {
+                        failed += 1;
+                        self.note(false, format!("preset · {}: {error}", plan.knob.field_name()));
+                    }
+                }
+                self.note(
+                    failed == 0,
+                    format!("preset: {landed} de {total} ajuste(s) com releitura conferida"),
+                );
+            }
+            Msg::SettingBatchWritten(Err(error)) => {
+                self.note(false, format!("preset falhou: {error}"));
+            }
+            Msg::MouseSleep(Ok(values)) => {
+                self.pages.settings.sleep_24_minutes =
+                    crate::mouse_sleep::seconds_to_minutes(values.wireless);
+                self.pages.settings.sleep_bt_minutes =
+                    crate::mouse_sleep::seconds_to_minutes(values.bluetooth);
+                self.note(
+                    true,
+                    format!(
+                        "sleeps lidos: 2.4G {} · BT {}",
+                        values.label(crate::mouse_sleep::SleepChannel::Wireless),
+                        values.label(crate::mouse_sleep::SleepChannel::Bluetooth)
+                    ),
+                );
+                self.pages.settings.sleep_values = Some(values);
+            }
+            Msg::MouseSleep(Err(error)) => {
+                self.note(false, format!("leitura dos sleeps falhou: {error}"))
+            }
+            Msg::MouseSleepWritten(Ok((outcome, plan))) => {
+                if outcome.verdict == Verdict::Landed {
+                    if let Some(values) = self.pages.settings.sleep_values.as_mut() {
+                        match plan.channel {
+                            crate::mouse_sleep::SleepChannel::Wireless => {
+                                values.wireless = plan.seconds
+                            }
+                            crate::mouse_sleep::SleepChannel::Bluetooth => {
+                                values.bluetooth = plan.seconds
+                            }
+                        }
+                    }
+                    self.note(
+                        true,
+                        format!("{}: releitura confere ({} s)", plan.channel.label_pt(), plan.seconds),
+                    );
+                } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
+                    self.note(
+                        false,
+                        format!(
+                            "{}: esperado {}, lido {}",
+                            plan.channel.label_pt(),
+                            mismatch.expected,
+                            mismatch.got
+                        ),
+                    );
+                } else if let Verdict::Failed(error) = &outcome.verdict {
+                    self.note(false, format!("{}: {error}", plan.channel.label_pt()));
+                }
+                self.pages.settings.last_sleep = Some((outcome, plan));
+            }
+            Msg::MouseSleepWritten(Err(error)) => {
+                self.note(false, format!("escrita do sleep falhou: {error}"))
+            }
             Msg::SledRead(Ok(reading)) => {
                 let present = reading.param.is_some();
                 self.pages.light.sled_error = if present {

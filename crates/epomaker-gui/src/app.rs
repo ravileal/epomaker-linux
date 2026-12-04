@@ -184,6 +184,10 @@ pub(crate) enum ConfirmAction {
     Macro(MacroWritePlan),
     Mouse(MousePlan),
     Setting(SettingPlan),
+    /// A profile preset: several settings written in order, one frame each.
+    SettingBatch(Vec<SettingPlan>),
+    /// One CH585 sleep timer (0x06 2.4G / 0x07 BT).
+    MouseSleep(crate::mouse_sleep::MouseSleepPlan),
     Screen(ScreenPlan),
     Magnetic(MagneticPlan),
     Light(crate::light_page::LightPlan),
@@ -235,6 +239,13 @@ pub(crate) enum Msg {
     MouseWritten(Result<(MouseOutcome, MousePlan), String>),
     Settings(Result<SettingsSnapshot, String>),
     SettingWritten(Result<(SettingOutcome, SettingPlan), String>),
+    /// Um lote de ajustes (preset de perfil), um frame por campo.
+    SettingBatchWritten(Result<Vec<(SettingPlan, SettingOutcome)>, String>),
+    /// Os dois temporizadores de sleep do mouse CH585.
+    MouseSleep(Result<crate::mouse_sleep::MouseSleepValues, String>),
+    MouseSleepWritten(
+        Result<(crate::mouse_sleep::SleepOutcome, crate::mouse_sleep::MouseSleepPlan), String>,
+    ),
     /// `GET_SLEDPARAM 0x88` of the side light.
     SledRead(Result<crate::light_page::SledReading, String>),
     SledSent(Result<(crate::light_page::SledOutcome, crate::light_page::SledPlan), String>),
@@ -1450,6 +1461,8 @@ impl GuiApp {
             ConfirmAction::Macro(plan) => self.execute_macro_write(plan),
             ConfirmAction::Mouse(plan) => self.execute_mouse_write(plan),
             ConfirmAction::Setting(plan) => self.execute_setting_write(plan),
+            ConfirmAction::SettingBatch(plans) => self.execute_setting_batch(plans),
+            ConfirmAction::MouseSleep(plan) => self.execute_mouse_sleep_write(plan),
             ConfirmAction::Screen(plan) => self.execute_screen_plan(plan),
             ConfirmAction::Magnetic(plan) => self.execute_magnetic_write(plan),
             ConfirmAction::Light(plan) => self.execute_light_plan(plan),
@@ -1997,6 +2010,53 @@ pub(crate) fn confirm_view_setting(plan: &SettingPlan) -> ConfirmView {
     )
 }
 
+
+/// The batch confirmation for a profile preset: every frame in one dialog.
+pub(crate) fn confirm_view_setting_batch(plans: &[SettingPlan]) -> ConfirmView {
+    let dry_run = plans.iter().any(|plan| plan.dry_run);
+    let first = plans.first();
+    let mut view = ConfirmView::new(
+        format!(
+            "{} — preset ({} ajuste(s))",
+            first.map(|plan| plan.model.as_str()).unwrap_or("placa"),
+            plans.len()
+        ),
+        if dry_run {
+            confirm_send_label(true).to_string()
+        } else {
+            format!("Enviar {} frame(s)", plans.len())
+        },
+    );
+    if let Some(plan) = first {
+        view = view
+            .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
+            .row("família", plan.family.name());
+    }
+    for plan in plans {
+        view = view.row(
+            plan.knob.field_name(),
+            format!(
+                "{} → {}",
+                plan.before
+                    .as_ref()
+                    .map(SettingValue::label)
+                    .unwrap_or_else(|| "—".to_string()),
+                crate::settings::expected_value(&plan.knob).label()
+            ),
+        );
+    }
+    view = view.frame_caption("frames exatos (64 bytes cada, na ordem):");
+    for plan in plans {
+        view = view.frame(plan.frame_hex());
+    }
+    view.hint("um GET/SET/GET por campo, em ordem; a releitura de cada um é comparada")
+        .dry_run(dry_run)
+        .dry_run_note("dry-run ligado: nenhum frame do preset será enviado")
+        .warning(
+            "Não verificado em hardware: os frames vêm do codec da família, não de uma \
+             escrita provada nesta placa.",
+        )
+}
 
 pub(crate) fn confirm_view_screen(plan: &ScreenPlan) -> ConfirmView {
     let mut view = ConfirmView::new(

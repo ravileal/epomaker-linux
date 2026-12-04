@@ -28,6 +28,14 @@ pub(crate) struct LocalSettingsPage {
     pub(crate) error: Option<String>,
     pub(crate) preview: Option<RestorePreview>,
     pub(crate) last: Option<(bool, String)>,
+    /// Named local schemas (name, description, draft), auto-saved.
+    pub(crate) schemas: crate::localschemas::SchemaStore,
+    pub(crate) schema_selected: Option<u32>,
+    pub(crate) schema_name: String,
+    pub(crate) schema_description: String,
+    pub(crate) schema_status: Option<(bool, String)>,
+    /// The schema file has been read once (a missing file is an empty library).
+    pub(crate) schemas_loaded: bool,
 }
 
 impl Default for LocalSettingsPage {
@@ -43,6 +51,14 @@ impl Default for LocalSettingsPage {
             error: None,
             preview: None,
             last: None,
+            schemas: crate::localschemas::SchemaStore::empty(
+                crate::localschemas::SchemaStore::default_path(),
+            ),
+            schema_selected: None,
+            schema_name: String::new(),
+            schema_description: String::new(),
+            schema_status: None,
+            schemas_loaded: false,
         }
     }
 }
@@ -200,6 +216,308 @@ impl LocalSettingsPage {
                 self.refresh();
             }
             Err(error) => self.note(false, error),
+        }
+    }
+
+    /// Read the schema library once.
+    pub(crate) fn ensure_schemas_loaded(&mut self) {
+        if self.schemas_loaded {
+            return;
+        }
+        self.schemas_loaded = true;
+        let path = self.schemas.path.clone();
+        match crate::localschemas::SchemaStore::load(path) {
+            Ok(store) => {
+                self.schemas = store;
+                if self.schema_selected.is_none() {
+                    if let Some(first) = self.schemas.schemas.first() {
+                        self.select_schema(first.id);
+                    }
+                }
+            }
+            Err(error) => self.schema_status = Some((false, error)),
+        }
+    }
+
+    /// Select a schema and copy its name/description into the edit buffers.
+    pub(crate) fn select_schema(&mut self, id: u32) {
+        self.schema_selected = Some(id);
+        if let Some(schema) = self.schemas.schema(id) {
+            self.schema_name = schema.name.clone();
+            self.schema_description = schema.description.clone();
+        }
+    }
+
+    /// Save and report; a failure is shown, never swallowed.
+    pub(crate) fn autosave_schemas(&mut self) -> bool {
+        match self.schemas.autosave() {
+            Ok(true) => {
+                self.schema_status = Some((true, "salvo automaticamente".to_string()));
+                true
+            }
+            Ok(false) => true,
+            Err(error) => {
+                self.schema_status = Some((false, error));
+                false
+            }
+        }
+    }
+
+    /// The named-schema library card: create, select, rename (≤ 20), describe
+    /// and edit the draft; every change auto-saves.
+    pub(crate) fn schemas_card(&mut self, ui: &mut egui::Ui, theme: &Theme) {
+        self.ensure_schemas_loaded();
+        let p = theme.palette;
+        let mut create = false;
+        let mut pick: Option<u32> = None;
+        let mut remove: Option<u32> = None;
+        widgets::card(
+            ui,
+            theme,
+            "Esquemas nomeados",
+            Some("Rename e nome até 20 caracteres · nome + descrição + rascunho · auto-save"),
+            |ui| {
+                ui.horizontal(|ui| {
+                    if ui.button("Novo esquema").clicked() {
+                        create = true;
+                    }
+                    ui.label(
+                        RichText::new(format!(
+                            "{} esquema(s) · {}",
+                            self.schemas.schemas.len(),
+                            self.schemas.path.display()
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                    );
+                });
+                ui.add_space(theme.spacing.xs);
+                if self.schemas.schemas.is_empty() {
+                    ui.label(
+                        RichText::new(
+                            "Nenhum esquema ainda. \"Novo esquema\" cria um com nome provisório; \
+                             renomeie até 20 caracteres e o rascunho é salvo sozinho.",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                    );
+                    return;
+                }
+                for schema in &self.schemas.schemas {
+                    let selected = self.schema_selected == Some(schema.id);
+                    ui.horizontal(|ui| {
+                        if ui
+                            .selectable_label(selected, RichText::new(&schema.name).strong())
+                            .clicked()
+                        {
+                            pick = Some(schema.id);
+                        }
+                        if !schema.description.is_empty() {
+                            ui.label(
+                                RichText::new(&schema.description)
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_muted),
+                            );
+                        }
+                        if ui.small_button("remover").clicked() {
+                            remove = Some(schema.id);
+                        }
+                    });
+                }
+            },
+        );
+        if create {
+            let name = format!("Esquema {}", self.schemas.schemas.len() + 1);
+            match self.schemas.create(&name) {
+                Ok(id) => {
+                    self.select_schema(id);
+                    self.autosave_schemas();
+                }
+                Err(error) => self.schema_status = Some((false, error)),
+            }
+        }
+        if let Some(id) = pick {
+            self.select_schema(id);
+        }
+        if let Some(id) = remove {
+            let was_selected = self.schema_selected == Some(id);
+            if self.schemas.remove(id) {
+                self.autosave_schemas();
+                if was_selected {
+                    self.schema_selected = None;
+                    self.schema_name.clear();
+                    self.schema_description.clear();
+                    if let Some(first) = self.schemas.schemas.first() {
+                        self.select_schema(first.id);
+                    }
+                }
+            }
+        }
+
+        let Some(id) = self.schema_selected else {
+            return;
+        };
+        let Some(schema) = self.schemas.schema(id).cloned() else {
+            self.schema_selected = None;
+            return;
+        };
+        ui.add_space(theme.spacing.md);
+        let mut name_buf = std::mem::take(&mut self.schema_name);
+        let mut description_buf = std::mem::take(&mut self.schema_description);
+        let mut draft = schema.draft.clone();
+        let mut changed = false;
+        widgets::card(
+            ui,
+            theme,
+            &format!("Editar \"{}\"", schema.name),
+            Some("o nome é gravado ao sair do campo; o rascunho, a cada mudança"),
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("nome")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    let response = ui.add(
+                        egui::TextEdit::singleline(&mut name_buf)
+                            .desired_width(220.0)
+                            .char_limit(crate::localschemas::NAME_LIMIT),
+                    );
+                    if response.changed() {
+                        changed = true;
+                    }
+                    let length = name_buf.chars().count();
+                    ui.label(
+                        RichText::new(format!(
+                            "{length}/{}",
+                            crate::localschemas::NAME_LIMIT
+                        ))
+                        .monospace()
+                        .size(theme.type_scale.micro)
+                        .color(if length >= crate::localschemas::NAME_LIMIT {
+                            p.warn
+                        } else {
+                            p.text_faint
+                        }),
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("descrição")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    if ui
+                        .add(
+                            egui::TextEdit::singleline(&mut description_buf)
+                                .desired_width(ui.available_width() - 8.0)
+                                .hint_text("para que serve este esquema"),
+                        )
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                });
+                ui.add_space(theme.spacing.xs);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("perfil")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    let mut shown = i32::from(draft.profile) + 1;
+                    if ui
+                        .add(egui::DragValue::new(&mut shown).range(1..=8).prefix("perfil "))
+                        .changed()
+                    {
+                        draft.profile = (shown - 1).clamp(0, 7) as u8;
+                        changed = true;
+                    }
+                    ui.label(
+                        RichText::new("debounce")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut draft.debounce)
+                                .range(1..=255)
+                                .suffix(" ms"),
+                        )
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    if ui
+                        .checkbox(&mut draft.auto_os, "auto-OS")
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    let mut rate_index = draft.report_rate.unwrap_or(3);
+                    let label = royuan_codec::read::ReportRate::from_index(rate_index)
+                        .map(|rate| format!("{} Hz", rate.hz()))
+                        .unwrap_or_else(|| "—".to_string());
+                    egui::ComboBox::from_id_salt("schema-rate")
+                        .selected_text(label)
+                        .show_ui(ui, |ui| {
+                            for index in 0u8..=6 {
+                                if let Some(rate) = royuan_codec::read::ReportRate::from_index(index)
+                                {
+                                    if ui
+                                        .selectable_value(
+                                            &mut rate_index,
+                                            index,
+                                            format!("{} Hz", rate.hz()),
+                                        )
+                                        .clicked()
+                                    {
+                                        draft.report_rate = Some(index);
+                                        changed = true;
+                                    }
+                                }
+                            }
+                        });
+                });
+                ui.add_space(theme.spacing.xs);
+                ui.label(
+                    RichText::new(
+                        "O rascunho é local: nada aqui é enviado à placa. O limite de 20 \
+                         caracteres vale no campo e na gravação.",
+                    )
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+                );
+            },
+        );
+        self.schema_name = name_buf;
+        self.schema_description = description_buf;
+        if changed {
+            if self.schemas.schema(id).map(|schema| schema.name.as_str())
+                != Some(self.schema_name.trim())
+            {
+                if let Err(error) = self.schemas.rename(id, &self.schema_name) {
+                    self.schema_status = Some((false, error));
+                }
+            }
+            if let Err(error) = self
+                .schemas
+                .set_description(id, self.schema_description.trim())
+            {
+                self.schema_status = Some((false, error));
+            }
+            if let Err(error) = self.schemas.set_draft(id, draft) {
+                self.schema_status = Some((false, error));
+            }
+            self.autosave_schemas();
+        }
+        if let Some((ok, text)) = &self.schema_status {
+            ui.add_space(theme.spacing.xs);
+            ui.label(
+                RichText::new(text)
+                    .size(theme.type_scale.micro)
+                    .color(if *ok { p.text_muted } else { p.danger }),
+            );
         }
     }
 }
@@ -465,6 +783,9 @@ impl GuiApp {
                 },
             );
         }
+
+        ui.add_space(theme.spacing.md);
+        page.schemas_card(ui, &theme);
 
         ui.add_space(theme.spacing.md);
         if let Some((ok, text)) = &page.last {

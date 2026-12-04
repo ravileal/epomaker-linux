@@ -46,6 +46,7 @@ pub mod sku;
 pub mod sync_color;
 pub mod user_gif;
 pub mod userpic;
+pub mod wireless;
 
 pub use blocklist::{
     for_family as blocklist_for_family, refusal as blocklist_refusal, Refusal, REFUSALS,
@@ -125,3 +126,10 @@ pub use userpic::{
     USERPIC_YC500_BYTES,
 };
 pub use sku::{company_allows_sku, encode_set_sku, SKU_COMPANY};
+pub use wireless::{
+    channel_function, channels as wireless_channels, decode_status, encode_channel_switch,
+    encode_from_parts as wireless_from_parts, encode_true_8k, pairing_function,
+    status_request as wireless_status_request, table as wireless_table, ConnectionFunction,
+    ConnectionStatus, Link, Pairing, WirelessError, CHANNEL_MAX, CHANNEL_MIN, CONNECTION_TAG,
+    MODE_LINK, MODE_PAIR,
+};

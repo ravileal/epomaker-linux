@@ -33,6 +33,9 @@ use crate::magnetic_page::{self, ConfirmedMagnetic, MagneticIo, MagneticReading}
 use crate::mouse::{
     ConfirmedMouse, MouseIo, MouseOutcome, MouseSnapshot,
 };
+use crate::mouse_sleep::{
+    self, ConfirmedMouseSleep, MouseSleepPlan, MouseSleepValues, SleepOutcome,
+};
 use crate::remap_page::{self, RemapIo, RemapOutcome, RemapPlan, BUTTONS};
 use crate::recoil_page::{self, RecoilIo, RecoilOutcome, RecoilPlan};
 use crate::writeflow::NullIo;
@@ -402,6 +405,29 @@ pub fn write_mouse(accepted: &ConfirmedMouse) -> Result<MouseOutcome, String> {
     let mut io = HidMouseIo::open(plan.vendor_id, plan.product_id)?;
     std::thread::sleep(Duration::from_millis(10));
     Ok(crate::mouse::execute(&mut io, accepted))
+}
+
+/// Read the two CH585 sleep timers (0x86/0x87).
+pub fn read_mouse_sleep(
+    vendor_id: u16,
+    product_id: u16,
+) -> Result<MouseSleepValues, String> {
+    let mut io = HidMouseIo::open(vendor_id, product_id)?;
+    std::thread::sleep(Duration::from_millis(10));
+    MouseSleepValues::read(&mut io)
+}
+
+/// Run a confirmed sleep plan against the board.
+pub fn write_mouse_sleep(
+    accepted: &ConfirmedMouseSleep,
+) -> Result<(SleepOutcome, MouseSleepPlan), String> {
+    let plan = accepted.plan().clone();
+    if plan.dry_run {
+        return Ok((mouse_sleep::execute(&mut NullIo, accepted), plan));
+    }
+    let mut io = HidMouseIo::open(plan.vendor_id, plan.product_id)?;
+    std::thread::sleep(Duration::from_millis(10));
+    Ok((mouse_sleep::execute(&mut io, accepted), plan))
 }
 
 // ---------------------------------------------------------------------------

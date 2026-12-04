@@ -87,6 +87,9 @@ pub struct RawEvent {
     pub layer: u8,
     /// `hh:mm:ss.mmm` from the kernel timestamp (UTC).
     pub at: String,
+    /// The same timestamp as epoch milliseconds, so the counters can measure a
+    /// gap without parsing the display string.
+    pub at_ms: i64,
 }
 
 impl RawEvent {
@@ -395,6 +398,7 @@ pub fn parse_records(bytes: &[u8], layer: u8) -> Vec<RawEvent> {
                 label: key_name(code),
                 layer,
                 at: clock_label(seconds, micros),
+                at_ms: seconds.saturating_mul(1_000) + micros / 1_000,
             }),
             EV_REL => events.push(RawEvent {
                 relative: true,
@@ -403,6 +407,7 @@ pub fn parse_records(bytes: &[u8], layer: u8) -> Vec<RawEvent> {
                 label: rel_name(code),
                 layer,
                 at: clock_label(seconds, micros),
+                at_ms: seconds.saturating_mul(1_000) + micros / 1_000,
             }),
             _ => {}
         }
@@ -531,6 +536,14 @@ fn open_readonly(path: &Path) -> Result<libc::c_int, String> {
     }
     // `EVIOCGRAB` is deliberately absent: the desktop keeps its keyboard.
     Ok(fd)
+}
+
+/// Wall clock in epoch milliseconds, for the live counters.
+pub fn wall_clock_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 /// The two test screens' shared state: which nodes belong to the board, which

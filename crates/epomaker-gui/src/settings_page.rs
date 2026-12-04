@@ -2,6 +2,7 @@
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use crate::profile_presets;
 
 /// The four keyboard settings, loaded and drafted the same way as the mouse.
 #[derive(Clone, Debug)]
@@ -11,6 +12,8 @@ pub(crate) struct SettingValues {
     pub(crate) sleep: SleepTime,
     pub(crate) auto_os: bool,
     pub(crate) kboption: KbOption,
+    /// Report rate, gen2 only; `None` = not read yet.
+    pub(crate) rate: Option<royuan_codec::read::ReportRate>,
 }
 
 
@@ -33,6 +36,7 @@ impl SettingValues {
                 rt_stab: 0,
                 wasd_swap: false,
             },
+            rate: Some(royuan_codec::read::ReportRate::Hz1000),
         }
     }
 
@@ -50,6 +54,7 @@ impl SettingValues {
             },
             auto_os: false,
             kboption: settings::default_kboption(),
+            rate: None,
         }
     }
 
@@ -61,6 +66,7 @@ impl SettingValues {
             sleep: Some(self.sleep.clone()),
             auto_os: Some(self.auto_os),
             kboption: Some(self.kboption.clone()),
+            report_rate: self.rate,
             refused: Vec::new(),
             unsupported: Vec::new(),
         }
@@ -83,6 +89,9 @@ impl SettingValues {
         if let Some(value) = snapshot.kboption.clone() {
             self.kboption = value;
         }
+        if let Some(value) = snapshot.report_rate {
+            self.rate = Some(value);
+        }
     }
 
     pub(crate) fn set_value(&mut self, knob: &SettingKnob, value: &SettingValue) {
@@ -94,6 +103,7 @@ impl SettingValues {
             (SettingKnob::KbOption(_), SettingValue::KbOption(option)) => {
                 self.kboption = option.clone()
             }
+            (SettingKnob::ReportRate(_), SettingValue::Rate(rate)) => self.rate = Some(*rate),
             _ => {}
         }
     }
@@ -124,6 +134,7 @@ pub(crate) fn setting_snapshot_value(
         SettingKind::Sleep => snapshot.sleep.clone().map(SettingValue::Sleep),
         SettingKind::AutoOs => snapshot.auto_os.map(SettingValue::Flag),
         SettingKind::KbOption => snapshot.kboption.clone().map(SettingValue::KbOption),
+        SettingKind::ReportRate => snapshot.report_rate.map(SettingValue::Rate),
     }
 }
 
@@ -142,6 +153,9 @@ pub(crate) fn set_settings_snapshot_value(
         (SettingKind::AutoOs, SettingValue::Flag(on)) => snapshot.auto_os = Some(*on),
         (SettingKind::KbOption, SettingValue::KbOption(option)) => {
             snapshot.kboption = Some(option.clone())
+        }
+        (SettingKind::ReportRate, SettingValue::Rate(rate)) => {
+            snapshot.report_rate = Some(*rate)
         }
         _ => {}
     }
@@ -182,6 +196,7 @@ impl SettingsView {
             SettingKind::Sleep,
             SettingKind::AutoOs,
             SettingKind::KbOption,
+            SettingKind::ReportRate,
         ]
         .iter()
         .any(|kind| setting_snapshot_value(&self.loaded, *kind).is_some())
@@ -317,6 +332,22 @@ pub(crate) fn setting_outcome_ui(
 pub(crate) struct SettingsPage {
     pub(crate) settings_view: Option<SettingsView>,
     pub(crate) last_setting: Option<(SettingPlan, SettingOutcome)>,
+    /// Last read of the two CH585 sleep timers.
+    pub(crate) sleep_values: Option<crate::mouse_sleep::MouseSleepValues>,
+    /// Last sleep write (or dry-run) and its plan.
+    pub(crate) last_sleep: Option<(crate::mouse_sleep::SleepOutcome, crate::mouse_sleep::MouseSleepPlan)>,
+    /// Draft minutes for each channel, edited locally until written.
+    pub(crate) sleep_24_minutes: u16,
+    pub(crate) sleep_bt_minutes: u16,
+    /// Which named preset the operator last picked.
+    pub(crate) preset_choice: Option<&'static str>,
+    /// Last simulated preset plan (dry-run), for the frames card.
+    pub(crate) preset_preview: Option<Vec<(SettingPlan, SettingOutcome)>>,
+    /// Cached catalogue family guess for the selected pair (the registry
+    /// reparse is expensive, so it is not done every frame).
+    pub(crate) family_guess: Option<((u16, u16), profile_presets::FamilyGuess)>,
+    /// Cached `polling_hz` range for the selected pair.
+    pub(crate) rates_cache: Option<((u16, u16), Vec<royuan_codec::read::ReportRate>)>,
 }
 
 impl Default for SettingsPage {
@@ -324,11 +355,56 @@ impl Default for SettingsPage {
         Self {
             settings_view: None,
             last_setting: None,
+            sleep_values: None,
+            last_sleep: None,
+            sleep_24_minutes: 0,
+            sleep_bt_minutes: 0,
+            preset_choice: None,
+            preset_preview: None,
+            family_guess: None,
+            rates_cache: None,
         }
     }
 }
 
 impl GuiApp {
+    /// The family the Settings tab uses: the device scan's answer, else the
+    /// catalogue's auto-detection. `None` when the pair is ambiguous or unknown.
+    pub(crate) fn effective_royuan_family(&self, board: &BoardInfo) -> Option<royuan_codec::Family> {
+        board
+            .family_key
+            .and_then(royuan_family)
+            .or_else(|| self.cached_family_guess(board.vendor_id, board.product_id).royuan())
+    }
+
+    /// The catalogue's family guess for a pair, computed once per pair. The
+    /// embedded registry reparse is not something to do every repaint.
+    pub(crate) fn cached_family_guess(&self, vendor_id: u16, product_id: u16) -> profile_presets::FamilyGuess {
+        if let Some((pair, guess)) = &self.pages.settings.family_guess {
+            if *pair == (vendor_id, product_id) {
+                return guess.clone();
+            }
+        }
+        profile_presets::auto_detect_family(vendor_id, product_id)
+    }
+
+    /// Cache the guess after a render that computed it.
+    pub(crate) fn remember_family_guess(&mut self, vendor_id: u16, product_id: u16, guess: profile_presets::FamilyGuess) {
+        self.pages.settings.family_guess = Some(((vendor_id, product_id), guess));
+    }
+
+    /// The catalogue's `polling_hz` range for a pair, computed once per pair.
+    pub(crate) fn cached_rates(&mut self, vendor_id: u16, product_id: u16) -> Vec<royuan_codec::read::ReportRate> {
+        if let Some((pair, rates)) = &self.pages.settings.rates_cache {
+            if *pair == (vendor_id, product_id) {
+                return rates.clone();
+            }
+        }
+        let rates = settings::rates_for_pair(vendor_id, product_id);
+        self.pages.settings.rates_cache = Some(((vendor_id, product_id), rates.clone()));
+        rates
+    }
+
     /// Create the settings panel state; a fixture starts loaded and labelled.
     pub(crate) fn ensure_settings_view(&mut self) {
         if self.pages.settings.settings_view.is_some() {
@@ -345,10 +421,10 @@ impl GuiApp {
             self.note(false, "nenhuma placa selecionada");
             return;
         };
-        let Some(family) = board.family_key.and_then(royuan_family) else {
+        let Some(family) = self.effective_royuan_family(&board) else {
             self.note(
                 false,
-                "esta placa não fala gen2/yc500; ajustes indisponíveis",
+                "esta placa não fala gen2/yc500 (ou o catálogo é ambíguo); ajustes indisponíveis",
             );
             return;
         };
@@ -378,8 +454,8 @@ impl GuiApp {
             self.note(false, "nenhuma placa selecionada");
             return;
         };
-        let Some(family) = board.family_key.and_then(royuan_family) else {
-            self.note(false, "esta placa não fala gen2/yc500");
+        let Some(family) = self.effective_royuan_family(&board) else {
+            self.note(false, "esta placa não fala gen2/yc500 (ou o catálogo é ambíguo)");
             return;
         };
         let Some(view) = self.pages.settings.settings_view.as_ref() else {
@@ -466,6 +542,336 @@ impl GuiApp {
             self.note(false, error);
         }
     }
+
+    /// Execute a profile preset: every changed field, one frame each, in order.
+    pub(crate) fn execute_setting_batch(&mut self, plans: Vec<SettingPlan>) {
+        if plans.is_empty() {
+            self.note(true, "preset já é o estado atual; nada a escrever");
+            return;
+        }
+        let board = self.board();
+        let dry_run = plans.iter().any(|plan| plan.dry_run);
+        if let Err(refusal) = gates::can_send(
+            board.as_ref(),
+            gates::PlanKind::Setting,
+            dry_run,
+            self.advanced,
+            self.job.as_ref(),
+        ) {
+            self.note(false, refusal.message());
+            return;
+        }
+        if dry_run {
+            let results: Vec<(SettingPlan, SettingOutcome)> = plans
+                .iter()
+                .map(|plan| {
+                    let outcome =
+                        settings::execute(&mut writeflow::NullIo, &plan.clone().confirm());
+                    (plan.clone(), outcome)
+                })
+                .collect();
+            let frames = results.len();
+            self.pages.settings.preset_preview = Some(results);
+            self.note(
+                true,
+                format!("dry-run: plano de {frames} ajuste(s) simulado; nada foi enviado"),
+            );
+            return;
+        }
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let mut results = Vec::new();
+            for plan in plans {
+                match session::write_setting(&plan.clone().confirm()) {
+                    Ok(outcome) => results.push((plan, outcome)),
+                    Err(error) => {
+                        let _ = tx.send(Msg::SettingBatchWritten(Err(error)));
+                        return;
+                    }
+                }
+            }
+            let _ = tx.send(Msg::SettingBatchWritten(Ok(results)));
+        });
+        if let Err(error) = self.start("enviando um preset (um frame por campo)", rx) {
+            self.note(false, error);
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Mouse sleep / standby (CH585)
+    // -----------------------------------------------------------------------
+
+    /// Read both sleep timers on a worker.
+    pub(crate) fn read_mouse_sleep_board(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if !board.is_mouse() {
+            self.note(false, "esta placa não é o mouse CH585");
+            return;
+        }
+        if self.is_demo() {
+            self.note(
+                true,
+                "demo: sem HID, então os sleeps do mouse continuam no exemplo local",
+            );
+            return;
+        }
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
+        let (tx, rx) = channel();
+        let (vid, pid) = (board.vendor_id, board.product_id);
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::MouseSleep(session::read_mouse_sleep(vid, pid)));
+        });
+        if let Err(error) = self.start("lendo sleep 2.4G e sleep Bluetooth", rx) {
+            self.note(false, error);
+        }
+    }
+
+    /// Open the one confirmation for a sleep timer.
+    pub(crate) fn open_confirm_for_sleep(
+        &mut self,
+        channel: crate::mouse_sleep::SleepChannel,
+        minutes: u16,
+    ) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if !board.is_mouse() {
+            self.note(false, "esta placa não é o mouse CH585");
+            return;
+        }
+        let page = &self.pages.settings;
+        let Some(values) = page.sleep_values.as_ref() else {
+            self.note(
+                false,
+                format!("{}: leia os sleeps antes de escrever", channel.label_pt()),
+            );
+            return;
+        };
+        let seconds = crate::mouse_sleep::minutes_to_seconds(minutes);
+        let before = values.seconds(channel);
+        if before == seconds {
+            self.note(
+                true,
+                format!("{}: já está em {}", channel.label_pt(), crate::mouse_sleep::label_seconds(seconds)),
+            );
+            return;
+        }
+        let dry_run = self.dry_run || self.is_demo();
+        match crate::mouse_sleep::MouseSleepPlan::prepare(
+            board.vendor_id,
+            board.product_id,
+            board.model.clone(),
+            channel,
+            seconds,
+            Some(before),
+            dry_run,
+        ) {
+            Ok(plan) => {
+                self.confirm = Some(Confirmed::new(
+                    ConfirmAction::MouseSleep(plan.clone()),
+                    plan.confirm().view().clone(),
+                ));
+            }
+            Err(error) => self.note(false, error),
+        }
+    }
+
+    /// Run a confirmed sleep plan.
+    pub(crate) fn execute_mouse_sleep_write(&mut self, plan: crate::mouse_sleep::MouseSleepPlan) {
+        let board = self.board();
+        if let Err(refusal) = gates::can_send(
+            board.as_ref(),
+            gates::PlanKind::Setting,
+            plan.dry_run,
+            self.advanced,
+            self.job.as_ref(),
+        ) {
+            self.note(false, refusal.message());
+            return;
+        }
+        let accepted = plan.clone().confirm();
+        if plan.dry_run {
+            let outcome = crate::mouse_sleep::execute(&mut writeflow::NullIo, &accepted);
+            self.pages.settings.last_sleep = Some((outcome, plan));
+            self.note(true, "dry-run: nenhum frame de sleep foi enviado");
+            return;
+        }
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::MouseSleepWritten(session::write_mouse_sleep(&accepted)));
+        });
+        if let Err(error) = self.start("enviando um frame de sleep do mouse", rx) {
+            self.note(false, error);
+        }
+    }
+
+    /// The Settings body for a CH585 mouse: two timer rows, dry-run by default.
+    pub(crate) fn mouse_sleep_section(&mut self, ui: &mut egui::Ui, board: &BoardInfo) {
+        let theme = self.theme;
+        let p = theme.palette;
+        ui.horizontal(|ui| {
+            widgets::pill(ui, &theme, "CH585", PillTone::Info);
+            widgets::pill(ui, &theme, "implementado não testado", PillTone::Warn);
+            if self.dry_run {
+                widgets::pill(ui, &theme, "dry-run padrão", PillTone::Info);
+            }
+        });
+        ui.add_space(theme.spacing.sm);
+        ui.label(
+            RichText::new(format!(
+                "{} — sleep/standby: os dois temporizadores que o app do fornecedor oferece \
+                 (2.4G e Bluetooth). O fio leva segundos; a tela edita minutos. Faixa do \
+                 registro do fornecedor: 0..=65535 s, com 0 = nunca dormir.",
+                board.model
+            ))
+            .small()
+            .color(p.text_muted),
+        );
+        ui.add_space(theme.spacing.md);
+
+        if !self.advanced {
+            ui.label(
+                RichText::new(
+                    "Esta escrita fica atrás do switch \"avançado\": nenhum frame 0x06/0x07 \
+                     foi provado em hardware.",
+                )
+                .small()
+                .color(p.warn),
+            );
+            return;
+        }
+
+        let job_busy = self.job.is_some();
+        let demo = self.is_demo();
+        let dry_run = self.dry_run;
+        let mut read_clicked = false;
+        let mut write: Option<(crate::mouse_sleep::SleepChannel, u16)> = None;
+        {
+            let page = &mut self.pages.settings;
+            widgets::card(
+                ui,
+                &theme,
+                "Temporizadores de sleep",
+                Some("0x06/0x07 SET · 0x86/0x87 GET"),
+                |ui| {
+                    ui.horizontal(|ui| {
+                        read_clicked = ui
+                            .add_enabled(!job_busy && !demo, egui::Button::new("Ler sleeps"))
+                            .on_disabled_hover_text("um GET por canal; não envia nada")
+                            .clicked();
+                        match &page.sleep_values {
+                            Some(values) => {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "lido: 2.4G {} · BT {}",
+                                        values.label(crate::mouse_sleep::SleepChannel::Wireless),
+                                        values.label(crate::mouse_sleep::SleepChannel::Bluetooth)
+                                    ))
+                                    .small()
+                                    .color(p.text_muted),
+                                );
+                            }
+                            None => {
+                                ui.label(
+                                    RichText::new("nada lido ainda")
+                                        .small()
+                                        .color(p.warn),
+                                );
+                            }
+                        }
+                    });
+                    ui.add_space(theme.spacing.sm);
+                    for channel in [
+                        crate::mouse_sleep::SleepChannel::Wireless,
+                        crate::mouse_sleep::SleepChannel::Bluetooth,
+                    ] {
+                        let minutes = match channel {
+                            crate::mouse_sleep::SleepChannel::Wireless => {
+                                &mut page.sleep_24_minutes
+                            }
+                            crate::mouse_sleep::SleepChannel::Bluetooth => {
+                                &mut page.sleep_bt_minutes
+                            }
+                        };
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(channel.label_pt())
+                                    .small()
+                                    .color(p.text_muted),
+                            );
+                            ui.add(
+                                egui::DragValue::new(minutes)
+                                    .range(0..=crate::mouse_sleep::SLEEP_MAX_MINUTES)
+                                    .speed(1)
+                                    .suffix(" min"),
+                            );
+                            ui.label(
+                                RichText::new(format!(
+                                    "= {} s",
+                                    crate::mouse_sleep::minutes_to_seconds(*minutes)
+                                ))
+                                .monospace()
+                                .small()
+                                .color(p.text_faint),
+                            );
+                            let ready = page.sleep_values.is_some() && !job_busy;
+                            let label = if dry_run { "Simular" } else { "Escrever" };
+                            if ui
+                                .add_enabled(ready, egui::Button::new(label))
+                                .on_disabled_hover_text("leia os sleeps antes")
+                                .clicked()
+                            {
+                                write = Some((channel, *minutes));
+                            }
+                        });
+                    }
+                    ui.add_space(theme.spacing.xs);
+                    ui.label(
+                        RichText::new(
+                            "Os minutos são convertidos para segundos no frame; 0 s = desligado. \
+                             O outro canal não é tocado.",
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                    );
+                },
+            );
+        }
+        if read_clicked {
+            self.read_mouse_sleep_board();
+        }
+        if let Some((channel, minutes)) = write {
+            self.open_confirm_for_sleep(channel, minutes);
+        }
+        if let Some((outcome, plan)) = &self.pages.settings.last_sleep {
+            ui.add_space(theme.spacing.sm);
+            ui.label(
+                RichText::new(format!(
+                    "último sleep · {} → {} · {}",
+                    plan.channel.label_pt(),
+                    plan.seconds,
+                    match &outcome.verdict {
+                        Verdict::Simulated => "simulado (nada enviado)".to_string(),
+                        Verdict::Landed => "releitura confere".to_string(),
+                        Verdict::Mismatch(mismatch) =>
+                            format!("divergiu: esperado {}, lido {}", mismatch.expected, mismatch.got),
+                        Verdict::Canceled => "cancelado".to_string(),
+                        Verdict::Failed(error) => format!("falhou: {error}"),
+                    }
+                ))
+                .small()
+                .color(p.text_muted),
+            );
+        }
+    }
+
     pub(crate) fn settings_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
@@ -495,13 +901,26 @@ impl GuiApp {
             ui.label(RichText::new("nenhuma placa selecionada").color(p.text_muted));
             return;
         };
-        if !board.is_keyboard() {
-            ui.label(
-                RichText::new("A aba Ajustes cobre gen2/yc500; esta placa fala outra família.")
-                    .color(p.warn),
-            );
+        if board.is_mouse() {
+            self.mouse_sleep_section(ui, &board);
             return;
         }
+        let detected = self.cached_family_guess(board.vendor_id, board.product_id);
+        self.remember_family_guess(board.vendor_id, board.product_id, detected.clone());
+        let family = board
+            .family_key
+            .and_then(royuan_family)
+            .or_else(|| detected.royuan());
+        let Some(family) = family else {
+            ui.label(
+                RichText::new(format!(
+                    "A aba Ajustes cobre gen2/yc500; esta placa não resolve para nenhuma delas. {}",
+                    detected.reason
+                ))
+                .color(p.warn),
+            );
+            return;
+        };
         if !self.advanced {
             ui.label(
                 RichText::new(
@@ -555,6 +974,8 @@ impl GuiApp {
         });
 
         ui.add_space(4.0);
+        let allowed_rates = self.cached_rates(board.vendor_id, board.product_id);
+        let rate_supported = family == royuan_codec::Family::Gen2;
         egui::Grid::new("settings-ajustes")
             .num_columns(4)
             .striped(true)
@@ -731,7 +1152,274 @@ impl GuiApp {
                     &mut action,
                 );
                 ui.end_row();
+
+                // --- report rate (gen2 only; range from the registry)
+                if rate_supported {
+                    let candidate = view
+                        .draft
+                        .rate
+                        .or_else(|| allowed_rates.first().copied());
+                    setting_label(
+                        ui,
+                        "report rate do teclado (Keyboard report rate)",
+                        &view,
+                        &SettingKnob::ReportRate(
+                            candidate.unwrap_or(royuan_codec::read::ReportRate::Hz1000),
+                        ),
+                    );
+                    if allowed_rates.is_empty() {
+                        ui.label(
+                            RichText::new(
+                                "o registro não publica polling_hz para este par: nenhuma \
+                                 faixa para oferecer",
+                            )
+                            .small()
+                            .color(p.warn),
+                        );
+                        ui.label(
+                            RichText::new("0x03 SET_REPORT")
+                                .monospace()
+                                .small()
+                                .color(p.text_muted),
+                        );
+                        ui.label("");
+                    } else {
+                        let current = candidate.unwrap_or(allowed_rates[0]);
+                        let mut chosen = current;
+                        egui::ComboBox::from_id_salt("settings-report-rate")
+                            .selected_text(format!("{} Hz", chosen.hz()))
+                            .show_ui(ui, |ui| {
+                                for rate in &allowed_rates {
+                                    if ui
+                                        .selectable_value(
+                                            &mut chosen,
+                                            *rate,
+                                            format!("{} Hz", rate.hz()),
+                                        )
+                                        .clicked()
+                                    {
+                                        view.draft.rate = Some(*rate);
+                                    }
+                                }
+                            });
+                        ui.label(
+                            RichText::new("0x03 SET_REPORT")
+                                .monospace()
+                                .small()
+                                .color(p.text_muted),
+                        );
+                        let knob = SettingKnob::ReportRate(chosen);
+                        setting_write_cell(ui, &view, knob, can_write, dry, &mut action);
+                    }
+                    ui.end_row();
+                } else {
+                    // yc500 has no report-rate command in its base class; the
+                    // row says so instead of hiding the field.
+                    setting_label(
+                        ui,
+                        "report rate do teclado (Keyboard report rate)",
+                        &view,
+                        &SettingKnob::ReportRate(royuan_codec::read::ReportRate::Hz1000),
+                    );
+                    ui.label(
+                        RichText::new(
+                            "yc500 não tem comando de report rate (0x03/0x83 só existe no gen2): \
+                             nada a ler nem a escrever",
+                        )
+                        .small()
+                        .color(p.warn),
+                    );
+                    ui.label("");
+                    ui.end_row();
+                }
             });
+
+        ui.add_space(theme.spacing.md);
+        ui.label(
+            RichText::new(format!(
+                "família em uso: {} · {} · {}",
+                family.name(),
+                if board.family_key.is_some() {
+                    "varredura do dispositivo"
+                } else {
+                    "auto-detectada no catálogo"
+                },
+                detected.reason
+            ))
+            .size(theme.type_scale.micro)
+            .color(p.text_muted),
+        );
+
+        // --- named presets: fill the draft, then plan/dry-run/write
+        let mut load_preset: Option<&'static profile_presets::ProfilePreset> = None;
+        let mut simulate_preset = false;
+        let mut prepare_preset = false;
+        let chosen_preset = self.pages.settings.preset_choice;
+        widgets::card(
+            ui,
+            &theme,
+            "Presets de perfil",
+            Some("preenchem o rascunho; nada sai sem confirmação"),
+            |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for preset in profile_presets::PRESETS.iter() {
+                        let selected = chosen_preset == Some(preset.name);
+                        if ui
+                            .selectable_label(selected, preset.name)
+                            .on_hover_text(preset.description)
+                            .clicked()
+                        {
+                            load_preset = Some(preset);
+                        }
+                    }
+                });
+                let Some(preset) = chosen_preset.and_then(profile_presets::preset) else {
+                    ui.label(
+                        RichText::new("escolha um preset para ver o plano campo a campo")
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                    );
+                    return;
+                };
+                ui.add_space(theme.spacing.xs);
+                ui.label(
+                    RichText::new(preset.description)
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                );
+                let knobs = profile_presets::preset_knobs(preset, &view.draft, &allowed_rates);
+                if knobs.is_empty() {
+                    ui.label(
+                        RichText::new("o rascunho já está neste preset: nenhum frame a montar")
+                            .small()
+                            .color(p.text_muted),
+                    );
+                    return;
+                }
+                egui::Grid::new("settings-preset-plan")
+                    .num_columns(3)
+                    .spacing([18.0, 4.0])
+                    .show(ui, |ui| {
+                        for knob in &knobs {
+                            ui.label(RichText::new(knob.field_name()).small());
+                            ui.label(
+                                RichText::new(
+                                    view.before(knob)
+                                        .map(|value| value.label())
+                                        .unwrap_or_else(|| "—".to_string()),
+                                )
+                                .small()
+                                .color(p.text_muted),
+                            );
+                            ui.label(
+                                RichText::new(settings::expected_value(knob).label())
+                                    .small()
+                                    .color(p.accent_text),
+                            );
+                            ui.end_row();
+                        }
+                    });
+                ui.add_space(theme.spacing.xs);
+                ui.horizontal(|ui| {
+                    if ui
+                        .button("Simular plano (dry-run)")
+                        .on_hover_text("monta os frames e não envia nada")
+                        .clicked()
+                    {
+                        simulate_preset = true;
+                    }
+                    let ready = self.job.is_none() && view.read_any();
+                    let label = if dry {
+                        "Simular na confirmação"
+                    } else {
+                        "Preparar escrita do preset"
+                    };
+                    if ui
+                        .add_enabled(ready, egui::Button::new(label))
+                        .on_disabled_hover_text("leia os ajustes antes; o plano só usa valores lidos")
+                        .clicked()
+                    {
+                        prepare_preset = true;
+                    }
+                });
+            },
+        );
+
+        if let Some(preset) = load_preset {
+            // Only the choice moves: the draft keeps the values read from the
+            // board, so the plan below always compares real before → preset.
+            self.pages.settings.preset_choice = Some(preset.name);
+            self.pages.settings.preset_preview = None;
+            self.note(
+                true,
+                format!("preset \"{}\" selecionado; o plano compara com o que foi lido", preset.name),
+            );
+        }
+        if simulate_preset || prepare_preset {
+            if let Some(preset) = self.pages.settings.preset_choice.and_then(profile_presets::preset) {
+                let knobs = profile_presets::preset_knobs(preset, &view.draft, &allowed_rates);
+                let plans: Vec<SettingPlan> = knobs
+                    .iter()
+                    .filter_map(|knob| {
+                        SettingPlan::prepare(
+                            board.vendor_id,
+                            board.product_id,
+                            board.model.clone(),
+                            family,
+                            knob.clone(),
+                            view.before(knob),
+                            simulate_preset || dry,
+                        )
+                        .ok()
+                    })
+                    .collect();
+                if simulate_preset {
+                    self.execute_setting_batch(plans);
+                } else if plans.is_empty() {
+                    self.note(true, "preset já é o estado atual; nada a escrever");
+                } else {
+                    self.confirm = Some(Confirmed::new(
+                        ConfirmAction::SettingBatch(plans.clone()),
+                        confirm_view_setting_batch(&plans),
+                    ));
+                }
+            }
+        }
+
+        if let Some(preview) = &self.pages.settings.preset_preview {
+            ui.add_space(theme.spacing.sm);
+            widgets::card(
+                ui,
+                &theme,
+                "Plano do preset (simulado)",
+                Some("nenhum frame enviado"),
+                |ui| {
+                    for (plan, outcome) in preview {
+                        let verdict = match &outcome.verdict {
+                            Verdict::Simulated => "simulado".to_string(),
+                            Verdict::Landed => "conferido".to_string(),
+                            Verdict::Mismatch(mismatch) =>
+                                format!("divergiu: {}", mismatch.expected),
+                            Verdict::Canceled => "cancelado".to_string(),
+                            Verdict::Failed(error) => format!("falhou: {error}"),
+                        };
+                        ui.label(
+                            RichText::new(format!(
+                                "{} · {} → {} · {verdict}",
+                                plan.knob.field_name(),
+                                plan.before
+                                    .as_ref()
+                                    .map(SettingValue::label)
+                                    .unwrap_or_else(|| "—".to_string()),
+                                settings::expected_value(&plan.knob).label()
+                            ))
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                        );
+                    }
+                },
+            );
+        }
 
         ui.add_space(6.0);
         if view.source == Source::Capture {

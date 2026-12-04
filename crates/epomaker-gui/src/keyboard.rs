@@ -5,6 +5,7 @@
 use crate::prelude::*;
 use crate::advanced_form::{AdvancedForm, AdvancedKind};
 use crate::keycode_picker;
+use crate::switch_catalog;
 use crate::switch_type::{self, SwitchCatalog, SwitchKind};
 use crate::widgets::canvas;
 use royuan_codec::keycodes::Category;
@@ -336,6 +337,8 @@ pub(crate) struct KeyboardPage {
     pub(crate) switch_choice: Option<SwitchKind>,
     /// Cache do catálogo do par USB: `Registry::embedded` reparseia o JSON.
     pub(crate) switch_catalog: Option<((u16, u16), Option<SwitchCatalog>)>,
+    /// Busca no catálogo do fornecedor (por nome, código ou fabricante).
+    pub(crate) switch_search: String,
     /// Zoom do canvas do keymap: cinco degraus, 1×..4×.
     pub(crate) canvas_zoom: canvas::Zoom,
     /// Deslocamento do canvas (Space + arrastar).
@@ -382,6 +385,7 @@ impl Default for KeyboardPage {
             switch_tint: true,
             switch_choice: None,
             switch_catalog: None,
+            switch_search: String::new(),
             canvas_zoom: canvas::Zoom::default(),
             canvas_pan: canvas::Pan::default(),
             history: canvas::History::default(),
@@ -1819,6 +1823,26 @@ impl GuiApp {
                     ui.add_space(1.0);
                 }
                 self.pages.keyboard.switch_choice = choice;
+                // The real names the record publishes, translated only where the
+                // supplier dictionary names the same switch.
+                ui.add_space(2.0);
+                ui.label(
+                    RichText::new("nomes do registro")
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                );
+                for name in &catalog.types {
+                    let kind = switch_type::classify(name);
+                    let text = format!(
+                        "{} · {name}",
+                        switch_type::legend_label_for(Some(name), kind)
+                    );
+                    ui.label(
+                        RichText::new(text)
+                            .size(theme.type_scale.micro)
+                            .color(if kind.known() { kind.color() } else { p.text_muted }),
+                    );
+                }
                 match switch_type::tint_for(&catalog, choice) {
                     Some(kind) => {
                         ui.label(
@@ -1843,7 +1867,113 @@ impl GuiApp {
                 }
             }
         }
+        self.switch_catalog_browser(ui, &theme);
         ui.add_space(4.0);
+    }
+
+    /// The supplier catalogue: search, manufacturer groups, and what this board
+    /// declares versus what the catalogue names.
+    pub(crate) fn switch_catalog_browser(&mut self, ui: &mut egui::Ui, theme: &Theme) {
+        let p = theme.palette;
+        let label = format!(
+            "Catálogo de switch do fornecedor ({} entradas)",
+            switch_catalog::SWITCHES.len()
+        );
+        egui::CollapsingHeader::new(RichText::new(label).size(theme.type_scale.micro))
+            .id_salt("switch-catalog-browser")
+            .default_open(false)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("buscar")
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.pages.keyboard.switch_search)
+                            .desired_width(140.0)
+                            .hint_text("nome, código ou fabricante"),
+                    );
+                    if !self.pages.keyboard.switch_search.is_empty()
+                        && ui.small_button("limpar").clicked()
+                    {
+                        self.pages.keyboard.switch_search.clear();
+                    }
+                });
+                let query = self.pages.keyboard.switch_search.clone();
+                let matches = switch_catalog::search(&query);
+                ui.label(
+                    RichText::new(format!("{} de 20", matches.len()))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                );
+                for (maker, entries) in switch_catalog::grouped() {
+                    let visible: Vec<&&switch_catalog::CatalogSwitch> = entries
+                        .iter()
+                        .filter(|entry| matches.iter().any(|found| found.key == entry.key))
+                        .collect();
+                    if visible.is_empty() {
+                        continue;
+                    }
+                    ui.label(
+                        RichText::new(format!("{maker} · {}", visible.len()))
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted)
+                            .strong(),
+                    );
+                    for entry in visible {
+                        ui.label(
+                            RichText::new(format!(
+                                "{}  ·  {}{}",
+                                entry.name_en,
+                                entry.key,
+                                entry
+                                    .name_cn
+                                    .map(|cn| format!("  ·  {cn}"))
+                                    .unwrap_or_default()
+                            ))
+                            .size(theme.type_scale.micro)
+                            .color(p.text),
+                        );
+                    }
+                }
+                ui.add_space(4.0);
+                let Some(catalog) = self.switch_catalog().cloned() else {
+                    ui.label(
+                        RichText::new(
+                            "o registro deste modelo não declara switchTypes: nada a comparar",
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                    );
+                    return;
+                };
+                ui.label(
+                    RichText::new("a placa declara")
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted)
+                        .strong(),
+                );
+                for row in switch_catalog::board_vs_catalog(&catalog.types) {
+                    ui.label(
+                        RichText::new(format!(
+                            "{}  →  {}  ·  {}",
+                            row.declared,
+                            row.catalog_name.unwrap_or("sem nome no catálogo"),
+                            if row.in_catalog {
+                                match row.manufacturer {
+                                    Some(maker) => format!("catálogo · {maker}"),
+                                    None => "catálogo · fabricante não declarado".to_string(),
+                                }
+                            } else {
+                                "declarado pela placa, fora das 20 entradas".to_string()
+                            }
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(if row.in_catalog { p.text } else { p.warn }),
+                    );
+                }
+            });
     }
     /// The colour legend as a compact vertical column to the right of the
     /// keyboard, the way the vendor app stacks it: four chips plus the block's

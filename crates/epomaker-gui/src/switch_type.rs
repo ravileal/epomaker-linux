@@ -267,6 +267,18 @@ pub fn legend_label(kind: SwitchKind) -> String {
     format!("{} ({})", kind.label(), kind.wire())
 }
 
+/// The legend line for one declared name: the supplier's real name when the
+/// dictionary publishes it, else the generic kind label. Never invents a name.
+pub fn legend_label_for(name: Option<&str>, kind: SwitchKind) -> String {
+    match name.and_then(crate::switch_catalog::catalog_name_for_cn) {
+        Some(english) => format!("{english} ({})", kind.label()),
+        None => match name {
+            Some(name) => format!("{name} · {}", kind.label()),
+            None => legend_label(kind),
+        },
+    }
+}
+
 /// Um chip de legenda do tipo, desenhado direto no `ui` (a grade usa a mesma
 /// cor na faixa da tecla).
 pub fn legend_chip(ui: &mut egui::Ui, theme: &Theme, kind: SwitchKind, selected: bool) -> bool {
@@ -332,6 +344,25 @@ mod tests {
         assert_eq!(classify("mechanical"), SwitchKind::Mechanical);
         assert_eq!(classify(""), SwitchKind::Unknown);
         assert_eq!(classify("天王"), SwitchKind::Unknown, "nome sem regra fica desconhecido");
+    }
+
+    #[test]
+    fn the_legend_uses_the_real_name_when_the_dictionary_has_it() {
+        assert_eq!(
+            legend_label_for(Some("磁玉"), SwitchKind::Magnetic),
+            "Magnetic Jade (magnético)"
+        );
+        assert_eq!(
+            legend_label_for(Some("磁玉pro"), SwitchKind::Magnetic),
+            "Jade Pro (magnético)"
+        );
+        // A name with no published translation keeps the declared text and the
+        // kind; it is never renamed into a switch the vendor did not name.
+        assert_eq!(
+            legend_label_for(Some("高特"), SwitchKind::Unknown),
+            "高特 · não classificado"
+        );
+        assert_eq!(legend_label_for(None, SwitchKind::Optical), "óptico (optical)");
     }
 
     #[test]

@@ -29,9 +29,10 @@ pub enum SettingKind {
     Sleep,
     AutoOs,
     KbOption,
+    ReportRate,
 }
 
-/// One of the four settings the tab exposes.
+/// One of the settings the tab exposes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SettingKnob {
     Profile(u8),
@@ -39,6 +40,8 @@ pub enum SettingKnob {
     SleepTime(SleepTime),
     AutoOs(bool),
     KbOption(KbOption),
+    /// `SET_REPORT 0x03` — gen2 only.
+    ReportRate(read::ReportRate),
 }
 
 impl SettingKnob {
@@ -49,6 +52,7 @@ impl SettingKnob {
             SettingKnob::SleepTime(_) => SettingKind::Sleep,
             SettingKnob::AutoOs(_) => SettingKind::AutoOs,
             SettingKnob::KbOption(_) => SettingKind::KbOption,
+            SettingKnob::ReportRate(_) => SettingKind::ReportRate,
         }
     }
 
@@ -71,6 +75,7 @@ impl SettingKnob {
                 option.rt_stab,
                 option.wasd_swap
             ),
+            SettingKnob::ReportRate(rate) => format!("report rate := {}", rate.hz()),
         }
     }
 
@@ -81,26 +86,29 @@ impl SettingKnob {
             SettingKnob::SleepTime(_) => "sleeptime",
             SettingKnob::AutoOs(_) => "auto-OS",
             SettingKnob::KbOption(_) => "KB option",
+            SettingKnob::ReportRate(_) => "report rate",
         }
     }
 
-    pub fn get_opcode(&self, family: Family) -> u8 {
+    pub fn get_opcode(&self, family: Family) -> Option<u8> {
         match self {
-            SettingKnob::Profile(_) => family.profile_get(),
-            SettingKnob::Debounce(_) => family.debounce_get(),
-            SettingKnob::SleepTime(_) => family.sleep_get(),
-            SettingKnob::AutoOs(_) => family.auto_os_get(),
-            SettingKnob::KbOption(_) => family.options_get(),
+            SettingKnob::Profile(_) => Some(family.profile_get()),
+            SettingKnob::Debounce(_) => Some(family.debounce_get()),
+            SettingKnob::SleepTime(_) => Some(family.sleep_get()),
+            SettingKnob::AutoOs(_) => Some(family.auto_os_get()),
+            SettingKnob::KbOption(_) => Some(family.options_get()),
+            SettingKnob::ReportRate(_) => family.report_rate().map(|(_, get)| get),
         }
     }
 
-    pub fn set_opcode(&self, family: Family) -> u8 {
+    pub fn set_opcode(&self, family: Family) -> Option<u8> {
         match self {
-            SettingKnob::Profile(_) => family.profile_set(),
-            SettingKnob::Debounce(_) => family.debounce_set(),
-            SettingKnob::SleepTime(_) => family.sleep_set(),
-            SettingKnob::AutoOs(_) => family.auto_os_set(),
-            SettingKnob::KbOption(_) => family.options_set(),
+            SettingKnob::Profile(_) => Some(family.profile_set()),
+            SettingKnob::Debounce(_) => Some(family.debounce_set()),
+            SettingKnob::SleepTime(_) => Some(family.sleep_set()),
+            SettingKnob::AutoOs(_) => Some(family.auto_os_set()),
+            SettingKnob::KbOption(_) => Some(family.options_set()),
+            SettingKnob::ReportRate(_) => family.report_rate().map(|(set, _)| set),
         }
     }
 
@@ -130,6 +138,7 @@ impl SettingKnob {
                 }
                 config::encode_set_kboption(family, option)
             }
+            SettingKnob::ReportRate(rate) => config::encode_set_report_rate(family, *rate),
         };
         report.map_err(|error| error.to_string())
     }
@@ -137,13 +146,12 @@ impl SettingKnob {
 
 /// `GET` frame for a field, in the family's own opcode.
 pub fn query_frame(family: Family, knob: &SettingKnob) -> Result<[u8; REPORT_LEN], String> {
-    let opcode = match knob {
-        SettingKnob::Profile(_) => family.profile_get(),
-        SettingKnob::Debounce(_) => family.debounce_get(),
-        SettingKnob::SleepTime(_) => family.sleep_get(),
-        SettingKnob::AutoOs(_) => family.auto_os_get(),
-        SettingKnob::KbOption(_) => family.options_get(),
-    };
+    let opcode = knob.get_opcode(family).ok_or_else(|| {
+        format!(
+            "{}: esta família não tem comando de report rate (só gen2 tem 0x03/0x83)",
+            knob.field_name()
+        )
+    })?;
     read::build(opcode, &[], Framing::Classic).map_err(|error| error.to_string())
 }
 
@@ -155,6 +163,7 @@ pub enum SettingValue {
     Sleep(SleepTime),
     Flag(bool),
     KbOption(KbOption),
+    Rate(read::ReportRate),
 }
 
 impl SettingValue {
@@ -181,6 +190,7 @@ impl SettingValue {
                 option.rt_stab,
                 option.wasd_swap
             ),
+            SettingValue::Rate(rate) => format!("{} Hz", rate.hz()),
         }
     }
 }
@@ -210,6 +220,11 @@ pub fn parse_value(
         SettingKnob::KbOption(_) => {
             decode(KbOption::decode(reply).map(SettingValue::KbOption))
         }
+        SettingKnob::ReportRate(_) => match read::decode_report_rate(reply) {
+            Ok(Some(rate)) => Ok(SettingValue::Rate(rate)),
+            Ok(None) => Err("o índice de report rate não está na tabela do fornecedor".to_string()),
+            Err(error) => Err(error.to_string()),
+        },
     }
 }
 
@@ -221,6 +236,7 @@ pub fn expected_value(knob: &SettingKnob) -> SettingValue {
         SettingKnob::SleepTime(sleep) => SettingValue::Sleep(sleep.clone()),
         SettingKnob::AutoOs(on) => SettingValue::Flag(*on),
         SettingKnob::KbOption(option) => SettingValue::KbOption(option.clone()),
+        SettingKnob::ReportRate(rate) => SettingValue::Rate(*rate),
     }
 }
 
@@ -369,6 +385,8 @@ pub struct SettingsSnapshot {
     pub sleep: Option<SleepTime>,
     pub auto_os: Option<bool>,
     pub kboption: Option<KbOption>,
+    /// Report rate, gen2 only; `None` when unread or unsupported.
+    pub report_rate: Option<read::ReportRate>,
     /// Blocks the board refused, so their write stays locked.
     pub refused: Vec<SettingKind>,
     pub unsupported: Vec<String>,
@@ -379,12 +397,13 @@ impl SettingsSnapshot {
     /// unsupported without aborting the others.
     pub fn read(io: &mut dyn SettingIo, family: Family) -> SettingsSnapshot {
         let mut out = SettingsSnapshot::default();
-        let probes: [SettingKnob; 5] = [
+        let probes: [SettingKnob; 6] = [
             SettingKnob::Profile(0),
             SettingKnob::Debounce(1),
             SettingKnob::SleepTime(SleepTime::vendor_default()),
             SettingKnob::AutoOs(false),
             SettingKnob::KbOption(default_kboption()),
+            SettingKnob::ReportRate(read::ReportRate::Hz1000),
         ];
         for knob in probes {
             match read_field(io, family, &knob) {
@@ -393,6 +412,7 @@ impl SettingsSnapshot {
                 Ok(SettingValue::Sleep(sleep)) => out.sleep = Some(sleep),
                 Ok(SettingValue::Flag(on)) => out.auto_os = Some(on),
                 Ok(SettingValue::KbOption(option)) => out.kboption = Some(option),
+                Ok(SettingValue::Rate(rate)) => out.report_rate = Some(rate),
                 Err(error) => {
                     out.refused.push(knob.kind());
                     out.unsupported.push(error);
@@ -401,6 +421,47 @@ impl SettingsSnapshot {
         }
         out
     }
+}
+
+/// Map the catalogue's `polling_hz` values onto the codec's `ReportRate`.
+///
+/// The registry is the range: a board that lists only 125..1000 never gets an
+/// 8000 Hz option, and a pair with no `polling_hz` value gets an empty list
+/// (the tab then says the catalogue does not publish a range).
+pub fn rates_from_hz(values: &[u16]) -> Vec<read::ReportRate> {
+    use read::ReportRate;
+    let mut out = Vec::new();
+    for rate in [
+        ReportRate::Hz8000,
+        ReportRate::Hz4000,
+        ReportRate::Hz2000,
+        ReportRate::Hz1000,
+        ReportRate::Hz500,
+        ReportRate::Hz250,
+        ReportRate::Hz125,
+    ] {
+        if values.contains(&(rate.hz() as u16)) {
+            out.push(rate);
+        }
+    }
+    out
+}
+
+/// The rates the embedded catalogue publishes for a USB pair.
+pub fn rates_for_pair(vendor_id: u16, product_id: u16) -> Vec<read::ReportRate> {
+    let registry = epomaker_registry::Registry::embedded();
+    let mut values: Vec<u16> = Vec::new();
+    for row in registry.capabilities_for_usb(vendor_id, product_id) {
+        let Some(list) = row.polling_hz.value.as_ref() else {
+            continue;
+        };
+        for hz in list {
+            if !values.contains(hz) {
+                values.push(*hz);
+            }
+        }
+    }
+    rates_from_hz(&values)
 }
 
 /// A neutral KB option for the read probe (the value is unused).
@@ -498,6 +559,61 @@ mod tests {
         option.rt_stab = 30;
         let error = plan(SettingKnob::KbOption(option)).expect_err("rt fora do passo");
         assert!(!error.is_empty());
+
+        // Report rate is gen2-only: yc500 must refuse instead of borrowing 0x03.
+        let error = SettingPlan::prepare(
+            0x3151,
+            0x5030,
+            "yc500",
+            Family::Yc500,
+            SettingKnob::ReportRate(read::ReportRate::Hz1000),
+            None,
+            false,
+        )
+        .expect_err("yc500 sem report rate");
+        assert!(error.contains("report-rate"), "{error}");
+    }
+
+    #[test]
+    fn the_report_rate_frame_puts_the_index_in_byte_two() {
+        let plan = plan(SettingKnob::ReportRate(read::ReportRate::Hz1000)).unwrap();
+        assert_eq!(&plan.frame[..3], &[0x03, 0x00, 0x03]);
+        let query = query_frame(Family::Gen2, &SettingKnob::ReportRate(read::ReportRate::Hz500))
+            .unwrap();
+        assert_eq!(query[0], 0x83);
+        let mut reply = [0u8; REPORT_LEN];
+        reply[0] = 0x83;
+        reply[2] = read::ReportRate::Hz4000.index();
+        assert_eq!(
+            parse_value(
+                Family::Gen2,
+                &SettingKnob::ReportRate(read::ReportRate::Hz1000),
+                &reply
+            )
+            .unwrap(),
+            SettingValue::Rate(read::ReportRate::Hz4000)
+        );
+        // A yc500 query names the missing command instead of sending 0x83.
+        assert!(query_frame(Family::Yc500, &SettingKnob::ReportRate(read::ReportRate::Hz1000))
+            .unwrap_err()
+            .contains("gen2"));
+    }
+
+    #[test]
+    fn the_catalogue_range_filters_the_rates_the_tab_offers() {
+        let all = rates_from_hz(&[125, 250, 500, 1000, 2000, 4000, 8000]);
+        assert_eq!(all.len(), 7);
+        assert_eq!(all[0], read::ReportRate::Hz8000);
+        assert_eq!(all[6], read::ReportRate::Hz125);
+        let standard = rates_from_hz(&[125, 250, 500, 1000]);
+        assert_eq!(standard.len(), 4);
+        assert!(!standard.contains(&read::ReportRate::Hz8000));
+        assert!(rates_from_hz(&[]).is_empty());
+        // The HE65 pair publishes the full range in the embedded registry.
+        let pair = rates_for_pair(0x3151, 0x5030);
+        assert_eq!(pair.len(), 7, "{pair:?}");
+        assert!(pair.contains(&read::ReportRate::Hz8000));
+        assert!(rates_for_pair(0xFFFF, 0xFFFF).is_empty());
     }
 
     #[test]
@@ -525,6 +641,7 @@ mod tests {
         debounce: u8,
         sleep: SleepTime,
         auto_os: bool,
+        rate_index: u8,
         echo: Option<u8>,
     }
 
@@ -537,6 +654,7 @@ mod tests {
                 debounce: 4,
                 sleep: SleepTime::vendor_default(),
                 auto_os: false,
+                rate_index: read::ReportRate::Hz1000.index(),
                 // Measured on the HE65 V2: GET_KBOPTION 0x89 answers with the
                 // request itself, so the mock reproduces that.
                 echo: Some(0x89),
@@ -556,6 +674,7 @@ mod tests {
                     reply[14..16].copy_from_slice(&self.sleep.deep_24.to_le_bytes());
                 }
                 0x97 => reply[1] = u8::from(self.auto_os),
+                0x83 => reply[2] = self.rate_index,
                 _ => {}
             }
             reply
@@ -584,6 +703,7 @@ mod tests {
                     };
                 }
                 0x17 => self.auto_os = frame[1] == 1,
+                0x03 => self.rate_index = frame[2],
                 other => return Err(format!("mock recusa SET 0x{other:02x}")),
             }
             self.sent.push(*frame);
@@ -656,6 +776,7 @@ mod tests {
         assert_eq!(snapshot.auto_os, Some(false));
         assert!(snapshot.sleep.is_some());
         assert_eq!(snapshot.kboption, None);
+        assert_eq!(snapshot.report_rate, Some(read::ReportRate::Hz1000));
         assert_eq!(snapshot.unsupported.len(), 1, "0x89 não respondido no mock");
         assert_eq!(snapshot.refused, vec![SettingKind::KbOption]);
         assert!(!snapshot.refused.contains(&SettingKind::Debounce));
