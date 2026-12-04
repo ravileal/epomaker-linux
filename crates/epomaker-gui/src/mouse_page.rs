@@ -268,6 +268,53 @@ pub(crate) fn mouse_field_name_pt(field: Field) -> &'static str {
 }
 
 
+/// The seven rows of the sensor panel, in the pointer screen's order. This is
+/// the set the vendor groups under 指针设置: DPI stages, polling, motion sync,
+/// lift-off, debounce, line correction and ripple. The two remaining editable
+/// groups (performance and receiver LED) stay out so a panel never repeats a
+/// row and every one of the fourteen fields appears exactly once.
+pub(crate) const SENSOR_FIELDS: [Field; 7] = [
+    Field::Dpi,
+    Field::Polling,
+    Field::MotionSync,
+    Field::LiftOff,
+    Field::Debounce,
+    Field::LineCorrection,
+    Field::Ripple,
+];
+
+/// The six rows of the performance panel: key response, angle tune, always
+/// fire, wheel release, kill mode and the onboard profile.
+pub(crate) const PERFORMANCE_FIELDS: [Field; 6] = [
+    Field::KeyResponse,
+    Field::AngleTune,
+    Field::AlwaysFire,
+    Field::WheelRelease,
+    Field::KillMode,
+    Field::Profile,
+];
+
+/// How many DPI stages the model/board declared on the last read.
+///
+/// The count is byte 3 of the `GET_SENSOR_DPI` block (`t[3] = SA(e.dpiMax, 1,
+/// 8)`, `re/vendor/bundle.pretty.js:74874`): the panel shows the number the
+/// device itself reported, not a constant of this GUI.
+pub(crate) fn declared_stage_count(view: &MouseView) -> Option<u8> {
+    match view.before(Field::Dpi) {
+        Some(MouseValue::Dpi(block)) => Some(block.count),
+        _ => None,
+    }
+}
+
+/// One line under the DPI editor: the stage count read from the board, or the
+/// honest "not read" when the field was refused.
+pub(crate) fn stage_count_label(view: &MouseView) -> String {
+    match declared_stage_count(view) {
+        Some(count) => format!("estágios do modelo: {count} de 8 (byte 3 do bloco lido)"),
+        None => "estágios do modelo: — (DPI ainda não lido)".to_string(),
+    }
+}
+
 /// The value a snapshot holds for one field, or `None` when the board did not
 /// answer it.
 pub(crate) fn snapshot_value(snapshot: &MouseSnapshot, field: Field) -> Option<MouseValue> {
@@ -827,6 +874,16 @@ impl GuiApp {
             .striped(true)
             .spacing([16.0, 8.0])
             .show(ui, |ui| {
+                ui.label(
+                    RichText::new("Painel do sensor · DPI por estágio, polling, motion sync, lift-off, debounce, correção de linha e ripple")
+                        .small()
+                        .strong()
+                        .color(p.text),
+                );
+                ui.label("");
+                ui.label("");
+                ui.label("");
+                ui.end_row();
                 // --- DPI
                 field_label(ui, mouse_field_name_pt(Field::Dpi), &view, Field::Dpi);
                 ui.vertical(|ui| {
@@ -862,6 +919,11 @@ impl GuiApp {
                             view.draft.dpi.current = (shown_stage - 1).min(max_slot);
                         }
                     });
+                    ui.label(
+                        RichText::new(stage_count_label(&view))
+                            .small()
+                            .color(p.text_muted),
+                    );
                     ui.horizontal_wrapped(|ui| {
                         for index in 0..view.draft.stage_count() {
                             let response = ui.add(
@@ -938,30 +1000,6 @@ impl GuiApp {
                 write_cell(ui, &view, Field::Polling, can_write, dry, &mut action);
                 ui.end_row();
 
-                // --- key response
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::KeyResponse),
-                    &view,
-                    Field::KeyResponse,
-                );
-                ui.horizontal(|ui| {
-                    for (mode, text) in [
-                        (KeyResponse::Stable, "stable"),
-                        (KeyResponse::Extreme, "extreme"),
-                    ] {
-                        ui.selectable_value(&mut view.draft.key_response, mode, text);
-                    }
-                });
-                ui.label(
-                    RichText::new("0x0C SET_KEY_RESPONSE")
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::KeyResponse, can_write, dry, &mut action);
-                ui.end_row();
-
                 // --- motion sync
                 field_label(
                     ui,
@@ -982,61 +1020,6 @@ impl GuiApp {
                         .color(p.text_muted),
                 );
                 write_cell(ui, &view, Field::MotionSync, can_write, dry, &mut action);
-                ui.end_row();
-
-                // --- angle tune
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::AngleTune),
-                    &view,
-                    Field::AngleTune,
-                );
-                ui.horizontal(|ui| {
-                    ui.add_enabled_ui(sensor.is_some_and(|s| s.angle_tune), |ui| {
-                        ui.add(
-                            egui::DragValue::new(&mut view.draft.angle_tune)
-                                .range(-90..=90)
-                                .speed(1)
-                                .suffix("°"),
-                        );
-                    });
-                });
-                ui.label(
-                    RichText::new("0x18 SET_ANGLE_TUNE")
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(
-                    ui,
-                    &view,
-                    Field::AngleTune,
-                    can_write && sensor.is_some_and(|s| s.angle_tune),
-                    dry,
-                    &mut action,
-                );
-                ui.end_row();
-
-                // --- always fire
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::AlwaysFire),
-                    &view,
-                    Field::AlwaysFire,
-                );
-                ui.add(
-                    egui::DragValue::new(&mut view.draft.always_fire)
-                        .range(1..=255)
-                        .speed(1)
-                        .suffix(" s"),
-                );
-                ui.label(
-                    RichText::new("0x0B SET_DOWNCOUNT")
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::AlwaysFire, can_write, dry, &mut action);
                 ui.end_row();
 
                 // --- lift-off
@@ -1109,28 +1092,6 @@ impl GuiApp {
                 write_cell(ui, &view, Field::Debounce, can_write, dry, &mut action);
                 ui.end_row();
 
-                // --- wheel release
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::WheelRelease),
-                    &view,
-                    Field::WheelRelease,
-                );
-                ui.add(
-                    egui::DragValue::new(&mut view.draft.wheel_release)
-                        .range(1..=255)
-                        .speed(1)
-                        .suffix(" ms"),
-                );
-                ui.label(
-                    RichText::new("0x05 SET_WHEEL_RELEASE_TIME")
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::WheelRelease, can_write, dry, &mut action);
-                ui.end_row();
-
                 // --- line correction
                 field_label(
                     ui,
@@ -1177,6 +1138,117 @@ impl GuiApp {
                 write_cell(ui, &view, Field::Ripple, can_write, dry, &mut action);
                 ui.end_row();
 
+                ui.label(
+                    RichText::new("Painel de desempenho · resposta da tecla, ângulo, tiro contínuo, roda, kill mode e perfil onboard")
+                        .small()
+                        .strong()
+                        .color(p.text),
+                );
+                ui.label("");
+                ui.label("");
+                ui.label("");
+                ui.end_row();
+                // --- key response
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::KeyResponse),
+                    &view,
+                    Field::KeyResponse,
+                );
+                ui.horizontal(|ui| {
+                    for (mode, text) in [
+                        (KeyResponse::Stable, "stable"),
+                        (KeyResponse::Extreme, "extreme"),
+                    ] {
+                        ui.selectable_value(&mut view.draft.key_response, mode, text);
+                    }
+                });
+                ui.label(
+                    RichText::new("0x0C SET_KEY_RESPONSE")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::KeyResponse, can_write, dry, &mut action);
+                ui.end_row();
+
+                // --- angle tune
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::AngleTune),
+                    &view,
+                    Field::AngleTune,
+                );
+                ui.horizontal(|ui| {
+                    ui.add_enabled_ui(sensor.is_some_and(|s| s.angle_tune), |ui| {
+                        ui.add(
+                            egui::DragValue::new(&mut view.draft.angle_tune)
+                                .range(-90..=90)
+                                .speed(1)
+                                .suffix("°"),
+                        );
+                    });
+                });
+                ui.label(
+                    RichText::new("0x18 SET_ANGLE_TUNE")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(
+                    ui,
+                    &view,
+                    Field::AngleTune,
+                    can_write && sensor.is_some_and(|s| s.angle_tune),
+                    dry,
+                    &mut action,
+                );
+                ui.end_row();
+
+                // --- always fire
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::AlwaysFire),
+                    &view,
+                    Field::AlwaysFire,
+                );
+                ui.add(
+                    egui::DragValue::new(&mut view.draft.always_fire)
+                        .range(1..=255)
+                        .speed(1)
+                        .suffix(" s"),
+                );
+                ui.label(
+                    RichText::new("0x0B SET_DOWNCOUNT")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::AlwaysFire, can_write, dry, &mut action);
+                ui.end_row();
+
+                // --- wheel release
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::WheelRelease),
+                    &view,
+                    Field::WheelRelease,
+                );
+                ui.add(
+                    egui::DragValue::new(&mut view.draft.wheel_release)
+                        .range(1..=255)
+                        .speed(1)
+                        .suffix(" ms"),
+                );
+                ui.label(
+                    RichText::new("0x05 SET_WHEEL_RELEASE_TIME")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::WheelRelease, can_write, dry, &mut action);
+                ui.end_row();
+
                 // --- kill mode
                 field_label(
                     ui,
@@ -1199,6 +1271,37 @@ impl GuiApp {
                 write_cell(ui, &view, Field::KillMode, can_write, dry, &mut action);
                 ui.end_row();
 
+                // --- onboard profile
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::Profile),
+                    &view,
+                    Field::Profile,
+                );
+                ui.add(
+                    egui::DragValue::new(&mut view.draft.onboard_profile)
+                        .range(0..=7)
+                        .speed(1)
+                        .prefix("perfil "),
+                );
+                ui.label(
+                    RichText::new("0x02 SET_PROFILE")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::Profile, can_write, dry, &mut action);
+                ui.end_row();
+                ui.label(
+                    RichText::new("LED do receptor (fora dos dois painéis)")
+                        .small()
+                        .strong()
+                        .color(p.text),
+                );
+                ui.label("");
+                ui.label("");
+                ui.label("");
+                ui.end_row();
                 // --- receiver LED
                 field_label(
                     ui,
@@ -1235,27 +1338,6 @@ impl GuiApp {
                 write_cell(ui, &view, Field::ReceiverLed, can_write, dry, &mut action);
                 ui.end_row();
 
-                // --- onboard profile
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::Profile),
-                    &view,
-                    Field::Profile,
-                );
-                ui.add(
-                    egui::DragValue::new(&mut view.draft.onboard_profile)
-                        .range(0..=7)
-                        .speed(1)
-                        .prefix("perfil "),
-                );
-                ui.label(
-                    RichText::new("0x02 SET_PROFILE")
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::Profile, can_write, dry, &mut action);
-                ui.end_row();
             });
 
         ui.add_space(6.0);
@@ -1316,5 +1398,51 @@ impl MousePage {
         app.mouse_tab(ui);
         std::mem::swap(&mut app.pages.mouse, self);
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_two_panels_partition_the_editable_fields() {
+        assert_eq!(SENSOR_FIELDS.len(), 7);
+        assert_eq!(PERFORMANCE_FIELDS.len(), 6);
+        for (index, field) in SENSOR_FIELDS.iter().enumerate() {
+            assert!(
+                !SENSOR_FIELDS[..index].contains(field),
+                "{field:?} repetido no painel do sensor"
+            );
+            assert!(
+                !PERFORMANCE_FIELDS.contains(field),
+                "{field:?} nos dois painéis"
+            );
+        }
+        for (index, field) in PERFORMANCE_FIELDS.iter().enumerate() {
+            assert!(
+                !PERFORMANCE_FIELDS[..index].contains(field),
+                "{field:?} repetido no painel de desempenho"
+            );
+        }
+        // 7 + 6 + o LED do receptor = os 14 campos; nenhum some.
+        for field in Field::ALL {
+            let in_sensor = SENSOR_FIELDS.contains(&field);
+            let in_performance = PERFORMANCE_FIELDS.contains(&field);
+            assert!(
+                in_sensor ^ in_performance ^ (field == Field::ReceiverLed),
+                "{field:?} não aparece exatamente uma vez"
+            );
+        }
+    }
+
+    #[test]
+    fn the_stage_count_is_the_byte_the_board_reported() {
+        let fixture = MouseView::fixture(None);
+        assert_eq!(declared_stage_count(&fixture), Some(4));
+        assert!(stage_count_label(&fixture).contains("4 de 8"));
+        let empty = MouseView::empty();
+        assert_eq!(declared_stage_count(&empty), None);
+        assert!(stage_count_label(&empty).contains("—"));
     }
 }

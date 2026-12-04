@@ -104,6 +104,142 @@ pub fn mm_text(mm: Option<f32>) -> String {
     }
 }
 
+/// The spreadsheet's fixed column order: the four groups the vendor's 磁轴设置
+/// screen edits (travel, lift, RT and dead zone), with the two RT points kept
+/// apart so a press edit never overwrites a lift edit. Fields the read did not
+/// return are filtered out by [`table_fields`]; any extra field that did come
+/// back is appended after these so nothing measured is hidden.
+pub const TABLE_FIELDS: [MagneticField; 5] = [
+    MagneticField::Travel,
+    MagneticField::Lift,
+    MagneticField::RtPress,
+    MagneticField::RtLift,
+    MagneticField::DeadZone,
+];
+
+/// The sort in effect for one spreadsheet column.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct TableSort {
+    /// Column the rows are ordered by.
+    pub field: MagneticField,
+    /// `true` = smallest first.
+    pub ascending: bool,
+}
+
+/// The columns to draw: the fixed order first, then whatever else the read
+/// returned (`Dynamic`, `TopDeadZone`), never a column with no value.
+pub fn table_fields(reading: &MagneticReading) -> Vec<MagneticField> {
+    let mut out: Vec<MagneticField> = TABLE_FIELDS
+        .into_iter()
+        .filter(|field| reading.fields.contains(field))
+        .collect();
+    for field in &reading.fields {
+        if !out.contains(field) {
+            out.push(*field);
+        }
+    }
+    out
+}
+
+/// Keys in display order for the spreadsheet.
+///
+/// A key with no value for the sort column always goes last, ascending or
+/// descending: "unread" is not a small value and must never sort into the
+/// measured range. Ties keep the slot order, so the table is deterministic.
+pub fn sorted_keys(reading: &MagneticReading, sort: Option<TableSort>) -> Vec<u16> {
+    let mut keys: Vec<u16> = (0..reading.model.keys).collect();
+    if let Some(sort) = sort {
+        keys.sort_by(|a, b| {
+            let av = reading.value(*a, sort.field);
+            let bv = reading.value(*b, sort.field);
+            let order = match (av, bv) {
+                (Some(x), Some(y)) => {
+                    let order = x
+                        .partial_cmp(&y)
+                        .unwrap_or(std::cmp::Ordering::Equal);
+                    if sort.ascending {
+                        order
+                    } else {
+                        order.reverse()
+                    }
+                }
+                // Unread keys stay last in both directions.
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => std::cmp::Ordering::Equal,
+            };
+            order.then_with(|| a.cmp(b))
+        });
+    }
+    keys
+}
+
+/// RFC 4180 escaping for a CSV cell (quotes, comma, line break).
+pub fn csv_escape(text: &str) -> String {
+    if text.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text.to_string()
+    }
+}
+
+/// The CSV of **what was read**, not of the draft.
+///
+/// One row per key that has at least one measured value; unread keys are not
+/// invented as zero. The header names the columns in the same order the table
+/// draws them.
+pub fn csv_document(reading: &MagneticReading, fields: &[MagneticField]) -> String {
+    let mut out = String::from("tecla,nome");
+    for field in fields {
+        out.push(',');
+        out.push_str(&csv_escape(field_short(*field)));
+    }
+    out.push('\n');
+    for index in 0..reading.model.keys {
+        let values: Vec<Option<f32>> = fields
+            .iter()
+            .map(|field| reading.value(index, *field))
+            .collect();
+        if values.iter().all(Option::is_none) {
+            continue;
+        }
+        out.push_str(&format!("{index},{}", csv_escape(&key_name(index))));
+        for value in values {
+            out.push(',');
+            if let Some(mm) = value {
+                out.push_str(&format!("{mm:.2}"));
+            }
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// Default export name, beside the working directory, with the board pair.
+pub fn default_csv_path(vendor_id: u16, product_id: u16) -> PathBuf {
+    PathBuf::from(format!("magnetic-{vendor_id:04x}-{product_id:04x}.csv"))
+}
+
+/// Write the read CSV with `create_new`: an existing file is never overwritten,
+/// the same rule the local-settings export uses.
+pub fn export_csv(
+    path: &Path,
+    reading: &MagneticReading,
+    fields: &[MagneticField],
+) -> Result<usize, String> {
+    use std::io::Write;
+    let document = csv_document(reading, fields);
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    file.write_all(document.as_bytes())
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(document.len())
+}
+
+
 /// Suffix for a bulk-edit status line: how many selected keys had no reading
 /// and were therefore left untouched.
 fn skipped_note(skipped: usize) -> String {
@@ -1050,6 +1186,10 @@ pub(crate) struct MagneticPage {
     pub(crate) selected: BTreeSet<u16>,
     pub(crate) apply_value: f32,
     pub(crate) last: Option<(MagneticPlan, MagneticOutcome)>,
+    /// Column the spreadsheet is ordered by; `None` = slot order.
+    pub(crate) sort: Option<TableSort>,
+    /// Destination typed for the read-only CSV export.
+    pub(crate) csv_path: String,
 }
 
 impl Default for MagneticPage {
@@ -1061,6 +1201,8 @@ impl Default for MagneticPage {
             selected: BTreeSet::new(),
             apply_value: field_default(MagneticField::Travel),
             last: None,
+            sort: None,
+            csv_path: String::new(),
         }
     }
 }
@@ -1425,6 +1567,10 @@ impl GuiApp {
             .filter(|field| reading.fields.contains(field))
             .unwrap_or(reading.fields[0]);
         let mut bulk_value = self.pages.magnetic.apply_value;
+        let columns = table_fields(&reading);
+        let mut sort = self.pages.magnetic.sort;
+        let mut csv_path = std::mem::take(&mut self.pages.magnetic.csv_path);
+        let mut csv_note: Option<(bool, String)> = None;
         let mut want_plan = false;
         let mut want_discard = false;
         let mut errors: Vec<String> = Vec::new();
@@ -1551,7 +1697,7 @@ impl GuiApp {
         }
 
         ui.add_space(4.0);
-        let mut cols = 3 + reading.fields.len() as usize;
+        let mut cols = 3 + columns.len() as usize;
         if cols < 5 {
             cols = 5;
         }
@@ -1567,12 +1713,40 @@ impl GuiApp {
                     .show(ui, |ui| {
                         ui.label(RichText::new("tecla").small().strong());
                         ui.label(RichText::new("sel.").small().strong());
-                        for candidate in &reading.fields {
-                            ui.label(RichText::new(field_short(*candidate)).small().strong());
+                        for candidate in &columns {
+                            let marker = match sort {
+                                Some(sort) if sort.field == *candidate => {
+                                    if sort.ascending {
+                                        " ▲"
+                                    } else {
+                                        " ▼"
+                                    }
+                                }
+                                _ => "",
+                            };
+                            let header = format!("{}{}", field_short(*candidate), marker);
+                            if ui
+                                .button(RichText::new(header).small().strong())
+                                .on_hover_text(
+                                    "ordena por esta coluna; teclas sem valor ficam no fim",
+                                )
+                                .clicked()
+                            {
+                                sort = Some(match sort {
+                                    Some(current) if current.field == *candidate => TableSort {
+                                        field: *candidate,
+                                        ascending: !current.ascending,
+                                    },
+                                    _ => TableSort {
+                                        field: *candidate,
+                                        ascending: true,
+                                    },
+                                });
+                            }
                         }
                         ui.label(RichText::new("").small());
                         ui.end_row();
-                        for index in 0..reading.model.keys {
+                        for index in sorted_keys(&reading, sort) {
                             let is_selected = selected.contains(&index);
                             let mut check = is_selected;
                             if ui.checkbox(&mut check, "").changed() {
@@ -1596,7 +1770,7 @@ impl GuiApp {
                                 .size(theme.type_scale.small)
                                 .color(if dirty { p.accent_text } else { p.text });
                             ui.label(label);
-                            for candidate in &reading.fields {
+                            for candidate in &columns {
                                 let current = draft
                                     .key(index)
                                     .and_then(|key| key.get(*candidate));
@@ -1648,6 +1822,47 @@ impl GuiApp {
                         }
                     });
             });
+
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new("Exportar o que foi lido (somente leitura):")
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+            );
+            if csv_path.trim().is_empty() {
+                csv_path = default_csv_path(board.vendor_id, board.product_id)
+                    .display()
+                    .to_string();
+            }
+            ui.add(
+                egui::TextEdit::singleline(&mut csv_path)
+                    .desired_width(250.0)
+                    .hint_text("arquivo .csv (create-only)"),
+            );
+            if ui
+                .button("Exportar CSV")
+                .on_hover_text(
+                    "grava os valores lidos, não o rascunho; nunca sobrescreve um arquivo",
+                )
+                .clicked()
+            {
+                match export_csv(Path::new(csv_path.trim()), &reading, &columns) {
+                    Ok(bytes) => {
+                        csv_note = Some((
+                            true,
+                            format!(
+                                "CSV gravado: {} ({bytes} bytes, somente leitura)",
+                                csv_path.trim()
+                            ),
+                        ))
+                    }
+                    Err(error) => {
+                        csv_note = Some((false, format!("CSV recusado: {error}")));
+                    }
+                }
+            }
+        });
 
         ui.add_space(6.0);
         let dirty_count = {
@@ -1716,6 +1931,11 @@ impl GuiApp {
         self.pages.magnetic.selected = selected;
         self.pages.magnetic.field = Some(field);
         self.pages.magnetic.apply_value = bulk_value;
+        self.pages.magnetic.sort = sort;
+        self.pages.magnetic.csv_path = csv_path;
+        if let Some((ok, message)) = csv_note {
+            self.note(ok, message);
+        }
         for error in errors {
             self.note(false, error);
         }
@@ -2493,6 +2713,99 @@ mod tests {
         assert_eq!(
             MagneticBaseSource::from_reading(&fixture),
             MagneticBaseSource::Fixture
+        );
+    }
+
+    #[test]
+    fn the_spreadsheet_keeps_the_four_groups_and_appends_extra_fields() {
+        let reading = MagneticReading::fixture(MagneticModel::HE65_V2);
+        let columns = table_fields(&reading);
+        assert_eq!(&columns[..5], &TABLE_FIELDS, "travel/lift/RT press/RT lift/zona morta");
+        for field in &columns {
+            assert!(reading.fields.contains(field), "{field:?} não foi lido");
+        }
+        // Nenhuma coluna repetida e nenhuma inventada.
+        let mut unique = columns.clone();
+        unique.sort_by_key(|field| field.sub());
+        unique.dedup();
+        assert_eq!(unique.len(), columns.len());
+    }
+
+    #[test]
+    fn sorting_puts_measured_values_first_and_unread_last_in_both_directions() {
+        let reading = MagneticReading::fixture(MagneticModel::HE65_V2);
+        for ascending in [true, false] {
+            let keys = sorted_keys(
+                &reading,
+                Some(TableSort {
+                    field: MagneticField::Travel,
+                    ascending,
+                }),
+            );
+            assert_eq!(keys.len(), reading.model.keys as usize);
+            let mut missing_started = false;
+            let mut previous: Option<f32> = None;
+            for index in keys {
+                match reading.value(index, MagneticField::Travel) {
+                    Some(mm) => {
+                        assert!(!missing_started, "valor medido depois de uma tecla sem valor");
+                        if let Some(last) = previous {
+                            if ascending {
+                                assert!(mm >= last, "ascendente fora de ordem: {last} > {mm}");
+                            } else {
+                                assert!(mm <= last, "descendente fora de ordem: {last} < {mm}");
+                            }
+                        }
+                        previous = Some(mm);
+                    }
+                    None => missing_started = true,
+                }
+            }
+            assert!(previous.is_some(), "a fixture tem valores de travel");
+            assert!(missing_started, "a fixture deixa teclas sem valor, que vão para o fim");
+        }
+    }
+
+    #[test]
+    fn the_csv_exports_what_was_read_and_not_the_draft() {
+        let reading = MagneticReading::fixture(MagneticModel::HE65_V2);
+        let columns = table_fields(&reading);
+        let document = csv_document(&reading, &columns);
+        let mut lines = document.lines();
+        let header = lines.next().expect("cabeçalho");
+        assert!(header.starts_with("tecla,nome,acionamento,retorno,RT press,RT lift,zona morta"));
+        let measured = (0..reading.model.keys)
+            .filter(|index| reading.value(*index, MagneticField::Travel).is_some())
+            .count();
+        assert_eq!(lines.clone().count(), measured, "uma linha por tecla lida");
+        assert!(lines.clone().all(|line| !line.ends_with(',')), "sem célula fantasma no fim");
+
+        // O rascunho pode mudar; o CSV continua sendo a leitura.
+        let mut draft = reading.block.clone();
+        set_cell(&mut draft, 1, MagneticField::Travel, 0.5).expect("edição válida");
+        assert_eq!(csv_document(&reading, &columns), document);
+
+        assert_eq!(csv_escape("a,b"), "\"a,b\"");
+        assert_eq!(csv_escape("a\"b"), "\"a\"\"b\"");
+        assert_eq!(csv_escape("tecla 1"), "tecla 1");
+    }
+
+    #[test]
+    fn the_csv_export_is_create_only() {
+        let reading = MagneticReading::fixture(MagneticModel::HE65_V2);
+        let columns = table_fields(&reading);
+        let path = scratch().with_extension("csv");
+        let _ = std::fs::remove_file(&path);
+        let bytes = export_csv(&path, &reading, &columns).expect("primeira exportação");
+        assert!(bytes > 0);
+        let written = std::fs::read_to_string(&path).expect("arquivo");
+        assert_eq!(written, csv_document(&reading, &columns));
+        let second = export_csv(&path, &reading, &columns).expect_err("não sobrescreve");
+        assert!(second.contains("File exists") || second.contains("already exists"), "{second}");
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(
+            default_csv_path(0x3151, 0x5030),
+            PathBuf::from("magnetic-3151-5030.csv")
         );
     }
 

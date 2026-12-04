@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use crate::backup_page::{restore_header_pill, restore_warning_text};
+    use crate::click_assist::ClickSide;
     use crate::keyboard::{cap, grid_columns, read_button_enabled, CustomSub, EditorTab, LayerView};
     use crate::mouse_page::{mouse_before_text, mouse_field_name_pt, mouse_write_allowed, MouseView};
     use crate::settings_page::{setting_before_text, setting_write_allowed, SettingsView};
@@ -25,6 +26,7 @@ mod tests {
             include_str!("about_page.rs"),
             include_str!("calibration_page.rs"),
             include_str!("remap_page.rs"),
+            include_str!("click_assist.rs"),
             include_str!("switch_type.rs"),
         ]
         .join("\n")
@@ -921,6 +923,58 @@ mod tests {
                 repeat: 50,
             }
         );
+    }
+
+    #[test]
+    fn the_click_assistant_and_the_macro_binder_paint_on_the_remap_page() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::MouseDemo);
+        app.tab = Tab::Remap;
+        app.pages.remap.fixture();
+        app.pages.remap.select(2);
+        app.pages.remap.click_side = ClickSide::Right;
+        app.pages.remap.macro_id = 5;
+        app.pages.remap.macro_mode = 1;
+        paint(&mut app, |app, ui| app.remap_tab(ui));
+        assert_eq!(app.pages.remap.click_side, ClickSide::Right);
+        assert_eq!(app.pages.remap.macro_id, 5, "o id do painel macro persiste");
+        assert_eq!(app.pages.remap.macro_mode, 1);
+        // O diálogo de confirmação continua sendo a única porta de escrita:
+        // pintar os dois painéis não abre plano nem toca o HID.
+        assert!(app.pages.remap.last.is_none());
+        assert!(app.confirm.is_none());
+    }
+
+    #[test]
+    fn the_magnetic_spreadsheet_paints_with_sort_and_csv() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Keymap;
+        app.pages
+            .magnetic
+            .load_fixture(royuan_codec::magnetic::MagneticModel::HE65_V2);
+        let sort = crate::magnetic_page::TableSort {
+            field: royuan_codec::magnetic::MagneticField::Travel,
+            ascending: false,
+        };
+        app.pages.magnetic.sort = Some(sort);
+        app.pages.magnetic.csv_path = "magnetic-teste.csv".to_string();
+        paint(&mut app, |app, ui| app.magnetic_editor(ui));
+        assert_eq!(app.pages.magnetic.sort, Some(sort), "a ordenação persiste");
+        assert_eq!(app.pages.magnetic.csv_path, "magnetic-teste.csv");
+        assert!(app.pages.magnetic.reading.is_some());
+    }
+
+    #[test]
+    fn the_mouse_sensor_and_performance_panels_paint() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::MouseDemo);
+        app.tab = Tab::Mouse;
+        app.advanced = true;
+        paint(&mut app, |app, ui| app.mouse_tab(ui));
+        let view = app.pages.mouse.mouse_view.as_ref().expect("fixture do mouse");
+        assert_eq!(crate::mouse_page::declared_stage_count(view), Some(4));
+        assert!(crate::mouse_page::stage_count_label(view).contains("4 de 8"));
     }
 
     #[test]

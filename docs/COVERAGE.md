@@ -8,19 +8,19 @@ Documento gerado por `tools/merge-coverage.py` a partir dos oito JSONL de `re/an
 
 | status | itens |
 |---|---:|
-| COVERED | 1861 |
-| PARTIAL | 704 |
-| MISSING | 545 |
+| COVERED | 1878 |
+| PARTIAL | 699 |
+| MISSING | 533 |
 | OUT_OF_SCOPE | 890 |
 
-Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL), **40.2%** do total sem os OUT_OF_SCOPE (1249/3110).
+Lacuna real (**MISSING + PARTIAL**): **1232** itens (533 MISSING + 699 PARTIAL), **39.6%** do total sem os OUT_OF_SCOPE (1232/3110).
 
 ## Por arquivo (8 camadas)
 
 | arquivo | JSONL | total | COVERED | PARTIAL | MISSING | OUT_OF_SCOPE |
 |---|---|---:|---:|---:|---:|---:|
-| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 173 | 330 | 513 | 573 |
-| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 277 | 88 | 20 | 214 |
+| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 196 | 313 | 508 | 572 |
+| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 271 | 100 | 13 | 215 |
 | service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 33 | 6 | 0 | 57 |
 | format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 26 | 14 | 1 | 22 |
 | field | [field.jsonl](../re/analysis/coverage/field.jsonl) | 66 | 42 | 23 | 1 | 0 |
@@ -42,8 +42,8 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 | route | 19 | 10 | 3 | 1 | 5 |
 | serialvalid | 16 | 6 | 6 | 0 | 4 |
 | service | 96 | 33 | 6 | 0 | 57 |
-| ui-component | 599 | 277 | 88 | 20 | 214 |
-| ui-string | 1589 | 173 | 330 | 513 | 573 |
+| ui-component | 599 | 271 | 100 | 13 | 215 |
+| ui-string | 1589 | 196 | 313 | 508 | 572 |
 | validation | 17 | 10 | 6 | 1 | 0 |
 | wire | 285 | 17 | 240 | 9 | 19 |
 
@@ -63,30 +63,23 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 
 ### ui-component
 
-**chunk `3790fc64.js`** — 11 itens
+**chunk `0ef7facd.js`** — 3 itens
+
+- `component.0ef7facd.29.render.2` (render) — biblioteca de obras da tela (salvar com nome, listar, apagar) não existe: os quadros vêm de arquivo/GIF e vão direto para a confirmação
+- `component.0ef7facd.29.x` (x$) — biblioteca de obras da tela (salvar com nome, listar, apagar) não existe: os quadros vêm de arquivo/GIF e vão direto para a confirmação
+- `component.0ef7facd.30.render` (render) — biblioteca de obras da tela (salvar com nome, listar, apagar) não existe: os quadros vêm de arquivo/GIF e vão direto para a confirmação
+
+**chunk `3790fc64.js`** — 9 itens
 
 - `component.3790fc64.1.Je` (Je) — luz lateral (灯带) do fornecedor: a aba Iluminação é só o LEDPARAM do teclado
-- `component.3790fc64.1.Ve` (Ve) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
-- `component.3790fc64.1.Ye` (Ye) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
+- `component.3790fc64.1.Ve` (Ve) — biblioteca de obras salvas (miniatura, renomear, apagar obra) não existe: o editor por tecla monta os quadros na hora e envia com confirmação, sem salvar nem listar obra
+- `component.3790fc64.1.Ye` (Ye) — biblioteca de obras salvas (miniatura, renomear, apagar obra) não existe: o editor por tecla monta os quadros na hora e envia com confirmação, sem salvar nem listar obra
 - `component.3790fc64.1.anonymous.2` ((anonymous)) — luz lateral (灯带) do fornecedor: a aba Iluminação é só o LEDPARAM do teclado
-- `component.3790fc64.1.e` ($e) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
-- `component.3790fc64.1.he` (he) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
 - `component.3790fc64.1.n` (n) — luz lateral (灯带) do fornecedor: a aba Iluminação é só o LEDPARAM do teclado
-- `component.3790fc64.1.qe` (qe) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
-- `component.3790fc64.1.render` (render) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
-- `component.3790fc64.1.render.2` (render) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
-- `component.3790fc64.1.render.4` (render) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
-
-**chunk `57ab9305.js`** — 8 itens
-
-- `component.57ab9305.1.Te` (Mouse_改键设置 (Te)) — recurso de jogo/macro do remapeamento do fornecedor (munição, recuo, playback) não existe: nossa tela remapeia os 16 botões para funções do CH585
-- `component.57ab9305.112.tt` (tt) — recurso de jogo/macro do remapeamento do fornecedor (munição, recuo, playback) não existe: nossa tela remapeia os 16 botões para funções do CH585
-- `component.57ab9305.120.bt` (Mouse_改键设置 (bt)) — recurso de jogo/macro do remapeamento do fornecedor (munição, recuo, playback) não existe: nossa tela remapeia os 16 botões para funções do CH585
-- `component.57ab9305.4.anonymous` ((anonymous)) — recurso de jogo/macro do remapeamento do fornecedor (munição, recuo, playback) não existe: nossa tela remapeia os 16 botões para funções do CH585
-- `component.57ab9305.92.Je` (Je) — recurso de jogo/macro do remapeamento do fornecedor (munição, recuo, playback) não existe: nossa tela remapeia os 16 botões para funções do CH585
-- `component.57ab9305.92.Ze` (Ze) — recurso de jogo/macro do remapeamento do fornecedor (munição, recuo, playback) não existe: nossa tela remapeia os 16 botões para funções do CH585
-- `component.57ab9305.92.anonymous.4` ((anonymous)) — recurso de jogo/macro do remapeamento do fornecedor (munição, recuo, playback) não existe: nossa tela remapeia os 16 botões para funções do CH585
-- `component.57ab9305.92.qe` (qe) — recurso de jogo/macro do remapeamento do fornecedor (munição, recuo, playback) não existe: nossa tela remapeia os 16 botões para funções do CH585
+- `component.3790fc64.1.render` (render) — biblioteca de obras salvas (miniatura, renomear, apagar obra) não existe: o editor por tecla monta os quadros na hora e envia com confirmação, sem salvar nem listar obra
+- `component.3790fc64.1.render.2` (render) — biblioteca de obras salvas (miniatura, renomear, apagar obra) não existe: o editor por tecla monta os quadros na hora e envia com confirmação, sem salvar nem listar obra
+- `component.3790fc64.1.render.3` (render) — biblioteca de obras salvas (miniatura, renomear, apagar obra) não existe: o editor por tecla monta os quadros na hora e envia com confirmação, sem salvar nem listar obra
+- `component.3790fc64.1.render.4` (render) — biblioteca de obras salvas (miniatura, renomear, apagar obra) não existe: o editor por tecla monta os quadros na hora e envia com confirmação, sem salvar nem listar obra
 
 **chunk `index.e985458e.js`** — 1 item
 
@@ -94,9 +87,8 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 
 ### ui-string
 
-**chunk `b277685f.js`** — 513 itens
+**chunk `b277685f.js`** — 508 itens
 
-- `string.1_select_the_key_you_want_to_clear_the_function_from_the_keyboard_above` (1. Select the key you want to clear the function from the keyboard above;) — não há 'limpar função' por tecla; o slot se sobrescreve com outro valor
 - `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode-893453` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.2_4g` (2.4G) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
@@ -106,8 +98,6 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 - `string.2_4g_standby_time` (2.4G Standby Time) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.2_4g_turn_off_backlight` (2.4G Turn off backlight) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.2_4g_turn_off_backlight_time` (2.4G Turn off backlight time) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
-- `string.2_after_selecting_the_key_click_the_clear_function_button_to_clear` (2. After selecting the key, click the "Clear Function" button to clear;) — não há 'limpar função' por tecla; o slot se sobrescreve com outro valor
-- `string.3_after_clearing_the_key_will_have_no_function_in_the_fn_layer` (3. After clearing, the key will have no function in the Fn layer.) — não há 'limpar função' por tecla; o slot se sobrescreve com outro valor
 - `string.50` (50) — rótulo solto do dicionário do fornecedor (tecla 50%, fragmento, cor de usuário, kit) sem tela nossa
 - `string.8_0_magnetic_crystal_switch` (8.0 Magnetic Crystal Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.actions` (Actions) — rótulo de menu do app oficial; nossa sidebar fixa não tem 'mais/outros'
@@ -117,13 +107,16 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 - `string.all_pom_magnet_king_axis` (All POM Magnet King Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.always_on-5ab35e` (Always On) — luz lateral (灯带) do fornecedor não existe nesta GUI: a aba Iluminação é só o LEDPARAM do teclado
 - `string.ammunition_plan` (Ammunition plan) — recurso de jogo (munição/recuo) do app oficial; não existe nesta GUI
-- `string.animation_name` (Animation Name) — não há editor/gerador de imagem ou animação; só importamos PNG/JPEG
-- `string.animation_saving_failed` (Animation saving failed) — não há editor/gerador de imagem ou animação; só importamos PNG/JPEG
-- `string.animation_saving_successful` (Animation saving successful) — não há editor/gerador de imagem ou animação; só importamos PNG/JPEG
+- `string.animation_name` (Animation Name) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
+- `string.animation_saving_failed` (Animation saving failed) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
+- `string.animation_saving_successful` (Animation saving successful) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
 - `string.anti_accidental_trigger_mode` (Anti-Accidental Trigger Mode) — sem RT contínuo nem modo anti-toque nesta GUI
 - `string.app_ctrl` (App Ctrl) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.aquarius` (Aquarius) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.at_least_one_key_with_fn_functionality_must_be_retained` (At least one key with Fn functionality must be retained) — não há trava/edição de Fn como tecla especial nesta GUI
+- `string.auto_detect` (Auto Detect) — o 'Auto Detect' do fornecedor é a opção languageCode "auto" do seletor de idioma do app; nossa interface é PT-BR fixa e não detecta idioma — o 'auto-OS' das Ajustes é o 自动识别操作系统 do dispositivo, outro controle
+- `string.auto_fill_frame` (Auto fill frame) — não há preenchimento/geração automática de quadros: cada quadro é pintado à mão na grade
+- `string.auto_generate_frame_animation` (Auto generate frame animation) — não há preenchimento/geração automática de quadros: cada quadro é pintado à mão na grade
 - `string.back` (Back) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.back-8534d1` (Back) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.barbie_axis` (Barbie Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
@@ -153,7 +146,6 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 - `string.brightness_down-5da234` (Brightness down) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.brightness_up` (Brightness Up) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.brightness_up-acd18b` (Brightness up) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.bullet` (Bullet) — recurso de jogo (munição/recuo) do app oficial; não existe nesta GUI
 - `string.bullets` (Bullets:) — recurso de jogo (munição/recuo) do app oficial; não existe nesta GUI
 - `string.button_calibration_count_indicators_are_not_supported_in_wireless_mode` (Button calibration count indicators are not supported in wireless mode.) — a calibração do fornecedor aqui é a do mouse (L/R magnético, pressionar até o fim); nossa tela calibra o teclado por varredura 0x1C/0x1E
 - `string.calculator` (Calculator) — sem equivalente no catálogo HID desta GUI (usage.rs)
@@ -163,8 +155,6 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 - `string.charge_led` (Charge LED) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.check_battery` (Check battery) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.check_window` (Check Window) — aviso de janela/zoom do app web; o egui redimensiona sem aviso
-- `string.clear` (Clear) — não há 'limpar função' por tecla; o slot se sobrescreve com outro valor
-- `string.clear_function` (Clear Function) — não há 'limpar função' por tecla; o slot se sobrescreve com outro valor
 - `string.click_spring_switch` (Click Spring Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.clock` (Clock) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.clockwise` (Clockwise) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
@@ -187,7 +177,6 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 - `string.crystal_jade_mag` (Crystal Jade Mag) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.crystal_white` (Crystal White) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.cuiyu` (CuiYu) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.current_clear_item` (Current Clear Item) — não há 'limpar função' por tecla; o slot se sobrescreve com outro valor
 - `string.current_size` (Current size) — aviso de janela/zoom do app web; o egui redimensiona sem aviso
 - `string.custom` (Custom) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.custom-70d085` (Custom) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
@@ -222,8 +211,8 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 - `string.exit` (Exit) — fechar a janela é do SO; sem diálogo de saída
 - `string.extreme_8k` (Extreme 8k) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.extreme_magnetic_pro` (Extreme magnetic pro) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.failed_to_generate_dynamic_light_effect` (Failed to generate dynamic light effect) — não há editor/gerador de imagem ou animação; só importamos PNG/JPEG
-- `string.failed_to_generate_static_light_effect` (Failed to generate static light effect) — não há editor/gerador de imagem ou animação; só importamos PNG/JPEG
+- `string.failed_to_generate_dynamic_light_effect` (Failed to generate dynamic light effect) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar/nomear uma obra nem listar as salvas
+- `string.failed_to_generate_static_light_effect` (Failed to generate static light effect) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar/nomear uma obra nem listar as salvas
 - `string.failed_to_save_dynamic_light_effect` (Failed to save dynamic light effect) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
 - `string.failed_to_save_static_light_effect` (Failed to save static light effect) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
 - `string.favorites` (Favorites) — sem equivalente no catálogo HID desta GUI (usage.rs)
@@ -248,9 +237,9 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 - `string.gaote_blue_ice_switch` (GaoTe Blue Ice Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.gaote_ice_jade` (GaoTe Ice Jade) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.god_s_eye_switch` (God's Eye Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.gun_switch_loop` (Gun Switch (Loop)) — recurso de jogo (munição/recuo) do app oficial; não existe nesta GUI
-- `string.gun_switch_minus` (Gun Switch Minus) — recurso de jogo (munição/recuo) do app oficial; não existe nesta GUI
-- `string.gun_switch_plus` (Gun Switch Plus) — recurso de jogo (munição/recuo) do app oficial; não existe nesta GUI
+- `string.gun_switch_loop` (Gun Switch (Loop)) — não há troca de arma: o remapeamento do CH585 não tem função 枪械 nem lista de armas
+- `string.gun_switch_minus` (Gun Switch Minus) — não há troca de arma: o remapeamento do CH585 não tem função 枪械 nem lista de armas
+- `string.gun_switch_plus` (Gun Switch Plus) — não há troca de arma: o remapeamento do CH585 não tem função 枪械 nem lista de armas
 - `string.gute_silent` (Gute Silent) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.gute_touch_bottom_magnetic_switch` (Gute Touch Bottom Magnetic Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.hailan` (Hailan) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
@@ -273,9 +262,9 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 - `string.ice_mint` (Ice Mint) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.ice_silent_v2_magnetic_switch` (Ice Silent V2 Magnetic Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.ice_ultra_r2` (Ice Ultra R2) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.image_name` (Image Name) — não há editor/gerador de imagem ou animação; só importamos PNG/JPEG
-- `string.image_saving_failed` (Image saving failed) — não há editor/gerador de imagem ou animação; só importamos PNG/JPEG
-- `string.image_saving_successful` (Image saving successful) — não há editor/gerador de imagem ou animação; só importamos PNG/JPEG
+- `string.image_name` (Image Name) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
+- `string.image_saving_failed` (Image saving failed) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
+- `string.image_saving_successful` (Image saving successful) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
 - `string.input_language` (Input language) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.intersect` (Intersect) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.interstellar_magnetic_switch_pro` (Interstellar Magnetic Switch PRO) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
@@ -372,13 +361,13 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 - `string.my_computer` (My Computer) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.my_computer-095ba6` (My computer) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.neon-9fe128` (Neon) — luz lateral (灯带) do fornecedor não existe nesta GUI: a aba Iluminação é só o LEDPARAM do teclado
-- `string.new_animation` (New Animation) — não há editor/gerador de imagem ou animação; só importamos PNG/JPEG
-- `string.new_image` (New Image) — não há editor/gerador de imagem ou animação; só importamos PNG/JPEG
+- `string.new_animation` (New Animation) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
+- `string.new_image` (New Image) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
 - `string.new_light_effect` (New Light Effect) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
 - `string.newcomer` (Newcomer) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.night_blue` (Night Blue) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.no_frame_data_to_save` (No frame data to save) — não há editor/gerador de imagem ou animação; só importamos PNG/JPEG
-- `string.no_gun_selected` (No gun selected) — recurso de jogo (munição/recuo) do app oficial; não existe nesta GUI
+- `string.no_frame_data_to_save` (No frame data to save) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar/nomear uma obra nem listar as salvas
+- `string.no_gun_selected` (No gun selected) — não há troca de arma: o remapeamento do CH585 não tem função 枪械 nem lista de armas
 - `string.notification_settings` (Notification settings) — não há integração de bandeja/auto-start/notificações nesta GUI
 - `string.nova_magnetic_switch` (Nova Magnetic Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.off-5df8e6` (Off) — luz lateral (灯带) do fornecedor não existe nesta GUI: a aba Iluminação é só o LEDPARAM do teclado
@@ -411,6 +400,7 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 - `string.please_press_each_key_to_the_bottom_lightly_and_stay_for_at_least_1_second_when_the_key_turns_green_the_calibration_for_that_key_is_complete_please_do_not_miss_the_key_you_may_press_a_key_multiple_times_the_number_of_keys_calibrated_will_not_be_displayed_in_wireless_mode_do_not_unplug_the_cable_during_calibration` (Please press each key to the bottom lightly and stay for at least 1 second. When the key turns green, the calibration for that key is complete. Please do not miss the key. You may press a key multiple times. The number of keys calibrated will not be displayed in wireless mode. Do not unplug the cable during calibration.) — nosso método é a varredura 0x1C/0x1E, não o assistente de pressionar tecla por tecla
 - `string.please_return_to_the_light_editing_page_for_editing` (Please return to the light editing page for editing) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.please_save_after_editing_in_the_light_editor_page` (Please save after editing in the light editor page) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
+- `string.please_save_after_editing_the_canvas` (Please save after editing the canvas.) — não há 'salvar após editar o canvas': o plano vai direto para a confirmação, sem biblioteca de obras
 - `string.please_switch_to_custom_mode_first` (Please switch to custom mode first) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.pom_magnet_king` (POM Magnet King) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.power_down` (Power down) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
@@ -436,7 +426,6 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 - `string.quantum_mechanical_kit` (Quantum Mechanical Kit) — rótulo solto do dicionário do fornecedor (tecla 50%, fragmento, cor de usuário, kit) sem tela nossa
 - `string.rainbow` (Rainbow) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.random_color` (Random Color) — não há cor aleatória; o seletor RGB é manual
-- `string.rapid_fire_key` (Rapid-fire key) — recurso de jogo (munição/recuo) do app oficial; não existe nesta GUI
 - `string.rapid_trigger` (Rapid Trigger) — recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos
 - `string.read_current_config` (Read Current Config) — recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos
 - `string.reading_device_configuration_please_wait_wireless_mode_may_have_a_longer_read_time_please_be_patient` (Reading device configuration, please wait. Wireless mode may have a longer read time, please be patient.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
@@ -450,7 +439,6 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 - `string.report_rate_cycle` (Report rate + (cycle)) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.reset` (Reset) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.reset-44c57a` (Reset) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.reset_key` (Reset Key) — não há comando de reset de tecla nem de fábrica provado nesta GUI
 - `string.reset_lighting` (Reset Lighting) — não há reset de iluminação; os presets só copiam valores para o formulário
 - `string.restore_factory_settings` (Restore Factory Settings) — sem comando de reset de fábrica nesta GUI
 - `string.restoring_factory_settings_please_do_not_touch_the_device` (Restoring factory settings, please do not touch the device) — sem comando de reset de fábrica nesta GUI
@@ -467,9 +455,9 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 - `string.ruixun_magnetic_amber_switch` (Ruixun Magnetic Amber Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.ruyi_axis` (Ruyi Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.rx120_mx` (RX120-MX) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.save_animation` (Save Animation) — não há editor/gerador de imagem ou animação; só importamos PNG/JPEG
+- `string.save_animation` (Save Animation) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
 - `string.save_dynamic_light_effect` (Save Dynamic Light Effect) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
-- `string.save_image` (Save Image) — não há editor/gerador de imagem ou animação; só importamos PNG/JPEG
+- `string.save_image` (Save Image) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
 - `string.save_static_light_effect` (Save Static Light Effect) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
 - `string.scroll_down` (Scroll down) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.scroll_up` (Scroll up) — sem equivalente no catálogo HID desta GUI (usage.rs)
@@ -478,7 +466,7 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 - `string.seawood_silent` (Seawood Silent) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.sensitive` (Sensitive) — não há presets de sensibilidade (só valores por campo)
 - `string.sensitive_mode` (Sensitive Mode) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
-- `string.sensitive_press_the_bound_key_to_trigger_the_ammo_scheme_switch_hold_hold_the_bound_key_left_click_triggers_the_scheme_release_to_restore_normal_left_click_switch_toggle_press_the_bound_key_once_left_click_triggers_the_scheme_press_again_to_restore_normal_left_click` (Sensitive: Press the bound key to trigger the ammo scheme; Switch (Hold): Hold the bound key; left click triggers the scheme; release to restore normal left click; Switch (Toggle): Press the bound key once; left click triggers the scheme; press again to restore normal left click.) — recurso de jogo (munição/recuo) do app oficial; não existe nesta GUI
+- `string.sensitive_press_the_bound_key_to_trigger_the_ammo_scheme_switch_hold_hold_the_bound_key_left_click_triggers_the_scheme_release_to_restore_normal_left_click_switch_toggle_press_the_bound_key_once_left_click_triggers_the_scheme_press_again_to_restore_normal_left_click` (Sensitive: Press the bound key to trigger the ammo scheme; Switch (Hold): Hold the bound key; left click triggers the scheme; release to restore normal left click; Switch (Toggle): Press the bound key once; left click triggers the scheme; press again to restore normal left click.) — não há esquema de recuo (压枪) com os modos Sensitive/Switch (Hold)/Switch (Toggle)
 - `string.separate` (Separate) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.set_light_brightness` (Set Light Brightness) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.set_light_color` (Set Light Color) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
@@ -550,7 +538,7 @@ Lacuna real (**MISSING + PARTIAL**): **1249** itens (545 MISSING + 704 PARTIAL),
 - `string.the_current_window_size_is_too_small_please_adjust_using_the_following_methods` (The current window size is too small Please adjust using the following methods:) — aviso de janela/zoom do app web; o egui redimensiona sem aviso
 - `string.the_device_initialization_failed_please_check_if_the_usb_interface_is_stable_and_the_device_can_be_used_normally_then_unplug_the_device_and_try_to_reconnect` (The device initialization failed. Please check if the USB interface is stable and the device can be used normally. Then, unplug the device and try to reconnect.) — não há recarga de página: o app é nativo, não web
 - `string.the_extreme_8k_increases_the_wireless_transmission_data_which_increases_the_power_consumption_of_the_device_itself` (The extreme 8K increases the wireless transmission data, which increases the power consumption of the device itself.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
-- `string.the_keyboard_only_supports_static_lighting_so_even_if_you_describe_dynamic_lighting_ai_will_generate_static_lighting` (The keyboard only supports static lighting, so even if you describe dynamic lighting, AI will generate static lighting.) — não há editor/gerador de imagem ou animação; só importamos PNG/JPEG
+- `string.the_keyboard_only_supports_static_lighting_so_even_if_you_describe_dynamic_lighting_ai_will_generate_static_lighting` (The keyboard only supports static lighting, so even if you describe dynamic lighting, AI will generate static lighting.) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar/nomear uma obra nem listar as salvas
 - `string.the_selected_bluetooth_device_has_not_detected_the_paired_device_please_check_if_the_device_is_offline_or_not_connected` (The selected Bluetooth device has not detected the paired device. Please check if the device is offline or not connected.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.the_selected_receiver_has_not_detected_the_paired_device_please_check_if_the_device_is_offline_or_not_connected` (The selected receiver has not detected the paired device. Please check if the device is offline or not connected.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.the_window_size_may_continue_to_shrink_which_may_affect_the_user_experience_please_adjust_the_window_size` (The window size may continue to shrink, which may affect the user experience. Please adjust the window size:) — aviso de janela/zoom do app web; o egui redimensiona sem aviso

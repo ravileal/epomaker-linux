@@ -1,0 +1,260 @@
+//! O assistente de clique L/R e o vínculo macro→botão do mouse CH585.
+//!
+//! O vocabulário é o do backend, não um dialeto da GUI:
+//!
+//! * clique esquerdo/direito é [`ch585_codec::buttons::ButtonFunction::Left`] /
+//!   [`ch585_codec::buttons::ButtonFunction::Right`] — `01 00 F0 00` e
+//!   `01 00 F1 00` (keymapper `rN`, `re/vendor/bundle.pretty.js:80466-80470`);
+//! * macro por botão é [`ch585_codec::buttons::ButtonFunction::Macro`] —
+//!   `09 modo idLo idHi` (`:80516-80540`), com o id limitado ao bloco de macros
+//!   (`macro_slots::MACRO_ID_MAX = 63`) e o modo a `0..=2` (`Qk`).
+//!
+//! Tudo passa por `buttons::set_button`, que valida perfil e índice antes de
+//! montar o `SET_BUTTON`. Quando o backend recusa, o erro é tipado
+//! ([`ClickBindError`] / [`MacroBindError`]) e carrega o motivo do codec; nada
+//! é arredondado para a função vizinha nem para "desabilitado".
+//!
+//! ## Recuo por arma (弹方案) continua aberto
+//!
+//! `ch585_codec::mouse_basic` monta as páginas `0x09`/`0x89` de 56 bytes
+//! (triplas `delay,x,y`), mas o codec **não** tem tabela arma→página nem o
+//! vínculo botão→recuo; `ButtonFunction` também não tem variante de recuo. Sem
+//! esses dois elos uma tela "por arma" seria invenção. [`recoil_gap_reason`]
+//! devolve o texto exato dessa lacuna medido no codec.
+
+use ch585_codec::buttons::{self, ButtonFunction, RemapError};
+use ch585_codec::macro_slots::MACRO_ID_MAX;
+use ch585_codec::REPORT_LEN;
+
+/// Lado do clique que o assistente vincula.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ClickSide {
+    /// `ButtonFunction::Left` — `01 00 F0 00`.
+    #[default]
+    Left,
+    /// `ButtonFunction::Right` — `01 00 F1 00`.
+    Right,
+}
+
+impl ClickSide {
+    /// Os dois lados, na ordem em que o assistente os mostra.
+    pub const ALL: [ClickSide; 2] = [ClickSide::Left, ClickSide::Right];
+
+    /// Rótulo em PT-BR para o botão do assistente.
+    pub fn label(self) -> &'static str {
+        match self {
+            ClickSide::Left => "clique esquerdo",
+            ClickSide::Right => "clique direito",
+        }
+    }
+
+    /// A função do backend que este lado representa.
+    pub fn function(self) -> ButtonFunction {
+        match self {
+            ClickSide::Left => ButtonFunction::Left,
+            ClickSide::Right => ButtonFunction::Right,
+        }
+    }
+
+    /// O outro lado, para um toggle de dois estados.
+    pub fn other(self) -> ClickSide {
+        match self {
+            ClickSide::Left => ClickSide::Right,
+            ClickSide::Right => ClickSide::Left,
+        }
+    }
+}
+
+/// Falha ao montar um bind de clique.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ClickBindError {
+    /// O índice do botão é 0..=15 (`GET_ALL_BUTTONS` tem 16 teclas).
+    ButtonOutOfRange(u8),
+    /// O próprio codec recusou o frame (perfil fora de 0..=7, etc.).
+    Refused {
+        /// Lado que se tentou vincular.
+        side: &'static str,
+        /// Mensagem do backend, sem reescrita.
+        reason: String,
+    },
+}
+
+impl std::fmt::Display for ClickBindError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ClickBindError::ButtonOutOfRange(index) => {
+                write!(f, "botão {index} fora de 0..=15: o mouse expõe 16 teclas")
+            }
+            ClickBindError::Refused { side, reason } => {
+                write!(f, "o backend recusou o bind de {side}: {reason}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ClickBindError {}
+
+impl From<RemapError> for ClickBindError {
+    fn from(error: RemapError) -> Self {
+        match error {
+            RemapError::ButtonOutOfRange(index) => ClickBindError::ButtonOutOfRange(index),
+            other => ClickBindError::Refused {
+                side: "clique",
+                reason: other.to_string(),
+            },
+        }
+    }
+}
+
+/// O frame `SET_BUTTON` de um clique L/R no botão `index`.
+///
+/// É a única porta: valida o índice, escolhe a função do codec e deixa o
+/// `buttons::set_button` montar os 64 bytes. Um índice 16 volta como
+/// [`ClickBindError::ButtonOutOfRange`], não como frame de outro botão.
+pub fn click_bind(profile: u8, index: u8, side: ClickSide) -> Result<[u8; REPORT_LEN], ClickBindError> {
+    buttons::set_button(profile, index, &side.function())
+        .map(|frame| *frame.report())
+        .map_err(ClickBindError::from)
+}
+
+/// Falha ao vincular uma macro a um botão.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MacroBindError {
+    /// Id acima do bloco de macros (`MACRO_ID_MAX = 63`).
+    MacroIdOutOfRange(u16),
+    /// Modo fora de `0..=2` (`Qk.REPEAT`/`ALWAYS`/`RELEASE`).
+    MacroModeOutOfRange(u8),
+    /// O codec recusou perfil/índice ao montar o frame.
+    Refused { reason: String },
+}
+
+impl std::fmt::Display for MacroBindError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            MacroBindError::MacroIdOutOfRange(id) => write!(
+                f,
+                "macro {id} não existe: o bloco de macros grava 0..={MACRO_ID_MAX} \
+                 (ch585_codec::macro_slots::MACRO_ID_MAX)"
+            ),
+            MacroBindError::MacroModeOutOfRange(mode) => write!(
+                f,
+                "modo de macro {mode} fora de 0..=2 (repeat, always, release)"
+            ),
+            MacroBindError::Refused { reason } => {
+                write!(f, "o backend recusou o vínculo de macro: {reason}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for MacroBindError {}
+
+/// A função `Macro` validada contra o bloco de macros.
+///
+/// `ButtonFunction::Macro` carrega um id de 16 bits, mas só 0..=63 existem no
+/// armazenamento (`MACRO_BYTES`/`MACRO_ID_MAX`). Recusar aqui evita gravar um
+/// botão que aponta para uma macro que o próprio app não consegue escrever.
+pub fn macro_function(id: u16, mode: u8) -> Result<ButtonFunction, MacroBindError> {
+    if id > u16::from(MACRO_ID_MAX) {
+        return Err(MacroBindError::MacroIdOutOfRange(id));
+    }
+    if mode > 2 {
+        return Err(MacroBindError::MacroModeOutOfRange(mode));
+    }
+    Ok(ButtonFunction::Macro { id, mode })
+}
+
+/// O frame `SET_BUTTON` de uma macro no botão `index`.
+pub fn macro_bind(
+    profile: u8,
+    index: u8,
+    id: u16,
+    mode: u8,
+) -> Result<[u8; REPORT_LEN], MacroBindError> {
+    let function = macro_function(id, mode)?;
+    buttons::set_button(profile, index, &function)
+        .map(|frame| *frame.report())
+        .map_err(|error| MacroBindError::Refused {
+            reason: error.to_string(),
+        })
+}
+
+/// Por que a tela "por arma" (弹方案) não existe ainda.
+///
+/// O bloco de páginas existe, o vínculo não: esta é a lacuna medida no codec,
+/// não uma decisão de produto.
+pub fn recoil_gap_reason() -> &'static str {
+    "弹方案 (recuo por arma): ch585_codec::mouse_basic monta as páginas 0x09/0x89 \
+     de 56 B (triplas delay,x,y), mas não tem tabela arma→página nem o vínculo \
+     botão→recuo; buttons::ButtonFunction não tem variante de recuo. Sem esses \
+     dois elos a GUI não inventa a tela por arma."
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_click_bind_uses_the_codec_bytes_and_refuses_an_index_outside_the_block() {
+        let left = click_bind(0, 0, ClickSide::Left).expect("botão 0");
+        assert_eq!(&left[..2], &[0x00, 0x00], "SET_BUTTON 0x00 no botão 0");
+        assert_eq!(&left[8..12], &[0x01, 0x00, 0xF0, 0x00], "clique esquerdo");
+        let right = click_bind(0, 15, ClickSide::Right).expect("botão 15");
+        assert_eq!(&right[..2], &[0x00, 0x0F]);
+        assert_eq!(&right[8..12], &[0x01, 0x00, 0xF1, 0x00], "clique direito");
+        assert_eq!(
+            click_bind(0, 16, ClickSide::Left).unwrap_err(),
+            ClickBindError::ButtonOutOfRange(16)
+        );
+        assert_eq!(
+            click_bind(8, 0, ClickSide::Left).unwrap_err(),
+            ClickBindError::Refused {
+                side: "clique",
+                reason: "perfil 8 fora de 0..=7".to_string(),
+            }
+        );
+        assert_eq!(ClickSide::Left.other(), ClickSide::Right);
+        assert!(ClickSide::Left.label().contains("esquerdo"));
+    }
+
+    #[test]
+    fn a_macro_bind_uses_mode_and_id_and_refuses_out_of_range() {
+        let frame = macro_bind(0, 4, 7, 1).expect("macro 7 no botão 4");
+        assert_eq!(&frame[..2], &[0x00, 0x04]);
+        assert_eq!(&frame[8..12], &[0x09, 0x01, 0x07, 0x00], "modo 1 / id 7");
+        assert_eq!(
+            macro_function(0, 0).expect("id mínimo"),
+            ButtonFunction::Macro { id: 0, mode: 0 }
+        );
+        assert_eq!(
+            macro_function(u16::from(MACRO_ID_MAX), 2).expect("id máximo"),
+            ButtonFunction::Macro {
+                id: u16::from(MACRO_ID_MAX),
+                mode: 2
+            }
+        );
+        assert_eq!(
+            macro_function(u16::from(MACRO_ID_MAX) + 1, 0).unwrap_err(),
+            MacroBindError::MacroIdOutOfRange(u16::from(MACRO_ID_MAX) + 1)
+        );
+        assert_eq!(
+            macro_function(0, 3).unwrap_err(),
+            MacroBindError::MacroModeOutOfRange(3)
+        );
+        assert_eq!(
+            macro_bind(8, 0, 0, 0).unwrap_err(),
+            MacroBindError::Refused {
+                reason: "perfil 8 fora de 0..=7".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn the_recoil_gap_names_the_page_builder_and_the_missing_weapon_link() {
+        let reason = recoil_gap_reason();
+        assert!(reason.contains("0x09/0x89"), "{reason}");
+        assert!(reason.contains("arma→página"), "{reason}");
+        assert!(reason.contains("botão→recuo"), "{reason}");
+        assert!(reason.contains("PARTIAL") || reason.contains("não inventa"));
+    }
+}

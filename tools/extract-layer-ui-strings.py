@@ -219,8 +219,7 @@ DECISION_RULES = [
      r"Brand barriers|Light Sync|Light sync mode|multi-device coordination",
      OOS_LIGHTSYNC),
     (r"^切换语言$|^语言切换$|^切换语言成功$|^切换语言失败$|^Switch Language$|"
-     r"^Language switched successfully$|^Chinese Simplified$|^中文简体$|"
-     r"^自动识别$|^Auto Detect$",
+     r"^Language switched successfully$|^Chinese Simplified$|^中文简体$",
      OOS_APP_LANGUAGE),
     (r"Multi-language chat generation|Conversational generation tool powered by NLP",
      OOS_AI),
@@ -235,6 +234,141 @@ SWITCH_MISSING = ("MISSING", None,
                   "registro do par declara (switchTypes), não o catálogo inteiro")
 
 M_TAB = {"MISSING": "MISSING", "PARTIAL": "PARTIAL", "COVERED": "COVERED"}
+
+
+# --------------------------------------------------------------------------
+# (2) onda "editor por tecla, GIF, munição, popup de calibração, menu do slot".
+# Estas regras vêm ANTES das tabelas por tela: o que a onda implementou não
+# herda o veredito velho da tela, e o que ela NÃO implementou não herda o
+# COVERED da tela. Cada agulha é um literal real de screen_page.rs / screen.rs
+# / remap_page.rs / keyboard.rs / calibration_page.rs, resolvido a cada
+# execução — literal que sumir vira MISSING pelo `classify`.
+WAVE_RULES = [
+    # correção do item que estava COVERED por engano: "Auto Detect" é a opção
+    # languageCode "auto" do seletor de idioma do app, não o interruptor de
+    # auto-OS do dispositivo. Não existe detecção de idioma nesta GUI.
+    (r"^自动识别$|^Auto Detect$",
+     ("MISSING", None,
+      "o 'Auto Detect' do fornecedor é a opção languageCode \"auto\" do seletor de idioma do "
+      "app; nossa interface é PT-BR fixa e não detecta idioma — o 'auto-OS' das Ajustes é o "
+      "自动识别操作系统 do dispositivo, outro controle")),
+
+    # ---------------------------------------- editor de imagem por tecla
+    # (screen_page.rs::perkey_card, perkey.rs::PerKeyArt)
+    (r"^Add Frame$", ("COVERED", ours("screen_page.rs", "＋ quadro"),
+                      "editor por tecla: '＋ quadro' cria um quadro apagado depois do atual "
+                      "(PerKeyArt::add_frame)")),
+    (r"^Remove Frame$", ("COVERED", ours("screen_page.rs", "\"Remover\""),
+                         "'Remover' apaga o quadro selecionado; o último não sai "
+                         "(PerKeyArt::remove_frame)")),
+    (r"^Copy Previous Frame$", ("COVERED", ours("screen_page.rs", "Duplicar"),
+                                "'Duplicar' copia o quadro atual para o lado; copiar o anterior é "
+                                "selecioná-lo e duplicar (PerKeyArt::duplicate_frame)")),
+    (r"^Clear Current Frame$", ("COVERED", ours("screen_page.rs", "Limpar quadro"),
+                                "'Limpar quadro' apaga o traço do quadro selecionado "
+                                "(PerKeyArt::clear_frame)")),
+    (r"^Delete All Frames$", ("PARTIAL", ours("screen_page.rs", "Limpar quadro"),
+                              "não há 'apagar todos os quadros': Remover para no último e a arte "
+                              "nunca fica sem quadro")),
+    (r"^Brush$", ("COVERED", ours("screen_page.rs", "arraste sobre a grade para pintar"),
+                  "o pincel é o arrasto sobre a grade de LEDs: cada tecla sob o traço recebe a "
+                  "cor (PerKeyArt::paint_slots)")),
+    (r"^Frame Rate：$", ("COVERED", ours("screen_page.rs", "prévia · quadro {} de {}"),
+                         "a prévia mostra 'quadro N de M'; o contador é o tamanho da arte")),
+    (r"^Image Interval$", ("COVERED", ours("screen_page.rs", "quadros com atraso de 1 a 255 ms"),
+                           "o atraso é por quadro, de 1 a 255 ms (PerKeyArt::set_delay), como o "
+                           "intervalo do fornecedor")),
+    (r"^Preview Animation$", ("COVERED", ours("screen_page.rs", "prévia · quadro {} de {}"),
+                              "a prévia animada percorre os quadros pelo atraso de cada um "
+                              "(PerKeyArt::preview_index)")),
+    (r"^Hide frame rate$|^All frame rates$",
+     ("PARTIAL", ours("screen_page.rs", "prévia · quadro {} de {}"),
+      "a prévia sempre mostra o quadro atual; não há alternância ocultar/mostrar taxa")),
+    (r"^At least two frames are required to generate animation$",
+     ("COVERED", ours("screen_page.rs", "um quadro só é enviado como imagem estática"),
+      "um quadro vai como imagem estática; o atraso só vale a partir do segundo")),
+    (r"^Frame count exceeds maximum limit$",
+     ("COVERED", ours("screen_page.rs", "teto de {ceiling} quadros do painel"),
+      "o teto é o max_frames do painel; passar dele é recusado antes de montar o plano")),
+    (r"^Auto fill frame$|^Auto generate frame animation$",
+     ("MISSING", None,
+      "não há preenchimento/geração automática de quadros: cada quadro é pintado à mão na grade")),
+    (r"^Preview failed$",
+     ("PARTIAL", ours("screen_page.rs", "A placa detectada não publica um painel de tela"),
+      "sem painel publicado a prévia fica vazia, sem mensagem de falha própria")),
+
+    # biblioteca de obras (nome, miniatura, lista, apagar) — não existe
+    (r"^Image Name$|^Animation Name$|^New Image$|^New Animation$|^Save Image$|^Save Animation$|"
+     r"保存图片|保存动画|新的图片|新的动画|图片名称|动画名称",
+     ("MISSING", None,
+      "não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, "
+      "sem salvar, nomear, listar nem apagar obra")),
+
+    # ---------------------------------------- GIF/BMP na tela
+    # (screen.rs::is_gif/decode_gif_frames/gif_delay_ms, screen_page.rs::load_animation_file)
+    (r"^Cannot recognize this GIF image\. Please upload it again\.$",
+     ("COVERED", ours("screen_page.rs", "escolha um diretório com PNG/JPEG numerados ou um .gif"),
+      "GIF é lido por assinatura (is_gif) e decodificado quadro a quadro com o atraso do arquivo; "
+      "arquivo inválido devolve o erro do decodificador")),
+    (r"^Successfully loaded to canvas\.$",
+     ("PARTIAL", ours("screen_page.rs", "Imagem na tela"),
+      "o arquivo carrega na lista de quadros; não há canvas livre para posicionar a imagem")),
+    (r"^Please save after editing the canvas\.$",
+     ("MISSING", None,
+      "não há 'salvar após editar o canvas': o plano vai direto para a confirmação, sem "
+      "biblioteca de obras")),
+
+    # ---------------------------------------- munição/recuo do mouse
+    # (remap_page.rs::fire_key/FireDraft)
+    (r"^Rapid-fire key$", ("COVERED", ours("remap_page.rs", "Munição e recuo (jogo)"),
+                           "FireKey 0x0B com tecla alvo, intervalo e repetições, plano e "
+                           "confirmação")),
+    (r"^\*Fire Key: Continuously clicks based on the set interval and loop count\.$",
+     ("COVERED", ours("remap_page.rs", "\"repetições\""),
+      "o texto descreve o campo: intervalo (ms) e repetições são o FireKey do plano")),
+    (r"^Bullets:$|^Bullet$",
+     ("PARTIAL", ours("remap_page.rs", "\"repetições\""),
+      "as repetições cobrem o disparo em rajada; o esquema de recuo (压枪) por padrão de subida "
+      "não existe")),
+    (r"^No gun selected$|^Gun Switch( Plus| Minus| \(Loop\))?$",
+     ("MISSING", None,
+      "não há troca de arma: o remapeamento do CH585 não tem função 枪械 nem lista de armas")),
+    (r"^Sensitive: Press the bound key to trigger the ammo scheme",
+     ("MISSING", None,
+      "não há esquema de recuo (压枪) com os modos Sensitive/Switch (Hold)/Switch (Toggle)")),
+    (r"^Loop Count$", ("COVERED", ours("remap_page.rs", "\"repetições\""),
+                       "as repetições do FireKey (0 a 255) são a contagem de disparos")),
+
+    # ---------------------------------------- popup de calibração
+    # (calibration_page.rs::CalibrationProgress/calibration_progress_ui)
+    (r"^Calibrating keystroke, please do not touch the device$",
+     ("COVERED", ours("calibration_page.rs", "1/2 · varredura ligada"),
+      "o popup mostra o ciclo 1/2 (varredura ligada) e 2/2 (desligando) com barra de tempo; "
+      "a placa não reporta progresso tecla a tecla")),
+    (r"^Calibration Complete$",
+     ("COVERED", ours("calibration_page.rs", "\"concluído\""),
+      "o popup fecha no estágio 'concluído' com a nota do envio; não há contagem por tecla")),
+
+    # ---------------------------------------- menu do slot
+    # (keyboard.rs::SlotAction/apply_slot_action e o botão "⋮")
+    (r"^Clear Function$|^1\. Select the key you want to clear the function from the keyboard above;|"
+     r"^2\. After selecting the key, click the \"Clear Function\" button to clear;|"
+     r"^3\. After clearing, the key will have no function in the Fn layer\.$",
+     ("COVERED", ours("keyboard.rs", "Desabilitar a tecla"),
+      "o menu ⋮ do slot tem 'Desabilitar a tecla', que grava KeySlot::None no rascunho "
+      "(SlotAction::Clear); o Confirmar decide o envio")),
+    (r"^Reset Key$", ("PARTIAL", ours("keyboard.rs", "Restaurar o valor lido"),
+                      "'Restaurar o valor lido' volta ao byte que a placa devolveu na leitura; "
+                      "não é o padrão de fábrica")),
+    (r"^Current Disabled Item$", ("PARTIAL", ours("keyboard.rs", "Desabilitar a tecla"),
+                                  "o slot desabilitado aparece rotulado na grade; não há lista "
+                                  "'item desabilitado atual'")),
+    (r"^1\. Select the key to disable on the keyboard above\.$|"
+     r"^2\. After selecting the key, click the \"Disable Key\" button to disable\.$|"
+     r"^3\. After disabling, the key will not be triggered\.$",
+     ("COVERED", ours("keyboard.rs", "Desabilitar a tecla"),
+      "selecionar a tecla e escolher 'Desabilitar a tecla' no menu ⋮ é o mesmo fluxo")),
+]
 
 
 # --------------------------------------------------------------------------
@@ -394,7 +528,8 @@ CORRECTIONS = [
     (r"保存图片|保存动画|新的图片|新的动画|图片名称|动画名称|^Image Name$|^Animation Name$|"
      r"^New Image$|^New Animation$|^Save Image$|^Save Animation$|保存静态灯效|保存动态灯效|"
      r"生成静态灯效|生成动态灯效|No frame data", ("MISSING", None,
-                                                 "não há editor/gerador de imagem ou animação; só importamos PNG/JPEG")),
+                                                 "não há biblioteca de obras: o editor por tecla monta os quadros e envia "
+                                                 "com confirmação, sem salvar/nomear uma obra nem listar as salvas")),
     (r"Image saving|Animation saving|图片已存在|没有找到图片|Image already exists|Image not found", OOS_COMMUNITY),
     (r"^Select Photo$|选择照片|Scroll wheel to adjust image size|滚动滚轮调整图片大小", ("PARTIAL", ours(
         "screen_page.rs", "Imagem na tela"), "importamos o arquivo; sem canvas para posicionar a foto")),
@@ -432,7 +567,7 @@ CORRECTIONS = [
                                            "temos arquivos locais; não há lista de configurações locais nomeadas")),
 ]
 
-RULES = DECISION_RULES + LIGHT_RULES + CORRECTIONS + [
+RULES = DECISION_RULES + WAVE_RULES + LIGHT_RULES + CORRECTIONS + [
     # ---- keycodes whose English name collides with an out-of-scope word ----
     (r"^Email$|^Mail$|^Switch to Windows$|^Switch to macOS$|^Switch to Android$|^System switch$|"
      r"^Mission Control \(Mac\)$|^Siri \(Mac\)$|^Launchpad$|^Task View$|^Favorites$|"
@@ -560,7 +695,9 @@ RULES = DECISION_RULES + LIGHT_RULES + CORRECTIONS + [
     (r"恢复按键|Reset Key|恢复出厂设置|Restore Factory|Factory Settings", ("MISSING", None,
      "não há comando de reset de tecla nem de fábrica provado nesta GUI")),
     (r"清空功能|Clear Function|current_clear_item|Current Clear Item|^清空$|^Clear$",
-     ("MISSING", None, "não há 'limpar função' por tecla; o slot se sobrescreve com outro valor")),
+     ("PARTIAL", ours("keyboard.rs", "Desabilitar a tecla"),
+      "não há 'limpar' genérico: a função do slot é limpa por 'Desabilitar a tecla' no menu ⋮ "
+      "(KeySlot::None), e o Confirmar decide o envio")),
     (r"SnapKey|SNapKey|^MT$|^TGL$|^DKS$|tipText_|按住_单击|切换开关$|^Toggle Switch$|快速点按|双星|"
      r"开关（持续）|开关（切换）|^Hold$|^Click$|^Long Press$|^Short Press$|^Rapid Fire$|^Continuous$|"
      r"^Toggle$|^Press$|^Auto$|^Loop$|^Fixed$|^Fixed Interval$|^Press to Play$|"
@@ -687,7 +824,8 @@ RULES = DECISION_RULES + LIGHT_RULES + CORRECTIONS + [
      r"画笔|橡皮擦|画板|Drawing Board|清空当前帧|删除所有帧|自动补帧|自动生成帧|Save Image|Save Animation|"
      r"Image Name|Animation Name|New Image|New Animation|静态图层|动态图层|Static Layer|Dynamic Layer",
      ("PARTIAL", ours("screen_page.rs", "Enviar animação…"),
-      "enviamos quadros PNG/JPEG de um diretório; o editor de desenho/quadros não existe")),
+      "a tela envia quadros PNG/JPEG/GIF de arquivo; a prancha de desenho da tela (pincel, "
+      "borracha, quadros pintados) não existe")),
     (r"循环播放|Loop Playback|^Loop$|播放方式|Playback Method|切换播放|Switch Playback|"
      r"屏幕播放方式|Screen Playback Mode|Click to Switch", ("PARTIAL", ours(
          "screen_page.rs", "delay por quadro (ms)"), "a animação sai com delay por quadro; sem modos de reprodução no painel")),
@@ -727,7 +865,8 @@ RULES = DECISION_RULES + LIGHT_RULES + CORRECTIONS + [
 
     # ---------------- settings ----------------
     (r"切换WASD|Toggle WASD|WASD", ("COVERED", ours("settings_page.rs", "WASD swap"), None)),
-    (r"auto.?OS|自动识别|Auto Detect", ("COVERED", ours("settings_page.rs", "auto-OS"), None)),
+    (r"auto.?OS|自动识别操作系统", ("COVERED", ours("settings_page.rs", "auto-OS"),
+                                   "o auto-OS do dispositivo é o 自动识别操作系统 da placa: checkbox 'auto-OS' em Ajustes lê e grava o bloco AUTOOSEN")),
     (r"KB option|键盘回报率|Keyboard report rate|回报率|Report rate", ("PARTIAL", ours(
         "settings_page.rs", "KB option"),
         "o bloco KB option é lido/escrito; sem controle de report rate do teclado")),

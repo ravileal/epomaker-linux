@@ -21,6 +21,7 @@ pub mod about_page;
 pub mod app;
 pub mod backup_page;
 pub mod calibration_page;
+pub mod click_assist;
 pub mod confirm;
 pub mod device;
 pub mod fn_page;

@@ -12,6 +12,7 @@
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use crate::click_assist::{self, ClickSide};
 use crate::writeflow::TextMismatch;
 use ch585_codec::buttons::{self, ButtonFunction};
 
@@ -372,6 +373,12 @@ pub(crate) struct RemapPage {
     pub last: Option<(RemapPlan, RemapOutcome)>,
     /// Rascunho da tecla de tiro ("munição") do botão selecionado.
     pub fire: FireDraft,
+    /// Lado escolhido no assistente de clique L/R.
+    pub click_side: ClickSide,
+    /// Id da macro no vínculo macro→botão (0..=63).
+    pub macro_id: u16,
+    /// Modo da macro: 0 repeat, 1 always, 2 release.
+    pub macro_mode: u8,
 }
 
 impl Default for RemapPage {
@@ -385,6 +392,9 @@ impl Default for RemapPage {
             error: None,
             last: None,
             fire: FireDraft::default(),
+            click_side: ClickSide::Left,
+            macro_id: 0,
+            macro_mode: 0,
         }
     }
 }
@@ -442,6 +452,12 @@ impl RemapPage {
                 delay_ms,
                 repeat,
             };
+        }
+        // O painel macro abre no vínculo que o botão já tem, quando é uma
+        // macro; fora isso mantém o último id/modo escolhido.
+        if let Some(ButtonFunction::Macro { id, mode }) = function {
+            self.macro_id = id;
+            self.macro_mode = mode;
         }
     }
 
@@ -925,16 +941,199 @@ impl GuiApp {
                 });
                 ui.add_space(4.0);
                 ui.label(
+                    RichText::new(click_assist::recoil_gap_reason())
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                );
+            });
+
+        // -------------------------------------------------- clique L/R
+        ui.add_space(10.0);
+        egui::Frame::new()
+            .fill(p.surface_sunken)
+            .stroke(Stroke::new(1.0_f32, p.border))
+            .corner_radius(theme.radius.md())
+            .inner_margin(egui::Margin::symmetric(12, 10))
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new("Assistente de clique L/R")
+                        .size(theme.type_scale.small)
+                        .color(p.text)
+                        .strong(),
+                );
+                ui.label(
                     RichText::new(
-                        "Recuo: o codec CH585 modela a macro de recuo como um bloco próprio \
-                         (0x09/0x89, por arma e por página de 56 B), não como um código de \
-                         botão; `ButtonFunction` não tem variante de recuo e este app não \
-                         inventa uma. O vínculo do botão de recuo fica registrado como \
-                         lacuna medida, não como um botão que talvez não faça nada.",
+                        "Vincula o clique esquerdo ou direito a um dos 16 botões (teclas) do \
+                         mouse. O frame é o do backend: `ButtonFunction::Left` = \
+                         `01 00 F0 00`, `ButtonFunction::Right` = `01 00 F1 00` \
+                         (keymapper rN). O botão escolhido na tabela acima é o alvo.",
                     )
                     .size(theme.type_scale.small)
-                    .color(p.warn),
+                    .color(p.text_muted),
                 );
+                let mut side = self.pages.remap.click_side;
+                ui.horizontal(|ui| {
+                    for candidate in ClickSide::ALL {
+                        let selected = side == candidate;
+                        let (rect, response) =
+                            ui.allocate_exact_size(Vec2::new(150.0, 38.0), Sense::click());
+                        let fill = if selected { p.accent } else { p.surface };
+                        ui.painter().rect_filled(rect, theme.radius.md(), fill);
+                        ui.painter().text(
+                            rect.center(),
+                            Align2::CENTER_CENTER,
+                            candidate.label(),
+                            FontId::new(theme.type_scale.small, FontFamily::Proportional),
+                            if selected { p.accent_text } else { p.text },
+                        );
+                        if response.clicked() {
+                            side = candidate;
+                        }
+                    }
+                });
+                match click_assist::click_bind(profile, current as u8, side) {
+                    Ok(frame) => {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} no {} · frame {}",
+                                side.label(),
+                                button_name(current),
+                                frame::hex(&frame[..12])
+                            ))
+                            .monospace()
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                        );
+                    }
+                    Err(error) => {
+                        ui.label(
+                            RichText::new(error.to_string())
+                                .size(theme.type_scale.small)
+                                .color(p.danger),
+                        );
+                    }
+                }
+                let bind = ui.button(format!("Vincular {} ao {}", side.label(), button_name(current)));
+                if bind.clicked() {
+                    match click_assist::click_bind(profile, current as u8, side) {
+                        Ok(_) => {
+                            if let Some(mut drafts) = self.pages.remap.drafts {
+                                drafts[current] = side.function();
+                                self.pages.remap.drafts = Some(drafts);
+                                self.pages.remap.input = side.function().label();
+                                self.pages.remap.error = None;
+                            }
+                        }
+                        Err(error) => self.pages.remap.error = Some(error.to_string()),
+                    }
+                }
+                self.pages.remap.click_side = side;
+            });
+
+        // -------------------------------------------------- macro por botão
+        ui.add_space(10.0);
+        egui::Frame::new()
+            .fill(p.surface_sunken)
+            .stroke(Stroke::new(1.0_f32, p.border))
+            .corner_radius(theme.radius.md())
+            .inner_margin(egui::Margin::symmetric(12, 10))
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new("Macro por botão (键方案)")
+                        .size(theme.type_scale.small)
+                        .color(p.text)
+                        .strong(),
+                );
+                ui.label(
+                    RichText::new(format!(
+                        "O vínculo botão→macro existe no codec: `ButtonFunction::Macro` grava \
+                         `09 modo idLo idHi` (keymapper rN). O id é o da macro da aba Macro, \
+                         limitado a 0..={} (macro_slots::MACRO_ID_MAX); o modo é 0 repeat, \
+                         1 always ou 2 release. Id/modo fora da faixa é recusado com erro \
+                         tipado, nunca arredondado.",
+                        ch585_codec::macro_slots::MACRO_ID_MAX
+                    ))
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                let mut id = self.pages.remap.macro_id;
+                let mut mode = self.pages.remap.macro_mode;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("macro id")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::DragValue::new(&mut id)
+                            .range(0..=u16::from(ch585_codec::macro_slots::MACRO_ID_MAX))
+                            .speed(1.0),
+                    );
+                    ui.label(
+                        RichText::new("modo")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    egui::ComboBox::from_id_salt("macro-modo")
+                        .selected_text(match mode {
+                            0 => "repeat",
+                            1 => "always",
+                            2 => "release",
+                            _ => "fora de faixa",
+                        })
+                        .show_ui(ui, |ui| {
+                            for (value, label) in
+                                [(0u8, "repeat"), (1, "always"), (2, "release")]
+                            {
+                                ui.selectable_value(&mut mode, value, label);
+                            }
+                        });
+                });
+                let preview = click_assist::macro_function(id, mode).and_then(|_| {
+                    click_assist::macro_bind(profile, current as u8, id, mode)
+                        .map_err(|error| error)
+                });
+                match preview {
+                    Ok(frame) => {
+                        ui.label(
+                            RichText::new(format!(
+                                "macro {id} ({}) no {} · frame {}",
+                                match mode {
+                                    0 => "repeat",
+                                    1 => "always",
+                                    _ => "release",
+                                },
+                                button_name(current),
+                                frame::hex(&frame[..12])
+                            ))
+                            .monospace()
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                        );
+                    }
+                    Err(error) => {
+                        ui.label(
+                            RichText::new(error.to_string())
+                                .size(theme.type_scale.small)
+                                .color(p.danger),
+                        );
+                    }
+                }
+                if ui.button(format!("Vincular macro ao {}", button_name(current))).clicked() {
+                    match click_assist::macro_function(id, mode) {
+                        Ok(function) => {
+                            if let Some(mut drafts) = self.pages.remap.drafts {
+                                drafts[current] = function;
+                                self.pages.remap.drafts = Some(drafts);
+                                self.pages.remap.input = function.label();
+                                self.pages.remap.error = None;
+                            }
+                        }
+                        Err(error) => self.pages.remap.error = Some(error.to_string()),
+                    }
+                }
+                self.pages.remap.macro_id = id;
+                self.pages.remap.macro_mode = mode;
             });
 
         if let Some((plan, outcome)) = &self.pages.remap.last {

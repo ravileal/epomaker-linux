@@ -288,6 +288,20 @@ R_WEBTOOL = re.compile(r"推荐工具与服务|在线键盘测试")
 R_LIGHT_AI = re.compile(r"AI灯效|生成灯效|查看生成灯效|灵感|示例描述")
 R_LIGHT_SIDELIGHT = re.compile(r"sideLight|灯带")
 R_LIGHT_FRAME = re.compile(r"加帧|减帧|复制上一帧|删除所有帧|预览失败|删除当前作品|名称不能超过20|画布|画笔|lightCustomization|thumbnailDataUrl|isSavingPlaceholder")
+# onda "editor por tecla / GIF / munição": o que a unidade PEDE, por símbolo do
+# bundle (não por tabela de status). O editor por tecla existe (screen_page.rs::
+# perkey_card + perkey.rs::PerKeyArt); a biblioteca de obras salvas e a prancha
+# de desenho da TELA não existem, e as unidades que pedem isso não são COVERED.
+R_PERKEY_TOOL = re.compile(r"加帧|减帧|复制上一帧|清空当前帧|删除所有帧|画笔")
+R_PERKEY_CANVAS = re.compile(r"state_lightCustomizationPage")
+R_ARTWORK = re.compile(r"allPicsInDb|thumbnailDataUrl|isSavingPlaceholder|"
+                       r"isRenaming|inflateRaw|handleWriteLightEffect|deleteItem\(|"
+                       r"名称不能超过20|我的作品")
+R_SCREEN_WORKS = re.compile(r"我的作品|作品|isRenaming|deleteItem|名称不能为空|不能超过20|已存在")
+R_SCREEN_BOARD = re.compile(r"橡皮|画笔|drawingBoard")
+R_WEATHER = re.compile(r"请输入地区名称|天气查询失败")
+R_FIRE = re.compile(r"子弹数|子弹|火力|循环次数|按下播放")
+R_RECOIL = re.compile(r"压枪|枪械|组合键|未选择枪械")
 R_GAME = re.compile(r"子弹数|枪械|压枪|按下播放|循环次数|组合键")
 ROUTE_WORDS = ("键盘设置", "Fn层设置", "键方案库", "屏幕设置", "灯光设置", "灯光协同",
                "本地配置", "社区分享", "个人中心", "行程设置", "指针设置", "改键设置",
@@ -507,19 +521,46 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
         if R_LIGHT_SIDELIGHT.search(body):
             return ("MISSING",
                     "luz lateral (灯带) do fornecedor: a aba Iluminação é só o LEDPARAM do teclado", None)
-        if R_LIGHT_FRAME.search(body):
+        # biblioteca de obras salvas: miniatura, renomear e apagar obra existem no
+        # fornecedor e NÃO no nosso editor — a unidade não herda COVERED.
+        if R_ARTWORK.search(body):
             return ("MISSING",
-                    "editor de imagem/animação por tecla (quadros, obras salvas) não existe; "
-                    "a aba pinta traço livre por tecla no canvas, sem quadros "
-                    "nem biblioteca de obras", None)
+                    "biblioteca de obras salvas (miniatura, renomear, apagar obra) não existe: "
+                    "o editor por tecla monta os quadros na hora e envia com confirmação, "
+                    "sem salvar nem listar obra", None)
+        if R_PERKEY_TOOL.search(body):
+            if "删除所有帧" in body:
+                return anchored("PARTIAL",
+                                "barra de quadros do editor por tecla: adicionar, duplicar, remover, "
+                                "mover e limpar existem; 'apagar todos' e desfazer/refazer não",
+                                "screen_page.rs", "perkey_card")
+            return anchored("COVERED",
+                            "barra do editor por tecla com quadro novo, duplicar, remover, mover, "
+                            "limpar e o pincel de arrasto sobre a grade",
+                            "screen_page.rs", "perkey_card")
+        if R_PERKEY_CANVAS.search(body):
+            return anchored("PARTIAL",
+                            "editor por tecla: pinta a grade, navega quadros e mostra a prévia "
+                            "animada; sem desfazer/refazer nem zoom/pan do canvas",
+                            "screen_page.rs", "perkey_card")
         return anchored("COVERED", "formulário de efeito/velocidade/brilho/cor e presets do SET_LEDPARAM",
                         *SCREEN_ANCHOR["灯光设置"])
 
     if screen == "改键设置":
-        if R_GAME.search(body):
-            return ("MISSING",
-                    "recurso de jogo/macro do remapeamento do fornecedor (munição, recuo, playback) "
-                    "não existe: nossa tela remapeia os 16 botões para funções do CH585", None)
+        # munição existe (FireKey 0x0B, remap_page.rs::fire_key/FireDraft); recuo
+        # (压枪), troca de arma e combinação de botões não. A unidade que pede o
+        # que falta não herda COVERED.
+        if R_RECOIL.search(body):
+            return anchored("PARTIAL",
+                            "a munição (FireKey 0x0B com alvo, intervalo e repetições) existe com "
+                            "plano e confirmação; recuo (压枪), troca de arma (枪械) e combinação "
+                            "de botões não",
+                            "remap_page.rs", "fire_key")
+        if R_FIRE.search(body):
+            return anchored("COVERED",
+                            "munição do mouse: FireKey 0x0B com alvo, intervalo e repetições, "
+                            "plano e confirmação",
+                            "remap_page.rs", "fire_key")
         return anchored("COVERED", "tabela dos 16 botões com função e frame SET_BUTTON",
                         *SCREEN_ANCHOR["改键设置"])
 
@@ -550,10 +591,30 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
         return anchored("COVERED",
                         "faixa de tipo de switch na tecla, lida dos switchTypes do registro",
                         "keygrid.rs", "switch_strip")
-    if not is_root and status == "COVERED" and screen == "屏幕设置" and R_GIF.search(body):
-        return anchored("PARTIAL",
-                        "nosso editor de tela cobre imagem estática e animação própria, não GIF/BMP",
-                        *SCREEN_ANCHOR["屏幕设置"])
+    # tela 屏幕设置: GIF/BMP agora entram (screen.rs::is_gif/decode_gif_frames e
+    # screen_page.rs::load_animation_file); a prancha de desenho e a biblioteca
+    # de obras da tela continuam ausentes, e a unidade que pede uma delas não
+    # herda o COVERED da tela.
+    if not is_root and screen == "屏幕设置":
+        if R_WEATHER.search(body):
+            return ("OUT_OF_SCOPE",
+                    "sincronização de clima com servidor do fornecedor; nosso app não abre rede "
+                    "por decisão", None)
+        if R_SCREEN_WORKS.search(body):
+            return ("MISSING",
+                    "biblioteca de obras da tela (salvar com nome, listar, apagar) não existe: "
+                    "os quadros vêm de arquivo/GIF e vão direto para a confirmação", None)
+        if R_SCREEN_BOARD.search(body):
+            return anchored("PARTIAL",
+                            "a tela carrega quadros de arquivo/GIF; a prancha de desenho (pincel, "
+                            "borracha e quadros pintados) não existe — a única superfície de "
+                            "pintura é a grade de LEDs do editor por tecla",
+                            "screen_page.rs", "perkey_card")
+        if R_GIF.search(body):
+            return anchored("COVERED",
+                            "GIF/BMP por assinatura, quadros com o atraso do arquivo e prévia do "
+                            "quadro carregado",
+                            "screen_page.rs", "load_animation_file")
     return status, reason, ours
 
 
