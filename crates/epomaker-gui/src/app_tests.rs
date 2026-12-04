@@ -2,10 +2,15 @@
 mod tests {
     use crate::backup_page::{restore_header_pill, restore_warning_text};
     use crate::click_assist::ClickSide;
-    use crate::keyboard::{cap, grid_columns, read_button_enabled, CustomSub, EditorTab, LayerView};
-    use crate::mouse_page::{mouse_before_text, mouse_field_name_pt, mouse_write_allowed, MouseView};
-    use crate::settings_page::{setting_before_text, setting_write_allowed, SettingsView};
+    use crate::keyboard::{
+        cap, grid_columns, read_button_enabled, CustomSub, EditorTab, LayerView,
+    };
+    use crate::mouse_diagram::MousePart;
+    use crate::mouse_page::{
+        mouse_before_text, mouse_field_name_pt, mouse_write_allowed, MouseView,
+    };
     use crate::prelude::*;
+    use crate::settings_page::{setting_before_text, setting_write_allowed, SettingsView};
 
     /// The GUI's own sources, concatenated: a label can live on any page
     /// module, so a vocabulary/scroll test must read all of them.
@@ -131,7 +136,11 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            ["Conta e galeria", "Modo de recuperação", "Aparência clara/escura"]
+            [
+                "Conta e galeria",
+                "Modo de recuperação",
+                "Aparência clara/escura"
+            ]
         );
         let reasons: Vec<&str> = crate::about_page::OUT_OF_SCOPE
             .iter()
@@ -318,7 +327,10 @@ mod tests {
         app.start_restore(restore_preview(), false);
 
         assert!(app.job.is_none(), "nenhum worker pode ser criado");
-        assert!(app.pages.mouse.last_mouse.is_none(), "nenhum resultado de mouse pode existir");
+        assert!(
+            app.pages.mouse.last_mouse.is_none(),
+            "nenhum resultado de mouse pode existir"
+        );
         assert!(app.pages.settings.last_setting.is_none());
         assert!(app.pages.macro_page.macro_outcome.is_none());
         let refusals: Vec<&(bool, String)> = app
@@ -380,7 +392,11 @@ mod tests {
         // itself is the fixture; its provenance is what gates the save.
         app.pages.macro_page.macro_source = Some(Source::Device);
         assert_eq!(
-            app.pages.macro_page.macro_editor.as_ref().map(|editor| &editor.source),
+            app.pages
+                .macro_page
+                .macro_editor
+                .as_ref()
+                .map(|editor| &editor.source),
             Some(&Source::Capture)
         );
 
@@ -405,11 +421,17 @@ mod tests {
     fn changing_the_profile_discards_the_old_layer_and_blocks_the_plan() {
         let mut app = GuiApp::for_test();
         assert_eq!(app.profile, 0);
-        assert!(app.pages.keyboard.layer.is_some(), "a captura preenche o perfil 1");
+        assert!(
+            app.pages.keyboard.layer.is_some(),
+            "a captura preenche o perfil 1"
+        );
 
         app.set_profile(1);
         assert_eq!(app.profile, 1);
-        assert!(app.pages.keyboard.layer.is_none(), "os slots do perfil anterior não ficam");
+        assert!(
+            app.pages.keyboard.layer.is_none(),
+            "os slots do perfil anterior não ficam"
+        );
         assert!(app.pages.keyboard.selected_slot.is_none());
 
         app.pages.keyboard.selected_slot = Some(41);
@@ -598,7 +620,12 @@ mod tests {
         let mut app = GuiApp::for_test();
         app.pages.settings.settings_view = Some(SettingsView::empty());
         app.handle(Msg::Settings(Ok(SettingsSnapshot::default())));
-        let view = app.pages.settings.settings_view.as_ref().expect("view existe");
+        let view = app
+            .pages
+            .settings
+            .settings_view
+            .as_ref()
+            .expect("view existe");
 
         assert!(!view.read_any());
         assert_eq!(setting_before_text(view, &SettingKnob::Debounce(0)), "—");
@@ -901,7 +928,10 @@ mod tests {
         app.pages.screen.perkey.paint(1, [0x20, 0x80, 0x40]);
         // O cartão inteiro: cor, quadros, prévia, grade e traço livre.
         paint(&mut app, |app, ui| app.screen_tab(ui));
-        assert_eq!(app.pages.screen.perkey.current().color(1), Some([0x20, 0x80, 0x40]));
+        assert_eq!(
+            app.pages.screen.perkey.current().color(1),
+            Some([0x20, 0x80, 0x40])
+        );
         // "Enviar por tecla…" é o mesmo caminho de confirmação das outras
         // telas: plano dry-run e nada aberto no HID.
         app.open_confirm_for_perkey();
@@ -952,7 +982,12 @@ mod tests {
         app.pages.screen.art_name = "Teste App".to_string();
         app.pages.screen.art_description = "gravada pelo teste".to_string();
         app.save_screen_work();
-        assert_eq!(app.pages.screen.works.len(), 1, "{:?}", app.pages.screen.works_error);
+        assert_eq!(
+            app.pages.screen.works.len(),
+            1,
+            "{:?}",
+            app.pages.screen.works_error
+        );
         let path = dir.join("teste-app.json");
         assert!(path.exists(), "arquivo da obra");
         let doc = crate::artlib::load(&path).expect("hash confere");
@@ -987,7 +1022,10 @@ mod tests {
         app.tab = Tab::Calibration;
         app.advanced = true;
         paint(&mut app, |app, ui| app.calibration_tab(ui));
-        assert_eq!(app.pages.calibration.assistant.phase, crate::calibration_page::AssistantPhase::Idle);
+        assert_eq!(
+            app.pages.calibration.assistant.phase,
+            crate::calibration_page::AssistantPhase::Idle
+        );
         // Gen2 sem o bloco lido: o preset recusa em vez de montar o frame com
         // sistema/Fn/WASD inventados.
         app.pages.calibration.kboption = None;
@@ -1101,13 +1139,49 @@ mod tests {
     }
 
     #[test]
+    fn the_mouse_diagram_and_the_press_wizard_paint_and_step() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::MouseDemo);
+        app.tab = Tab::Mouse;
+        app.advanced = true;
+        paint(&mut app, |app, ui| app.mouse_tab(ui));
+        let diagram = app.pages.mouse.diagram.as_ref().expect("diagrama montado");
+        assert!(diagram.button_count() >= 3);
+        assert!(diagram.buttons.contains(&MousePart::Left));
+        assert!(diagram.buttons.contains(&MousePart::Right));
+
+        // The popup paints with a run in progress; a press advances it.
+        app.pages.mouse.wizard.begin();
+        paint(&mut app, |app, ui| app.mouse_tab(ui));
+        assert!(app.pages.mouse.wizard.open);
+        let left = crate::rawinput::RawEvent {
+            relative: false,
+            code: 0x110,
+            value: 1,
+            label: None,
+            layer: 1,
+            at: "00:00:00.000".to_string(),
+            at_ms: 1_000,
+        };
+        assert!(app.pages.mouse.wizard.observe(&left));
+        paint(&mut app, |app, ui| app.mouse_tab(ui));
+        assert_eq!(app.pages.mouse.wizard.progress().0, 2);
+        app.pages.mouse.wizard.cancel();
+    }
+
+    #[test]
     fn the_mouse_sensor_and_performance_panels_paint() {
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::MouseDemo);
         app.tab = Tab::Mouse;
         app.advanced = true;
         paint(&mut app, |app, ui| app.mouse_tab(ui));
-        let view = app.pages.mouse.mouse_view.as_ref().expect("fixture do mouse");
+        let view = app
+            .pages
+            .mouse
+            .mouse_view
+            .as_ref()
+            .expect("fixture do mouse");
         assert_eq!(crate::mouse_page::declared_stage_count(view), Some(4));
         assert!(crate::mouse_page::stage_count_label(view).contains("4 de 8"));
     }
@@ -1119,13 +1193,16 @@ mod tests {
         app.tab = Tab::Calibration;
         app.advanced = true;
         app.pages.calibration.fixture();
+        app.pages.calibration.progress.start(
+            crate::calibration_page::CalibrationKind::Min,
+            crate::calibration_page::now_ms(),
+        );
+        paint(&mut app, |app, ui| app.calibration_tab(ui));
+        assert!(app.pages.calibration.progress.is_open());
         app.pages
             .calibration
             .progress
-            .start(crate::calibration_page::CalibrationKind::Min, crate::calibration_page::now_ms());
-        paint(&mut app, |app, ui| app.calibration_tab(ui));
-        assert!(app.pages.calibration.progress.is_open());
-        app.pages.calibration.progress.finish("dois frames enviados");
+            .finish("dois frames enviados");
         paint(&mut app, |app, ui| app.calibration_tab(ui));
         app.pages.calibration.progress.close();
         assert!(!app.pages.calibration.progress.is_open());
@@ -1134,10 +1211,7 @@ mod tests {
     #[test]
     fn the_animation_card_takes_a_file_and_refuses_a_foreign_panel() {
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
-        let dir = std::env::temp_dir().join(format!(
-            "epomaker-gui-anim-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("epomaker-gui-anim-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");
         let png = dir.join("panel-320x172.png");
         image::RgbImage::from_pixel(320, 172, image::Rgb([1, 2, 3]))
@@ -1262,7 +1336,10 @@ mod tests {
         assert!(text.contains("divergiu"), "{text}");
         assert!(text.contains("04 00 00 00"), "{text}");
         assert!(text.contains("03 00 00 00"), "{text}");
-        assert!(text.contains(crate::notice::NoticeCode::ReadBack.code()), "{text}");
+        assert!(
+            text.contains(crate::notice::NoticeCode::ReadBack.code()),
+            "{text}"
+        );
         assert!(!text.contains("confere"), "{text}");
     }
 
@@ -1270,7 +1347,12 @@ mod tests {
     fn a_dry_run_plan_publishes_exactly_one_notice() {
         let mut app = GuiApp::for_test();
         app.execute_mouse_write(mouse_plan(true));
-        assert_eq!(app.status.len(), 1, "um plano executado, um aviso: {:?}", app.status);
+        assert_eq!(
+            app.status.len(),
+            1,
+            "um plano executado, um aviso: {:?}",
+            app.status
+        );
         let (ok, text) = app.status.last().expect("o aviso saiu");
         assert!(*ok, "dry-run é seguro: {text}");
         assert!(text.contains("dry-run"), "{text}");
@@ -1298,7 +1380,12 @@ mod tests {
         let before = app.pages.screen.perkey.clone();
         app.pages.screen.perkey_import = "/nao/existe/arte.png".to_string();
         app.import_perkey_file();
-        let (ok, text) = app.pages.screen.perkey_note.clone().expect("uma linha de resultado");
+        let (ok, text) = app
+            .pages
+            .screen
+            .perkey_note
+            .clone()
+            .expect("uma linha de resultado");
         assert!(!ok, "arquivo inexistente é recusa: {text}");
         assert!(text.contains("import recusado"), "{text}");
         assert_eq!(app.pages.screen.perkey, before, "a prancheta não mudou");
@@ -1330,13 +1417,15 @@ mod tests {
         if let Some(layer) = app.pages.keyboard.layer.as_mut() {
             layer.slots[7] = KeySlot::decode([0x0B, 0x00, 0x04, 20]);
         }
-        let slots = app.pages.keyboard.layer.as_ref().map(|layer| layer.slots.clone());
-        let refusal = crate::keyguard::guard(
-            slots.as_deref(),
-            7,
-            crate::keyguard::EditTarget::Travel,
-        )
-        .expect_err("DKS recusa travel");
+        let slots = app
+            .pages
+            .keyboard
+            .layer
+            .as_ref()
+            .map(|layer| layer.slots.clone());
+        let refusal =
+            crate::keyguard::guard(slots.as_deref(), 7, crate::keyguard::EditTarget::Travel)
+                .expect_err("DKS recusa travel");
         assert!(refusal.message().contains("DKS"));
         assert_eq!(refusal.slot(), Some(7));
         // Restaurar entra como rascunho e mantém o cursor na tecla.
@@ -1350,12 +1439,10 @@ mod tests {
         assert!(text.contains("nada foi enviado"), "{text}");
         // Com a tecla restaurada, o curso volta a ser editável.
         let slots = Some(layer.slots.clone());
-        assert!(crate::keyguard::guard(
-            slots.as_deref(),
-            7,
-            crate::keyguard::EditTarget::Travel
-        )
-        .is_ok());
+        assert!(
+            crate::keyguard::guard(slots.as_deref(), 7, crate::keyguard::EditTarget::Travel)
+                .is_ok()
+        );
     }
 
     #[test]

@@ -27,8 +27,8 @@ use crate::mouse::{self, Field, MouseOutcome, MousePlan, MouseSnapshot};
 use crate::mouse_page::{mouse_field_name_pt, MouseView};
 use crate::recoil_page::{RecoilOutcome, RecoilPlan};
 use crate::remap_page::{RemapOutcome, RemapPlan};
-use crate::screen_page::sample_count;
 use crate::screen::{CancelToken, LoadedImage, ScreenOutcome, ScreenPlan, SimpleCommand};
+use crate::screen_page::sample_count;
 use crate::session::{self, BackupSummary, FnReadResult, MacroReadReport, RestorePreview};
 use crate::settings::{SettingKnob, SettingOutcome, SettingPlan, SettingValue, SettingsSnapshot};
 use crate::theme::Theme;
@@ -241,7 +241,15 @@ pub(crate) enum Msg {
     Layer(Result<(u8, Vec<u8>), String>),
     Written(Result<(Outcome, WritePlan), String>),
     /// Um grupo SnapKey/MDS gravado (caminho keymap ou magnético).
-    SnapKeySent(Result<(crate::snapkey_page::SnapKeyOutcome, crate::snapkey_page::SnapKeyPlan), String>),
+    SnapKeySent(
+        Result<
+            (
+                crate::snapkey_page::SnapKeyOutcome,
+                crate::snapkey_page::SnapKeyPlan,
+            ),
+            String,
+        >,
+    ),
     Macros(Result<MacroReadReport, String>),
     MacroWritten(Result<(MacroOutcome, MacroWritePlan), String>),
     Fn(Result<FnReadResult, String>),
@@ -275,7 +283,13 @@ pub(crate) enum Msg {
     /// Os dois temporizadores de sleep do mouse CH585.
     MouseSleep(Result<crate::mouse_sleep::MouseSleepValues, String>),
     MouseSleepWritten(
-        Result<(crate::mouse_sleep::SleepOutcome, crate::mouse_sleep::MouseSleepPlan), String>,
+        Result<
+            (
+                crate::mouse_sleep::SleepOutcome,
+                crate::mouse_sleep::MouseSleepPlan,
+            ),
+            String,
+        >,
     ),
     /// `GET_SLEDPARAM 0x88` of the side light.
     SledRead(Result<crate::light_page::SledReading, String>),
@@ -283,7 +297,13 @@ pub(crate) enum Msg {
     /// `GET_KBOPTION 0x86` (yc500) or `GET_LEDONOFF 0x85` (gen2).
     PowerSaveRead(Result<crate::light_page::PowerSaveReading, String>),
     PowerSaveSent(
-        Result<(crate::light_page::PowerSaveOutcome, crate::light_page::PowerSavePlan), String>,
+        Result<
+            (
+                crate::light_page::PowerSaveOutcome,
+                crate::light_page::PowerSavePlan,
+            ),
+            String,
+        >,
     ),
     MagneticRead(Result<crate::magnetic_page::MagneticReading, String>),
     MagneticWritten(Result<(MagneticOutcome, MagneticPlan), String>),
@@ -292,7 +312,15 @@ pub(crate) enum Msg {
     /// `GET_KBOPTION 0x89` lido pelo cartão de sensibilidade.
     CalibrationSettings(Result<SettingsSnapshot, String>),
     /// Um controle magnético (`0x1B`/`0x1D`) enviado.
-    MagnetSent(Result<(crate::calibration_page::MagnetOutcome, crate::calibration_page::MagnetPlan), String>),
+    MagnetSent(
+        Result<
+            (
+                crate::calibration_page::MagnetOutcome,
+                crate::calibration_page::MagnetPlan,
+            ),
+            String,
+        >,
+    ),
     RemapRead(Result<[ch585_codec::buttons::ButtonFunction; crate::remap_page::BUTTONS], String>),
     RemapWritten(Result<(RemapOutcome, RemapPlan), String>),
     /// Um slot do keymap lido para o painel de conexão (`0x8A`/`0x89`):
@@ -391,19 +419,11 @@ pub(crate) fn screen_note_fields(
     }
     match ack {
         Some(text) if text.contains("confirmada") && !text.contains("não confirmada") => {
-            Notice::landed_with(
-                Domain::Screen,
-                sent,
-                format!("{text} em {elapsed_ms} ms"),
-            )
-            .line()
+            Notice::landed_with(Domain::Screen, sent, format!("{text} em {elapsed_ms} ms")).line()
         }
-        Some(text) => Notice::unconfirmed(
-            Domain::Screen,
-            sent,
-            format!("{text} em {elapsed_ms} ms"),
-        )
-        .line(),
+        Some(text) => {
+            Notice::unconfirmed(Domain::Screen, sent, format!("{text} em {elapsed_ms} ms")).line()
+        }
         None => Notice::unconfirmed(
             Domain::Screen,
             sent,
@@ -444,7 +464,6 @@ pub(crate) struct Pages {
     pub(crate) localsettings: crate::localsettings_page::LocalSettingsPage,
     pub(crate) about: crate::about_page::AboutPage,
 }
-
 
 /// A page-level request the shell applies after the frame.
 ///
@@ -524,9 +543,10 @@ impl GuiApp {
                 .to_string();
             app.preload_capture(0);
             if let Some(board) = app.board() {
-                app.pages.backup.backup_path = session::default_backup_path(board.vendor_id, board.product_id)
-                    .display()
-                    .to_string();
+                app.pages.backup.backup_path =
+                    session::default_backup_path(board.vendor_id, board.product_id)
+                        .display()
+                        .to_string();
             }
             app.note(
                 true,
@@ -637,7 +657,13 @@ impl GuiApp {
                 image: fn_fixture_image(),
                 echoed_pages: 0,
                 pages: 8,
-                profile: self.pages.keyboard.layer.as_ref().map(|layer| layer.profile).unwrap_or(0),
+                profile: self
+                    .pages
+                    .keyboard
+                    .layer
+                    .as_ref()
+                    .map(|layer| layer.profile)
+                    .unwrap_or(0),
                 os: Os::Win,
                 fixture: true,
             });
@@ -699,8 +725,7 @@ impl GuiApp {
                 if let Some(drafts) = self.pages.remap.drafts.as_mut() {
                     drafts[3] = ch585_codec::buttons::ButtonFunction::Forward;
                 }
-                self.pages.remap.input =
-                    ch585_codec::buttons::ButtonFunction::Forward.label();
+                self.pages.remap.input = ch585_codec::buttons::ButtonFunction::Forward.label();
                 self.open_confirm_for_remap();
             }
         }
@@ -728,8 +753,7 @@ impl GuiApp {
             }
         }
         // Iluminação: the dialog over the measured default state, dry-run.
-        if self.tab == Tab::Light
-            && std::env::var("EPOMAKER_GUI_CONFIRM").as_deref() == Ok("light")
+        if self.tab == Tab::Light && std::env::var("EPOMAKER_GUI_CONFIRM").as_deref() == Ok("light")
         {
             self.open_confirm_for_light();
         }
@@ -748,11 +772,7 @@ impl GuiApp {
     }
 
     /// Publica a recusa de um gate, com o motivo medido e o código do catálogo.
-    pub(crate) fn publish_refusal(
-        &mut self,
-        domain: crate::notice::Domain,
-        refusal: &Refusal,
-    ) {
+    pub(crate) fn publish_refusal(&mut self, domain: crate::notice::Domain, refusal: &Refusal) {
         self.publish(crate::notice::Notice::refused_gate(domain, refusal));
     }
     pub(crate) fn board(&self) -> Option<BoardInfo> {
@@ -775,6 +795,7 @@ impl GuiApp {
     pub(crate) fn stop_raw_tests(&mut self) {
         self.pages.keytest.page.panel.reset();
         self.pages.mousetest.page.panel.reset();
+        self.pages.mouse.wizard.cancel();
     }
 
     /// Stop the listener whose page is off screen; the reader would otherwise
@@ -905,15 +926,20 @@ impl GuiApp {
         self.profile = 0;
         self.preload_capture(0);
         if let Some(board) = self.board() {
-            self.pages.backup.backup_path = session::default_backup_path(board.vendor_id, board.product_id)
-                .display()
-                .to_string();
+            self.pages.backup.backup_path =
+                session::default_backup_path(board.vendor_id, board.product_id)
+                    .display()
+                    .to_string();
         }
     }
     /// Reserve the single worker slot. Refuses instead of overwriting a job
     /// already in flight: replacing the receiver would orphan the old worker and
     /// hide its failure.
-    pub(crate) fn start(&mut self, label: impl Into<String>, rx: Receiver<Msg>) -> Result<(), String> {
+    pub(crate) fn start(
+        &mut self,
+        label: impl Into<String>,
+        rx: Receiver<Msg>,
+    ) -> Result<(), String> {
         self.start_cancellable(label, rx, None)
     }
     /// Reserve the worker slot with an optional stop token. The cancel button
@@ -1016,12 +1042,15 @@ impl GuiApp {
                 ui.add_space(theme.spacing.md);
                 widgets::switch(ui, &theme, &mut self.dry_run, "dry-run");
                 ui.add_space(theme.spacing.lg);
+                let profile_count = self.profile_count();
+                let profile_labels = profile_count.labels();
+                let profile_refs: Vec<&str> = profile_labels.iter().map(String::as_str).collect();
                 if let Some(index) = widgets::segmented_h(
                     ui,
                     &theme,
                     "perfil-strip",
-                    &["1", "2", "3", "4"],
-                    self.profile as usize,
+                    &profile_refs,
+                    (self.profile as usize).min(profile_refs.len().saturating_sub(1)),
                     22.0,
                 ) {
                     self.set_profile(index as u8);
@@ -1030,7 +1059,8 @@ impl GuiApp {
                     RichText::new("Perfil")
                         .size(theme.type_scale.micro)
                         .color(p.text_muted),
-                );
+                )
+                .on_hover_text(profile_count.reason);
             });
         });
         ui.add_space(2.0);
@@ -1200,25 +1230,41 @@ impl GuiApp {
         }
     }
 
-    /// Profile 1–4 on the strip. Clicking only moves the cursor: nothing is
-    /// read until "Ler da placa", so the grid always shows what was read.
+    /// Number of profile slots the selected model declares, with the reason
+    /// for the UI. No board: the fallback, which is still a reasoned 4.
+    pub(crate) fn profile_count(&self) -> crate::profile_presets::ProfileCount {
+        match self.board() {
+            Some(board) => {
+                crate::profile_presets::profile_count_for_usb(board.vendor_id, board.product_id)
+            }
+            None => crate::profile_presets::profile_count_from_counts([]),
+        }
+    }
+
+    /// One segment per profile the model declares. Clicking only moves the
+    /// cursor: nothing is read until "Ler da placa", so the grid always shows
+    /// what was read.
     #[allow(dead_code)]
     pub(crate) fn profile_selector(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let profile = self.profile;
         let mut pick: Option<u8> = None;
+        let profile_count = self.profile_count();
+        let labels = profile_count.labels();
+        let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
         ui.label(
             RichText::new("Perfil")
                 .size(theme.type_scale.small)
                 .color(theme.palette.text_muted)
                 .strong(),
-        );
+        )
+        .on_hover_text(profile_count.reason);
         if let Some(index) = widgets::segmented_h(
             ui,
             &theme,
             "perfil-strip",
-            &["1", "2", "3", "4"],
-            profile as usize,
+            &refs,
+            (profile as usize).min(refs.len().saturating_sub(1)),
             24.0,
         ) {
             pick = Some(index as u8);
@@ -1290,6 +1336,9 @@ impl GuiApp {
                         response.on_hover_text(why);
                     } else if response.clicked() {
                         self.tab = tab;
+                        if tab != Tab::Mouse && self.pages.mouse.wizard.open {
+                            self.pages.mouse.wizard.cancel();
+                        }
                     }
                 }
             });
@@ -1407,11 +1456,8 @@ impl GuiApp {
                     if ui
                         .add(
                             egui::Button::new(
-                                RichText::new(format!(
-                                    "Dispositivos HID ({})…",
-                                    self.boards.len()
-                                ))
-                                .size(theme.type_scale.small),
+                                RichText::new(format!("Dispositivos HID ({})…", self.boards.len()))
+                                    .size(theme.type_scale.small),
                             )
                             .fill(p.surface)
                             .stroke(Stroke::new(1.0_f32, p.inverse_border)),
@@ -1444,10 +1490,7 @@ impl GuiApp {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     if ui
-                        .add_enabled(
-                            self.job.is_none(),
-                            egui::Button::new("Procurar de novo"),
-                        )
+                        .add_enabled(self.job.is_none(), egui::Button::new("Procurar de novo"))
                         .on_hover_text(
                             "enumera o HID de novo; nenhum transporte é aberto e nenhuma \
                              página é lida",
@@ -1547,7 +1590,9 @@ impl GuiApp {
             .map(|job| job.cancel.is_some())
             .unwrap_or(false);
         let dirty = self
-            .pages.keyboard.layer
+            .pages
+            .keyboard
+            .layer
             .as_ref()
             .map(|layer| layer.dirty())
             .unwrap_or(false);
@@ -1662,8 +1707,6 @@ impl GuiApp {
     }
 }
 
-
-
 impl eframe::App for GuiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.ctx = Some(ctx.clone());
@@ -1742,13 +1785,11 @@ impl eframe::App for GuiApp {
     }
 }
 
-
 /// Drop the vendor prefix the rail card does not show: the official card reads
 /// "HE65 V2", while the catalogue row is "EPOMAKER HE65 V2".
 pub(crate) fn short_model(model: &str) -> String {
     model.strip_prefix("EPOMAKER ").unwrap_or(model).to_string()
 }
-
 
 pub(crate) fn sim(on: bool) -> &'static str {
     if on {
@@ -1758,16 +1799,13 @@ pub(crate) fn sim(on: bool) -> &'static str {
     }
 }
 
-
 pub(crate) fn plan_frame(plan: &WritePlan) -> String {
     format!("perfil {} · tecla {}", plan.profile + 1, plan.slot)
 }
 
-
 pub(crate) fn royuan_family(key: &str) -> Option<royuan_codec::Family> {
     epomaker_ops::BoardFamily::parse(key).and_then(|family| family.royuan())
 }
-
 
 /// A local Fn image for the Fn grid when no board can answer 0x90: the number
 /// row mapped to F1–F12 and the three media keys to transport. It is a
@@ -1788,7 +1826,6 @@ pub fn fn_fixture_image() -> Vec<u8> {
     slots.iter().flat_map(|slot| slot.encode()).collect()
 }
 
-
 /// The profile as the screen numbers it: 1-based, "—" when never read. The
 /// frame keeps 0-based indices; only this display layer adds one.
 pub(crate) fn profile_label(profile: Option<u8>) -> String {
@@ -1798,19 +1835,16 @@ pub(crate) fn profile_label(profile: Option<u8>) -> String {
     }
 }
 
-
 /// The one pair this workspace measured on hardware.
 pub(crate) const PROVEN_VENDOR: u16 = 0x3151;
 
 pub(crate) const PROVEN_PRODUCT: u16 = 0x5030;
-
 
 /// `true` only for the measured HE65 V2 pair; every other board gets the
 /// "not measured here" wording.
 pub(crate) fn proven_pair(vendor: u16, product: u16) -> bool {
     vendor == PROVEN_VENDOR && product == PROVEN_PRODUCT
 }
-
 
 /// The settings header: a claim about *this* board only when it is the pair
 /// the probes ran on.
@@ -1821,7 +1855,6 @@ pub(crate) fn settings_proven_note(vendor: u16, product: u16) -> &'static str {
         "provado na HE65 V2 (3151:5030); nesta placa não foi medido"
     }
 }
-
 
 /// Title and subtitle of the Sobre "proven" card, conditioned on the pair.
 pub(crate) fn proven_card_header(vendor: u16, product: u16) -> (&'static str, &'static str) {
@@ -1838,7 +1871,6 @@ pub(crate) fn proven_card_header(vendor: u16, product: u16) -> (&'static str, &'
     }
 }
 
-
 /// Catalogue confidence in plain words.
 pub(crate) fn confidence_label(confidence: epomaker_registry::Confidence) -> &'static str {
     match confidence {
@@ -1848,7 +1880,6 @@ pub(crate) fn confidence_label(confidence: epomaker_registry::Confidence) -> &'s
     }
 }
 
-
 /// What the native dialog returned: a pick, a cancel, or the dialog itself is
 /// missing. The third state must be visible, not a silent no-op.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1857,7 +1888,6 @@ pub(crate) enum PickOutcome {
     Cancelled,
     Unavailable(String),
 }
-
 
 /// The message shown when zenity is not installed: the text field is the
 /// fallback, and it has to say so.
@@ -1874,10 +1904,13 @@ pub(crate) fn picker_unavailable_message(directory: bool) -> String {
     )
 }
 
-
 /// Apply a picker result to a text field. Returns `true` only when a path was
 /// set, so the caller knows whether to reload.
-pub(crate) fn apply_pick(path: &mut String, error: &mut Option<String>, outcome: PickOutcome) -> bool {
+pub(crate) fn apply_pick(
+    path: &mut String,
+    error: &mut Option<String>,
+    outcome: PickOutcome,
+) -> bool {
     match outcome {
         PickOutcome::Picked(picked) => {
             *path = picked;
@@ -1891,7 +1924,6 @@ pub(crate) fn apply_pick(path: &mut String, error: &mut Option<String>, outcome:
         }
     }
 }
-
 
 /// Native file/directory picker through zenity (GTK). The text field always
 /// works; when the binary is missing the caller gets `Unavailable` with the
@@ -1924,7 +1956,6 @@ pub(crate) fn native_pick(directory: bool) -> PickOutcome {
     }
 }
 
-
 /// The board the demo entry stands in for: the HE65 V2 whose real capture is
 /// embedded in [`crate::layout`].
 pub fn demo_board() -> BoardInfo {
@@ -1952,7 +1983,6 @@ pub fn demo_board() -> BoardInfo {
         ),
     }
 }
-
 
 /// A CH585 mouse fixture: the screen's shape without a mouse attached. Every
 /// value shown from it is labelled as a local example, never as a board read.
@@ -1987,7 +2017,6 @@ pub fn demo_mouse_board() -> BoardInfo {
     }
 }
 
-
 /// An OLED keyboard fixture: the RT85 row of the catalogue, whose class
 /// declares a 320×172 panel. It exists so the Tela tab can be inspected with
 /// no board; every write from it is a dry-run.
@@ -2021,14 +2050,16 @@ pub fn demo_screen_board() -> BoardInfo {
     }
 }
 
-
 /// One dialog per plan kind, all built on the same [`ConfirmView`].
 pub(crate) fn confirm_view_slot(plan: &WritePlan) -> ConfirmView {
     ConfirmView::new(
         format!("{} — {}", plan.model, plan_frame(plan)),
         confirm_send_label(plan.dry_run),
     )
-    .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
+    .row(
+        "placa",
+        format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
+    )
     .row("perfil", format!("{}", plan.profile + 1))
     .row("tecla", format!("{}", plan.slot))
     .row("antes", plan.before_hex())
@@ -2039,7 +2070,6 @@ pub(crate) fn confirm_view_slot(plan: &WritePlan) -> ConfirmView {
     .dry_run(plan.dry_run)
     .dry_run_note("dry-run ligado: este frame NÃO será enviado")
 }
-
 
 pub(crate) fn confirm_view_macro(plan: &MacroWritePlan) -> ConfirmView {
     let primary = if plan.dry_run {
@@ -2093,7 +2123,6 @@ pub(crate) fn confirm_view_macro(plan: &MacroWritePlan) -> ConfirmView {
     view
 }
 
-
 pub(crate) fn confirm_view_mouse(plan: &MousePlan) -> ConfirmView {
     ConfirmView::new(
         format!(
@@ -2107,7 +2136,10 @@ pub(crate) fn confirm_view_mouse(plan: &MousePlan) -> ConfirmView {
             "Enviar frame"
         },
     )
-    .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
+    .row(
+        "placa",
+        format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
+    )
     .row("perfil", format!("{}", plan.profile + 1))
     .row("ajuste", mouse_field_name_pt(plan.field))
     .row("antes", plan.before.label())
@@ -2126,7 +2158,6 @@ pub(crate) fn confirm_view_mouse(plan: &MousePlan) -> ConfirmView {
     )
 }
 
-
 pub(crate) fn confirm_view_setting(plan: &SettingPlan) -> ConfirmView {
     ConfirmView::new(
         format!(
@@ -2140,7 +2171,10 @@ pub(crate) fn confirm_view_setting(plan: &SettingPlan) -> ConfirmView {
             "Enviar frame"
         },
     )
-    .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
+    .row(
+        "placa",
+        format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
+    )
     .row("família", plan.family.name())
     .row("ajuste", plan.knob.label())
     .row(
@@ -2164,7 +2198,6 @@ pub(crate) fn confirm_view_setting(plan: &SettingPlan) -> ConfirmView {
     )
 }
 
-
 /// The batch confirmation for a profile preset: every frame in one dialog.
 pub(crate) fn confirm_view_setting_batch(plans: &[SettingPlan]) -> ConfirmView {
     let dry_run = plans.iter().any(|plan| plan.dry_run);
@@ -2183,7 +2216,10 @@ pub(crate) fn confirm_view_setting_batch(plans: &[SettingPlan]) -> ConfirmView {
     );
     if let Some(plan) = first {
         view = view
-            .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
+            .row(
+                "placa",
+                format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
+            )
             .row("família", plan.family.name());
     }
     for plan in plans {
@@ -2221,7 +2257,10 @@ pub(crate) fn confirm_view_screen(plan: &ScreenPlan) -> ConfirmView {
             format!("Enviar {} páginas", plan.total_pages)
         },
     )
-    .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
+    .row(
+        "placa",
+        format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
+    )
     .row(
         "painel",
         format!("{}x{} · camada 1", plan.panel.width, plan.panel.height),
@@ -2236,7 +2275,10 @@ pub(crate) fn confirm_view_screen(plan: &ScreenPlan) -> ConfirmView {
         .row("origem", plan.origin.clone())
         .row(
             "quadros",
-            format!("{} · {} página(s) por quadro", plan.frames, plan.pages_per_frame),
+            format!(
+                "{} · {} página(s) por quadro",
+                plan.frames, plan.pages_per_frame
+            ),
         )
         .row(
             "total",
@@ -2283,13 +2325,12 @@ pub(crate) fn confirm_view_screen(plan: &ScreenPlan) -> ConfirmView {
     view.dry_run(plan.dry_run)
         .dry_run_note("dry-run ligado: nenhuma página será enviada")
         .warning(
-        "Não verificado em hardware: os frames vêm do codec de tela \
+            "Não verificado em hardware: os frames vêm do codec de tela \
          (sonix-codec/src/screen.rs), não de uma captura nesta bancada. \
          Um erro de geometria pode deixar o painel em branco até o próximo \
          envio.",
-    )
+        )
 }
-
 
 pub(crate) fn confirm_view_delete(slot: u8, name: &str, had_bytes: usize) -> ConfirmView {
     ConfirmView::new(
@@ -2306,7 +2347,6 @@ pub(crate) fn confirm_view_delete(slot: u8, name: &str, had_bytes: usize) -> Con
          sobrescrever as páginas.",
     )
 }
-
 
 pub(crate) fn confirm_view_restore(preview: &RestorePreview, keymap_only: bool) -> ConfirmView {
     let mut view = ConfirmView::new(
@@ -2334,7 +2374,6 @@ pub(crate) fn confirm_view_restore(preview: &RestorePreview, keymap_only: bool) 
     }
     view
 }
-
 
 pub(crate) fn confirm_view_demo_capture() -> ConfirmView {
     ConfirmView::new(

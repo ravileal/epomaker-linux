@@ -17,7 +17,6 @@ pub(crate) struct SettingValues {
     pub(crate) rate: Option<royuan_codec::read::ReportRate>,
 }
 
-
 impl SettingValues {
     pub(crate) fn fixture() -> SettingValues {
         SettingValues {
@@ -110,7 +109,6 @@ impl SettingValues {
     }
 }
 
-
 pub(crate) struct SettingsView {
     /// One option per block; a refused block stays `None` and cannot be
     /// written until it is read.
@@ -121,7 +119,6 @@ pub(crate) struct SettingsView {
     pub(crate) refused: Vec<settings::SettingKind>,
     pub(crate) unsupported: Vec<String>,
 }
-
 
 /// The value a settings snapshot holds for one block.
 pub(crate) fn setting_snapshot_value(
@@ -139,7 +136,6 @@ pub(crate) fn setting_snapshot_value(
     }
 }
 
-
 /// Write one confirmed read-back value into a settings snapshot.
 pub(crate) fn set_settings_snapshot_value(
     snapshot: &mut SettingsSnapshot,
@@ -155,13 +151,10 @@ pub(crate) fn set_settings_snapshot_value(
         (SettingKind::KbOption, SettingValue::KbOption(option)) => {
             snapshot.kboption = Some(option.clone())
         }
-        (SettingKind::ReportRate, SettingValue::Rate(rate)) => {
-            snapshot.report_rate = Some(*rate)
-        }
+        (SettingKind::ReportRate, SettingValue::Rate(rate)) => snapshot.report_rate = Some(*rate),
         _ => {}
     }
 }
-
 
 impl SettingsView {
     pub(crate) fn empty() -> SettingsView {
@@ -204,7 +197,6 @@ impl SettingsView {
     }
 }
 
-
 /// The "antes" text for a settings block.
 pub(crate) fn setting_before_text(view: &SettingsView, knob: &SettingKnob) -> String {
     match view.before(knob) {
@@ -213,15 +205,22 @@ pub(crate) fn setting_before_text(view: &SettingsView, knob: &SettingKnob) -> St
     }
 }
 
-
 /// A settings block's write stays locked until that block was read.
-pub(crate) fn setting_write_allowed(view: &SettingsView, knob: &SettingKnob, base_enabled: bool) -> bool {
+pub(crate) fn setting_write_allowed(
+    view: &SettingsView,
+    knob: &SettingKnob,
+    base_enabled: bool,
+) -> bool {
     base_enabled && view.before(knob).is_some() && !view.refused.contains(&knob.kind())
 }
 
-
 /// A settings row's name plus the value it had when read, on one line.
-pub(crate) fn setting_label(ui: &mut egui::Ui, title: &str, view: &SettingsView, knob: &SettingKnob) {
+pub(crate) fn setting_label(
+    ui: &mut egui::Ui,
+    title: &str,
+    view: &SettingsView,
+    knob: &SettingKnob,
+) {
     let before = setting_before_text(view, knob);
     let tag = if view.source == Source::Capture {
         "exemplo local"
@@ -236,7 +235,6 @@ pub(crate) fn setting_label(ui: &mut egui::Ui, title: &str, view: &SettingsView,
             .strong(),
     );
 }
-
 
 pub(crate) fn setting_write_cell(
     ui: &mut egui::Ui,
@@ -265,7 +263,6 @@ pub(crate) fn setting_write_cell(
         *action = Some(knob);
     }
 }
-
 
 pub(crate) fn setting_outcome_ui(
     ui: &mut egui::Ui,
@@ -336,7 +333,10 @@ pub(crate) struct SettingsPage {
     /// Last read of the two CH585 sleep timers.
     pub(crate) sleep_values: Option<crate::mouse_sleep::MouseSleepValues>,
     /// Last sleep write (or dry-run) and its plan.
-    pub(crate) last_sleep: Option<(crate::mouse_sleep::SleepOutcome, crate::mouse_sleep::MouseSleepPlan)>,
+    pub(crate) last_sleep: Option<(
+        crate::mouse_sleep::SleepOutcome,
+        crate::mouse_sleep::MouseSleepPlan,
+    )>,
     /// Draft minutes for each channel, edited locally until written.
     pub(crate) sleep_24_minutes: u16,
     pub(crate) sleep_bt_minutes: u16,
@@ -374,16 +374,23 @@ impl Default for SettingsPage {
 impl GuiApp {
     /// The family the Settings tab uses: the device scan's answer, else the
     /// catalogue's auto-detection. `None` when the pair is ambiguous or unknown.
-    pub(crate) fn effective_royuan_family(&self, board: &BoardInfo) -> Option<royuan_codec::Family> {
-        board
-            .family_key
-            .and_then(royuan_family)
-            .or_else(|| self.cached_family_guess(board.vendor_id, board.product_id).royuan())
+    pub(crate) fn effective_royuan_family(
+        &self,
+        board: &BoardInfo,
+    ) -> Option<royuan_codec::Family> {
+        board.family_key.and_then(royuan_family).or_else(|| {
+            self.cached_family_guess(board.vendor_id, board.product_id)
+                .royuan()
+        })
     }
 
     /// The catalogue's family guess for a pair, computed once per pair. The
     /// embedded registry reparse is not something to do every repaint.
-    pub(crate) fn cached_family_guess(&self, vendor_id: u16, product_id: u16) -> profile_presets::FamilyGuess {
+    pub(crate) fn cached_family_guess(
+        &self,
+        vendor_id: u16,
+        product_id: u16,
+    ) -> profile_presets::FamilyGuess {
         if let Some((pair, guess)) = &self.pages.settings.family_guess {
             if *pair == (vendor_id, product_id) {
                 return guess.clone();
@@ -393,12 +400,21 @@ impl GuiApp {
     }
 
     /// Cache the guess after a render that computed it.
-    pub(crate) fn remember_family_guess(&mut self, vendor_id: u16, product_id: u16, guess: profile_presets::FamilyGuess) {
+    pub(crate) fn remember_family_guess(
+        &mut self,
+        vendor_id: u16,
+        product_id: u16,
+        guess: profile_presets::FamilyGuess,
+    ) {
         self.pages.settings.family_guess = Some(((vendor_id, product_id), guess));
     }
 
     /// The catalogue's `polling_hz` range for a pair, computed once per pair.
-    pub(crate) fn cached_rates(&mut self, vendor_id: u16, product_id: u16) -> Vec<royuan_codec::read::ReportRate> {
+    pub(crate) fn cached_rates(
+        &mut self,
+        vendor_id: u16,
+        product_id: u16,
+    ) -> Vec<royuan_codec::read::ReportRate> {
         if let Some((pair, rates)) = &self.pages.settings.rates_cache {
             if *pair == (vendor_id, product_id) {
                 return rates.clone();
@@ -459,7 +475,10 @@ impl GuiApp {
             return;
         };
         let Some(family) = self.effective_royuan_family(&board) else {
-            self.note(false, "esta placa não fala gen2/yc500 (ou o catálogo é ambíguo)");
+            self.note(
+                false,
+                "esta placa não fala gen2/yc500 (ou o catálogo é ambíguo)",
+            );
             return;
         };
         let Some(view) = self.pages.settings.settings_view.as_ref() else {
@@ -543,8 +562,7 @@ impl GuiApp {
         let (tx, rx) = channel();
         let for_thread = plan.clone();
         std::thread::spawn(move || {
-            let result = session::write_setting(&accepted)
-                .map(|outcome| (outcome, for_thread));
+            let result = session::write_setting(&accepted).map(|outcome| (outcome, for_thread));
             let _ = tx.send(Msg::SettingWritten(result));
         });
         if let Err(error) = self.start("enviando um frame de ajuste", rx) {
@@ -679,7 +697,11 @@ impl GuiApp {
         if before == seconds {
             self.note(
                 true,
-                format!("{}: já está em {}", channel.label_pt(), crate::mouse_sleep::label_seconds(seconds)),
+                format!(
+                    "{}: já está em {}",
+                    channel.label_pt(),
+                    crate::mouse_sleep::label_seconds(seconds)
+                ),
             );
             return;
         }
@@ -729,7 +751,9 @@ impl GuiApp {
         }
         let (tx, rx) = channel();
         std::thread::spawn(move || {
-            let _ = tx.send(Msg::MouseSleepWritten(session::write_mouse_sleep(&accepted)));
+            let _ = tx.send(Msg::MouseSleepWritten(session::write_mouse_sleep(
+                &accepted,
+            )));
         });
         if let Err(error) = self.start("enviando um frame de sleep do mouse", rx) {
             self.publish(crate::notice::Notice::io_failed(
@@ -806,11 +830,7 @@ impl GuiApp {
                                 );
                             }
                             None => {
-                                ui.label(
-                                    RichText::new("nada lido ainda")
-                                        .small()
-                                        .color(p.warn),
-                                );
+                                ui.label(RichText::new("nada lido ainda").small().color(p.warn));
                             }
                         }
                     });
@@ -887,8 +907,10 @@ impl GuiApp {
                     match &outcome.verdict {
                         Verdict::Simulated => "simulado (nada enviado)".to_string(),
                         Verdict::Landed => "releitura confere".to_string(),
-                        Verdict::Mismatch(mismatch) =>
-                            format!("divergiu: esperado {}, lido {}", mismatch.expected, mismatch.got),
+                        Verdict::Mismatch(mismatch) => format!(
+                            "divergiu: esperado {}, lido {}",
+                            mismatch.expected, mismatch.got
+                        ),
                         Verdict::Canceled => "cancelado".to_string(),
                         Verdict::Failed(error) => format!("falhou: {error}"),
                     }
@@ -1007,6 +1029,7 @@ impl GuiApp {
         ui.add_space(4.0);
         let allowed_rates = self.cached_rates(board.vendor_id, board.product_id);
         let rate_supported = family == royuan_codec::Family::Gen2;
+        let profile_total = self.profile_count().count;
         egui::Grid::new("settings-ajustes")
             .num_columns(4)
             .striped(true)
@@ -1019,20 +1042,23 @@ impl GuiApp {
                     if ui
                         .add(
                             egui::DragValue::new(&mut shown)
-                                .range(1..=8)
+                                .range(1..=i32::from(profile_total))
                                 .speed(1)
                                 .prefix("perfil "),
                         )
                         .changed()
                     {
-                        view.draft.profile = (shown - 1).clamp(0, 7) as u8;
+                        view.draft.profile =
+                            (shown - 1).clamp(0, i32::from(profile_total) - 1) as u8;
                     }
-                    if let Some(picked) = qualitative::buttons(
-                        ui,
-                        &qualitative::profile_scale(),
-                        view.draft.profile,
-                    ) {
-                        view.draft.profile = picked;
+                    if profile_total >= 4 {
+                        if let Some(picked) = qualitative::buttons(
+                            ui,
+                            &qualitative::profile_scale_for(profile_total),
+                            view.draft.profile,
+                        ) {
+                            view.draft.profile = picked.min(profile_total - 1);
+                        }
                     }
                 });
                 ui.label(
@@ -1060,9 +1086,11 @@ impl GuiApp {
                             .speed(1)
                             .suffix(" ms"),
                     );
-                    if let Some(picked) =
-                        qualitative::buttons(ui, &qualitative::debounce_scale(), view.draft.debounce)
-                    {
+                    if let Some(picked) = qualitative::buttons(
+                        ui,
+                        &qualitative::debounce_scale(),
+                        view.draft.debounce,
+                    ) {
                         view.draft.debounce = picked;
                     }
                 });
@@ -1200,10 +1228,7 @@ impl GuiApp {
 
                 // --- report rate (gen2 only; range from the registry)
                 if rate_supported {
-                    let candidate = view
-                        .draft
-                        .rate
-                        .or_else(|| allowed_rates.first().copied());
+                    let candidate = view.draft.rate.or_else(|| allowed_rates.first().copied());
                     setting_label(
                         ui,
                         "report rate do teclado (Keyboard report rate)",
@@ -1390,7 +1415,9 @@ impl GuiApp {
                     };
                     if ui
                         .add_enabled(ready, egui::Button::new(label))
-                        .on_disabled_hover_text("leia os ajustes antes; o plano só usa valores lidos")
+                        .on_disabled_hover_text(
+                            "leia os ajustes antes; o plano só usa valores lidos",
+                        )
                         .clicked()
                     {
                         prepare_preset = true;
@@ -1406,11 +1433,19 @@ impl GuiApp {
             self.pages.settings.preset_preview = None;
             self.note(
                 true,
-                format!("preset \"{}\" selecionado; o plano compara com o que foi lido", preset.name),
+                format!(
+                    "preset \"{}\" selecionado; o plano compara com o que foi lido",
+                    preset.name
+                ),
             );
         }
         if simulate_preset || prepare_preset {
-            if let Some(preset) = self.pages.settings.preset_choice.and_then(profile_presets::preset) {
+            if let Some(preset) = self
+                .pages
+                .settings
+                .preset_choice
+                .and_then(profile_presets::preset)
+            {
                 let knobs = profile_presets::preset_knobs(preset, &view.draft, &allowed_rates);
                 let plans: Vec<SettingPlan> = knobs
                     .iter()
@@ -1452,8 +1487,9 @@ impl GuiApp {
                         let verdict = match &outcome.verdict {
                             Verdict::Simulated => "simulado".to_string(),
                             Verdict::Landed => "conferido".to_string(),
-                            Verdict::Mismatch(mismatch) =>
-                                format!("divergiu: {}", mismatch.expected),
+                            Verdict::Mismatch(mismatch) => {
+                                format!("divergiu: {}", mismatch.expected)
+                            }
                             Verdict::Canceled => "cancelado".to_string(),
                             Verdict::Failed(error) => format!("falhou: {error}"),
                         };
@@ -1526,11 +1562,7 @@ impl SettingsPage {
     /// `impl GuiApp` body sees `self.pages.settings` without a second borrow;
     /// it is swapped back before returning, so the page ends up owning the
     /// state again.
-    pub(crate) fn ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        app: &mut GuiApp,
-    ) -> Option<Action> {
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, app: &mut GuiApp) -> Option<Action> {
         std::mem::swap(&mut app.pages.settings, self);
         app.settings_tab(ui);
         std::mem::swap(&mut app.pages.settings, self);

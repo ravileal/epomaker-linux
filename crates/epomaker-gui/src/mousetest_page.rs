@@ -6,20 +6,23 @@
 //! With no mouse present the page shows the empty state and the reason. Every
 //! number below comes from the same event log; clearing it resets them.
 
+use crate::inputstats::{self, DoubleClickWindow, MouseStats};
 #[allow(unused_imports)]
 use crate::prelude::*;
-use crate::inputstats::{self, MouseStats};
 use crate::rawinput::InputKind;
 use crate::rawtest_page::{RawTestContext, RawTestPage};
 
 pub(crate) struct MouseTestPage {
     pub(crate) page: RawTestPage,
+    /// Editable double-click window, default 40 ms.
+    pub(crate) window: DoubleClickWindow,
 }
 
 impl Default for MouseTestPage {
     fn default() -> Self {
         Self {
             page: RawTestPage::new(InputKind::Mouse),
+            window: DoubleClickWindow::default(),
         }
     }
 }
@@ -41,7 +44,8 @@ impl MouseTestPage {
     fn counters(&mut self, ui: &mut egui::Ui, ctx: &RawTestContext) {
         let theme = ctx.theme;
         let p = theme.palette;
-        let stats = inputstats::mouse_stats(&self.page.panel.events);
+        let stats =
+            inputstats::mouse_stats_with_window(&self.page.panel.events, self.window.window_ms);
         ui.add_space(theme.spacing.md);
         let mut reset = false;
         widgets::card(
@@ -50,6 +54,8 @@ impl MouseTestPage {
             "Cliques, Anomaly Detection e Live Coordinates",
             Some("estatísticas de clique · detecção de anomalia · coordenadas ao vivo · tracking"),
             |ui| {
+                window_controls(ui, &theme, &mut self.window);
+                ui.add_space(theme.spacing.sm);
                 clicks(ui, &theme, &stats);
                 ui.add_space(theme.spacing.sm);
                 coordinates(ui, &theme, &stats);
@@ -57,12 +63,15 @@ impl MouseTestPage {
                 anomalies(ui, &theme, &stats);
                 ui.add_space(theme.spacing.xs);
                 ui.label(
-                    RichText::new(
-                        "Anomalia = segundo clique do mesmo botão dentro de 40 ms (janela típica \
-                         de debounce): é o duplo clique acidental, não o duplo clique normal. \
-                         Eixos são relativos: x/y são o deslocamento desde o primeiro evento, \
-                         não uma posição de tela.",
-                    )
+                    RichText::new(format!(
+                        "Duplo clique normal = duas pressões do mesmo botão com intervalo entre \
+                         a janela ({} ms) e {} ms; anomalia = segundo clique dentro da janela, o \
+                         duplo clique acidental. Eixos são relativos: x/y são o deslocamento \
+                         desde o primeiro evento, não uma posição de tela. O deslocamento da \
+                         roda soma o valor absoluto de cada evento, então ida e volta contam.",
+                        stats.window_ms,
+                        inputstats::NORMAL_DOUBLE_CLICK_MAX_MS,
+                    ))
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
                 );
@@ -85,13 +94,50 @@ impl MouseTestPage {
     }
 }
 
+/// The editable debounce window: 5..=500 ms, default 40.
+fn window_controls(ui: &mut egui::Ui, theme: &Theme, window: &mut DoubleClickWindow) {
+    let p = theme.palette;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(
+            RichText::new("janela de duplo clique")
+                .size(theme.type_scale.small)
+                .color(p.text_muted)
+                .strong(),
+        );
+        let mut window_ms = window.window_ms;
+        if ui
+            .add(
+                egui::DragValue::new(&mut window_ms)
+                    .range(DoubleClickWindow::MIN_MS..=DoubleClickWindow::MAX_MS)
+                    .speed(1)
+                    .suffix(" ms"),
+            )
+            .changed()
+        {
+            *window = DoubleClickWindow::new(window_ms);
+        }
+        if !window.is_default() && ui.button("40 ms").clicked() {
+            *window = DoubleClickWindow::default();
+        }
+        ui.label(
+            RichText::new("abaixo da janela é anomalia; acima até 500 ms é duplo clique normal")
+                .size(theme.type_scale.micro)
+                .color(p.text_faint),
+        );
+    });
+}
+
 fn clicks(ui: &mut egui::Ui, theme: &Theme, stats: &MouseStats) {
     let p = theme.palette;
     ui.label(
-        RichText::new(format!("cliques · {} pressão(ões) no total", stats.presses()))
-            .size(theme.type_scale.small)
-            .color(p.text_muted)
-            .strong(),
+        RichText::new(format!(
+            "cliques · {} pressão(ões) no total · {} duplo(s) clique(s) normal(is)",
+            stats.presses(),
+            stats.normal_double_clicks
+        ))
+        .size(theme.type_scale.small)
+        .color(p.text_muted)
+        .strong(),
     );
     if stats.buttons.is_empty() {
         ui.label(
@@ -106,7 +152,13 @@ fn clicks(ui: &mut egui::Ui, theme: &Theme, stats: &MouseStats) {
         .striped(true)
         .spacing([22.0, 4.0])
         .show(ui, |ui| {
-            for column in ["botão", "pressões", "solturas", "menor intervalo", "anomalias"] {
+            for column in [
+                "botão",
+                "pressões",
+                "solturas",
+                "menor intervalo",
+                "anomalias",
+            ] {
                 ui.label(
                     RichText::new(column)
                         .size(theme.type_scale.micro)
@@ -131,7 +183,11 @@ fn clicks(ui: &mut egui::Ui, theme: &Theme, stats: &MouseStats) {
                 ui.label(
                     RichText::new(format!("{}", button.anomalies))
                         .monospace()
-                        .color(if button.anomalies > 0 { p.warn } else { p.text_muted }),
+                        .color(if button.anomalies > 0 {
+                            p.warn
+                        } else {
+                            p.text_muted
+                        }),
                 );
                 ui.end_row();
             }
@@ -149,8 +205,17 @@ fn coordinates(ui: &mut egui::Ui, theme: &Theme, stats: &MouseStats) {
         );
         ui.label(
             RichText::new(format!(
-                "x {} · y {} · {} evento(s) de eixo · distância {} px · roda {}",
-                stats.x, stats.y, stats.motion_events, stats.travel, stats.wheel
+                "x {} · y {} · {} evento(s) de eixo · distância {} px · roda {} (líquido) · \
+                 deslocamento {} em {} evento(s) · horizontal {} · unidade evdev (alta \
+                 resolução: 120 por notch)",
+                stats.x,
+                stats.y,
+                stats.motion_events,
+                stats.travel,
+                stats.wheel,
+                stats.wheel_travel,
+                stats.wheel_events,
+                stats.wheel_horizontal
             ))
             .family(FontFamily::Monospace)
             .size(theme.type_scale.mono)
@@ -216,5 +281,17 @@ mod tests {
         let reason = page.page.panel.empty_reason(true, false).unwrap();
         assert!(reason.contains("Nenhum nó evdev mouse"));
         assert!(reason.contains("grupo input"));
+    }
+
+    #[test]
+    fn the_click_window_defaults_to_40_ms_and_never_goes_below_5() {
+        let mut page = MouseTestPage::default();
+        assert_eq!(page.window.window_ms, 40);
+        assert!(page.window.is_default());
+        page.window = DoubleClickWindow::new(80);
+        assert_eq!(page.window.window_ms, 80);
+        assert!(!page.window.is_default());
+        assert_eq!(DoubleClickWindow::new(0).window_ms, 5);
+        assert_eq!(DoubleClickWindow::new(5_000).window_ms, 500);
     }
 }

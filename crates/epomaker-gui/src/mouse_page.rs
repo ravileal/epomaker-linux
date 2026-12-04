@@ -1,5 +1,6 @@
 //! The Mouse screen: fourteen CH585 settings, one GET/SET each.
 
+use crate::mouse_diagram::{self, ButtonTarget, MouseDiagramModel, MousePart, PressWizard};
 #[allow(unused_imports)]
 use crate::prelude::*;
 
@@ -23,7 +24,6 @@ pub(crate) struct MouseValues {
     pub(crate) led: ReceiverLed,
     pub(crate) onboard_profile: u8,
 }
-
 
 impl MouseValues {
     /// A local example, used by `--demo`/fixtures only and always labelled as
@@ -232,7 +232,6 @@ impl MouseValues {
     }
 }
 
-
 use ch585_codec::sensor::AngleRange;
 
 pub(crate) struct MouseView {
@@ -264,7 +263,6 @@ pub(crate) fn clamp_angle(range: AngleRange, angle: i8) -> i8 {
     angle.clamp(min, max)
 }
 
-
 /// PT-BR name for a mouse field: the technical term stays in parentheses on
 /// the first occurrence, and no row keeps the English-only label.
 pub(crate) fn mouse_field_name_pt(field: Field) -> &'static str {
@@ -285,7 +283,6 @@ pub(crate) fn mouse_field_name_pt(field: Field) -> &'static str {
         Field::Profile => "perfil onboard",
     }
 }
-
 
 /// The seven rows of the sensor panel, in the pointer screen's order. This is
 /// the set the vendor groups under 指针设置: DPI stages, polling, motion sync,
@@ -355,7 +352,6 @@ pub(crate) fn snapshot_value(snapshot: &MouseSnapshot, field: Field) -> Option<M
     }
 }
 
-
 /// Write a single confirmed read-back value into a snapshot, so a landed write
 /// updates only the field it touched.
 pub(crate) fn set_snapshot_value(snapshot: &mut MouseSnapshot, field: Field, value: &MouseValue) {
@@ -377,7 +373,6 @@ pub(crate) fn set_snapshot_value(snapshot: &mut MouseSnapshot, field: Field, val
         _ => {}
     }
 }
-
 
 impl MouseView {
     pub(crate) fn empty() -> MouseView {
@@ -416,7 +411,6 @@ impl MouseView {
     }
 }
 
-
 /// The "antes" text for a mouse field, from the per-field snapshot. A field the
 /// board never answered reads "—"; a demo fixture says so.
 pub(crate) fn mouse_before_text(view: &MouseView, field: Field) -> String {
@@ -426,12 +420,10 @@ pub(crate) fn mouse_before_text(view: &MouseView, field: Field) -> String {
     }
 }
 
-
 /// A field's write stays locked until that exact field was read.
 pub(crate) fn mouse_write_allowed(view: &MouseView, field: Field, base_enabled: bool) -> bool {
     base_enabled && view.before(field).is_some() && !view.refused.contains(&field)
 }
-
 
 /// A mouse row's name plus the value it had when read, on one compact line so
 /// the whole fourteen-row table fits the window.
@@ -450,7 +442,6 @@ pub(crate) fn field_label(ui: &mut egui::Ui, title: &str, view: &MouseView, fiel
             .strong(),
     );
 }
-
 
 pub(crate) fn write_cell(
     ui: &mut egui::Ui,
@@ -482,13 +473,15 @@ pub(crate) fn write_cell(
     }
 }
 
-
 pub(crate) fn checkbox(ui: &mut egui::Ui, enabled: bool, value: &mut bool, text: &str) {
     ui.add_enabled(enabled, egui::Checkbox::new(value, text));
 }
 
-
-pub(crate) fn mouse_outcome_ui(ui: &mut egui::Ui, theme: &Theme, outcome: Option<&(MousePlan, MouseOutcome)>) {
+pub(crate) fn mouse_outcome_ui(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    outcome: Option<&(MousePlan, MouseOutcome)>,
+) {
     let p = theme.palette;
     let Some((plan, outcome)) = outcome else {
         return;
@@ -496,9 +489,12 @@ pub(crate) fn mouse_outcome_ui(ui: &mut egui::Ui, theme: &Theme, outcome: Option
     ui.add_space(8.0);
     ui.separator();
     ui.label(
-        RichText::new(format!("última escrita do mouse · {}", mouse_field_name_pt(plan.field)))
-            .small()
-            .color(p.text_muted),
+        RichText::new(format!(
+            "última escrita do mouse · {}",
+            mouse_field_name_pt(plan.field)
+        ))
+        .small()
+        .color(p.text_muted),
     );
     ui.label(
         RichText::new(format!(
@@ -554,6 +550,12 @@ pub(crate) fn mouse_outcome_ui(ui: &mut egui::Ui, theme: &Theme, outcome: Option
 pub(crate) struct MousePage {
     pub(crate) mouse_view: Option<MouseView>,
     pub(crate) last_mouse: Option<(MousePlan, MouseOutcome)>,
+    /// Diagram built from the model's declared button count; `None` until the
+    /// page knows the board.
+    pub(crate) diagram: Option<MouseDiagramModel>,
+    pub(crate) diagram_selected: Option<MousePart>,
+    /// The press-a-button wizard, read-only on evdev.
+    pub(crate) wizard: PressWizard,
 }
 
 impl Default for MousePage {
@@ -561,6 +563,9 @@ impl Default for MousePage {
         Self {
             mouse_view: None,
             last_mouse: None,
+            diagram: None,
+            diagram_selected: None,
+            wizard: PressWizard::default(),
         }
     }
 }
@@ -569,6 +574,13 @@ impl GuiApp {
     /// Create the mouse panel state for the selected board, if missing. A real
     /// board starts with nothing loaded; a fixture starts loaded and labelled.
     pub(crate) fn ensure_mouse_view(&mut self) {
+        if self.pages.mouse.diagram.is_none() {
+            if let Some(board) = self.board() {
+                let model = MouseDiagramModel::for_pair(board.vendor_id, board.product_id);
+                self.pages.mouse.wizard.set_model(&model);
+                self.pages.mouse.diagram = Some(model);
+            }
+        }
         if self.pages.mouse.mouse_view.is_some() {
             return;
         }
@@ -619,7 +631,9 @@ impl GuiApp {
             return;
         }
         let profile = self
-            .pages.mouse.mouse_view
+            .pages
+            .mouse
+            .mouse_view
             .as_ref()
             .map(|view| view.draft.onboard_profile)
             .unwrap_or(0);
@@ -736,8 +750,7 @@ impl GuiApp {
         let (tx, rx) = channel();
         let for_thread = plan.clone();
         std::thread::spawn(move || {
-            let result = session::write_mouse(&accepted)
-                .map(|outcome| (outcome, for_thread));
+            let result = session::write_mouse(&accepted).map(|outcome| (outcome, for_thread));
             let _ = tx.send(Msg::MouseWritten(result));
         });
         if let Err(error) = self.start("enviando um frame do mouse", rx) {
@@ -747,6 +760,349 @@ impl GuiApp {
             ));
         }
     }
+    /// The diagram and the press-a-button wizard card.
+    ///
+    /// The diagram reads the model's button count and paints one hotspot per
+    /// button; clicking a hotspot shows which field edits it and links to it.
+    /// "Iniciar assistente" opens the evdev reader read-only and the popup walks
+    /// the operator through the buttons; it never writes.
+    pub(crate) fn mouse_diagram_card(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let Some(board) = self.board() else {
+            return;
+        };
+        if !board.is_mouse() {
+            return;
+        }
+        let model = self
+            .pages
+            .mouse
+            .diagram
+            .clone()
+            .unwrap_or_else(|| MouseDiagramModel::for_pair(board.vendor_id, board.product_id));
+        let mut wizard = std::mem::take(&mut self.pages.mouse.wizard);
+        wizard.set_model(&model);
+        if wizard.open && wizard.panel.is_listening() {
+            wizard.poll();
+            ui.ctx().request_repaint_after(Duration::from_millis(120));
+        }
+        let mut selected = self.pages.mouse.diagram_selected;
+        let mut start = false;
+        let mut skip = false;
+        let mut cancel = false;
+        let mut open_target: Option<ButtonTarget> = None;
+        let (step, total) = wizard.progress();
+        let expected = wizard
+            .current_part()
+            .map(|part| part.label())
+            .unwrap_or_else(|| "—".to_string());
+        let pressed_line = wizard.pressed_line();
+        let target_line = wizard.target_line();
+        let listening = wizard.panel.is_listening();
+        let finished = wizard.finished;
+        let demo = self.is_demo();
+        let busy = self.job.is_some();
+
+        widgets::card(
+            ui,
+            &theme,
+            "Diagrama do mouse",
+            Some("botões do modelo · assistente de pressionar botão · cada hotspot leva ao campo que o edita"),
+            |ui| {
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(310.0);
+                        if let Some(clicked) =
+                            mouse_diagram::show(ui, &theme, &model, selected, wizard.pressed)
+                        {
+                            selected = Some(clicked);
+                        }
+                        ui.label(
+                            RichText::new(&model.reason)
+                                .size(theme.type_scale.micro)
+                                .color(p.text_faint),
+                        );
+                    });
+                    ui.add_space(theme.spacing.md);
+                    ui.vertical(|ui| {
+                        ui.set_width((ui.available_width() - 8.0).max(220.0));
+                        ui.label(
+                            RichText::new("Assistente de pressionar botão")
+                                .size(theme.type_scale.body)
+                                .color(p.text)
+                                .strong(),
+                        );
+                        ui.label(
+                            RichText::new(format!(
+                                "etapa {step}/{total} · espera: {expected}"
+                            ))
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                        );
+                        ui.add(
+                            egui::ProgressBar::new(wizard.fraction())
+                                .desired_height(8.0)
+                                .text(format!("{step}/{total}")),
+                        );
+                        ui.label(
+                            RichText::new(&pressed_line)
+                                .size(theme.type_scale.small)
+                                .color(p.text),
+                        );
+                        ui.label(
+                            RichText::new(&target_line)
+                                .size(theme.type_scale.micro)
+                                .color(p.text_muted),
+                        );
+                        ui.add_space(4.0);
+                        ui.horizontal_wrapped(|ui| {
+                            if !wizard.open && !finished {
+                                let enabled = !demo && !busy;
+                                if ui
+                                    .add_enabled(
+                                        enabled,
+                                        egui::Button::new("Iniciar assistente"),
+                                    )
+                                    .on_disabled_hover_text(if demo {
+                                        "modo demo não abre evdev: os alvos continuam clicáveis no diagrama"
+                                    } else {
+                                        "uma leitura por vez"
+                                    })
+                                    .clicked()
+                                {
+                                    start = true;
+                                }
+                            }
+                            if wizard.open && !finished {
+                                if ui.button("Pular botão").clicked() {
+                                    skip = true;
+                                }
+                                if ui.button("Cancelar").clicked() {
+                                    cancel = true;
+                                }
+                            }
+                            if listening {
+                                widgets::pill(ui, &theme, "escutando evdev", PillTone::Ok);
+                            }
+                        });
+                        if demo {
+                            ui.label(
+                                RichText::new(
+                                    "demo: o assistente não abre evdev; clique num botão do \
+                                     diagrama para ver a que campo ele pertence",
+                                )
+                                .size(theme.type_scale.micro)
+                                .color(p.warn),
+                            );
+                        }
+                    });
+                });
+                ui.add_space(theme.spacing.sm);
+                if let Some(part) = selected {
+                    let target = part.target();
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new(format!("botão escolhido: {}", part.label()))
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted)
+                                .strong(),
+                        );
+                        if ui.button(target.action_label()).clicked() {
+                            open_target = Some(target);
+                        }
+                        ui.label(
+                            RichText::new(target.label())
+                                .size(theme.type_scale.micro)
+                                .color(p.text_faint),
+                        );
+                    });
+                } else {
+                    ui.label(
+                        RichText::new(
+                            "clique num botão do diagrama para ver o campo que o edita; o \
+                             assistente percorre os botões que o modelo declara e mostra o que \
+                             está sob o dedo",
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                    );
+                }
+            },
+        );
+        ui.add_space(4.0);
+        self.pages.mouse.diagram_selected = selected;
+        if start {
+            match wizard.start(board.vendor_id, board.product_id) {
+                Ok(()) => self.note(
+                    true,
+                    "assistente de botão: escutando o evdev do mouse (somente leitura); \
+                     pressione o botão pedido",
+                ),
+                Err(error) => self.note(false, error),
+            }
+        }
+        if skip {
+            wizard.skip();
+        }
+        if cancel {
+            wizard.cancel();
+            self.note(true, "assistente de botão cancelado; nada foi gravado");
+        }
+        if let Some(target) = open_target {
+            self.apply_diagram_target(target);
+        }
+        self.pages.mouse.wizard = wizard;
+        self.mouse_wizard_popup(ui.ctx());
+    }
+
+    /// Open the field a diagram hotspot points at. Magnetic sides set the
+    /// scope of the magnetic card; mapping jumps to the Remap tab with the
+    /// button selected. The sensor target only reports the field, because the
+    /// wheel release row is already on this screen.
+    fn apply_diagram_target(&mut self, target: ButtonTarget) {
+        match target {
+            ButtonTarget::Magnetic(side) => {
+                self.pages.mouse_magnetic.scope = Some(side);
+                self.note(
+                    true,
+                    format!(
+                        "diagrama do mouse: {} — o cartão do eixo magnético abaixo edita este lado",
+                        target.label()
+                    ),
+                );
+            }
+            ButtonTarget::Sensor(name) => {
+                self.note(
+                    true,
+                    format!("diagrama do mouse: sensor · {name} — o painel do sensor fica abaixo"),
+                );
+            }
+            ButtonTarget::Mapping(index) => {
+                if self.pages.mouse.wizard.open {
+                    self.pages.mouse.wizard.cancel();
+                }
+                self.tab = Tab::Remap;
+                self.pages.remap.select(index as usize);
+                self.note(
+                    true,
+                    format!(
+                        "diagrama do mouse: remapeamento do botão {index} aberto na aba \
+                         Remapeamento (SET_BUTTON, sem enviar)"
+                    ),
+                );
+            }
+        }
+    }
+
+    /// The wizard popup: step/count, progress, "under the finger" and cancel.
+    ///
+    /// Same modal shape as the calibration progress: anchored centre, not
+    /// collapsible, one bar, and the only way out is Cancel/Close. Cancelling
+    /// stops the evdev reader; nothing was ever written.
+    pub(crate) fn mouse_wizard_popup(&mut self, ctx: &egui::Context) {
+        let mut wizard = std::mem::take(&mut self.pages.mouse.wizard);
+        if !wizard.open {
+            self.pages.mouse.wizard = wizard;
+            return;
+        }
+        let theme = self.theme;
+        let p = theme.palette;
+        let (step, total) = wizard.progress();
+        let expected = wizard
+            .current_part()
+            .map(|part| part.label())
+            .unwrap_or_else(|| "—".to_string());
+        let pressed_line = wizard.pressed_line();
+        let target_line = wizard.target_line();
+        let fraction = wizard.fraction();
+        let finished = wizard.finished;
+        let mut cancel = false;
+        let mut close = false;
+        let mut skip = false;
+        egui::Window::new("Assistente de botão")
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.set_min_width(400.0);
+                ui.label(
+                    RichText::new(format!(
+                        "botão {} de {} · {}",
+                        step,
+                        total,
+                        if finished {
+                            "concluído".to_string()
+                        } else {
+                            format!("pressione {}", expected)
+                        }
+                    ))
+                    .size(theme.type_scale.body)
+                    .color(p.text)
+                    .strong(),
+                );
+                ui.add_space(6.0);
+                ui.add(
+                    egui::ProgressBar::new(fraction)
+                        .animate(!finished)
+                        .text(format!("{step}/{total}")),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new(&pressed_line)
+                        .size(theme.type_scale.small)
+                        .color(p.text),
+                );
+                ui.label(
+                    RichText::new(&target_line)
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+                ui.label(
+                    RichText::new(
+                        "somente leitura: o nó evdev é aberto O_RDONLY e não é agarrado; nada \
+                         aqui grava na placa. O botão esperado avança a etapa, qualquer outro \
+                         aparece como \"sob o dedo\" e não pula a fila.",
+                    )
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+                );
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if finished {
+                        if ui.button("Fechar").clicked() {
+                            close = true;
+                        }
+                    } else {
+                        if ui.button("Pular botão").clicked() {
+                            skip = true;
+                        }
+                        if ui.button("Cancelar").clicked() {
+                            cancel = true;
+                        }
+                        ui.label(
+                            RichText::new("pressione o botão no mouse…")
+                                .size(theme.type_scale.micro)
+                                .color(p.info),
+                        );
+                    }
+                });
+            });
+        if cancel {
+            wizard.cancel();
+        }
+        if close {
+            wizard.close();
+        }
+        if skip {
+            wizard.skip();
+        }
+        if wizard.open && !wizard.finished {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+        self.pages.mouse.wizard = wizard;
+    }
+
     pub(crate) fn mouse_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
@@ -790,6 +1146,7 @@ impl GuiApp {
         }
 
         self.ensure_mouse_view();
+        self.mouse_diagram_card(ui);
         let Some(mut view) = self.pages.mouse.mouse_view.take() else {
             return;
         };
@@ -1492,11 +1849,7 @@ impl MousePage {
     /// `impl GuiApp` body sees `self.pages.mouse` without a second borrow;
     /// it is swapped back before returning, so the page ends up owning the
     /// state again.
-    pub(crate) fn ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        app: &mut GuiApp,
-    ) -> Option<Action> {
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, app: &mut GuiApp) -> Option<Action> {
         std::mem::swap(&mut app.pages.mouse, self);
         app.mouse_tab(ui);
         std::mem::swap(&mut app.pages.mouse, self);

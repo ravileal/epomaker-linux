@@ -10,9 +10,9 @@
 //! Sem mouse CH585 selecionado a tela é um estado vazio honesto: nada de mapa
 //! de exemplo se passando por leitura.
 
+use crate::click_assist::{self, ClickSide};
 #[allow(unused_imports)]
 use crate::prelude::*;
-use crate::click_assist::{self, ClickSide};
 use crate::writeflow::TextMismatch;
 use ch585_codec::buttons::{self, ButtonFunction};
 
@@ -356,7 +356,10 @@ pub(crate) fn confirm_view_remap(plan: &RemapPlan) -> ConfirmView {
             "Enviar frame".to_string()
         },
     )
-    .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
+    .row(
+        "placa",
+        format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
+    )
     .row("perfil", format!("{}", plan.profile + 1))
     .row("botão", format!("{} de {BUTTONS}", plan.index))
     .row("antes", plan.before_label())
@@ -505,7 +508,10 @@ impl GuiApp {
             return;
         };
         if !board.is_mouse() {
-            self.note(false, "esta placa não é um mouse CH585; não há 16 botões a ler");
+            self.note(
+                false,
+                "esta placa não é um mouse CH585; não há 16 botões a ler",
+            );
             return;
         }
         if self.is_demo() {
@@ -822,8 +828,7 @@ impl GuiApp {
                         self.pages.remap.error = None;
                     }
                     Err(error) => {
-                        self.pages.remap.error =
-                            Some(format!("função {text:?}: {error}"));
+                        self.pages.remap.error = Some(format!("função {text:?}: {error}"));
                     }
                 }
             }
@@ -1054,7 +1059,11 @@ impl GuiApp {
                         );
                     }
                 }
-                let bind = ui.button(format!("Vincular {} ao {}", side.label(), button_name(current)));
+                let bind = ui.button(format!(
+                    "Vincular {} ao {}",
+                    side.label(),
+                    button_name(current)
+                ));
                 if bind.clicked() {
                     match click_assist::click_bind(profile, current as u8, side) {
                         Ok(_) => {
@@ -1123,9 +1132,7 @@ impl GuiApp {
                             _ => "fora de faixa",
                         })
                         .show_ui(ui, |ui| {
-                            for (value, label) in
-                                [(0u8, "repeat"), (1, "always"), (2, "release")]
-                            {
+                            for (value, label) in [(0u8, "repeat"), (1, "always"), (2, "release")] {
                                 ui.selectable_value(&mut mode, value, label);
                             }
                         });
@@ -1160,7 +1167,10 @@ impl GuiApp {
                         );
                     }
                 }
-                if ui.button(format!("Vincular macro ao {}", button_name(current))).clicked() {
+                if ui
+                    .button(format!("Vincular macro ao {}", button_name(current)))
+                    .clicked()
+                {
                     match click_assist::macro_function(id, mode) {
                         Ok(function) => {
                             if let Some(mut drafts) = self.pages.remap.drafts {
@@ -1193,16 +1203,13 @@ impl GuiApp {
             match &outcome.verdict {
                 Verdict::Simulated => {
                     ui.label(
-                        RichText::new(
-                            "dry-run: nada foi enviado; este é o frame que sairia",
-                        )
-                        .color(p.accent_text),
+                        RichText::new("dry-run: nada foi enviado; este é o frame que sairia")
+                            .color(p.accent_text),
                     );
                 }
                 Verdict::Landed => {
                     ui.label(
-                        RichText::new("read-back confere: o mouse aceitou a função")
-                            .color(p.ok),
+                        RichText::new("read-back confere: o mouse aceitou a função").color(p.ok),
                     );
                 }
                 Verdict::Mismatch(mismatch) => {
@@ -1248,7 +1255,10 @@ mod tests {
     fn the_index_range_is_checked_at_zero_fifteen_and_sixteen() {
         let left = ButtonFunction::Left;
         assert!(set_frame(0, 0, &left).is_ok(), "0 é um botão válido");
-        assert!(set_frame(0, 15, &ButtonFunction::Disabled).is_ok(), "15 é o último");
+        assert!(
+            set_frame(0, 15, &ButtonFunction::Disabled).is_ok(),
+            "15 é o último"
+        );
         let error = set_frame(0, 16, &ButtonFunction::Disabled)
             .expect_err("16 não existe no bloco de 16 botões");
         assert!(error.contains("fora de faixa"), "{error}");
@@ -1311,7 +1321,11 @@ mod tests {
         // 0x04 (A) e 0xF2 são os extremos que o parser do codec aceita.
         let fire = fire_key(0x04, 50, 50).expect("alvo mínimo");
         assert!(is_fire_key(fire));
-        assert_eq!(fire.encode(), [0x0B, 0x04, 50, 50], "火力键 = 0B alvo int rep");
+        assert_eq!(
+            fire.encode(),
+            [0x0B, 0x04, 50, 50],
+            "火力键 = 0B alvo int rep"
+        );
         assert!(fire.label().contains("tiro"));
         assert!(fire_key(0xF2, 255, 0).is_ok());
         let low = fire_key(0x03, 50, 50).expect_err("abaixo do alvo mínimo");
@@ -1326,11 +1340,14 @@ mod tests {
             delay_ms: 30,
             repeat: 0,
         };
-        assert_eq!(draft.function().expect("draft"), ButtonFunction::FireKey {
-            target: 0x1D,
-            delay_ms: 30,
-            repeat: 0,
-        });
+        assert_eq!(
+            draft.function().expect("draft"),
+            ButtonFunction::FireKey {
+                target: 0x1D,
+                delay_ms: 30,
+                repeat: 0,
+            }
+        );
         assert!(FireDraft {
             target: 0x01,
             delay_ms: 30,
@@ -1381,6 +1398,29 @@ mod tests {
     }
 
     #[test]
+    fn a_button_can_be_a_key_a_macro_or_a_function_through_the_same_keymapper() {
+        use crate::click_assist::macro_function;
+
+        // A keyboard key: the existing `rN` path writes the HID code.
+        let key = buttons::parse_function("key:0x04").expect("tecla A");
+        let key_plan = plan(7, key);
+        assert_eq!(key_plan.frame[1], 7, "índice do botão no SET_BUTTON");
+        assert_eq!(key_plan.frame[8..12].to_vec(), key.encode());
+        assert!(key_plan.after_label().to_lowercase().contains("tecla"));
+
+        // A macro: `09 modo idLo idHi`, id inside MACRO_ID_MAX.
+        let macro_key = macro_function(7, 1).expect("macro 7");
+        let macro_plan = plan(8, macro_key);
+        assert_eq!(macro_plan.frame[1], 8);
+        assert_eq!(macro_plan.frame[8..12].to_vec(), [0x09, 0x01, 0x07, 0x00]);
+        assert!(macro_plan.after_label().contains("macro 7"));
+
+        // A plain function from the vendor vocabulary still uses the same frame.
+        let profile_plan = plan(9, ButtonFunction::ProfileUp);
+        assert_eq!(profile_plan.frame[8..12].to_vec(), [0x08, 0x00, 0x01, 0x00]);
+    }
+
+    #[test]
     fn the_empty_state_names_the_missing_mouse_instead_of_inventing_a_map() {
         let page = RemapPage::default();
         assert!(page.map.is_none());
@@ -1389,7 +1429,10 @@ mod tests {
         let mut fixture = RemapPage::default();
         fixture.fixture();
         assert_eq!(fixture.source, Source::Capture);
-        assert_eq!(fixture.map.expect("mapa de exemplo")[0], ButtonFunction::Left);
+        assert_eq!(
+            fixture.map.expect("mapa de exemplo")[0],
+            ButtonFunction::Left
+        );
     }
 
     #[test]

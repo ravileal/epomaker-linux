@@ -88,10 +88,22 @@ impl<V: Copy> Scale<V> {
 /// The keyboard profile slots, 1..=8: the shortcut picks the first, middle and
 /// last profile the board already holds; it creates no profile.
 pub fn profile_scale() -> Scale<u8> {
+    profile_scale_for(8)
+}
+
+/// The same three points over the model's declared profile count, so a board
+/// with 4 or 8 profiles never gets a shortcut to a slot it does not have.
+pub fn profile_scale_for(total: u8) -> Scale<u8> {
+    let last = total.saturating_sub(1);
+    let middle = last / 2;
     scale(
         "perfil",
         "perfil",
-        [(Level::Low, 0u8), (Level::Medium, 3), (Level::High, 6)],
+        [
+            (Level::Low, 0u8),
+            (Level::Medium, middle),
+            (Level::High, last),
+        ],
         |value| format!("perfil {}", value + 1),
     )
 }
@@ -125,7 +137,11 @@ pub fn report_rate_scale(
     Some(scale(
         "report rate",
         "Hz",
-        [(Level::Low, low), (Level::Medium, middle), (Level::High, high)],
+        [
+            (Level::Low, low),
+            (Level::Medium, middle),
+            (Level::High, high),
+        ],
         |rate| format!("{} Hz", rate.hz()),
     ))
 }
@@ -173,9 +189,21 @@ fn scale<V: Copy>(
         knob,
         unit,
         points: [
-            Point { level: low.0, value: low.1, text: text(low.1) },
-            Point { level: medium.0, value: medium.1, text: text(medium.1) },
-            Point { level: high.0, value: high.1, text: text(high.1) },
+            Point {
+                level: low.0,
+                value: low.1,
+                text: text(low.1),
+            },
+            Point {
+                level: medium.0,
+                value: medium.1,
+                text: text(medium.1),
+            },
+            Point {
+                level: high.0,
+                value: high.1,
+                text: text(high.1),
+            },
         ],
         note: NOTE,
     }
@@ -185,11 +213,7 @@ fn scale<V: Copy>(
 ///
 /// The numeric value is part of the button text, and the current point is
 /// marked — the word never appears alone.
-pub fn buttons<V: Copy + PartialEq>(
-    ui: &mut egui::Ui,
-    scale: &Scale<V>,
-    current: V,
-) -> Option<V> {
+pub fn buttons<V: Copy + PartialEq>(ui: &mut egui::Ui, scale: &Scale<V>, current: V) -> Option<V> {
     let mut picked = None;
     let active = scale.level_of(current);
     ui.horizontal_wrapped(|ui| {
@@ -229,7 +253,11 @@ mod tests {
     fn every_point_is_a_real_value_inside_the_published_range() {
         let profile = profile_scale();
         for point in &profile.points {
-            assert!((1..=8).contains(&(point.value + 1)), "perfil {}", point.value);
+            assert!(
+                (1..=8).contains(&(point.value + 1)),
+                "perfil {}",
+                point.value
+            );
         }
         let debounce = debounce_scale();
         for point in &debounce.points {
@@ -242,7 +270,12 @@ mod tests {
         }
         for scale in [rt_level_scale(), haptic_scale()] {
             for point in &scale.points {
-                assert!((1..=5).contains(&point.value), "{} {}", scale.knob, point.value);
+                assert!(
+                    (1..=5).contains(&point.value),
+                    "{} {}",
+                    scale.knob,
+                    point.value
+                );
             }
         }
         // The haptic scale never offers 0: that level turns the feature off.

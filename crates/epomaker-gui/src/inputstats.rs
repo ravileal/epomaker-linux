@@ -14,7 +14,45 @@ pub const APM_WINDOW_MS: i64 = 60_000;
 
 /// Two presses of the same mouse button closer than this are reported as an
 /// unintended double click: the second lands inside a typical debounce window.
+/// The test screen can edit the window; this is the default and the value the
+/// no-argument [`mouse_stats`] uses.
 pub const DOUBLE_CLICK_WINDOW_MS: i64 = 40;
+
+/// Upper bound of the normal double click: a pair of presses farther apart than
+/// this is two separate clicks, not a double click. The anomaly counter only
+/// looks below the window; this bound keeps the "normal" counter from counting
+/// presses seconds apart.
+pub const NORMAL_DOUBLE_CLICK_MAX_MS: i64 = 500;
+
+/// Editable double-click window: the default 40 ms, clamped to a range the
+/// screen can show. A zero/negative window would make every press an anomaly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DoubleClickWindow {
+    pub window_ms: i64,
+}
+
+impl Default for DoubleClickWindow {
+    fn default() -> Self {
+        Self {
+            window_ms: DOUBLE_CLICK_WINDOW_MS,
+        }
+    }
+}
+
+impl DoubleClickWindow {
+    pub const MIN_MS: i64 = 5;
+    pub const MAX_MS: i64 = 500;
+
+    pub fn new(window_ms: i64) -> Self {
+        Self {
+            window_ms: window_ms.clamp(Self::MIN_MS, Self::MAX_MS),
+        }
+    }
+
+    pub fn is_default(self) -> bool {
+        self.window_ms == DOUBLE_CLICK_WINDOW_MS
+    }
+}
 
 /// The keyboard test summary.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -137,8 +175,21 @@ pub struct MouseStats {
     pub motion_events: u32,
     /// Accumulated absolute deltas of the motion axes.
     pub travel: u64,
-    /// Wheel notches, positive = away from the user.
+    /// Net `EV_REL` wheel value, in the kernel's units (a legacy
+    /// `REL_WHEEL` notch is 1; `REL_WHEEL_HI_RES` sends 120 per notch).
     pub wheel: i32,
+    /// Net horizontal wheel value, same kernel units.
+    pub wheel_horizontal: i32,
+    /// Wheel displacement: `sum(|value|)` over every wheel event, in kernel
+    /// units. This counts both directions, unlike the net [`MouseStats::wheel`].
+    pub wheel_travel: u64,
+    /// `EV_REL` wheel events (vertical, horizontal and high-resolution).
+    pub wheel_events: u32,
+    /// Two presses of the same button with a gap in
+    /// `[window_ms, NORMAL_DOUBLE_CLICK_MAX_MS]`: a normal double click.
+    pub normal_double_clicks: u32,
+    /// The window this summary was computed with, in ms.
+    pub window_ms: i64,
     /// Newest event: (label, value).
     pub last: Option<(String, i32)>,
 }
@@ -155,9 +206,23 @@ impl MouseStats {
     }
 }
 
-/// Read the mouse counters out of the event log.
+/// Read the mouse counters out of the event log with the default 40 ms window.
 pub fn mouse_stats(events: &[RawEvent]) -> MouseStats {
-    let mut stats = MouseStats::default();
+    mouse_stats_with_window(events, DOUBLE_CLICK_WINDOW_MS)
+}
+
+/// Read the mouse counters with an explicit double-click window.
+///
+/// `window_ms` is clamped to the screen's range, so a hand-built call cannot
+/// turn every press into an anomaly. A press pair is a normal double click when
+/// the gap is at least the window and no more than
+/// [`NORMAL_DOUBLE_CLICK_MAX_MS`]; below the window it is an anomaly.
+pub fn mouse_stats_with_window(events: &[RawEvent], window_ms: i64) -> MouseStats {
+    let window = DoubleClickWindow::new(window_ms).window_ms;
+    let mut stats = MouseStats {
+        window_ms: window,
+        ..MouseStats::default()
+    };
     let mut last_press: Vec<(u16, i64)> = Vec::new();
     for event in events {
         stats.last = Some((event.name_pt(), event.value));
@@ -172,7 +237,18 @@ pub fn mouse_stats(events: &[RawEvent]) -> MouseStats {
                     stats.y += event.value;
                     stats.travel += event.value.unsigned_abs() as u64;
                 }
-                8 | 11 => stats.wheel += event.value,
+                // REL_WHEEL / REL_WHEEL_HI_RES (vertical)
+                8 | 11 => {
+                    stats.wheel += event.value;
+                    stats.wheel_travel += event.value.unsigned_abs() as u64;
+                    stats.wheel_events += 1;
+                }
+                // REL_HWHEEL / REL_HWHEEL_HI_RES (horizontal)
+                6 | 12 => {
+                    stats.wheel_horizontal += event.value;
+                    stats.wheel_travel += event.value.unsigned_abs() as u64;
+                    stats.wheel_events += 1;
+                }
                 _ => {}
             }
             continue;
@@ -181,7 +257,11 @@ pub fn mouse_stats(events: &[RawEvent]) -> MouseStats {
         if event.code < 0x110 {
             continue;
         }
-        let index = match stats.buttons.iter().position(|button| button.code == event.code) {
+        let index = match stats
+            .buttons
+            .iter()
+            .position(|button| button.code == event.code)
+        {
             Some(index) => index,
             None => {
                 stats.buttons.push(ButtonStat {
@@ -207,7 +287,7 @@ pub fn mouse_stats(events: &[RawEvent]) -> MouseStats {
                     if gap >= 0 {
                         let record = &mut stats.buttons[index];
                         record.min_gap_ms = Some(record.min_gap_ms.map_or(gap, |old| old.min(gap)));
-                        if gap < DOUBLE_CLICK_WINDOW_MS {
+                        if gap < window {
                             record.anomalies += 1;
                             stats.anomalies.push(ClickAnomaly {
                                 code: event.code,
@@ -215,6 +295,8 @@ pub fn mouse_stats(events: &[RawEvent]) -> MouseStats {
                                 gap_ms: gap,
                                 at: event.at.clone(),
                             });
+                        } else if gap <= NORMAL_DOUBLE_CLICK_MAX_MS {
+                            stats.normal_double_clicks += 1;
                         }
                     }
                     *previous = event.at_ms;
@@ -350,5 +432,59 @@ mod tests {
         assert_eq!(stats.motion_events, 4);
         assert_eq!(stats.presses(), 0);
         assert_eq!(stats.last, Some(("Roda".to_string(), 1)));
+    }
+
+    #[test]
+    fn the_wheel_displacement_is_the_sum_of_the_absolute_notches_in_both_axes() {
+        let events = vec![
+            rel(8, -1, 1_000),
+            rel(8, 3, 1_001),
+            rel(6, 2, 1_002),
+            rel(12, -1, 1_003),
+            rel(8, 0, 1_004),
+        ];
+        let stats = mouse_stats(&events);
+        // Net vertical: -1 + 3 + 0 = 2; the horizontal axis is separate.
+        assert_eq!(stats.wheel, 2);
+        assert_eq!(stats.wheel_horizontal, 1);
+        // The displacement is what the wheel travelled: 1 + 3 + 2 + 1 + 0.
+        assert_eq!(stats.wheel_travel, 7);
+        assert_eq!(stats.wheel_events, 5);
+    }
+
+    #[test]
+    fn the_double_click_window_separates_normal_clicks_from_anomalies() {
+        let events = vec![
+            key(0x110, 1, 1_000, 1),
+            key(0x110, 0, 1_010, 1),
+            key(0x110, 1, 1_050, 1),
+            key(0x110, 0, 1_060, 1),
+        ];
+        // With the default 40 ms window, the 50 ms gap is a normal double click.
+        let default = mouse_stats(&events);
+        assert_eq!(default.window_ms, 40);
+        assert_eq!(default.normal_double_clicks, 1);
+        assert!(default.anomalies.is_empty());
+
+        // A wider window turns the same 50 ms pair into an anomaly.
+        let wide = mouse_stats_with_window(&events, 80);
+        assert_eq!(wide.window_ms, 80);
+        assert_eq!(wide.normal_double_clicks, 0);
+        assert_eq!(wide.anomalies.len(), 1);
+        assert_eq!(wide.anomalies[0].gap_ms, 50);
+
+        // A zero/negative window is clamped, never accepted as "everything is
+        // an anomaly".
+        assert_eq!(mouse_stats_with_window(&events, 0).window_ms, 5);
+        assert_eq!(mouse_stats_with_window(&events, 9_999).window_ms, 500);
+    }
+
+    #[test]
+    fn a_gap_above_the_normal_bound_is_two_clicks_not_a_double_click() {
+        let events = vec![key(0x110, 1, 1_000, 1), key(0x110, 1, 1_700, 1)];
+        let stats = mouse_stats(&events);
+        assert_eq!(stats.normal_double_clicks, 0);
+        assert!(stats.anomalies.is_empty());
+        assert_eq!(stats.button(0x110).unwrap().min_gap_ms, Some(700));
     }
 }

@@ -1,10 +1,10 @@
 //! The Keyboard screen: the keymap grid, the slot editor and the
 //! proven single-slot write.
 
-#[allow(unused_imports)]
-use crate::prelude::*;
 use crate::advanced_form::{AdvancedForm, AdvancedKind};
 use crate::keycode_picker;
+#[allow(unused_imports)]
+use crate::prelude::*;
 use crate::switch_catalog;
 use crate::switch_type::{self, SwitchCatalog, SwitchKind};
 use crate::widgets::canvas;
@@ -18,7 +18,6 @@ pub(crate) enum EditorTab {
     Advanced,
     Other,
 }
-
 
 impl EditorTab {
     pub(crate) const ALL: [EditorTab; 4] = [
@@ -38,7 +37,6 @@ impl EditorTab {
     }
 }
 
-
 /// The secondary, vertical navigation inside Custom Keys — the same four rows
 /// the vendor app stacks down the left edge of the content card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,7 +46,6 @@ pub(crate) enum CustomSub {
     Functions,
     DualKey,
 }
-
 
 impl CustomSub {
     pub(crate) const ALL: [CustomSub; 4] = [
@@ -68,7 +65,6 @@ impl CustomSub {
     }
 }
 
-
 /// One loaded layer plus the values it had when it was read.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LayerView {
@@ -78,7 +74,6 @@ pub(crate) struct LayerView {
     pub(crate) original: Vec<KeySlot>,
 }
 
-
 impl crate::gates::LayerSnapshot for LayerView {
     fn source(&self) -> &Source {
         &self.source
@@ -87,7 +82,6 @@ impl crate::gates::LayerSnapshot for LayerView {
         self.profile
     }
 }
-
 
 impl LayerView {
     pub(crate) fn from_bytes(source: Source, profile: u8, bytes: &[u8]) -> Self {
@@ -111,13 +105,11 @@ impl LayerView {
     }
 }
 
-
 #[derive(Clone, Debug)]
 pub(crate) struct WriteReport {
     pub(crate) plan: WritePlan,
     pub(crate) outcome: Outcome,
 }
-
 
 /// Truncate a key label so it fits a key of `w` units.
 pub(crate) fn cap(text: &str, w: f32, unit: f32) -> String {
@@ -129,7 +121,6 @@ pub(crate) fn cap(text: &str, w: f32, unit: f32) -> String {
         format!("{shortened}.")
     }
 }
-
 
 /// Read the keycode field: `3a`, `0x3a` (keyboard page) or a wider value such
 /// as `e9`/`0xe9` (consumer page). Zero means the transparent slot. A value
@@ -151,13 +142,11 @@ pub(crate) fn parse_keycode(text: &str) -> Option<UsageCode> {
     }
 }
 
-
 /// How many character keys fit on one row: a fixed 20 cut the grid on a
 /// 1024 px window. About 44 px per cap, kept between 4 and 20.
 pub(crate) fn grid_columns(width: f32) -> usize {
     ((width / 44.0).floor() as usize).clamp(4, 20)
 }
-
 
 /// "Ler da placa" only works when there is a board to read: the demo already
 /// holds the embedded capture and has no HID.
@@ -301,10 +290,7 @@ pub(crate) fn apply_slot_action(
             let next = (1..=len)
                 .map(|step| ((index + step) % len) as u8)
                 .find(|candidate| {
-                    layer
-                        .slots
-                        .get(*candidate as usize)
-                        .copied()
+                    layer.slots.get(*candidate as usize).copied()
                         != layer.original.get(*candidate as usize).copied()
                 });
             match next {
@@ -420,7 +406,6 @@ pub(crate) fn default_layout_index() -> usize {
         .position(|layout| layout.model == "Keyboard_67_beat65")
         .unwrap_or(0)
 }
-
 
 pub(crate) struct KeyboardPage {
     pub(crate) editor_tab: EditorTab,
@@ -627,7 +612,8 @@ impl GuiApp {
     pub(crate) fn preload_capture(&mut self, profile: u8) {
         if self.pages.keyboard.layer.is_none() {
             let bytes = layout::real_read();
-            self.pages.keyboard.layer = Some(LayerView::from_bytes(Source::Capture, profile, &bytes));
+            self.pages.keyboard.layer =
+                Some(LayerView::from_bytes(Source::Capture, profile, &bytes));
         }
     }
     pub(crate) fn read_layer(&mut self) {
@@ -756,7 +742,9 @@ impl GuiApp {
         }
         let board = self.board();
         let layer = self
-            .pages.keyboard.layer
+            .pages
+            .keyboard
+            .layer
             .as_ref()
             .map(|layer| layer as &dyn crate::gates::LayerSnapshot);
         if let Err(refusal) = gates::can_send(
@@ -775,8 +763,8 @@ impl GuiApp {
         let (tx, rx) = channel();
         let for_thread = plan.clone();
         std::thread::spawn(move || {
-            let result = session::write_slot(&for_thread)
-                .map(|outcome| (outcome, for_thread.clone()));
+            let result =
+                session::write_slot(&for_thread).map(|outcome| (outcome, for_thread.clone()));
             let _ = tx.send(Msg::Written(result));
         });
         if let Err(error) = self.start("enviando um frame de slot", rx) {
@@ -911,7 +899,13 @@ impl GuiApp {
     /// A page for one of the paths this build does not implement: the title,
     /// a one-line lead and an inventory of what is missing, each row marked
     /// "não existe" instead of pretending to be a control.
-    pub(crate) fn honest_page(&mut self, ui: &mut egui::Ui, title: &str, lead: &str, rows: &[(&str, &str)]) {
+    pub(crate) fn honest_page(
+        &mut self,
+        ui: &mut egui::Ui,
+        title: &str,
+        lead: &str,
+        rows: &[(&str, &str)],
+    ) {
         let theme = self.theme;
         let p = theme.palette;
         ui.label(
@@ -1080,7 +1074,12 @@ impl GuiApp {
                 ui.add_space(theme.spacing.sm);
                 if ui
                     .add_enabled(
-                        self.pages.keyboard.layer.as_ref().map(|l| l.dirty()).unwrap_or(false),
+                        self.pages
+                            .keyboard
+                            .layer
+                            .as_ref()
+                            .map(|l| l.dirty())
+                            .unwrap_or(false),
                         egui::Button::new(RichText::new("Descartar").size(theme.type_scale.button)),
                     )
                     .clicked()
@@ -1100,6 +1099,59 @@ impl GuiApp {
                 .size(theme.type_scale.micro)
                 .color(p.warn),
             );
+        }
+        ui.add_space(6.0);
+
+        // ------------------------------- profile switch key, one click away
+        {
+            let slot_label = slot
+                .map(|slot| format!("no slot da tecla {slot}"))
+                .unwrap_or_else(|| "sem tecla selecionada: escolha uma na grade".to_string());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new("Troca de perfil no keymap")
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted)
+                        .strong(),
+                );
+                for switch in keycode_picker::ProfileSwitch::ALL {
+                    let label = switch.label();
+                    let hint = switch
+                        .keycode()
+                        .map(|keycode| {
+                            format!(
+                                "{} grava [{:02x} {:02x} {:02x} {:02x}] — keycode de firmware; \
+                                 nada é enviado até o Confirmar",
+                                keycode.name,
+                                keycode.bytes[0],
+                                keycode.bytes[1],
+                                keycode.bytes[2],
+                                keycode.bytes[3]
+                            )
+                        })
+                        .unwrap_or_else(|| "esta entrada não está no catálogo".to_string());
+                    if ui.button(label).on_hover_text(hint).clicked() {
+                        if let Some(choice) = switch.choice() {
+                            self.pages.keyboard.choice = choice;
+                            self.pages.keyboard.keycode_error = None;
+                            self.note(
+                                true,
+                                format!(
+                                    "{} escolhido {} — confirme para gravar",
+                                    label, slot_label
+                                ),
+                            );
+                        }
+                    }
+                }
+                ui.label(
+                    RichText::new(format!(
+                        "tag 0x08 · {slot_label}; a gravação é um frame só, com releitura"
+                    ))
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+                );
+            });
         }
         ui.add_space(6.0);
 
@@ -1346,9 +1398,7 @@ impl GuiApp {
                 let range = kb
                     .keycode_category
                     .map(keycode_picker::category_range)
-                    .unwrap_or(
-                        "todas as categorias; a faixa do código escolhido aparece abaixo",
-                    );
+                    .unwrap_or("todas as categorias; a faixa do código escolhido aparece abaixo");
                 ui.label(
                     RichText::new(range)
                         .monospace()
@@ -1477,8 +1527,7 @@ impl GuiApp {
         {
             let kb = &mut self.pages.keyboard;
             egui::CollapsingHeader::new(
-                RichText::new("Combo de 3 teclas (grade do layout)")
-                    .size(theme.type_scale.body),
+                RichText::new("Combo de 3 teclas (grade do layout)").size(theme.type_scale.body),
             )
             .id_salt("combo-tres-teclas")
             .default_open(false)
@@ -1731,8 +1780,13 @@ impl GuiApp {
                 let mut column = 0;
                 for group in ["Letras", "Dígitos", "Símbolos"] {
                     for option in usage::CATALOG.iter().filter(|o| o.group == group) {
-                        if widgets::keycap(ui, &theme, option.label, self.pages.keyboard.choice == option.code)
-                            .clicked()
+                        if widgets::keycap(
+                            ui,
+                            &theme,
+                            option.label,
+                            self.pages.keyboard.choice == option.code,
+                        )
+                        .clicked()
                         {
                             self.pages.keyboard.choice = option.code;
                         }
@@ -1825,7 +1879,14 @@ impl GuiApp {
                     ("Perfil", profile.clone()),
                     (
                         "Alterações pendentes",
-                        if self.pages.keyboard.layer.as_ref().map(|l| l.dirty()).unwrap_or(false) {
+                        if self
+                            .pages
+                            .keyboard
+                            .layer
+                            .as_ref()
+                            .map(|l| l.dirty())
+                            .unwrap_or(false)
+                        {
                             "sim".to_string()
                         } else {
                             "não".to_string()
@@ -2102,7 +2163,11 @@ impl GuiApp {
                 let mut choice = self.pages.keyboard.switch_choice;
                 for kind in catalog.kinds_known() {
                     if switch_type::legend_chip(ui, &theme, kind, choice == Some(kind)) {
-                        choice = if choice == Some(kind) { None } else { Some(kind) };
+                        choice = if choice == Some(kind) {
+                            None
+                        } else {
+                            Some(kind)
+                        };
                     }
                     ui.add_space(1.0);
                 }
@@ -2121,11 +2186,13 @@ impl GuiApp {
                         "{} · {name}",
                         switch_type::legend_label_for(Some(name), kind)
                     );
-                    ui.label(
-                        RichText::new(text)
-                            .size(theme.type_scale.micro)
-                            .color(if kind.known() { kind.color() } else { p.text_muted }),
-                    );
+                    ui.label(RichText::new(text).size(theme.type_scale.micro).color(
+                        if kind.known() {
+                            kind.color()
+                        } else {
+                            p.text_muted
+                        },
+                    ));
                 }
                 match switch_type::tint_for(&catalog, choice) {
                     Some(kind) => {
@@ -2254,7 +2321,11 @@ impl GuiApp {
                             }
                         ))
                         .size(theme.type_scale.micro)
-                        .color(if row.in_catalog { p.text } else { p.warn }),
+                        .color(if row.in_catalog {
+                            p.text
+                        } else {
+                            p.warn
+                        }),
                     );
                 }
             });
@@ -2334,7 +2405,12 @@ impl GuiApp {
     }
     /// The keyboard. `fn_slots`, when an image was read, adds the Fn legend to
     /// every key that the Fn layer overrides.
-    pub(crate) fn keyboard(&mut self, ui: &mut egui::Ui, fn_slots: Option<&[KeySlot]>, width_cap: f32) {
+    pub(crate) fn keyboard(
+        &mut self,
+        ui: &mut egui::Ui,
+        fn_slots: Option<&[KeySlot]>,
+        width_cap: f32,
+    ) {
         let theme = self.theme;
         let p = theme.palette;
         let Some(layer) = self.pages.keyboard.layer.clone() else {
@@ -2354,8 +2430,7 @@ impl GuiApp {
             width + pad * 2.0,
             base.canvas_height(layout.height) + pad * 2.0,
         );
-        let (plate, plate_response) =
-            ui.allocate_exact_size(plate_size, Sense::click_and_drag());
+        let (plate, plate_response) = ui.allocate_exact_size(plate_size, Sense::click_and_drag());
 
         // Canvas gestures. The wheel only zooms while the pointer is over the
         // plate, and Space turns the drag into a pan so a plain drag stays with
@@ -2425,13 +2500,12 @@ impl GuiApp {
             let response = if space_held || !view.key_visible(key_rect) {
                 None
             } else {
-                Some(ui.interact(
-                    key_rect,
-                    ui.id().with(("tecla", slot)),
-                    Sense::click(),
-                ))
+                Some(ui.interact(key_rect, ui.id().with(("tecla", slot)), Sense::click()))
             };
-            let hovered = response.as_ref().map(egui::Response::hovered).unwrap_or(false);
+            let hovered = response
+                .as_ref()
+                .map(egui::Response::hovered)
+                .unwrap_or(false);
             let value = layer.slots[slot as usize];
             let changed = match showcase {
                 Some(()) => DEMO_CHANGED.contains(&slot),
@@ -2502,11 +2576,7 @@ impl GuiApp {
         for (index, knob) in layout.knobs.iter().enumerate() {
             let knob_rect = metrics.layout_knob_rect(origin, knob);
             let knob_response = if view.key_visible(knob_rect) && !space_held {
-                Some(ui.interact(
-                    knob_rect,
-                    ui.id().with(("knob", index)),
-                    Sense::click(),
-                ))
+                Some(ui.interact(knob_rect, ui.id().with(("knob", index)), Sense::click()))
             } else {
                 None
             };
@@ -2515,7 +2585,10 @@ impl GuiApp {
                 &theme,
                 &metrics,
                 knob_rect,
-                knob_response.as_ref().map(egui::Response::hovered).unwrap_or(false),
+                knob_response
+                    .as_ref()
+                    .map(egui::Response::hovered)
+                    .unwrap_or(false),
             );
             if let Some(response) = &knob_response {
                 if response.clicked() {
@@ -2766,7 +2839,8 @@ impl GuiApp {
             .as_ref()
             .and_then(|layer| layer.slots.get(slot as usize))
         {
-            self.pages.keyboard.choice = UsageCode::from_slot(*value).unwrap_or(UsageCode::Transparent);
+            self.pages.keyboard.choice =
+                UsageCode::from_slot(*value).unwrap_or(UsageCode::Transparent);
         } else {
             self.pages.keyboard.choice = UsageCode::Transparent;
         }
@@ -2779,8 +2853,7 @@ impl GuiApp {
             self.note(false, "nenhuma camada carregada: nada a aplicar");
             return 0;
         };
-        let changed =
-            apply_choice_to_selection(layer, &slots, self.pages.keyboard.choice);
+        let changed = apply_choice_to_selection(layer, &slots, self.pages.keyboard.choice);
         if changed == 0 {
             self.note(
                 true,
@@ -2882,11 +2955,7 @@ impl KeyboardPage {
     /// `impl GuiApp` body sees `self.pages.keyboard` without a second borrow;
     /// it is swapped back before returning, so the page ends up owning the
     /// state again.
-    pub(crate) fn ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        app: &mut GuiApp,
-    ) -> Option<Action> {
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, app: &mut GuiApp) -> Option<Action> {
         // One snapshot per frame: every path that mutates the pending edit
         // (palette click, keycode field, discard, restore) lands in the same
         // undo stack without each of them having to remember to record.
@@ -2941,7 +3010,11 @@ mod canvas_tests {
 
         let message = page.undo_edit().expect("há um passo para desfazer");
         assert!(message.contains("tecla 7"), "{message}");
-        assert_eq!(page.choice, UsageCode::Hid(0x04), "voltou ao valor de antes");
+        assert_eq!(
+            page.choice,
+            UsageCode::Hid(0x04),
+            "voltou ao valor de antes"
+        );
         assert!(page.skip_history, "o passo restaurado não volta à pilha");
         page.skip_history = false;
 
@@ -2963,10 +3036,17 @@ mod canvas_tests {
         if let Some(layer) = page.layer.as_mut() {
             layer.slots = layer.original.clone();
         }
-        assert!(!page.layer.as_ref().unwrap().dirty(), "o descarte limpou a camada");
+        assert!(
+            !page.layer.as_ref().unwrap().dirty(),
+            "o descarte limpou a camada"
+        );
         assert!(page.undo_edit().is_some());
         let layer = page.layer.as_ref().expect("camada");
-        assert_eq!(layer.slots[7], KeySlot::Hid { usage: 0x06 }, "a edição descartada volta");
+        assert_eq!(
+            layer.slots[7],
+            KeySlot::Hid { usage: 0x06 },
+            "a edição descartada volta"
+        );
     }
 
     #[test]
@@ -3020,9 +3100,15 @@ mod canvas_tests {
             assert!(light.contains(needle), "light_page.rs não usa {needle}");
         }
         let magnetic = include_str!("magnetic_page.rs");
-        assert!(magnetic.contains("canvas::dks_strip"), "a régua de DKS não está ligada");
+        assert!(
+            magnetic.contains("canvas::dks_strip"),
+            "a régua de DKS não está ligada"
+        );
         let macro_page = include_str!("macro_page.rs");
-        assert!(macro_page.contains("canvas::pager_row"), "a lista de macros não pagina");
+        assert!(
+            macro_page.contains("canvas::pager_row"),
+            "a lista de macros não pagina"
+        );
         assert!(
             macro_page.contains("canvas::recorder::capture"),
             "o gravador não é chamado pela aba Macro"
@@ -3039,7 +3125,6 @@ mod canvas_tests {
         assert!(!page.skip_history);
     }
 }
-
 
 #[cfg(test)]
 mod slot_menu_tests {
@@ -3146,7 +3231,10 @@ mod slot_menu_tests {
         let mut layer = layer();
         let mut clipboard = None;
         let slots = [0u8, 1, 2];
-        let before: Vec<KeySlot> = slots.iter().map(|slot| layer.slots[*slot as usize]).collect();
+        let before: Vec<KeySlot> = slots
+            .iter()
+            .map(|slot| layer.slots[*slot as usize])
+            .collect();
         let effect = apply_slot_action_many(&mut layer, &slots, SlotAction::Clear, &mut clipboard);
         match effect {
             SlotEffect::Changed(text) => assert!(text.contains("3 tecla(s)"), "{text}"),
@@ -3156,7 +3244,8 @@ mod slot_menu_tests {
             assert_eq!(layer.slots[slot as usize], KeySlot::None);
         }
         // Restaurar devolve as três ao valor lido.
-        let effect = apply_slot_action_many(&mut layer, &slots, SlotAction::Restore, &mut clipboard);
+        let effect =
+            apply_slot_action_many(&mut layer, &slots, SlotAction::Restore, &mut clipboard);
         assert!(matches!(effect, SlotEffect::Changed(text) if text.contains("3 tecla(s)")));
         for (slot, original) in slots.iter().zip(before) {
             assert_eq!(layer.slots[*slot as usize], original);
@@ -3174,8 +3263,7 @@ mod slot_menu_tests {
     fn one_choice_reaches_the_whole_selection_as_a_draft_only() {
         let mut layer = layer();
         let original_layer = layer.clone();
-        let changed =
-            apply_choice_to_selection(&mut layer, &[7, 13, 19], UsageCode::Hid(0x1D));
+        let changed = apply_choice_to_selection(&mut layer, &[7, 13, 19], UsageCode::Hid(0x1D));
         assert_eq!(changed, 3);
         for slot in [7u8, 13, 19] {
             assert_eq!(layer.slots[slot as usize], KeySlot::Hid { usage: 0x1D });
@@ -3186,6 +3274,25 @@ mod slot_menu_tests {
         assert_eq!(
             apply_choice_to_selection(&mut layer, &[7, 13, 19], UsageCode::Hid(0x1D)),
             0
+        );
+    }
+
+    #[test]
+    fn the_profile_switch_key_lands_in_the_slot_as_a_firmware_keycode() {
+        use crate::keycode_picker::ProfileSwitch;
+
+        let mut layer = LayerView::from_bytes(Source::Capture, 0, &layout::real_read());
+        let before = layer.slots[7];
+        let choice = ProfileSwitch::Up.choice().expect("perfil + no catálogo");
+        layer.slots[7] = choice.to_slot();
+        assert_eq!(layer.slots[7].encode(), [0x08, 0x00, 0x01, 0x00]);
+        assert_ne!(layer.slots[7], before);
+        assert!(layer.dirty(), "a troca de perfil entra como rascunho");
+        // A escrita é o mesmo slot único de qualquer tecla: o plano não ganha
+        // um caminho novo por ser um keycode de firmware.
+        assert_eq!(
+            crate::keycode_picker::name_for_slot(layer.slots[7]).map(|keycode| keycode.name),
+            Some(ProfileSwitch::Up.keycode().expect("nome").name)
         );
     }
 

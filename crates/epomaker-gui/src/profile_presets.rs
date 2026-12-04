@@ -95,6 +95,92 @@ pub fn preset(name: &str) -> Option<&'static ProfilePreset> {
     PRESETS.iter().find(|preset| preset.name == name)
 }
 
+/// Fallback when the model record publishes no `profileCount` at all: the four
+/// slots the editor used before the count became data. It is a fallback with a
+/// reason, never silently treated as the model's answer.
+pub const PROFILE_COUNT_FALLBACK: u8 = 4;
+
+/// The number of onboard profiles an editor should offer, read from the
+/// model's `profileCount` records.
+///
+/// A USB pair can resolve to several catalogue rows; when they agree, the
+/// answer is that number. When they disagree, the strip shows the largest one
+/// so no profile the model declares is unreachable, and [`Self::reason`] says
+/// the pair is ambiguous. No row: [`PROFILE_COUNT_FALLBACK`] with a reason.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProfileCount {
+    /// Every distinct count the pair publishes, ascending.
+    pub declared: Vec<u8>,
+    /// Number of profile slots the strip offers (1..=8).
+    pub count: u8,
+    /// One honest sentence for the UI.
+    pub reason: String,
+}
+
+impl ProfileCount {
+    /// True when at least one catalogue row declared the count.
+    pub fn is_declared(&self) -> bool {
+        !self.declared.is_empty()
+    }
+
+    /// The 1-based labels the strip shows (`["1", "2", …]`), owned so the
+    /// caller can hand `&` slices to the segmented widget.
+    pub fn labels(&self) -> Vec<String> {
+        (1..=self.count).map(|slot| slot.to_string()).collect()
+    }
+}
+
+/// The pure part of [`profile_count_for_usb`]: fold the per-row counts.
+pub fn profile_count_from_counts(counts: impl IntoIterator<Item = Option<u8>>) -> ProfileCount {
+    let mut declared: Vec<u8> = counts
+        .into_iter()
+        .flatten()
+        .filter(|count| (1..=8).contains(count))
+        .collect();
+    declared.sort_unstable();
+    declared.dedup();
+    let count = declared.len();
+    if count == 0 {
+        return ProfileCount {
+            declared,
+            count: PROFILE_COUNT_FALLBACK,
+            reason: format!(
+                "o modelo não publica profileCount; a régua usa o fallback de \
+                 {PROFILE_COUNT_FALLBACK} perfis"
+            ),
+        };
+    }
+    let first = declared[0];
+    let last = declared[count - 1];
+    if count == 1 {
+        return ProfileCount {
+            declared,
+            count: last,
+            reason: format!("o modelo publica {last} perfis onboard"),
+        };
+    }
+    ProfileCount {
+        declared,
+        count: last,
+        reason: format!(
+            "o par resolve para modelos com {first}..{last} perfis; a régua mostra {last} \
+             para nenhum perfil declarado ficar inalcançável"
+        ),
+    }
+}
+
+/// Read the profile count for one USB pair from the embedded catalogue's
+/// `ModelConfig` rows (`profileCount`).
+pub fn profile_count_for_usb(vendor_id: u16, product_id: u16) -> ProfileCount {
+    let registry = epomaker_registry::Registry::embedded();
+    profile_count_from_counts(
+        registry
+            .model_configs(vendor_id, product_id)
+            .into_iter()
+            .map(|config| config.profile_count),
+    )
+}
+
 /// The knobs that would change the draft, in write order.
 ///
 /// `allowed_rates` is the catalogue's `polling_hz` for the pair; a rate the
@@ -165,7 +251,11 @@ impl FamilyGuess {
 /// Resolve the family of a USB pair from the embedded catalogue.
 pub fn auto_detect_family(vendor_id: u16, product_id: u16) -> FamilyGuess {
     let registry = epomaker_registry::Registry::embedded();
-    family_from_rows(vendor_id, product_id, &registry.capabilities_for_usb(vendor_id, product_id))
+    family_from_rows(
+        vendor_id,
+        product_id,
+        &registry.capabilities_for_usb(vendor_id, product_id),
+    )
 }
 
 /// The pure part of [`auto_detect_family`].
@@ -191,9 +281,7 @@ pub fn family_from_rows(
         0 => FamilyGuess {
             slug: None,
             candidates,
-            reason: format!(
-                "o catálogo não publica família para {vendor_id:04x}:{product_id:04x}"
-            ),
+            reason: format!("o catálogo não publica família para {vendor_id:04x}:{product_id:04x}"),
         },
         1 => {
             let slug = candidates[0];
@@ -240,6 +328,39 @@ mod tests {
     }
 
     #[test]
+    fn the_profile_count_comes_from_the_model_and_handles_two_four_and_eight() {
+        for (rows, expected) in [
+            (vec![Some(2u8)], 2u8),
+            (vec![Some(4), Some(4)], 4),
+            (vec![Some(8), Some(8)], 8),
+        ] {
+            let count = profile_count_from_counts(rows);
+            assert_eq!(count.count, expected);
+            assert!(count.is_declared());
+            assert_eq!(count.labels().len(), usize::from(expected));
+            assert!(
+                count.reason.contains(&expected.to_string()),
+                "{}",
+                count.reason
+            );
+        }
+        // Rows with no declared count fall back to 4, with a reason.
+        let fallback = profile_count_from_counts([None, None]);
+        assert_eq!(fallback.count, PROFILE_COUNT_FALLBACK);
+        assert!(!fallback.is_declared());
+        assert!(fallback.reason.contains("fallback"));
+        // An ambiguous pair shows the largest declared count, never a silent 4.
+        let mixed = profile_count_from_counts([Some(2), Some(4), Some(8)]);
+        assert_eq!(mixed.count, 8);
+        assert_eq!(mixed.declared, vec![2, 4, 8]);
+        assert!(mixed.reason.contains("2..8"), "{}", mixed.reason);
+        // The embedded catalogue answers for a real pair, not just synthetic rows.
+        let real = profile_count_for_usb(0x3151, 0x5030);
+        assert!(real.is_declared(), "{}", real.reason);
+        assert!(real.count >= 2);
+    }
+
+    #[test]
     fn the_four_presets_are_named_and_addressable() {
         assert_eq!(PRESETS.len(), 4);
         for entry in PRESETS {
@@ -279,10 +400,14 @@ mod tests {
         let game = preset("Jogo").unwrap();
         // A standard-polling board lists 125..1000 only.
         let knobs = preset_knobs(game, &draft(), &[ReportRate::Hz125, ReportRate::Hz1000]);
-        assert!(!knobs.iter().any(|knob| matches!(knob, SettingKnob::ReportRate(_))));
+        assert!(!knobs
+            .iter()
+            .any(|knob| matches!(knob, SettingKnob::ReportRate(_))));
         // A yc500 board has no report-rate command at all: empty slice.
         let knobs = preset_knobs(game, &draft(), &[]);
-        assert!(!knobs.iter().any(|knob| matches!(knob, SettingKnob::ReportRate(_))));
+        assert!(!knobs
+            .iter()
+            .any(|knob| matches!(knob, SettingKnob::ReportRate(_))));
     }
 
     #[test]

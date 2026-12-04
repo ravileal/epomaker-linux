@@ -21,8 +21,52 @@
 use royuan_codec::keycodes::{self, Category, Keycode, KeycodeError};
 use royuan_codec::keymap::KeySlot;
 
+use crate::usage::UsageCode;
+
 /// Quantas entradas o catálogo tem — o número que a tela mostra.
 pub const CATALOG_LEN: usize = keycodes::KEYCODES.len();
+
+/// The three firmware keys that switch the onboard profile. The keymap editor
+/// offers them as a shortcut next to the full catalogue: they are ordinary
+/// four-byte firmware keycodes (`0x08` tag), so they go through the same
+/// `UsageCode::Keycode` path and the same single-slot write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProfileSwitch {
+    /// `Profile+` — `0x08 00 01 00`.
+    Up,
+    /// `Profile-` — `0x08 00 02 00`.
+    Down,
+    /// `Profile+ loop` — `0x08 00 03 00`.
+    Cycle,
+}
+
+impl ProfileSwitch {
+    pub const ALL: [ProfileSwitch; 3] =
+        [ProfileSwitch::Up, ProfileSwitch::Down, ProfileSwitch::Cycle];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ProfileSwitch::Up => "perfil +",
+            ProfileSwitch::Down => "perfil −",
+            ProfileSwitch::Cycle => "perfil (ciclo)",
+        }
+    }
+
+    /// The catalogue name, exactly as `royuan_codec::keycodes` publishes it.
+    pub fn keycode(self) -> Option<&'static Keycode> {
+        let name = match self {
+            ProfileSwitch::Up => "Profile+",
+            ProfileSwitch::Down => "Profile-",
+            ProfileSwitch::Cycle => "Profile+ loop",
+        };
+        keycodes::lookup(name).ok()
+    }
+
+    /// The editor value, or `None` if the catalogue ever drops the name.
+    pub fn choice(self) -> Option<UsageCode> {
+        self.keycode().map(UsageCode::Keycode)
+    }
+}
 
 /// As cinco categorias, na ordem em que a tabela as agrupa.
 pub const CATEGORIES: [Category; 5] = [
@@ -133,7 +177,10 @@ impl std::fmt::Display for PickError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             PickError::UnknownName(name) => {
-                write!(f, "keycode `{name}` não existe nas {CATALOG_LEN} entradas do catálogo")
+                write!(
+                    f,
+                    "keycode `{name}` não existe nas {CATALOG_LEN} entradas do catálogo"
+                )
             }
             PickError::OutOfRange { bytes, tag, reason } => {
                 let range = category_of_tag(*tag)
@@ -234,7 +281,10 @@ mod tests {
             .map(|category| search("", Some(*category)).len())
             .collect();
         assert_eq!(counts.iter().sum::<usize>(), CATALOG_LEN);
-        assert!(counts.iter().all(|count| *count > 0), "categoria vazia: {counts:?}");
+        assert!(
+            counts.iter().all(|count| *count > 0),
+            "categoria vazia: {counts:?}"
+        );
         for category in CATEGORIES {
             assert!(category_of_tag(category.tags()[0]).is_some());
             assert!(!category_range(category).is_empty());
@@ -304,9 +354,34 @@ mod tests {
     }
 
     #[test]
+    fn the_profile_switch_keys_are_in_the_catalogue_and_encode_their_bytes() {
+        for (switch, bytes) in [
+            (ProfileSwitch::Up, [0x08, 0x00, 0x01, 0x00]),
+            (ProfileSwitch::Down, [0x08, 0x00, 0x02, 0x00]),
+            (ProfileSwitch::Cycle, [0x08, 0x00, 0x03, 0x00]),
+        ] {
+            let keycode = switch.keycode().expect("keycode publicado");
+            assert_eq!(keycode.bytes, bytes, "{}", switch.label());
+            let choice = switch.choice().expect("escolha do editor");
+            assert_eq!(choice.bytes(), bytes);
+            // The same value the keymap writer puts in a slot.
+            assert_eq!(choice.to_slot().encode(), bytes);
+            assert_eq!(choice.short(), keycode.name);
+            assert!(switch.label().contains("perfil"));
+        }
+        assert_eq!(ProfileSwitch::ALL.len(), 3);
+    }
+
+    #[test]
     fn o_codigo_de_quatro_bytes_e_lido_em_hexa_e_o_slot_volta_ao_nome() {
-        assert_eq!(parse_hex_bytes("0a 01 00 00"), Some([0x0A, 0x01, 0x00, 0x00]));
-        assert_eq!(parse_hex_bytes("0x0a010000"), Some([0x0A, 0x01, 0x00, 0x00]));
+        assert_eq!(
+            parse_hex_bytes("0a 01 00 00"),
+            Some([0x0A, 0x01, 0x00, 0x00])
+        );
+        assert_eq!(
+            parse_hex_bytes("0x0a010000"),
+            Some([0x0A, 0x01, 0x00, 0x00])
+        );
         assert_eq!(parse_hex_bytes("0a 01 00"), None);
         assert_eq!(parse_hex_bytes("zz 01 00 00"), None);
 
