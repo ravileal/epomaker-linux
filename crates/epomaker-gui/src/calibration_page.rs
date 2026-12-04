@@ -16,6 +16,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 use crate::magnetic_page::MagneticReading;
+use crate::qualitative;
 use royuan_codec::magnetic::{MagneticField, MmRange};
 use royuan_codec::read::{Framing, KbOption};
 use royuan_codec::{magnetism_ctl, Family};
@@ -1429,6 +1430,13 @@ impl GuiApp {
                     if response.changed() {
                         self.pages.calibration.rt_stab = rt;
                     }
+                    if let Some(picked) = qualitative::buttons(
+                        ui,
+                        &qualitative::rt_stab_scale(),
+                        self.pages.calibration.rt_stab,
+                    ) {
+                        self.pages.calibration.rt_stab = picked;
+                    }
                     if ui
                         .checkbox(&mut self.pages.calibration.anti_touch, "anti-toque")
                         .on_hover_text("byte 3 do SET_KBOPTION: ignora toque leve acidental")
@@ -1455,6 +1463,7 @@ impl GuiApp {
                         ));
                     }
                 });
+                qualitative::note(ui, &theme);
                 ui.label(
                     RichText::new(
                         "RT stab existe só no gen2 (0x09); no yc500 o caminho é o preset 0x1D. \

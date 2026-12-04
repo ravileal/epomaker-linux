@@ -1291,4 +1291,83 @@ mod tests {
             "{text}"
         );
     }
+
+    #[test]
+    fn importing_a_foreign_file_paints_nothing_and_says_why() {
+        let mut app = GuiApp::for_test();
+        let before = app.pages.screen.perkey.clone();
+        app.pages.screen.perkey_import = "/nao/existe/arte.png".to_string();
+        app.import_perkey_file();
+        let (ok, text) = app.pages.screen.perkey_note.clone().expect("uma linha de resultado");
+        assert!(!ok, "arquivo inexistente é recusa: {text}");
+        assert!(text.contains("import recusado"), "{text}");
+        assert_eq!(app.pages.screen.perkey, before, "a prancheta não mudou");
+        // Um formato fora da lista é recusado pelo nome, não pelo decoder.
+        let path = std::env::var_os("TMPDIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join(format!("import-jpeg-{}.jpg", std::process::id()));
+        std::fs::write(&path, [0xFFu8, 0xD8, 0xFF, 0xE0, 0x00]).expect("escreve");
+        app.pages.screen.perkey_import = path.display().to_string();
+        app.import_perkey_file();
+        let (ok, text) = app.pages.screen.perkey_note.clone().expect("linha");
+        assert!(!ok);
+        assert!(text.contains("jpeg"), "{text}");
+        assert!(text.contains("PNG, BMP ou GIF"), "{text}");
+        assert_eq!(app.pages.screen.perkey, before);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn the_guard_refuses_an_advanced_key_and_restore_changes_only_the_draft() {
+        let mut app = GuiApp::for_test();
+        app.pages.keyboard.layer = Some(LayerView::from_bytes(
+            Source::Capture,
+            0,
+            &layout::real_read(),
+        ));
+        // Slot 7 guarda um DKS: [tag, camada, alvo, tempo].
+        if let Some(layer) = app.pages.keyboard.layer.as_mut() {
+            layer.slots[7] = KeySlot::decode([0x0B, 0x00, 0x04, 20]);
+        }
+        let slots = app.pages.keyboard.layer.as_ref().map(|layer| layer.slots.clone());
+        let refusal = crate::keyguard::guard(
+            slots.as_deref(),
+            7,
+            crate::keyguard::EditTarget::Travel,
+        )
+        .expect_err("DKS recusa travel");
+        assert!(refusal.message().contains("DKS"));
+        assert_eq!(refusal.slot(), Some(7));
+        // Restaurar entra como rascunho e mantém o cursor na tecla.
+        assert!(app.restore_advanced_key(7));
+        let layer = app.pages.keyboard.layer.as_ref().expect("camada");
+        assert_eq!(layer.slots[7], crate::keyguard::restore_slot());
+        assert!(layer.dirty(), "o restore é uma edição pendente");
+        assert_eq!(app.pages.keyboard.selected_slot, Some(7));
+        let (ok, text) = app.status.last().expect("aviso");
+        assert!(*ok);
+        assert!(text.contains("nada foi enviado"), "{text}");
+        // Com a tecla restaurada, o curso volta a ser editável.
+        let slots = Some(layer.slots.clone());
+        assert!(crate::keyguard::guard(
+            slots.as_deref(),
+            7,
+            crate::keyguard::EditTarget::Travel
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn each_new_control_is_reached_from_its_page() {
+        // O atalho qualitativo, o import da prancheta e a guarda têm de estar
+        // ligados na tela, não só existir no módulo.
+        assert!(include_str!("settings_page.rs").contains("qualitative::buttons"));
+        assert!(include_str!("mouse_magnetic.rs").contains("qualitative::haptic_scale"));
+        assert!(include_str!("calibration_page.rs").contains("qualitative::rt_stab_scale"));
+        assert!(include_str!("screen_page.rs").contains("prancheta_import::load"));
+        assert!(include_str!("magnetic_page.rs").contains("keyguard::guard"));
+        assert!(include_str!("app.rs").contains("discovery::panel"));
+        assert!(include_str!("keyboard.rs").contains("selection::keys_in_rect"));
+    }
 }

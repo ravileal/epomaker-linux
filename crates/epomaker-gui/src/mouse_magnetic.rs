@@ -32,6 +32,7 @@ use ch585_codec::{Frame, REPORT_LEN};
 
 use crate::confirm::{confirm_send_label, ConfirmView, Confirmed};
 use crate::frame::hex;
+use crate::qualitative;
 use crate::mouse::MouseIo;
 use crate::writeflow::{self, TextMismatch, Verdict, WriteFlow};
 
@@ -1291,6 +1292,12 @@ impl GuiApp {
                     errors.push(refusal.to_string());
                 }
             }
+            // Alta/Média/Baixa como atalho para os mesmos níveis 1..=5.
+            if let Some(picked) = qualitative::buttons(ui, &qualitative::rt_level_scale(), rt) {
+                if let Err(refusal) = draft.set_level(scope, LevelField::Rt, picked) {
+                    errors.push(refusal.to_string());
+                }
+            }
             ui.label(
                 RichText::new("háptico")
                     .size(theme.type_scale.small)
@@ -1308,10 +1315,16 @@ impl GuiApp {
                     errors.push(refusal.to_string());
                 }
             }
+            if let Some(picked) = qualitative::buttons(ui, &qualitative::haptic_scale(), haptic) {
+                if let Err(refusal) = draft.set_level(scope, LevelField::Haptic, picked) {
+                    errors.push(refusal.to_string());
+                }
+            }
             let mut rt_enabled = levels.rt_enabled;
             if ui.checkbox(&mut rt_enabled, "RT ligado").changed() {
                 draft.set_rt_enabled(scope, rt_enabled);
             }
+            qualitative::note(ui, &theme);
         });
 
         ui.label(

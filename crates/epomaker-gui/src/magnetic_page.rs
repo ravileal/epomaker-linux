@@ -1366,6 +1366,36 @@ impl GuiApp {
         }
     }
 
+    /// Marca a tecla avançada para restauração no rascunho do Teclado.
+    ///
+    /// O botão Restaurar da guarda chama isto: o slot recebe o valor `0x0A 0x02`
+    /// do fornecedor no rascunho e o cursor vai para ele. Nada é enviado — o
+    /// Confirmar da aba Teclado continua sendo o único caminho para a placa.
+    pub(crate) fn restore_advanced_key(&mut self, slot: u8) -> bool {
+        let Some(layer) = self.pages.keyboard.layer.as_mut() else {
+            self.note(
+                false,
+                crate::keyguard::GuardRefusal::LayerMissing.message(),
+            );
+            return false;
+        };
+        let index = usize::from(slot);
+        if index >= layer.slots.len() {
+            self.note(false, format!("tecla {slot} fora da camada; nada foi marcado"));
+            return false;
+        }
+        layer.slots[index] = crate::keyguard::restore_slot();
+        self.select_slot(slot);
+        self.note(
+            true,
+            format!(
+                "tecla {slot}: Restaurar aplicado no rascunho do Teclado; confirme lá para \
+                 enviar (nada foi enviado agora)"
+            ),
+        );
+        true
+    }
+
     pub(crate) fn execute_magnetic_write(&mut self, plan: MagneticPlan) {
         let board = self.board();
         if let Err(refusal) = gates::can_send(
@@ -1581,6 +1611,17 @@ impl GuiApp {
         let mut want_plan = false;
         let mut want_discard = false;
         let mut errors: Vec<String> = Vec::new();
+        // A guarda de tecla avançada usa a camada do Teclado já lida: sem ela,
+        // editar curso sobre DKS/MT/TGL/SnapKey/MDS fica recusado (não há como
+        // saber o que a tecla guarda).
+        let guard_slots: Option<Vec<KeySlot>> = self
+            .pages
+            .keyboard
+            .layer
+            .as_ref()
+            .map(|layer| layer.slots.clone());
+        let mut refused_advanced: Vec<u8> = Vec::new();
+        let mut restore_request: Option<u8> = None;
 
         // ---- field selector, plus the bulk value
         ui.horizontal_wrapped(|ui| {
@@ -1630,19 +1671,44 @@ impl GuiApp {
                 .on_disabled_hover_text("marque ao menos uma tecla na lista abaixo");
             if apply.clicked() {
                 let keys: Vec<u16> = selected.iter().copied().collect();
-                match apply_value(&mut draft, field, &keys, bulk_value) {
-                    Ok(outcome) => {
-                        self.note(
-                            true,
-                            format!(
-                                "{}: {} tecla(s) com {bulk_value:.2} mm no rascunho{}",
-                                field_short(field),
-                                outcome.changed,
-                                skipped_note(outcome.skipped)
-                            ),
-                        );
+                match crate::keyguard::guard_many(
+                    guard_slots.as_deref(),
+                    &keys,
+                    crate::keyguard::EditTarget::Travel,
+                ) {
+                    Err(refusal @ crate::keyguard::GuardRefusal::LayerMissing) => {
+                        errors.push(refusal.message())
                     }
-                    Err(error) => errors.push(error),
+                    Err(crate::keyguard::GuardRefusal::OutOfLayer { slot }) => {
+                        errors.push(format!("tecla {slot} fora da camada; nada editado"))
+                    }
+                    Err(_) => {
+                        for key in &keys {
+                            if crate::keyguard::guard(
+                                guard_slots.as_deref(),
+                                *key,
+                                crate::keyguard::EditTarget::Travel,
+                            )
+                            .is_err()
+                            {
+                                refused_advanced.push(*key as u8);
+                            }
+                        }
+                    }
+                    Ok(()) => match apply_value(&mut draft, field, &keys, bulk_value) {
+                        Ok(outcome) => {
+                            self.note(
+                                true,
+                                format!(
+                                    "{}: {} tecla(s) com {bulk_value:.2} mm no rascunho{}",
+                                    field_short(field),
+                                    outcome.changed,
+                                    skipped_note(outcome.skipped)
+                                ),
+                            );
+                        }
+                        Err(error) => errors.push(error),
+                    },
                 }
             }
             let all = ui.button("Todas as 128").on_hover_text(
@@ -1650,17 +1716,40 @@ impl GuiApp {
             );
             if all.clicked() {
                 let keys: Vec<u16> = (0..reading.model.keys).collect();
-                match apply_value(&mut draft, field, &keys, bulk_value) {
-                    Ok(outcome) => self.note(
-                        true,
-                        format!(
-                            "{}: {} tecla(s) com {bulk_value:.2} mm no rascunho{}",
-                            field_short(field),
-                            outcome.changed,
-                            skipped_note(outcome.skipped)
+                if let Err(refusal @ crate::keyguard::GuardRefusal::LayerMissing) =
+                    crate::keyguard::guard_many(
+                        guard_slots.as_deref(),
+                        &keys,
+                        crate::keyguard::EditTarget::Travel,
+                    )
+                {
+                    errors.push(refusal.message());
+                } else {
+                    // Teclas avançadas ficam de fora (e são listadas para
+                    // restaurar); as demais recebem o valor.
+                    let mut allowed: Vec<u16> = Vec::with_capacity(keys.len());
+                    for key in keys {
+                        match crate::keyguard::guard(
+                            guard_slots.as_deref(),
+                            key,
+                            crate::keyguard::EditTarget::Travel,
+                        ) {
+                            Ok(()) => allowed.push(key),
+                            Err(_) => refused_advanced.push(key as u8),
+                        }
+                    }
+                    match apply_value(&mut draft, field, &allowed, bulk_value) {
+                        Ok(outcome) => self.note(
+                            true,
+                            format!(
+                                "{}: {} tecla(s) com {bulk_value:.2} mm no rascunho{}",
+                                field_short(field),
+                                outcome.changed,
+                                skipped_note(outcome.skipped)
+                            ),
                         ),
-                    ),
-                    Err(error) => errors.push(error),
+                        Err(error) => errors.push(error),
+                    }
                 }
             }
             let clear = ui.button("Nenhuma");
@@ -1674,6 +1763,20 @@ impl GuiApp {
                     .collect();
             }
         });
+
+        // A guarda precisa da camada do Teclado; sem ela a edição é recusada,
+        // então a página diz como desbloquear em vez de só falhar no clique.
+        if guard_slots.is_none() {
+            ui.label(
+                RichText::new(
+                    "guarda de tecla avançada: leia o mapa de teclas (aba Teclado) antes de \
+                     editar o curso; sem a camada, DKS/MT/TGL/SnapKey/MDS não podem ser \
+                     distinguidas e a edição é recusada",
+                )
+                .size(theme.type_scale.micro)
+                .color(p.warn),
+            );
+        }
 
         // The DKS point, dragged along the travel ruler. It writes the same
         // `bulk_value` the row above uses — the drag prepares the edit, and
@@ -1800,13 +1903,31 @@ impl GuiApp {
                                                 .suffix(" mm"),
                                         );
                                         if response.changed() {
-                                            if let Err(error) = set_cell(
-                                                &mut draft,
+                                            // Tecla avançada (DKS/MT/TGL/
+                                            // SnapKey/MDS): o curso não pode
+                                            // ser editado por cima; a recusa
+                                            // pede restaurar.
+                                            match crate::keyguard::guard(
+                                                guard_slots.as_deref(),
                                                 index,
-                                                *candidate,
-                                                shown,
+                                                crate::keyguard::EditTarget::Travel,
                                             ) {
-                                                errors.push(error);
+                                                Err(_) => {
+                                                    let slot = index as u8;
+                                                    if !refused_advanced.contains(&slot) {
+                                                        refused_advanced.push(slot);
+                                                    }
+                                                }
+                                                Ok(()) => {
+                                                    if let Err(error) = set_cell(
+                                                        &mut draft,
+                                                        index,
+                                                        *candidate,
+                                                        shown,
+                                                    ) {
+                                                        errors.push(error);
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1829,6 +1950,52 @@ impl GuiApp {
                         }
                     });
             });
+
+        // Teclas avançadas que a guarda barrou: a recusa é nomeada e vem com
+        // o botão Restaurar, que só mexe no rascunho do Teclado.
+        refused_advanced.sort_unstable();
+        refused_advanced.dedup();
+        if !refused_advanced.is_empty() {
+            ui.add_space(6.0);
+            ui.label(
+                RichText::new(
+                    "Edição de curso recusada: a tecla guarda DKS/MT/TGL/SnapKey/MDS \
+                     (o fornecedor pede restaurar antes)",
+                )
+                .size(theme.type_scale.small)
+                .color(p.warn),
+            );
+            for slot in &refused_advanced {
+                let detail = crate::keyguard::guard(
+                    guard_slots.as_deref(),
+                    u16::from(*slot),
+                    crate::keyguard::EditTarget::Travel,
+                )
+                .err()
+                .map(|refusal| refusal.message())
+                .unwrap_or_default();
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(detail)
+                            .size(theme.type_scale.small)
+                            .color(p.danger),
+                    );
+                    if ui
+                        .button(format!(
+                            "{} (tecla {slot})",
+                            crate::keyguard::RESTORE_LABEL
+                        ))
+                        .on_hover_text(
+                            "marca a tecla para restauração no rascunho do Teclado; o envio \
+                             continua no Confirmar de lá",
+                        )
+                        .clicked()
+                    {
+                        restore_request = Some(*slot);
+                    }
+                });
+            }
+        }
 
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
@@ -1952,6 +2119,9 @@ impl GuiApp {
         }
         if want_plan {
             self.open_confirm_for_magnetic();
+        }
+        if let Some(slot) = restore_request {
+            self.restore_advanced_key(slot);
         }
         let status_line = self
             .pages

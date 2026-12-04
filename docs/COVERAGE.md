@@ -8,18 +8,18 @@ Documento gerado por `tools/merge-coverage.py` a partir dos oito JSONL de `re/an
 
 | status | itens |
 |---|---:|
-| COVERED | 2300 |
-| PARTIAL | 601 |
+| COVERED | 2341 |
+| PARTIAL | 560 |
 | MISSING | 158 |
 | OUT_OF_SCOPE | 941 |
 
-Lacuna real (**MISSING + PARTIAL**): **759** itens (158 MISSING + 601 PARTIAL), **24.8%** do total sem os OUT_OF_SCOPE (759/3059).
+Lacuna real (**MISSING + PARTIAL**): **718** itens (158 MISSING + 560 PARTIAL), **23.5%** do total sem os OUT_OF_SCOPE (718/3059).
 
 ## Por arquivo (8 camadas)
 
 | arquivo | JSONL | total | COVERED | PARTIAL | MISSING | OUT_OF_SCOPE |
 |---|---|---:|---:|---:|---:|---:|
-| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 574 | 259 | 132 | 624 |
+| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 615 | 218 | 132 | 624 |
 | ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 315 | 56 | 14 | 214 |
 | service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 33 | 6 | 0 | 57 |
 | format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 26 | 14 | 1 | 22 |
@@ -43,7 +43,7 @@ Lacuna real (**MISSING + PARTIAL**): **759** itens (158 MISSING + 601 PARTIAL), 
 | serialvalid | 16 | 6 | 6 | 0 | 4 |
 | service | 96 | 33 | 6 | 0 | 57 |
 | ui-component | 599 | 315 | 56 | 14 | 214 |
-| ui-string | 1589 | 574 | 259 | 132 | 624 |
+| ui-string | 1589 | 615 | 218 | 132 | 624 |
 | validation | 17 | 10 | 6 | 1 | 0 |
 | wire | 285 | 17 | 240 | 9 | 19 |
 

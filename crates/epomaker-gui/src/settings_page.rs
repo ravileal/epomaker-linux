@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 use crate::profile_presets;
+use crate::qualitative;
 
 /// The four keyboard settings, loaded and drafted the same way as the mouse.
 #[derive(Clone, Debug)]
@@ -1013,7 +1014,7 @@ impl GuiApp {
             .show(ui, |ui| {
                 // --- profile
                 setting_label(ui, "perfil ativo", &view, &SettingKnob::Profile(0));
-                ui.horizontal(|ui| {
+                ui.vertical(|ui| {
                     let mut shown = i32::from(view.draft.profile) + 1;
                     if ui
                         .add(
@@ -1025,6 +1026,13 @@ impl GuiApp {
                         .changed()
                     {
                         view.draft.profile = (shown - 1).clamp(0, 7) as u8;
+                    }
+                    if let Some(picked) = qualitative::buttons(
+                        ui,
+                        &qualitative::profile_scale(),
+                        view.draft.profile,
+                    ) {
+                        view.draft.profile = picked;
                     }
                 });
                 ui.label(
@@ -1045,12 +1053,19 @@ impl GuiApp {
 
                 // --- debounce
                 setting_label(ui, "debounce", &view, &SettingKnob::Debounce(0));
-                ui.add(
-                    egui::DragValue::new(&mut view.draft.debounce)
-                        .range(1..=255)
-                        .speed(1)
-                        .suffix(" ms"),
-                );
+                ui.vertical(|ui| {
+                    ui.add(
+                        egui::DragValue::new(&mut view.draft.debounce)
+                            .range(1..=255)
+                            .speed(1)
+                            .suffix(" ms"),
+                    );
+                    if let Some(picked) =
+                        qualitative::buttons(ui, &qualitative::debounce_scale(), view.draft.debounce)
+                    {
+                        view.draft.debounce = picked;
+                    }
+                });
                 ui.label(
                     RichText::new("0x06 SET_DEBOUNCE")
                         .monospace()
@@ -1232,6 +1247,14 @@ impl GuiApp {
                                     }
                                 }
                             });
+                        // Atalho qualitativo sobre as taxas que o registro
+                        // publica para o par: Baixa/Média/Alta mostram o Hz.
+                        if let Some(scale) = qualitative::report_rate_scale(&allowed_rates) {
+                            if let Some(picked) = qualitative::buttons(ui, &scale, chosen) {
+                                chosen = picked;
+                                view.draft.rate = Some(picked);
+                            }
+                        }
                         ui.label(
                             RichText::new("0x03 SET_REPORT")
                                 .monospace()
@@ -1264,6 +1287,7 @@ impl GuiApp {
                 }
             });
 
+        qualitative::note(ui, &theme);
         ui.add_space(theme.spacing.md);
         ui.label(
             RichText::new(format!(

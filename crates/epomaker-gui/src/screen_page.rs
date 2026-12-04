@@ -140,6 +140,10 @@ pub(crate) struct ScreenPage {
     pub(crate) perkey_texture: Option<(u64, egui::TextureHandle)>,
     pub(crate) perkey_format: PixelFormat,
     pub(crate) perkey_error: Option<String>,
+    /// Caminho digitado para importar um quadro (PNG/BMP/GIF) na prancheta.
+    pub(crate) perkey_import: String,
+    /// Resultado da última importação: `(ok, linha)` para o cartão.
+    pub(crate) perkey_note: Option<(bool, String)>,
 }
 
 impl Default for ScreenPage {
@@ -168,6 +172,8 @@ impl Default for ScreenPage {
             perkey_texture: None,
             perkey_format: PixelFormat::Rgb565,
             perkey_error: None,
+            perkey_import: String::new(),
+            perkey_note: None,
         }
     }
 }
@@ -1590,6 +1596,39 @@ impl GuiApp {
         }
     }
 
+    /// Importa um quadro (PNG/BMP/GIF) para a prancheta como rascunho.
+    ///
+    /// A recusa é tipada e não pinta nada; o sucesso só troca o `PerKeyArt`
+    /// (o mesmo que o pincel escreve). Nenhum frame de tela é montado nem
+    /// enviado aqui: a escrita continua em "Enviar por tecla…".
+    pub(crate) fn import_perkey_file(&mut self) {
+        let path = self.pages.screen.perkey_import.trim().to_string();
+        if path.is_empty() {
+            self.pages.screen.perkey_note =
+                Some((false, "escolha um arquivo PNG, BMP ou GIF".to_string()));
+            return;
+        }
+        match crate::prancheta_import::load(std::path::Path::new(&path)) {
+            Ok(frame) => match crate::prancheta_import::apply(
+                &mut self.pages.screen.perkey,
+                &frame,
+            ) {
+                Ok(painted) => {
+                    self.pages.screen.perkey_texture = None;
+                    self.pages.screen.perkey_note = Some((true, frame.summary(painted)));
+                }
+                Err(refusal) => {
+                    self.pages.screen.perkey_note =
+                        Some((false, format!("import recusado: {refusal}")));
+                }
+            },
+            Err(refusal) => {
+                self.pages.screen.perkey_note =
+                    Some((false, format!("import recusado: {refusal}")));
+            }
+        }
+    }
+
     /// O cartão do editor por tecla: quadro, cor, prévia animada, a grade de
     /// LEDs com o traço livre do canvas e o botão que abre o diálogo.
     pub(crate) fn perkey_card(&mut self, ui: &mut egui::Ui) {
@@ -1905,6 +1944,42 @@ impl GuiApp {
                     }
                 });
                 ui.add_space(theme.spacing.xs);
+
+                // ---------------------- importar quadro de arquivo (draft)
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("importar quadro (PNG/BMP/GIF)")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.pages.screen.perkey_import)
+                            .hint_text("/caminho/arte.png")
+                            .desired_width(260.0),
+                    );
+                    if ui
+                        .add_enabled(!busy, egui::Button::new("Importar para a prancheta"))
+                        .on_hover_text(
+                            "lê o arquivo e pinta as teclas no rascunho; nenhum frame é \
+                             montado e nada vai para a placa antes do Confirmar",
+                        )
+                        .clicked()
+                    {
+                        self.import_perkey_file();
+                    }
+                    ui.label(
+                        RichText::new("GIF: todos os quadros; PNG/BMP: um quadro")
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                    );
+                });
+                if let Some((ok, text)) = &self.pages.screen.perkey_note {
+                    ui.label(
+                        RichText::new(text)
+                            .size(theme.type_scale.small)
+                            .color(if *ok { p.info } else { p.danger }),
+                    );
+                }
 
                 // ------------------------------------------- linha 3: quadros
                 let mut pick: Option<usize> = None;

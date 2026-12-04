@@ -476,6 +476,9 @@ pub struct GuiApp {
     /// A handle for workers to ask for a repaint while they report progress.
     pub(crate) ctx: Option<egui::Context>,
     pub(crate) pages: Pages,
+    /// O painel de descoberta HID está aberto. Ele só enumera; abrir ou
+    /// atualizar não lê página nem abre transporte.
+    pub(crate) discovery_open: bool,
 }
 
 impl GuiApp {
@@ -510,6 +513,7 @@ impl GuiApp {
             confirm: None,
             pages: Pages::default(),
             ctx: None,
+            discovery_open: false,
         };
         if app.boards.is_empty() || std::env::var_os("EPOMAKER_GUI_DEMO").is_some() {
             app.enter_demo();
@@ -1397,8 +1401,81 @@ impl GuiApp {
                             widgets::draw_icon(ui.painter(), Icon::Keyboard, thumb, p.accent);
                         });
                     });
+                    ui.add_space(8.0);
+                    // Descoberta HID sem tela de conexão: a lista do que a
+                    // camada de sessão já enumerou, com par e família.
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new(format!(
+                                    "Dispositivos HID ({})…",
+                                    self.boards.len()
+                                ))
+                                .size(theme.type_scale.small),
+                            )
+                            .fill(p.surface)
+                            .stroke(Stroke::new(1.0_f32, p.inverse_border)),
+                        )
+                        .on_hover_text(
+                            "lista o que o HID enumerou: par, família e modelo; selecionar não \
+                             abre IO nem lê página",
+                        )
+                        .clicked()
+                    {
+                        self.discovery_open = true;
+                    }
                 });
             });
+    }
+    /// O painel de descoberta: só enumeração, nada de IO.
+    pub(crate) fn discovery_window(&mut self, ctx: &egui::Context) {
+        if !self.discovery_open {
+            return;
+        }
+        let theme = self.theme;
+        let mut open = self.discovery_open;
+        let mut picked = None;
+        let mut refresh = false;
+        egui::Window::new("Descoberta HID")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(true)
+            .default_width(520.0)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(
+                            self.job.is_none(),
+                            egui::Button::new("Procurar de novo"),
+                        )
+                        .on_hover_text(
+                            "enumera o HID de novo; nenhum transporte é aberto e nenhuma \
+                             página é lida",
+                        )
+                        .clicked()
+                    {
+                        refresh = true;
+                    }
+                    if self.job.is_some() {
+                        ui.label(
+                            RichText::new("espere o trabalho atual terminar")
+                                .size(theme.type_scale.micro)
+                                .color(theme.palette.text_muted),
+                        );
+                    }
+                });
+                ui.separator();
+                if let Some(index) = crate::discovery::panel(ui, &theme, &self.boards) {
+                    picked = Some(index);
+                }
+            });
+        self.discovery_open = open;
+        if refresh {
+            self.refresh_boards();
+        }
+        if let Some(index) = picked {
+            self.select_device(index);
+        }
     }
     /// Eyebrow, title and one-line description per section.
     pub(crate) fn page_meta(&self) -> (String, String, String) {
@@ -1661,6 +1738,7 @@ impl eframe::App for GuiApp {
         });
 
         self.confirmation(ctx);
+        self.discovery_window(ctx);
     }
 }
 

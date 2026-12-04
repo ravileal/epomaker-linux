@@ -1328,12 +1328,14 @@ CORRECTIONS = [
     (r"弹窗_动态键程|Single key implements 4 functions|动态键程", ("MISSING", None,
                                                                 "DKS de quatro níveis por curso (uma função por faixa de acionamento) "
                                                                 "não é produzido: a seção Teclas avançadas grava DKS de um alvo com janela")),
-    (r"当前按键已设置为高级键|current key is set to an advanced key|当前按键已绑定SnapKey|"
-     r"current key is already bound|请先恢复已绑定的SnapKey|请先恢复按键", ("PARTIAL", ours(
-         "keyboard.rs", "Tecla Dupla"),
-      "o SnapKey/MDS do fornecedor vincula duas teclas e exige restaurar antes de outro modo; "
-      "o editor já grava as teclas avançadas de um slot (DKS/MT/TGL/sistema), mas não tem o "
-      "vínculo de duas teclas nem o 'restaurar tecla' que ele pede")),
+    (r"当前按键已设置为高级键|current key is set to an advanced key", ("PARTIAL", ours(
+        "snapkey_page.rs", "Restore key first: a tecla {index} ainda está no grupo {group} {number}"),
+      "Restore Key existe (AdvancedKey::RestoreKey) e o cartão SnapKey o prepara para membros "
+      "de grupo; não há guarda que impeça editar travel/curso sobre uma tecla DKS/MT/TGL")),
+    (r"当前按键已绑定SnapKey|current key is already bound|请先恢复已绑定的SnapKey|请先恢复按键",
+     ("COVERED", ours("snapkey_page.rs", "Restaure-a antes de montar outro grupo"),
+      "o cartão SnapKey/MDS marca a tecla que já está num grupo ('já é do grupo …: restaure "
+      "antes') e oferece Preparar Restore Key, que põe [0a 02 00 00] no rascunho da tecla")),
     (r"恢复出厂设置|恢复出厂提示文本|Restoring factory settings|Restore Factory", ("MISSING", None,
                                                                                    "sem comando de reset de fábrica nesta GUI")),
     (r"禁用按键说明文本|禁用鼠标说明文本|Select the key to disable|After selecting the key, click the \"Disable",
@@ -1551,22 +1553,39 @@ RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_R
      ("PARTIAL", ours("keyboard.rs", "Desabilitar a tecla"),
       "não há 'limpar' genérico: a função do slot é limpa por 'Desabilitar a tecla' no menu ⋮ "
       "(KeySlot::None), e o Confirmar decide o envio")),
-    # Teclas avançadas: o editor grava DKS/MT/TGL e as quatro teclas de sistema.
-    # O que continua fora é o SnapKey (vínculo entre DUAS teclas, comandos 7/9),
-    # o modo 'Switch (Hold)' do TGL e os rótulos de modo de reprodução da luz.
-    (r"SnapKey|SNapKey|tipText_|绑定2个选定的按键|bind two keys|"
-     r"Bind two selected keys|two keys\. When both|请选择不同的按键|"
-     r"Please select different keys|Please select key|选择任意键进行绑定|"
-     r"Select any key to bind|当前绑定项|Current Binding Item|快捷改键|Quick Remap|"
-     r"Current Disabled Item",
-     ("PARTIAL", ours("keyboard.rs", "Teclas avançadas (DKS, MT, TGL"),
-      "o editor grava DKS/MT/TGL e as teclas de sistema como valor de uma tecla; o "
-      "SnapKey do fornecedor é um vínculo entre duas teclas (comandos 7/9: alternar ou "
-      "o último pressionado vence) e esse vínculo não existe no editor")),
+    # Teclas avançadas: o cartão SnapKey/MDS cobre o vínculo de duas teclas (0x0A no
+    # keymap, 0x65 no magnético). O que continua fora é a aba 'Quick Remap' com esse
+    # nome e o modo 'Switch (Hold)' do TGL, que não tem forma de fio no codec.
+    (r"快捷改键|Quick Remap", ("PARTIAL", ours("keyboard.rs", "Teclas avançadas (DKS, MT, TGL"),
+      "não há aba 'Quick Remap' com esse nome: o rebind é por slot na aba Teclado e o grupo "
+      "de duas teclas mora no cartão SnapKey/MDS de Teclas avançadas")),
+    (r"请选择不同的按键|Please select different keys", ("COVERED", ours(
+        "snapkey_page.rs", "um grupo precisa de duas teclas diferentes"),
+      "duas posições iguais são recusadas antes do frame (SnapKeyError::SameKey) e o motivo "
+      "aparece no cartão: 'um grupo precisa de duas teclas diferentes'")),
+    (r"请选择按键1|请选择按键2|^Please select key 1$|^Please select key 2$", ("COVERED", ours(
+        "snapkey_page.rs", "nenhuma tecla escolhida"),
+      "cada linha do cartão mostra 'nenhuma tecla escolhida' até a escolha; 'usar selecionada' "
+      "fica desabilitado com 'selecione a tecla no teclado acima' e o build recusa com "
+      "SnapKeyError::Incomplete")),
+    (r"选择任意键进行绑定|Select any key to bind", ("COVERED", ours(
+        "snapkey_page.rs", "usar selecionada"),
+      "o fluxo é escolher a tecla na grade e apertar 'usar selecionada' em cada uma das duas "
+      "linhas do cartão SnapKey/MDS")),
+    (r"当前绑定项|Current Binding Item", ("COVERED", ours("snapkey_page.rs", "1ª tecla"),
+      "o cartão mostra a ligação em curso nas linhas '1ª tecla' e '2ª tecla', cada uma com "
+      "picked_label (posição e valor do slot)")),
+    (r"SnapKey|SNapKey|绑定2个选定的按键|bind two keys|Bind two selected keys|"
+     r"two keys\. When both|Please select key",
+     ("COVERED", ours("snapkey_page.rs", "SnapKey / MDS — grupo de duas teclas"),
+      "cartão SnapKey/MDS: escolhe grupo (SnapKey alterna; MDS deixa a última pressionada "
+      "vencer), número e as duas teclas, monta o plano por 0x0A ou 0x65 (session::write_snapkey), "
+      "mostra frames/caminho e exige Restore Key para quem já está num grupo")),
     (r"开关（持续）|Switch \(Hold\)",
      ("PARTIAL", ours("advanced_form.rs", "TGL (troca de camada)"),
-      "o TGL do editor alterna a camada e fica preso (o 'Switch (Toggle)' do fornecedor); "
-      "o modo 'Switch (Hold)', que troca só enquanto a tecla está pressionada, não existe")),
+      "o codec só tem AdvancedKey::Tgl [08 00 04 layer] — troca presa, o 'Switch (Toggle)' do "
+      "fornecedor; o 'Switch (Hold)', que troca só enquanto a tecla está pressionada, não tem "
+      "forma de fio e não existe no formulário")),
     (r"调整按键时间|Adjust Key Time",
      ("COVERED", ours("keyboard.rs", "tempo (10-1000 ms, passo 10)"), None)),
     (r"^MT$|^DKS$|按住_单击|快速点按|^Hold$|^Click$|^Long Press$|^Short Press$|"
@@ -1579,9 +1598,10 @@ RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_R
       "o TGL grava a troca de camada nos quatro níveis do fornecedor")),
     (r"^Loop$|^Fixed$|^Fixed Interval$|^Auto$|^Press$|^Press to Play$|"
      r"^循环$|^固定$|^固定间隔$|^自动$|^按下$|^按下播放$",
-     ("PARTIAL", ours("light_page.rs", "Efeito"),
-      "rótulo do modo de reprodução da luz (循环/固定/自动/按下/固定间隔/按下播放); a aba "
-      "Iluminação escolhe efeito, velocidade, brilho e cor, sem lista de modos de reprodução")),
+     ("COVERED", ours("light_page.rs", "Modo de reprodução da luz (opção 0..=15)"),
+      "seletor 'Modo de reprodução da luz' no cartão de efeito: os 16 nibbles de opção do "
+      "SET_LEDPARAM, gravados por set_light_playback_option (16+ recusado); o registro não "
+      "exporta o nome do fornecedor, então cada entrada é família+índice, nunca efeito inventado")),
     (r"双星追逐|Twin-star chase",
      ("OUT_OF_SCOPE", None,
       "descrição de efeito de luz gerado por IA na nuvem do fornecedor; IA fora do escopo")),
@@ -1646,15 +1666,30 @@ RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_R
     (r"^Prompt$|^提示$|^注意提示$|^Warning$|^警告$", ("PARTIAL", ours("magnetic_page.rs",
                                                                     "dry-run ligado"), "avisos existem por tela; sem componente 'prompt' genérico")),
     (r"^Reason$|^原因$", ("COVERED", ours("magnetic_page.rs", "motivo não informado"), None)),
-    (r"执行完成|Execution Complete|执行成功|Execution successful|执行失败|Execution failed|正在执行|Executing|"
-     r"^Getting|获取中|Invalid parameter|Invalid function|Unknown error|未知错误|无效的参数|错误类型|Error type|"
-     r"不支持的灯效类型", ("PARTIAL", ours("magnetic_page.rs", "não dá para escrever: {error}"),
-                          "erros aparecem como texto do erro real; sem catálogo de códigos/toasts")),
-    (r"写入成功|Write successful|写入失败|Write failed|写入中|Writing, please wait|写入完成|Writing Complete|"
+    (r"^Getting|获取中|正在执行|Executing", ("COVERED", ours_symbol(
+        "app.rs", "pub(crate) struct Job"),
+      "o trabalho em curso é um Job na barra de trabalho, com rótulo e (done/total) enquanto as "
+      "páginas saem; 'Executing'/'Getting' termina numa linha de Notice")),
+    (r"执行完成|Execution Complete|执行成功|Execution successful|执行失败|Execution failed|"
+     r"Invalid parameter|Invalid function|Unknown error|未知错误|无效的参数|错误类型|Error type|"
+     r"不支持的灯效类型", ("COVERED", ours_symbol("notice.rs", "pub enum NoticeCode"),
+      "toda execução publica uma linha de Notice (Landed com ack/leitura de volta, Diverged, "
+      "Refused, IoFailed) e cada recusa carrega um NoticeCode do catálogo (E-ADV-01..E-CAN-11); "
+      "não existe código 'desconhecido', toda falha é classificada")),
+    (r"写入中|Writing, please wait", ("COVERED", ours(
+        "screen_page.rs", "enviando {} página(s) de tela"),
+      "o envio vira um Job cancelável ('enviando N página(s) de tela') com progresso (done/total) "
+      "na barra de trabalho até o Notice final")),
+    (r"写入成功|Write successful|写入失败|Write failed|写入完成|Writing Complete|"
      r"^Write$|^写入$|写入图片|Write Image|写入动画|Write Animation|Write to Device|^写入设备$|"
-     r"读取成功|Read successfully|写入自定义层|Write to Custom Layer|读取自定义层|Read from Custom Layer",
-     ("PARTIAL", ours("screen_page.rs", "enviado e confirmado"),
-      "a escrita mostra frame e confirmação por read-back; sem os toasts de 'write ok'")),
+     r"写入自定义层|Write to Custom Layer", ("COVERED", ours_symbol(
+         "notice.rs", "pub struct Notice {"),
+      "a escrita termina numa linha só: Notice::landed quando o painel/leitura de volta confirma, "
+      "Notice::refused/io_failed/diverged com o NoticeCode quando não; a área vem de Domain")),
+    (r"读取成功|Read successfully|读取自定义层|Read from Custom Layer", ("PARTIAL", ours(
+        "keyboard.rs", "Ler da placa"),
+      "não há leitura da camada custom da tela nem toast de leitura: o único read é 'Ler da "
+      "placa' do keymap, que mostra o resultado na grade em vez de confirmar com uma mensagem")),
     (r"请稍候|Please wait|加载失败|Load Failed|保存失败|Please save after editing", ("PARTIAL", ours(
         "app.rs", "placa(s) encontrada(s)"), "status de espera/erro existe na barra; sem overlay de carregamento")),
     (r"^Fixed$|^固定$", ("PARTIAL", ours("keyboard.rs", "duas funções numa tecla"), "modo 'fixed' só é decodificado")),

@@ -315,6 +315,104 @@ pub(crate) fn apply_slot_action(
     }
 }
 
+/// Apply one menu action to every selected key. Pure like the single version,
+/// and it walks the selection in ascending slot order so repeated runs report
+/// the same count.
+pub(crate) fn apply_slot_action_many(
+    layer: &mut LayerView,
+    slots: &[u8],
+    action: SlotAction,
+    clipboard: &mut Option<u8>,
+) -> SlotEffect {
+    if slots.is_empty() {
+        return SlotEffect::Nothing("nenhuma tecla selecionada".to_string());
+    }
+    if slots.len() == 1 {
+        return apply_slot_action(layer, slots[0], action, clipboard);
+    }
+    match action {
+        SlotAction::Clear => {
+            let mut changed = 0;
+            for slot in slots {
+                if let Some(value) = layer.slots.get_mut(usize::from(*slot)) {
+                    if *value != KeySlot::None {
+                        *value = KeySlot::None;
+                        changed += 1;
+                    }
+                }
+            }
+            SlotEffect::Changed(format!("{changed} tecla(s) desabilitada(s) no rascunho"))
+        }
+        SlotAction::Restore => {
+            let mut changed = 0;
+            for slot in slots {
+                let index = usize::from(*slot);
+                if let (Some(value), Some(original)) = (
+                    layer.slots.get_mut(index),
+                    layer.original.get(index).copied(),
+                ) {
+                    if *value != original {
+                        *value = original;
+                        changed += 1;
+                    }
+                }
+            }
+            SlotEffect::Changed(format!(
+                "{changed} tecla(s) de volta ao valor lido (nada foi enviado)"
+            ))
+        }
+        SlotAction::Copy => {
+            // The clipboard holds one slot, so a group copy keeps the primary.
+            let slot = slots[0];
+            *clipboard = Some(slot);
+            SlotEffect::Copied(slot)
+        }
+        SlotAction::Paste => {
+            let Some(source) = *clipboard else {
+                return SlotEffect::Nothing("nenhuma função copiada".to_string());
+            };
+            let Some(value) = layer.slots.get(usize::from(source)).copied() else {
+                return SlotEffect::Nothing(format!("tecla {source} não existe mais"));
+            };
+            let mut changed = 0;
+            for slot in slots {
+                if *slot == source {
+                    continue;
+                }
+                if let Some(target) = layer.slots.get_mut(usize::from(*slot)) {
+                    *target = value;
+                    changed += 1;
+                }
+            }
+            SlotEffect::Changed(format!(
+                "{changed} tecla(s) receberam {} da tecla {source}",
+                crate::usage::slot_label(value)
+            ))
+        }
+        SlotAction::NextDirty => apply_slot_action(layer, slots[0], action, clipboard),
+    }
+}
+
+/// Put the pending `choice` on every selected key. Returns how many slots
+/// actually changed; the board is untouched.
+pub(crate) fn apply_choice_to_selection(
+    layer: &mut LayerView,
+    slots: &[u8],
+    choice: UsageCode,
+) -> usize {
+    let value = choice.to_slot();
+    let mut changed = 0;
+    for slot in slots {
+        if let Some(target) = layer.slots.get_mut(usize::from(*slot)) {
+            if *target != value {
+                *target = value;
+                changed += 1;
+            }
+        }
+    }
+    changed
+}
+
 /// Index of the HE65 V2 layout (`Common67_beat65`) in the extracted tables.
 pub(crate) fn default_layout_index() -> usize {
     crate::layouts::LAYOUTS
@@ -361,6 +459,11 @@ pub(crate) struct KeyboardPage {
     pub(crate) skip_history: bool,
     /// Slot copiado pelo menu do slot (a área de transferência da edição).
     pub(crate) slot_clipboard: Option<u8>,
+    /// Conjunto de teclas selecionadas (clique, Shift+clique e retângulo).
+    /// `selected_slot` continua sendo o cursor primário.
+    pub(crate) selection: crate::selection::Selection,
+    /// Retângulo de seleção em andamento, em pontos de tela.
+    pub(crate) drag: Option<(egui::Pos2, egui::Pos2)>,
     /// Formulário das teclas avançadas (DKS, MT, TGL, Fn Lock, Restore Key,
     /// System Key, Extended): campos, recusa e prévia.
     pub(crate) advanced: AdvancedForm,
@@ -406,6 +509,8 @@ impl Default for KeyboardPage {
             history: canvas::History::default(),
             skip_history: false,
             slot_clipboard: None,
+            selection: crate::selection::Selection::default(),
+            drag: None,
             advanced: AdvancedForm::default(),
             snapkey: crate::snapkey_page::SnapKeyForm::default(),
         }
@@ -559,6 +664,8 @@ impl GuiApp {
         self.profile = profile;
         self.pages.keyboard.layer = None;
         self.pages.keyboard.selected_slot = None;
+        self.pages.keyboard.selection.clear();
+        self.pages.keyboard.drag = None;
         self.pages.magnetic.clear();
         self.note(
             true,
@@ -998,9 +1105,14 @@ impl GuiApp {
             .inner_margin(egui::Margin::symmetric(12, 10))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                let selection_len = self.pages.keyboard.selection.len();
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let title = match slot {
+                        Some(slot) if selection_len > 1 => format!(
+                            "{selection_len} teclas selecionadas  ·  cursor na tecla {slot}{}",
+                            geo.map(|g| format!(" ({})", g.name)).unwrap_or_default()
+                        ),
                         Some(slot) => format!(
                             "Tecla {slot}{}",
                             geo.map(|g| format!("  ·  {}", g.name)).unwrap_or_default()
@@ -1085,6 +1197,20 @@ impl GuiApp {
                         }
                     }
                     ui.add_space(8.0);
+                    // Com N teclas selecionadas, a nova tecla vale para o
+                    // grupo inteiro; continua sendo rascunho.
+                    if selection_len > 1
+                        && ui
+                            .button(format!("Aplicar às {selection_len} selecionadas"))
+                            .on_hover_text(
+                                "coloca a nova tecla em todas as selecionadas no rascunho; a \
+                                 escrita continua no Confirmar, tecla por tecla",
+                            )
+                            .clicked()
+                    {
+                        self.apply_choice_to_selection();
+                    }
+                    ui.add_space(8.0);
                     // Menu do slot: o clique direito continua suprimido no
                     // canvas, então as ações moram aqui, num menu de verdade.
                     let mut picked: Option<SlotAction> = None;
@@ -1092,6 +1218,9 @@ impl GuiApp {
                     ui.menu_button("⋮", |ui| {
                         ui.label(
                             RichText::new(match slot {
+                                Some(slot) if selection_len > 1 => {
+                                    format!("{selection_len} teclas · cursor na tecla {slot}")
+                                }
                                 Some(slot) => format!("tecla {slot} · ações"),
                                 None => "nenhuma tecla selecionada".to_string(),
                             })
@@ -1113,10 +1242,14 @@ impl GuiApp {
                     })
                     .response
                     .on_hover_text("menu do slot: desabilitar, restaurar, copiar/colar, próxima alterada");
-                    if let (Some(action), Some(slot)) = (picked, slot) {
+                    if let Some(action) = picked {
+                        let mut slots: Vec<u8> = self.pages.keyboard.selection.slots().collect();
+                        if slots.is_empty() {
+                            slots.extend(slot);
+                        }
                         if let Some(layer) = self.pages.keyboard.layer.as_mut() {
                             let mut clipboard = self.pages.keyboard.slot_clipboard;
-                            let effect = apply_slot_action(layer, slot, action, &mut clipboard);
+                            let effect = apply_slot_action_many(layer, &slots, action, &mut clipboard);
                             self.pages.keyboard.slot_clipboard = clipboard;
                             match effect {
                                 SlotEffect::Changed(text) => self.note(true, text),
@@ -2202,7 +2335,8 @@ impl GuiApp {
                 Some(()) => DEMO_DISABLED.contains(&slot),
                 None => matches!(value, KeySlot::None),
             };
-            let selected = self.pages.keyboard.selected_slot == Some(slot);
+            let selected = self.pages.keyboard.selection.contains(slot)
+                || self.pages.keyboard.selected_slot == Some(slot);
             let label = usage::slot_label(value);
             let fn_text = fn_slots
                 .and_then(|slots| slots.get(slot as usize).copied())
@@ -2290,7 +2424,41 @@ impl GuiApp {
             }
         }
         if let Some(slot) = clicked {
-            self.select_slot(slot);
+            if ui.input(|input| input.modifiers.shift) {
+                self.toggle_slot_selection(slot);
+            } else {
+                self.select_slot(slot);
+            }
+        }
+        // Retângulo de seleção: um arrasto simples sobre a chapa (sem Space,
+        // que é o pan) seleciona toda tecla que ele toca. O gesto é lido do
+        // ponteiro, não da resposta de uma tecla: um arrasto que começa sobre
+        // um cap nunca chega à chapa. Nada aqui muda o rascunho.
+        let shift_held = ui.input(|input| input.modifiers.shift);
+        let press_origin = ui.input(|input| input.pointer.press_origin());
+        let pointer_down = ui.input(|input| input.pointer.primary_down());
+        let latest = ui.input(|input| input.pointer.latest_pos());
+        if let (Some(start), Some(current)) = (press_origin, latest) {
+            if plate.contains(start) && !space_held && current.distance(start) > 6.0 {
+                self.pages.keyboard.drag = Some((start, current));
+            }
+        }
+        if !pointer_down {
+            if let Some((start, end)) = self.pages.keyboard.drag.take() {
+                let rect = Rect::from_two_pos(start, end);
+                let slots = crate::selection::keys_in_rect(rect, origin, &metrics, layout.keys);
+                self.select_rect(&slots, shift_held);
+            }
+        }
+        if let Some((start, end)) = self.pages.keyboard.drag {
+            let rect = Rect::from_two_pos(start, end);
+            painter.rect_filled(rect, CornerRadius::same(2), p.accent.gamma_multiply(0.12));
+            painter.rect_stroke(
+                rect,
+                CornerRadius::same(2),
+                Stroke::new(1.0_f32, p.accent),
+                StrokeKind::Inside,
+            );
         }
         self.canvas_controls(ui, &theme);
     }
@@ -2424,7 +2592,8 @@ impl GuiApp {
                 } else {
                     cap(&label, 1.0, 20.0)
                 };
-                let selected = self.pages.keyboard.selected_slot == Some(slot);
+                let selected = self.pages.keyboard.selection.contains(slot)
+                    || self.pages.keyboard.selected_slot == Some(slot);
                 let text = RichText::new(format!("{slot:3} {short}"))
                     .monospace()
                     .size(theme.type_scale.micro);
@@ -2449,9 +2618,45 @@ impl GuiApp {
         });
     }
     pub(crate) fn select_slot(&mut self, slot: u8) {
+        self.pages.keyboard.selection.set(slot);
+        self.pages.keyboard.drag = None;
+        self.bind_cursor_to(slot);
+    }
+    /// Shift+click: add or remove one key without discarding the rest.
+    pub(crate) fn toggle_slot_selection(&mut self, slot: u8) {
+        self.pages.keyboard.selection.toggle(slot);
+        match self.pages.keyboard.selection.primary() {
+            Some(primary) => self.bind_cursor_to(primary),
+            None => {
+                self.pages.keyboard.selected_slot = None;
+                self.pages.keyboard.choice = UsageCode::Transparent;
+            }
+        }
+    }
+    /// A dragged rectangle: replace the set, or add to it when Shift is held.
+    pub(crate) fn select_rect(&mut self, slots: &[u8], extend: bool) {
+        let selection = &mut self.pages.keyboard.selection;
+        if extend {
+            selection.extend(slots.iter().copied());
+        } else {
+            selection.replace(slots.iter().copied());
+        }
+        match selection.primary() {
+            Some(primary) => self.bind_cursor_to(primary),
+            None => {
+                self.pages.keyboard.selected_slot = None;
+                self.pages.keyboard.choice = UsageCode::Transparent;
+            }
+        }
+        self.pages.keyboard.drag = None;
+    }
+    /// Point the slot editor at `slot` and load its value into the palette.
+    fn bind_cursor_to(&mut self, slot: u8) {
         self.pages.keyboard.selected_slot = Some(slot);
         if let Some(value) = self
-            .pages.keyboard.layer
+            .pages
+            .keyboard
+            .layer
             .as_ref()
             .and_then(|layer| layer.slots.get(slot as usize))
         {
@@ -2459,6 +2664,32 @@ impl GuiApp {
         } else {
             self.pages.keyboard.choice = UsageCode::Transparent;
         }
+    }
+    /// The pending `choice` on every selected key, as a draft. The count is
+    /// what the status line and the card report.
+    pub(crate) fn apply_choice_to_selection(&mut self) -> usize {
+        let slots: Vec<u8> = self.pages.keyboard.selection.slots().collect();
+        let Some(layer) = self.pages.keyboard.layer.as_mut() else {
+            self.note(false, "nenhuma camada carregada: nada a aplicar");
+            return 0;
+        };
+        let changed =
+            apply_choice_to_selection(layer, &slots, self.pages.keyboard.choice);
+        if changed == 0 {
+            self.note(
+                true,
+                "as teclas selecionadas já têm esse valor; nada mudou no rascunho",
+            );
+        } else {
+            self.note(
+                true,
+                format!(
+                    "{changed} tecla(s) receberam {} no rascunho (nada foi enviado)",
+                    crate::usage::slot_label(self.pages.keyboard.choice.to_slot())
+                ),
+            );
+        }
+        changed
     }
     /// The inventory of paths that exist in the repository but were never
     /// confirmed on hardware. It lives inside Sobre now; the top-bar switch is
@@ -2802,5 +3033,74 @@ mod slot_menu_tests {
             apply_slot_action(&mut layer, 5, SlotAction::NextDirty, &mut clipboard),
             SlotEffect::Select(127)
         );
+    }
+
+    #[test]
+    fn a_bulk_action_applies_to_every_selected_key_and_reports_the_count() {
+        let mut layer = layer();
+        let mut clipboard = None;
+        let slots = [0u8, 1, 2];
+        let before: Vec<KeySlot> = slots.iter().map(|slot| layer.slots[*slot as usize]).collect();
+        let effect = apply_slot_action_many(&mut layer, &slots, SlotAction::Clear, &mut clipboard);
+        match effect {
+            SlotEffect::Changed(text) => assert!(text.contains("3 tecla(s)"), "{text}"),
+            other => panic!("esperava Changed, veio {other:?}"),
+        }
+        for slot in slots {
+            assert_eq!(layer.slots[slot as usize], KeySlot::None);
+        }
+        // Restaurar devolve as três ao valor lido.
+        let effect = apply_slot_action_many(&mut layer, &slots, SlotAction::Restore, &mut clipboard);
+        assert!(matches!(effect, SlotEffect::Changed(text) if text.contains("3 tecla(s)")));
+        for (slot, original) in slots.iter().zip(before) {
+            assert_eq!(layer.slots[*slot as usize], original);
+        }
+        // Colar leva o valor copiado às três, sem tocar na tecla de origem.
+        clipboard = Some(0);
+        let source = layer.slots[0];
+        let effect = apply_slot_action_many(&mut layer, &[1, 2], SlotAction::Paste, &mut clipboard);
+        assert!(matches!(effect, SlotEffect::Changed(text) if text.contains("2 tecla(s)")));
+        assert_eq!(layer.slots[1], source);
+        assert_eq!(layer.slots[2], source);
+    }
+
+    #[test]
+    fn one_choice_reaches_the_whole_selection_as_a_draft_only() {
+        let mut layer = layer();
+        let original_layer = layer.clone();
+        let changed =
+            apply_choice_to_selection(&mut layer, &[7, 13, 19], UsageCode::Hid(0x1D));
+        assert_eq!(changed, 3);
+        for slot in [7u8, 13, 19] {
+            assert_eq!(layer.slots[slot as usize], KeySlot::Hid { usage: 0x1D });
+        }
+        // Tudo o que mudou veio do rascunho: o valor lido segue intacto.
+        assert_eq!(layer.original, original_layer.original);
+        // Rodar de novo não muda nada (o contador diz zero).
+        assert_eq!(
+            apply_choice_to_selection(&mut layer, &[7, 13, 19], UsageCode::Hid(0x1D)),
+            0
+        );
+    }
+
+    #[test]
+    fn the_page_selection_keeps_the_cursor_and_the_grid_in_step() {
+        let mut app = GuiApp::for_test();
+        app.pages.keyboard.layer = Some(LayerView::from_bytes(
+            Source::Capture,
+            0,
+            &layout::real_read(),
+        ));
+        app.select_slot(7);
+        assert_eq!(app.pages.keyboard.selection.len(), 1);
+        app.toggle_slot_selection(13);
+        app.toggle_slot_selection(19);
+        assert_eq!(app.pages.keyboard.selection.len(), 3);
+        assert_eq!(app.pages.keyboard.selected_slot, Some(19));
+        assert!(app.pages.keyboard.selection.contains(7));
+        // Remove o cursor: o primário volta para o menor membro.
+        app.toggle_slot_selection(19);
+        assert_eq!(app.pages.keyboard.selected_slot, Some(7));
+        assert_eq!(app.pages.keyboard.selection.len(), 2);
     }
 }
