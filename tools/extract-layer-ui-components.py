@@ -1208,16 +1208,30 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
                                "contínuo, liberação da roda, kill mode e perfil onboard",
                                "mouse_page.rs", "PERFORMANCE_FIELDS")
 
-    # 行程设置: a página do fornecedor edita travel/RT do mouse magnético. Nossa
-    # planilha (colunas travel/lift/RT/zona morta, ordenação por coluna e CSV
-    # somente-leitura) é do teclado gen2 — o painel do mouse magnético não existe.
+    # 行程设置: a página do fornecedor edita travel/RT do mouse magnético, por lado,
+    # em níveis. O cartão `mouse_magnetic_card` cobre press/release/RT/háptico com
+    # 0x9F de leitura e 0x42..0x48 de escrita. O que ele NÃO tem é o campo
+    # `顶部死区挡位` (top deadzone): o fornecedor o guarda só em localStorage, sem
+    # opcode (`ch585-codec/src/magnetic.rs`), e o bloco `is` pede ainda o teste de
+    # percurso ao vivo. As unidades que citam a zona morta não herdam o COVERED.
     if screen == "行程设置":
-        return anchored_symbol("PARTIAL",
-                               "a página do fornecedor edita o travel/RT do mouse magnético; a nossa "
-                               "planilha por tecla (colunas travel/lift/RT/zona morta, ordenação e CSV "
-                               "somente-leitura) é do teclado gen2 — não há painel de travel por botão "
-                               "L/R do mouse",
-                               "magnetic_page.rs", "pub fn table_fields")
+        if "顶部死区" in body:
+            extra = " e o teste de percurso ao vivo (行程测试) do bloco" if "行程测试" in body else ""
+            return anchored_symbol("PARTIAL",
+                                   "o travel do mouse magnético existe por lado, em níveis: press "
+                                   "1..=10, release 0..=9 com release <= press-1, RT 1..=5, "
+                                   "háptico 0..=5 e RT ligado/desligado (0x9F lê, 0x42..0x48 "
+                                   "escreve, com plano e confirmação); falta o campo 'top "
+                                   "deadzone', que o fornecedor guarda só em localStorage sem "
+                                   "opcode, e sem ele o press não respeita o piso do fornecedor"
+                                   + extra,
+                                   "mouse_magnetic.rs", "pub(crate) fn mouse_magnetic_card")
+        return anchored_symbol("COVERED",
+                               "travel/RT do mouse magnético por lado, em níveis: press 1..=10, "
+                               "release 0..=9 com release <= press-1, RT 1..=5, háptico 0..=5 e "
+                               "RT ligado/desligado; o 0x9F lê o bloco e o 0x42..0x48 escreve cada "
+                               "campo por lado, com plano, confirmação e releitura",
+                               "mouse_magnetic.rs", "pub(crate) fn mouse_magnetic_card")
 
     if screen == "行程校准":
         return anchored("PARTIAL",

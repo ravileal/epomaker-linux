@@ -1330,7 +1330,10 @@ CORRECTIONS = [
                                                                 "não é produzido: a seção Teclas avançadas grava DKS de um alvo com janela")),
     (r"当前按键已设置为高级键|current key is set to an advanced key|当前按键已绑定SnapKey|"
      r"current key is already bound|请先恢复已绑定的SnapKey|请先恢复按键", ("PARTIAL", ours(
-         "keyboard.rs", "Tecla Dupla"), "o valor especial é decodificado e rotulado; o diálogo de tecla avançada não existe")),
+         "keyboard.rs", "Tecla Dupla"),
+      "o SnapKey/MDS do fornecedor vincula duas teclas e exige restaurar antes de outro modo; "
+      "o editor já grava as teclas avançadas de um slot (DKS/MT/TGL/sistema), mas não tem o "
+      "vínculo de duas teclas nem o 'restaurar tecla' que ele pede")),
     (r"恢复出厂设置|恢复出厂提示文本|Restoring factory settings|Restore Factory", ("MISSING", None,
                                                                                    "sem comando de reset de fábrica nesta GUI")),
     (r"禁用按键说明文本|禁用鼠标说明文本|Select the key to disable|After selecting the key, click the \"Disable",
@@ -1548,14 +1551,40 @@ RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_R
      ("PARTIAL", ours("keyboard.rs", "Desabilitar a tecla"),
       "não há 'limpar' genérico: a função do slot é limpa por 'Desabilitar a tecla' no menu ⋮ "
       "(KeySlot::None), e o Confirmar decide o envio")),
-    (r"SnapKey|SNapKey|^MT$|^TGL$|^DKS$|tipText_|按住_单击|切换开关$|^Toggle Switch$|快速点按|双星|"
-     r"开关（持续）|开关（切换）|^Hold$|^Click$|^Long Press$|^Short Press$|^Rapid Fire$|^Continuous$|"
-     r"^Toggle$|^Press$|^Auto$|^Loop$|^Fixed$|^Fixed Interval$|^Press to Play$|"
-     r"One key implements 2 functions|two playback modes|bind two keys|Bind two selected keys|"
-     r"Current Binding Item|Current Disabled Item|Quick Remap|Adjust Key Time|Select any key to bind|"
-     r"Please select different keys|Please select key|Please select a key",
-     ("PARTIAL", ours("keyboard.rs", "duas funções numa tecla"),
-      "o codec lê o valor especial e o rotula; o editor não o produz (página 'Tecla Dupla' declara)")),
+    # Teclas avançadas: o editor grava DKS/MT/TGL e as quatro teclas de sistema.
+    # O que continua fora é o SnapKey (vínculo entre DUAS teclas, comandos 7/9),
+    # o modo 'Switch (Hold)' do TGL e os rótulos de modo de reprodução da luz.
+    (r"SnapKey|SNapKey|tipText_|绑定2个选定的按键|bind two keys|"
+     r"Bind two selected keys|two keys\. When both|请选择不同的按键|"
+     r"Please select different keys|Please select key|选择任意键进行绑定|"
+     r"Select any key to bind|当前绑定项|Current Binding Item|快捷改键|Quick Remap|"
+     r"Current Disabled Item",
+     ("PARTIAL", ours("keyboard.rs", "Teclas avançadas (DKS, MT, TGL"),
+      "o editor grava DKS/MT/TGL e as teclas de sistema como valor de uma tecla; o "
+      "SnapKey do fornecedor é um vínculo entre duas teclas (comandos 7/9: alternar ou "
+      "o último pressionado vence) e esse vínculo não existe no editor")),
+    (r"开关（持续）|Switch \(Hold\)",
+     ("PARTIAL", ours("advanced_form.rs", "TGL (troca de camada)"),
+      "o TGL do editor alterna a camada e fica preso (o 'Switch (Toggle)' do fornecedor); "
+      "o modo 'Switch (Hold)', que troca só enquanto a tecla está pressionada, não existe")),
+    (r"调整按键时间|Adjust Key Time",
+     ("COVERED", ours("keyboard.rs", "tempo (10-1000 ms, passo 10)"), None)),
+    (r"^MT$|^DKS$|按住_单击|快速点按|^Hold$|^Click$|^Long Press$|^Short Press$|"
+     r"^Rapid Fire$|^Continuous$|连点|two playback modes|单个按键实现2种功能|按住按键则",
+     ("COVERED", ours("advanced_form.rs", "MT (hold/tap)"),
+      "o formulário grava DKS e MT com alvo e janela de tempo: o toque dispara o alvo e a "
+      "retenção age na camada (MT) ou segue disparando (DKS)")),
+    (r"^TGL$|切换开关|^Toggle$|^Toggle Switch$|Switch \(Toggle\)",
+     ("COVERED", ours("advanced_form.rs", "TGL (troca de camada)"),
+      "o TGL grava a troca de camada nos quatro níveis do fornecedor")),
+    (r"^Loop$|^Fixed$|^Fixed Interval$|^Auto$|^Press$|^Press to Play$|"
+     r"^循环$|^固定$|^固定间隔$|^自动$|^按下$|^按下播放$",
+     ("PARTIAL", ours("light_page.rs", "Efeito"),
+      "rótulo do modo de reprodução da luz (循环/固定/自动/按下/固定间隔/按下播放); a aba "
+      "Iluminação escolhe efeito, velocidade, brilho e cor, sem lista de modos de reprodução")),
+    (r"双星追逐|Twin-star chase",
+     ("OUT_OF_SCOPE", None,
+      "descrição de efeito de luz gerado por IA na nuvem do fornecedor; IA fora do escopo")),
     (r"^Fn$|fn锁定|Fn Lock|Fn按键无法修改|Fn key cannot be modified|需要保留至少一个带有Fn|"
      r"harps a", ("MISSING", None, "não há trava/edição de Fn como tecla especial nesta GUI")),
     (r"按键已修改|Key has been modified|按键已删除|按键已录满|Key is full|Please save the keys|"
