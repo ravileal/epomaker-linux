@@ -69,6 +69,8 @@ pub mod rawtest_page;
 pub mod recoil_page;
 pub mod remap_page;
 pub mod screen;
+pub mod screen_artlib;
+pub mod screen_canvas;
 pub mod screen_page;
 pub mod selection;
 pub mod session;

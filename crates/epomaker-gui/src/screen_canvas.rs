@@ -1,0 +1,985 @@
+//! Prancheta de pixels da TELA — distinta da grade de LEDs do editor por tecla.
+//!
+//! O editor por tecla ([`crate::perkey`]) pinta *teclas* na grade medida: um
+//! retângulo por keycap. Esta prancheta pinta **pixels** na resolução que o
+//! catálogo da placa publica (320×172, 240×240, 394×142): pincel, borracha,
+//! balde, seleção de quadro e navegação de quadros, como a prancheta da aba
+//! Light/Device Screen do fornecedor.
+//!
+//! Duas regras de honestidade, as mesmas do resto da aba Tela:
+//!
+//! * **resolução só do registro**: [`ScreenCanvas::from_panel`] recebe o painel
+//!   que a placa declara. Sem painel publicado não existe canvas — a tela diz
+//!   que a resolução não é conhecida em vez de desenhar em 320×172 por conta
+//!   própria;
+//! * **nada no fio sem confirmação**: [`ScreenCanvas::plan`] monta o
+//!   [`ScreenPlan`] do encoder de imagem que já existe; quem envia é o diálogo
+//!   de sempre. A prancheta nunca abre HID.
+//!
+//! O balde preenche a região contígua da mesma cor, o quadro nunca fica sem
+//! pixels (limpar devolve preto) e a arte nunca fica sem quadro: "limpar todos"
+//! passa por [`ClearAllGuard`], que só limpa depois de armado.
+
+use std::path::Path;
+
+use crate::prancheta_import::{ImportRefusal, ImportedFrame};
+use crate::screen::{self, PixelFormat, ScreenPanel, ScreenPlan};
+
+/// Atraso mínimo de um quadro (0 no fio significa imagem estática).
+pub const MIN_DELAY_MS: u8 = 1;
+/// Maior atraso que o byte do frame aceita.
+pub const MAX_DELAY_MS: u8 = 255;
+/// Atraso com que um quadro novo nasce.
+pub const DEFAULT_DELAY_MS: u8 = 40;
+/// Teto de quadros da prancheta (o painel publica 50; 64 dá margem).
+pub const MAX_FRAMES: usize = 64;
+/// Teto de pixels de um quadro, o mesmo do importador de tela.
+pub const MAX_PIXELS: u64 = 4_000_000;
+/// Nenhum lado acima disto.
+pub const MAX_SIDE: u32 = 8_192;
+/// O aviso que continua em toda a aba Tela.
+pub const UNVERIFIED_WARNING: &str = "não verificado em hardware";
+
+/// O que o clique/arrasto faz na prancheta.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tool {
+    /// Pinta a cor escolhida no pixel.
+    #[default]
+    Brush,
+    /// Devolve o pixel a preto (o painel apagado).
+    Eraser,
+    /// Preenche a região contígua da mesma cor.
+    Bucket,
+}
+
+impl Tool {
+    pub const ALL: [Tool; 3] = [Tool::Brush, Tool::Eraser, Tool::Bucket];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Tool::Brush => "Pincel",
+            Tool::Eraser => "Borracha",
+            Tool::Bucket => "Balde",
+        }
+    }
+}
+
+/// Por que a prancheta não pôde ser criada.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CanvasError {
+    /// A placa não publica resolução de tela: não se desenha nada.
+    UnknownResolution,
+    /// Geometria recusada por zero, lado grande ou pixels demais.
+    Resolution { width: u32, height: u32 },
+    /// O painel declara mais quadros do que a prancheta guarda.
+    Frames { frames: usize, max: usize },
+}
+
+impl std::fmt::Display for CanvasError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CanvasError::UnknownResolution => write!(
+                formatter,
+                "a placa não publica resolução de tela: a prancheta não desenha em cima de \
+                 uma geometria inventada"
+            ),
+            CanvasError::Resolution { width, height } => write!(
+                formatter,
+                "{width}×{height} não é uma resolução de tela válida (limite de {MAX_SIDE} por \
+                 lado e {MAX_PIXELS} pixels)"
+            ),
+            CanvasError::Frames { frames, max } => write!(
+                formatter,
+                "o painel declara {frames} quadro(s); a prancheta guarda até {max}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for CanvasError {}
+
+/// Um quadro pintado: RGB de 3 bytes por pixel, linha a linha, e o atraso.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CanvasFrame {
+    /// `width * height * 3` bytes, RGB, sem padding.
+    pub pixels: Vec<u8>,
+    /// Atraso em ms, sempre `1..=255`.
+    pub delay_ms: u8,
+}
+
+impl CanvasFrame {
+    pub fn blank(width: u16, height: u16) -> Self {
+        Self {
+            pixels: vec![0u8; usize::from(width) * usize::from(height) * 3],
+            delay_ms: DEFAULT_DELAY_MS,
+        }
+    }
+}
+
+/// Retrato serializável de um quadro (pixels crus + atraso).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CanvasFrameSnapshot {
+    pub pixels: Vec<u8>,
+    pub delay_ms: u8,
+}
+
+/// Retrato serializável da prancheta inteira.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CanvasSnapshot {
+    pub frames: Vec<CanvasFrameSnapshot>,
+}
+
+/// Confirmação de "limpar todos os quadros".
+///
+/// O botão só arma; a limpeza exige um segundo gesto. Sem isso, um clique
+/// acidental apagaria a obra inteira.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClearAllGuard {
+    armed: bool,
+}
+
+impl ClearAllGuard {
+    pub fn new() -> Self {
+        Self { armed: false }
+    }
+
+    pub fn is_armed(&self) -> bool {
+        self.armed
+    }
+
+    pub fn arm(&mut self) {
+        self.armed = true;
+    }
+
+    pub fn cancel(&mut self) {
+        self.armed = false;
+    }
+
+    /// Consome a armação; `true` quando a limpeza pode acontecer.
+    fn take(&mut self) -> bool {
+        let armed = self.armed;
+        self.armed = false;
+        armed
+    }
+}
+
+/// O que a prévia mostra abaixo do quadro: taxa e contagem, cada uma ligável.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PreviewInfo {
+    pub show_rate: bool,
+    pub show_count: bool,
+}
+
+impl Default for PreviewInfo {
+    fn default() -> Self {
+        Self {
+            show_rate: true,
+            show_count: true,
+        }
+    }
+}
+
+impl PreviewInfo {
+    pub fn toggle_rate(&mut self) {
+        self.show_rate = !self.show_rate;
+    }
+
+    pub fn toggle_count(&mut self) {
+        self.show_count = !self.show_count;
+    }
+
+    /// A linha da prévia, respeitando os dois interruptores.
+    pub fn label(&self, index: usize, total: usize, delay_ms: u8) -> String {
+        let mut parts = Vec::new();
+        if self.show_count {
+            parts.push(format!("quadro {} de {}", index + 1, total.max(1)));
+        }
+        if self.show_rate {
+            parts.push(format!(
+                "{:.1} fps · {} ms",
+                screen::fps_from_delay(delay_ms),
+                delay_ms
+            ));
+        }
+        if parts.is_empty() {
+            "prévia".to_string()
+        } else {
+            parts.join(" · ")
+        }
+    }
+}
+
+/// Por que a importação de arquivo foi recusada, sem pintar nada.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ScreenImportError {
+    /// O decodificador recusou formato, tamanho ou bytes.
+    Refused(ImportRefusal),
+    /// O arquivo tem mais quadros do que a prancheta guarda.
+    Frames { frames: usize, max: usize },
+    /// Nenhum quadro para pintar.
+    Empty,
+}
+
+impl std::fmt::Display for ScreenImportError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ScreenImportError::Refused(refusal) => write!(formatter, "{refusal}"),
+            ScreenImportError::Frames { frames, max } => write!(
+                formatter,
+                "o arquivo tem {frames} quadro(s); a prancheta aceita até {max}"
+            ),
+            ScreenImportError::Empty => write!(formatter, "arquivo sem quadro para importar"),
+        }
+    }
+}
+
+impl std::error::Error for ScreenImportError {}
+
+/// A prancheta: geometria publicada, quadros e o quadro em edição.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScreenCanvas {
+    width: u16,
+    height: u16,
+    max_frames: usize,
+    frames: Vec<CanvasFrame>,
+    current: usize,
+}
+
+impl ScreenCanvas {
+    /// Cria a prancheta a partir do painel que a placa publica.
+    ///
+    /// `None` é o estado honesto de resolução desconhecida: nenhum bitmap é
+    /// alocado e a tela explica o motivo. É o único construtor público — não
+    /// existe `new(320, 172)` que fabrique uma geometria sem o registro.
+    pub fn from_panel(panel: Option<ScreenPanel>) -> Result<Self, CanvasError> {
+        let Some(panel) = panel else {
+            return Err(CanvasError::UnknownResolution);
+        };
+        let width = u32::from(panel.width);
+        let height = u32::from(panel.height);
+        let pixels = u64::from(width).saturating_mul(u64::from(height));
+        if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE || pixels > MAX_PIXELS {
+            return Err(CanvasError::Resolution { width, height });
+        }
+        let max_frames = usize::from(panel.max_frames).min(MAX_FRAMES);
+        if max_frames == 0 {
+            return Err(CanvasError::Frames { frames: 0, max: MAX_FRAMES });
+        }
+        Ok(Self {
+            width: panel.width,
+            height: panel.height,
+            max_frames,
+            frames: vec![CanvasFrame::blank(panel.width, panel.height)],
+            current: 0,
+        })
+    }
+
+    pub fn width(&self) -> u16 {
+        self.width
+    }
+
+    pub fn height(&self) -> u16 {
+        self.height
+    }
+
+    pub fn max_frames(&self) -> usize {
+        self.max_frames
+    }
+
+    pub fn len(&self) -> usize {
+        self.frames.len()
+    }
+
+    /// Sempre há ao menos um quadro.
+    pub fn is_empty(&self) -> bool {
+        false
+    }
+
+    pub fn selected(&self) -> usize {
+        self.current
+    }
+
+    pub fn frames(&self) -> &[CanvasFrame] {
+        &self.frames
+    }
+
+    pub fn current(&self) -> &CanvasFrame {
+        &self.frames[self.current]
+    }
+
+    /// Índice do quadro em edição; fora da faixa é preso ao último.
+    pub fn select(&mut self, index: usize) {
+        self.current = index.min(self.frames.len() - 1);
+    }
+
+    fn pixel_at(&self, x: u32, y: u32) -> Option<usize> {
+        if x >= u32::from(self.width) || y >= u32::from(self.height) {
+            return None;
+        }
+        Some((y as usize * usize::from(self.width) + x as usize) * 3)
+    }
+
+    /// Pinta um pixel da camada única. `false` fora da tela.
+    pub fn paint(&mut self, x: u32, y: u32, color: [u8; 3]) -> bool {
+        let Some(at) = self.pixel_at(x, y) else {
+            return false;
+        };
+        let frame = &mut self.frames[self.current];
+        frame.pixels[at..at + 3].copy_from_slice(&color);
+        true
+    }
+
+    /// Apaga um pixel (preto, o painel apagado). `false` fora da tela.
+    pub fn erase(&mut self, x: u32, y: u32) -> bool {
+        self.paint(x, y, [0, 0, 0])
+    }
+
+    fn color_at(&self, x: u32, y: u32) -> Option<[u8; 3]> {
+        let at = self.pixel_at(x, y)?;
+        let pixels = &self.frames[self.current].pixels;
+        Some([pixels[at], pixels[at + 1], pixels[at + 2]])
+    }
+
+    /// Balde: preenche a região contígua que tem exatamente a cor do pixel
+    /// clicado. Cor igual à nova não muda nada (`false`). Fora da tela também.
+    pub fn bucket_fill(&mut self, x: u32, y: u32, color: [u8; 3]) -> bool {
+        let Some(target) = self.color_at(x, y) else {
+            return false;
+        };
+        if target == color {
+            return false;
+        }
+        let width = usize::from(self.width);
+        let height = usize::from(self.height);
+        let mut visited = vec![false; width * height];
+        let mut stack = vec![(x as usize, y as usize)];
+        let mut changed = false;
+        while let Some((cx, cy)) = stack.pop() {
+            let index = cy * width + cx;
+            if visited[index] {
+                continue;
+            }
+            visited[index] = true;
+            let at = index * 3;
+            let pixels = &self.frames[self.current].pixels;
+            if pixels[at..at + 3] != target {
+                continue;
+            }
+            let frame = &mut self.frames[self.current];
+            frame.pixels[at..at + 3].copy_from_slice(&color);
+            changed = true;
+            if cx > 0 {
+                stack.push((cx - 1, cy));
+            }
+            if cx + 1 < width {
+                stack.push((cx + 1, cy));
+            }
+            if cy > 0 {
+                stack.push((cx, cy - 1));
+            }
+            if cy + 1 < height {
+                stack.push((cx, cy + 1));
+            }
+        }
+        changed
+    }
+
+    /// Aplica a ferramenta a um pixel (o balde só no clique, não no arrasto).
+    pub fn apply(&mut self, tool: Tool, x: u32, y: u32, color: [u8; 3]) -> bool {
+        match tool {
+            Tool::Brush => self.paint(x, y, color),
+            Tool::Eraser => self.erase(x, y),
+            Tool::Bucket => self.bucket_fill(x, y, color),
+        }
+    }
+
+    /// Pinta (ou apaga) a linha entre dois pixels, para o arrasto não deixar
+    /// buracos quando o ponteiro pula.
+    pub fn stroke_line(
+        &mut self,
+        tool: Tool,
+        from: (u32, u32),
+        to: (u32, u32),
+        color: [u8; 3],
+    ) -> usize {
+        if matches!(tool, Tool::Bucket) {
+            return usize::from(self.apply(tool, to.0, to.1, color));
+        }
+        let (mut x0, mut y0) = (i64::from(from.0), i64::from(from.1));
+        let (x1, y1) = (i64::from(to.0), i64::from(to.1));
+        let dx = (x1 - x0).abs();
+        let sx = if x0 < x1 { 1 } else { -1 };
+        let dy = -(y1 - y0).abs();
+        let sy = if y0 < y1 { 1 } else { -1 };
+        let mut error = dx + dy;
+        let mut painted = 0;
+        loop {
+            if x0 >= 0 && y0 >= 0 {
+                if self.apply(tool, x0 as u32, y0 as u32, color) {
+                    painted += 1;
+                }
+            }
+            if x0 == x1 && y0 == y1 {
+                break;
+            }
+            let twice = 2 * error;
+            if twice >= dy {
+                error += dy;
+                x0 += sx;
+            }
+            if twice <= dx {
+                error += dx;
+                y0 += sy;
+            }
+        }
+        painted
+    }
+
+    /// Quadro novo apagado logo depois do atual, selecionado. `None` no teto.
+    pub fn add_frame(&mut self) -> Option<usize> {
+        if self.frames.len() >= self.max_frames {
+            return None;
+        }
+        let at = self.current + 1;
+        self.frames
+            .insert(at, CanvasFrame::blank(self.width, self.height));
+        self.current = at;
+        Some(at)
+    }
+
+    /// Cópia do quadro atual logo depois dele, selecionada. `None` no teto.
+    pub fn duplicate_frame(&mut self) -> Option<usize> {
+        if self.frames.len() >= self.max_frames {
+            return None;
+        }
+        let at = self.current + 1;
+        let copy = self.frames[self.current].clone();
+        self.frames.insert(at, copy);
+        self.current = at;
+        Some(at)
+    }
+
+    /// Remove o quadro atual; o último não sai (a arte nunca fica vazia).
+    pub fn remove_frame(&mut self) -> bool {
+        if self.frames.len() <= 1 {
+            return false;
+        }
+        self.frames.remove(self.current);
+        if self.current >= self.frames.len() {
+            self.current = self.frames.len() - 1;
+        }
+        true
+    }
+
+    /// Move um quadro e mantém a seleção nele.
+    pub fn move_frame(&mut self, from: usize, to: usize) -> bool {
+        if from >= self.frames.len() || to >= self.frames.len() || from == to {
+            return false;
+        }
+        let frame = self.frames.remove(from);
+        self.frames.insert(to, frame);
+        self.current = to;
+        true
+    }
+
+    /// Ajusta o atraso ao byte do fio, `1..=255`.
+    pub fn set_delay(&mut self, index: usize, ms: u16) -> Option<u8> {
+        let frame = self.frames.get_mut(index)?;
+        let applied = ms.clamp(u16::from(MIN_DELAY_MS), u16::from(MAX_DELAY_MS)) as u8;
+        frame.delay_ms = applied;
+        Some(applied)
+    }
+
+    /// Apaga o quadro atual (preto), mantendo o atraso.
+    pub fn clear_frame(&mut self) {
+        let frame = &mut self.frames[self.current];
+        let delay = frame.delay_ms;
+        frame.pixels.fill(0);
+        frame.delay_ms = delay;
+    }
+
+    /// "Limpar todos os quadros", com confirmação: só limpa com o guarda
+    /// armado, e deixa **um** quadro apagado (a obra nunca fica sem quadro).
+    /// Devolve `true` quando limpou.
+    pub fn clear_all(&mut self, guard: &mut ClearAllGuard) -> bool {
+        if !guard.take() {
+            return false;
+        }
+        self.frames = vec![CanvasFrame::blank(self.width, self.height)];
+        self.current = 0;
+        true
+    }
+
+    /// RGB do quadro `index`, para textura/planejamento.
+    pub fn frame_rgb(&self, index: usize) -> Option<&[u8]> {
+        self.frames.get(index).map(|frame| frame.pixels.as_slice())
+    }
+
+    /// Todos os quadros prontos para o encoder de imagem, na ordem.
+    pub fn frames_for_plan(&self) -> Vec<(Vec<u8>, u8)> {
+        self.frames
+            .iter()
+            .map(|frame| (frame.pixels.clone(), frame.delay_ms))
+            .collect()
+    }
+
+    /// Quadro visível em `elapsed_ms`, respeitando o atraso de cada um.
+    pub fn preview_index(&self, elapsed_ms: u64) -> usize {
+        let total: u64 = self
+            .frames
+            .iter()
+            .map(|frame| u64::from(frame.delay_ms.max(1)))
+            .sum();
+        if total == 0 {
+            return 0;
+        }
+        let mut left = elapsed_ms % total;
+        for (index, frame) in self.frames.iter().enumerate() {
+            let delay = u64::from(frame.delay_ms.max(1));
+            if left < delay {
+                return index;
+            }
+            left -= delay;
+        }
+        self.frames.len() - 1
+    }
+
+    /// Impressão digital do conteúdo (pixels e atrasos), para invalidar a
+    /// textura da prévia sem recomputar todo o bitmap.
+    pub fn fingerprint(&self) -> u64 {
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut eat = |byte: u8| {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x100_0000_01b3);
+        };
+        for frame in &self.frames {
+            eat(frame.delay_ms);
+            for byte in &frame.pixels {
+                eat(*byte);
+            }
+        }
+        hash
+    }
+
+    pub fn snapshot(&self) -> CanvasSnapshot {
+        CanvasSnapshot {
+            frames: self
+                .frames
+                .iter()
+                .map(|frame| CanvasFrameSnapshot {
+                    pixels: frame.pixels.clone(),
+                    delay_ms: frame.delay_ms,
+                })
+                .collect(),
+        }
+    }
+
+    /// Reconstrói a prancheta de um retrato, validando tudo antes de trocar
+    /// qualquer quadro: contagem, tamanho dos pixels e atraso.
+    pub fn restore(&mut self, snapshot: &CanvasSnapshot) -> Result<(), String> {
+        if snapshot.frames.is_empty() {
+            return Err("obra sem quadro nenhum: nada foi carregado".to_string());
+        }
+        if snapshot.frames.len() > self.max_frames {
+            return Err(format!(
+                "{} quadros: a prancheta guarda no máximo {}; nada foi carregado",
+                snapshot.frames.len(),
+                self.max_frames
+            ));
+        }
+        let expected = usize::from(self.width) * usize::from(self.height) * 3;
+        let mut frames = Vec::with_capacity(snapshot.frames.len());
+        for (index, frame) in snapshot.frames.iter().enumerate() {
+            if frame.pixels.len() != expected {
+                return Err(format!(
+                    "quadro {index}: {} B de RGB, esperado {expected} ({}×{}×3); nada foi \
+                     carregado",
+                    frame.pixels.len(),
+                    self.width,
+                    self.height
+                ));
+            }
+            if frame.delay_ms < MIN_DELAY_MS || frame.delay_ms > MAX_DELAY_MS {
+                return Err(format!(
+                    "quadro {index}: atraso {} ms fora de {MIN_DELAY_MS}..={MAX_DELAY_MS}; \
+                     nada foi carregado",
+                    frame.delay_ms
+                ));
+            }
+            frames.push(CanvasFrame {
+                pixels: frame.pixels.clone(),
+                delay_ms: frame.delay_ms,
+            });
+        }
+        self.frames = frames;
+        self.current = 0;
+        Ok(())
+    }
+
+    /// Divide um GIF (ou lê PNG/BMP como um quadro) e pinta os quadros na
+    /// prancheta, redimensionando cada um para a resolução do painel.
+    ///
+    /// A recusa é tipada e não pinta nada. Importar substitui a sequência
+    /// inteira: um GIF de N quadros vira N quadros, como no editor por tecla.
+    pub fn import_file(&mut self, path: &Path) -> Result<usize, ScreenImportError> {
+        let imported = crate::prancheta_import::load(path).map_err(ScreenImportError::Refused)?;
+        self.import_frames(&imported)
+    }
+
+    /// Pinta quadros já decodificados, redimensionados para o painel.
+    pub fn import_frames(
+        &mut self,
+        imported: &ImportedFrame,
+    ) -> Result<usize, ScreenImportError> {
+        if imported.frames.is_empty() {
+            return Err(ScreenImportError::Empty);
+        }
+        if imported.frames.len() > self.max_frames {
+            return Err(ScreenImportError::Frames {
+                frames: imported.frames.len(),
+                max: self.max_frames,
+            });
+        }
+        let mut frames = Vec::with_capacity(imported.frames.len());
+        for (rgb, delay) in &imported.frames {
+            let scaled = scale_rgb(
+                rgb,
+                imported.width,
+                imported.height,
+                u32::from(self.width),
+                u32::from(self.height),
+            );
+            frames.push(CanvasFrame {
+                pixels: scaled,
+                delay_ms: (*delay).clamp(MIN_DELAY_MS, MAX_DELAY_MS),
+            });
+        }
+        if frames.iter().any(|frame| frame.pixels.len() != usize::from(self.width) * usize::from(self.height) * 3) {
+            return Err(ScreenImportError::Empty);
+        }
+        self.frames = frames;
+        self.current = 0;
+        Ok(self.frames.len())
+    }
+
+    /// Monta o plano pelo encoder de imagem de sempre. `panel` é o que a placa
+    /// publica; `None` é estado vazio honesto, sem byte montado.
+    pub fn plan(
+        &self,
+        panel: Option<ScreenPanel>,
+        vendor_id: u16,
+        product_id: u16,
+        model: &str,
+        format: PixelFormat,
+        dry_run: bool,
+    ) -> Result<ScreenPlan, String> {
+        let panel = panel.ok_or_else(|| {
+            "a placa detectada não publica tela: nenhum plano foi montado e nenhuma geometria \
+             foi inventada"
+                .to_string()
+        })?;
+        if panel.width != self.width || panel.height != self.height {
+            return Err(format!(
+                "a prancheta é {}×{} e o painel desta placa é {}×{}; nada foi montado",
+                self.width, self.height, panel.width, panel.height
+            ));
+        }
+        let frames = self.frames_for_plan();
+        screen::plan_for_frames(
+            vendor_id,
+            product_id,
+            model,
+            u32::from(self.width),
+            u32::from(self.height),
+            &frames,
+            format,
+            format!(
+                "prancheta da tela · {} quadro(s) · {}×{}",
+                frames.len(),
+                self.width,
+                self.height
+            ),
+            dry_run,
+        )
+    }
+}
+
+/// Redimensiona um RGB com vizinho mais próximo para a resolução do painel.
+fn scale_rgb(source: &[u8], source_w: u32, source_h: u32, target_w: u32, target_h: u32) -> Vec<u8> {
+    let target_len = target_w as usize * target_h as usize * 3;
+    if source_w == 0 || source_h == 0 || source.len() < source_w as usize * source_h as usize * 3 {
+        return vec![0u8; target_len];
+    }
+    if source_w == target_w && source_h == target_h {
+        return source[..target_len.min(source.len())].to_vec();
+    }
+    let mut out = vec![0u8; target_len];
+    for y in 0..target_h {
+        let sy = (u64::from(y) * u64::from(source_h) / u64::from(target_h)) as usize;
+        for x in 0..target_w {
+            let sx = (u64::from(x) * u64::from(source_w) / u64::from(target_w)) as usize;
+            let from = (sy * source_w as usize + sx) * 3;
+            let to = (y as usize * target_w as usize + x as usize) * 3;
+            out[to..to + 3].copy_from_slice(&source[from..from + 3]);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use epomaker_backup::screen_import::ScreenFormat;
+
+    fn panel() -> ScreenPanel {
+        ScreenPanel::KEYBOARD_320X172
+    }
+
+    fn canvas() -> ScreenCanvas {
+        ScreenCanvas::from_panel(Some(panel())).expect("painel publicado")
+    }
+
+    #[test]
+    fn unknown_resolution_creates_no_canvas_and_paints_nothing() {
+        let error = ScreenCanvas::from_panel(None).expect_err("sem painel não há desenho");
+        assert_eq!(error, CanvasError::UnknownResolution);
+        assert!(error.to_string().contains("não publica resolução"));
+        assert!(error.to_string().contains("inventada"));
+        // Uma resolução fora do contrato também é recusada antes de alocar.
+        let panel = ScreenPanel::new(9_000, 10, 10, 1).expect("painel cru aceita 9000");
+        assert!(matches!(
+            ScreenCanvas::from_panel(Some(panel)),
+            Err(CanvasError::Resolution { .. })
+        ));
+    }
+
+    #[test]
+    fn the_brush_changes_the_frame_and_the_eraser_returns_it_to_black() {
+        let mut canvas = canvas();
+        assert!(canvas.paint(4, 3, [10, 20, 30]));
+        assert_eq!(canvas.color_at(4, 3), Some([10, 20, 30]));
+        assert!(canvas.erase(4, 3));
+        assert_eq!(canvas.color_at(4, 3), Some([0, 0, 0]));
+        // Fora da tela nada é inventado.
+        assert!(!canvas.paint(u32::from(canvas.width()), 0, [1, 2, 3]));
+        assert!(!canvas.paint(0, u32::from(canvas.height()), [1, 2, 3]));
+        // O arrasto pinta a linha entre os dois pixels, sem buraco.
+        let painted = canvas.stroke_line(Tool::Brush, (0, 0), (9, 9), [7, 8, 9]);
+        assert_eq!(painted, 10);
+        assert_eq!(canvas.color_at(0, 0), Some([7, 8, 9]));
+        assert_eq!(canvas.color_at(9, 9), Some([7, 8, 9]));
+    }
+
+    #[test]
+    fn the_bucket_fills_only_the_contiguous_region_of_the_same_colour() {
+        let mut canvas = canvas();
+        // Quadro apagado: o balde pinta a tela inteira de uma cor.
+        assert!(canvas.bucket_fill(0, 0, [0x11, 0x22, 0x33]));
+        let total = usize::from(canvas.width()) * usize::from(canvas.height());
+        assert!(canvas
+            .current()
+            .pixels
+            .chunks_exact(3)
+            .all(|pixel| pixel == [0x11, 0x22, 0x33]));
+        // Uma parede de cima a baixo separa duas regiões: só a região tocada
+        // muda.
+        for y in 0..u32::from(canvas.height()) {
+            canvas.paint(5, y, [0, 0, 0]);
+        }
+        assert!(canvas.bucket_fill(0, 0, [9, 9, 9]));
+        assert_eq!(canvas.color_at(0, 0), Some([9, 9, 9]));
+        assert_eq!(canvas.color_at(6, 0), Some([0x11, 0x22, 0x33]));
+        assert_eq!(canvas.color_at(5, 0), Some([0, 0, 0]), "a parede não muda");
+        assert_eq!(canvas.current().pixels.len(), total * 3);
+        // Cor igual não muda nada.
+        assert!(!canvas.bucket_fill(0, 0, [9, 9, 9]));
+    }
+
+    #[test]
+    fn frames_never_go_empty_and_clear_all_needs_confirmation() {
+        let mut canvas = canvas();
+        canvas.paint(1, 1, [1, 2, 3]);
+        canvas.add_frame().expect("quadro novo");
+        assert_eq!(canvas.len(), 2);
+        canvas.paint(1, 1, [4, 5, 6]);
+        let mut guard = ClearAllGuard::new();
+        // Sem armar, limpar não faz nada.
+        assert!(!canvas.clear_all(&mut guard));
+        assert_eq!(canvas.len(), 2);
+        assert_eq!(canvas.color_at(1, 1), Some([4, 5, 6]));
+        // Armado, limpa e deixa exatamente um quadro apagado.
+        guard.arm();
+        assert!(guard.is_armed());
+        assert!(canvas.clear_all(&mut guard));
+        assert_eq!(canvas.len(), 1, "a obra nunca fica sem quadro");
+        assert_eq!(canvas.selected(), 0);
+        assert_eq!(canvas.color_at(1, 1), Some([0, 0, 0]));
+        assert!(!guard.is_armed(), "o guarda é consumido");
+        // O último quadro também não sai pelo botão de remover.
+        assert!(!canvas.remove_frame());
+        // Cancelar desarma sem limpar.
+        guard.arm();
+        guard.cancel();
+        assert!(!canvas.clear_all(&mut guard));
+    }
+
+    /// Um GIF89a de 1×1 com `frames` imagens, 100 ms cada.
+    fn tiny_gif(frames: usize) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(b"GIF89a");
+        out.extend_from_slice(&[0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00]);
+        out.extend_from_slice(&[0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF]);
+        for _ in 0..frames {
+            out.extend_from_slice(&[0x21, 0xF9, 0x04, 0x00, 0x0A, 0x00, 0x00, 0x00]);
+            out.extend_from_slice(&[0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]);
+            out.extend_from_slice(&[0x02, 0x02, 0x44, 0x01, 0x00]);
+        }
+        out.push(0x3B);
+        out
+    }
+
+    #[test]
+    fn a_real_gif_file_is_split_into_its_frames_on_import() {
+        let dir = std::env::temp_dir();
+        let path = dir.join(format!("epomaker-gui-canvas-{}.gif", std::process::id()));
+        std::fs::write(&path, tiny_gif(3)).expect("escreve gif");
+        let mut canvas = canvas();
+        let frames = canvas.import_file(&path).expect("gif válido");
+        assert_eq!(frames, 3, "três imagens no arquivo viram três quadros");
+        assert_eq!(canvas.len(), 3);
+        assert!(canvas.frames().iter().all(|frame| frame.delay_ms == 100));
+        // O quadro é redimensionado para a resolução do painel, não para 1×1.
+        assert_eq!(
+            canvas.frames()[0].pixels.len(),
+            usize::from(canvas.width()) * usize::from(canvas.height()) * 3
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_gif_with_three_frames_becomes_three_screen_frames() {
+        let mut canvas = canvas();
+        let width = 4u32;
+        let height = 2u32;
+        let frames = vec![
+            (vec![0x10u8; (width * height * 3) as usize], 40),
+            (vec![0x20u8; (width * height * 3) as usize], 80),
+            (vec![0x30u8; (width * height * 3) as usize], 120),
+        ];
+        let imported = ImportedFrame {
+            format: ScreenFormat::Gif,
+            width,
+            height,
+            frames,
+        };
+        let painted = canvas.import_frames(&imported).expect("três quadros");
+        assert_eq!(painted, 3);
+        assert_eq!(canvas.len(), 3);
+        assert_eq!(canvas.frames()[1].delay_ms, 80);
+        // Redimensionado para a resolução do painel, não para 4×2.
+        assert_eq!(
+            canvas.frames()[0].pixels.len(),
+            usize::from(canvas.width()) * usize::from(canvas.height()) * 3
+        );
+        assert_eq!(canvas.color_at(0, 0), Some([0x10, 0x10, 0x10]));
+        canvas.select(2);
+        assert_eq!(canvas.color_at(0, 0), Some([0x30, 0x30, 0x30]));
+        // Mais quadros do que a prancheta guarda: recusa tipada, nada pintado.
+        let too_many = ImportedFrame {
+            format: ScreenFormat::Gif,
+            width,
+            height,
+            frames: vec![(vec![0u8; 24], 10); canvas.max_frames() + 1],
+        };
+        assert_eq!(
+            canvas.import_frames(&too_many),
+            Err(ScreenImportError::Frames {
+                frames: canvas.max_frames() + 1,
+                max: canvas.max_frames()
+            })
+        );
+        assert_eq!(canvas.len(), 3, "a recusa não troca os quadros");
+    }
+
+    #[test]
+    fn the_preview_label_hides_and_shows_rate_and_count() {
+        let mut info = PreviewInfo::default();
+        assert!(info.show_rate && info.show_count);
+        let full = info.label(1, 5, 40);
+        assert!(full.contains("quadro 2 de 5"), "{full}");
+        assert!(full.contains("25.0 fps"), "{full}");
+        info.toggle_rate();
+        let no_rate = info.label(1, 5, 40);
+        assert!(no_rate.contains("quadro 2 de 5"), "{no_rate}");
+        assert!(!no_rate.contains("fps"), "{no_rate}");
+        info.toggle_count();
+        assert_eq!(info.label(1, 5, 40), "prévia");
+        info.toggle_count();
+        assert!(info.label(1, 5, 40).contains("quadro 2 de 5"));
+    }
+
+    #[test]
+    fn the_preview_follows_each_frame_delay() {
+        let mut canvas = canvas();
+        canvas.set_delay(0, 100).expect("atraso");
+        canvas.add_frame().expect("quadro");
+        canvas.set_delay(1, 200).expect("atraso");
+        assert_eq!(canvas.preview_index(0), 0);
+        assert_eq!(canvas.preview_index(99), 0);
+        assert_eq!(canvas.preview_index(100), 1);
+        assert_eq!(canvas.preview_index(299), 1);
+        assert_eq!(canvas.preview_index(300), 0);
+    }
+
+    #[test]
+    fn the_plan_is_the_image_encoder_and_sends_nothing_without_confirmation() {
+        let mut canvas = canvas();
+        canvas.paint(0, 0, [255, 0, 0]);
+        canvas.add_frame().expect("quadro");
+        canvas.paint(0, 0, [0, 255, 0]);
+        let plan = canvas
+            .plan(Some(panel()), 0x3151, 0x5030, "RT85", PixelFormat::Rgb565, true)
+            .expect("plano");
+        assert!(plan.dry_run);
+        assert_eq!(plan.frames, 2);
+        assert_eq!(plan.kind, screen::ScreenKind::Animation);
+        // O diálogo é o único caminho para a placa; o dry-run não envia nada.
+        let view = crate::app::confirm_view_screen(&plan);
+        assert!(view.dry_run);
+        let outcome = screen::run_plan_with(&plan, 0, screen::Control::none())
+            .expect("dry-run não abre HID");
+        assert!(outcome.simulated);
+        assert_eq!(outcome.sent, 0);
+        // Mudar um pixel invalida a textura da prévia.
+        let before = canvas.fingerprint();
+        canvas.paint(1, 1, [1, 1, 1]);
+        assert_ne!(canvas.fingerprint(), before);
+        // Sem painel, nenhum plano e a mesma frase honesta.
+        let error = canvas
+            .plan(None, 0x3151, 0x5030, "RT85", PixelFormat::Rgb565, true)
+            .expect_err("sem painel");
+        assert!(error.contains("não publica tela"), "{error}");
+    }
+
+    #[test]
+    fn a_snapshot_round_trips_and_refuses_a_wrong_size() {
+        let mut canvas = canvas();
+        canvas.paint(2, 2, [1, 2, 3]);
+        canvas.add_frame().expect("quadro");
+        canvas.set_delay(1, 77).expect("atraso");
+        let snapshot = canvas.snapshot();
+        let mut other = canvas.clone();
+        other.clear_frame();
+        other.restore(&snapshot).expect("retrato válido");
+        assert_eq!(other.snapshot(), snapshot);
+        assert_eq!(other.frames()[1].delay_ms, 77);
+        // Célula a menos: recusa sem trocar a arte.
+        let mut bad = snapshot.clone();
+        bad.frames[0].pixels.pop();
+        assert!(other.restore(&bad).is_err());
+        assert_eq!(other.snapshot(), snapshot);
+        let mut empty = snapshot.clone();
+        empty.frames.clear();
+        assert!(other.restore(&empty).is_err());
+    }
+}

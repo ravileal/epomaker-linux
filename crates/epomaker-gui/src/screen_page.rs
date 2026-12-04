@@ -144,6 +144,41 @@ pub(crate) struct ScreenPage {
     pub(crate) perkey_import: String,
     /// Resultado da última importação: `(ok, linha)` para o cartão.
     pub(crate) perkey_note: Option<(bool, String)>,
+    // ------------------------------------------------ prancheta de pixels
+    /// Prancheta da TELA (pixels na resolução do modelo), separada da grade
+    /// de LEDs acima. `None` enquanto a placa não publica resolução.
+    pub(crate) canvas: Option<crate::screen_canvas::ScreenCanvas>,
+    /// Resolução com que o canvas foi criado; trocar de placa recria.
+    pub(crate) canvas_panel: Option<(u16, u16)>,
+    pub(crate) canvas_name: String,
+    pub(crate) canvas_description: String,
+    pub(crate) canvas_tool: crate::screen_canvas::Tool,
+    pub(crate) canvas_color: crate::widgets::canvas::Hs,
+    pub(crate) canvas_format: PixelFormat,
+    /// Obras da prancheta encontradas na pasta própria.
+    pub(crate) canvas_works: Vec<crate::screen_artlib::ScreenArtEntry>,
+    pub(crate) canvas_works_dir: Option<PathBuf>,
+    /// Miniatura já carregada por obra, com o hash que a gerou.
+    pub(crate) canvas_thumbnails:
+        std::collections::HashMap<PathBuf, (u64, egui::TextureHandle)>,
+    pub(crate) canvas_error: Option<String>,
+    pub(crate) canvas_note: Option<(bool, String)>,
+    pub(crate) canvas_import: String,
+    /// Taxa e contagem na prévia, cada uma ligável.
+    pub(crate) canvas_preview_info: crate::screen_canvas::PreviewInfo,
+    /// Começo da prévia animada, em segundos do `egui`.
+    pub(crate) canvas_start: Option<f64>,
+    /// Textura do quadro em edição e da prévia animada.
+    pub(crate) canvas_texture: Option<(u64, egui::TextureHandle)>,
+    pub(crate) canvas_preview_texture: Option<(u64, egui::TextureHandle)>,
+    /// Último pixel do arrasto, para a linha não deixar buraco.
+    pub(crate) canvas_drag_from: Option<(u32, u32)>,
+    /// "Limpar todos" armado espera o segundo gesto.
+    pub(crate) canvas_clear: crate::screen_canvas::ClearAllGuard,
+    /// Renomeação pendente: caminho e texto editável.
+    pub(crate) canvas_rename: Option<(PathBuf, String)>,
+    /// Exclusão pendente, com confirmação.
+    pub(crate) canvas_delete: Option<PathBuf>,
 }
 
 impl Default for ScreenPage {
@@ -174,6 +209,32 @@ impl Default for ScreenPage {
             perkey_error: None,
             perkey_import: String::new(),
             perkey_note: None,
+            canvas: None,
+            canvas_panel: None,
+            canvas_name: String::new(),
+            canvas_description: String::new(),
+            canvas_tool: crate::screen_canvas::Tool::Brush,
+            canvas_color: crate::widgets::canvas::Hs::from_rgb([0xF2, 0x4D, 0x4D]),
+            canvas_format: PixelFormat::Rgb565,
+            canvas_works: {
+                let dir = crate::screen_artlib::screen_art_dir().ok();
+                dir.as_deref()
+                    .and_then(|dir| crate::screen_artlib::list(dir).ok())
+                    .unwrap_or_default()
+            },
+            canvas_works_dir: crate::screen_artlib::screen_art_dir().ok(),
+            canvas_thumbnails: std::collections::HashMap::new(),
+            canvas_error: None,
+            canvas_note: None,
+            canvas_import: String::new(),
+            canvas_preview_info: crate::screen_canvas::PreviewInfo::default(),
+            canvas_start: None,
+            canvas_texture: None,
+            canvas_preview_texture: None,
+            canvas_drag_from: None,
+            canvas_clear: crate::screen_canvas::ClearAllGuard::new(),
+            canvas_rename: None,
+            canvas_delete: None,
         }
     }
 }
@@ -1232,6 +1293,10 @@ impl GuiApp {
         );
         ui.add_space(theme.spacing.xl);
 
+        // --------------------------------------------------- prancheta da tela
+        self.canvas_card(ui);
+        ui.add_space(theme.spacing.xl);
+
         // ------------------------------------------------------ por tecla
         self.perkey_card(ui);
         ui.add_space(theme.spacing.xl);
@@ -1626,6 +1691,990 @@ impl GuiApp {
                 self.pages.screen.perkey_note =
                     Some((false, format!("import recusado: {refusal}")));
             }
+        }
+    }
+
+    /// O cartão da prancheta da TELA: pixels na resolução do modelo, com
+    /// pincel, borracha, balde, quadros, prévia, importação e biblioteca.
+    ///
+    /// Este cartão é separado do editor por tecla: aqui cada unidade é um
+    /// pixel do painel, não um keycap da grade medida.
+    pub(crate) fn canvas_card(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let busy = self.job.is_some();
+        self.canvas_sync();
+        let mut want_confirm = false;
+        widgets::card(
+            ui,
+            &theme,
+            "Prancheta da tela",
+            Some("pixels na resolução publicada pelo modelo · pincel, borracha e balde"),
+            |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    widgets::pill(ui, &theme, crate::screen_canvas::UNVERIFIED_WARNING, PillTone::Danger);
+                    ui.label(
+                        RichText::new(
+                            "nada é enviado sem o Confirmar; esta prancheta não abre HID",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                    );
+                });
+                ui.add_space(theme.spacing.sm);
+                let Some(canvas) = self.pages.screen.canvas.as_ref() else {
+                    ui.label(
+                        RichText::new(
+                            self.pages
+                                .screen
+                                .canvas_error
+                                .clone()
+                                .unwrap_or_else(|| {
+                                    "a placa não publica resolução de tela; a prancheta não \
+                                     desenha em cima de uma geometria inventada"
+                                        .to_string()
+                                }),
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                    );
+                    ui.label(
+                        RichText::new(
+                            "Sem resolução no registro, não há bitmap: escolha uma placa cujo \
+                             catálogo declare a tela para liberar o desenho.",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                    );
+                    return;
+                };
+                let (width, height, len, selected, max_frames) = (
+                    canvas.width(),
+                    canvas.height(),
+                    canvas.len(),
+                    canvas.selected(),
+                    canvas.max_frames(),
+                );
+                let delay = canvas.frames()[selected].delay_ms;
+                ui.label(
+                    RichText::new(format!(
+                        "resolução do modelo {width}×{height} · {len} quadro(s) de até \
+                         {max_frames} · quadro {} selecionado",
+                        selected + 1
+                    ))
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                if len == 1 {
+                    ui.label(
+                        RichText::new(
+                            "um quadro só vai como imagem estática: o atraso só vale quando \
+                             existe um segundo quadro",
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.info),
+                    );
+                }
+                ui.add_space(theme.spacing.sm);
+
+                // -------------------------------------- cor e ferramenta
+                ui.horizontal_wrapped(|ui| {
+                    let _ = crate::widgets::canvas::color_picker(
+                        ui,
+                        &theme,
+                        "screen-canvas-cor",
+                        &mut self.pages.screen.canvas_color,
+                    );
+                    for tool in crate::screen_canvas::Tool::ALL {
+                        ui.selectable_value(
+                            &mut self.pages.screen.canvas_tool,
+                            tool,
+                            tool.label(),
+                        );
+                    }
+                    if self.pages.screen.canvas_tool == crate::screen_canvas::Tool::Bucket {
+                        ui.label(
+                            RichText::new("o balde preenche a região contígua da mesma cor")
+                                .size(theme.type_scale.micro)
+                                .color(p.text_muted),
+                        );
+                    }
+                });
+                ui.add_space(theme.spacing.xs);
+
+                // ------------------------------------------ quadros
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add_enabled(len < max_frames, egui::Button::new("＋ quadro"))
+                        .on_disabled_hover_text(format!("a prancheta guarda até {max_frames}"))
+                        .clicked()
+                    {
+                        if let Some(canvas) = self.pages.screen.canvas.as_mut() {
+                            canvas.add_frame();
+                        }
+                        self.pages.screen.canvas_texture = None;
+                        self.pages.screen.canvas_preview_texture = None;
+                    }
+                    if ui
+                        .add_enabled(len < max_frames, egui::Button::new("Duplicar"))
+                        .on_disabled_hover_text(format!("a prancheta guarda até {max_frames}"))
+                        .clicked()
+                    {
+                        if let Some(canvas) = self.pages.screen.canvas.as_mut() {
+                            canvas.duplicate_frame();
+                        }
+                        self.pages.screen.canvas_texture = None;
+                        self.pages.screen.canvas_preview_texture = None;
+                    }
+                    if ui
+                        .add_enabled(len > 1, egui::Button::new("Remover"))
+                        .on_disabled_hover_text("o único quadro da obra não sai")
+                        .clicked()
+                    {
+                        if let Some(canvas) = self.pages.screen.canvas.as_mut() {
+                            canvas.remove_frame();
+                        }
+                        self.pages.screen.canvas_texture = None;
+                        self.pages.screen.canvas_preview_texture = None;
+                    }
+                    if ui
+                        .add_enabled(selected > 0, egui::Button::new("←"))
+                        .on_hover_text("move este quadro uma posição para trás")
+                        .clicked()
+                    {
+                        if let Some(canvas) = self.pages.screen.canvas.as_mut() {
+                            canvas.move_frame(selected, selected - 1);
+                        }
+                        self.pages.screen.canvas_texture = None;
+                        self.pages.screen.canvas_preview_texture = None;
+                    }
+                    if ui
+                        .add_enabled(selected + 1 < len, egui::Button::new("→"))
+                        .on_hover_text("move este quadro uma posição para frente")
+                        .clicked()
+                    {
+                        if let Some(canvas) = self.pages.screen.canvas.as_mut() {
+                            canvas.move_frame(selected, selected + 1);
+                        }
+                        self.pages.screen.canvas_texture = None;
+                        self.pages.screen.canvas_preview_texture = None;
+                    }
+                    if ui.button("Limpar quadro").clicked() {
+                        if let Some(canvas) = self.pages.screen.canvas.as_mut() {
+                            canvas.clear_frame();
+                        }
+                        self.pages.screen.canvas_texture = None;
+                        self.pages.screen.canvas_preview_texture = None;
+                    }
+                    ui.separator();
+                    if self.pages.screen.canvas_clear.is_armed() {
+                        ui.label(
+                            RichText::new("apagar TODOS os quadros?")
+                                .size(theme.type_scale.small)
+                                .color(p.danger),
+                        );
+                        if ui.button("Confirmar limpar todos").clicked() {
+                            if let Some(canvas) = self.pages.screen.canvas.as_mut() {
+                                canvas.clear_all(&mut self.pages.screen.canvas_clear);
+                            }
+                            self.pages.screen.canvas_texture = None;
+                            self.pages.screen.canvas_preview_texture = None;
+                            self.pages.screen.canvas_start = None;
+                        }
+                        if ui.button("Cancelar").clicked() {
+                            self.pages.screen.canvas_clear.cancel();
+                        }
+                    } else if ui
+                        .button("Limpar todos os quadros")
+                        .on_hover_text("pede confirmação antes de apagar a sequência inteira")
+                        .clicked()
+                    {
+                        self.pages.screen.canvas_clear.arm();
+                    }
+                    ui.separator();
+                    ui.label(
+                        RichText::new("atraso")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    let mut value = u16::from(delay);
+                    let response = ui.add(
+                        egui::DragValue::new(&mut value)
+                            .range(u16::from(crate::screen_canvas::MIN_DELAY_MS)
+                                ..=u16::from(crate::screen_canvas::MAX_DELAY_MS))
+                            .speed(1.0)
+                            .suffix(" ms"),
+                    );
+                    if response.changed() {
+                        if let Some(canvas) = self.pages.screen.canvas.as_mut() {
+                            canvas.set_delay(selected, value);
+                        }
+                        self.pages.screen.canvas_texture = None;
+                        self.pages.screen.canvas_preview_texture = None;
+                    }
+                });
+                ui.add_space(theme.spacing.xs);
+
+                // ------------------------------ seleção de quadro
+                let mut pick: Option<usize> = None;
+                ui.horizontal_wrapped(|ui| {
+                    for index in 0..len {
+                        let label = format!("{}", index + 1);
+                        if ui
+                            .selectable_label(selected == index, RichText::new(label).small())
+                            .clicked()
+                        {
+                            pick = Some(index);
+                        }
+                    }
+                });
+                if let Some(index) = pick {
+                    if let Some(canvas) = self.pages.screen.canvas.as_mut() {
+                        canvas.select(index);
+                    }
+                }
+
+                // ------------------------------------- prévia animada
+                ui.add_space(theme.spacing.sm);
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        let now = ui.input(|input| input.time);
+                        let start = *self.pages.screen.canvas_start.get_or_insert(now);
+                        let elapsed = ((now - start).max(0.0) * 1000.0) as u64;
+                        let (index, total, frame_delay) = {
+                            let canvas = self
+                                .pages
+                                .screen
+                                .canvas
+                                .as_ref()
+                                .expect("verificado acima");
+                            let index = canvas.preview_index(elapsed);
+                            (
+                                index,
+                                canvas.len(),
+                                canvas.frames()[index].delay_ms,
+                            )
+                        };
+                        self.ensure_canvas_texture(ui.ctx(), true);
+                        if let Some((_, texture)) = &self.pages.screen.canvas_preview_texture {
+                            let size = texture.size_vec2();
+                            let scale = (150.0 / size.y).min(1.0);
+                            ui.add(
+                                egui::Image::new(egui::load::SizedTexture::new(
+                                    texture.id(),
+                                    size,
+                                ))
+                                .fit_to_exact_size(size * scale)
+                                .corner_radius(theme.radius.sm()),
+                            );
+                        }
+                        ui.horizontal_wrapped(|ui| {
+                            let mut show_rate = self.pages.screen.canvas_preview_info.show_rate;
+                            let mut show_count =
+                                self.pages.screen.canvas_preview_info.show_count;
+                            if ui.selectable_label(show_count, "contagem").clicked() {
+                                self.pages.screen.canvas_preview_info.toggle_count();
+                                show_count = !show_count;
+                            }
+                            if ui.selectable_label(show_rate, "taxa").clicked() {
+                                self.pages.screen.canvas_preview_info.toggle_rate();
+                                show_rate = !show_rate;
+                            }
+                            let _ = (show_rate, show_count);
+                        });
+                        ui.label(
+                            RichText::new(self.pages.screen.canvas_preview_info.label(
+                                index,
+                                total,
+                                frame_delay,
+                            ))
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                        );
+                    });
+
+                    // --------------------------------- o bitmap editável
+                    let max_w = (ui.available_width() * 0.9).clamp(240.0, 560.0);
+                    let aspect = f32::from(height) / f32::from(width).max(1.0);
+                    let size = Vec2::new(max_w, (max_w * aspect).clamp(80.0, 420.0));
+                    let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+                    ui.painter().rect_filled(
+                        rect,
+                        theme.radius.md(),
+                        Color32::from_rgb(8, 10, 12),
+                    );
+                    self.ensure_canvas_texture(ui.ctx(), false);
+                    if let Some((_, texture)) = &self.pages.screen.canvas_texture {
+                        ui.painter().image(
+                            texture.id(),
+                            rect,
+                            Rect::from_min_max(
+                                egui::pos2(0.0, 0.0),
+                                egui::pos2(1.0, 1.0),
+                            ),
+                            Color32::WHITE,
+                        );
+                    }
+                    ui.painter().rect_stroke(
+                        rect,
+                        theme.radius.md(),
+                        Stroke::new(1.0_f32, p.border),
+                        StrokeKind::Inside,
+                    );
+                    let _ = response.clone().on_hover_text(
+                        "arraste para pintar ou apagar; com o balde, um clique preenche a região",
+                    );
+                    let to_pixel = |pos: egui::Pos2| -> (u32, u32) {
+                        let fx = ((pos.x - rect.left()) / rect.width().max(1.0)).clamp(0.0, 0.999);
+                        let fy =
+                            ((pos.y - rect.top()) / rect.height().max(1.0)).clamp(0.0, 0.999);
+                        (
+                            (fx * f32::from(width)) as u32,
+                            (fy * f32::from(height)) as u32,
+                        )
+                    };
+                    let tool = self.pages.screen.canvas_tool;
+                    let color = self.pages.screen.canvas_color.to_rgb();
+                    if response.drag_started() {
+                        if let Some(pos) = response.interact_pointer_pos() {
+                            let pixel = to_pixel(pos);
+                            if let Some(canvas) = self.pages.screen.canvas.as_mut() {
+                                canvas.apply(tool, pixel.0, pixel.1, color);
+                            }
+                            self.pages.screen.canvas_drag_from = Some(pixel);
+                            self.pages.screen.canvas_texture = None;
+                        }
+                    }
+                    if response.dragged() {
+                        if let Some(pos) = response.interact_pointer_pos() {
+                            let pixel = to_pixel(pos);
+                            let from = self.pages.screen.canvas_drag_from.unwrap_or(pixel);
+                            if let Some(canvas) = self.pages.screen.canvas.as_mut() {
+                                canvas.stroke_line(tool, from, pixel, color);
+                            }
+                            self.pages.screen.canvas_drag_from = Some(pixel);
+                            self.pages.screen.canvas_texture = None;
+                        }
+                    }
+                    if response.drag_stopped() {
+                        self.pages.screen.canvas_drag_from = None;
+                    }
+                    if response.clicked() {
+                        if let Some(pos) = response.interact_pointer_pos() {
+                            let pixel = to_pixel(pos);
+                            if let Some(canvas) = self.pages.screen.canvas.as_mut() {
+                                canvas.apply(tool, pixel.0, pixel.1, color);
+                            }
+                            self.pages.screen.canvas_texture = None;
+                        }
+                    }
+                    let _ = response;
+                });
+                ui.add_space(theme.spacing.sm);
+
+                // ------------------------------- importar GIF/PNG/BMP
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("importar GIF/PNG/BMP")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.pages.screen.canvas_import)
+                            .hint_text("/caminho/animacao.gif")
+                            .desired_width(260.0),
+                    );
+                    if ui
+                        .add_enabled(!busy, egui::Button::new("Dividir em quadros"))
+                        .on_hover_text(
+                            "um GIF vira N quadros na resolução do painel; a recusa é tipada e \
+                             nada é enviado",
+                        )
+                        .clicked()
+                    {
+                        self.import_canvas_file();
+                    }
+                    ui.label(
+                        RichText::new("GIF: todos os quadros; PNG/BMP: um quadro")
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                    );
+                });
+                if let Some((ok, text)) = &self.pages.screen.canvas_note {
+                    ui.label(
+                        RichText::new(text)
+                            .size(theme.type_scale.small)
+                            .color(if *ok { p.info } else { p.danger }),
+                    );
+                }
+
+                // --------------------------- conjunto e biblioteca
+                ui.add_space(theme.spacing.sm);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("nome")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.pages.screen.canvas_name)
+                            .hint_text(format!(
+                                "nome da obra (até {} caracteres)",
+                                crate::screen_artlib::MAX_NAME_CHARS
+                            ))
+                            .desired_width(200.0),
+                    );
+                    ui.label(
+                        RichText::new("descrição")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.pages.screen.canvas_description)
+                            .hint_text("o que esta prancheta é")
+                            .desired_width((ui.available_width() - 210.0).max(120.0)),
+                    );
+                    if ui
+                        .add_enabled(!busy, egui::Button::new("Salvar obra"))
+                        .on_hover_text(
+                            "grava os pixels numa obra nova: create-only, com hash; o mesmo nome \
+                             nunca é sobrescrito",
+                        )
+                        .clicked()
+                    {
+                        self.save_canvas_work();
+                    }
+                    if ui.button("Atualizar lista").clicked() {
+                        self.refresh_canvas_works();
+                    }
+                });
+                if let Some(dir) = &self.pages.screen.canvas_works_dir {
+                    ui.label(
+                        RichText::new(format!(
+                            "obras da prancheta em {} · {}",
+                            dir.display(),
+                            self.pages.screen.canvas_works.len()
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                    );
+                }
+
+                let works = self.pages.screen.canvas_works.clone();
+                let mut open: Option<PathBuf> = None;
+                let mut ask_rename: Option<(PathBuf, String)> = None;
+                let mut ask_delete: Option<PathBuf> = None;
+                if !works.is_empty() {
+                    egui::ScrollArea::vertical()
+                        .id_salt("tela-prancheta-obras")
+                        .max_height(120.0)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            for entry in &works {
+                                ui.horizontal(|ui| {
+                                    let handle = match self
+                                        .pages
+                                        .screen
+                                        .canvas_thumbnails
+                                        .get(&entry.path)
+                                    {
+                                        Some((hash, texture)) if *hash == entry.hash => {
+                                            Some(texture.clone())
+                                        }
+                                        _ => {
+                                            let image = egui::ColorImage::from_rgb(
+                                                [entry.thumb_width.max(1), entry.thumb_height.max(1)],
+                                                &entry.thumbnail,
+                                            );
+                                            let texture = ui.ctx().load_texture(
+                                                format!("prancheta-thumb-{:016x}", entry.hash),
+                                                image,
+                                                egui::TextureOptions::NEAREST,
+                                            );
+                                            self.pages
+                                                .screen
+                                                .canvas_thumbnails
+                                                .insert(
+                                                    entry.path.clone(),
+                                                    (entry.hash, texture.clone()),
+                                                );
+                                            Some(texture)
+                                        }
+                                    };
+                                    if let Some(texture) = handle {
+                                        let size = texture.size_vec2();
+                                        let scale = (36.0 / size.y).min(1.0);
+                                        ui.add(
+                                            egui::Image::new(egui::load::SizedTexture::new(
+                                                texture.id(),
+                                                size,
+                                            ))
+                                            .fit_to_exact_size(size * scale)
+                                            .corner_radius(theme.radius.sm()),
+                                        );
+                                    }
+                                    if ui
+                                        .add_enabled(!busy, egui::Button::new("Aplicar"))
+                                        .on_hover_text("carrega no editor; geometria e hash conferem")
+                                        .clicked()
+                                    {
+                                        open = Some(entry.path.clone());
+                                    }
+                                    if ui
+                                        .add_enabled(!busy, egui::Button::new("Renomear"))
+                                        .clicked()
+                                    {
+                                        ask_rename =
+                                            Some((entry.path.clone(), entry.name.clone()));
+                                    }
+                                    if ui
+                                        .add_enabled(!busy, egui::Button::new("Apagar"))
+                                        .clicked()
+                                    {
+                                        ask_delete = Some(entry.path.clone());
+                                    }
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "{} · {} quadro(s) · {}×{} · {:016x}",
+                                            entry.name,
+                                            entry.frames,
+                                            entry.width,
+                                            entry.height,
+                                            entry.hash
+                                        ))
+                                        .size(theme.type_scale.micro)
+                                        .color(p.text_muted),
+                                    );
+                                });
+                            }
+                        });
+                }
+                if let Some(path) = open {
+                    self.open_canvas_work(&path);
+                }
+                if let Some(pending) = ask_rename {
+                    self.pages.screen.canvas_rename = Some(pending);
+                }
+                if let Some(path) = ask_delete {
+                    self.pages.screen.canvas_delete = Some(path);
+                }
+                if let Some((path, mut text)) = self.pages.screen.canvas_rename.clone() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new("novo nome")
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                        if ui
+                            .add(egui::TextEdit::singleline(&mut text).desired_width(200.0))
+                            .changed()
+                        {
+                            self.pages.screen.canvas_rename = Some((path.clone(), text.clone()));
+                        }
+                        if ui.button("Confirmar renomeação").clicked() {
+                            self.rename_canvas_work(&path, &text);
+                        }
+                        if ui.button("Cancelar").clicked() {
+                            self.pages.screen.canvas_rename = None;
+                        }
+                    });
+                }
+                if let Some(path) = self.pages.screen.canvas_delete.clone() {
+                    let name = path
+                        .file_name()
+                        .map(|name| name.to_string_lossy().to_string())
+                        .unwrap_or_default();
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new(format!("apagar a obra {name}? não há desfazer"))
+                                .size(theme.type_scale.small)
+                                .color(p.danger),
+                        );
+                        if ui.button("Confirmar exclusão").clicked() {
+                            self.delete_canvas_work(&path);
+                        }
+                        if ui.button("Cancelar").clicked() {
+                            self.pages.screen.canvas_delete = None;
+                        }
+                    });
+                }
+                if let Some(error) = &self.pages.screen.canvas_error {
+                    ui.label(
+                        RichText::new(error)
+                            .size(theme.type_scale.small)
+                            .color(p.danger),
+                    );
+                }
+
+                ui.add_space(theme.spacing.sm);
+                ui.horizontal_wrapped(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if widgets::primary_button_enabled(
+                            ui,
+                            &theme,
+                            !busy,
+                            "Enviar prancheta…",
+                            "espere o trabalho atual terminar",
+                        )
+                        .clicked()
+                        {
+                            want_confirm = true;
+                        }
+                        ui.selectable_value(
+                            &mut self.pages.screen.canvas_format,
+                            PixelFormat::Rgb565,
+                            "RGB565",
+                        );
+                        ui.selectable_value(
+                            &mut self.pages.screen.canvas_format,
+                            PixelFormat::Rgb888,
+                            "RGB888",
+                        );
+                    });
+                });
+            },
+        );
+        if want_confirm {
+            self.open_confirm_for_canvas();
+        }
+    }
+
+    /// Cria/recria a prancheta quando a placa (ou a resolução) muda.
+    fn canvas_sync(&mut self) {
+        let panel = self.screen_panel();
+        let dims = panel.map(|panel| (panel.width, panel.height));
+        if self.pages.screen.canvas_panel == dims {
+            if dims.is_some() && self.pages.screen.canvas.is_some() {
+                return;
+            }
+            if dims.is_none()
+                && self.pages.screen.canvas.is_none()
+                && self.pages.screen.canvas_error.is_some()
+            {
+                return;
+            }
+        }
+        self.pages.screen.canvas_panel = dims;
+        match crate::screen_canvas::ScreenCanvas::from_panel(panel) {
+            Ok(canvas) => {
+                self.pages.screen.canvas = Some(canvas);
+                self.pages.screen.canvas_error = None;
+            }
+            Err(error) => {
+                self.pages.screen.canvas = None;
+                self.pages.screen.canvas_error = Some(error.to_string());
+            }
+        }
+        self.pages.screen.canvas_texture = None;
+        self.pages.screen.canvas_preview_texture = None;
+        self.pages.screen.canvas_drag_from = None;
+        self.pages.screen.canvas_start = None;
+        self.refresh_canvas_works();
+    }
+
+    /// Carrega/atualiza a lista de obras da prancheta e limpa as miniaturas.
+    pub(crate) fn refresh_canvas_works(&mut self) {
+        let page = &mut self.pages.screen;
+        if page.canvas_works_dir.is_none() {
+            page.canvas_works_dir = crate::screen_artlib::screen_art_dir().ok();
+        }
+        let Some(dir) = page.canvas_works_dir.clone() else {
+            page.canvas_error =
+                Some("sem XDG_DATA_HOME nem HOME: não há pasta de obras para listar".to_string());
+            page.canvas_works.clear();
+            return;
+        };
+        match crate::screen_artlib::list(&dir) {
+            Ok(works) => {
+                page.canvas_works = works;
+                page.canvas_thumbnails.clear();
+                if page.canvas.is_some() {
+                    page.canvas_error = None;
+                }
+            }
+            Err(error) => {
+                page.canvas_works.clear();
+                page.canvas_error = Some(error);
+            }
+        }
+    }
+
+    /// Grava a prancheta como obra nova (create-only, com hash).
+    pub(crate) fn save_canvas_work(&mut self) {
+        let Some(_panel) = self.screen_panel() else {
+            self.note(false, "a placa não publica resolução de tela: não há obra a gravar");
+            return;
+        };
+        let Some(canvas) = self.pages.screen.canvas.as_ref() else {
+            self.note(false, "a prancheta não existe para esta placa; nada foi gravado");
+            return;
+        };
+        let (width, height, snapshot) = (canvas.width(), canvas.height(), canvas.snapshot());
+        if let Err(error) =
+            crate::screen_artlib::validate_name(&self.pages.screen.canvas_name)
+        {
+            self.pages.screen.canvas_error = Some(error.clone());
+            self.note(false, error);
+            return;
+        }
+        if self.pages.screen.canvas_works_dir.is_none() {
+            self.pages.screen.canvas_works_dir = crate::screen_artlib::screen_art_dir().ok();
+        }
+        let Some(dir) = self.pages.screen.canvas_works_dir.clone() else {
+            let text = "sem XDG_DATA_HOME nem HOME: não sei onde gravar a obra".to_string();
+            self.pages.screen.canvas_error = Some(text.clone());
+            self.note(false, text);
+            return;
+        };
+        let doc = match crate::screen_artlib::ScreenArtDoc::new(
+            self.pages.screen.canvas_name.trim(),
+            self.pages.screen.canvas_description.trim(),
+            width,
+            height,
+            self.pages.screen.canvas_format,
+            snapshot,
+        ) {
+            Ok(doc) => doc,
+            Err(error) => {
+                self.pages.screen.canvas_error = Some(error.clone());
+                self.note(false, error);
+                return;
+            }
+        };
+        match doc.save(&dir) {
+            Ok(path) => {
+                self.pages.screen.canvas_error = None;
+                self.note(
+                    true,
+                    format!(
+                        "obra da prancheta gravada em {} ({:016x}); create-only: nada foi \
+                         sobrescrito",
+                        path.display(),
+                        doc.hash
+                    ),
+                );
+                self.refresh_canvas_works();
+            }
+            Err(error) => {
+                self.pages.screen.canvas_error = Some(error.clone());
+                self.note(false, error);
+            }
+        }
+    }
+
+    /// Abre uma obra da biblioteca, conferindo geometria, pixels e hash.
+    pub(crate) fn open_canvas_work(&mut self, path: &std::path::Path) {
+        let Some(panel) = self.screen_panel() else {
+            self.note(false, "a placa não publica resolução de tela: a obra não tem onde ser aberta");
+            return;
+        };
+        match crate::screen_artlib::load(path) {
+            Ok(doc) => {
+                if doc.width != panel.width || doc.height != panel.height {
+                    let text = format!(
+                        "a obra é {}×{} e o painel desta placa é {}×{}; nada foi carregado",
+                        doc.width, doc.height, panel.width, panel.height
+                    );
+                    self.pages.screen.canvas_error = Some(text.clone());
+                    self.note(false, text);
+                    return;
+                }
+                let mut canvas = match crate::screen_canvas::ScreenCanvas::from_panel(Some(panel))
+                {
+                    Ok(canvas) => canvas,
+                    Err(error) => {
+                        self.pages.screen.canvas_error = Some(error.to_string());
+                        return;
+                    }
+                };
+                if let Err(error) = canvas.restore(&doc.snapshot) {
+                    self.pages.screen.canvas_error = Some(error.clone());
+                    self.note(false, error);
+                    return;
+                }
+                self.pages.screen.canvas = Some(canvas);
+                self.pages.screen.canvas_panel = Some((panel.width, panel.height));
+                self.pages.screen.canvas_name = doc.name.clone();
+                self.pages.screen.canvas_description = doc.description.clone();
+                self.pages.screen.canvas_format = doc.format;
+                self.pages.screen.canvas_error = None;
+                self.pages.screen.canvas_texture = None;
+                self.pages.screen.canvas_preview_texture = None;
+                self.pages.screen.canvas_start = None;
+                self.pages.screen.canvas_clear.cancel();
+                self.note(
+                    true,
+                    format!(
+                        "obra {:?} aplicada: {} quadro(s), hash {:016x} confere",
+                        doc.name,
+                        doc.snapshot.frames.len(),
+                        doc.hash
+                    ),
+                );
+            }
+            Err(error) => {
+                self.pages.screen.canvas_error = Some(error.clone());
+                self.note(false, error);
+            }
+        }
+    }
+
+    /// Renomeia a obra pendente (grava com o nome novo e remove a antiga).
+    pub(crate) fn rename_canvas_work(&mut self, path: &std::path::Path, new_name: &str) {
+        let Some(dir) = self.pages.screen.canvas_works_dir.clone() else {
+            self.note(false, "sem pasta de obras: nada foi renomeado");
+            return;
+        };
+        match crate::screen_artlib::rename(&dir, path, new_name) {
+            Ok(target) => {
+                self.pages.screen.canvas_rename = None;
+                self.pages.screen.canvas_error = None;
+                self.note(true, format!("obra renomeada para {}", target.display()));
+                self.refresh_canvas_works();
+            }
+            Err(error) => {
+                self.pages.screen.canvas_error = Some(error.clone());
+                self.note(false, error);
+            }
+        }
+    }
+
+    /// Apaga a obra pendente, depois da confirmação da tela.
+    pub(crate) fn delete_canvas_work(&mut self, path: &std::path::Path) {
+        match crate::screen_artlib::delete(path) {
+            Ok(()) => {
+                self.pages.screen.canvas_delete = None;
+                self.pages.screen.canvas_error = None;
+                self.note(true, format!("obra apagada: {}", path.display()));
+                self.refresh_canvas_works();
+            }
+            Err(error) => {
+                self.pages.screen.canvas_error = Some(error.clone());
+                self.note(false, error);
+            }
+        }
+    }
+
+    /// Importa um GIF/PNG/BMP para a prancheta, dividindo o GIF em quadros.
+    pub(crate) fn import_canvas_file(&mut self) {
+        let path = self.pages.screen.canvas_import.trim().to_string();
+        if path.is_empty() {
+            self.pages.screen.canvas_note =
+                Some((false, "escolha um arquivo GIF, PNG ou BMP".to_string()));
+            return;
+        }
+        let Some(canvas) = self.pages.screen.canvas.as_mut() else {
+            self.pages.screen.canvas_note = Some((
+                false,
+                "a prancheta não existe: a placa não publica resolução".to_string(),
+            ));
+            return;
+        };
+        let (width, height) = (canvas.width(), canvas.height());
+        match canvas.import_file(std::path::Path::new(&path)) {
+            Ok(frames) => {
+                self.pages.screen.canvas_note = Some((
+                    true,
+                    format!(
+                        "{frames} quadro(s) importados para a prancheta {width}×{height}; nada \
+                         foi gravado na placa"
+                    ),
+                ));
+                self.pages.screen.canvas_texture = None;
+                self.pages.screen.canvas_preview_texture = None;
+                self.pages.screen.canvas_start = None;
+                self.pages.screen.canvas_error = None;
+            }
+            Err(error) => {
+                self.pages.screen.canvas_note =
+                    Some((false, format!("import recusado: {error}")));
+            }
+        }
+    }
+
+    /// Abre o diálogo da prancheta: o plano vem do encoder de imagem e a
+    /// escrita continua sendo a mesma (`execute_screen_plan` + gates).
+    pub(crate) fn open_confirm_for_canvas(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if !self.advanced {
+            self.note(false, "a aba Tela está atrás do switch \"avançado\"");
+            return;
+        }
+        let Some(canvas) = self.pages.screen.canvas.as_ref() else {
+            self.note(false, "a prancheta não existe: a placa não publica resolução");
+            return;
+        };
+        let format = self.pages.screen.canvas_format;
+        let name = self.pages.screen.canvas_name.trim().to_string();
+        let result = canvas.plan(
+            self.screen_panel(),
+            board.vendor_id,
+            board.product_id,
+            &board.model,
+            format,
+            self.dry_run || self.is_demo(),
+        );
+        match result {
+            Ok(mut plan) => {
+                if !name.is_empty() {
+                    plan.origin = format!("{name} · {}", plan.origin);
+                }
+                self.pages.screen.canvas_error = None;
+                self.confirm = Some(Confirmed::new(
+                    ConfirmAction::Screen(plan.clone()),
+                    confirm_view_screen(&plan),
+                ));
+            }
+            Err(error) => {
+                self.pages.screen.canvas_error = Some(error.clone());
+                self.note(false, error);
+            }
+        }
+    }
+
+    /// Garante a textura do quadro em edição (`animated = false`) ou da prévia
+    /// animada (`animated = true`), sem recarregar quando o conteúdo não mudou.
+    fn ensure_canvas_texture(&mut self, ctx: &egui::Context, animated: bool) {
+        let page = &mut self.pages.screen;
+        let Some(canvas) = page.canvas.as_ref() else {
+            return;
+        };
+        let index = if animated {
+            let now = ctx.input(|input| input.time);
+            let start = *page.canvas_start.get_or_insert(now);
+            let elapsed = ((now - start).max(0.0) * 1000.0) as u64;
+            canvas.preview_index(elapsed)
+        } else {
+            canvas.selected()
+        };
+        let fingerprint = canvas.fingerprint() ^ (index as u64).rotate_left(32);
+        let cached = if animated {
+            page.canvas_preview_texture.as_ref()
+        } else {
+            page.canvas_texture.as_ref()
+        };
+        if cached.map(|(value, _)| *value) == Some(fingerprint) {
+            return;
+        }
+        let Some(rgb) = canvas.frame_rgb(index) else {
+            return;
+        };
+        let image = egui::ColorImage::from_rgb(
+            [usize::from(canvas.width()), usize::from(canvas.height())],
+            rgb,
+        );
+        let texture = ctx.load_texture(
+            format!("screen-canvas-{animated}-{fingerprint:016x}"),
+            image,
+            egui::TextureOptions::NEAREST,
+        );
+        if animated {
+            page.canvas_preview_texture = Some((fingerprint, texture));
+        } else {
+            page.canvas_texture = Some((fingerprint, texture));
         }
     }
 
