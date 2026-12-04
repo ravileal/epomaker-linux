@@ -9,7 +9,7 @@
 //!
 //! # Source of the table
 //!
-//! Two tables in the vendor bundle, both transcribed without renaming values:
+//! Three tables in the vendor bundle, all transcribed without renaming values:
 //!
 //! * `re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:45` — the
 //!   rongyuan keyboard driver's `s0` map, 118 entries of `name: [tag, b1, b2,
@@ -18,6 +18,12 @@
 //! * `re/vendor/bundle.pretty.js:39173` — the hub's `Ib` catalog, 177 entries
 //!   with `tableCode`/`keyType`/`bytes`. It supplies the mouse-button codes
 //!   (`0xF0..0xF5`) and the microphone toggle that `s0` omits.
+//! * The same `Ib` catalog's `keyType: H.EXTENDED` rows
+//!   (`re/vendor/bundle.pretty.js:39461-39809`), 57 keys that `s0` does not
+//!   name: Enter, Esc, Backspace, Tab, Space, Caps Lock, F1-F12, Print,
+//!   Scroll Lock, Pause, Insert/Home/PgUp/Del/End/PgDn, the four arrows, the
+//!   numeric keypad block, Menu and the eight modifier keys. Each entry below
+//!   carries its own `bundle.pretty.js:<line>` comment.
 //!
 //! Every `bytes` value below is the literal from one of those tables. The
 //! table code (`tableCode` in the hub) is `tag << 24 | b1 << 16 | b2 << 8 | b3`
@@ -75,7 +81,7 @@
 //!   the `restoreKey` label is `re/vendor/bundle.pretty.js:6159`).
 //! * `System Key` is the `0x02` family `[0x02, 0x81..=0x83]`
 //!   (`systemKey` label `re/vendor/bundle.pretty.js:6168`) and an *extended*
-//!   key is a HID usage the 126-entry table does not name: `[0x00, 0, usage, 0]`.
+//!   key is a HID usage the 183-entry table does not name: `[0x00, 0, usage, 0]`.
 //!
 //! ## Tag-space note
 //!
@@ -236,8 +242,67 @@ impl Keycode {
 }
 
 /// The whole table, sorted by category and then name.
-pub static KEYCODES: [Keycode; 126] = [
-    // Category::Hid — 1 entry (tag 0x00)
+pub static KEYCODES: [Keycode; 183] = [
+    // Category::Hid — 58 entries (tag 0x00): the 57 `H.EXTENDED` text keys of
+    // the hub's `Ib` catalog (bundle.pretty.js:39461-39809, one source line per
+    // entry below) plus the one two-usage Mac combo.
+    Keycode { name: "Enter", aliases: &["Return"], category: Category::Hid, bytes: [0x00, 0x00, 0x28, 0x00] }, // bundle.pretty.js:39479
+    Keycode { name: "Esc", aliases: &["Escape"], category: Category::Hid, bytes: [0x00, 0x00, 0x29, 0x00] }, // bundle.pretty.js:39467
+    Keycode { name: "⌫", aliases: &["Backspace", "Bksp"], category: Category::Hid, bytes: [0x00, 0x00, 0x2A, 0x00] }, // bundle.pretty.js:39485
+    Keycode { name: "Tab", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0x2B, 0x00] }, // bundle.pretty.js:39473
+    Keycode { name: "Space", aliases: &["Spacebar"], category: Category::Hid, bytes: [0x00, 0x00, 0x2C, 0x00] }, // bundle.pretty.js:39491
+    Keycode { name: "Caps Lock", aliases: &["CapsLock"], category: Category::Hid, bytes: [0x00, 0x00, 0x39, 0x00] }, // bundle.pretty.js:39497
+    Keycode { name: "F1", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0x3A, 0x00] }, // bundle.pretty.js:39611
+    Keycode { name: "F2", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0x3B, 0x00] }, // bundle.pretty.js:39617
+    Keycode { name: "F3", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0x3C, 0x00] }, // bundle.pretty.js:39623
+    Keycode { name: "F4", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0x3D, 0x00] }, // bundle.pretty.js:39629
+    Keycode { name: "F5", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0x3E, 0x00] }, // bundle.pretty.js:39635
+    Keycode { name: "F6", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0x3F, 0x00] }, // bundle.pretty.js:39641
+    Keycode { name: "F7", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0x40, 0x00] }, // bundle.pretty.js:39647
+    Keycode { name: "F8", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0x41, 0x00] }, // bundle.pretty.js:39653
+    Keycode { name: "F9", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0x42, 0x00] }, // bundle.pretty.js:39659
+    Keycode { name: "F10", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0x43, 0x00] }, // bundle.pretty.js:39665
+    Keycode { name: "F11", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0x44, 0x00] }, // bundle.pretty.js:39671
+    Keycode { name: "F12", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0x45, 0x00] }, // bundle.pretty.js:39677
+    Keycode { name: "Print", aliases: &["Print Screen", "PrtSc"], category: Category::Hid, bytes: [0x00, 0x00, 0x46, 0x00] }, // bundle.pretty.js:39509
+    Keycode { name: "Scroll Lock", aliases: &["ScrollLock", "ScrLk"], category: Category::Hid, bytes: [0x00, 0x00, 0x47, 0x00] }, // bundle.pretty.js:39551
+    Keycode { name: "Pause", aliases: &["Break"], category: Category::Hid, bytes: [0x00, 0x00, 0x48, 0x00] }, // bundle.pretty.js:39545
+    Keycode { name: "Insert", aliases: &["Ins"], category: Category::Hid, bytes: [0x00, 0x00, 0x49, 0x00] }, // bundle.pretty.js:39539
+    Keycode { name: "Home", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0x4A, 0x00] }, // bundle.pretty.js:39503
+    Keycode { name: "PgUp", aliases: &["Page Up", "PageUp"], category: Category::Hid, bytes: [0x00, 0x00, 0x4B, 0x00] }, // bundle.pretty.js:39515
+    Keycode { name: "Del", aliases: &["Delete"], category: Category::Hid, bytes: [0x00, 0x00, 0x4C, 0x00] }, // bundle.pretty.js:39533
+    Keycode { name: "End", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0x4D, 0x00] }, // bundle.pretty.js:39527
+    Keycode { name: "PgDn", aliases: &["Page Down", "PageDown"], category: Category::Hid, bytes: [0x00, 0x00, 0x4E, 0x00] }, // bundle.pretty.js:39521
+    Keycode { name: "→", aliases: &["Arrow Right", "Right"], category: Category::Hid, bytes: [0x00, 0x00, 0x4F, 0x00] }, // bundle.pretty.js:39701
+    Keycode { name: "←", aliases: &["Arrow Left", "Left"], category: Category::Hid, bytes: [0x00, 0x00, 0x50, 0x00] }, // bundle.pretty.js:39683
+    Keycode { name: "↓", aliases: &["Arrow Down", "Down"], category: Category::Hid, bytes: [0x00, 0x00, 0x51, 0x00] }, // bundle.pretty.js:39689
+    Keycode { name: "↑", aliases: &["Arrow Up", "Up"], category: Category::Hid, bytes: [0x00, 0x00, 0x52, 0x00] }, // bundle.pretty.js:39695
+    Keycode { name: "Num Lock", aliases: &["NumLock"], category: Category::Hid, bytes: [0x00, 0x00, 0x53, 0x00] }, // bundle.pretty.js:39803
+    Keycode { name: "/", aliases: &["Numpad /"], category: Category::Hid, bytes: [0x00, 0x00, 0x54, 0x00] }, // bundle.pretty.js:39773
+    Keycode { name: "*", aliases: &["Numpad *"], category: Category::Hid, bytes: [0x00, 0x00, 0x55, 0x00] }, // bundle.pretty.js:39779
+    Keycode { name: "-", aliases: &["Numpad -"], category: Category::Hid, bytes: [0x00, 0x00, 0x56, 0x00] }, // bundle.pretty.js:39785
+    Keycode { name: "+", aliases: &["Numpad +"], category: Category::Hid, bytes: [0x00, 0x00, 0x57, 0x00] }, // bundle.pretty.js:39791
+    Keycode { name: "Num Enter", aliases: &["Numpad Enter", "NumEnter"], category: Category::Hid, bytes: [0x00, 0x00, 0x58, 0x00] }, // bundle.pretty.js:39797
+    Keycode { name: "1", aliases: &["Numpad 1"], category: Category::Hid, bytes: [0x00, 0x00, 0x59, 0x00] }, // bundle.pretty.js:39713
+    Keycode { name: "2", aliases: &["Numpad 2"], category: Category::Hid, bytes: [0x00, 0x00, 0x5A, 0x00] }, // bundle.pretty.js:39719
+    Keycode { name: "3", aliases: &["Numpad 3"], category: Category::Hid, bytes: [0x00, 0x00, 0x5B, 0x00] }, // bundle.pretty.js:39725
+    Keycode { name: "4", aliases: &["Numpad 4"], category: Category::Hid, bytes: [0x00, 0x00, 0x5C, 0x00] }, // bundle.pretty.js:39731
+    Keycode { name: "5", aliases: &["Numpad 5"], category: Category::Hid, bytes: [0x00, 0x00, 0x5D, 0x00] }, // bundle.pretty.js:39737
+    Keycode { name: "6", aliases: &["Numpad 6"], category: Category::Hid, bytes: [0x00, 0x00, 0x5E, 0x00] }, // bundle.pretty.js:39743
+    Keycode { name: "7", aliases: &["Numpad 7"], category: Category::Hid, bytes: [0x00, 0x00, 0x5F, 0x00] }, // bundle.pretty.js:39749
+    Keycode { name: "8", aliases: &["Numpad 8"], category: Category::Hid, bytes: [0x00, 0x00, 0x60, 0x00] }, // bundle.pretty.js:39755
+    Keycode { name: "9", aliases: &["Numpad 9"], category: Category::Hid, bytes: [0x00, 0x00, 0x61, 0x00] }, // bundle.pretty.js:39761
+    Keycode { name: "0", aliases: &["Numpad 0"], category: Category::Hid, bytes: [0x00, 0x00, 0x62, 0x00] }, // bundle.pretty.js:39707
+    Keycode { name: ".", aliases: &["Numpad ."], category: Category::Hid, bytes: [0x00, 0x00, 0x63, 0x00] }, // bundle.pretty.js:39767
+    Keycode { name: "Menu", aliases: &["Application", "Context Menu"], category: Category::Hid, bytes: [0x00, 0x00, 0x65, 0x00] }, // bundle.pretty.js:39557
+    Keycode { name: "L-Ctrl", aliases: &["Left Ctrl", "LCtrl"], category: Category::Hid, bytes: [0x00, 0x00, 0xE0, 0x00] }, // bundle.pretty.js:39563
+    Keycode { name: "L-Shift", aliases: &["Left Shift", "LShift"], category: Category::Hid, bytes: [0x00, 0x00, 0xE1, 0x00] }, // bundle.pretty.js:39569
+    Keycode { name: "L-Alt", aliases: &["Left Alt", "LAlt"], category: Category::Hid, bytes: [0x00, 0x00, 0xE2, 0x00] }, // bundle.pretty.js:39575
+    Keycode { name: "Win", aliases: &["LGui", "Left Win"], category: Category::Hid, bytes: [0x00, 0x00, 0xE3, 0x00] }, // bundle.pretty.js:39581
+    Keycode { name: "R-Ctrl", aliases: &["Right Ctrl", "RCtrl"], category: Category::Hid, bytes: [0x00, 0x00, 0xE4, 0x00] }, // bundle.pretty.js:39587
+    Keycode { name: "R-Shift", aliases: &["Right Shift", "RShift"], category: Category::Hid, bytes: [0x00, 0x00, 0xE5, 0x00] }, // bundle.pretty.js:39593
+    Keycode { name: "R-Alt", aliases: &["Right Alt", "RAlt"], category: Category::Hid, bytes: [0x00, 0x00, 0xE6, 0x00] }, // bundle.pretty.js:39599
+    Keycode { name: "R-Win", aliases: &["RGui", "Right Win"], category: Category::Hid, bytes: [0x00, 0x00, 0xE7, 0x00] }, // bundle.pretty.js:39605
     Keycode { name: "Mission Control (Mac)", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0xE0, 0x52] },
     // Category::System — 3 entries (tag 0x02)
     Keycode { name: "System Power", aliases: &["System power"], category: Category::System, bytes: [0x02, 0x81, 0x00, 0x00] },
@@ -259,7 +324,7 @@ pub static KEYCODES: [Keycode; 126] = [
     Keycode { name: "WWW Back", aliases: &["Back", "后退"], category: Category::Consumer, bytes: [0x03, 0x00, 0x24, 0x02] },
     Keycode { name: "WWW Favorites", aliases: &["Favorites", "收藏"], category: Category::Consumer, bytes: [0x03, 0x00, 0x2A, 0x02] },
     Keycode { name: "WWW Forward", aliases: &["Forward", "前进"], category: Category::Consumer, bytes: [0x03, 0x00, 0x25, 0x02] },
-    Keycode { name: "WWW Home", aliases: &["Home", "Browser Home", "主页"], category: Category::Consumer, bytes: [0x03, 0x00, 0x23, 0x02] },
+    Keycode { name: "WWW Home", aliases: &["Browser Home", "主页"], category: Category::Consumer, bytes: [0x03, 0x00, 0x23, 0x02] },
     Keycode { name: "WWW Refresh", aliases: &["Refresh", "刷新"], category: Category::Consumer, bytes: [0x03, 0x00, 0x27, 0x02] },
     Keycode { name: "WWW Search", aliases: &["Search", "搜索"], category: Category::Consumer, bytes: [0x03, 0x00, 0x21, 0x02] },
     Keycode { name: "WWW Stop", aliases: &[], category: Category::Consumer, bytes: [0x03, 0x00, 0x26, 0x02] },
@@ -775,7 +840,7 @@ pub enum AdvancedKey {
     RestoreKey,
     /// `[0x02, 0x81..=0x83, 0, 0]` — power, sleep, wake.
     SystemKey { code: u8 },
-    /// `[0x00, 0, usage, 0]` — a HID usage the 126-entry table does not name.
+    /// `[0x00, 0, usage, 0]` — a HID usage the 183-entry table does not name.
     Extended { usage: u8 },
 }
 
@@ -1047,12 +1112,71 @@ mod tests {
 
     #[test]
     fn table_has_the_vendor_size_and_categories() {
-        assert_eq!(KEYCODES.len(), 126);
-        assert_eq!(by_category(Category::Hid).count(), 1);
+        assert_eq!(KEYCODES.len(), 183);
+        assert_eq!(by_category(Category::Hid).count(), 58);
         assert_eq!(by_category(Category::System).count(), 3);
         assert_eq!(by_category(Category::Consumer).count(), 22);
         assert_eq!(by_category(Category::Mouse).count(), 11);
         assert_eq!(by_category(Category::Firmware).count(), 89);
+    }
+
+    /// The 57 `H.EXTENDED` keys added from `Ib` (bundle.pretty.js:39461-39809).
+    /// Each one must resolve by name, by table code and by its four bytes, and
+    /// every byte value must sit inside the HID usage range.
+    #[test]
+    fn extended_text_keys_round_trip_and_stay_in_range() {
+        let names: [&str; 57] = [
+            "Enter", "Esc", "⌫", "Tab", "Space", "Caps Lock", "F1", "F2", "F3", "F4",
+            "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Print", "Scroll Lock",
+            "Pause", "Insert", "Home", "PgUp", "Del", "End", "PgDn", "→", "←", "↓", "↑",
+            "Num Lock", "/", "*", "-", "+", "Num Enter", "1", "2", "3", "4", "5", "6",
+            "7", "8", "9", "0", ".", "Menu", "L-Ctrl", "L-Shift", "L-Alt", "Win",
+            "R-Ctrl", "R-Shift", "R-Alt", "R-Win",
+        ];
+        assert_eq!(names.len(), 57);
+        for name in names {
+            let keycode = lookup(name).unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(keycode.category, Category::Hid, "{name}");
+            assert_eq!(keycode.bytes[0], 0x00, "{name} tag");
+            assert_eq!(keycode.bytes[1], 0x00, "{name} b1");
+            assert_eq!(keycode.bytes[3], 0x00, "{name} b3");
+            assert!(
+                (0x04..=0xE7).contains(&keycode.bytes[2]),
+                "{name} usage {:#04x}",
+                keycode.bytes[2]
+            );
+            validate(keycode.bytes).unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(from_value(keycode.value()).expect("value").name, keycode.name);
+            assert_eq!(by_bytes(keycode.encode()).map(|k| k.name), Some(keycode.name));
+            assert_eq!(keycode.slot(), KeySlot::Raw(keycode.bytes));
+        }
+    }
+
+    /// Boundary rows for the new text keys: the lowest usage in the batch
+    /// (Enter, 0x28) and the highest (R-Win, 0xE7), plus the two usage values
+    /// that are outside any HID keycode.
+    #[test]
+    fn extended_text_key_bounds_are_the_hid_usage_edges() {
+        assert_eq!(lookup("Enter").unwrap().bytes, [0x00, 0x00, 0x28, 0x00]);
+        assert_eq!(lookup("R-Win").unwrap().bytes, [0x00, 0x00, 0xE7, 0x00]);
+        assert!(validate([0x00, 0x00, 0x04, 0x00]).is_ok(), "HID minimum");
+        assert!(validate([0x00, 0x00, 0x03, 0x00]).is_err(), "below HID minimum");
+        assert!(validate([0x00, 0x00, 0xE8, 0x00]).is_err(), "above HID maximum");
+        // A usage with no named entry still validates but is not in the table.
+        assert!(validate([0x00, 0x00, 0x64, 0x00]).is_ok(), "non-US backslash");
+        assert!(by_bytes([0x00, 0x00, 0x64, 0x00]).is_none());
+    }
+
+    #[test]
+    fn nonexistent_text_key_name_is_refused() {
+        match lookup("Hyper Key") {
+            Err(KeycodeError::UnknownName(name)) => assert_eq!(name, "Hyper Key"),
+            other => panic!("expected UnknownName, got {other:?}"),
+        }
+        assert!(matches!(
+            from_value(0x0000_0064),
+            Err(KeycodeError::UnknownValue(0x0000_0064))
+        ));
     }
 
     #[test]

@@ -1,155 +1,964 @@
-//! The supplier's own switch catalogue — 20 `shaftTypes` the vendor app names,
-//! plus the Chinese names the model records use.
+//! The supplier's switch catalogue: the 20 `shaftTypes` production codes the
+//! vendor app names, plus every entry of the vendor's own switch-type library.
 //!
-//! Source: the vendor bundle's `settings.shaftTypes` block
-//! (`re/vendor/index-DOA6YhL7.js`, also mirrored in `index.beauty.js`), which
-//! keys each switch by its production code and carries the display name per
-//! language. The model records publish `switchTypes` as Chinese names
-//! (`磁玉`, `万磁王`, …); [`catalog_name_for_cn`] only translates the pairs the
-//! vendor dictionary spells out, so a name with no published translation stays
-//! unnamed instead of guessed.
+//! Sources, transcribed without renaming anything:
 //!
-//! A manufacturer is only recorded when the data names one: the `rlw*`
-//! production codes are the 睿联威 (Ruilianwei) line, `epomaker*` is EPOMAKER,
-//! and the English names that literally say Outemu/Haimu belong to them.
-//! Everything else is grouped under "sem fabricante declarado".
+//! * `re/vendor/index-DOA6YhL7.js:3` — the English `settings.shaftTypes` block
+//!   (the same block repeated in `bundle.pretty.js:4223`), and
+//!   `re/vendor/index-DOA6YhL7.js:10` — its Chinese twin. These carry the 20
+//!   production codes (`rlwCy1`, `type2`, …).
+//! * `re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:40` — the
+//!   vendor driver's `switchType` enum (`Fk`), 136 members keyed by the Chinese
+//!   name the model records publish, each with its numeric switch-type id.
+//! * `re/vendor/app_v4/resources/app/dist/js/5789724e.js` — the English locale
+//!   dictionary for those names. Where it has no entry the Chinese name is
+//!   shown unchanged: nothing is translated by hand.
+//!
+//! A manufacturer is recorded only where the published name literally says one
+//! (`Outemu`, `GaoTe`, `Haimu`, `Kaihua`, `TTC`, `Cherry`, `WOMIER`,
+//! `EPOMAKER`, `OWlab`). Everything else is grouped under
+//! "sem fabricante declarado"; Chinese-only names stay unattributed rather
+//! than guessed.
 
 /// One switch the supplier names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CatalogSwitch {
-    /// Supplier production code (`rlwCy1`, `type2`, …).
+    /// Supplier production code (`rlwCy1`, `type2`, …); library entries use
+    /// `switchType<id>` from the vendor enum's numeric value.
     pub key: &'static str,
-    /// English display name from the vendor dictionary.
+    /// Display name from the vendor dictionary: English when the locale
+    /// publishes one, otherwise the Chinese name exactly as published.
     pub name_en: &'static str,
-    /// Chinese name the model records publish, when the vendor dictionary
-    /// spells the same switch.
+    /// Chinese name the model records publish, when the vendor publishes one.
     pub name_cn: Option<&'static str>,
-    /// Manufacturer, only where the data names one.
+    /// Manufacturer, only where the published name literally says one.
     pub manufacturer: Option<&'static str>,
+    /// `arquivo:linha` of the vendor data this entry comes from.
+    pub source: &'static str,
 }
 
-/// The 20 entries of the supplier's `shaftTypes` block.
-pub const SWITCHES: [CatalogSwitch; 20] = [
+/// Origin of the 20 `shaftTypes` codes: English block and Chinese twin.
+pub const SHAFT_SOURCE: &str = "re/vendor/index-DOA6YhL7.js:3 (en) / :10 (zh)";
+
+/// Origin of the 136-entry switch-type library.
+pub const LIBRARY_SOURCE: &str =
+    "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:40";
+
+/// One `shaftTypes` production-code entry.
+const fn shaft(
+    key: &'static str,
+    name_en: &'static str,
+    name_cn: Option<&'static str>,
+    manufacturer: Option<&'static str>,
+) -> CatalogSwitch {
     CatalogSwitch {
-        key: "epomakerCreamyJadeMagnetic",
-        name_en: "EPOMAKER Creamy Jade Magnetic",
-        name_cn: None,
-        manufacturer: Some("EPOMAKER"),
-    },
+        key,
+        name_en,
+        name_cn,
+        manufacturer,
+        source: SHAFT_SOURCE,
+    }
+}
+
+/// One member of the vendor's switch-type library.
+const fn library(
+    key: &'static str,
+    name_en: &'static str,
+    name_cn: &'static str,
+    manufacturer: Option<&'static str>,
+) -> CatalogSwitch {
     CatalogSwitch {
-        key: "rlwCy1",
-        name_en: "Magnetic Jade",
-        name_cn: Some("磁玉"),
-        manufacturer: Some("RLW"),
-    },
-    CatalogSwitch {
-        key: "rlwCy1Switch",
-        name_en: "Magnetic Jade Switch",
-        name_cn: None,
-        manufacturer: Some("RLW"),
-    },
-    CatalogSwitch {
-        key: "rlwTc1",
-        name_en: "Magneto King Switch",
-        name_cn: None,
-        manufacturer: Some("RLW"),
-    },
-    CatalogSwitch {
-        key: "rlwHmb",
-        name_en: "Haimu Ice Jade Switch",
-        name_cn: Some("冰玉"),
-        manufacturer: Some("Haimu"),
-    },
-    CatalogSwitch {
-        key: "rlwCyg",
-        name_en: "Magnetic Jade Gaming",
-        name_cn: Some("磁玉gaming"),
-        manufacturer: Some("RLW"),
-    },
-    CatalogSwitch {
-        key: "rlwGw1",
-        name_en: "Porcelain White",
-        name_cn: Some("磁白轴"),
-        manufacturer: Some("RLW"),
-    },
-    CatalogSwitch {
-        key: "rlwMl2",
-        name_en: "ML2",
-        name_cn: None,
-        manufacturer: Some("RLW"),
-    },
-    CatalogSwitch {
-        key: "yunyu",
-        name_en: "Yunyu Magnetic",
-        name_cn: Some("云玉磁轴"),
-        manufacturer: None,
-    },
-    CatalogSwitch {
-        key: "taishan",
-        name_en: "Taishan",
-        name_cn: Some("泰山轴"),
-        manufacturer: None,
-    },
-    CatalogSwitch {
-        key: "jadePro",
-        name_en: "Jade Pro",
-        name_cn: Some("磁玉pro"),
-        manufacturer: None,
-    },
-    CatalogSwitch {
-        key: "wanci",
-        name_en: "Wanci King",
-        name_cn: Some("万磁王"),
-        manufacturer: None,
-    },
-    CatalogSwitch {
-        key: "type0",
-        name_en: "Outemu",
-        name_cn: None,
-        manufacturer: Some("Outemu"),
-    },
-    CatalogSwitch {
-        key: "type1",
-        name_en: "Magnetic Jade",
-        name_cn: Some("磁玉"),
-        manufacturer: None,
-    },
-    CatalogSwitch {
-        key: "type2",
-        name_en: "Magnetic Jade Pro",
-        name_cn: Some("磁玉pro"),
-        manufacturer: None,
-    },
-    CatalogSwitch {
-        key: "type3",
-        name_en: "Magnetic Jade Gaming",
-        name_cn: Some("磁玉gaming"),
-        manufacturer: None,
-    },
-    CatalogSwitch {
-        key: "type4",
-        name_en: "Heavenly King",
-        name_cn: Some("天王"),
-        manufacturer: None,
-    },
-    CatalogSwitch {
-        key: "type5",
-        name_en: "Magneto",
-        name_cn: None,
-        manufacturer: None,
-    },
-    CatalogSwitch {
-        key: "type6",
-        name_en: "Outemu Silent",
-        name_cn: Some("高特静音磁轴"),
-        manufacturer: Some("Outemu"),
-    },
-    CatalogSwitch {
-        key: "type7",
-        name_en: "Ice Jade",
-        name_cn: Some("冰玉"),
-        manufacturer: None,
-    },
+        key,
+        name_en,
+        name_cn: Some(name_cn),
+        manufacturer,
+        source: LIBRARY_SOURCE,
+    }
+}
+
+/// How many members the vendor's switch-type enum has: the bundle figure the
+/// tests hold the catalogue to.
+pub const VENDOR_LIBRARY_ENTRIES: usize = 136;
+
+/// The 20 `shaftTypes` codes followed by the 126 library members they do not
+/// already name: 146 entries, 136 distinct Chinese names.
+pub const SWITCHES: [CatalogSwitch; 146] = [
+    shaft(
+        "epomakerCreamyJadeMagnetic",
+        "EPOMAKER Creamy Jade Magnetic",
+        None,
+        Some("EPOMAKER"),
+    ),
+    shaft(
+        "rlwCy1",
+        "Magnetic Jade",
+        Some("磁玉"),
+        Some("RLW"),
+    ),
+    shaft(
+        "rlwCy1Switch",
+        "Magnetic Jade Switch",
+        None,
+        Some("RLW"),
+    ),
+    shaft(
+        "rlwTc1",
+        "Magneto King Switch",
+        None,
+        Some("RLW"),
+    ),
+    shaft(
+        "rlwHmb",
+        "Haimu Ice Jade Switch",
+        Some("冰玉"),
+        Some("Haimu"),
+    ),
+    shaft(
+        "rlwCyg",
+        "Magnetic Jade Gaming",
+        Some("磁玉gaming"),
+        Some("RLW"),
+    ),
+    shaft(
+        "rlwGw1",
+        "Porcelain White",
+        Some("磁白轴"),
+        Some("RLW"),
+    ),
+    shaft(
+        "rlwMl2",
+        "ML2",
+        None,
+        Some("RLW"),
+    ),
+    shaft(
+        "yunyu",
+        "Yunyu Magnetic",
+        Some("云玉磁轴"),
+        None,
+    ),
+    shaft(
+        "taishan",
+        "Taishan",
+        Some("泰山轴"),
+        None,
+    ),
+    shaft(
+        "jadePro",
+        "Jade Pro",
+        Some("磁玉pro"),
+        None,
+    ),
+    shaft(
+        "wanci",
+        "Wanci King",
+        Some("万磁王"),
+        None,
+    ),
+    shaft(
+        "type0",
+        "Outemu",
+        None,
+        Some("Outemu"),
+    ),
+    shaft(
+        "type1",
+        "Magnetic Jade",
+        Some("磁玉"),
+        None,
+    ),
+    shaft(
+        "type2",
+        "Magnetic Jade Pro",
+        Some("磁玉pro"),
+        None,
+    ),
+    shaft(
+        "type3",
+        "Magnetic Jade Gaming",
+        Some("磁玉gaming"),
+        None,
+    ),
+    shaft(
+        "type4",
+        "Heavenly King",
+        Some("天王"),
+        None,
+    ),
+    shaft(
+        "type5",
+        "Magneto",
+        None,
+        None,
+    ),
+    shaft(
+        "type6",
+        "Outemu Silent",
+        Some("高特静音磁轴"),
+        Some("Outemu"),
+    ),
+    shaft(
+        "type7",
+        "Ice Jade",
+        Some("冰玉"),
+        None,
+    ),
+    library(
+        "switchType0",
+        "Outemu",
+        "高特",
+        Some("Outemu"),
+    ),
+    library(
+        "switchType6",
+        "Cotai",
+        "科泰",
+        None,
+    ),
+    library(
+        "switchType7",
+        "Mechanical Switch",
+        "机械轴",
+        None,
+    ),
+    library(
+        "switchType9",
+        "Magnetic Jade Customized",
+        "磁玉定制",
+        None,
+    ),
+    library(
+        "switchType10",
+        "Magneto PRO",
+        "万磁王pro",
+        None,
+    ),
+    library(
+        "switchType11",
+        "Heavenly King SE",
+        "天王SE",
+        None,
+    ),
+    library(
+        "switchType12",
+        "Magneto RGB",
+        "万磁王RGB",
+        None,
+    ),
+    library(
+        "switchType13",
+        "Magneto POM",
+        "万磁王POM",
+        None,
+    ),
+    library(
+        "switchType14",
+        "Magneto God",
+        "磁神轴",
+        None,
+    ),
+    library(
+        "switchType15",
+        "Kaihua Switch",
+        "凯华轴",
+        Some("Kaihua"),
+    ),
+    library(
+        "switchType16",
+        "TTC Magnet King",
+        "TTC万磁王",
+        Some("TTC"),
+    ),
+    library(
+        "switchType17",
+        "Crystal White",
+        "幻晶白",
+        None,
+    ),
+    library(
+        "switchType18",
+        "Orange Magnet",
+        "磁橙",
+        None,
+    ),
+    library(
+        "switchType19",
+        "Newcomer",
+        "新秀",
+        None,
+    ),
+    library(
+        "switchType20",
+        "Soldier King",
+        "兵王",
+        None,
+    ),
+    library(
+        "switchType21",
+        "Aquarius",
+        "水瓶座",
+        None,
+    ),
+    library(
+        "switchType22",
+        "Magnetic Powder",
+        "磁粉",
+        None,
+    ),
+    library(
+        "switchType23",
+        "Ice Mint",
+        "冰薄荷",
+        None,
+    ),
+    library(
+        "switchType24",
+        "Star Attraction",
+        "星引力",
+        None,
+    ),
+    library(
+        "switchType25",
+        "Shine",
+        "炫光",
+        None,
+    ),
+    library(
+        "switchType26",
+        "桃晶",
+        "桃晶",
+        None,
+    ),
+    library(
+        "switchType27",
+        "Blue Jade",
+        "青玉",
+        None,
+    ),
+    library(
+        "switchType28",
+        "Magnetic Pole",
+        "磁极",
+        None,
+    ),
+    library(
+        "switchType29",
+        "Cherry魔晶磁轴",
+        "Cherry魔晶磁轴",
+        Some("Cherry"),
+    ),
+    library(
+        "switchType30",
+        "紫晶",
+        "紫晶",
+        None,
+    ),
+    library(
+        "switchType31",
+        "Lightning",
+        "闪电",
+        None,
+    ),
+    library(
+        "switchType32",
+        "Crystal Blue",
+        "幻晶蓝",
+        None,
+    ),
+    library(
+        "switchType34",
+        "Hejin",
+        "禾金",
+        None,
+    ),
+    library(
+        "switchType35",
+        "矮磁玉",
+        "矮磁玉",
+        None,
+    ),
+    library(
+        "switchType36",
+        "Magnetic Rice",
+        "磁稻",
+        None,
+    ),
+    library(
+        "switchType37",
+        "Haimu Arctic Switch",
+        "海木北极轴",
+        Some("Haimu"),
+    ),
+    library(
+        "switchType38",
+        "Qinghua",
+        "青花",
+        None,
+    ),
+    library(
+        "switchType39",
+        "GaoTe Blue Ice Switch",
+        "高特蓝冰轴",
+        Some("Outemu"),
+    ),
+    library(
+        "switchType40",
+        "White Jade Magnet",
+        "白玉磁轴",
+        None,
+    ),
+    library(
+        "switchType41",
+        "高特风暴轴",
+        "高特风暴轴",
+        None,
+    ),
+    library(
+        "switchType42",
+        "高特暮蝶轴",
+        "高特暮蝶轴",
+        None,
+    ),
+    library(
+        "switchType43",
+        "灭霸轴",
+        "灭霸轴",
+        None,
+    ),
+    library(
+        "switchType44",
+        "精灵王轴",
+        "精灵王轴",
+        None,
+    ),
+    library(
+        "switchType45",
+        "Kaihua D30D32",
+        "凯华D30D32",
+        Some("Kaihua"),
+    ),
+    library(
+        "switchType46",
+        "Red Sky Axis",
+        "赤霄轴",
+        None,
+    ),
+    library(
+        "switchType47",
+        "Xuanwu Axis",
+        "玄武轴",
+        None,
+    ),
+    library(
+        "switchType48",
+        "ZaoDi Axis",
+        "造迪轴",
+        None,
+    ),
+    library(
+        "switchType50",
+        "Extreme magnetic pro",
+        "极磁轴PRO",
+        None,
+    ),
+    library(
+        "switchType51",
+        "Longhua Magnetism",
+        "龙华轴",
+        None,
+    ),
+    library(
+        "switchType52",
+        "FL轴",
+        "FL轴",
+        None,
+    ),
+    library(
+        "switchType53",
+        "Ruyi Axis",
+        "如意轴",
+        None,
+    ),
+    library(
+        "switchType54",
+        "凯华粉轴",
+        "凯华粉轴",
+        None,
+    ),
+    library(
+        "switchType55",
+        "Tian Qing Switch",
+        "天青轴",
+        None,
+    ),
+    library(
+        "switchType56",
+        "Pegasus Magnetic Axis",
+        "天马磁轴",
+        None,
+    ),
+    library(
+        "switchType57",
+        "Phoenix Silent Magnetic Axis",
+        "凤凰静音磁轴",
+        None,
+    ),
+    library(
+        "switchType58",
+        "RGB Magnetism",
+        "极磁轴RGB",
+        None,
+    ),
+    library(
+        "switchType59",
+        "Omega Magnetism",
+        "欧米伽磁轴",
+        None,
+    ),
+    library(
+        "switchType60",
+        "KB009E Switch",
+        "KB009E轴",
+        None,
+    ),
+    library(
+        "switchType61",
+        "Barbie Axis",
+        "芭比轴",
+        None,
+    ),
+    library(
+        "switchType62",
+        "Tianba Axis",
+        "天霸轴",
+        None,
+    ),
+    library(
+        "switchType64",
+        "Magnetic Jade Max",
+        "磁玉Max",
+        None,
+    ),
+    library(
+        "switchType65",
+        "Star Magnetic Shaft",
+        "星磁轴",
+        None,
+    ),
+    library(
+        "switchType66",
+        "玄爪轴",
+        "玄爪轴",
+        None,
+    ),
+    library(
+        "switchType67",
+        "风吟轴",
+        "风吟轴",
+        None,
+    ),
+    library(
+        "switchType68",
+        "紫焰磁轴",
+        "紫焰磁轴",
+        None,
+    ),
+    library(
+        "switchType69",
+        "Void Switch",
+        "玄磁轴",
+        None,
+    ),
+    library(
+        "switchType70",
+        "Liyu Magnetism",
+        "璃玉轴",
+        None,
+    ),
+    library(
+        "switchType78",
+        "璞玉轴",
+        "璞玉轴",
+        None,
+    ),
+    library(
+        "switchType73",
+        "海蓝轴",
+        "海蓝轴",
+        None,
+    ),
+    library(
+        "switchType77",
+        "冰玉磁轴",
+        "冰玉磁轴",
+        None,
+    ),
+    library(
+        "switchType79",
+        "Ice Jade Pro",
+        "冰玉Pro",
+        None,
+    ),
+    library(
+        "switchType80",
+        "Ice Cream Switch",
+        "冰淇淋轴",
+        None,
+    ),
+    library(
+        "switchType81",
+        "Purple Magnetic Switch",
+        "磁紫轴",
+        None,
+    ),
+    library(
+        "switchType83",
+        "Purple Nine Scepter",
+        "九紫如意",
+        None,
+    ),
+    library(
+        "switchType84",
+        "God's Eye Switch",
+        "神启轴",
+        None,
+    ),
+    library(
+        "switchType87",
+        "8.0 Magnetic Crystal Switch",
+        "磁轴80",
+        None,
+    ),
+    library(
+        "switchType88",
+        "EPOMAKER Linear Magnetic Axis",
+        "EPOMAKER线性磁轴",
+        Some("EPOMAKER"),
+    ),
+    library(
+        "switchType89",
+        "Electromagnetic Switch",
+        "电磁轴",
+        None,
+    ),
+    library(
+        "switchType90",
+        "WOMIER Switch",
+        "WOMIER轴",
+        Some("WOMIER"),
+    ),
+    library(
+        "switchType91",
+        "Mochi Magnetic Switch",
+        "糯米糍磁轴",
+        None,
+    ),
+    library(
+        "switchType92",
+        "White Star",
+        "白星",
+        None,
+    ),
+    library(
+        "switchType113",
+        "Purple Blade Switch",
+        "紫刃磁轴",
+        None,
+    ),
+    library(
+        "switchType94",
+        "Jellyfish Magnetic Switch",
+        "水母磁轴",
+        None,
+    ),
+    library(
+        "switchType95",
+        "星芒磁轴",
+        "星芒磁轴",
+        None,
+    ),
+    library(
+        "switchType96",
+        "紫云轴",
+        "紫云轴",
+        None,
+    ),
+    library(
+        "switchType97",
+        "粉泰山轴",
+        "粉泰山轴",
+        None,
+    ),
+    library(
+        "switchType98",
+        "Light Green",
+        "极光绿",
+        None,
+    ),
+    library(
+        "switchType99",
+        "Night Blue",
+        "磁夜轴",
+        None,
+    ),
+    library(
+        "switchType100",
+        "Gute Touch Bottom Magnetic Switch",
+        "高特触底磁轴",
+        None,
+    ),
+    library(
+        "switchType102",
+        "Light Green",
+        "极光轴",
+        None,
+    ),
+    library(
+        "switchType105",
+        "Ice Silent V2 Magnetic Switch",
+        "冰静V2磁轴",
+        None,
+    ),
+    library(
+        "switchType106",
+        "Silent Switch",
+        "静谧轴",
+        None,
+    ),
+    library(
+        "switchType107",
+        "Cloud Cyan Switch",
+        "云青轴",
+        None,
+    ),
+    library(
+        "switchType108",
+        "Click Spring Switch",
+        "卡簧轴",
+        None,
+    ),
+    library(
+        "switchType109",
+        "GaoTe Ice Jade",
+        "高特冰玉",
+        Some("Outemu"),
+    ),
+    library(
+        "switchType110",
+        "Water King Magnetic Shaft",
+        "水王磁轴",
+        None,
+    ),
+    library(
+        "switchType114",
+        "Qian Switch",
+        "乾轴",
+        None,
+    ),
+    library(
+        "switchType115",
+        "BMW Switch",
+        "宝马轴",
+        None,
+    ),
+    library(
+        "switchType116",
+        "RX120-MX",
+        "RX120MX",
+        None,
+    ),
+    library(
+        "switchType117",
+        "Eight Treasures Axis",
+        "八宝轴",
+        None,
+    ),
+    library(
+        "switchType119",
+        "Seawood Silent",
+        "海木静音磁轴",
+        None,
+    ),
+    library(
+        "switchType120",
+        "Peach Axis",
+        "水蜜桃轴",
+        None,
+    ),
+    library(
+        "switchType121",
+        "Cloud Magnet Axis",
+        "云磁轴",
+        None,
+    ),
+    library(
+        "switchType122",
+        "Tianba AIR Axis",
+        "天霸AIR轴",
+        None,
+    ),
+    library(
+        "switchType123",
+        "Blue Jade Magnetic Axis",
+        "蓝玉磁轴",
+        None,
+    ),
+    library(
+        "switchType125",
+        "Magnetic Crystal Switch",
+        "磁晶轴",
+        None,
+    ),
+    library(
+        "switchType126",
+        "UFO Purple",
+        "UFO磁轴",
+        None,
+    ),
+    library(
+        "switchType127",
+        "OWlab Ti",
+        "OWlab_Ti",
+        Some("OWlab"),
+    ),
+    library(
+        "switchType128",
+        "冰磁UltraR2",
+        "冰磁UltraR2",
+        None,
+    ),
+    library(
+        "switchType129",
+        "WS Flux",
+        "八宝钻石磁轴",
+        None,
+    ),
+    library(
+        "switchType130",
+        "Jade MAX",
+        "佳达隆MAX",
+        None,
+    ),
+    library(
+        "switchType131",
+        "Double Star Switch",
+        "双星轴",
+        None,
+    ),
+    library(
+        "switchType132",
+        "Tianqing Pro",
+        "天青Pro",
+        None,
+    ),
+    library(
+        "switchType133",
+        "Haimu Flounder Switch",
+        "海木比目鱼轴",
+        Some("Haimu"),
+    ),
+    library(
+        "switchType134",
+        "Magnetic Switch V2",
+        "磁轴V2",
+        None,
+    ),
+    library(
+        "switchType135",
+        "Crystal Field Magnetic Switch",
+        "晶域磁轴",
+        None,
+    ),
+    library(
+        "switchType136",
+        "Ice Isle Switch",
+        "冰屿轴",
+        None,
+    ),
+    library(
+        "switchType137",
+        "Ruixun Magnetic Amber Switch",
+        "睿讯磁珀轴",
+        None,
+    ),
+    library(
+        "switchType138",
+        "Black Magnetic Switch",
+        "黑色磁轴",
+        None,
+    ),
+    library(
+        "switchType139",
+        "Double Jade",
+        "双玉",
+        None,
+    ),
+    library(
+        "switchType140",
+        "High-Tech Red",
+        "高特红",
+        None,
+    ),
+    library(
+        "switchType141",
+        "Kingdom Axis Gaming",
+        "天王轴电竞",
+        None,
+    ),
+    library(
+        "switchType145",
+        "Xuhua",
+        "旭华",
+        None,
+    ),
+    library(
+        "switchType146",
+        "Wall Orange Switch",
+        "围墙橙轴",
+        None,
+    ),
+    library(
+        "switchType148",
+        "Moonlight Magnetic Switch V2",
+        "月光磁轴V2",
+        None,
+    ),
+    library(
+        "switchType149",
+        "Nova Magnetic Switch",
+        "nova磁轴",
+        None,
+    ),
+    library(
+        "switchType150",
+        "Moonlight Magnetic Switch Gram-force",
+        "月光磁轴克重力",
+        None,
+    ),
+    library(
+        "switchType76",
+        "Lime Switch",
+        "青柠轴",
+        None,
+    ),
+    library(
+        "switchType152",
+        "Meow Meow Magnetic Switch",
+        "喵喵磁轴",
+        None,
+    ),
+    library(
+        "switchType154",
+        "Xuhua Ice Shine",
+        "旭华冰耀",
+        None,
+    ),
+    library(
+        "switchType157",
+        "Freya",
+        "芙蕾雅",
+        None,
+    ),
 ];
 
 /// Group heading for entries whose maker the data does not name.
@@ -167,7 +976,7 @@ impl CatalogSwitch {
             || self.key.to_lowercase().contains(&query)
             || self
                 .name_cn
-                .map(|name| name.contains(query.as_str()))
+                .map(|name| name.to_lowercase().contains(&query))
                 .unwrap_or(false)
             || self
                 .manufacturer
@@ -183,7 +992,7 @@ pub fn search(query: &str) -> Vec<&'static CatalogSwitch> {
 
 /// The catalogue grouped by manufacturer, named groups sorted, the unnamed
 /// group last. Two entries with the same English name stay separate: they are
-/// different production codes.
+/// different production codes (or different library ids).
 pub fn grouped() -> Vec<(&'static str, Vec<&'static CatalogSwitch>)> {
     let mut groups: Vec<(&'static str, Vec<&'static CatalogSwitch>)> = Vec::new();
     for entry in SWITCHES.iter() {
@@ -202,8 +1011,8 @@ pub fn grouped() -> Vec<(&'static str, Vec<&'static CatalogSwitch>)> {
     groups
 }
 
-/// Translate a Chinese `switchTypes` name into the supplier's English display
-/// name, but only for the pairs the vendor dictionary publishes.
+/// Translate a Chinese `switchTypes` name into the supplier's display name,
+/// but only for the pairs the vendor dictionary publishes.
 pub fn catalog_name_for_cn(name: &str) -> Option<&'static str> {
     let name = name.trim();
     SWITCHES
@@ -217,10 +1026,10 @@ pub fn catalog_name_for_cn(name: &str) -> Option<&'static str> {
 pub struct DeclaredSwitch {
     /// The raw name from the model record.
     pub declared: String,
-    /// English catalogue name, when the vendor dictionary names this switch.
+    /// Display name, when the vendor dictionary names this switch.
     pub catalog_name: Option<&'static str>,
     pub manufacturer: Option<&'static str>,
-    /// `true` when the English name is one of the 20 catalogue entries.
+    /// `true` when the declared name is one of the catalogue entries.
     pub in_catalog: bool,
 }
 
@@ -261,22 +1070,50 @@ pub fn manufacturer_counts() -> Vec<(&'static str, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     #[test]
-    fn the_catalogue_has_the_twenty_supplier_entries_with_unique_codes() {
-        assert_eq!(SWITCHES.len(), 20);
+    fn the_catalogue_holds_the_twenty_codes_and_the_whole_vendor_library() {
+        assert_eq!(SWITCHES.len(), 146, "20 códigos + 126 membros da biblioteca");
         let mut keys: Vec<&str> = SWITCHES.iter().map(|entry| entry.key).collect();
         keys.sort_unstable();
         keys.dedup();
-        assert_eq!(keys.len(), 20, "código de produção repetido");
+        assert_eq!(keys.len(), 146, "código de produção repetido");
         for entry in SWITCHES {
             assert!(!entry.name_en.trim().is_empty());
+            assert!(!entry.source.trim().is_empty(), "{} sem origem", entry.key);
         }
+        // The bundle publishes 136 distinct Chinese switch names; the 20 codes
+        // name 10 of them, the library brings the other 126.
+        let chinese: HashSet<&str> = SWITCHES.iter().filter_map(|entry| entry.name_cn).collect();
+        assert_eq!(
+            chinese.len(),
+            VENDOR_LIBRARY_ENTRIES,
+            "a biblioteca do bundle tem {VENDOR_LIBRARY_ENTRIES} nomes"
+        );
         // The names the task cites exist as real entries.
         assert!(SWITCHES.iter().any(|entry| entry.name_en == "Magnetic Jade"));
         assert!(SWITCHES.iter().any(|entry| entry.name_en == "Magneto King Switch"));
         assert!(SWITCHES.iter().any(|entry| entry.name_en.contains("Haimu")));
         assert!(SWITCHES.iter().any(|entry| entry.name_en == "Outemu"));
+    }
+
+    #[test]
+    fn library_entries_keep_the_vendor_name_and_their_source() {
+        let max = SWITCHES
+            .iter()
+            .find(|entry| entry.key == "switchType64")
+            .expect("switchType64 na biblioteca");
+        assert_eq!(max.name_cn, Some("磁玉Max"));
+        assert_eq!(max.name_en, "Magnetic Jade Max");
+        assert!(max.source.contains("index.e985458e.js:40"), "{}", max.source);
+        // A name the English locale does not publish stays Chinese.
+        let zh_only = SWITCHES
+            .iter()
+            .find(|entry| entry.name_cn == Some("桃晶"))
+            .expect("桃晶 na biblioteca");
+        assert_eq!(zh_only.name_en, "桃晶");
+        assert_eq!(zh_only.manufacturer, None);
     }
 
     #[test]
@@ -289,7 +1126,12 @@ mod tests {
         assert!(search("haimu").iter().all(|entry| entry.manufacturer == Some("Haimu")));
         assert_eq!(search("rlwTc1").len(), 1);
         assert!(search("磁玉").len() >= 2);
-        assert_eq!(search("").len(), 20, "busca vazia mostra o catálogo inteiro");
+        // New library names are findable by English, Chinese and key.
+        assert_eq!(search("magnetic jade max").len(), 1);
+        assert_eq!(search("磁玉max").len(), 1);
+        assert_eq!(search("switchType64").len(), 1);
+        assert!(search("kaihua").len() >= 2);
+        assert_eq!(search("").len(), 146, "busca vazia mostra o catálogo inteiro");
         assert!(search("inexistente-xyz").is_empty());
     }
 
@@ -303,7 +1145,7 @@ mod tests {
         assert!(names.contains(&"Haimu"));
         assert!(names.contains(&"Outemu"));
         let total: usize = groups.iter().map(|(_, list)| list.len()).sum();
-        assert_eq!(total, 20, "agrupar não pode perder nem duplicar entrada");
+        assert_eq!(total, 146, "agrupar não pode perder nem duplicar entrada");
         let rlw = groups.iter().find(|(name, _)| *name == "RLW").unwrap();
         assert!(rlw.1.iter().any(|entry| entry.name_en == "Magnetic Jade"));
     }
@@ -315,9 +1157,11 @@ mod tests {
         assert_eq!(catalog_name_for_cn("磁玉gaming"), Some("Magnetic Jade Gaming"));
         assert_eq!(catalog_name_for_cn("云玉磁轴"), Some("Yunyu Magnetic"));
         assert_eq!(catalog_name_for_cn("天王"), Some("Heavenly King"));
-        // `高特` is a maker the supplier's shaft list does not carry by name.
-        assert_eq!(catalog_name_for_cn("高特"), None);
-        assert_eq!(catalog_name_for_cn("赤霄轴"), None);
+        // The library extends the dictionary the codes already carried.
+        assert_eq!(catalog_name_for_cn("高特"), Some("Outemu"));
+        assert_eq!(catalog_name_for_cn("赤霄轴"), Some("Red Sky Axis"));
+        assert_eq!(catalog_name_for_cn("桃晶"), Some("桃晶"));
+        assert_eq!(catalog_name_for_cn("不存在的轴"), None);
     }
 
     #[test]
@@ -326,7 +1170,7 @@ mod tests {
             "磁玉".to_string(),
             "高特".to_string(),
             "磁玉".to_string(),
-            "赤霄轴".to_string(),
+            "不存在的轴".to_string(),
         ];
         let rows = board_vs_catalog(&declared);
         assert_eq!(rows.len(), 3, "nome repetido não duplica a linha");
@@ -336,9 +1180,9 @@ mod tests {
         assert!(jade.in_catalog);
         let gaote = &rows[1];
         assert_eq!(gaote.declared, "高特");
-        assert!(gaote.catalog_name.is_none());
-        assert!(!gaote.in_catalog, "declarado pela placa ≠ entrada do catálogo");
-        assert!(!rows[2].in_catalog);
+        assert_eq!(gaote.catalog_name, Some("Outemu"));
+        assert!(gaote.in_catalog, "a biblioteca nomeia 高特");
+        assert!(!rows[2].in_catalog, "declarado pela placa ≠ entrada do catálogo");
         assert!(manufacturer_counts().iter().any(|(name, count)| *name == "RLW" && *count >= 5));
     }
 }

@@ -359,8 +359,8 @@ mod tests {
         // A name with no published translation keeps the declared text and the
         // kind; it is never renamed into a switch the vendor did not name.
         assert_eq!(
-            legend_label_for(Some("高特"), SwitchKind::Unknown),
-            "高特 · não classificado"
+            legend_label_for(Some("不存在的轴"), SwitchKind::Unknown),
+            "不存在的轴 · não classificado"
         );
         assert_eq!(legend_label_for(None, SwitchKind::Optical), "óptico (optical)");
     }

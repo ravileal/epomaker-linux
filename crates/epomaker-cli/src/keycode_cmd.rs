@@ -316,7 +316,7 @@ fn show(args: &[String], json: bool) -> Result<(), String> {
     let slot = number(args, "--slot")?.unwrap_or(0);
     let apply = !has(args, "--stage");
 
-    // A spec (`mt:1:0x52:400`) wins; a table name falls back to the 126-entry
+    // A spec (`mt:1:0x52:400`) wins; a table name falls back to the 183-entry
     // lookup. `Fn Lock` is a table name and fails the spec parser, which is
     // exactly the fallback order we want — but an out-of-range spec must
     // report its own reason instead of "unknown keycode".
@@ -454,6 +454,46 @@ mod tests {
     #[test]
     fn unknown_name_is_an_error() {
         assert!(keycodes::lookup("definitely not a key").is_err());
+    }
+
+    #[test]
+    fn show_round_trips_the_new_text_keys() {
+        // Canonical names plus aliases the CLI accepts for the same slot.
+        for name in ["F5", "⌫", "Backspace", "Page Up", "PgUp", "↑", "Arrow Up", "R-Win"] {
+            let keycode = keycodes::lookup(name).unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(keycode.category, Category::Hid, "{name}");
+            assert_eq!(keycode.bytes[0], 0x00, "{name}");
+            assert!(matches!(keycode.bytes, [0x00, 0x00, _, 0x00]), "{name}");
+            // name -> value -> name and bytes -> entry round trip.
+            assert_eq!(
+                keycodes::from_value(keycode.value()).expect("value").name,
+                keycode.name,
+                "{name}"
+            );
+            assert_eq!(
+                keycodes::by_bytes(keycode.encode()).map(|k| k.name),
+                Some(keycode.name),
+                "{name}"
+            );
+            // The dry-run frame `show` prints carries the same four slot bytes.
+            let frame = keycode
+                .frame(Family::Gen2, 0, 7, Os::Win, true)
+                .expect("frame");
+            assert_eq!(frame[0], 0x0A);
+            assert_eq!(&frame[8..12], &keycode.bytes, "{name}");
+        }
+        // 57 new HID keys plus the Mac combo.
+        assert_eq!(keycodes::by_category(Category::Hid).count(), 58);
+    }
+
+    #[test]
+    fn show_refuses_a_nonexistent_text_key() {
+        let error = keycodes::lookup("Hyper Key").expect_err("no such key");
+        assert!(
+            error.to_string().contains("unknown keycode name"),
+            "{error}"
+        );
+        assert!(!looks_advanced("Hyper Key"));
     }
 
     #[test]

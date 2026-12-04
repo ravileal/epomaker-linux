@@ -1,12 +1,24 @@
 //! Curated HID usage catalog and the labels the UI shows for a slot.
 //!
 //! Four kinds of value are offered for editing: a plain HID keyboard usage
-//! (`0x04..=0xE7`), a 16-bit consumer usage for media keys, an all-zero
-//! "transparent" slot, and — since the keycode picker landed — one of the 126
-//! named firmware keycodes of [`royuan_codec::keycodes`]. Everything else the
-//! firmware may hold (macros, combos, unnamed raw values) is *decoded* for
-//! display; the editor writes the 4 bytes it can name and refuses the rest
-//! instead of fabricating a value the proven path never carried.
+//! (`0x04..=0xE7`), a 16-bit consumer usage (`0x0060..=0x02FF`) for media,
+//! brightness, browser and application keys, an all-zero "transparent" slot,
+//! and — since the keycode picker landed — one of the named firmware keycodes
+//! of [`royuan_codec::keycodes`]. Everything else the firmware may hold
+//! (macros, combos, unnamed raw values) is *decoded* for display; the editor
+//! writes the 4 bytes it can name and refuses the rest instead of fabricating
+//! a value the proven path never carried.
+//!
+//! The keyboard block is the complete standard Keyboard/Keypad page (0x07),
+//! `0x04` (A) through `0xE7` (Right Shift): letters, digits, punctuation, the
+//! control and navigation keys, F1–F12, arrows, the numeric keypad, the
+//! international and LANG keys, the editing/system keys and the extended
+//! keypad. The consumer block carries the media, brightness, browser and
+//! application usages the vendor's own keycode table publishes
+//! (`re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:45`, the `s0`
+//! map, tag `3` values). [`UsageCode::hid`] and [`UsageCode::consumer`] are the
+//! only constructors the write path uses, so a usage outside either band is
+//! refused instead of encoded.
 
 use royuan_codec::keycodes::{self, Keycode};
 use royuan_codec::keymap::KeySlot;
@@ -97,6 +109,34 @@ impl UsageCode {
     }
 }
 
+/// Keyboard/Keypad page (0x07) usages the editor may write: the standard
+/// range `0x04..=0xE7`, from the first letter to the eight modifiers. A value
+/// outside it is refused instead of encoded into a slot the firmware cannot
+/// read back.
+pub const HID_USAGE_MIN: u8 = 0x04;
+pub const HID_USAGE_MAX: u8 = 0xE7;
+
+/// Consumer page (0x0C) band the catalogue covers: media, brightness, browser
+/// and application controls, `0x0060..=0x02FF`.
+pub const CONSUMER_USAGE_MIN: u16 = 0x0060;
+pub const CONSUMER_USAGE_MAX: u16 = 0x02FF;
+
+impl UsageCode {
+    /// A keyboard-page value, or `None` when the usage is outside the page.
+    pub fn hid(usage: u8) -> Option<Self> {
+        (HID_USAGE_MIN..=HID_USAGE_MAX)
+            .contains(&usage)
+            .then_some(UsageCode::Hid(usage))
+    }
+
+    /// A consumer-page value, or `None` when the usage is outside the band.
+    pub fn consumer(usage: u16) -> Option<Self> {
+        (CONSUMER_USAGE_MIN..=CONSUMER_USAGE_MAX)
+            .contains(&usage)
+            .then_some(UsageCode::Consumer(usage))
+    }
+}
+
 /// Grouping used to keep the picker navigable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UsageOption {
@@ -128,7 +168,7 @@ pub static CATALOG: &[UsageOption] = &[
         label: "transparente",
         code: UsageCode::Transparent,
     },
-    // ---------------------------------------------------------------- letras
+    // ---------------------------------------------------------- Letras
     hid("Letras", "A", 0x04),
     hid("Letras", "B", 0x05),
     hid("Letras", "C", 0x06),
@@ -155,7 +195,7 @@ pub static CATALOG: &[UsageOption] = &[
     hid("Letras", "X", 0x1B),
     hid("Letras", "Y", 0x1C),
     hid("Letras", "Z", 0x1D),
-    // --------------------------------------------------------------- dígitos
+    // --------------------------------------------------------- Dígitos
     hid("Dígitos", "1", 0x1E),
     hid("Dígitos", "2", 0x1F),
     hid("Dígitos", "3", 0x20),
@@ -166,21 +206,22 @@ pub static CATALOG: &[UsageOption] = &[
     hid("Dígitos", "8", 0x25),
     hid("Dígitos", "9", 0x26),
     hid("Dígitos", "0", 0x27),
-    // ------------------------------------------------------------- símbolos
+    // -------------------------------------------------------- Símbolos
     hid("Símbolos", "-", 0x2D),
     hid("Símbolos", "=", 0x2E),
     hid("Símbolos", "[", 0x2F),
     hid("Símbolos", "]", 0x30),
     hid("Símbolos", "\\", 0x31),
+    hid("Símbolos", "Non-US # and ~", 0x32),
     hid("Símbolos", ";", 0x33),
     hid("Símbolos", "'", 0x34),
     hid("Símbolos", "`", 0x35),
     hid("Símbolos", ",", 0x36),
     hid("Símbolos", ".", 0x37),
     hid("Símbolos", "/", 0x38),
-    // ---------------------------------------------------------- navegação
-    hid("Navegação", "Esc", 0x29),
+    // ------------------------------------------------------- Navegação
     hid("Navegação", "Enter", 0x28),
+    hid("Navegação", "Esc", 0x29),
     hid("Navegação", "Backspace", 0x2A),
     hid("Navegação", "Tab", 0x2B),
     hid("Navegação", "Space", 0x2C),
@@ -188,14 +229,40 @@ pub static CATALOG: &[UsageOption] = &[
     hid("Navegação", "Print Screen", 0x46),
     hid("Navegação", "Scroll Lock", 0x47),
     hid("Navegação", "Pause", 0x48),
-    hid("Navegação", "Menu", 0x65),
     hid("Navegação", "Insert", 0x49),
     hid("Navegação", "Home", 0x4A),
     hid("Navegação", "PgUp", 0x4B),
     hid("Navegação", "Delete", 0x4C),
     hid("Navegação", "End", 0x4D),
     hid("Navegação", "PgDn", 0x4E),
-    // ---------------------------------------------------------- modificadores
+    hid("Navegação", "Menu", 0x65),
+    // ---------------------------------------------------------- Edição
+    hid("Edição", "Again", 0x79),
+    hid("Edição", "Undo", 0x7A),
+    hid("Edição", "Cut", 0x7B),
+    hid("Edição", "Copy", 0x7C),
+    hid("Edição", "Paste", 0x7D),
+    hid("Edição", "Find", 0x7E),
+    // --------------------------------------------------------- Sistema
+    hid("Sistema", "Power", 0x66),
+    hid("Sistema", "Execute", 0x74),
+    hid("Sistema", "Help", 0x75),
+    hid("Sistema", "Keyboard Menu", 0x76),
+    hid("Sistema", "Select", 0x77),
+    hid("Sistema", "Stop (keyboard page)", 0x78),
+    hid("Sistema", "Alternate Erase", 0x99),
+    hid("Sistema", "SysReq/Attention", 0x9A),
+    hid("Sistema", "Cancel", 0x9B),
+    hid("Sistema", "Clear", 0x9C),
+    hid("Sistema", "Prior", 0x9D),
+    hid("Sistema", "Return", 0x9E),
+    hid("Sistema", "Separator", 0x9F),
+    hid("Sistema", "Out", 0xA0),
+    hid("Sistema", "Oper", 0xA1),
+    hid("Sistema", "Clear/Again", 0xA2),
+    hid("Sistema", "CrSel/Props", 0xA3),
+    hid("Sistema", "ExSel", 0xA4),
+    // --------------------------------------------------- Modificadores
     hid("Modificadores", "LCtrl", 0xE0),
     hid("Modificadores", "LShift", 0xE1),
     hid("Modificadores", "LAlt", 0xE2),
@@ -204,7 +271,7 @@ pub static CATALOG: &[UsageOption] = &[
     hid("Modificadores", "RGui", 0xE5),
     hid("Modificadores", "RAlt", 0xE6),
     hid("Modificadores", "RShift", 0xE7),
-    // ------------------------------------------------------------- função
+    // ---------------------------------------------------------- Função
     hid("Função", "F1", 0x3A),
     hid("Função", "F2", 0x3B),
     hid("Função", "F3", 0x3C),
@@ -217,18 +284,144 @@ pub static CATALOG: &[UsageOption] = &[
     hid("Função", "F10", 0x43),
     hid("Função", "F11", 0x44),
     hid("Função", "F12", 0x45),
-    // ---------------------------------------------------------------- setas
+    hid("Função", "F13", 0x68),
+    hid("Função", "F14", 0x69),
+    hid("Função", "F15", 0x6A),
+    hid("Função", "F16", 0x6B),
+    hid("Função", "F17", 0x6C),
+    hid("Função", "F18", 0x6D),
+    hid("Função", "F19", 0x6E),
+    hid("Função", "F20", 0x6F),
+    hid("Função", "F21", 0x70),
+    hid("Função", "F22", 0x71),
+    hid("Função", "F23", 0x72),
+    hid("Função", "F24", 0x73),
+    // ----------------------------------------------------------- Setas
     hid("Setas", "Direita", 0x4F),
     hid("Setas", "Esquerda", 0x50),
     hid("Setas", "Baixo", 0x51),
     hid("Setas", "Cima", 0x52),
-    // ---------------------------------------------------------------- mídia
+    // ------------------------------------------------ Teclado numérico
+    hid("Teclado numérico", "Num Lock", 0x53),
+    hid("Teclado numérico", "Teclado /", 0x54),
+    hid("Teclado numérico", "Teclado *", 0x55),
+    hid("Teclado numérico", "Teclado -", 0x56),
+    hid("Teclado numérico", "Teclado +", 0x57),
+    hid("Teclado numérico", "Teclado Enter", 0x58),
+    hid("Teclado numérico", "Teclado 1", 0x59),
+    hid("Teclado numérico", "Teclado 2", 0x5A),
+    hid("Teclado numérico", "Teclado 3", 0x5B),
+    hid("Teclado numérico", "Teclado 4", 0x5C),
+    hid("Teclado numérico", "Teclado 5", 0x5D),
+    hid("Teclado numérico", "Teclado 6", 0x5E),
+    hid("Teclado numérico", "Teclado 7", 0x5F),
+    hid("Teclado numérico", "Teclado 8", 0x60),
+    hid("Teclado numérico", "Teclado 9", 0x61),
+    hid("Teclado numérico", "Teclado 0", 0x62),
+    hid("Teclado numérico", "Teclado .", 0x63),
+    hid("Teclado numérico", "Teclado =", 0x67),
+    hid("Teclado numérico", "Teclado ,", 0x85),
+    hid("Teclado numérico", "Teclado = (AS/400)", 0x86),
+    // -------------------------------------- Teclado numérico estendido
+    hid("Teclado numérico estendido", "Teclado 00", 0xB0),
+    hid("Teclado numérico estendido", "Teclado 000", 0xB1),
+    hid("Teclado numérico estendido", "Thousands Separator", 0xB2),
+    hid("Teclado numérico estendido", "Decimal Separator", 0xB3),
+    hid("Teclado numérico estendido", "Currency Unit", 0xB4),
+    hid("Teclado numérico estendido", "Currency Sub-unit", 0xB5),
+    hid("Teclado numérico estendido", "Teclado (", 0xB6),
+    hid("Teclado numérico estendido", "Teclado )", 0xB7),
+    hid("Teclado numérico estendido", "Teclado {", 0xB8),
+    hid("Teclado numérico estendido", "Teclado }", 0xB9),
+    hid("Teclado numérico estendido", "Teclado Tab", 0xBA),
+    hid("Teclado numérico estendido", "Teclado Backspace", 0xBB),
+    hid("Teclado numérico estendido", "Teclado A", 0xBC),
+    hid("Teclado numérico estendido", "Teclado B", 0xBD),
+    hid("Teclado numérico estendido", "Teclado C", 0xBE),
+    hid("Teclado numérico estendido", "Teclado D", 0xBF),
+    hid("Teclado numérico estendido", "Teclado E", 0xC0),
+    hid("Teclado numérico estendido", "Teclado F", 0xC1),
+    hid("Teclado numérico estendido", "Teclado XOR", 0xC2),
+    hid("Teclado numérico estendido", "Teclado ^", 0xC3),
+    hid("Teclado numérico estendido", "Teclado %", 0xC4),
+    hid("Teclado numérico estendido", "Teclado <", 0xC5),
+    hid("Teclado numérico estendido", "Teclado >", 0xC6),
+    hid("Teclado numérico estendido", "Teclado &", 0xC7),
+    hid("Teclado numérico estendido", "Teclado &&", 0xC8),
+    hid("Teclado numérico estendido", "Teclado |", 0xC9),
+    hid("Teclado numérico estendido", "Teclado ||", 0xCA),
+    hid("Teclado numérico estendido", "Teclado :", 0xCB),
+    hid("Teclado numérico estendido", "Teclado #", 0xCC),
+    hid("Teclado numérico estendido", "Teclado Space", 0xCD),
+    hid("Teclado numérico estendido", "Teclado @", 0xCE),
+    hid("Teclado numérico estendido", "Teclado !", 0xCF),
+    hid("Teclado numérico estendido", "Teclado Memory Store", 0xD0),
+    hid("Teclado numérico estendido", "Teclado Memory Recall", 0xD1),
+    hid("Teclado numérico estendido", "Teclado Memory Clear", 0xD2),
+    hid("Teclado numérico estendido", "Teclado Memory Add", 0xD3),
+    hid("Teclado numérico estendido", "Teclado Memory Subtract", 0xD4),
+    hid("Teclado numérico estendido", "Teclado Memory Multiply", 0xD5),
+    hid("Teclado numérico estendido", "Teclado Memory Divide", 0xD6),
+    hid("Teclado numérico estendido", "Teclado +/-", 0xD7),
+    hid("Teclado numérico estendido", "Teclado Clear", 0xD8),
+    hid("Teclado numérico estendido", "Teclado Clear Entry", 0xD9),
+    hid("Teclado numérico estendido", "Teclado Binary", 0xDA),
+    hid("Teclado numérico estendido", "Teclado Octal", 0xDB),
+    hid("Teclado numérico estendido", "Teclado Decimal", 0xDC),
+    hid("Teclado numérico estendido", "Teclado Hexadecimal", 0xDD),
+    // ------------------------------------------- Teclado internacional
+    hid("Teclado internacional", "Non-US \\ and |", 0x64),
+    hid("Teclado internacional", "International1", 0x87),
+    hid("Teclado internacional", "International2", 0x88),
+    hid("Teclado internacional", "International3", 0x89),
+    hid("Teclado internacional", "International4", 0x8A),
+    hid("Teclado internacional", "International5", 0x8B),
+    hid("Teclado internacional", "International6", 0x8C),
+    hid("Teclado internacional", "International7", 0x8D),
+    hid("Teclado internacional", "International8", 0x8E),
+    hid("Teclado internacional", "International9", 0x8F),
+    hid("Teclado internacional", "LANG1", 0x90),
+    hid("Teclado internacional", "LANG2", 0x91),
+    hid("Teclado internacional", "LANG3", 0x92),
+    hid("Teclado internacional", "LANG4", 0x93),
+    hid("Teclado internacional", "LANG5", 0x94),
+    hid("Teclado internacional", "LANG6", 0x95),
+    hid("Teclado internacional", "LANG7", 0x96),
+    hid("Teclado internacional", "LANG8", 0x97),
+    hid("Teclado internacional", "LANG9", 0x98),
+    // ------------------------------------------------------- Bloqueios
+    hid("Bloqueios", "Locking Caps Lock", 0x82),
+    hid("Bloqueios", "Locking Num Lock", 0x83),
+    hid("Bloqueios", "Locking Scroll Lock", 0x84),
+    // ----------------------------------------------------------- Mídia
+    hid("Mídia", "Mute (keyboard page)", 0x7F),
+    hid("Mídia", "Volume Up", 0x80),
+    hid("Mídia", "Volume Down", 0x81),
+    // ------------------------------------------------------- Mídia
     media("Mídia", "Volume +", 0x00E9),
     media("Mídia", "Volume -", 0x00EA),
     media("Mídia", "Mudo", 0x00E2),
     media("Mídia", "Play/Pause", 0x00CD),
     media("Mídia", "Faixa seguinte", 0x00B5),
     media("Mídia", "Faixa anterior", 0x00B6),
+    media("Mídia", "Stop", 0x00B7),
+    media("Mídia", "Brightness +", 0x006F),
+    media("Mídia", "Brightness -", 0x0070),
+    media("Mídia", "Media Select", 0x0283),
+    // --------------------------------------------------- Navegador
+    media("Navegador", "Browser Search", 0x0221),
+    media("Navegador", "Browser Home", 0x0223),
+    media("Navegador", "Browser Back", 0x0224),
+    media("Navegador", "Browser Forward", 0x0225),
+    media("Navegador", "Browser Stop", 0x0226),
+    media("Navegador", "Browser Refresh", 0x0227),
+    media("Navegador", "Browser Favorites", 0x022A),
+    // ------------------------------------------------- Aplicativos
+    media("Aplicativos", "Mail", 0x018A),
+    media("Aplicativos", "Calculator", 0x0192),
+    media("Aplicativos", "My Computer", 0x0194),
+    media("Aplicativos", "Launchpad", 0x02A0),
+    media("Aplicativos", "Task View", 0x029F),
 ];
 
 fn hid_name(usage: u8) -> Option<&'static str> {
@@ -365,6 +558,87 @@ mod tests {
                 option.label
             );
         }
+    }
+
+    #[test]
+    fn the_keyboard_block_is_the_whole_standard_page() {
+        let mut expected: Vec<u8> = Vec::new();
+        expected.extend(0x04..=0xA4u8);
+        expected.extend(0xB0..=0xDDu8);
+        expected.extend(0xE0..=0xE7u8);
+        let mut have: Vec<u8> = CATALOG
+            .iter()
+            .filter_map(|option| match option.code {
+                UsageCode::Hid(usage) => Some(usage),
+                _ => None,
+            })
+            .collect();
+        have.sort_unstable();
+        assert_eq!(have, expected, "página 0x07 completa e sem repetição");
+        for usage in &have {
+            assert!(
+                (HID_USAGE_MIN..=HID_USAGE_MAX).contains(usage),
+                "usage {usage:#04x} fora da faixa"
+            );
+            let back = KeySlot::decode(UsageCode::Hid(*usage).bytes());
+            assert_eq!(UsageCode::from_slot(back), Some(UsageCode::Hid(*usage)));
+        }
+    }
+
+    #[test]
+    fn the_consumer_block_covers_the_vendor_keycodes() {
+        // `re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:45`, the
+        // tag-3 entries of the vendor's `s0` keycode map.
+        for (usage, label) in [
+            (0x00B7u16, "Stop"),
+            (0x018A, "Mail"),
+            (0x0192, "Calculator"),
+            (0x0194, "My Computer"),
+            (0x0221, "Browser Search"),
+            (0x0223, "Browser Home"),
+            (0x0224, "Browser Back"),
+            (0x0225, "Browser Forward"),
+            (0x0226, "Browser Stop"),
+            (0x0227, "Browser Refresh"),
+            (0x022A, "Browser Favorites"),
+            (0x0283, "Media Select"),
+            (0x02A0, "Launchpad"),
+            (0x029F, "Task View"),
+            (0x006F, "Brightness +"),
+            (0x0070, "Brightness -"),
+        ] {
+            let option = CATALOG
+                .iter()
+                .find(|option| option.code == UsageCode::Consumer(usage))
+                .unwrap_or_else(|| panic!("consumer {usage:#06x} ({label}) ausente"));
+            assert_eq!(option.code.short(), label);
+            assert!((CONSUMER_USAGE_MIN..=CONSUMER_USAGE_MAX).contains(&usage));
+            let back = KeySlot::decode(option.code.bytes());
+            assert_eq!(UsageCode::from_slot(back), Some(option.code));
+        }
+    }
+
+    #[test]
+    fn a_usage_outside_its_page_is_refused() {
+        assert_eq!(UsageCode::hid(0x04), Some(UsageCode::Hid(0x04)));
+        assert_eq!(UsageCode::hid(0xE7), Some(UsageCode::Hid(0xE7)));
+        assert_eq!(UsageCode::hid(0x03), None);
+        assert_eq!(UsageCode::hid(0xE8), None);
+        assert_eq!(UsageCode::consumer(0x006F), Some(UsageCode::Consumer(0x006F)));
+        assert_eq!(UsageCode::consumer(0x005F), None);
+        assert_eq!(UsageCode::consumer(0x0300), None);
+        // O caminho de escrita da GUI usa os mesmos validadores.
+        assert_eq!(crate::keyboard::parse_keycode("01"), None);
+        assert_eq!(crate::keyboard::parse_keycode("e8"), None);
+        assert_eq!(crate::keyboard::parse_keycode("32"), Some(UsageCode::Hid(0x32)));
+        assert_eq!(
+            crate::keyboard::parse_keycode("221"),
+            Some(UsageCode::Consumer(0x0221))
+        );
+        assert_eq!(
+            crate::keyboard::parse_keycode("0"),
+            Some(UsageCode::Transparent)
+        );
     }
 
     #[test]

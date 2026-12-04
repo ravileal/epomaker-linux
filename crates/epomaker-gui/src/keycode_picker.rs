@@ -226,16 +226,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn o_catalogo_tem_as_cento_e_vinte_e_seis_entradas_nas_cinco_categorias() {
-        assert_eq!(CATALOG_LEN, 126);
-        assert_eq!(search("", None).len(), 126);
+    fn o_catalogo_cobre_a_tabela_de_keycodes_nas_cinco_categorias() {
+        assert_eq!(CATALOG_LEN, keycodes::KEYCODES.len());
+        assert_eq!(search("", None).len(), CATALOG_LEN);
         let counts: Vec<usize> = CATEGORIES
             .iter()
             .map(|category| search("", Some(*category)).len())
             .collect();
-        assert_eq!(counts.iter().sum::<usize>(), 126);
-        // hid 1, system 3, consumer 22, mouse 11, firmware 89.
-        assert_eq!(counts, vec![1, 3, 22, 11, 89]);
+        assert_eq!(counts.iter().sum::<usize>(), CATALOG_LEN);
+        assert!(counts.iter().all(|count| *count > 0), "categoria vazia: {counts:?}");
         for category in CATEGORIES {
             assert!(category_of_tag(category.tags()[0]).is_some());
             assert!(!category_range(category).is_empty());

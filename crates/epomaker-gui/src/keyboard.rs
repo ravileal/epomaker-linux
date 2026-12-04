@@ -132,7 +132,8 @@ pub(crate) fn cap(text: &str, w: f32, unit: f32) -> String {
 
 
 /// Read the keycode field: `3a`, `0x3a` (keyboard page) or a wider value such
-/// as `e9`/`0xe9` (consumer page). Zero means the transparent slot.
+/// as `e9`/`0xe9` (consumer page). Zero means the transparent slot. A value
+/// whose usage falls outside its page is refused rather than written.
 pub(crate) fn parse_keycode(text: &str) -> Option<UsageCode> {
     let digits = text
         .trim()
@@ -144,8 +145,8 @@ pub(crate) fn parse_keycode(text: &str) -> Option<UsageCode> {
     let value = u32::from_str_radix(digits, 16).ok()?;
     match value {
         0 => Some(UsageCode::Transparent),
-        v if v <= 0xFF => Some(UsageCode::Hid(v as u8)),
-        v if v <= 0xFFFF => Some(UsageCode::Consumer(v as u16)),
+        v if v <= 0xFF => UsageCode::hid(v as u8),
+        v if v <= 0xFFFF => UsageCode::consumer(v as u16),
         _ => None,
     }
 }
