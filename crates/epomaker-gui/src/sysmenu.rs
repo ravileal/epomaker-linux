@@ -75,6 +75,10 @@ pub struct MenuSignals {
     pub about: bool,
     pub quit: bool,
     pub factory_reset: bool,
+    /// Rota do fornecedor 指针设置: abre a aba Mouse no bloco do ponteiro.
+    pub mouse_pointer: bool,
+    /// Rota do fornecedor 性能设置: abre a aba Mouse no painel de desempenho.
+    pub mouse_performance: bool,
 }
 
 /// As preferências de sistema, persistidas no mesmo `prefs.json` do som de
@@ -402,6 +406,30 @@ pub(crate) fn draw(ui: &mut egui::Ui, theme: &Theme, system: &mut SystemMenu) ->
             signals.import_export = true;
         }
         ui.separator();
+        ui.menu_button("Mouse", |ui| {
+            ui.set_min_width(320.0);
+            ui.label(
+                RichText::new("as duas rotas do fornecedor caem na mesma aba Mouse")
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
+            );
+            if ui
+                .button("Ponteiro (指针设置)…")
+                .on_hover_text("abre a aba Mouse e aponta o bloco DPI/polling/LOD")
+                .clicked()
+            {
+                signals.mouse_pointer = true;
+                ui.close_menu();
+            }
+            if ui
+                .button("Desempenho (性能设置)…")
+                .on_hover_text("abre a aba Mouse e aponta o Painel de desempenho")
+                .clicked()
+            {
+                signals.mouse_performance = true;
+                ui.close_menu();
+            }
+        });
         if ui
             .button("Descoberta HID…")
             .on_hover_text("enumera os aparelhos; não abre transporte nem lê página")

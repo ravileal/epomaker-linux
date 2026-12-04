@@ -441,8 +441,8 @@ pub(crate) struct SettingsPage {
         crate::mouse_sleep::MouseSleepPlan,
     )>,
     /// Draft minutes for each channel, edited locally until written.
-    pub(crate) sleep_24_minutes: u16,
-    pub(crate) sleep_bt_minutes: u16,
+    pub(crate) sleep_24_seconds: u16,
+    pub(crate) sleep_bt_seconds: u16,
     /// Which named preset the operator last picked.
     pub(crate) preset_choice: Option<&'static str>,
     /// Last simulated preset plan (dry-run), for the frames card.
@@ -465,8 +465,8 @@ impl Default for SettingsPage {
             last_setting: None,
             sleep_values: None,
             last_sleep: None,
-            sleep_24_minutes: 0,
-            sleep_bt_minutes: 0,
+            sleep_24_seconds: 0,
+            sleep_bt_seconds: 0,
             preset_choice: None,
             preset_preview: None,
             family_guess: None,
@@ -650,6 +650,20 @@ impl GuiApp {
             dry_run,
         ) {
             Ok(plan) => {
+                // `立即应用到键盘`: o modo imediato só envia depois que o plano
+                // validou E os portões (dry-run/avançado/job) responderam; o
+                // portão continua sendo o mesmo `execute_setting_write`.
+                let decision = crate::local_save::apply_decision(
+                    self.pages.localsettings.apply_mode,
+                    plan.dry_run,
+                    self.advanced,
+                    self.job.is_some(),
+                );
+                if decision == crate::local_save::ApplyDecision::SendAfterValidation {
+                    self.note(true, decision.line());
+                    self.execute_setting_write(plan);
+                    return;
+                }
                 self.confirm = Some(Confirmed::new(
                     ConfirmAction::Setting(plan.clone()),
                     confirm_view_setting(&plan),
@@ -912,7 +926,7 @@ impl GuiApp {
     pub(crate) fn open_confirm_for_sleep(
         &mut self,
         channel: crate::mouse_sleep::SleepChannel,
-        minutes: u16,
+        seconds: u16,
     ) {
         let Some(board) = self.board() else {
             self.note(false, "nenhuma placa selecionada");
@@ -930,7 +944,6 @@ impl GuiApp {
             );
             return;
         };
-        let seconds = crate::mouse_sleep::minutes_to_seconds(minutes);
         let before = values.seconds(channel);
         if before == seconds {
             self.note(
@@ -1040,6 +1053,10 @@ impl GuiApp {
         let job_busy = self.job.is_some();
         let demo = self.is_demo();
         let dry_run = self.dry_run;
+        let sleep_bounds = self
+            .board()
+            .and_then(|board| board.mouse)
+            .and_then(|info| info.sleep);
         let mut read_clicked = false;
         let mut write: Option<(crate::mouse_sleep::SleepChannel, u16)> = None;
         {
@@ -1077,12 +1094,21 @@ impl GuiApp {
                         crate::mouse_sleep::SleepChannel::Wireless,
                         crate::mouse_sleep::SleepChannel::Bluetooth,
                     ] {
-                        let minutes = match channel {
+                        let bounds = match channel {
                             crate::mouse_sleep::SleepChannel::Wireless => {
-                                &mut page.sleep_24_minutes
+                                sleep_bounds.and_then(|bounds| bounds.wireless)
                             }
                             crate::mouse_sleep::SleepChannel::Bluetooth => {
-                                &mut page.sleep_bt_minutes
+                                sleep_bounds.and_then(|bounds| bounds.bluetooth)
+                            }
+                        };
+                        let editor = crate::mouse_sleep::SleepEditor::for_model(bounds);
+                        let seconds = match channel {
+                            crate::mouse_sleep::SleepChannel::Wireless => {
+                                &mut page.sleep_24_seconds
+                            }
+                            crate::mouse_sleep::SleepChannel::Bluetooth => {
+                                &mut page.sleep_bt_seconds
                             }
                         };
                         ui.horizontal(|ui| {
@@ -1091,20 +1117,20 @@ impl GuiApp {
                                     .small()
                                     .color(p.text_muted),
                             );
-                            ui.add(
-                                egui::DragValue::new(minutes)
-                                    .range(0..=crate::mouse_sleep::SLEEP_MAX_MINUTES)
+                            let response = ui.add(
+                                egui::DragValue::new(seconds)
+                                    .range(editor.min..=editor.max)
                                     .speed(1)
-                                    .suffix(" min"),
+                                    .suffix(" s"),
                             );
+                            if response.changed() {
+                                *seconds = editor.clamp(*seconds);
+                            }
                             ui.label(
-                                RichText::new(format!(
-                                    "= {} s",
-                                    crate::mouse_sleep::minutes_to_seconds(*minutes)
-                                ))
-                                .monospace()
-                                .small()
-                                .color(p.text_faint),
+                                RichText::new(crate::mouse_sleep::label_seconds(*seconds))
+                                    .monospace()
+                                    .small()
+                                    .color(p.text_faint),
                             );
                             let ready = page.sleep_values.is_some() && !job_busy;
                             let label = if dry_run { "Simular" } else { "Escrever" };
@@ -1113,14 +1139,19 @@ impl GuiApp {
                                 .on_disabled_hover_text("leia os sleeps antes")
                                 .clicked()
                             {
-                                write = Some((channel, *minutes));
+                                write = Some((channel, editor.clamp(*seconds)));
                             }
                         });
+                        ui.label(
+                            RichText::new(editor.range_line())
+                                .size(theme.type_scale.micro)
+                                .color(p.text_faint),
+                        );
                     }
                     ui.add_space(theme.spacing.xs);
                     ui.label(
                         RichText::new(
-                            "Os minutos são convertidos para segundos no frame; 0 s = desligado. \
+                            "O frame leva segundos, sem conversão de minutos; 0 s = desligado. \
                              O outro canal não é tocado.",
                         )
                         .size(theme.type_scale.micro)
@@ -1132,8 +1163,8 @@ impl GuiApp {
         if read_clicked {
             self.read_mouse_sleep_board();
         }
-        if let Some((channel, minutes)) = write {
-            self.open_confirm_for_sleep(channel, minutes);
+        if let Some((channel, seconds)) = write {
+            self.open_confirm_for_sleep(channel, seconds);
         }
         if let Some((outcome, plan)) = &self.pages.settings.last_sleep {
             ui.add_space(theme.spacing.sm);

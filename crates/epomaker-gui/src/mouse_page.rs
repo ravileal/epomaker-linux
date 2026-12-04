@@ -21,6 +21,8 @@ pub(crate) struct MouseValues {
     pub(crate) line_correction: bool,
     pub(crate) ripple: bool,
     pub(crate) kill_mode: bool,
+    /// 8K real no 2.4 GHz (0x0D/0x8D), o toggle de desempenho máximo.
+    pub(crate) true_8k: bool,
     pub(crate) led: ReceiverLed,
     pub(crate) onboard_profile: u8,
 }
@@ -48,6 +50,7 @@ impl MouseValues {
             line_correction: true,
             ripple: false,
             kill_mode: false,
+            true_8k: false,
             led: ReceiverLed {
                 enabled: true,
                 mode: 2,
@@ -77,6 +80,7 @@ impl MouseValues {
             line_correction: false,
             ripple: false,
             kill_mode: false,
+            true_8k: false,
             led: ReceiverLed {
                 enabled: false,
                 mode: 0,
@@ -105,6 +109,7 @@ impl MouseValues {
             line_correction: Some(self.line_correction),
             ripple: Some(self.ripple),
             kill_mode: Some(self.kill_mode),
+            true_8k: Some(self.true_8k),
             receiver_led: Some(self.led),
             profile: Some(self.onboard_profile),
             refused: Vec::new(),
@@ -150,6 +155,9 @@ impl MouseValues {
         }
         if let Some(value) = snapshot.kill_mode {
             self.kill_mode = value;
+        }
+        if let Some(value) = snapshot.true_8k {
+            self.true_8k = value;
         }
         if let Some(value) = snapshot.receiver_led {
             self.led = value;
@@ -200,6 +208,7 @@ impl MouseValues {
             Field::LineCorrection => MouseValue::Flag(self.line_correction),
             Field::Ripple => MouseValue::Flag(self.ripple),
             Field::KillMode => MouseValue::Flag(self.kill_mode),
+            Field::True8k => MouseValue::Flag(self.true_8k),
             Field::ReceiverLed => MouseValue::Led(self.led),
             Field::Profile => MouseValue::Profile(self.onboard_profile),
         }
@@ -225,6 +234,7 @@ impl MouseValues {
             (Field::LineCorrection, MouseValue::Flag(on)) => self.line_correction = *on,
             (Field::Ripple, MouseValue::Flag(on)) => self.ripple = *on,
             (Field::KillMode, MouseValue::Flag(on)) => self.kill_mode = *on,
+            (Field::True8k, MouseValue::Flag(on)) => self.true_8k = *on,
             (Field::ReceiverLed, MouseValue::Led(led)) => self.led = *led,
             (Field::Profile, MouseValue::Profile(profile)) => self.onboard_profile = *profile,
             _ => {}
@@ -279,6 +289,7 @@ pub(crate) fn mouse_field_name_pt(field: Field) -> &'static str {
         Field::LineCorrection => "correção de linha",
         Field::Ripple => "controle de ondulação (ripple control)",
         Field::KillMode => "modo de resposta máxima (kill mode)",
+        Field::True8k => "8K real no 2.4 GHz (desempenho máximo)",
         Field::ReceiverLed => "LED do receptor",
         Field::Profile => "perfil onboard",
     }
@@ -286,9 +297,9 @@ pub(crate) fn mouse_field_name_pt(field: Field) -> &'static str {
 
 /// The seven rows of the sensor panel, in the pointer screen's order. This is
 /// the set the vendor groups under 指针设置: DPI stages, polling, motion sync,
-/// lift-off, debounce, line correction and ripple. The two remaining editable
+/// lift-off, debounce, line correction and ripple. The remaining editable
 /// groups (performance and receiver LED) stay out so a panel never repeats a
-/// row and every one of the fourteen fields appears exactly once.
+/// row and every one of the fifteen fields appears exactly once.
 pub(crate) const SENSOR_FIELDS: [Field; 7] = [
     Field::Dpi,
     Field::Polling,
@@ -299,14 +310,15 @@ pub(crate) const SENSOR_FIELDS: [Field; 7] = [
     Field::Ripple,
 ];
 
-/// The six rows of the performance panel: key response, angle tune, always
-/// fire, wheel release, kill mode and the onboard profile.
-pub(crate) const PERFORMANCE_FIELDS: [Field; 6] = [
+/// The seven rows of the performance panel: key response, angle tune, always
+/// fire, wheel release, kill mode, the 8K real toggle and the onboard profile.
+pub(crate) const PERFORMANCE_FIELDS: [Field; 7] = [
     Field::KeyResponse,
     Field::AngleTune,
     Field::AlwaysFire,
     Field::WheelRelease,
     Field::KillMode,
+    Field::True8k,
     Field::Profile,
 ];
 
@@ -416,6 +428,7 @@ pub(crate) fn snapshot_value(snapshot: &MouseSnapshot, field: Field) -> Option<M
         Field::LineCorrection => snapshot.line_correction.map(MouseValue::Flag),
         Field::Ripple => snapshot.ripple.map(MouseValue::Flag),
         Field::KillMode => snapshot.kill_mode.map(MouseValue::Flag),
+        Field::True8k => snapshot.true_8k.map(MouseValue::Flag),
         Field::ReceiverLed => snapshot.receiver_led.map(MouseValue::Led),
         Field::Profile => snapshot.profile.map(MouseValue::Profile),
     }
@@ -437,6 +450,7 @@ pub(crate) fn set_snapshot_value(snapshot: &mut MouseSnapshot, field: Field, val
         (Field::LineCorrection, MouseValue::Flag(on)) => snapshot.line_correction = Some(*on),
         (Field::Ripple, MouseValue::Flag(on)) => snapshot.ripple = Some(*on),
         (Field::KillMode, MouseValue::Flag(on)) => snapshot.kill_mode = Some(*on),
+        (Field::True8k, MouseValue::Flag(on)) => snapshot.true_8k = Some(*on),
         (Field::ReceiverLed, MouseValue::Led(led)) => snapshot.receiver_led = Some(*led),
         (Field::Profile, MouseValue::Profile(profile)) => snapshot.profile = Some(*profile),
         _ => {}
@@ -627,6 +641,13 @@ pub(crate) struct MousePage {
     pub(crate) wizard: PressWizard,
     /// O que o último "restaurar padrão do sensor" fez (rascunho).
     pub(crate) reset_note: Option<(bool, String)>,
+    /// Rota do fornecedor que abriu esta aba (`pointer`/`performance`): o
+    /// banner aponta o cartão real e some no primeiro clique.
+    pub(crate) route_focus: Option<crate::mouse_guide::MouseCard>,
+    /// Resultado do último preset competitivo aplicado ao rascunho.
+    pub(crate) tune_note: Option<String>,
+    /// Teste ao vivo do magnético: percurso por tempo e assistente de fundo.
+    pub(crate) mag_live: crate::mag_live::LiveMag,
 }
 
 impl Default for MousePage {
@@ -638,6 +659,9 @@ impl Default for MousePage {
             diagram_selected: None,
             wizard: PressWizard::default(),
             reset_note: None,
+            route_focus: None,
+            tune_note: None,
+            mag_live: crate::mag_live::LiveMag::default(),
         }
     }
 }
@@ -669,6 +693,101 @@ impl GuiApp {
             view
         });
     }
+    /// Teste ao vivo do magnético: percurso medido pelo evdev e o assistente
+    /// "pressione até o fundo". Nada é enviado; o HID não é aberto.
+    pub(crate) fn mag_live_card(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let board = self.board().map(|board| (board.vendor_id, board.product_id));
+        let mut start = false;
+        let mut stop = false;
+        let mut reset = false;
+        if self.pages.mouse.mag_live.open && self.pages.mouse.mag_live.poll() {
+            ui.ctx().request_repaint();
+        }
+        widgets::card(
+            ui,
+            &theme,
+            "Teste ao vivo do magnético · percurso",
+            Some("evdev somente leitura · tempo de toque real · mm não é derivável do kernel"),
+            |ui| {
+                ui.horizontal(|ui| {
+                    let open = self.pages.mouse.mag_live.open;
+                    if ui
+                        .add_enabled(!open && board.is_some(), egui::Button::new("Escutar botões"))
+                        .on_disabled_hover_text("selecione um mouse primeiro")
+                        .clicked()
+                    {
+                        start = true;
+                    }
+                    if ui
+                        .add_enabled(open, egui::Button::new("Parar"))
+                        .clicked()
+                    {
+                        stop = true;
+                    }
+                    if ui
+                        .add_enabled(open, egui::Button::new("Zerar medidas"))
+                        .clicked()
+                    {
+                        reset = true;
+                    }
+                    if open {
+                        widgets::pill(ui, &theme, "escutando", PillTone::Ok);
+                    }
+                });
+                ui.add_space(theme.spacing.xs);
+                ui.label(
+                    RichText::new(self.pages.mouse.mag_live.live.line(MousePart::Left))
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+                ui.label(
+                    RichText::new(self.pages.mouse.mag_live.live.line(MousePart::Right))
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+                ui.add_space(theme.spacing.sm);
+                ui.label(
+                    RichText::new("Assistente · pressione cada botão até o fundo")
+                        .small()
+                        .strong()
+                        .color(p.text),
+                );
+                let wizard = &self.pages.mouse.mag_live.wizard;
+                ui.add(
+                    egui::ProgressBar::new(wizard.progress() as f32 / 2.0)
+                        .text(format!("{}/2", wizard.progress())),
+                );
+                ui.label(
+                    RichText::new(wizard.line())
+                        .size(theme.type_scale.micro)
+                        .color(if wizard.is_done() { p.info } else { p.text_muted }),
+                );
+                if let Some(error) = self.pages.mouse.mag_live.panel.error.clone() {
+                    ui.label(
+                        RichText::new(error)
+                            .size(theme.type_scale.micro)
+                            .color(p.danger),
+                    );
+                }
+            },
+        );
+        if start {
+            if let Some((vendor_id, product_id)) = board {
+                if let Err(error) = self.pages.mouse.mag_live.start(vendor_id, product_id) {
+                    self.pages.mouse.mag_live.panel.error = Some(error);
+                }
+            }
+        }
+        if stop {
+            self.pages.mouse.mag_live.stop();
+        }
+        if reset {
+            self.pages.mouse.mag_live.reset();
+        }
+    }
+
     pub(crate) fn mouse_context(&self) -> Option<MouseContext> {
         let board = self.board()?;
         let info: MouseInfo = board.mouse?;
@@ -1218,10 +1337,67 @@ impl GuiApp {
         }
 
         self.ensure_mouse_view();
+        // Rota do fornecedor (指针/性能): o banner nomeia o cartão real; não
+        // existe aba própria e o clique só dispensa o aviso.
+        if let Some(card) = self.pages.mouse.route_focus {
+            let line = crate::mouse_guide::route_line(crate::mouse_guide::RouteTarget {
+                tab: Tab::Mouse,
+                card,
+            });
+            ui.horizontal(|ui| {
+                widgets::pill(ui, &theme, "rota", PillTone::Info);
+                ui.label(RichText::new(line).small().color(p.text_muted));
+                if ui.small_button("ok").clicked() {
+                    self.pages.mouse.route_focus = None;
+                }
+            });
+            ui.add_space(theme.spacing.xs);
+        }
         self.mouse_diagram_card(ui);
         let Some(mut view) = self.pages.mouse.mouse_view.take() else {
             return;
         };
+        // Presets competitivos: preenchem o rascunho com campos que existem;
+        // cada linha ainda passa pelo write_cell/Confirmar.
+        let tune_sensor = view.sensor;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new("presets competitivos:")
+                    .small()
+                    .color(p.text_muted),
+            );
+            for tune in &crate::mouse_guide::TUNES {
+                if ui
+                    .button(RichText::new(tune.name).small())
+                    .on_hover_text(tune.help)
+                    .clicked()
+                {
+                    let scope = self.mouse_context().map(|context| context.rates);
+                    let rates = scope.unwrap_or(ch585_codec::report_rate::RatePolicy::Standard);
+                    let edits = crate::mouse_guide::tune_edits(tune, rates, tune_sensor);
+                    let skipped = crate::mouse_guide::tune_skipped(tune, rates, tune_sensor);
+                    for edit in edits {
+                        view.draft.set_value(edit.field, &edit.value);
+                    }
+                    self.pages.mouse.tune_note = Some(if skipped.is_empty() {
+                        format!("preset {} aplicado ao rascunho; nada foi enviado", tune.name)
+                    } else {
+                        format!(
+                            "preset {} aplicado ao rascunho; fora do modelo: {}",
+                            tune.name,
+                            skipped.join(" · ")
+                        )
+                    });
+                }
+            }
+        });
+        if let Some(note) = self.pages.mouse.tune_note.clone() {
+            ui.label(
+                RichText::new(note)
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
+            );
+        }
         let mut action: Option<Field> = None;
         let mut read_clicked = false;
         let dry = self.dry_run || self.is_demo();
@@ -1402,6 +1578,30 @@ impl GuiApp {
                 .size(theme.type_scale.micro)
                 .color(if dpi_reset.is_applied() { p.info } else { p.text_muted }),
         );
+        ui.label(
+            RichText::new(crate::mouse_guide::pointer_defaults_line())
+                .size(theme.type_scale.micro)
+                .color(p.text_faint),
+        );
+        if let Some(stages) = dpi_reset.stages() {
+            if ui
+                .button(format!(
+                    "Resetar todos os DPI pelo `defaultDPI` ({} estágio(s))",
+                    stages.len()
+                ))
+                .on_hover_text(
+                    "preenche o rascunho com a lista publicada pelo modelo; cada estágio ainda \
+                     passa pelo Confirmar do DPI",
+                )
+                .clicked()
+            {
+                let applied = crate::dpi_editor::apply_reset(&mut view.draft.dpi, &dpi_reset);
+                self.pages.mouse.reset_note = Some((
+                    true,
+                    format!("reset de DPI: {applied} estágio(s) no rascunho; nada foi enviado"),
+                ));
+            }
+        }
         egui::Grid::new("mouse-ajustes")
             .num_columns(4)
             .striped(true)
@@ -1611,6 +1811,16 @@ impl GuiApp {
                             }
                         });
                 });
+                let lod = crate::mouse_guide::lod_choices(sensor);
+                if !matches!(lod, crate::mouse_guide::LodChoice::Levels(_))
+                    || !lift_ok
+                {
+                    ui.label(
+                        RichText::new(crate::mouse_guide::lod_line(&lod))
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                    );
+                }
                 ui.label(
                     RichText::new("0x11 SET_LIFT_CUTOFF")
                         .monospace()
@@ -1866,6 +2076,31 @@ impl GuiApp {
                 write_cell(ui, &view, Field::KillMode, can_write, dry, &mut action);
                 ui.end_row();
 
+                // --- 8K real (toggle de desempenho máximo)
+                field_label(
+                    ui,
+                    mouse_field_name_pt(Field::True8k),
+                    &view,
+                    Field::True8k,
+                );
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut view.draft.true_8k, "ligado")
+                        .on_hover_text(crate::mouse_guide::MAX_PERFORMANCE_HELP);
+                    ui.label(
+                        RichText::new(crate::mouse_guide::MAX_PERFORMANCE_HELP)
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                    );
+                });
+                ui.label(
+                    RichText::new("0x0D SET_24G_TRUE_8K · registro: 8K real no link 2.4 GHz")
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                );
+                write_cell(ui, &view, Field::True8k, can_write, dry, &mut action);
+                ui.end_row();
+
                 // --- onboard profile
                 field_label(
                     ui,
@@ -1961,6 +2196,7 @@ impl GuiApp {
             );
         }
         mouse_outcome_ui(ui, &theme, self.pages.mouse.last_mouse.as_ref());
+        self.mag_live_card(ui);
         self.mouse_magnetic_card(ui);
 
         self.pages.mouse.mouse_view = Some(view);
@@ -2000,7 +2236,7 @@ mod tests {
     #[test]
     fn the_two_panels_partition_the_editable_fields() {
         assert_eq!(SENSOR_FIELDS.len(), 7);
-        assert_eq!(PERFORMANCE_FIELDS.len(), 6);
+        assert_eq!(PERFORMANCE_FIELDS.len(), 7);
         for (index, field) in SENSOR_FIELDS.iter().enumerate() {
             assert!(
                 !SENSOR_FIELDS[..index].contains(field),
@@ -2017,7 +2253,7 @@ mod tests {
                 "{field:?} repetido no painel de desempenho"
             );
         }
-        // 7 + 6 + o LED do receptor = os 14 campos; nenhum some.
+        // 7 + 7 + o LED do receptor = os 15 campos; nenhum some.
         for field in Field::ALL {
             let in_sensor = SENSOR_FIELDS.contains(&field);
             let in_performance = PERFORMANCE_FIELDS.contains(&field);

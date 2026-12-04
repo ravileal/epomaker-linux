@@ -31,7 +31,7 @@ use crate::source::{DeviceEntry, ProbeReport, Source};
 
 /// Métodos que o serviço responde. `watch.subscribe` é tratado pela conexão,
 /// porque a resposta não termina: ela vira um fluxo de notificações.
-pub const METHODS: [&str; 32] = [
+pub const METHODS: [&str; 34] = [
     "ping",
     "version",
     "devices.list",
@@ -41,6 +41,8 @@ pub const METHODS: [&str; 32] = [
     "screen.list",
     "screen.render",
     "system.info",
+    "music.read",
+    "music.configure",
     "backup.create",
     "backup.diff",
     "backup.restore",
@@ -145,6 +147,8 @@ pub struct Daemon {
     holder: Mutex<String>,
     pub events: EventBus,
     started: Instant,
+    /// Configuração do ritmo de música: estado de processo, sem hardware.
+    music: Mutex<crate::music::MusicState>,
     /// Sal do token de confirmação: muda a cada processo, então um token de
     /// uma execução anterior não confirma nada nesta.
     nonce: String,
@@ -160,6 +164,7 @@ impl Daemon {
             holder: Mutex::new(String::new()),
             events: EventBus::default(),
             started: Instant::now(),
+            music: Mutex::new(crate::music::MusicState::default()),
             nonce: token_nonce(),
         }
     }
@@ -180,6 +185,8 @@ impl Daemon {
             "screen.list" => crate::screen::list_monitors(),
             "screen.render" => crate::screen::render(params),
             "system.info" => crate::system::info(params),
+            "music.read" => self.music_read(),
+            "music.configure" => self.music_configure(params),
             "backup.create" => self.backup_create(params),
             "backup.diff" => self.backup_diff(params),
             "backup.restore" => self.backup_restore(params),
@@ -214,9 +221,28 @@ impl Daemon {
             "backup_dir": self.cfg.backup_dir.display().to_string(),
             "idle_timeout_ms": self.cfg.idle_timeout_ms(),
             "max_line": self.cfg.max_line,
-            "methods": METHODS,
+            "methods": METHODS.as_slice(),
             "watch": WATCH_METHOD,
         })
+    }
+
+    // -------------------------------------------------------------- música
+
+    /// `music.read`: configuração efetiva do ritmo, sem tocar em hardware.
+    fn music_read(&self) -> Result<Value, RpcError> {
+        let state = self.music.lock().unwrap_or_else(|e| e.into_inner());
+        Ok(state.read())
+    }
+
+    /// `music.configure`: valida os oito campos do `Configure` do fornecedor
+    /// e guarda a configuração no processo.
+    ///
+    /// Não é escrita no teclado: devolve `writes: 0`, não exige `confirm` e
+    /// não passa pelo mutex de hardware. O daemon não captura áudio — quem
+    /// aplica os valores na análise é o cliente.
+    fn music_configure(&self, params: &Value) -> Result<Value, RpcError> {
+        let mut state = self.music.lock().unwrap_or_else(|e| e.into_inner());
+        state.configure(params)
     }
 
     // ------------------------------------------------------------- devices
@@ -1448,4 +1474,65 @@ fn lighting_from_params(params: &Value) -> Result<LedParam, RpcError> {
         royuan_codec::LedFlags::from_code(flags),
         royuan_codec::Rgb::new(color[0], color[1], color[2]),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::source::SimSource;
+
+    fn daemon() -> Daemon {
+        Daemon::new(
+            Source::Sim(SimSource::new(Vec::new(), Duration::ZERO)),
+            Config {
+                socket_path: PathBuf::from("/tmp/epomakerd-test.sock"),
+                backup_dir: PathBuf::from("/tmp/epomakerd-test-backups"),
+                idle_timeout: Duration::ZERO,
+                max_line: crate::rpc::MAX_LINE,
+                watch_interval: Duration::from_secs(1),
+            },
+        )
+    }
+
+    #[test]
+    fn music_methods_are_advertised() {
+        assert!(METHODS.contains(&"music.read"));
+        assert!(METHODS.contains(&"music.configure"));
+    }
+
+    #[test]
+    fn dispatch_applies_vendor_defaults_and_reads_back() {
+        let daemon = daemon();
+        let first = daemon.dispatch("music.read", &json!({})).expect("read");
+        assert_eq!(first["configured"], false);
+        assert_eq!(first["config"]["gain"].as_f64(), Some(10.0));
+        assert_eq!(first["config"]["attack_frames"].as_u64(), Some(5));
+
+        let reply = daemon
+            .dispatch("music.configure", &json!({ "gain": 12.5 }))
+            .expect("configure");
+        assert_eq!(reply["configured"], true);
+        assert_eq!(reply["writes"], 0);
+        assert_eq!(reply["config"]["gain"], 12.5);
+        assert_eq!(reply["config"]["tilt_factor"], 0.5, "não enviado → padrão");
+
+        let after = daemon.dispatch("music.read", &json!({})).expect("read");
+        assert_eq!(after["configured"], true);
+        assert_eq!(after["config"]["gain"], 12.5);
+        assert_eq!(after["contract"]["fixed"]["num_bands"], 32);
+    }
+
+    #[test]
+    fn dispatch_rejects_a_param_outside_the_vendor_range() {
+        let daemon = daemon();
+        let error = daemon
+            .dispatch("music.configure", &json!({ "gain": 21 }))
+            .expect_err("21 está fora de 1..=20");
+        let data = error.data.expect("data tipado");
+        assert_eq!(data["kind"], "music-param-out-of-range");
+        assert_eq!(data["field"], "gain");
+        // O estado não mudou.
+        let read = daemon.dispatch("music.read", &json!({})).expect("read");
+        assert_eq!(read["configured"], false);
+    }
 }

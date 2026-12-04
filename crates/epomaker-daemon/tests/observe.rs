@@ -173,10 +173,16 @@ fn version_lists_the_five_observation_methods() {
         "screen.list",
         "screen.render",
         "system.info",
+        "music.read",
+        "music.configure",
     ] {
         assert!(methods.contains(&method), "falta {method}: {methods:?}");
     }
-    assert_eq!(methods.len(), 32, "32 métodos + watch.subscribe");
+    assert_eq!(
+        methods.len(),
+        epomaker_daemon::METHODS.len(),
+        "version lista METHODS; watch.subscribe vai no campo próprio"
+    );
 }
 
 #[test]
@@ -229,7 +235,11 @@ fn device_state_describes_the_mouse_without_writing() {
     assert_eq!(state["family"], json!("royuan-ch585"));
     assert_eq!(state["addressable"], json!(false));
     assert_eq!(state["variant"], json!(null));
-    assert_eq!(state["profile"], json!(null), "não há perfil ROYUAN no mouse");
+    assert_eq!(
+        state["profile"],
+        json!(null),
+        "não há perfil ROYUAN no mouse"
+    );
     assert_eq!(state["capabilities"], json!(["mouse"]));
     assert_eq!(state["written"], json!(false));
     assert_eq!(state["monitor"]["enabled"], json!(true));
@@ -259,7 +269,10 @@ fn input_test_is_read_only_and_honest_in_simulation() {
     assert_eq!(keyboard["count"], json!(0));
     assert_eq!(keyboard["reports"], json!([]));
     assert_eq!(keyboard["kind"], json!("keyboard"));
-    assert!(keyboard["note"].as_str().unwrap().contains("nenhum byte foi lido"));
+    assert!(keyboard["note"]
+        .as_str()
+        .unwrap()
+        .contains("nenhum byte foi lido"));
 
     let mouse = client.ok(
         2,
@@ -355,7 +368,10 @@ fn screen_render_builds_the_color_frame_without_writing() {
     assert_eq!(cropped["average"]["hex"], json!("#00FF00"));
     assert_eq!(cropped["frame"]["length"], json!(65));
     assert_eq!(cropped["frame"]["checksum_index"], json!(9));
-    assert!(cropped["frame"]["hex"].as_str().unwrap().starts_with("55 14 01"));
+    assert!(cropped["frame"]["hex"]
+        .as_str()
+        .unwrap()
+        .starts_with("55 14 01"));
 }
 
 #[test]

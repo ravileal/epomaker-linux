@@ -1162,7 +1162,11 @@ impl GuiApp {
             .size(theme.type_scale.small)
             .color(p.text_muted),
         );
-
+        ui.label(
+            RichText::new(crate::mouse_guide::TOP_DEAD_ZONE_ABSENT)
+                .size(theme.type_scale.micro)
+                .color(p.text_faint),
+        );
         let mut read_clicked = false;
         ui.horizontal_wrapped(|ui| {
             let can_read = !self.is_demo() && self.job.is_none();

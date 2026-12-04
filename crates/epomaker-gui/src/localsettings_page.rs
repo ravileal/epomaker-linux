@@ -45,6 +45,14 @@ pub(crate) struct LocalSettingsPage {
     /// Exclusão pendente: o "remover" arma e o gesto só acontece na
     /// confirmação, como todo "apagar" desta janela.
     pub(crate) schema_remove_armed: Option<u32>,
+    /// `保存方式`: automático grava a cada mudança; manual espera o botão.
+    pub(crate) save_method: crate::local_save::SaveMethod,
+    /// `立即应用到键盘`: o modo imediato só envia com dry-run/avançado/job livres.
+    pub(crate) apply_mode: crate::local_save::ApplyMode,
+    /// Avisos de sucesso/falha do esquema (TTL de 4 s, sem duplicar).
+    pub(crate) toasts: crate::local_save::Toasts,
+    /// Troca de esquema presa no aviso "sincronizar ou cancelar".
+    pub(crate) unsaved_switch: Option<u32>,
 }
 
 impl Default for LocalSettingsPage {
@@ -71,6 +79,10 @@ impl Default for LocalSettingsPage {
             schemas_loaded: false,
             focus_global_save: false,
             schema_remove_armed: None,
+            save_method: crate::local_save::SaveMethod::default(),
+            apply_mode: crate::local_save::ApplyMode::default(),
+            toasts: crate::local_save::Toasts::default(),
+            unsaved_switch: None,
         }
     }
 }
@@ -184,13 +196,25 @@ impl LocalSettingsPage {
                 .and_then(|text| epomaker_backup::decode(&text).map_err(|error| error.to_string()))
             {
                 Ok(backup) => {
+                    let readable: Vec<String> = backup
+                        .macros
+                        .iter()
+                        .filter_map(|slot| crate::macro_read::read_slot(slot).ok())
+                        .filter(|mac| !mac.is_empty())
+                        .map(|mac| mac.line())
+                        .collect();
                     self.detail = Some(format!(
                         "schema {} · {} · {} perfil(is), {} macro(s) · hash do arquivo e das \
-                         seções conferem",
+                         seções conferem{}",
                         backup.schema_version,
                         backup.device.variant.as_str(),
                         backup.profiles.len(),
-                        backup.macros.len()
+                        backup.macros.len(),
+                        if readable.is_empty() {
+                            String::new()
+                        } else {
+                            format!("\n{}", readable.join("\n"))
+                        }
                     ));
                     self.detail_ok = true;
                 }
@@ -261,7 +285,22 @@ impl LocalSettingsPage {
     }
 
     /// Select a schema and copy its name/description into the edit buffers.
+    ///
+    /// With a dirty library the switch is held behind the vendor's prompt
+    /// ("o esquema atual tem mudanças não salvas: sincronize ou cancele");
+    /// [`Self::resolve_unsaved_switch`] applies the answer.
     pub(crate) fn select_schema(&mut self, id: u32) {
+        if self.schemas.is_dirty()
+            && self.save_method == crate::local_save::SaveMethod::Manual
+            && self.schema_selected != Some(id)
+        {
+            self.unsaved_switch = Some(id);
+            return;
+        }
+        self.select_schema_now(id);
+    }
+
+    fn select_schema_now(&mut self, id: u32) {
         self.schema_selected = Some(id);
         if let Some(schema) = self.schemas.schema(id) {
             self.schema_name = schema.name.clone();
@@ -270,11 +309,24 @@ impl LocalSettingsPage {
     }
 
     /// Save and report; a failure is shown, never swallowed.
+    ///
+    /// In manual mode this is a no-op: the change stays in memory until
+    /// [`Self::save_schemas_now`], exactly like the vendor's 保存方式 switch.
     pub(crate) fn autosave_schemas(&mut self) -> bool {
-        match self.schemas.autosave() {
-            Ok(true) => {
+        if !self.save_method.autosaves() {
+            return true;
+        }
+        self.save_schemas_now()
+    }
+
+    /// Write the library now — used by the explicit save and by auto mode.
+    pub(crate) fn save_schemas_now(&mut self) -> bool {
+        let now = crate::rawinput::wall_clock_ms();
+        match self.schemas.save() {
+            Ok(()) => {
                 // "Saved successfully. You can view it in local configurations",
                 // no vocabulário de uma linha da barra.
+                let line = crate::local_save::saved_line("biblioteca");
                 self.schema_status = Some(
                     crate::notice::Notice::saved(
                         crate::notice::Domain::Settings,
@@ -284,18 +336,57 @@ impl LocalSettingsPage {
                     )
                     .line(),
                 );
+                self.toasts.push(true, line, now);
                 true
             }
-            Ok(false) => true,
             Err(error) => {
                 // "save scheme failed" com o motivo do arquivo e o código.
                 self.schema_status = Some(
-                    crate::notice::Notice::file_failed(crate::notice::Domain::Settings, error)
-                        .line(),
+                    crate::notice::Notice::file_failed(
+                        crate::notice::Domain::Settings,
+                        error.clone(),
+                    )
+                    .line(),
                 );
+                self.toasts.push(false, crate::local_save::save_failed_line(&error), now);
                 false
             }
         }
+    }
+
+    /// Apply the answer to the unsaved-scheme prompt. `Sync` writes the
+    /// library and then switches; `Cancel` keeps the dirty draft where it is.
+    pub(crate) fn resolve_unsaved_switch(
+        &mut self,
+        choice: Option<crate::local_save::UnsavedChoice>,
+    ) -> crate::local_save::UnsavedResult {
+        let target = self.unsaved_switch;
+        let result = crate::local_save::resolve_unsaved(
+            self.schemas.is_dirty()
+                && self.save_method == crate::local_save::SaveMethod::Manual,
+            choice,
+        );
+        match result {
+            crate::local_save::UnsavedResult::Synced => {
+                if !self.save_schemas_now() {
+                    return crate::local_save::UnsavedResult::Canceled;
+                }
+                if let Some(id) = target {
+                    self.select_schema_now(id);
+                }
+                self.unsaved_switch = None;
+            }
+            crate::local_save::UnsavedResult::Canceled => {
+                self.unsaved_switch = None;
+            }
+            crate::local_save::UnsavedResult::Clean => {
+                if let Some(id) = target {
+                    self.select_schema_now(id);
+                }
+                self.unsaved_switch = None;
+            }
+        }
+        result
     }
 
     /// The named-schema library card: create, select, rename (≤ 20), describe
@@ -316,6 +407,11 @@ impl LocalSettingsPage {
         let mut arm_remove: Option<u32> = None;
         let mut cancel_remove = false;
         let mut remove: Option<u32> = None;
+        let mut toggle_save_method = false;
+        let mut toggle_apply_mode = false;
+        let mut save_now = false;
+        let mut unsaved_sync = false;
+        let mut unsaved_cancel = false;
         widgets::card(
             ui,
             theme,
@@ -336,6 +432,63 @@ impl LocalSettingsPage {
                         .color(p.text_faint),
                     );
                 });
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("método de salvamento:")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    if ui
+                        .button(RichText::new(self.save_method.label_pt()).small())
+                        .on_hover_text(
+                            "自动保存: ligado grava a cada mudança; desligado espera o botão \"Salvar agora\"",
+                        )
+                        .clicked()
+                    {
+                        toggle_save_method = true;
+                    }
+                    if ui
+                        .button(RichText::new(self.apply_mode.label_pt()).small())
+                        .on_hover_text(
+                            "立即应用到键盘: o modo imediato envia o plano validado sem o clique \
+                             extra — nunca com dry-run, avançado desligado ou job em andamento",
+                        )
+                        .clicked()
+                    {
+                        toggle_apply_mode = true;
+                    }
+                    if !self.save_method.autosaves() && self.schemas.is_dirty() {
+                        widgets::pill(ui, theme, "mudanças pendentes", PillTone::Warn);
+                        if ui.small_button("Salvar agora").clicked() {
+                            save_now = true;
+                        }
+                    }
+                });
+                if self.unsaved_switch.is_some() {
+                    ui.horizontal_wrapped(|ui| {
+                        widgets::pill(ui, theme, "não salvo", PillTone::Warn);
+                        ui.label(
+                            RichText::new(crate::local_save::UNSAVED_PROMPT)
+                                .size(theme.type_scale.micro)
+                                .color(p.text_muted),
+                        );
+                        if ui.small_button("Sincronizar").clicked() {
+                            unsaved_sync = true;
+                        }
+                        if ui.small_button("Cancelar").clicked() {
+                            unsaved_cancel = true;
+                        }
+                    });
+                }
+                let now_ms = crate::rawinput::wall_clock_ms();
+                self.toasts.expire(now_ms);
+                for toast in self.toasts.items() {
+                    ui.label(
+                        RichText::new(&toast.text)
+                            .size(theme.type_scale.micro)
+                            .color(if toast.ok { p.info } else { p.danger }),
+                    );
+                }
                 ui.add_space(theme.spacing.xs);
                 if self.schemas.schemas.is_empty() {
                     ui.label(
@@ -383,8 +536,30 @@ impl LocalSettingsPage {
                 }
             },
         );
+        if toggle_save_method {
+            self.save_method = self.save_method.toggled();
+        }
+        if toggle_apply_mode {
+            self.apply_mode = self.apply_mode.toggled();
+        }
+        if save_now {
+            self.save_schemas_now();
+        }
+        if unsaved_sync {
+            self.resolve_unsaved_switch(Some(crate::local_save::UnsavedChoice::Sync));
+        }
+        if unsaved_cancel {
+            self.resolve_unsaved_switch(Some(crate::local_save::UnsavedChoice::Cancel));
+        }
         if create {
-            let name = format!("Esquema {}", self.schemas.schemas.len() + 1);
+            let base = format!("Esquema {}", self.schemas.schemas.len() + 1);
+            let existing: Vec<String> = self
+                .schemas
+                .schemas
+                .iter()
+                .map(|schema| schema.name.clone())
+                .collect();
+            let name = crate::local_save::unique_name(&base, &existing);
             match self.schemas.create(&name) {
                 Ok(id) => {
                     self.select_schema(id);
@@ -582,8 +757,19 @@ impl LocalSettingsPage {
             if self.schemas.schema(id).map(|schema| schema.name.as_str())
                 != Some(self.schema_name.trim())
             {
-                if let Err(error) = self.schemas.rename(id, &self.schema_name) {
-                    self.schema_status = Some((false, error));
+                // Colisão de nome ganha sufixo " (2)" dentro dos 20 caracteres,
+                // em vez de recusar a renomeação ou duplicar o nome.
+                let existing: Vec<String> = self
+                    .schemas
+                    .schemas
+                    .iter()
+                    .filter(|schema| schema.id != id)
+                    .map(|schema| schema.name.clone())
+                    .collect();
+                let unique = crate::local_save::unique_name(&self.schema_name, &existing);
+                match self.schemas.rename(id, &unique) {
+                    Ok(()) => self.schema_name = unique,
+                    Err(error) => self.schema_status = Some((false, error)),
                 }
             }
             if let Err(error) = self
@@ -806,8 +992,16 @@ impl LocalSettingsPage {
             return false;
         }
         self.global_arm = None;
+        let pending = self.schemas.schema(id).map(|schema| schema.draft != *draft).unwrap_or(false)
+            || self.schemas.is_dirty();
         match self.schemas.set_draft(id, draft.clone()) {
-            Ok(()) => match self.schemas.autosave() {
+            Ok(()) => match if self.save_method.autosaves() {
+                self.schemas.autosave()
+            } else if pending {
+                self.schemas.save().map(|()| true)
+            } else {
+                Ok(false)
+            } {
                 Ok(changed) => {
                     self.schema_status = Some(if changed {
                         (
@@ -1257,6 +1451,49 @@ mod tests {
 
     /// O salvar global exige dois gestos: o primeiro arma e não toca no disco;
     /// o segundo grava as seis áreas no mesmo SchemaStore.
+    #[test]
+    fn the_save_method_holds_the_file_and_the_unsaved_prompt_guards_the_switch() {
+        let dir = scratch("save-method");
+        let path = dir.join("schemas.json");
+        let mut page = LocalSettingsPage::default();
+        page.schemas = crate::localschemas::SchemaStore::empty(path.clone());
+        page.schemas_loaded = true;
+        let first = page.schemas.create("Primeiro").expect("cria");
+        let second = page.schemas.create("Segundo").expect("cria");
+        page.save_schemas_now();
+        let _ = std::fs::remove_file(&path);
+        page.save_method = crate::local_save::SaveMethod::Manual;
+        page.select_schema(first);
+        page.schema_description = "mexido".to_string();
+        page.schemas.set_description(first, "mexido").unwrap();
+        assert!(page.autosave_schemas(), "manual não falha, só não grava");
+        assert!(!path.exists(), "método manual não toca no disco");
+
+        // Trocar de esquema com rascunho sujo fica preso no aviso.
+        page.select_schema(second);
+        assert_eq!(page.unsaved_switch, Some(second));
+        assert_eq!(page.schema_selected, Some(first));
+        assert_eq!(
+            page.resolve_unsaved_switch(Some(crate::local_save::UnsavedChoice::Cancel)),
+            crate::local_save::UnsavedResult::Canceled
+        );
+        assert_eq!(page.schema_selected, Some(first));
+        assert!(!path.exists());
+
+        page.select_schema(second);
+        assert_eq!(
+            page.resolve_unsaved_switch(Some(crate::local_save::UnsavedChoice::Sync)),
+            crate::local_save::UnsavedResult::Synced
+        );
+        assert!(path.exists(), "sincronizar grava");
+        assert_eq!(page.schema_selected, Some(second));
+        assert!(page
+            .toasts
+            .items()
+            .iter()
+            .any(|toast| toast.ok && toast.text.contains("salvo")));
+    }
+
     #[test]
     fn the_global_save_needs_two_gestures_and_writes_every_area() {
         let dir = scratch("global-save");

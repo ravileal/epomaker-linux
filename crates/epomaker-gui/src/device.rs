@@ -27,6 +27,32 @@ pub struct MouseInfo {
     pub dpi_step: u16,
     /// Report rates the model exposes, ascending.
     pub polling_hz: Vec<u16>,
+    /// Sleep ranges the model declares (`sleepTimers`), per radio. `None` when
+    /// the record publishes no bounds; the editor then keeps the supplier-wide
+    /// 0..=65535 and says the model did not narrow it.
+    pub sleep: Option<MouseSleepBounds>,
+}
+
+/// One model-declared sleep threshold, in seconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SleepBounds {
+    pub min: u16,
+    pub max: u16,
+    pub default_seconds: u16,
+}
+
+impl SleepBounds {
+    /// Clamp an edited value into the model's range, never into a guessed one.
+    pub fn clamp(&self, seconds: u16) -> u16 {
+        seconds.clamp(self.min, self.max.max(self.min))
+    }
+}
+
+/// The two radio timers, each optional because a record may publish one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MouseSleepBounds {
+    pub wireless: Option<SleepBounds>,
+    pub bluetooth: Option<SleepBounds>,
 }
 
 /// The panel the catalogue declares for one USB pair.
@@ -333,13 +359,66 @@ pub fn mouse_info(
         .collect();
     polling_hz.sort_unstable();
     polling_hz.dedup();
+    let sleep = sleep_bounds(&devices);
     Some(MouseInfo {
         sensor,
         max_dpi: max_dpi.min(u16::MAX as u32) as u16,
         min_dpi: (min_dpi as u32).clamp(50, 52_000) as u16,
         dpi_step: (dpi_step as u32).clamp(1, 52_000) as u16,
         polling_hz,
+        sleep,
     })
+}
+
+fn bounds_of(range: Option<&epomaker_registry::SleepRange>) -> Option<SleepBounds> {
+    let range = range?;
+    let (min, max) = (range.min?, range.max?);
+    let min = u16::try_from(min).ok()?;
+    let max = u16::try_from(max).ok()?;
+    if max < min {
+        return None;
+    }
+    Some(SleepBounds {
+        min,
+        max,
+        default_seconds: range
+            .default_seconds
+            .and_then(|value| u16::try_from(value).ok())
+            .unwrap_or(min)
+            .clamp(min, max),
+    })
+}
+
+/// Read `sleepTimers` from every record for the pair; the first record that
+/// declares a bounds pair wins, so two rows can never average into one.
+fn sleep_bounds(devices: &[&epomaker_registry::Device]) -> Option<MouseSleepBounds> {
+    let mut out = MouseSleepBounds::default();
+    for device in devices {
+        let Some(timers) = device.sleep_timers.as_ref() else {
+            continue;
+        };
+        if out.wireless.is_none() {
+            out.wireless = bounds_of(
+                timers
+                    .sleep_24
+                    .as_ref()
+                    .and_then(|profile| profile.sleep.as_ref()),
+            );
+        }
+        if out.bluetooth.is_none() {
+            out.bluetooth = bounds_of(
+                timers
+                    .sleep_bt
+                    .as_ref()
+                    .and_then(|profile| profile.sleep.as_ref()),
+            );
+        }
+    }
+    if out.wireless.is_none() && out.bluetooth.is_none() {
+        None
+    } else {
+        Some(out)
+    }
 }
 
 /// Enumerate the live HID tree and resolve it.

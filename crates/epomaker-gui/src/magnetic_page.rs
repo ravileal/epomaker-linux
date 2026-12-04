@@ -427,8 +427,31 @@ impl MagneticRead {
     }
 }
 
-/// Por que a escrita magnética está bloqueada, ou `Ok` quando o plano pode ser
-/// montado. Puro, para o botão e o diálogo usarem a mesma regra.
+/// O modo Custom é pré-requisito da edição por tecla: um preset
+/// (Comfort/Game/Sensitive) grava o bloco inteiro, então editar uma tecla sob
+/// um preset seria sobrescrito na próxima aplicação.
+pub const CUSTOM_MODE_REQUIRED: &str =
+    "troque para o modo Custom antes de editar por tecla: os presets Comfort/Game/Sensitive      gravam o bloco inteiro e a edição seria perdida";
+
+/// Exige o modo Custom. `None` = modo ainda não lido; também recusa, porque
+/// supor Custom escreveria por cima de um preset desconhecido.
+pub fn custom_mode_gate(mode: Option<royuan_codec::magnetism_ctl::KeyMagnetismMode>) -> Result<(), String> {
+    match mode {
+        Some(royuan_codec::magnetism_ctl::KeyMagnetismMode::Custom) => Ok(()),
+        Some(other) => Err(format!(
+            "{} (modo atual: {}); {}",
+            CUSTOM_MODE_REQUIRED,
+            other.name(),
+            CUSTOM_MODE_REQUIRED
+        )),
+        None => Err(format!(
+            "leia ou aplique o modo de sensibilidade antes de editar por tecla; {CUSTOM_MODE_REQUIRED}"
+        )),
+    }
+}
+
+/// Why the magnetic write is blocked, or `Ok` when the plan can be built.
+/// Pure, so the button and the dialog share one rule.
 ///
 /// Sem leitura nesta sessão não existe base — e sem base não existe plano.
 pub fn write_gate(
@@ -458,6 +481,18 @@ pub fn write_gate(
         return Err("espere o trabalho atual terminar".to_string());
     }
     Ok(())
+}
+
+/// [`write_gate`] plus the Custom-mode requirement the per-key editor has.
+pub fn write_gate_with_mode(
+    reading: Option<&MagneticReading>,
+    same_board: bool,
+    dirty: usize,
+    busy: bool,
+    mode: Option<royuan_codec::magnetism_ctl::KeyMagnetismMode>,
+) -> Result<(), String> {
+    write_gate(reading, same_board, dirty, busy)?;
+    custom_mode_gate(mode)
 }
 
 /// A reading the operator can edit: the block plus where it came from.
@@ -2144,11 +2179,12 @@ impl GuiApp {
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                 let same_board = reading.fixture
                     || reading.valid_for(board.vendor_id, board.product_id, self.profile);
-                let gate = write_gate(
+                let gate = write_gate_with_mode(
                     Some(&reading),
                     same_board,
                     dirty_count,
                     self.job.is_some(),
+                    self.pages.calibration.mode,
                 );
                 let enabled = gate.is_ok();
                 let reason = gate.err().unwrap_or_default();
@@ -2309,6 +2345,21 @@ pub(crate) fn magnetic_outcome_ui(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use royuan_codec::magnetism_ctl::KeyMagnetismMode;
+
+    #[test]
+    fn per_key_edit_requires_the_custom_mode_and_an_unread_mode_too() {
+        assert!(custom_mode_gate(Some(KeyMagnetismMode::Custom)).is_ok());
+        let preset = custom_mode_gate(Some(KeyMagnetismMode::Gaming)).unwrap_err();
+        assert!(preset.contains("modo Custom"), "{preset}");
+        let unknown = custom_mode_gate(None).unwrap_err();
+        assert!(unknown.contains("leia ou aplique"), "{unknown}");
+        // O gate completo mantém as recusas antigas antes de olhar o modo.
+        assert!(write_gate_with_mode(None, false, 1, false, Some(KeyMagnetismMode::Custom))
+            .unwrap_err()
+            .contains("leia o bloco"));
+        assert!(CUSTOM_MODE_REQUIRED.contains("presets"));
+    }
     use crate::session::RegionLine;
     use std::collections::BTreeMap;
 

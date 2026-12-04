@@ -91,12 +91,15 @@ pub enum Field {
     LineCorrection,
     Ripple,
     KillMode,
+    /// 8K real no link 2.4 GHz (`SET_24G_TRUE_8K`, `0x0D`/`0x8D`). É o toggle
+    /// de "desempenho máximo" do fornecedor: mais latência baixa, mais consumo.
+    True8k,
     ReceiverLed,
     Profile,
 }
 
 impl Field {
-    pub const ALL: [Field; 14] = [
+    pub const ALL: [Field; 15] = [
         Field::Dpi,
         Field::Polling,
         Field::KeyResponse,
@@ -109,6 +112,7 @@ impl Field {
         Field::LineCorrection,
         Field::Ripple,
         Field::KillMode,
+        Field::True8k,
         Field::ReceiverLed,
         Field::Profile,
     ];
@@ -127,6 +131,7 @@ impl Field {
             Field::LineCorrection => "correção de linha",
             Field::Ripple => "ripple control",
             Field::KillMode => "kill mode (20K FPS)",
+            Field::True8k => "8K real no 2.4 GHz (desempenho máximo)",
             Field::ReceiverLed => "LED do receptor",
             Field::Profile => "perfil onboard",
         }
@@ -147,6 +152,7 @@ impl Field {
             Field::LineCorrection => Opcode::GetLineCorrection,
             Field::Ripple => Opcode::GetRippleControl,
             Field::KillMode => Opcode::GetFps20000,
+            Field::True8k => Opcode::Get24gTrue8k,
             Field::ReceiverLed => Opcode::GetReceiverLed,
             Field::Profile => Opcode::GetProfile,
         }
@@ -167,6 +173,7 @@ impl Field {
             Field::LineCorrection => Opcode::SetLineCorrection,
             Field::Ripple => Opcode::SetRippleControl,
             Field::KillMode => Opcode::SetFps20000,
+            Field::True8k => Opcode::Set24gTrue8k,
             Field::ReceiverLed => Opcode::SetReceiverLed,
             Field::Profile => Opcode::SetProfile,
         }
@@ -534,6 +541,10 @@ fn build_frame(
             let frame = sensor::set_kill_mode(*on).map_err(|error| error.to_string())?;
             Ok((frame, MouseValue::Flag(*on)))
         }
+        (Field::True8k, MouseValue::Flag(on)) => {
+            let frame = performance::set_true_8k(*on).map_err(|error| error.to_string())?;
+            Ok((frame, MouseValue::Flag(*on)))
+        }
         (Field::AngleTune, MouseValue::Angle(angle)) => {
             let profile = sensor.ok_or_else(|| sensor_error(context, Field::AngleTune))?;
             if !profile.angle_tune {
@@ -611,6 +622,7 @@ pub fn query_frame(field: Field, profile: u8) -> Result<[u8; REPORT_LEN], String
         Field::LineCorrection => sensor::query(Opcode::GetLineCorrection),
         Field::Ripple => sensor::query(Opcode::GetRippleControl),
         Field::KillMode => sensor::query(Opcode::GetFps20000),
+        Field::True8k => performance::get_true_8k(),
         Field::ReceiverLed => Ok(receiver_led::get_request()),
         Field::Profile => Frame::command(Opcode::GetProfile, &[]),
     };
@@ -653,6 +665,7 @@ pub fn parse_value(field: Field, report: &Report) -> Result<MouseValue, String> 
         Field::KillMode => answer(
             sensor::parse_bool(Opcode::GetFps20000, report).map(MouseValue::Flag),
         ),
+        Field::True8k => answer(performance::parse_true_8k(report).map(MouseValue::Flag)),
         Field::ReceiverLed => answer(ReceiverLed::decode(report).map(MouseValue::Led)),
         Field::Profile => {
             let frame = Frame::from_report(*report);
@@ -793,6 +806,8 @@ pub struct MouseSnapshot {
     pub line_correction: Option<bool>,
     pub ripple: Option<bool>,
     pub kill_mode: Option<bool>,
+    /// 8K real no 2.4 GHz (`0x0D`).
+    pub true_8k: Option<bool>,
     pub receiver_led: Option<ReceiverLed>,
     pub profile: Option<u8>,
     /// Fields the board refused, so their write stays locked.
@@ -802,7 +817,7 @@ pub struct MouseSnapshot {
 }
 
 impl MouseSnapshot {
-    /// Read all fourteen fields, one `GET` each. A field that answers with the
+    /// Read all fifteen fields, one `GET` each. A field that answers with the
     /// request itself is recorded as unsupported and does not abort the pass.
     pub fn read(io: &mut dyn MouseIo, profile: u8) -> MouseSnapshot {
         let mut out = MouseSnapshot::default();
@@ -838,6 +853,7 @@ impl MouseSnapshot {
             }
             (Field::Ripple, MouseValue::Flag(on)) => self.ripple = Some(on),
             (Field::KillMode, MouseValue::Flag(on)) => self.kill_mode = Some(on),
+            (Field::True8k, MouseValue::Flag(on)) => self.true_8k = Some(on),
             (Field::ReceiverLed, MouseValue::Led(led)) => self.receiver_led = Some(led),
             (Field::Profile, MouseValue::Profile(onboard)) => self.profile = Some(onboard),
             _ => {}
@@ -1272,8 +1288,8 @@ mod tests {
         assert_eq!(snapshot.polling, Some(PollingRate::Hz1000));
         assert_eq!(snapshot.profile, Some(2));
         assert!(snapshot.dpi.is_some());
-        assert_eq!(snapshot.unsupported.len(), 10, "os campos fora do mock");
-        assert_eq!(snapshot.refused.len(), 10);
+        assert_eq!(snapshot.unsupported.len(), 11, "os campos fora do mock");
+        assert_eq!(snapshot.refused.len(), 11);
         assert!(!snapshot.refused.contains(&Field::Profile), "perfil respondeu");
     }
 

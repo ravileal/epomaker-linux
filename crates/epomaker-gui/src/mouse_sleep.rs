@@ -121,6 +121,61 @@ pub fn label_seconds(seconds: u16) -> String {
     }
 }
 
+/// The model's declared sleep range, or the supplier-wide range when the
+/// record publishes none. The editor starts from this, so a 30 s sleep is
+/// refused by a model that starts at 60 s instead of being snapped in silence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SleepEditor {
+    pub min: u16,
+    pub max: u16,
+    /// Where the model says the value starts (`sleepTimers.*.sleep.default`).
+    pub default_seconds: u16,
+    /// `true` when the bounds came from the model record, not from the global
+    /// `0..=65535`.
+    pub from_model: bool,
+}
+
+impl SleepEditor {
+    /// Editor bounds for a channel: the record's range when it publishes one,
+    /// else the supplier-wide range with `from_model = false`.
+    pub fn for_model(bounds: Option<crate::device::SleepBounds>) -> Self {
+        match bounds {
+            Some(bounds) => Self {
+                min: bounds.min,
+                max: bounds.max,
+                default_seconds: bounds.default_seconds,
+                from_model: true,
+            },
+            None => Self {
+                min: 0,
+                max: SLEEP_MAX_SECONDS,
+                default_seconds: 0,
+                from_model: false,
+            },
+        }
+    }
+
+    /// Clamp an edited value into the bounds; 0 stays 0 only when the model
+    /// allows it.
+    pub fn clamp(&self, seconds: u16) -> u16 {
+        seconds.clamp(self.min, self.max.max(self.min))
+    }
+
+    /// One line for the field: the range and where it came from.
+    pub fn range_line(&self) -> String {
+        format!(
+            "faixa {}..={} s ({})",
+            self.min,
+            self.max,
+            if self.from_model {
+                "publicada pelo modelo em sleepTimers"
+            } else {
+                "o modelo não publica faixa; vale o limite do fornecedor 0..=65535"
+            }
+        )
+    }
+}
+
 /// Turn a minute value from the UI into wire seconds.
 pub fn minutes_to_seconds(minutes: u16) -> u16 {
     minutes.saturating_mul(SECONDS_PER_MINUTE).min(SLEEP_MAX_SECONDS)
@@ -278,6 +333,30 @@ pub struct SleepOutcome {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn the_editor_uses_the_model_range_and_says_when_it_does_not_have_one() {
+        let model = crate::device::SleepBounds {
+            min: 60,
+            max: 3_600,
+            default_seconds: 300,
+        };
+        let editor = SleepEditor::for_model(Some(model));
+        assert!(editor.from_model);
+        assert_eq!(editor.clamp(5), 60);
+        assert_eq!(editor.clamp(90), 90);
+        assert_eq!(editor.clamp(9_000), 3_600);
+        assert!(editor.range_line().contains("60..=3600"));
+        assert!(editor.range_line().contains("publicada pelo modelo"));
+
+        let open = SleepEditor::for_model(None);
+        assert!(!open.from_model);
+        assert_eq!(open.min, 0);
+        assert_eq!(open.max, SLEEP_MAX_SECONDS);
+        assert!(open.range_line().contains("não publica faixa"));
+    }
+
     use super::*;
     use ch585_codec::REPORT_LEN;
 

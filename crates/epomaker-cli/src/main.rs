@@ -196,9 +196,13 @@ USAGE:
                                   read the Fn layer with the sealed 0x90 frame and
                                   print the decoded slots
     epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]
+                           [--gain N] [--tilt N] [--contrast N] [--release N]
+                           [--min-db N] [--max-db N] [--attack-frames N]
                            [--plan|--yes] [--json]
+    epomaker music --list-devices [--json]
                                   capture the sink monitor and send rhythm frames
-                                  (52 59 0D, 64 B) until --duration; without --yes
+                                  (52 59 0D, 64 B) until --duration; --list-devices
+                                  lists the Pulse/PipeWire sources; without --yes
                                   shows the first frame and writes nothing
     epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]
                                  [--plan|--yes]

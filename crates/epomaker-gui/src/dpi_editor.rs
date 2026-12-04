@@ -39,6 +39,15 @@ impl DpiReset {
         matches!(self, DpiReset::Applied { .. })
     }
 
+    /// A lista `defaultDPI` quando ela existe. `None` é a declaração da
+    /// lacuna, não uma lista vazia.
+    pub fn stages(&self) -> Option<&[u16]> {
+        match self {
+            DpiReset::Applied { stages } => Some(stages),
+            DpiReset::Declared { .. } => None,
+        }
+    }
+
     /// A linha que a tela publica depois do reset.
     pub fn describe(&self) -> String {
         match self {
@@ -97,6 +106,26 @@ pub fn reset_dpi(defaults: Option<&[u32]>, scope: &DpiScope) -> DpiReset {
         }
     }
     DpiReset::Applied { stages }
+}
+
+/// Aplica um reset já validado ao bloco em rascunho, preservando a cor de cada
+/// estágio que já existia. Devolve quantos estágios entraram; um `Declared`
+/// devolve 0 e não toca no bloco.
+pub fn apply_reset(block: &mut ch585_codec::dpi::DpiBlock, reset: &DpiReset) -> usize {
+    let Some(stages) = reset.stages() else {
+        return 0;
+    };
+    let count = stages.len().min(ch585_codec::dpi::SLOT_COUNT);
+    for (index, value) in stages.iter().take(count).enumerate() {
+        let rgb = block.slots[index].rgb;
+        block.slots[index] = ch585_codec::dpi::DpiSlot::symmetric(*value, rgb);
+    }
+    for slot in block.slots.iter_mut().skip(count) {
+        *slot = ch585_codec::dpi::DpiSlot::default();
+    }
+    block.count = count as u8;
+    block.current = block.current.min(block.count.saturating_sub(1));
+    count
 }
 
 /// A faixa e o passo efetivos de um mouse, prontos para a tela.
@@ -305,6 +334,23 @@ mod tests {
         assert!(scope.validate(50).is_ok());
         assert!(scope.validate(52_000).is_ok());
         assert!(scope.validate(49).is_err());
+    }
+
+    #[test]
+    fn the_reset_writes_the_published_stages_and_keeps_each_colour() {
+        let scope = default_scope(Some("PAW3395"));
+        let reset = reset_dpi(Some(&[800, 1_600]), &scope);
+        let mut block = ch585_codec::dpi::DpiBlock::new();
+        block.slots[0] = ch585_codec::dpi::DpiSlot::symmetric(400, [1, 2, 3]);
+        let applied = apply_reset(&mut block, &reset);
+        assert_eq!(applied, 2);
+        assert_eq!(block.count, 2);
+        assert_eq!(block.slots[0].x, 800);
+        assert_eq!(block.slots[0].rgb, [1, 2, 3]);
+        assert_eq!(block.slots[1].x, 1_600);
+        let declared = reset_dpi(None, &scope);
+        assert_eq!(apply_reset(&mut block, &declared), 0);
+        assert_eq!(block.count, 2, "declarar a lacuna não zera o bloco");
     }
 
     #[test]

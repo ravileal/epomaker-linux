@@ -106,7 +106,7 @@ impl Tab {
         Tab::About,
     ];
 
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Tab::Keymap => "Teclado",
             Tab::Mouse => "Mouse",
@@ -1133,6 +1133,16 @@ impl GuiApp {
         }
         if signals.factory_reset {
             self.factory_reset_open = true;
+        }
+        if signals.mouse_pointer || signals.mouse_performance {
+            let card = if signals.mouse_pointer {
+                crate::mouse_guide::MouseCard::Pointer
+            } else {
+                crate::mouse_guide::MouseCard::Performance
+            };
+            self.tab = Tab::Mouse;
+            self.dismiss_welcome();
+            self.pages.mouse.route_focus = Some(card);
         }
         if signals.quit {
             self.request_quit();
@@ -2512,6 +2522,7 @@ pub fn demo_mouse_board() -> BoardInfo {
             min_dpi: 50,
             dpi_step: 50,
             polling_hz: vec![125, 250, 500, 1_000, 2_000, 4_000, 8_000],
+            sleep: None,
         }),
         screen: None,
         screen_reason: Some(

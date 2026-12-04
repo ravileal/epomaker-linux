@@ -19,7 +19,7 @@
 
 use std::fmt;
 use std::path::PathBuf;
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 use std::sync::mpsc::{sync_channel, Receiver};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -36,24 +36,416 @@ pub const MUSIC_NOMINAL_FPS: f64 = 48_000.0 / 1_024.0;
 
 pub const MUSIC_HELP: &str = "\
 epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]
+                       [--gain N] [--tilt N] [--contrast N] [--release N]
+                       [--min-db N] [--max-db N] [--attack-frames N]
                        [--plan|--yes] [--json]
+epomaker music --list-devices [--json]
 
 Captura o monitor do sink (Pulse/PipeWire via libpulse-simple, ou parec),
 analisa 2048 amostras com hop 1024 e envia um frame de ritmo de 64 bytes
 (52 59 0d 00 ...) por iteração, até --duration ou Ctrl-C.
 
-  --family F     rótulo de família no relatório (yc500|gen2|via|ruilianwei)
-  --duration S   tempo total em segundos (padrão: até Ctrl-C)
-  --device SINK  fonte Pulse; padrão @DEFAULT_MONITOR@ (monitor do sink atual)
-  --fps N        teto de frames por segundo (padrão: sem teto, ~46.9 fps)
-  --plan         mostra o primeiro frame e a configuração, sem abrir o HID
-  --yes          abre o HID e escreve os frames
-  --json         resumo final em uma linha JSON
+  --family F        rótulo de família no relatório (yc500|gen2|via|ruilianwei)
+  --duration S      tempo total em segundos (padrão: até Ctrl-C)
+  --device SINK     fonte Pulse; padrão @DEFAULT_MONITOR@ (monitor do sink atual)
+  --list-devices    lista as fontes que o servidor de som expõe e sai
+  --fps N           teto de frames por segundo (padrão: sem teto, ~46.9 fps)
+  --gain N          1..20 (padrão 10)
+  --tilt N          0..2 (padrão 0.5)
+  --contrast N      0.5..4 (padrão 2)
+  --release N       0.5..0.99 (padrão 0.85)
+  --min-db N        -80..-20 (padrão -60)
+  --max-db N        -20..20 (padrão 0)
+  --attack-frames N 1..20, inteiro (padrão 5)
+  --plan            mostra o primeiro frame e a configuração, sem abrir o HID
+  --yes             abre o HID e escreve os frames
+  --json            resumo final em uma linha JSON
+
+As sete faixas acima e os padrões são os do Configure do serviço de ritmo do
+fornecedor (rhythm_analysis.RhythmAnalysisService), conferidos no bundle em
+crates/epomaker-daemon/src/music.rs. Valor fora da faixa é recusado com erro
+tipado antes de abrir o HID. O frame em si continua usando a curva medida do
+daemon do fornecedor (epomaker-music); estes parâmetros são a superfície de
+configuração exposta e validada, não um segundo analisador.
 
 Sem --yes nada é escrito: um frame é capturado, impresso em hex, e o comando
 sai. NÃO VERIFICADO EM HARDWARE: o frame 52 59 0D vem do caminho do
 iot_manager e nunca foi confirmado numa HE65 V2 3151:5030.
 ";
+
+/// Fonte Pulse que o servidor resolve para o monitor do sink padrão.
+pub const MUSIC_DEFAULT_DEVICE: &str = epomaker_music::DEFAULT_MONITOR;
+
+/// Um parâmetro do `Configure` do serviço de ritmo do fornecedor.
+///
+/// Mesma tabela de `crates/epomaker-daemon/src/music.rs::SPECS`, cuja origem
+/// é `re/analysis/feature-audit/vendor-services.md:117-122`
+/// (`4790de3e.js@44277` para as faixas, `@46930` para os padrões).
+#[derive(Clone, Copy, Debug)]
+pub struct MusicParam {
+    /// Flag da CLI.
+    pub flag: &'static str,
+    /// Nome do campo no `Configuration` do fornecedor.
+    pub field: &'static str,
+    pub min: f64,
+    pub max: f64,
+    pub default: f64,
+    /// `attack_frames` é `int32`; os outros são `float`.
+    pub integer: bool,
+}
+
+pub const MUSIC_PARAMS: [MusicParam; 7] = [
+    MusicParam {
+        flag: "--gain",
+        field: "gain",
+        min: 1.0,
+        max: 20.0,
+        default: 10.0,
+        integer: false,
+    },
+    MusicParam {
+        flag: "--tilt",
+        field: "tilt_factor",
+        min: 0.0,
+        max: 2.0,
+        default: 0.5,
+        integer: false,
+    },
+    MusicParam {
+        flag: "--contrast",
+        field: "contrast_factor",
+        min: 0.5,
+        max: 4.0,
+        default: 2.0,
+        integer: false,
+    },
+    MusicParam {
+        flag: "--release",
+        field: "release_factor",
+        min: 0.5,
+        max: 0.99,
+        default: 0.85,
+        integer: false,
+    },
+    MusicParam {
+        flag: "--min-db",
+        field: "min_db",
+        min: -80.0,
+        max: -20.0,
+        default: -60.0,
+        integer: false,
+    },
+    MusicParam {
+        flag: "--max-db",
+        field: "max_db",
+        min: -20.0,
+        max: 20.0,
+        default: 0.0,
+        integer: false,
+    },
+    MusicParam {
+        flag: "--attack-frames",
+        field: "attack_frames",
+        min: 1.0,
+        max: 20.0,
+        default: 5.0,
+        integer: true,
+    },
+];
+
+/// Configuração do ritmo validada a partir das flags.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RhythmConfig {
+    /// Fonte Pulse pedida (ou o marcador de monitor padrão).
+    pub audio_device_id: String,
+    pub gain: f64,
+    pub tilt_factor: f64,
+    pub contrast_factor: f64,
+    pub release_factor: f64,
+    pub min_db: f64,
+    pub max_db: f64,
+    pub attack_frames: u32,
+}
+
+impl Default for RhythmConfig {
+    fn default() -> Self {
+        let mut config = Self {
+            audio_device_id: MUSIC_DEFAULT_DEVICE.to_string(),
+            gain: 0.0,
+            tilt_factor: 0.0,
+            contrast_factor: 0.0,
+            release_factor: 0.0,
+            min_db: 0.0,
+            max_db: 0.0,
+            attack_frames: 0,
+        };
+        for param in MUSIC_PARAMS {
+            match param.field {
+                "gain" => config.gain = param.default,
+                "tilt_factor" => config.tilt_factor = param.default,
+                "contrast_factor" => config.contrast_factor = param.default,
+                "release_factor" => config.release_factor = param.default,
+                "min_db" => config.min_db = param.default,
+                "max_db" => config.max_db = param.default,
+                "attack_frames" => config.attack_frames = param.default as u32,
+                _ => unreachable!("MUSIC_PARAMS só tem os sete campos acima"),
+            }
+        }
+        config
+    }
+}
+
+impl RhythmConfig {
+    /// Objeto com os nomes do protocolo do fornecedor.
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "audio_device_id": self.audio_device_id,
+            "gain": self.gain,
+            "tilt_factor": self.tilt_factor,
+            "contrast_factor": self.contrast_factor,
+            "release_factor": self.release_factor,
+            "min_db": self.min_db,
+            "max_db": self.max_db,
+            "attack_frames": self.attack_frames,
+        })
+    }
+
+    /// Linha curta para o relatório de texto.
+    pub fn describe(&self) -> String {
+        format!(
+            "ganho {}, tilt {}, contraste {}, release {}, min {} dB, max {} dB, attack {} quadros",
+            self.gain,
+            self.tilt_factor,
+            self.contrast_factor,
+            self.release_factor,
+            self.min_db,
+            self.max_db,
+            self.attack_frames
+        )
+    }
+}
+
+/// Recusa tipada da configuração de ritmo e da escolha de dispositivo.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MusicConfigError {
+    /// O número está fora da faixa do fornecedor.
+    OutOfRange {
+        param: &'static str,
+        value: f64,
+        min: f64,
+        max: f64,
+    },
+    /// A flag não recebeu um número.
+    NotNumeric { param: &'static str, value: String },
+    /// `attack_frames` recebeu um valor fracionário.
+    NotInteger { param: &'static str, value: String },
+    /// O nome não está entre as fontes que o servidor de som listou.
+    UnknownDevice {
+        requested: String,
+        available: Vec<String>,
+    },
+    /// Não há como listar as fontes (binário ausente, servidor fora do ar).
+    DeviceList(String),
+}
+
+impl fmt::Display for MusicConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            MusicConfigError::OutOfRange {
+                param,
+                value,
+                min,
+                max,
+            } => write!(
+                f,
+                "{param} = {value} fora da faixa do fornecedor {min}..={max}; nada foi capturado"
+            ),
+            MusicConfigError::NotNumeric { param, value } => {
+                write!(f, "{param} inválido: `{value}` (número esperado)")
+            }
+            MusicConfigError::NotInteger { param, value } => {
+                write!(f, "{param} inválido: `{value}` (inteiro esperado)")
+            }
+            MusicConfigError::UnknownDevice {
+                requested,
+                available,
+            } => {
+                let list = if available.is_empty() {
+                    "nenhuma fonte listada".to_string()
+                } else {
+                    available.join(", ")
+                };
+                write!(
+                    f,
+                    "dispositivo de áudio `{requested}` não está na lista do servidor de som ({list}); use --list-devices"
+                )
+            }
+            MusicConfigError::DeviceList(reason) => write!(f, "{reason}"),
+        }
+    }
+}
+
+impl std::error::Error for MusicConfigError {}
+
+/// Aplica as flags de ritmo sobre os padrões do fornecedor.
+pub fn rhythm_config_from_args(args: &[String]) -> Result<RhythmConfig, MusicConfigError> {
+    let mut config = RhythmConfig::default();
+    for param in MUSIC_PARAMS {
+        if !has(args, param.flag) {
+            continue;
+        }
+        let Some(text) = flag_value(args, param.flag) else {
+            return Err(MusicConfigError::NotNumeric {
+                param: param.flag,
+                value: "<faltando>".to_string(),
+            });
+        };
+        let number: f64 = text.parse().map_err(|_| MusicConfigError::NotNumeric {
+            param: param.flag,
+            value: text.clone(),
+        })?;
+        if !number.is_finite() {
+            return Err(MusicConfigError::NotNumeric {
+                param: param.flag,
+                value: text,
+            });
+        }
+        if param.integer && number.fract() != 0.0 {
+            return Err(MusicConfigError::NotInteger {
+                param: param.flag,
+                value: text,
+            });
+        }
+        if number < param.min || number > param.max {
+            return Err(MusicConfigError::OutOfRange {
+                param: param.flag,
+                value: number,
+                min: param.min,
+                max: param.max,
+            });
+        }
+        match param.field {
+            "gain" => config.gain = number,
+            "tilt_factor" => config.tilt_factor = number,
+            "contrast_factor" => config.contrast_factor = number,
+            "release_factor" => config.release_factor = number,
+            "min_db" => config.min_db = number,
+            "max_db" => config.max_db = number,
+            "attack_frames" => config.attack_frames = number as u32,
+            _ => unreachable!("MUSIC_PARAMS só tem os sete campos acima"),
+        }
+    }
+    Ok(config)
+}
+
+/// Campos que ficaram no padrão do fornecedor (para o relatório).
+pub fn rhythm_defaults(args: &[String]) -> Vec<&'static str> {
+    MUSIC_PARAMS
+        .iter()
+        .filter(|param| flag_value(args, param.flag).is_none())
+        .map(|param| param.field)
+        .collect()
+}
+
+/// Uma fonte de captura exposta pelo servidor de som.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AudioSource {
+    pub index: u32,
+    pub name: String,
+    pub driver: String,
+    pub state: String,
+}
+
+impl AudioSource {
+    /// Monitores de sink são os que carregam o que a máquina toca; microfones
+    /// também são fontes válidas para o `Configure`, então não são escondidos.
+    pub fn is_monitor(&self) -> bool {
+        self.name.ends_with(".monitor")
+    }
+}
+
+/// Lê a saída de `pactl list short sources` (colunas separadas por TAB).
+pub fn parse_pactl_sources(stdout: &str) -> Vec<AudioSource> {
+    stdout
+        .lines()
+        .filter_map(|line| {
+            let cols: Vec<&str> = line.split('\t').collect();
+            if cols.len() < 2 {
+                return None;
+            }
+            let index = cols[0].trim().parse::<u32>().ok()?;
+            Some(AudioSource {
+                index,
+                name: cols[1].trim().to_string(),
+                driver: cols
+                    .get(2)
+                    .map(|value| value.trim().to_string())
+                    .unwrap_or_default(),
+                state: cols
+                    .get(4)
+                    .map(|value| value.trim().to_string())
+                    .unwrap_or_default(),
+            })
+        })
+        .collect()
+}
+
+/// Enumera as fontes pelo que a stack já tem: o `pactl` que acompanha
+/// PulseAudio/PipeWire. `epomaker-music/src/capture.rs:38` já documenta
+/// `pactl list short sources` como a forma de listar; não entra dependência
+/// nova (nada de libpulse de introspecção no CLI).
+pub fn list_audio_sources() -> Result<Vec<AudioSource>, MusicConfigError> {
+    match Command::new("pactl")
+        .args(["list", "short", "sources"])
+        .output()
+    {
+        Ok(output) if output.status.success() => Ok(parse_pactl_sources(&String::from_utf8_lossy(
+            &output.stdout,
+        ))),
+        Ok(output) => Err(MusicConfigError::DeviceList(format!(
+            "`pactl list short sources` falhou ({}): {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Err(MusicConfigError::DeviceList(
+                "enumeração de áudio ausente: `pactl` não está no PATH; a stack \
+                 Pulse/PipeWire expõe o socket, mas o CLI não tem ferramenta de \
+                 listagem e `epomaker-music` não reexporta a introspecção"
+                    .to_string(),
+            ))
+        }
+        Err(error) => Err(MusicConfigError::DeviceList(format!(
+            "não consigo executar `pactl`: {error}"
+        ))),
+    }
+}
+
+/// Resolve `--device`: o marcador de monitor padrão é sempre aceito; um nome
+/// explícito tem de estar na lista que o servidor de som devolveu.
+pub fn resolve_music_device(
+    requested: &str,
+    probe: Result<Vec<AudioSource>, MusicConfigError>,
+) -> Result<String, MusicConfigError> {
+    if requested == MUSIC_DEFAULT_DEVICE {
+        return Ok(requested.to_string());
+    }
+    match probe {
+        Ok(sources) => {
+            if sources.iter().any(|source| source.name == requested) {
+                Ok(requested.to_string())
+            } else {
+                Err(MusicConfigError::UnknownDevice {
+                    requested: requested.to_string(),
+                    available: sources.iter().map(|source| source.name.clone()).collect(),
+                })
+            }
+        }
+        Err(error) => Err(MusicConfigError::DeviceList(format!(
+            "não consigo validar `{requested}`: {error}"
+        ))),
+    }
+}
 
 pub const SCREEN_HELP: &str = "\
 epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]
@@ -484,10 +876,53 @@ pub fn music_cmd(args: &[String]) -> ExitCode {
         print!("{MUSIC_HELP}");
         return ExitCode::SUCCESS;
     }
+    if has(args, "--list-devices") {
+        let json = has(args, "--json");
+        return match list_audio_sources() {
+            Ok(sources) => {
+                if json {
+                    print_json(&serde_json::json!({
+                        "command": "music",
+                        "list_devices": true,
+                        "count": sources.len(),
+                        "devices": sources.iter().map(|source| serde_json::json!({
+                            "index": source.index,
+                            "name": source.name,
+                            "driver": source.driver,
+                            "state": source.state,
+                            "monitor": source.is_monitor(),
+                        })).collect::<Vec<_>>(),
+                    }));
+                } else {
+                    println!("fontes de áudio ({}):", sources.len());
+                    for source in &sources {
+                        println!(
+                            "{:>4}  {}{}  [{}]",
+                            source.index,
+                            source.name,
+                            if source.is_monitor() {
+                                "  (monitor)"
+                            } else {
+                                ""
+                            },
+                            source.state
+                        );
+                    }
+                }
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("music: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let Some((vid, pid)) = ids(args) else {
         eprintln!(
             "usage: epomaker music VID PID [--family F] [--duration S] [--device SINK] \
-             [--fps N] [--plan|--yes] [--json]"
+             [--fps N] [--gain N] [--tilt N] [--contrast N] [--release N] \
+             [--min-db N] [--max-db N] [--attack-frames N] [--plan|--yes] [--json]\n\
+             ou: epomaker music --list-devices [--json]"
         );
         return ExitCode::from(2);
     };
@@ -503,8 +938,25 @@ pub fn music_cmd(args: &[String]) -> ExitCode {
         Ok(value) => value,
         Err(message) => return usage_fail(&message),
     };
-    let device =
-        flag_value(args, "--device").unwrap_or_else(|| epomaker_music::DEFAULT_MONITOR.to_string());
+    let mut rhythm = match rhythm_config_from_args(args) {
+        Ok(config) => config,
+        Err(error) => return usage_fail(&error.to_string()),
+    };
+    let defaults = rhythm_defaults(args);
+    let device = if has(args, "--device") {
+        match flag_value(args, "--device") {
+            Some(requested) => match resolve_music_device(&requested, list_audio_sources()) {
+                Ok(device) => device,
+                Err(error) => return usage_fail(&error.to_string()),
+            },
+            None => {
+                return usage_fail("--device sem valor; use um nome de fonte ou @DEFAULT_MONITOR@")
+            }
+        }
+    } else {
+        MUSIC_DEFAULT_DEVICE.to_string()
+    };
+    rhythm.audio_device_id = device.clone();
     let plan = is_plan(args);
     let json = has(args, "--json");
 
@@ -530,12 +982,16 @@ pub fn music_cmd(args: &[String]) -> ExitCode {
                 "backend": backend,
                 "fps": fps,
                 "duration_s": duration.map(|value| value.as_secs_f64()),
+                "rhythm": rhythm.to_json(),
+                "rhythm_defaults": defaults,
+                "rhythm_applied_to_frame": false,
                 "frame": hex(&frame),
             }));
         } else {
             println!("music {vid:04x}:{pid:04x} — {UNVERIFIED}");
             println!("família   : {family}");
             println!("sink      : {backend}");
+            println!("ritmo     : {}", rhythm.describe());
             println!("fps alvo  : {}", fps_label(fps, MUSIC_NOMINAL_FPS));
             println!("duração   : {}", duration_label(duration));
             println!("frame     : {}", hex(&frame));
@@ -545,6 +1001,10 @@ pub fn music_cmd(args: &[String]) -> ExitCode {
             );
             println!(
                 "plano     : um frame por iteração; nada foi enviado (use --yes para escrever)"
+            );
+            println!(
+                "nota      : parâmetros validados no Configure do fornecedor; \
+                 a curva do frame continua a medida em epomaker-music"
             );
         }
         return ExitCode::SUCCESS;
@@ -560,6 +1020,7 @@ pub fn music_cmd(args: &[String]) -> ExitCode {
     };
     if !json {
         println!("destino   : {}", sink.describe());
+        println!("ritmo     : {}", rhythm.describe());
     }
     let config = StreamConfig {
         fps,
@@ -582,6 +1043,9 @@ pub fn music_cmd(args: &[String]) -> ExitCode {
                     "elapsed_s": report.elapsed.as_secs_f64(),
                     "effective_fps": (report.frames >= 2).then_some(report.effective_fps),
                     "first_frame": report.first_frame.map(|frame| hex(&frame)),
+                    "rhythm": rhythm.to_json(),
+                    "rhythm_defaults": defaults,
+                    "rhythm_applied_to_frame": false,
                 }));
             } else {
                 println!("music {vid:04x}:{pid:04x} — {UNVERIFIED}");
@@ -940,7 +1404,7 @@ fn flag_value(args: &[String], name: &str) -> Option<String> {
 
 /// Os dois primeiros tokens que não são flag nem valor de flag.
 fn ids(args: &[String]) -> Option<(u16, u16)> {
-    const WITH_VALUE: [&str; 7] = [
+    const WITH_VALUE: [&str; 14] = [
         "--family",
         "--duration",
         "--device",
@@ -948,6 +1412,13 @@ fn ids(args: &[String]) -> Option<(u16, u16)> {
         "--monitor",
         "--mount",
         "--interval",
+        "--gain",
+        "--tilt",
+        "--contrast",
+        "--release",
+        "--min-db",
+        "--max-db",
+        "--attack-frames",
     ];
     let mut found = Vec::new();
     let mut index = 0;
@@ -1048,6 +1519,195 @@ fn hex(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    fn music_args(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    fn source(name: &str) -> AudioSource {
+        AudioSource {
+            index: 42,
+            name: name.to_string(),
+            driver: "PipeWire".to_string(),
+            state: "RUNNING".to_string(),
+        }
+    }
+
+    #[test]
+    fn music_defaults_are_the_vendor_defaults() {
+        let config = rhythm_config_from_args(&music_args(&[])).expect("sem flags é válido");
+        assert_eq!(config.audio_device_id, MUSIC_DEFAULT_DEVICE);
+        assert_eq!(config.gain, 10.0);
+        assert_eq!(config.tilt_factor, 0.5);
+        assert_eq!(config.contrast_factor, 2.0);
+        assert_eq!(config.release_factor, 0.85);
+        assert_eq!(config.min_db, -60.0);
+        assert_eq!(config.max_db, 0.0);
+        assert_eq!(config.attack_frames, 5);
+        assert_eq!(rhythm_defaults(&music_args(&[])).len(), MUSIC_PARAMS.len());
+    }
+
+    #[test]
+    fn every_music_flag_accepts_its_minimum_and_maximum() {
+        for param in MUSIC_PARAMS {
+            for bound in [param.min, param.max] {
+                let text = if param.integer {
+                    format!("{}", bound as i64)
+                } else {
+                    format!("{bound}")
+                };
+                let config = rhythm_config_from_args(&music_args(&[param.flag, &text]))
+                    .unwrap_or_else(|error| panic!("{} = {bound}: {error}", param.flag));
+                let stored = match param.field {
+                    "gain" => config.gain,
+                    "tilt_factor" => config.tilt_factor,
+                    "contrast_factor" => config.contrast_factor,
+                    "release_factor" => config.release_factor,
+                    "min_db" => config.min_db,
+                    "max_db" => config.max_db,
+                    "attack_frames" => config.attack_frames as f64,
+                    _ => unreachable!(),
+                };
+                assert!(
+                    (stored - bound).abs() < 1e-9,
+                    "{} = {bound}, guardado {stored}",
+                    param.flag
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_music_flag_rejects_each_side_of_its_range() {
+        for param in MUSIC_PARAMS {
+            let delta = if param.integer { 1.0 } else { 0.5 };
+            for outside in [param.min - delta, param.max + delta] {
+                let text = if param.integer {
+                    format!("{}", outside as i64)
+                } else {
+                    format!("{outside}")
+                };
+                let error = rhythm_config_from_args(&music_args(&[param.flag, &text]))
+                    .expect_err("fora da faixa deve ser recusado");
+                match error {
+                    MusicConfigError::OutOfRange {
+                        param: flag,
+                        min,
+                        max,
+                        ..
+                    } => {
+                        assert_eq!(flag, param.flag);
+                        assert_eq!(min, param.min);
+                        assert_eq!(max, param.max);
+                    }
+                    other => panic!("{}: esperava OutOfRange, veio {other:?}", param.flag),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn attack_frames_rejects_a_fraction_and_non_numbers_are_typed() {
+        let error = rhythm_config_from_args(&music_args(&["--attack-frames", "5.5"]))
+            .expect_err("fracionário deve ser recusado");
+        assert_eq!(
+            error,
+            MusicConfigError::NotInteger {
+                param: "--attack-frames",
+                value: "5.5".to_string()
+            }
+        );
+        let error = rhythm_config_from_args(&music_args(&["--gain", "muito"]))
+            .expect_err("texto não é número");
+        assert_eq!(
+            error,
+            MusicConfigError::NotNumeric {
+                param: "--gain",
+                value: "muito".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn a_flag_without_a_value_is_typed_not_silently_defaulted() {
+        let error = rhythm_config_from_args(&music_args(&["--gain"]))
+            .expect_err("flag sem valor não pode cair no padrão");
+        assert_eq!(
+            error,
+            MusicConfigError::NotNumeric {
+                param: "--gain",
+                value: "<faltando>".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn music_ids_ignore_flag_values() {
+        // `12` e `-80` são hex-parseáveis; sem pular os valores das flags o
+        // comando confundiria a configuração com VID/PID.
+        let args = music_args(&["--gain", "12", "--min-db", "-80", "3151", "5030"]);
+        assert_eq!(ids(&args), Some((0x3151, 0x5030)));
+    }
+
+    #[test]
+    fn default_monitor_resolves_without_listing() {
+        let resolved = resolve_music_device(MUSIC_DEFAULT_DEVICE, Ok(Vec::new()))
+            .expect("@DEFAULT_MONITOR@ é sempre aceito");
+        assert_eq!(resolved, MUSIC_DEFAULT_DEVICE);
+    }
+
+    #[test]
+    fn known_source_resolves_and_unknown_source_is_refused_with_the_list() {
+        let sources = vec![
+            source("alsa_output.pci-0000_09_00.4.analog-stereo.monitor"),
+            source("alsa_input.usb-webcam.analog-stereo"),
+        ];
+        assert!(resolve_music_device(&sources[0].name, Ok(sources.clone())).is_ok());
+        let error = resolve_music_device("alsa_output.nao-existe.monitor", Ok(sources))
+            .expect_err("nome fora da lista");
+        match error {
+            MusicConfigError::UnknownDevice {
+                requested,
+                available,
+            } => {
+                assert_eq!(requested, "alsa_output.nao-existe.monitor");
+                assert_eq!(available.len(), 2);
+                assert!(available[0].ends_with(".monitor"));
+            }
+            other => panic!("esperava UnknownDevice, veio {other:?}"),
+        }
+    }
+
+    #[test]
+    fn explicit_device_is_refused_when_listing_is_unavailable() {
+        let error = resolve_music_device(
+            "alsa_output.x.monitor",
+            Err(MusicConfigError::DeviceList(
+                "pactl não está no PATH".to_string(),
+            )),
+        )
+        .expect_err("sem listagem não há como validar");
+        match error {
+            MusicConfigError::DeviceList(reason) => {
+                assert!(reason.contains("pactl não está no PATH"), "{reason}");
+                assert!(reason.contains("alsa_output.x.monitor"), "{reason}");
+            }
+            other => panic!("esperava DeviceList, veio {other:?}"),
+        }
+    }
+
+    #[test]
+    fn pactl_source_listing_is_parsed() {
+        let stdout = "51\talsa_output.pci-0000_09_00.4.analog-stereo.monitor\tPipeWire\ts32le 2ch 48000Hz\tSUSPENDED\n\
+                      50\talsa_input.usb-webcam.analog-stereo\tPipeWire\ts16le 2ch 48000Hz\tRUNNING\n\
+                      \n";
+        let sources = parse_pactl_sources(stdout);
+        assert_eq!(sources.len(), 2);
+        assert_eq!(sources[0].index, 51);
+        assert!(sources[0].is_monitor());
+        assert_eq!(sources[0].state, "SUSPENDED");
+        assert!(!sources[1].is_monitor());
+    }
 
     struct CountingSink {
         frames: Vec<[u8; FRAME_LEN]>,

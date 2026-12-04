@@ -22,6 +22,52 @@ use royuan_codec::read::{Framing, KbOption};
 use royuan_codec::{magnetism_ctl, Family};
 use royuan_codec::magnetism_ctl::KeyMagnetismMode;
 
+/// The local device key for the RT flag files. The model string has spaces,
+/// which `localstate::device_key` refuses; the USB pair is stable and within
+/// the allowed alphabet.
+pub fn rt_device_key(vendor_id: u16, product_id: u16) -> String {
+    format!("{vendor_id:04x}-{product_id:04x}")
+}
+
+/// Persist the RT choice where the vendor keeps `_RTStab_value`/`_RTStab_open`
+/// (`epomaker-backup`'s local state, not the .epbak container).
+pub fn remember_rt_stab(
+    root: &std::path::Path,
+    vendor_id: u16,
+    product_id: u16,
+    value_ms: u8,
+    open: bool,
+) -> Result<std::path::PathBuf, String> {
+    let state = epomaker_backup::localstate::LocalState::new(root);
+    let (value_path, _open_path) = state
+        .save_rt_stab(
+            &rt_device_key(vendor_id, product_id),
+            epomaker_backup::localstate::RtStab { value_ms, open },
+        )
+        .map_err(|error| error.to_string())?;
+    Ok(value_path)
+}
+
+/// Read the RT choice back. `None` means the pair was never saved; an error
+/// (corrupt file) is reported, never replaced by a default.
+pub fn recall_rt_stab(
+    root: &std::path::Path,
+    vendor_id: u16,
+    product_id: u16,
+) -> Result<Option<(u8, bool)>, String> {
+    let state = epomaker_backup::localstate::LocalState::new(root);
+    state
+        .load_rt_stab(&rt_device_key(vendor_id, product_id))
+        .map(|value| value.map(|stab| (stab.value_ms, stab.open)))
+        .map_err(|error| error.to_string())
+}
+
+/// Where the GUI keeps the RT flag: the same backup directory the rest of the
+/// local state lives in.
+pub fn rt_root() -> std::path::PathBuf {
+    crate::session::backup_dir()
+}
+
 /// Um ajuste de sensibilidade fixo, documentado aqui em vez de escondido na
 /// tela.
 ///
@@ -768,6 +814,9 @@ pub(crate) struct CalibrationPage {
     pub preset: SensitivityPreset,
     /// Último controle magnético (modo/stream) confirmado.
     pub last_magnet: Option<(MagnetPlan, MagnetOutcome)>,
+    /// Modo de sensibilidade que a placa confirmou por último (`0x1D`): a
+    /// edição por tecla exige `Custom` (`magnetic_page::custom_mode_gate`).
+    pub mode: Option<KeyMagnetismMode>,
     /// Assistente de pressionar tecla por tecla.
     pub assistant: PressAssistant,
     pub control_error: Option<String>,
@@ -785,6 +834,7 @@ impl Default for CalibrationPage {
             rt_stab: 50,
             anti_touch: false,
             preset: SENSITIVITY_PRESETS[0],
+            mode: None,
             last_magnet: None,
             assistant: PressAssistant::for_layout(),
             control_error: None,
@@ -909,9 +959,61 @@ impl GuiApp {
         ) {
             Ok(plan) => {
                 self.pages.calibration.control_error = None;
+                // O flag local é a escolha do operador, não a confirmação:
+                // grava mesmo em dry-run, como o `_RTStab_open` do fornecedor.
+                if let Err(error) = remember_rt_stab(
+                    &rt_root(),
+                    board.vendor_id,
+                    board.product_id,
+                    rt_stab,
+                    anti_touch || rt_stab > 0,
+                ) {
+                    self.note(false, format!("flag local de RT não gravado: {error}"));
+                }
                 self.confirm = Some(Confirmed::new(
                     ConfirmAction::Setting(plan.clone()),
                     confirm_view_setting(&plan),
+                ));
+            }
+            Err(error) => {
+                self.pages.calibration.control_error = Some(error.clone());
+                self.note(false, error);
+            }
+        }
+    }
+
+    /// Troca o modo de sensibilidade para `Custom` (`0x1D`, yc500), que é o
+    /// pré-requisito da edição por tecla. Mesmo diálogo de qualquer escrita;
+    /// dry-run não envia.
+    pub(crate) fn apply_custom_mode(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        let Some(family) = board.family_key.and_then(royuan_family) else {
+            self.note(false, "esta placa não fala gen2/yc500; modo de sensibilidade fica fora");
+            return;
+        };
+        if family != Family::Yc500 {
+            let text = "no gen2 o `0x1D` não existe: o Custom não é um modo de fio; use o \
+                        bloco KBOPTION do cartão de RT"
+                .to_string();
+            self.pages.calibration.control_error = Some(text.clone());
+            self.note(false, text);
+            return;
+        }
+        let dry_run = self.dry_run || self.is_demo();
+        match MagnetPlan::build(
+            &board,
+            MagnetAction::Mode(KeyMagnetismMode::Custom),
+            dry_run,
+        ) {
+            Ok(plan) => {
+                self.pages.calibration.mode = Some(KeyMagnetismMode::Custom);
+                self.pages.calibration.control_error = None;
+                self.confirm = Some(Confirmed::new(
+                    ConfirmAction::Magnet(plan.clone()),
+                    confirm_view_magnet(&plan),
                 ));
             }
             Err(error) => {
@@ -977,6 +1079,7 @@ impl GuiApp {
             match MagnetPlan::build(&board, MagnetAction::Mode(preset.mode), dry_run) {
                 Ok(plan) => {
                     self.pages.calibration.preset = preset;
+                    self.pages.calibration.mode = Some(preset.mode);
                     self.pages.calibration.control_error = None;
                     self.confirm = Some(Confirmed::new(
                         ConfirmAction::Magnet(plan.clone()),
@@ -1325,6 +1428,7 @@ impl GuiApp {
 
         // ------------------------------------------ presets de sensibilidade
         let mut preset_action: Option<SensitivityPreset> = None;
+        let mut custom_mode_action = false;
         let mut rt_action: Option<(u8, bool)> = None;
         let mut magnet_action: Option<MagnetAction> = None;
         let mut read_rt = false;
@@ -1358,6 +1462,18 @@ impl GuiApp {
                         preset_action = Some(self.pages.calibration.preset);
                     }
                     if ui
+                        .add_enabled(
+                            self.job.is_none()
+                                && self.pages.calibration.mode
+                                    != Some(KeyMagnetismMode::Custom),
+                            egui::Button::new("Mudar para Custom…"),
+                        )
+                        .on_hover_text(crate::magnetic_page::CUSTOM_MODE_REQUIRED)
+                        .clicked()
+                    {
+                        custom_mode_action = true;
+                    }
+                    if ui
                         .add_enabled(self.job.is_none(), egui::Button::new("Ler RT / anti-toque"))
                         .on_hover_text("GET_KBOPTION 0x89: o 'antes' que o preset do gen2 preserva")
                         .clicked()
@@ -1365,6 +1481,25 @@ impl GuiApp {
                         read_rt = true;
                     }
                 });
+                ui.label(
+                    RichText::new(match self.pages.calibration.mode {
+                        Some(KeyMagnetismMode::Custom) => {
+                            "modo atual: Custom — a edição por tecla está liberada".to_string()
+                        }
+                        Some(mode) => crate::magnetic_page::custom_mode_gate(Some(mode))
+                            .err()
+                            .unwrap_or_default(),
+                        None => crate::magnetic_page::custom_mode_gate(None)
+                            .err()
+                            .unwrap_or_default(),
+                    })
+                    .size(theme.type_scale.small)
+                    .color(if self.pages.calibration.mode == Some(KeyMagnetismMode::Custom) {
+                        p.info
+                    } else {
+                        p.warn
+                    }),
+                );
                 ui.label(
                     RichText::new(self.pages.calibration.preset.summary())
                         .size(theme.type_scale.small)
@@ -1679,6 +1814,9 @@ impl GuiApp {
         if let Some(preset) = preset_action {
             self.apply_sensitivity_preset(preset);
         }
+        if custom_mode_action {
+            self.apply_custom_mode();
+        }
         if let Some((rt, anti)) = rt_action {
             self.apply_rt_stab(rt, anti);
         }
@@ -1920,6 +2058,28 @@ impl GuiApp {
 mod tests {
     use super::*;
     use crate::magnetic_page::MagneticRead;
+
+    #[test]
+    fn the_rt_flag_round_trips_per_usb_pair_and_absent_is_none() {
+        let root = std::env::temp_dir().join(format!(
+            "epomaker-gui-rt-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(recall_rt_stab(&root, 0x3151, 0x503A).unwrap(), None);
+        let path = remember_rt_stab(&root, 0x3151, 0x503A, 75, true).unwrap();
+        assert!(path.exists());
+        assert_eq!(
+            recall_rt_stab(&root, 0x3151, 0x503A).unwrap(),
+            Some((75, true))
+        );
+        // Outro par não herda a escolha.
+        assert_eq!(recall_rt_stab(&root, 0x3151, 0x5030).unwrap(), None);
+        // Chave de dispositivo dentro do alfabeto do localstate.
+        assert_eq!(rt_device_key(0x3151, 0x503A), "3151-503a");
+        let _ = std::fs::remove_dir_all(&root);
+    }
     use royuan_codec::magnetic::{MagneticBlock, MagneticModel};
 
     fn reading_with(travel: &[(u16, f32)]) -> MagneticReading {

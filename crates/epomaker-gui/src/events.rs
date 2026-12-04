@@ -511,10 +511,10 @@ impl GuiApp {
                 ));
             }
             Msg::MouseSleep(Ok(values)) => {
-                self.pages.settings.sleep_24_minutes =
-                    crate::mouse_sleep::seconds_to_minutes(values.wireless);
-                self.pages.settings.sleep_bt_minutes =
-                    crate::mouse_sleep::seconds_to_minutes(values.bluetooth);
+                // O frame carrega segundos; a tela edita segundos. Nenhuma
+                // conversão para minutos no caminho de leitura.
+                self.pages.settings.sleep_24_seconds = values.wireless;
+                self.pages.settings.sleep_bt_seconds = values.bluetooth;
                 self.note(
                     true,
                     format!(

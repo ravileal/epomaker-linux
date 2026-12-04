@@ -155,6 +155,48 @@ pub const BUTTONS: usize = buttons::KEY_COUNT;
 /// O maior índice válido (lista de 16: 0..=15).
 pub const LAST_BUTTON: u8 = (BUTTONS - 1) as u8;
 
+/// Como a tela pede o alvo: pelo botão (linha da tabela) ou pela função que já
+/// está nele. O fornecedor mostra o mesmo pedido em uma frase —
+/// "Please select the function or button to configure" — e as duas entradas
+/// levam ao mesmo rascunho/Confirmar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PickMode {
+    /// Primeiro o botão, depois a função.
+    #[default]
+    ByButton,
+    /// Primeiro a função; a tela lista os botões que já a usam.
+    ByFunction,
+}
+
+impl PickMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            PickMode::ByButton => "configurar por botão",
+            PickMode::ByFunction => "configurar por função",
+        }
+    }
+
+    pub fn toggled(self) -> PickMode {
+        match self {
+            PickMode::ByButton => PickMode::ByFunction,
+            PickMode::ByFunction => PickMode::ByButton,
+        }
+    }
+}
+
+/// A frase do seletor, citada do fornecedor.
+pub const PICK_HINT: &str = "selecione a função ou o botão a configurar";
+
+/// Índices cujo valor atual é `function`. A ordem sobe (0..15), a mesma da
+/// tabela; função ausente devolve lista vazia, não um botão inventado.
+pub fn buttons_using(map: &[ButtonFunction; BUTTONS], function: ButtonFunction) -> Vec<usize> {
+    map.iter()
+        .enumerate()
+        .filter(|(_, current)| **current == function)
+        .map(|(index, _)| index)
+        .collect()
+}
+
 /// As funções prontas que a tela oferece no seletor, na ordem do fornecedor.
 /// O texto de cada uma vem de [`ButtonFunction::label`], o mesmo do CLI.
 pub fn presets() -> Vec<ButtonFunction> {
@@ -536,6 +578,8 @@ pub(crate) struct RemapPage {
     pub macro_id: u16,
     /// Modo da macro: 0 repeat, 1 always, 2 release.
     pub macro_mode: u8,
+    /// Seletor função/botão do fornecedor.
+    pub pick_mode: PickMode,
 }
 
 impl Default for RemapPage {
@@ -553,6 +597,7 @@ impl Default for RemapPage {
             click_side: ClickSide::Left,
             macro_id: 0,
             macro_mode: 0,
+            pick_mode: PickMode::default(),
         }
     }
 }
@@ -1111,6 +1156,56 @@ impl GuiApp {
         }
 
         ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(PICK_HINT)
+                    .small()
+                    .color(p.text_muted),
+            );
+            let mode = self.pages.remap.pick_mode;
+            for candidate in [PickMode::ByButton, PickMode::ByFunction] {
+                if ui
+                    .selectable_label(mode == candidate, RichText::new(candidate.label()).small())
+                    .clicked()
+                {
+                    self.pages.remap.pick_mode = candidate;
+                }
+            }
+        });
+        if self.pages.remap.pick_mode == PickMode::ByFunction {
+            let current_function = self
+                .pages
+                .remap
+                .drafts
+                .as_ref()
+                .and_then(|drafts| drafts.get(self.pages.remap.selected))
+                .copied();
+            let using = current_function
+                .and_then(|function| {
+                    self.pages
+                        .remap
+                        .drafts
+                        .as_ref()
+                        .map(|drafts| buttons_using(drafts, function))
+                })
+                .unwrap_or_default();
+            ui.label(
+                RichText::new(if using.is_empty() {
+                    "nenhum botão usa a função do rascunho atual".to_string()
+                } else {
+                    format!(
+                        "botões que já usam esta função: {}",
+                        using
+                            .iter()
+                            .map(|index| button_name(*index))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                })
+                .size(theme.type_scale.micro)
+                .color(p.text_faint),
+            );
+        }
         let current = self.pages.remap.selected;
         ui.label(
             RichText::new(format!(
@@ -1567,6 +1662,25 @@ impl GuiApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_function_selector_lists_the_buttons_that_already_use_it() {
+        let mut map = fixture_map();
+        map[2] = ButtonFunction::DpiUp;
+        map[7] = ButtonFunction::DpiUp;
+        let using = buttons_using(&map, ButtonFunction::DpiUp);
+        assert!(using.contains(&2));
+        assert!(using.contains(&7));
+        assert!(using.iter().all(|index| map[*index] == ButtonFunction::DpiUp));
+        assert_eq!(using.len(), 3, "o fixture já tinha um DpiUp");
+        assert!(buttons_using(&map, ButtonFunction::Left).is_empty()
+            || buttons_using(&map, ButtonFunction::Left)
+                .iter()
+                .all(|index| map[*index] == ButtonFunction::Left));
+        assert_eq!(PickMode::ByButton.toggled(), PickMode::ByFunction);
+        assert_eq!(PickMode::ByFunction.toggled(), PickMode::ByButton);
+        assert!(PICK_HINT.contains("função ou o botão"));
+    }
 
     fn plan(index: u8, function: ButtonFunction) -> RemapPlan {
         RemapPlan::prepare(

@@ -23,6 +23,7 @@ pub mod backup_store;
 pub mod board;
 pub mod input;
 pub mod mouse;
+pub mod music;
 pub mod royuan_api;
 pub mod rpc;
 pub mod screen;
