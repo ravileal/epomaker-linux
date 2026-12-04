@@ -291,6 +291,28 @@ impl ImageStore {
         Ok(out)
     }
 
+    /// Índice das duas árvores para a seção `screen` do `.epbak`: hash e
+    /// tamanho de cada imagem, sem os bytes (que continuam no store).
+    ///
+    /// É o elo que faltava do P09: o backup passa a registrar **o que existia**
+    /// em `screen_image_buffer`/`db_img_share` na captura, e o arquivo continua
+    /// de texto.
+    pub fn snapshot(&self) -> Result<crate::model::ScreenArtifacts, StoreError> {
+        let mut trees = Vec::with_capacity(TREES.len());
+        for tree in TREES {
+            let assets = self
+                .entries(tree)?
+                .into_iter()
+                .map(|image| crate::model::ScreenAsset::new(image.hash, image.bytes))
+                .collect();
+            trees.push(crate::model::ScreenTree {
+                tree: tree.to_string(),
+                assets,
+            });
+        }
+        Ok(crate::model::ScreenArtifacts { trees })
+    }
+
     /// Apaga uma imagem. Ausente é sucesso: o resultado é o mesmo.
     pub fn remove(&self, tree: &str, hash: &str) -> Result<(), StoreError> {
         let name = canonical_tree(tree)?;

@@ -60,6 +60,8 @@ pub const LANGUAGE_FILE: &str = "main-language.json";
 pub const LANGUAGE_MARKER: &str = "clickLanguage";
 /// Entrada XDG de autostart.
 pub const AUTOSTART_FILE: &str = "epomaker.desktop";
+/// Subdiretório da configuração local por dispositivo (P03/P04).
+pub const DEVICES_DIR: &str = "devices";
 
 /// Preferências da máquina (P05), no lugar das chaves soltas do vendor.
 ///
@@ -122,7 +124,14 @@ impl GunTable {
 }
 
 /// RT (rapid trigger) por dispositivo (P03).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+///
+/// Estado **da máquina**, não do backup: vive em
+/// `devices/<id>.json` (ou nos dois arquivos `<id>_RTStab_value/_open` que o
+/// fornecedor usa) e nunca é escrito no `.epbak`. A distinção importa porque o
+/// mesmo arquivo de teclado restaurado em outra máquina não deve herdar um
+/// ajuste de digitação de quem o gerou.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RtStab {
     /// Valor em ms, 0..=[`MAX_RT_STAB_MS`].
     pub value_ms: u8,
@@ -148,6 +157,49 @@ pub struct LanguagePref {
     pub language_code: String,
     /// Instante ISO-8601 da escolha.
     pub updated_at: String,
+}
+
+/// Configuração local de **um** dispositivo: o RT (P03) e a tabela de recuo
+/// (P04) no mesmo arquivo `devices/<id>.json`.
+///
+/// É a forma canônica de "chave local RTStab por device": o par existe na
+/// configuração da máquina, ao lado do gun table, e o `.epbak` continua sendo
+/// só retrato da placa. Chaves de uma versão futura sobrevivem em [`Self::extra`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct DeviceLocalConfig {
+    /// `deviceType.id` do catálogo — a chave do arquivo.
+    pub device: String,
+    /// RT deste dispositivo, se já configurado nesta máquina.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rt_stab: Option<RtStab>,
+    /// Tabela de recuo deste dispositivo, se configurada.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gun_table: Option<GunTable>,
+    /// Chaves que este app ainda não interpreta.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+impl DeviceLocalConfig {
+    /// Configuração vazia para um dispositivo.
+    pub fn new(device: impl Into<String>) -> Self {
+        Self {
+            device: device.into(),
+            ..Self::default()
+        }
+    }
+
+    /// RT configurado, se houver.
+    pub fn rt_stab(&self) -> Option<RtStab> {
+        self.rt_stab
+    }
+
+    /// Define o RT (a validação de faixa acontece na gravação).
+    pub fn with_rt_stab(mut self, stab: RtStab) -> Self {
+        self.rt_stab = Some(stab);
+        self
+    }
 }
 
 /// Por que um estado local não foi gravado ou lido.
@@ -282,6 +334,14 @@ impl LocalState {
         self.root.join("autostart").join(AUTOSTART_FILE)
     }
 
+    /// Caminho da configuração local de um dispositivo (`devices/<id>.json`).
+    pub fn device_config_path(&self, device: &str) -> Result<PathBuf, LocalStateError> {
+        Ok(self
+            .root
+            .join(DEVICES_DIR)
+            .join(format!("{}.json", device_key(device)?)))
+    }
+
     // -- P05: preferências -------------------------------------------------
 
     /// Lê as preferências; arquivo ausente devolve o padrão, não erro.
@@ -307,16 +367,7 @@ impl LocalState {
 
     /// Valida e grava a tabela de recuo de um dispositivo.
     pub fn save_gun_table(&self, table: &GunTable) -> Result<PathBuf, LocalStateError> {
-        device_key(&table.device)?;
-        if table.bullets.is_empty() {
-            return Err(LocalStateError::EmptyGunTable);
-        }
-        if table.bullets.len() > MAX_GUN_BULLETS {
-            return Err(LocalStateError::TooManyBullets {
-                bullets: table.bullets.len(),
-                max: MAX_GUN_BULLETS,
-            });
-        }
+        check_gun_table(table)?;
         let path = self.gun_table_path(&table.device)?;
         write_json(&path, table)?;
         Ok(path)
@@ -340,12 +391,7 @@ impl LocalState {
         device: &str,
         stab: RtStab,
     ) -> Result<(PathBuf, PathBuf), LocalStateError> {
-        if stab.value_ms > MAX_RT_STAB_MS {
-            return Err(LocalStateError::RtStabOutOfRange {
-                value: stab.value_ms,
-                max: MAX_RT_STAB_MS,
-            });
-        }
+        check_rt_stab(stab)?;
         let value_path = self.rt_stab_value_path(device)?;
         let open_path = self.rt_stab_open_path(device)?;
         write_text(&value_path, &stab.value_ms.to_string())?;
@@ -381,6 +427,71 @@ impl LocalState {
             Err(error) => return Err(LocalStateError::Io(error)),
         };
         Ok(Some(RtStab { value_ms, open }))
+    }
+
+    // -- P03/P04 na configuração local por dispositivo ---------------------
+
+    /// Grava a configuração local de um dispositivo em `devices/<id>.json`.
+    ///
+    /// É a chave local do RT ao lado da tabela de recuo: valida id, faixa do RT
+    /// e a tabela antes de qualquer I/O, e grava atomicamente.
+    pub fn save_device_config(
+        &self,
+        config: &DeviceLocalConfig,
+    ) -> Result<PathBuf, LocalStateError> {
+        let path = self.device_config_path(&config.device)?;
+        if let Some(stab) = config.rt_stab {
+            check_rt_stab(stab)?;
+        }
+        if let Some(table) = &config.gun_table {
+            check_gun_table(table)?;
+        }
+        write_json(&path, config)?;
+        Ok(path)
+    }
+
+    /// Lê a configuração local de um dispositivo; ausente devolve `None`.
+    pub fn load_device_config(
+        &self,
+        device: &str,
+    ) -> Result<Option<DeviceLocalConfig>, LocalStateError> {
+        let path = self.device_config_path(device)?;
+        match fs::read(&path) {
+            Ok(bytes) => {
+                let config: DeviceLocalConfig = serde_json::from_slice(&bytes)?;
+                if config.device != device {
+                    return Err(LocalStateError::InvalidDeviceKey {
+                        key: config.device.clone(),
+                    });
+                }
+                Ok(Some(config))
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(LocalStateError::Io(error)),
+        }
+    }
+
+    /// Grava o RT de um dispositivo na configuração local, preservando o
+    /// restante do arquivo daquele device.
+    pub fn save_device_rt_stab(
+        &self,
+        device: &str,
+        stab: RtStab,
+    ) -> Result<PathBuf, LocalStateError> {
+        check_rt_stab(stab)?;
+        let mut config = self
+            .load_device_config(device)?
+            .unwrap_or_else(|| DeviceLocalConfig::new(device));
+        config.rt_stab = Some(stab);
+        self.save_device_config(&config)
+    }
+
+    /// Lê o RT de um dispositivo da configuração local.
+    pub fn load_device_rt_stab(
+        &self,
+        device: &str,
+    ) -> Result<Option<RtStab>, LocalStateError> {
+        Ok(self.load_device_config(device)?.and_then(|config| config.rt_stab))
     }
 
     // -- P07: idioma -------------------------------------------------------
@@ -482,6 +593,30 @@ fn quote_exec(exec: &str) -> String {
     }
     let escaped = exec.replace('\\', "\\\\").replace('"', "\\\"");
     format!("\"{escaped}\"")
+}
+
+fn check_gun_table(table: &GunTable) -> Result<(), LocalStateError> {
+    device_key(&table.device)?;
+    if table.bullets.is_empty() {
+        return Err(LocalStateError::EmptyGunTable);
+    }
+    if table.bullets.len() > MAX_GUN_BULLETS {
+        return Err(LocalStateError::TooManyBullets {
+            bullets: table.bullets.len(),
+            max: MAX_GUN_BULLETS,
+        });
+    }
+    Ok(())
+}
+
+fn check_rt_stab(stab: RtStab) -> Result<(), LocalStateError> {
+    if stab.value_ms > MAX_RT_STAB_MS {
+        return Err(LocalStateError::RtStabOutOfRange {
+            value: stab.value_ms,
+            max: MAX_RT_STAB_MS,
+        });
+    }
+    Ok(())
 }
 
 /// Valida o id do dispositivo que vira nome de arquivo.

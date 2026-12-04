@@ -138,6 +138,38 @@ fn an_invalid_hash_name_is_refused_before_touching_the_disk() {
 }
 
 #[test]
+fn the_snapshot_indexes_both_trees_for_the_backup_section() {
+    let dir = scratch("snapshot");
+    let store = ImageStore::new(&dir);
+    let art = store.put_screen_art(b"arte de tela").unwrap();
+    let shared = store.put_shared(b"cache da galeria").unwrap();
+
+    let snapshot = store.snapshot().unwrap();
+    let screen = snapshot.tree(SCREEN_TREE).expect("árvore de arte");
+    assert_eq!(screen.assets.len(), 1);
+    assert_eq!(screen.assets[0].hash, art.hash);
+    assert_eq!(screen.assets[0].bytes, art.bytes);
+    let share = snapshot.tree(SHARE_TREE).expect("árvore de cache");
+    assert_eq!(share.assets.len(), 1);
+    assert_eq!(share.assets[0].hash, shared.hash);
+
+    // O índice entra no `.epbak` e volta com hash de seção próprio.
+    let mut file = epomaker_backup::BackupFile::new(epomaker_backup::DeviceIdentity::new(
+        0x3151,
+        0x5038,
+        "EPOMAKER HE108",
+        epomaker_backup::ProtocolVariant::RoyuanYc500,
+    ));
+    file.screen = Some(snapshot);
+    let text = epomaker_backup::encode(&file).unwrap();
+    let back = epomaker_backup::decode(&text).unwrap();
+    assert!(back.screen_asset(SCREEN_TREE, &art.hash).is_some());
+    assert!(back.screen_asset(SHARE_TREE, &shared.hash).is_some());
+    assert!(back.integrity.get("screen").is_some());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn remove_takes_only_the_named_image() {
     let dir = scratch("remove");
     let store = ImageStore::new(&dir);

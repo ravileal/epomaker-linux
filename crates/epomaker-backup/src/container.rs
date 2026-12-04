@@ -56,8 +56,38 @@ pub fn encode(file: &BackupFile) -> Result<String> {
     Ok(frame(SCHEMA_VERSION, &body))
 }
 
+/// O que a leitura encontrou além do conteúdo: versão de origem e seções
+/// opcionais que o arquivo não capturava.
+///
+/// Ausência de uma seção opcional **não é erro**: é o arquivo da geração
+/// anterior. O relatório existe para o chamador poder dizer "este backup não
+/// tem ajuste magnético capturado" em vez de exibir um vazio que parece zero.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecodeReport {
+    /// Schema do arquivo lido (o de origem, antes da migração).
+    pub schema: u16,
+    /// `Some(origem)` quando a leitura migrou um arquivo anterior.
+    pub migrated_from: Option<u16>,
+    /// Seções opcionais ausentes no arquivo, na ordem de
+    /// [`crate::model::OPTIONAL_SECTIONS`].
+    pub absent_optional_sections: Vec<&'static str>,
+}
+
+impl DecodeReport {
+    /// `true` quando o arquivo é da geração que não gravava nenhuma seção
+    /// opcional (todo `.epbak` anterior a elas).
+    pub fn is_legacy_generation(&self) -> bool {
+        self.absent_optional_sections.len() == crate::model::OPTIONAL_SECTIONS.len()
+    }
+}
+
 /// Lê um backup de texto, aplicando a migração que o schema exigir.
 pub fn decode(text: &str) -> Result<BackupFile> {
+    decode_with_report(text).map(|(file, _)| file)
+}
+
+/// Igual a [`decode`], devolvendo também o diagnóstico da leitura.
+pub fn decode_with_report(text: &str) -> Result<(BackupFile, DecodeReport)> {
     let (version, body) = split(text)?;
     if version > SCHEMA_VERSION {
         return Err(Error::UnsupportedSchema {
@@ -66,7 +96,15 @@ pub fn decode(text: &str) -> Result<BackupFile> {
         });
     }
     match version {
-        0 => Ok(migrate::decode_v0(body)?.0),
+        0 => {
+            let (file, _migration) = migrate::decode_v0(body)?;
+            let report = DecodeReport {
+                schema: version,
+                migrated_from: Some(version),
+                absent_optional_sections: file.missing_optional_sections(),
+            };
+            Ok((file, report))
+        }
         1 => {
             let file: BackupFile = serde_json::from_str(body)?;
             if file.schema_version != version {
@@ -77,7 +115,12 @@ pub fn decode(text: &str) -> Result<BackupFile> {
             }
             file.verify_integrity()?;
             file.validate()?;
-            Ok(file)
+            let report = DecodeReport {
+                schema: version,
+                migrated_from: None,
+                absent_optional_sections: file.missing_optional_sections(),
+            };
+            Ok((file, report))
         }
         other => Err(Error::Corrupt {
             what: "schema",

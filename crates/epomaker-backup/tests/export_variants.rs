@@ -4,7 +4,10 @@
 //! recalculado sobre o recorte (não copiado), a gravação é create-only, e um
 //! recorte não é aceito como fonte de restauração.
 
-use epomaker_backup::model::{ExportScope, LayerKind};
+use epomaker_backup::model::{
+    ExportScope, LayerKind, MagneticKey, MagneticProfile, MagneticSettings, ScreenArtifacts,
+    ScreenTree,
+};
 use epomaker_backup::{
     decode, encode, export_all, export_macros, export_profile, plan_restore, write_export, Error,
     LightingState, ProtocolVariant, RestorePolicy, Slot,
@@ -122,6 +125,59 @@ fn a_partial_export_is_not_a_restore_source() {
             Err(Error::PartialExport { .. })
         ));
     }
+}
+
+#[test]
+fn exports_carry_only_the_optional_sections_that_belong_to_the_cut() {
+    let mut file = board();
+    file.name_macro("rápido", 0).unwrap();
+    let mut key0 = MagneticKey::new(0);
+    key0.travel = Some(2.0);
+    let mut key1 = MagneticKey::new(0);
+    key1.travel = Some(1.5);
+    file.magnetic = Some(MagneticSettings {
+        precision_mm: 0.01,
+        profiles: vec![
+            MagneticProfile {
+                profile: 0,
+                keys: vec![key0],
+            },
+            MagneticProfile {
+                profile: 1,
+                keys: vec![key1],
+            },
+        ],
+    });
+    file.screen = Some(ScreenArtifacts {
+        trees: vec![ScreenTree::new("screen_image_buffer")],
+    });
+
+    let full = decode(&export_all(&file).unwrap()).unwrap();
+    assert!(full.magnetic.is_some() && full.screen.is_some());
+    assert!(full.macro_names.is_some());
+
+    // Recorte de macros leva o índice nome→slot junto e nada de tela/磁轴.
+    let macros = decode(&export_macros(&file).unwrap()).unwrap();
+    assert_eq!(macros.macro_slot_by_name("rápido"), Some(0));
+    assert!(macros.magnetic.is_none());
+    assert!(macros.screen.is_none());
+
+    // Recorte de um perfil leva só o ajuste magnético daquele perfil.
+    let profile = decode(&export_profile(&file, 1).unwrap()).unwrap();
+    assert_eq!(
+        profile
+            .magnetic
+            .as_ref()
+            .unwrap()
+            .profiles
+            .iter()
+            .map(|entry| entry.profile)
+            .collect::<Vec<_>>(),
+        vec![1]
+    );
+    assert!(profile.macros.is_empty());
+    assert!(profile.macro_names.is_none());
+    assert!(profile.screen.is_none());
 }
 
 #[test]

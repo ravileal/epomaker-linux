@@ -90,6 +90,64 @@ fn the_rt_stab_is_two_files_per_device_with_a_125_ms_ceiling() {
 }
 
 #[test]
+fn the_rt_stab_is_a_local_key_per_device_and_never_enters_the_backup() {
+    let dir = scratch("device-config");
+    let state = LocalState::new(&dir);
+
+    let path = state.save_device_rt_stab("he108", RtStab::new(8)).unwrap();
+    assert_eq!(
+        path.file_name().unwrap().to_string_lossy(),
+        "he108.json",
+        "a chave local por device mora em devices/<id>.json"
+    );
+    assert_eq!(
+        state.load_device_rt_stab("he108").unwrap(),
+        Some(RtStab::new(8))
+    );
+    assert_eq!(
+        state.load_device_rt_stab("he65").unwrap(),
+        None,
+        "o RT de um device não vaza para outro"
+    );
+
+    // A tabela de recuo convive no mesmo arquivo e a regravação preserva o RT.
+    let table = GunTable::new("he108", 3).with_bullets([5u16, 6]);
+    let mut config = state.load_device_config("he108").unwrap().unwrap();
+    config.gun_table = Some(table.clone());
+    state.save_device_config(&config).unwrap();
+    let back = state.load_device_config("he108").unwrap().unwrap();
+    assert_eq!(back.rt_stab, Some(RtStab::new(8)));
+    assert_eq!(back.gun_table, Some(table));
+
+    // Faixa do RT validada antes do I/O, como nos outros caminhos.
+    assert!(matches!(
+        state.save_device_rt_stab("he108", RtStab::new(MAX_RT_STAB_MS + 1)),
+        Err(LocalStateError::RtStabOutOfRange {
+            value: 126,
+            max: 125
+        })
+    ));
+    assert_eq!(
+        state.load_device_rt_stab("he108").unwrap(),
+        Some(RtStab::new(8)),
+        "o valor recusado não sobrescreveu o anterior"
+    );
+
+    // O backup é retrato da placa: nenhuma chave de RT/estabilização entra nele.
+    let file = epomaker_backup::BackupFile::new(epomaker_backup::DeviceIdentity::new(
+        0x3151,
+        0x5038,
+        "EPOMAKER HE108",
+        epomaker_backup::ProtocolVariant::RoyuanYc500,
+    ));
+    let text = epomaker_backup::encode(&file).unwrap();
+    assert!(!text.contains("rt_stab"));
+    assert!(!text.to_ascii_lowercase().contains("rtstab"));
+
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn preferences_are_typed_and_unknown_keys_survive_a_rewrite() {
     let dir = scratch("prefs");
     let state = LocalState::new(&dir);

@@ -60,8 +60,8 @@ epomaker mouse — lê e escreve cada ajuste do mouse CH585 separadamente
 
 USAGE:
     epomaker mouse VID PID [--get] [--set CHAVE=VALOR ...] [--plan|--yes]
-                           [--profile N] [--family F] [--dpi-max N] [--dpi-step N]
-                           [--sensor NOME] [--gap-ms N]
+                           [--profile N] [--family F] [--dpi-min N] [--dpi-max N]
+                           [--dpi-step N] [--sensor NOME] [--gap-ms N]
 
 Leituras (--get, ou nada): um GET por ajuste, um frame cada, com --gap-ms entre
 eles, e o valor lido:
@@ -103,10 +103,14 @@ Cada escrita: lê o valor antes (1 frame, o GET do mesmo bloco), imprime o frame
 em hex, dorme 10 ms, envia, dorme 100 ms, relê o mesmo bloco e compara. Sem
 --yes nada é enviado; --plan vence --yes.
 
---dpi-max N (padrão 12000) e --dpi-step N (padrão 50) são a faixa do modelo:
-o vendor a declara por modelo (Click 12000, EM3 32000, EM5 16000, EM5 PRO
-40000). --sensor NOME (paw3395 padrão, paw3399, paw3950, paw3311, s205) escolhe
-a tabela de lift-off e recusa o que o sensor não declara.
+--dpi-min N (padrão 50), --dpi-max N (padrão 12000) e --dpi-step N (padrão 50)
+são a faixa usada por este comando: os três vêm da linha de comando, nunca do
+modelo (o comando não consulta o catálogo), e o teto é o que o fio conhece —
+16 bits. Cada estágio de `--set dpi=` é validado contra essa faixa e o passo
+antes de qualquer frame; `--dpi-min` acima de `--dpi-max`, passo 0 ou valor que
+não cabe no u16 são erro tipado de uso, com o comando encerrando sem tocar o HID.
+--sensor NOME (paw3395 padrão, paw3399, paw3950, paw3311, s205) escolhe a tabela
+de lift-off e recusa o que o sensor não declara.
 
 --set polling aceita toda a tabela (125..8000 Hz); um modelo sem 8K devolve
 outra taxa na releitura e o comando aborta — a conferência é quem decide.
@@ -228,13 +232,68 @@ fn on_off(what: &str, on: bool) -> String {
     format!("{what} := {}", if on { "ligado" } else { "desligado" })
 }
 
-/// A faixa de DPI do modelo, como `--dpi-max`/`--dpi-step` a declaram.
-#[derive(Debug, Clone, Copy)]
+/// A faixa de DPI do comando, como `--dpi-min`/`--dpi-max`/`--dpi-step` a
+/// declaram. O modelo não entra aqui: o comando não consulta o catálogo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DpiSpec {
     pub min: u16,
     pub max: u16,
     pub step: u16,
 }
+
+/// Por que a faixa declarada na linha de comando não serve.
+///
+/// Erro **tipado** (não uma string solta): os testes casam a variante, e o
+/// `parse` só o converte em `CfgError::Usage` na borda, porque `CfgError` vive
+/// no módulo compartilhado dos outros comandos.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DpiSpecError {
+    /// Valor que não cabe nos 16 bits do fio (o `as u16` antigo truncava).
+    AboveWire { flag: &'static str, value: u64 },
+    /// `--dpi-min` igual a zero.
+    MinZero,
+    /// `--dpi-min` maior que `--dpi-max`.
+    MinAboveMax { min: u16, max: u16 },
+    /// `--dpi-step` igual a zero (não divide nada).
+    StepZero,
+    /// Estágio pedido abaixo do mínimo declarado.
+    ValueBelowMin { value: u16, min: u16 },
+    /// Estágio pedido acima do máximo declarado.
+    ValueAboveMax { value: u16, max: u16 },
+    /// Estágio que não é múltiplo do passo.
+    ValueOffStep { value: u16, step: u16 },
+}
+
+impl std::fmt::Display for DpiSpecError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DpiSpecError::AboveWire { flag, value } => write!(
+                f,
+                "{flag}: {value} não cabe nos 16 bits do fio (máximo {})",
+                u16::MAX
+            ),
+            DpiSpecError::MinZero => {
+                f.write_str("--dpi-min 0: o mínimo do sensor é pelo menos 1 DPI")
+            }
+            DpiSpecError::MinAboveMax { min, max } => write!(
+                f,
+                "--dpi-min {min} maior que --dpi-max {max}: a faixa ficaria vazia"
+            ),
+            DpiSpecError::StepZero => f.write_str("--dpi-step 0 não divide nada"),
+            DpiSpecError::ValueBelowMin { value, min } => {
+                write!(f, "dpi {value} abaixo de --dpi-min {min}")
+            }
+            DpiSpecError::ValueAboveMax { value, max } => {
+                write!(f, "dpi {value} acima de --dpi-max {max}")
+            }
+            DpiSpecError::ValueOffStep { value, step } => {
+                write!(f, "dpi {value} não é múltiplo de --dpi-step {step}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for DpiSpecError {}
 
 impl DpiSpec {
     pub fn range(self) -> dpi::DpiRange {
@@ -244,6 +303,63 @@ impl DpiSpec {
             step: self.step,
         }
     }
+
+    /// Valida a faixa contra o que o comando conhece: os 16 bits do fio e a
+    /// coerência min ≤ max / passo > 0.
+    pub fn validate(self) -> Result<(), DpiSpecError> {
+        if self.min == 0 {
+            return Err(DpiSpecError::MinZero);
+        }
+        if self.step == 0 {
+            return Err(DpiSpecError::StepZero);
+        }
+        if self.min > self.max {
+            return Err(DpiSpecError::MinAboveMax {
+                min: self.min,
+                max: self.max,
+            });
+        }
+        Ok(())
+    }
+
+    /// Valida um estágio contra a faixa e o passo declarados.
+    pub fn check_value(self, value: u16) -> Result<(), DpiSpecError> {
+        if value < self.min {
+            return Err(DpiSpecError::ValueBelowMin {
+                value,
+                min: self.min,
+            });
+        }
+        if value > self.max {
+            return Err(DpiSpecError::ValueAboveMax {
+                value,
+                max: self.max,
+            });
+        }
+        if self.step != 0 && !value.is_multiple_of(self.step) {
+            return Err(DpiSpecError::ValueOffStep {
+                value,
+                step: self.step,
+            });
+        }
+        Ok(())
+    }
+
+    /// Valida todos os estágios de DPI pedidos em `--set`.
+    pub fn check_changes(self, changes: &[MouseChange]) -> Result<(), DpiSpecError> {
+        for change in changes {
+            if let MouseChange::Dpi(values) = change {
+                for value in values {
+                    self.check_value(*value)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn spec_error(error: DpiSpecError) -> CfgError {
+    CfgError::Usage(error.to_string())
 }
 
 #[derive(Debug, Clone)]
@@ -283,8 +399,8 @@ impl Default for Args {
 
 pub fn parse(args: &[String]) -> Result<Args, CfgError> {
     const USAGE: &str = "usage: epomaker mouse VID PID [--get] [--set CHAVE=VALOR ...] \
-                         [--plan|--yes] [--profile N] [--family F] [--dpi-max N] \
-                         [--dpi-step N] [--sensor NOME] [--gap-ms N]";
+                         [--plan|--yes] [--profile N] [--family F] [--dpi-min N] \
+                         [--dpi-max N] [--dpi-step N] [--sensor NOME] [--gap-ms N]";
     let vid = args.first().and_then(|arg| parse_id(arg));
     let pid = args.get(1).and_then(|arg| parse_id(arg));
     let (Some(vid), Some(pid)) = (vid, pid) else {
@@ -310,11 +426,14 @@ pub fn parse(args: &[String]) -> Result<Args, CfgError> {
                 parsed.profile = profile_number(text)?;
                 index += 1;
             }
+            "--dpi-min" => {
+                parsed.dpi.min = dpi_flag(args, &mut index, "--dpi-min")?;
+            }
             "--dpi-max" => {
-                parsed.dpi.max = number_flag(args, &mut index, "--dpi-max")? as u16;
+                parsed.dpi.max = dpi_flag(args, &mut index, "--dpi-max")?;
             }
             "--dpi-step" => {
-                parsed.dpi.step = number_flag(args, &mut index, "--dpi-step")? as u16;
+                parsed.dpi.step = dpi_flag(args, &mut index, "--dpi-step")?;
             }
             "--gap-ms" => {
                 parsed.gap_ms = number_flag(args, &mut index, "--gap-ms")?;
@@ -345,14 +464,8 @@ pub fn parse(args: &[String]) -> Result<Args, CfgError> {
         }
         index += 1;
     }
-    if parsed.dpi.step == 0 {
-        return Err(CfgError::Usage("--dpi-step 0 não divide nada".to_string()));
-    }
-    if parsed.dpi.max < parsed.dpi.min {
-        return Err(CfgError::Usage(
-            "--dpi-max menor que --dpi-min (o mínimo é 50)".to_string(),
-        ));
-    }
+    parsed.dpi.validate().map_err(spec_error)?;
+    parsed.dpi.check_changes(&parsed.changes).map_err(spec_error)?;
     Ok(parsed)
 }
 
@@ -363,6 +476,19 @@ fn number_flag(args: &[String], index: &mut usize, flag: &str) -> Result<u64, Cf
     *index += 1;
     text.parse::<u64>()
         .map_err(|_| CfgError::Usage(format!("{flag}: {text:?} não é um número")))
+}
+
+/// Lê uma flag de DPI e recusa o que não cabe no u16 do fio, com erro tipado —
+/// o `as u16` antigo truncava 70 000 para 4 464 em silêncio.
+fn dpi_flag(args: &[String], index: &mut usize, flag: &'static str) -> Result<u16, CfgError> {
+    let text = args
+        .get(*index + 1)
+        .ok_or_else(|| CfgError::Usage(format!("{flag} exige um número (0..=65535)")))?;
+    *index += 1;
+    let value = text
+        .parse::<u64>()
+        .map_err(|_| CfgError::Usage(format!("{flag}: {text:?} não é um número")))?;
+    u16::try_from(value).map_err(|_| spec_error(DpiSpecError::AboveWire { flag, value }))
 }
 
 fn profile_number(text: &str) -> Result<u8, CfgError> {
@@ -2193,7 +2319,7 @@ mod tests {
     }
 
     #[test]
-    fn o_dpi_fora_da_faixa_do_modelo_e_recusado_antes_do_fio() {
+    fn o_dpi_fora_da_faixa_do_comando_e_recusado_antes_do_fio() {
         let mut board = FakeMouse::new();
         let mut args = args_with(vec![MouseChange::Dpi(vec![12_050])]);
         args.yes = true;
@@ -2521,5 +2647,97 @@ mod tests {
         assert!(parse_remap(&words("3151 5030 --set 3=teleporte")).is_err());
         assert!(parse_remap(&words("3151 5030 --set 3=forward --set 3=back")).is_err());
         assert!(parse_remap(&words("3151 5030 --get --set 3=forward")).is_err());
+    }
+
+    #[test]
+    fn a_faixa_do_dpi_vem_das_flags_e_recusa_antes_do_fio() {
+        let words = |text: &str| {
+            text.split_whitespace()
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        };
+        let parsed = parse(&words(
+            "3151 5030 --dpi-min 400 --dpi-max 3200 --dpi-step 100 --set dpi=800,3200",
+        ))
+        .expect("faixa declarada nas flags");
+        assert_eq!(
+            parsed.dpi,
+            DpiSpec {
+                min: 400,
+                max: 3200,
+                step: 100
+            }
+        );
+
+        let below = parse(&words(
+            "3151 5030 --dpi-min 400 --dpi-max 3200 --set dpi=200",
+        ))
+        .expect_err("abaixo do mínimo");
+        assert!(below.to_string().contains("abaixo"), "{below}");
+
+        let above = parse(&words(
+            "3151 5030 --dpi-min 400 --dpi-max 3200 --set dpi=6400",
+        ))
+        .expect_err("acima do máximo");
+        assert!(above.to_string().contains("acima"), "{above}");
+
+        let off_step = parse(&words(
+            "3151 5030 --dpi-min 400 --dpi-max 3200 --dpi-step 100 --set dpi=450",
+        ))
+        .expect_err("fora do passo");
+        assert!(off_step.to_string().contains("múltiplo"), "{off_step}");
+    }
+
+    #[test]
+    fn a_faixa_do_dpi_tem_erro_tipado_para_valor_que_nao_cabe_no_u16() {
+        let words = |text: &str| {
+            text.split_whitespace()
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        };
+        // 70000 truncava para 4464 no `as u16` antigo.
+        let error = parse(&words("3151 5030 --dpi-max 70000")).expect_err("não cabe no fio");
+        assert!(error.to_string().contains("16 bits"), "{error}");
+
+        assert_eq!(
+            DpiSpec {
+                min: 1600,
+                max: 800,
+                step: 50
+            }
+            .validate(),
+            Err(DpiSpecError::MinAboveMax {
+                min: 1600,
+                max: 800
+            })
+        );
+        assert_eq!(
+            DpiSpec {
+                min: 50,
+                max: 12_000,
+                step: 0
+            }
+            .validate(),
+            Err(DpiSpecError::StepZero)
+        );
+        assert_eq!(
+            DpiSpec {
+                min: 400,
+                max: 3200,
+                step: 100
+            }
+            .check_value(450),
+            Err(DpiSpecError::ValueOffStep {
+                value: 450,
+                step: 100
+            })
+        );
+    }
+
+    #[test]
+    fn a_ajuda_do_mouse_documenta_a_faixa_por_flags() {
+        for token in ["--dpi-min", "--dpi-max", "--dpi-step", "nunca do"] {
+            assert!(HELP.contains(token), "{token} ausente da ajuda");
+        }
     }
 }

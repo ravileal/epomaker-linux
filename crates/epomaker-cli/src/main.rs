@@ -179,8 +179,8 @@ USAGE:
                                   print the read plan from pan1080-codec; opens
                                   nothing and sends nothing (no write path)
     epomaker mouse VID PID [--get] [--set CHAVE=VALOR ...] [--plan|--yes]
-                           [--profile N] [--family F] [--dpi-max N] [--dpi-step N]
-                           [--sensor NOME] [--gap-ms N]
+                           [--profile N] [--family F] [--dpi-min N] [--dpi-max N]
+                           [--dpi-step N] [--sensor NOME] [--gap-ms N]
                                   read and write DPI stages, polling rate, key
                                   response, motion sync, angle tune, always fire,
                                   lift-off, debounce, wheel release, line

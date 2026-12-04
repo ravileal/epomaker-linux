@@ -77,7 +77,9 @@ pub mod screen_image;
 pub mod screen_import;
 pub mod slot;
 
-pub use container::{decode, decode_bytes, encode, encode_bytes, HASH_PREFIX, MAGIC};
+pub use container::{
+    decode, decode_bytes, decode_with_report, encode, encode_bytes, DecodeReport, HASH_PREFIX, MAGIC,
+};
 pub use defaults::{
     BrandDefaults, CatalogueDefaults, FactoryDefaults, LightDefaults, MacroDefaults,
     MagneticDefaults, MouseDpiDefaults, ScreenDefaults, SettingsDefaults, SideLightDefaults,
@@ -94,8 +96,8 @@ pub use image_store::{
 };
 pub use layer::{implemented, implemented_items, out_of_scope, LayerItem, Reason, Status};
 pub use localstate::{
-    GunTable, LanguagePref, LocalState, LocalStateError, Preferences, RtStab, LANGUAGE_CODES,
-    MAX_GUN_BULLETS, MAX_RT_STAB_MS,
+    DeviceLocalConfig, GunTable, LanguagePref, LocalState, LocalStateError, Preferences, RtStab,
+    DEVICES_DIR, LANGUAGE_CODES, MAX_GUN_BULLETS, MAX_RT_STAB_MS,
 };
 pub use macro_balance::{
     check_all as check_macro_balance, MacroBalanceError, MacroBalanceKind, PRESS_FLAG,
@@ -103,8 +105,10 @@ pub use macro_balance::{
 pub use migrate::{migrate_to, Migration};
 pub use model::{
     BackupFile, DeviceIdentity, ExportScope, Integrity, Layer, LayerKind, LightingEntry,
-    LightingState, MacroSlot, Profile, ProtocolVariant, MACRO_MAX_BYTES, MAX_PROFILES,
-    SCHEMA_VERSION, SECTIONS, SLOTS_PER_LAYER,
+    LightingState, MacroName, MacroSlot, MagneticKey, MagneticProfile, MagneticSettings, Profile,
+    ProtocolVariant, ScreenArtifacts, ScreenAsset, ScreenTree, ValidationIssue, ValidationPolicy,
+    ValidationReport, MACRO_MAX_BYTES, MACRO_NAME_MAX_CHARS, MAX_PROFILES, OPTIONAL_SECTIONS,
+    SCHEMA_VERSION, SCREEN_NAME_MAX_CHARS, SECTIONS, SLOTS_PER_LAYER,
 };
 pub use plan::{is_safe_order, plan_restore, Op, RestorePolicy, DEFAULT_PER_KEY_LIMIT};
 pub use screen_image::{

@@ -14,6 +14,17 @@
 //! Não existe caminho de volta. Um arquivo v1 "rebaixado" para v0 perderia a
 //! integridade por seção; em vez de escrever um downgrade que mente, o crate
 //! recusa com [`Error::DowngradeUnsupported`].
+//!
+//! # Seções opcionais (磁轴, arte de tela, nome do macro)
+//!
+//! Elas nasceram depois da v1 e por isso **não** mudam o `schema_version`: um
+//! arquivo v1 antigo simplesmente não tem os campos, o `serde` os lê como
+//! `None` e os hashes das quatro seções obrigatórias continuam exatamente onde
+//! estavam. A regra de migração é a ausência declarada, não a invenção de
+//! valor: `None` significa "esta geração não capturava o dado" e
+//! [`crate::container::decode_with_report`] lista as seções que faltam. Gravar
+//! o arquivo antigo de novo devolve o mesmo corpo e o mesmo hash — nenhuma
+//! seção vazia é criada no caminho.
 
 use serde::{Deserialize, Serialize};
 
@@ -180,6 +191,9 @@ pub fn decode_v0(body: &str) -> Result<(BackupFile, Migration)> {
         profiles: vec![profile],
         macros,
         lighting,
+        magnetic: None,
+        macro_names: None,
+        screen: None,
         integrity: crate::model::Integrity::empty(),
     }
     .normalized()

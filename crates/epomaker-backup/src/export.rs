@@ -99,6 +99,9 @@ fn without_keymap(file: &BackupFile) -> BackupFile {
     out.profiles.clear();
     out.lighting.clear();
     out.active_profile = 0;
+    // Macros e o índice nome→slot viajam juntos; o resto não é macro.
+    out.magnetic = None;
+    out.screen = None;
     out
 }
 
@@ -113,6 +116,11 @@ fn single_profile(file: &BackupFile, index: u8) -> Result<BackupFile> {
     out.profiles = vec![profile];
     out.lighting.retain(|entry| entry.profile == index);
     out.macros.clear();
+    out.macro_names = None;
+    if let Some(magnetic) = &mut out.magnetic {
+        magnetic.profiles.retain(|entry| entry.profile == index);
+    }
+    out.screen = None;
     Ok(out)
 }
 
