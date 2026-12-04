@@ -17,7 +17,15 @@
 //!   puts in a keymap slot, so its byte order is the wire order.
 //! * `re/vendor/bundle.pretty.js:39173` — the hub's `Ib` catalog, 177 entries
 //!   with `tableCode`/`keyType`/`bytes`. It supplies the mouse-button codes
-//!   (`0xF0..0xF5`) and the microphone toggle that `s0` omits.
+//!   (`0xF0..0xF5`) and the microphone toggle that `s0` omits, plus the keys
+//!   only this catalog names: `AI` (`:40044`), `Player` (`:39876`), `Zoom +` /
+//!   `Zoom -` (`:39948`, `:39954`) and `LED Effect` (`:40152`).
+//! * `re/vendor/bundle.pretty.js:72328` — the hub's `mk` mouse catalog (the
+//!   `Click Plus` keymap table at `:72880` uses the same codes): `DPI Loop`,
+//!   `DPI +` and `DPI -` are the `0x14` group (`:72329`, `:72335`, `:72341`).
+//!   `ch585_codec::buttons::ButtonFunction::{DpiCycle,DpiUp,DpiDown}` is the
+//!   owner of that group on the mouse `SET_BUTTON` path; this table only names
+//!   the same four bytes so a dump can be read back by name.
 //! * The same `Ib` catalog's `keyType: H.EXTENDED` rows
 //!   (`re/vendor/bundle.pretty.js:39461-39809`), 57 keys that `s0` does not
 //!   name: Enter, Esc, Backspace, Tab, Space, Caps Lock, F1-F12, Print,
@@ -46,6 +54,7 @@
 //! | `0x0E` | [`Category::Firmware`] | connection switch | `0x00..=0x01`, arg `0..=6\|0xFF` |
 //! | `0x12` | [`Category::Firmware`] | Siri (Mac) | `0x00, 0xE3, 0x2C` |
 //! | `0x13` | [`Category::Firmware`] | OLED class | `0x00..=0x03`, arg `0..=3` |
+//! | `0x14` | [`Category::Mouse`] | mouse DPI (loop / + / −) | `0x00..=0x02` |
 //!
 //! A tag outside that set, or a payload outside its row, is refused with
 //! [`KeycodeError`]; nothing is rounded or clamped. `[0, 0, 0, 0]` is the dead
@@ -78,6 +87,39 @@
 //! unchanged as [`KeySlot::Raw`] because [`KeySlot::decode`] only types `0x16`
 //! when byte 2 holds a real keycode.
 //!
+//! # Vocabularies this table refuses on purpose
+//!
+//! Four groups of vendor names are real but do not belong in a 4-byte keymap
+//! slot of *this* family; each is refused with the file:line that proves it.
+//!
+//! * **Layer switches** — `Switch to layer 1..4` = `[8, 0, 4, 0..=3]`
+//!   (`bundle.pretty.js:40218-40236`). They validate, but they are the TGL
+//!   descriptor's own bytes, so they live in [`AdvancedKey::Tgl`] and are not
+//!   duplicated here.
+//! * **The hub's `FUNC` tag (`13`)** — `Matrix Screen Effect`, `Ctrl/Caps Swap`,
+//!   `Driver Lock`, `Arrow Swap`, `Enter/Arrow Swap`, `Lock All Keys`,
+//!   `PageUp/PageDown Lock`, `CMD Lock`, `Numpad/Fn Toggle` and the other ~230
+//!   rows of `bundle.pretty.js:85106-86486` are `[13, 0, 0, n]`. In the hub's
+//!   own type enum `13` is `FUNC` (`bundle.pretty.js:84009`), but in this
+//!   crate's byte-0 space `0x0D` is lighting: writing `[13, 0, 0, 40]` into a
+//!   gen2 slot sets lighting code 0, not "matrix screen effect". They are a
+//!   hub-family vocabulary (`X = FUNC`), not gen2 keycodes, so they stay out.
+//! * **The mouse `keyFunc` space (`0xFF`)** — the CH585 remap screen encodes a
+//!   shortcut as `[255, 0, code_lo, code_hi]` (`bundle.pretty.js:81578`,
+//!   `AN(...)`); that is a `SET_BUTTON` body with a 16-bit function number, not
+//!   a keycode. `ch585_codec::buttons::ButtonFunction` owns it.
+//! * **`homeFolder` / `Folder`** — `huafenda.fnDefaults.displayText.homeFolder`
+//!   (`bundle.pretty.js:87024`) is the *label* the vendor prints on F1 in one
+//!   model's Fn-default preset; the preset carries no byte value of its own, so
+//!   there is nothing to name. The nearest wire codes are already here
+//!   (`My computer`, `WWW Home`).
+//!
+//! The `0x0E` connection codes are the one place where the two vendor tables
+//! disagree: `Ib` says `24G Device = [14, 0, 0, 0]` (`:40092`) while the gen2
+//! driver's `s0` says the same bytes are `BLUETOOTH1` and puts 2.4G at
+//! `[14, 0, 5, 0]`. The gen2 writer is the one that goes to this crate's wire,
+//! so `s0` wins and the `Ib` numbering is not transcribed.
+//!
 //! # Advanced key vocabulary
 //!
 //! The vendor's "Advanced Key Settings" page is a second, *parameterised*
@@ -108,7 +150,7 @@
 //!   the `restoreKey` label is `re/vendor/bundle.pretty.js:6159`).
 //! * `System Key` is the `0x02` family `[0x02, 0x81..=0x83]`
 //!   (`systemKey` label `re/vendor/bundle.pretty.js:6168`) and an *extended*
-//!   key is a HID usage the 183-entry table does not name: `[0x00, 0, usage, 0]`.
+//!   key is a HID usage the 191-entry table does not name: `[0x00, 0, usage, 0]`.
 //!
 //! ## Tag-space note
 //!
@@ -150,7 +192,7 @@ pub enum Category {
     System,
     /// `0x03`: consumer page usages (media, browser, brightness).
     Consumer,
-    /// `0x01` mouse buttons and `0x04` wheel emulation.
+    /// `0x01` mouse buttons, `0x04` wheel emulation and `0x14` the DPI group.
     Mouse,
     /// The codes only the firmware understands: `0x05`, `0x06`, `0x08`,
     /// `0x0A`, `0x0D`, `0x0E`, `0x12`, `0x13`.
@@ -186,7 +228,10 @@ impl Category {
             Category::Hid => "tag 0x00, usage 0x04-0xE7 (combos: 2-3 usages in b1-b3)",
             Category::System => "tag 0x02, code 0x81-0x83",
             Category::Consumer => "tag 0x03, usage 0x0001-0x03FF",
-            Category::Mouse => "tag 0x01 buttons 0xF0-0xF5 (arg 0/1/0xFF); tag 0x04 wheel 0x01-0x04",
+            Category::Mouse => {
+                "tag 0x01 buttons 0xF0-0xF5 (arg 0/1/0xFF); tag 0x04 wheel 0x01-0x04; \
+                 tag 0x14 DPI 0x00-0x02"
+            }
             Category::Firmware => {
                 "tags 0x05:01-03, 0x06:80, 0x08:01-04/00-03, 0x0A:01-18/00-03, \
                  0x0D:00-09, 0x0E:00-01/00-06|FF, 0x12:00/E3/2C, 0x13:00-03/00-03"
@@ -200,7 +245,7 @@ impl Category {
             Category::Hid => &[0x00],
             Category::System => &[0x02],
             Category::Consumer => &[0x03],
-            Category::Mouse => &[0x01, 0x04],
+            Category::Mouse => &[0x01, 0x04, 0x14],
             Category::Firmware => &[0x05, 0x06, 0x08, 0x0A, 0x0D, 0x0E, 0x12, 0x13],
         }
     }
@@ -244,6 +289,20 @@ impl Keycode {
         self.bytes[0]
     }
 
+    /// Where these four bytes travel, when byte 0 alone does not say it.
+    ///
+    /// The `0x14` mouse DPI group is a `SET_BUTTON` body (`ch585_codec::
+    /// buttons::ButtonFunction`), not a keymap slot: a keyboard has no DPI
+    /// stage to cycle. The CLI prints this line so a dry-run frame is not read
+    /// as a claim that a keyboard accepts the code.
+    pub fn wire_note(&self) -> Option<&'static str> {
+        match self.tag() {
+            // One line on purpose: the string is the whole answer.
+            0x14 => Some("mouse DPI group: SET_BUTTON (opcode 0x00) body, not a keyboard keymap slot"),
+            _ => None,
+        }
+    }
+
     /// Build the single-slot write frame for this keycode — dry-run only, no
     /// transport.
     ///
@@ -269,10 +328,11 @@ impl Keycode {
 }
 
 /// The whole table, sorted by category and then name.
-pub static KEYCODES: [Keycode; 183] = [
-    // Category::Hid — 58 entries (tag 0x00): the 57 `H.EXTENDED` text keys of
+pub static KEYCODES: [Keycode; 191] = [
+    // Category::Hid — 60 entries (tag 0x00): the 57 `H.EXTENDED` text keys of
     // the hub's `Ib` catalog (bundle.pretty.js:39461-39809, one source line per
-    // entry below) plus the one two-usage Mac combo.
+    // entry below), the two-usage Mac combo and the `Zoom ±` modifier combos
+    // (`Ib:39948`, `:39954`).
     Keycode { name: "Enter", aliases: &["Return"], category: Category::Hid, bytes: [0x00, 0x00, 0x28, 0x00] }, // bundle.pretty.js:39479
     Keycode { name: "Esc", aliases: &["Escape"], category: Category::Hid, bytes: [0x00, 0x00, 0x29, 0x00] }, // bundle.pretty.js:39467
     Keycode { name: "⌫", aliases: &["Backspace", "Bksp"], category: Category::Hid, bytes: [0x00, 0x00, 0x2A, 0x00] }, // bundle.pretty.js:39485
@@ -331,15 +391,24 @@ pub static KEYCODES: [Keycode; 183] = [
     Keycode { name: "R-Alt", aliases: &["Right Alt", "RAlt"], category: Category::Hid, bytes: [0x00, 0x00, 0xE6, 0x00] }, // bundle.pretty.js:39599
     Keycode { name: "R-Win", aliases: &["RGui", "Right Win"], category: Category::Hid, bytes: [0x00, 0x00, 0xE7, 0x00] }, // bundle.pretty.js:39605
     Keycode { name: "Mission Control (Mac)", aliases: &[], category: Category::Hid, bytes: [0x00, 0x00, 0xE0, 0x52] },
+    // `Ib:39948` `Zoom +` = 放大, `Ib:39954` `Zoom -` = 缩小: L-Win (0xE3) in
+    // byte 2 and the usage in byte 3, the same shape as Mission Control.
+    Keycode { name: "Zoom +", aliases: &["Zoom In", "放大"], category: Category::Hid, bytes: [0x00, 0x00, 0xE3, 0x2E] }, // bundle.pretty.js:39948
+    Keycode { name: "Zoom -", aliases: &["Zoom Out", "缩小"], category: Category::Hid, bytes: [0x00, 0x00, 0xE3, 0x2D] }, // bundle.pretty.js:39954
     // Category::System — 3 entries (tag 0x02)
     Keycode { name: "System Power", aliases: &["System power"], category: Category::System, bytes: [0x02, 0x81, 0x00, 0x00] },
     Keycode { name: "System Sleep", aliases: &["System sleep"], category: Category::System, bytes: [0x02, 0x82, 0x00, 0x00] },
     Keycode { name: "System Wake", aliases: &["System wake"], category: Category::System, bytes: [0x02, 0x83, 0x00, 0x00] },
-    // Category::Consumer — 22 entries (tag 0x03)
+    // Category::Consumer — 23 entries (tag 0x03)
     Keycode { name: "Calculator", aliases: &["计算器"], category: Category::Consumer, bytes: [0x03, 0x00, 0x92, 0x01] },
     Keycode { name: "Launchpad", aliases: &[], category: Category::Consumer, bytes: [0x03, 0x00, 0xA0, 0x02] },
     Keycode { name: "Mail", aliases: &["Email", "邮件"], category: Category::Consumer, bytes: [0x03, 0x00, 0x8A, 0x01] },
-    Keycode { name: "Media Select", aliases: &["Media Player", "Media player", "Player"], category: Category::Consumer, bytes: [0x03, 0x00, 0x83, 0x02] },
+    // Two distinct consumer usages behind two distinct names: `Player` is
+    // `0x0183` (Ib:39876, the CH585 `Media Player` row too), `Media Select` is
+    // `0x0283` (s0). The old `Media Player`/`Player` aliases on `Media Select`
+    // pointed 0x0183 names at the 0x0283 bytes and are gone.
+    Keycode { name: "Media Player", aliases: &["Player", "播放器"], category: Category::Consumer, bytes: [0x03, 0x00, 0x83, 0x01] }, // bundle.pretty.js:39876
+    Keycode { name: "Media Select", aliases: &[], category: Category::Consumer, bytes: [0x03, 0x00, 0x83, 0x02] },
     Keycode { name: "Mute", aliases: &[], category: Category::Consumer, bytes: [0x03, 0x00, 0xE2, 0x00] },
     Keycode { name: "My computer", aliases: &["My Computer", "Computer", "我的电脑"], category: Category::Consumer, bytes: [0x03, 0x00, 0x94, 0x01] },
     Keycode { name: "Play/ Pause", aliases: &[], category: Category::Consumer, bytes: [0x03, 0x00, 0xCD, 0x00] },
@@ -358,7 +427,15 @@ pub static KEYCODES: [Keycode; 183] = [
     Keycode { name: "Lightness Dec", aliases: &[], category: Category::Consumer, bytes: [0x03, 0x00, 0x70, 0x00] },
     Keycode { name: "Lightness Inc", aliases: &[], category: Category::Consumer, bytes: [0x03, 0x00, 0x6F, 0x00] },
     Keycode { name: "TasksWindows", aliases: &["Task View"], category: Category::Consumer, bytes: [0x03, 0x00, 0x9F, 0x02] },
-    // Category::Mouse — 11 entries (tags 0x01 and 0x04)
+    // Category::Mouse — 14 entries (tags 0x01, 0x04 and 0x14)
+    // The `0x14` DPI group (`bundle.pretty.js:72329`, `:72335`, `:72341`): the
+    // Click Plus keymap table uses these tableCodes (`:73001`, `:73010`) and
+    // `ch585_codec::buttons::ButtonFunction` writes the same bytes in
+    // `SET_BUTTON`. `鼠标Dpi` is that switch's Chinese label (`Mouse Dpi` in
+    // 5789724e.js) and is the cycle, not a fourth code.
+    Keycode { name: "DPI Loop", aliases: &["DPI cycle", "Mouse Dpi", "鼠标Dpi", "DPI 循环"], category: Category::Mouse, bytes: [0x14, 0x00, 0x00, 0x00] }, // bundle.pretty.js:72329
+    Keycode { name: "DPI +", aliases: &["DPI 加"], category: Category::Mouse, bytes: [0x14, 0x00, 0x01, 0x00] }, // bundle.pretty.js:72335
+    Keycode { name: "DPI -", aliases: &["DPI 减"], category: Category::Mouse, bytes: [0x14, 0x00, 0x02, 0x00] }, // bundle.pretty.js:72341
     Keycode { name: "Mouse Back", aliases: &["Wheel Backward", "鼠标后退"], category: Category::Mouse, bytes: [0x01, 0x00, 0xF3, 0x00] },
     Keycode { name: "Mouse Forward", aliases: &["Wheel Forward", "鼠标前进"], category: Category::Mouse, bytes: [0x01, 0x00, 0xF4, 0x00] },
     Keycode { name: "Mouse Left", aliases: &["Left Click", "鼠标左键"], category: Category::Mouse, bytes: [0x01, 0x00, 0xF0, 0x00] },
@@ -370,7 +447,7 @@ pub static KEYCODES: [Keycode; 183] = [
     Keycode { name: "R-Tilt Scroll", aliases: &["Right tilt scroll"], category: Category::Mouse, bytes: [0x04, 0x04, 0x00, 0x00] },
     Keycode { name: "Scroll Down", aliases: &["Scroll down", "滚轮向下"], category: Category::Mouse, bytes: [0x04, 0x02, 0x00, 0x00] },
     Keycode { name: "Scroll Up", aliases: &["Scroll up", "滚轮向上"], category: Category::Mouse, bytes: [0x04, 0x01, 0x00, 0x00] },
-    // Category::Firmware — 89 entries (tags 0x05, 0x06, 0x08, 0x0A, 0x0D, 0x0E, 0x12, 0x13)
+    // Category::Firmware — 91 entries (tags 0x05, 0x06, 0x08, 0x0A, 0x0D, 0x0E, 0x12, 0x13)
     Keycode { name: "Report rate +", aliases: &[], category: Category::Firmware, bytes: [0x05, 0x00, 0x01, 0x00] },
     Keycode { name: "Report rate -", aliases: &[], category: Category::Firmware, bytes: [0x05, 0x00, 0x02, 0x00] },
     Keycode { name: "Report rate + loop", aliases: &["Report rate + (cycle)"], category: Category::Firmware, bytes: [0x05, 0x00, 0x03, 0x00] },
@@ -404,7 +481,13 @@ pub static KEYCODES: [Keycode; 183] = [
     Keycode { name: "Language Switch", aliases: &["Input language"], category: Category::Firmware, bytes: [0x0A, 0x15, 0x00, 0x00] },
     Keycode { name: "Charge LED On OFF", aliases: &["Charge LED"], category: Category::Firmware, bytes: [0x0A, 0x16, 0x00, 0x00] },
     Keycode { name: "APP CTRL Change", aliases: &["App Ctrl"], category: Category::Firmware, bytes: [0x0A, 0x17, 0x00, 0x00] },
+    // `Ib:40044` — the official `KEYCODE_AI` (`AI 键`). It sits at 0x18, the top
+    // of the 0x0A range `validate` already accepted, so this only names it.
+    Keycode { name: "AI", aliases: &["AI key", "AI 键"], category: Category::Firmware, bytes: [0x0A, 0x18, 0x00, 0x00] }, // bundle.pretty.js:40044
     Keycode { name: "LED Toggle (lighting)", aliases: &[], category: Category::Firmware, bytes: [0x0D, 0x00, 0x00, 0x00] },
+    // `Ib:40152` `LED Effect` = 效果灯 (lighting code 9); `s0` stops at 8, so
+    // this one comes from the hub catalog only.
+    Keycode { name: "LED Effect", aliases: &["灯效"], category: Category::Firmware, bytes: [0x0D, 0x09, 0x00, 0x00] }, // bundle.pretty.js:40152
     Keycode { name: "Effect Loop", aliases: &["Effect mode"], category: Category::Firmware, bytes: [0x0D, 0x01, 0x00, 0x00] },
     Keycode { name: "Effect Inc", aliases: &["Next effect"], category: Category::Firmware, bytes: [0x0D, 0x01, 0x01, 0x00] },
     Keycode { name: "Effect Dec", aliases: &["Previous effect"], category: Category::Firmware, bytes: [0x0D, 0x01, 0x02, 0x00] },
@@ -605,7 +688,7 @@ pub fn by_category(category: Category) -> impl Iterator<Item = &'static Keycode>
 /// The four bytes are the whole slot: `[0x16, method, gun, 0x00]`. The vendor's
 /// remap page writes them through `ConfigFunction` (`index.beauty.js:98870`,
 /// `gK(!1)`), the same table [`KEYCODES`] comes from but a different branch:
-/// these names never appear among the 183 keycodes.
+/// these names never appear among the 191 keycodes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FunctionOnly {
     /// Vendor spelling, parentheses included (`枪械切换(循环)`).
@@ -822,6 +905,15 @@ pub fn validate(bytes: [u8; 4]) -> Result<(), KeycodeError> {
                 Err(out(bytes, "OLED class 0x00-0x03 with arg 0x00-0x03"))
             }
         }
+        // Mouse DPI group: `[0x14, 0x00, 0x00|0x01|0x02, 0x00]` — loop, +, −
+        // (`bundle.pretty.js:72329-72341`).
+        0x14 => {
+            if b1 == 0 && b2 <= 0x02 && b3 == 0 {
+                Ok(())
+            } else {
+                Err(out(bytes, "mouse DPI code 0x00-0x02"))
+            }
+        }
         other => Err(KeycodeError::OutOfRange {
             tag: other,
             b1,
@@ -1007,7 +1099,7 @@ pub enum AdvancedKey {
     RestoreKey,
     /// `[0x02, 0x81..=0x83, 0, 0]` — power, sleep, wake.
     SystemKey { code: u8 },
-    /// `[0x00, 0, usage, 0]` — a HID usage the 183-entry table does not name.
+    /// `[0x00, 0, usage, 0]` — a HID usage the 191-entry table does not name.
     Extended { usage: u8 },
 }
 
@@ -1279,15 +1371,140 @@ mod tests {
 
     #[test]
     fn table_has_the_vendor_size_and_categories() {
-        assert_eq!(KEYCODES.len(), 183);
-        assert_eq!(by_category(Category::Hid).count(), 58);
+        assert_eq!(KEYCODES.len(), 191);
+        assert_eq!(by_category(Category::Hid).count(), 60);
         assert_eq!(by_category(Category::System).count(), 3);
-        assert_eq!(by_category(Category::Consumer).count(), 22);
-        assert_eq!(by_category(Category::Mouse).count(), 11);
-        assert_eq!(by_category(Category::Firmware).count(), 89);
+        assert_eq!(by_category(Category::Consumer).count(), 23);
+        assert_eq!(by_category(Category::Mouse).count(), 14);
+        assert_eq!(by_category(Category::Firmware).count(), 91);
     }
 
-    /// `枪械切换加/减/(循环)` are button functions, not keycodes: the 183-entry
+    /// The eight entries added on top of the 183: the `0x14` DPI group, the
+    /// official `AI` code, the `0x0183` media player, the two `Zoom ±` combos
+    /// and lighting code 9. Each one round-trips by name, table code and bytes,
+    /// validates, and builds a dry-run slot frame carrying the same four bytes.
+    #[test]
+    fn the_new_entries_round_trip_and_carry_their_bundle_bytes() {
+        let cases: [(&str, [u8; 4], Category, &str); 8] = [
+            ("DPI Loop", [0x14, 0x00, 0x00, 0x00], Category::Mouse, "bundle.pretty.js:72329"),
+            ("DPI +", [0x14, 0x00, 0x01, 0x00], Category::Mouse, "bundle.pretty.js:72335"),
+            ("DPI -", [0x14, 0x00, 0x02, 0x00], Category::Mouse, "bundle.pretty.js:72341"),
+            ("AI", [0x0A, 0x18, 0x00, 0x00], Category::Firmware, "bundle.pretty.js:40044"),
+            ("Media Player", [0x03, 0x00, 0x83, 0x01], Category::Consumer, "bundle.pretty.js:39876"),
+            ("Zoom +", [0x00, 0x00, 0xE3, 0x2E], Category::Hid, "bundle.pretty.js:39948"),
+            ("Zoom -", [0x00, 0x00, 0xE3, 0x2D], Category::Hid, "bundle.pretty.js:39954"),
+            ("LED Effect", [0x0D, 0x09, 0x00, 0x00], Category::Firmware, "bundle.pretty.js:40152"),
+        ];
+        for (name, bytes, category, source) in cases {
+            let keycode = lookup(name).unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(keycode.bytes, bytes, "{name} ({source})");
+            assert_eq!(keycode.category, category, "{name}");
+            assert_eq!(keycode.encode(), bytes, "{name}");
+            assert_eq!(keycode.slot(), KeySlot::Raw(bytes), "{name}");
+            validate(bytes).unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(
+                from_value(keycode.value()).expect("value resolves").name,
+                keycode.name,
+                "{name}"
+            );
+            assert_eq!(by_bytes(bytes).map(|k| k.name), Some(keycode.name), "{name}");
+            for alias in keycode.aliases {
+                assert_eq!(
+                    lookup(alias).expect("alias resolves").name,
+                    keycode.name,
+                    "{name} alias {alias}"
+                );
+            }
+            let frame = keycode
+                .frame(Family::Gen2, 0, 21, Os::Win, true)
+                .expect("frame");
+            assert_eq!(&frame[8..12], &bytes, "{name} frame payload");
+        }
+    }
+
+    /// `DPI Loop` is the cycle (`PM.DPI` subcode 0) and the Chinese `鼠标Dpi`
+    /// label is that same function, not a fourth code — the CH585 remap list
+    /// names 鼠标Dpi, DPI加 and DPI减 for exactly these three bytes.
+    #[test]
+    fn dpi_names_resolve_to_the_three_codes_and_nothing_else() {
+        for name in ["DPI Loop", "DPI cycle", "Mouse Dpi", "鼠标Dpi", "dpi loop"] {
+            assert_eq!(lookup(name).unwrap().bytes, [0x14, 0x00, 0x00, 0x00], "{name}");
+        }
+        assert_eq!(lookup("DPI +").unwrap().bytes, [0x14, 0x00, 0x01, 0x00]);
+        assert_eq!(lookup("DPI加").unwrap().bytes, [0x14, 0x00, 0x01, 0x00]);
+        assert_eq!(lookup("DPI -").unwrap().bytes, [0x14, 0x00, 0x02, 0x00]);
+        assert_eq!(lookup("DPI减").unwrap().bytes, [0x14, 0x00, 0x02, 0x00]);
+        // Three distinct slots, so no name shadows another.
+        let unique: std::collections::HashSet<[u8; 4]> = by_category(Category::Mouse)
+            .filter(|keycode| keycode.tag() == 0x14)
+            .map(|keycode| keycode.bytes)
+            .collect();
+        assert_eq!(unique.len(), 3);
+        // The 0x14 group is the one non-keymap slot the table names.
+        for name in ["DPI Loop", "DPI +", "DPI -"] {
+            assert!(lookup(name).unwrap().wire_note().is_some(), "{name}");
+        }
+        assert!(lookup("Fn").unwrap().wire_note().is_none());
+    }
+
+    /// The `0x14` DPI group: only `b2` 0..=2 with a zero `b1`/`b3`.
+    #[test]
+    fn dpi_range_boundaries() {
+        for code in [0x00u8, 0x01, 0x02] {
+            assert!(validate([0x14, 0x00, code, 0x00]).is_ok(), "{code:#04x}");
+        }
+        assert!(validate([0x14, 0x00, 0x03, 0x00]).is_err(), "max+1");
+        assert!(validate([0x14, 0x01, 0x00, 0x00]).is_err(), "byte 1 must be zero");
+        assert!(validate([0x14, 0x00, 0x00, 0x01]).is_err(), "byte 3 must be zero");
+        match validate([0x14, 0x00, 0x03, 0x00]).unwrap_err() {
+            KeycodeError::OutOfRange { tag: 0x14, reason, .. } => {
+                assert_eq!(reason, "mouse DPI code 0x00-0x02")
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// `Media Player` (0x0183) and `Media Select` (0x0283) are two values: the
+    /// old `Media Player`/`Player` aliases on `Media Select` pointed a 0x0183
+    /// name at 0x0283 bytes and had to go for the lookup to stay injective.
+    #[test]
+    fn media_player_and_media_select_are_not_aliases_of_each_other() {
+        assert_eq!(lookup("Media Player").unwrap().bytes, [0x03, 0x00, 0x83, 0x01]);
+        assert_eq!(lookup("Player").unwrap().bytes, [0x03, 0x00, 0x83, 0x01]);
+        assert_eq!(lookup("Media Select").unwrap().bytes, [0x03, 0x00, 0x83, 0x02]);
+        assert!(lookup("Media Select").unwrap().aliases.is_empty());
+        assert_ne!(
+            lookup("Media Player").unwrap().bytes,
+            lookup("Media Select").unwrap().bytes
+        );
+    }
+
+    /// The vendor i18n strings the coverage report matches on resolve without
+    /// extra aliases, because [`lookup`] already ignores case and spaces.
+    #[test]
+    fn the_vendor_display_strings_of_the_fn_keys_resolve() {
+        for (display, expected) in [
+            ("Fn key matrix", "Fn KeyMatrix change"),
+            ("Fn key swap", "Fn Key Swap"),
+            ("Fn lock", "Fn Lock"),
+            ("WASD swap", "WASD Change"),
+        ] {
+            assert_eq!(lookup(display).unwrap().name, expected, "{display}");
+        }
+        // The vendor's Fn-lock messages are UI text, not codes: no entry, and
+        // the lookup must not invent one.
+        for message in [
+            "Fn key cannot be modified",
+            "At least one key with Fn functionality must be retained",
+        ] {
+            assert!(
+                matches!(lookup(message), Err(KeycodeError::UnknownName(_))),
+                "{message}"
+            );
+        }
+    }
+
+    /// `枪械切换加/减/(循环)` are button functions, not keycodes: the 191-entry
     /// table keeps its size, the name lookup says *why*, and the slot survives
     /// as `Raw` so a keymap read never loses the bytes.
     #[test]
@@ -1507,7 +1724,8 @@ mod tests {
 
     #[test]
     fn unknown_tag_is_refused() {
-        for tag in [0x07u8, 0x0B, 0x0C, 0x0F, 0x10, 0x11, 0x14, 0x1F, 0xFF] {
+        // `0x14` left this list when the mouse DPI group moved in.
+        for tag in [0x07u8, 0x0B, 0x0C, 0x0F, 0x10, 0x11, 0x15, 0x1F, 0xFF] {
             let error = validate([tag, 0x00, 0x00, 0x00]).unwrap_err();
             match error {
                 KeycodeError::OutOfRange { tag: got, .. } => assert_eq!(got, tag),

@@ -39,6 +39,9 @@ pub(crate) struct LocalSettingsPage {
     pub(crate) global_arm: Option<u32>,
     /// The schema file has been read once (a missing file is an empty library).
     pub(crate) schemas_loaded: bool,
+    /// Chegou pelo menu "Mais" → "Salvar esquema completo": a página mostra o
+    /// atalho no topo e aponta o cartão certo. Consumido no primeiro quadro.
+    pub(crate) focus_global_save: bool,
 }
 
 impl Default for LocalSettingsPage {
@@ -63,6 +66,7 @@ impl Default for LocalSettingsPage {
             schema_status: None,
             global_arm: None,
             schemas_loaded: false,
+            focus_global_save: false,
         }
     }
 }
@@ -802,6 +806,23 @@ impl GuiApp {
                 widgets::pill(ui, &theme, "dry-run padrão", PillTone::Info);
             }
         });
+        // O menu "Mais" manda para cá já sabendo o que o operador quer: uma
+        // faixa diz qual cartão olhar e some no quadro seguinte, sem armar
+        // nenhum gesto de gravação.
+        if std::mem::take(&mut page.focus_global_save) {
+            ui.add_space(theme.spacing.sm);
+            ui.horizontal(|ui| {
+                widgets::pill(ui, &theme, "vindo do menu Mais", PillTone::Info);
+                ui.label(
+                    RichText::new(
+                        "o cartão \"Salvar esquema completo\" está abaixo: ele grava as seis \
+                         áreas num esquema nomeado, em dois gestos",
+                    )
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+            });
+        }
         ui.add_space(theme.spacing.sm);
         ui.label(
             RichText::new(

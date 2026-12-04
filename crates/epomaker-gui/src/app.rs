@@ -31,6 +31,7 @@ use crate::screen::{CancelToken, LoadedImage, ScreenOutcome, ScreenPlan, SimpleC
 use crate::screen_page::sample_count;
 use crate::session::{self, BackupSummary, FnReadResult, MacroReadReport, RestorePreview};
 use crate::settings::{SettingKnob, SettingOutcome, SettingPlan, SettingValue, SettingsSnapshot};
+use crate::sysmenu::{self, CloseAction, MenuSignals, SystemMenu};
 use crate::theme::Theme;
 use crate::usage::UsageCode;
 #[allow(unused_imports)]
@@ -518,6 +519,12 @@ pub struct GuiApp {
     /// O operador confirmou descartar: o próximo pedido de fechar é aceito sem
     /// perguntar de novo.
     pub(crate) exit_confirmed: bool,
+    /// Minimizar ao fechar, autostart e notificações: o que a sessão do desktop
+    /// permite sem crate nova, mais a recusa da bandeja (ver `sysmenu`).
+    pub(crate) system: SystemMenu,
+    /// A recusa do reset de fábrica está em tela, com o motivo e o caminho
+    /// seguro. Abrir não escreve nada.
+    pub(crate) factory_reset_open: bool,
 }
 
 impl GuiApp {
@@ -532,6 +539,9 @@ impl GuiApp {
             }
         };
         let mut app = Self::new_inner(theme, boards);
+        // A janela real lê os switches do `prefs.json` e sonda `notify-send`;
+        // os testes ficam com o `inert()` de `new_inner` e nunca tocam o HOME.
+        app.system = SystemMenu::load();
         // A welcome/discovery first screen, like the official app. A
         // deterministic startup flag (demo, tab, screenshot) skips it.
         app.open_welcome();
@@ -561,6 +571,8 @@ impl GuiApp {
             welcome_open: false,
             exit_confirm: false,
             exit_confirmed: false,
+            system: SystemMenu::inert(),
+            factory_reset_open: false,
         };
         if app.boards.is_empty() || std::env::var_os("EPOMAKER_GUI_DEMO").is_some() {
             app.enter_demo();
@@ -802,7 +814,13 @@ impl GuiApp {
         }
     }
     pub(crate) fn note(&mut self, ok: bool, text: impl Into<String>) {
-        self.status.push((ok, text.into()));
+        let text = text.into();
+        // Um aviso fora da janela quando algo falhou; o switch desligado (o
+        // padrão) deixa tudo só na linha de status.
+        if !ok {
+            self.system.notify("EPOMAKER — aviso", &text);
+        }
+        self.status.push((ok, text));
         if self.status.len() > 12 {
             self.status.remove(0);
         }
@@ -1048,6 +1066,175 @@ impl GuiApp {
     /// "Continuar editando": the draft stays and the window stays open.
     pub(crate) fn keep_editing(&mut self) {
         self.exit_confirm = false;
+    }
+
+    /// A decisão do X, sem tocar no viewport: rascunho pergunta, "minimizar ao
+    /// fechar" esconde a janela, e o resto fecha. Uma saída explícita
+    /// (`exit_confirmed`, posto por "Sair" ou por "Descartar e sair") nunca
+    /// minimiza; a pergunta do rascunho continua sendo a de `request_close`.
+    pub(crate) fn close_action(&mut self) -> CloseAction {
+        match self.request_close() {
+            CloseOutcome::ConfirmDiscard => CloseAction::AskDraft,
+            CloseOutcome::CloseNow => {
+                if self.system.minimize_on_close && !self.exit_confirmed {
+                    CloseAction::Minimize
+                } else {
+                    CloseAction::Close
+                }
+            }
+        }
+    }
+
+    /// "Sair" do menu: fecha de verdade, sem passar pelo "minimizar ao
+    /// fechar". Com rascunho, o diálogo de saída responde primeiro.
+    pub(crate) fn request_quit(&mut self) {
+        if self.has_pending_draft() {
+            self.exit_confirm = true;
+        } else {
+            self.exit_confirmed = true;
+        }
+    }
+
+    /// Aplica os pedidos do menu "Mais" depois que ele foi desenhado: o menu
+    /// só sinaliza, o shell muda a aba ou abre o painel.
+    pub(crate) fn apply_more_signals(&mut self, signals: MenuSignals) {
+        if signals.global_save || signals.import_export {
+            self.tab = Tab::LocalSettings;
+            self.dismiss_welcome();
+            // Só o pedido de salvar chega com o cartão armado para ser
+            // destacado; importar/exportar abre a página no topo, sem armar
+            // nada que possa gravar.
+            self.pages.localsettings.focus_global_save = signals.global_save;
+        }
+        if signals.discovery {
+            self.discovery_open = true;
+        }
+        if signals.about {
+            self.tab = Tab::About;
+            self.dismiss_welcome();
+        }
+        if signals.factory_reset {
+            self.factory_reset_open = true;
+        }
+        if signals.quit {
+            self.request_quit();
+        }
+    }
+
+    /// A barra do topo com o menu "Mais": as ações que estavam espalhadas
+    /// (salvar global, importar/exportar, descoberta, Sobre, sair) e os
+    /// switches da sessão. A sidebar não muda de lugar.
+    pub(crate) fn more_menu(&mut self, ctx: &egui::Context) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let frame = egui::Frame::new()
+            .fill(p.app_bg)
+            .inner_margin(egui::Margin {
+                left: 16,
+                right: 16,
+                top: 2,
+                bottom: 2,
+            });
+        egui::TopBottomPanel::top("menu-mais")
+            .exact_height(32.0)
+            .frame(frame)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    let signals = sysmenu::draw(ui, &theme, &mut self.system);
+                    self.apply_more_signals(signals);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let board = self
+                            .board()
+                            .map(|board| short_model(&board.model))
+                            .unwrap_or_else(|| "nenhuma placa".to_string());
+                        ui.label(
+                            RichText::new(format!("{} · {}", board, self.tab.label()))
+                                .size(theme.type_scale.micro)
+                                .color(p.text_muted),
+                        );
+                        if self.dry_run {
+                            widgets::pill(ui, &theme, "dry-run", PillTone::Muted);
+                        }
+                    });
+                });
+            });
+    }
+
+    /// A recusa do reset de fábrica, em tela: o motivo medido e o caminho
+    /// seguro (Restore Key por tecla e presets). Nenhum botão daqui grava no
+    /// mapa ou na iluminação; os dois atalhos só levam à tela que já existe.
+    pub(crate) fn factory_reset_dialog(&mut self, ctx: &egui::Context) {
+        if !self.factory_reset_open {
+            return;
+        }
+        let theme = self.theme;
+        let p = theme.palette;
+        let mut close = false;
+        let mut restore_key = false;
+        let mut presets = false;
+        egui::Window::new("Reset de fábrica do mapa/iluminação — recusado")
+            .collapsible(false)
+            .resizable(false)
+            .default_width(560.0)
+            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    widgets::pill(ui, &theme, "recusado por decisão", PillTone::Warn);
+                    widgets::pill(ui, &theme, "nada foi gravado", PillTone::Muted);
+                });
+                ui.add_space(theme.spacing.sm);
+                ui.label(
+                    RichText::new(sysmenu::FACTORY_RESET_REFUSED)
+                        .size(theme.type_scale.small)
+                        .color(p.text),
+                );
+                ui.add_space(theme.spacing.sm);
+                ui.label(
+                    RichText::new(sysmenu::SAFE_RESET_PATH)
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+                ui.add_space(theme.spacing.md);
+                ui.horizontal(|ui| {
+                    if widgets::primary_button(ui, &theme, "Restore Key por tecla…").clicked() {
+                        restore_key = true;
+                    }
+                    if ui.button("Presets e esquemas…").clicked() {
+                        presets = true;
+                    }
+                    if ui.button("Fechar").clicked() {
+                        close = true;
+                    }
+                });
+                ui.label(
+                    RichText::new(
+                        "os dois atalhos só abrem telas que já existem; a recusa continua valendo",
+                    )
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+                );
+            });
+        if close {
+            self.factory_reset_open = false;
+        }
+        if restore_key {
+            self.factory_reset_open = false;
+            self.tab = Tab::Keymap;
+            self.dismiss_welcome();
+            self.note(
+                true,
+                "Restore Key fica no formulário avançado da tecla; escolha o slot e a tecla",
+            );
+        }
+        if presets {
+            self.factory_reset_open = false;
+            self.tab = Tab::Light;
+            self.dismiss_welcome();
+            self.note(
+                true,
+                "presets de iluminação ficam nesta aba; os esquemas nomeados, em Configurações locais",
+            );
+        }
     }
 
     /// The exit dialog. It has exactly two answers, matching `request_close`;
@@ -1882,16 +2069,26 @@ impl GuiApp {
 impl eframe::App for GuiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.ctx = Some(ctx.clone());
-        if ctx.input(|input| input.viewport().close_requested())
-            && matches!(self.request_close(), CloseOutcome::ConfirmDiscard)
-        {
-            // Keep the window open for the exit dialog; the draft is not lost
-            // until the operator answers.
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        if ctx.input(|input| input.viewport().close_requested()) {
+            match self.close_action() {
+                CloseAction::AskDraft => {
+                    // O diálogo responde primeiro; o rascunho não se perde.
+                    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                }
+                CloseAction::Minimize => {
+                    // "Minimizar ao fechar": o X esconde a janela. Cancelar o
+                    // fechamento antes de minimizar é o que impede a janela de
+                    // sumir de vez.
+                    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                }
+                CloseAction::Close => {}
+            }
         }
         self.poll(Some(ctx));
         self.pause_inactive_raw_tests();
         self.nav_panel(ctx);
+        self.more_menu(ctx);
 
         let theme = self.theme;
         // Vendor-sense advisory: below 1280×720 the layout scrolls; the banner
@@ -1993,6 +2190,7 @@ impl eframe::App for GuiApp {
         self.confirmation(ctx);
         self.discovery_window(ctx);
         self.exit_dialog(ctx);
+        self.factory_reset_dialog(ctx);
         if self.exit_confirmed {
             // The dialog said "discard and exit": let the close request through.
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);

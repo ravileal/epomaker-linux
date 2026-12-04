@@ -82,6 +82,7 @@ pub mod simulation;
 pub mod snapkey_page;
 pub mod switch_catalog;
 pub mod switch_type;
+pub mod sysmenu;
 pub mod theme;
 pub mod usage;
 pub mod widgets;

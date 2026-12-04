@@ -11,6 +11,7 @@ mod tests {
     };
     use crate::prelude::*;
     use crate::settings_page::{setting_before_text, setting_write_allowed, SettingsView};
+    use crate::sysmenu::{CloseAction, MenuSignals};
 
     /// The GUI's own sources, concatenated: a label can live on any page
     /// module, so a vocabulary/scroll test must read all of them.
@@ -1969,6 +1970,140 @@ mod tests {
         assert!(!app.has_pending_draft());
         assert_eq!(app.request_close(), CloseOutcome::CloseNow);
         assert!(!app.exit_confirm, "sem rascunho não há diálogo");
+    }
+
+    /// O menu "Mais" só sinaliza: o shell aplica o pedido na aba certa, e
+    /// importar/exportar nunca chega armando o salvar global.
+    #[test]
+    fn the_more_menu_routes_each_action_without_moving_the_sidebar() {
+        let mut app = GuiApp::for_test();
+        app.open_welcome();
+        app.apply_more_signals(MenuSignals {
+            global_save: true,
+            ..Default::default()
+        });
+        assert_eq!(app.tab, Tab::LocalSettings);
+        assert!(!app.welcome_open, "o menu é uma saída explícita da busca");
+        assert!(
+            app.pages.localsettings.focus_global_save,
+            "salvar global chega com o cartão apontado"
+        );
+
+        app.pages.localsettings.focus_global_save = true;
+        app.apply_more_signals(MenuSignals {
+            import_export: true,
+            ..Default::default()
+        });
+        assert_eq!(app.tab, Tab::LocalSettings);
+        assert!(
+            !app.pages.localsettings.focus_global_save,
+            "importar/exportar não arma o cartão de gravação"
+        );
+
+        app.apply_more_signals(MenuSignals {
+            discovery: true,
+            ..Default::default()
+        });
+        assert!(app.discovery_open, "descoberta HID abre o painel que já existe");
+
+        app.apply_more_signals(MenuSignals {
+            about: true,
+            ..Default::default()
+        });
+        assert_eq!(app.tab, Tab::About);
+
+        app.apply_more_signals(MenuSignals {
+            factory_reset: true,
+            ..Default::default()
+        });
+        assert!(app.factory_reset_open, "a recusa do reset aparece em tela");
+        assert_eq!(app.tab, Tab::About, "abrir a recusa não troca de aba");
+    }
+
+    /// "Sair" fecha de verdade e não passa pelo "minimizar ao fechar"; com
+    /// rascunho, o diálogo de saída continua sendo o primeiro a responder.
+    #[test]
+    fn quit_from_the_menu_closes_and_a_draft_still_asks() {
+        let mut app = GuiApp::for_test();
+        app.system.minimize_on_close = true;
+        app.apply_more_signals(MenuSignals {
+            quit: true,
+            ..Default::default()
+        });
+        assert!(app.exit_confirmed, "sem rascunho, sair encerra");
+        assert_eq!(app.close_action(), CloseAction::Close, "sair não minimiza");
+
+        let mut app = GuiApp::for_test();
+        app.system.minimize_on_close = true;
+        let bytes = layout::real_read();
+        let mut layer = LayerView::from_bytes(Source::Capture, 0, &bytes);
+        layer.slots[0] = KeySlot::Hid { usage: 0x04 };
+        app.pages.keyboard.layer = Some(layer);
+        app.apply_more_signals(MenuSignals {
+            quit: true,
+            ..Default::default()
+        });
+        assert!(app.exit_confirm, "o rascunho abre o diálogo de saída");
+        assert!(!app.exit_confirmed, "nada é descartado sem a resposta");
+        assert_eq!(app.close_action(), CloseAction::AskDraft);
+    }
+
+    /// "Minimizar ao fechar" esconde a janela, mas nunca às custas de um
+    /// rascunho: o diálogo vem antes, e "Descartar e sair" fecha de verdade.
+    #[test]
+    fn minimize_on_close_hides_the_window_but_a_draft_still_asks() {
+        let mut app = GuiApp::for_test();
+        app.system.minimize_on_close = true;
+        assert_eq!(app.close_action(), CloseAction::Minimize);
+        assert!(!app.exit_confirm);
+
+        let bytes = layout::real_read();
+        let mut layer = LayerView::from_bytes(Source::Capture, 0, &bytes);
+        layer.slots[0] = KeySlot::Hid { usage: 0x04 };
+        app.pages.keyboard.layer = Some(layer);
+        assert_eq!(app.close_action(), CloseAction::AskDraft);
+        assert!(app.exit_confirm, "o diálogo abriu em vez de esconder");
+
+        app.discard_and_exit();
+        assert_eq!(app.close_action(), CloseAction::Close);
+    }
+
+    /// A janela de teste nasce inerte: nenhum switch ligado, nenhum caminho de
+    /// `$HOME` e nenhum `notify-send` — um teste não dispara aviso do desktop.
+    #[test]
+    fn the_test_window_has_no_system_side_effects() {
+        let app = GuiApp::for_test();
+        assert!(!app.system.minimize_on_close);
+        assert!(!app.system.autostart);
+        assert!(!app.system.notifications);
+        assert!(!app.system.notifications_available());
+        assert!(app.system.path.as_os_str().is_empty());
+        assert!(app.system.autostart_path.is_none());
+    }
+
+    /// A integração com a sessão desenha no Sobre e o menu "Mais" desenha na
+    /// barra; nenhum dos dois abre HID, e o cartão do salvar global devolve a
+    /// faixa ao abrir pelo menu.
+    #[test]
+    fn the_system_card_and_the_more_menu_paint_without_touching_the_board() {
+        let mut app = GuiApp::for_test();
+        app.tab = Tab::About;
+        paint(&mut app, |app, ui| app.about_tab(ui));
+        assert!(!app.factory_reset_open, "pintar o Sobre não abre a recusa");
+
+        paint(&mut app, |app, ui| {
+            let signals = crate::sysmenu::draw(ui, &app.theme, &mut app.system);
+            assert_eq!(signals, MenuSignals::default(), "sem clique, sem pedido");
+        });
+
+        app.pages.localsettings.focus_global_save = true;
+        app.tab = Tab::LocalSettings;
+        paint(&mut app, |app, ui| app.localsettings_tab(ui));
+        assert!(
+            !app.pages.localsettings.focus_global_save,
+            "a faixa do menu é consumida no primeiro quadro"
+        );
+        assert!(app.pages.localsettings.global_arm.is_none(), "nada foi armado");
     }
 
     #[test]

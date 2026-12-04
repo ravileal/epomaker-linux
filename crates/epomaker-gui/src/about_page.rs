@@ -129,6 +129,12 @@ impl GuiApp {
             },
         );
         ui.add_space(theme.spacing.xl);
+        // A integração com a sessão vem logo depois do escopo: é onde o
+        // operador procura os switches do sistema, e onde as ausências que
+        // não são esquecimento (bandeja, estados do preview, reset) aparecem
+        // com o motivo, no mesmo lugar.
+        self.system_settings_card(ui);
+        ui.add_space(theme.spacing.xl);
         let board = self.board();
         widgets::card(
             ui,
@@ -249,6 +255,126 @@ impl GuiApp {
                 self.advanced_inventory(ui);
             },
         );
+    }
+}
+
+impl GuiApp {
+    /// A sessão do desktop e os limites declarados: os três switches que a
+    /// pilha consegue cumprir sem crate nova e as três ausências com motivo.
+    ///
+    /// Nada aqui grava no mapa ou na iluminação; o botão do reset só abre a
+    /// recusa, e os switches escrevem, no máximo, o `prefs.json` e um
+    /// `.desktop` de autostart.
+    pub(crate) fn system_settings_card(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let system = &mut self.system;
+        let mut open_factory_reset = false;
+        widgets::card(
+            ui,
+            &theme,
+            "Sistema e limites",
+            Some("o que a janela faz com a sessão do desktop — e o que ela recusa"),
+            |ui| {
+                let mut minimize = system.minimize_on_close;
+                if ui
+                    .checkbox(&mut minimize, "minimizar ao fechar (o X esconde a janela)")
+                    .on_hover_text("Sair, no menu Mais, fecha de verdade")
+                    .changed()
+                {
+                    let _ = system.set_minimize_on_close(minimize);
+                }
+                let mut autostart = system.autostart;
+                let auto_tip = match &system.autostart_path {
+                    Some(path) => format!(
+                        "escreve/remove {} — um .desktop do usuário, nada mais",
+                        path.display()
+                    ),
+                    None => "sem XDG_CONFIG_HOME nem HOME: não há onde escrever".to_string(),
+                };
+                if ui
+                    .checkbox(&mut autostart, "iniciar com a sessão (autostart XDG)")
+                    .on_hover_text(auto_tip)
+                    .changed()
+                {
+                    let _ = system.set_autostart(autostart);
+                }
+                let notify_ready = system.notifications_available();
+                let mut notifications = system.notifications;
+                let response = ui.add_enabled(
+                    notify_ready,
+                    egui::Checkbox::new(
+                        &mut notifications,
+                        "notificações do desktop quando algo falha",
+                    ),
+                );
+                if response.changed() {
+                    let _ = system.set_notifications(notifications);
+                }
+                if notify_ready {
+                    response.on_hover_text("usa notify-send; o app não embute servidor de aviso");
+                } else {
+                    response.on_disabled_hover_text(crate::sysmenu::NOTIFY_ABSENT);
+                    ui.label(
+                        RichText::new(crate::sysmenu::NOTIFY_ABSENT)
+                            .size(theme.type_scale.micro)
+                            .color(p.warn),
+                    );
+                }
+                if let Some(error) = &system.save_error {
+                    ui.label(
+                        RichText::new(format!("o switch não foi salvo: {error}"))
+                            .size(theme.type_scale.micro)
+                            .color(p.danger),
+                    );
+                }
+                if let Some((ok, text)) = &system.last {
+                    ui.label(
+                        RichText::new(text)
+                            .size(theme.type_scale.micro)
+                            .color(if *ok { p.text_muted } else { p.danger }),
+                    );
+                }
+                ui.add_space(theme.spacing.sm);
+                for line in [
+                    crate::sysmenu::TRAY_ABSENT,
+                    crate::sysmenu::PREVIEW_STATES_ABSENT,
+                    crate::sysmenu::FACTORY_RESET_REFUSED,
+                ] {
+                    ui.label(
+                        RichText::new(line)
+                            .size(theme.type_scale.micro)
+                            .color(p.warn),
+                    );
+                    ui.add_space(4.0);
+                }
+                ui.label(
+                    RichText::new(crate::sysmenu::SAFE_RESET_PATH)
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                );
+                ui.add_space(theme.spacing.sm);
+                if ui
+                    .button("Ver a recusa do reset e o caminho seguro…")
+                    .clicked()
+                {
+                    open_factory_reset = true;
+                }
+                // A contagem regressiva já é declarada ausente na aba Tela; a
+                // evidência fica citada aqui porque a pergunta volta.
+                if let Some(absent) = crate::screen::absent_feature("倒计时") {
+                    ui.add_space(theme.spacing.xs);
+                    ui.label(
+                        RichText::new(format!("contagem regressiva · {}", absent.reason))
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                    );
+                }
+            },
+        );
+        if open_factory_reset {
+            self.factory_reset_open = true;
+        }
     }
 }
 

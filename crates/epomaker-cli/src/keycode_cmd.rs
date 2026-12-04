@@ -67,6 +67,10 @@ SPECs de tecla avançada (números aceitam 0x):
 
 O frame do gen2 é `0x0A` (SET_KEYMATRIX de um slot); o do yc500 é `0x13`.
 Um nome desconhecido ou um valor fora da faixa termina com código 1.
+
+A categoria `mouse` inclui o grupo `0x14` (DPI Loop, DPI +, DPI -). Esses bytes
+são corpo de SET_BUTTON no mouse, não slot de keymap: `show` imprime a linha
+`wire:` avisando, e o dono do frame é `ch585_codec::buttons::ButtonFunction`.
 ";
 
 fn parse_family(text: &str) -> Result<Family, String> {
@@ -255,8 +259,9 @@ fn functions(json: bool) -> Result<(), String> {
         );
     }
     println!(
-        "\n{} função(ões) de botão: não são keycodes e não entram na tabela de 183",
-        rows.len()
+        "\n{} função(ões) de botão: não são keycodes e não entram na tabela de {}",
+        rows.len(),
+        keycodes::KEYCODES.len()
     );
     Ok(())
 }
@@ -409,7 +414,7 @@ fn show(args: &[String], json: bool) -> Result<(), String> {
     let slot = number(args, "--slot")?.unwrap_or(0);
     let apply = !has(args, "--stage");
 
-    // A spec (`mt:1:0x52:400`) wins; a table name falls back to the 183-entry
+    // A spec (`mt:1:0x52:400`) wins; a table name falls back to the 191-entry
     // lookup. `Fn Lock` is a table name and fails the spec parser, which is
     // exactly the fallback order we want — but an out-of-range spec must
     // report its own reason instead of "unknown keycode".
@@ -443,6 +448,7 @@ fn show(args: &[String], json: bool) -> Result<(), String> {
             "tag": format!("{:#04x}", keycode.tag()),
             "bytes": keycode.bytes,
             "value": keycode.value(),
+            "wire": keycode.wire_note(),
             "advanced": false,
             "family": family.name(),
             "profile": profile,
@@ -474,6 +480,11 @@ fn show(args: &[String], json: bool) -> Result<(), String> {
     );
     println!("family:   {}", family.name());
     println!("dry-run:  frame {}", hex(&frame));
+    // `0x14` travels in `SET_BUTTON`, not in this frame: say so instead of
+    // letting the dry-run slot pass for a keyboard write.
+    if let Some(note) = keycode.wire_note() {
+        println!("wire:     {note}");
+    }
     Ok(())
 }
 
@@ -610,8 +621,8 @@ mod tests {
             assert_eq!(frame[0], 0x0A);
             assert_eq!(&frame[8..12], &keycode.bytes, "{name}");
         }
-        // 57 new HID keys plus the Mac combo.
-        assert_eq!(keycodes::by_category(Category::Hid).count(), 58);
+        // 57 new HID keys, the Mac combo and the two Zoom combos.
+        assert_eq!(keycodes::by_category(Category::Hid).count(), 60);
     }
 
     #[test]
@@ -694,5 +705,88 @@ mod tests {
         assert!(!looks_advanced("Fn Lock"));
         assert!(!looks_advanced("System Power"));
         assert!(!looks_advanced("Fn"));
+    }
+
+    /// `list --category mouse` now carries the `0x14` DPI group, and `show`
+    /// builds the dry-run slot with the same bytes — plus the `wire:` line that
+    /// says the group rides in `SET_BUTTON`, not in a keymap write.
+    #[test]
+    fn dpi_keys_are_listed_and_shown_in_dry_run() {
+        let mouse = keycodes::by_category(Category::Mouse).count();
+        assert_eq!(mouse, 14, "11 mouse keys + 3 DPI");
+
+        for (name, bytes) in [
+            ("DPI Loop", [0x14u8, 0x00, 0x00, 0x00]),
+            ("DPI +", [0x14, 0x00, 0x01, 0x00]),
+            ("DPI -", [0x14, 0x00, 0x02, 0x00]),
+        ] {
+            let keycode = keycodes::lookup(name).unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(keycode.bytes, bytes, "{name}");
+            assert_eq!(keycode.category, Category::Mouse, "{name}");
+            assert!(keycode.wire_note().is_some(), "{name}");
+            // The CLI `show` path: same validation, same frame payload.
+            keycodes::validate(keycode.bytes).expect("valid");
+            let frame = keycode
+                .frame(Family::Gen2, 0, 9, Os::Win, true)
+                .expect("frame");
+            assert_eq!(frame[0], 0x0A, "{name}");
+            assert_eq!(frame[2], 9, "{name} slot");
+            assert_eq!(&frame[8..12], &bytes, "{name} payload");
+
+            let args: Vec<String> = ["show", name, "--slot", "9"]
+                .iter()
+                .map(|arg| arg.to_string())
+                .collect();
+            assert_eq!(cli(&args), ExitCode::SUCCESS, "{name}");
+        }
+
+        let list: Vec<String> = ["list", "--category", "mouse"]
+            .iter()
+            .map(|arg| arg.to_string())
+            .collect();
+        assert_eq!(cli(&list), ExitCode::SUCCESS);
+        assert!(HELP.contains("0x14"));
+    }
+
+    /// The vendor's system presets (media, brightness, calculator, mail,
+    /// search, home, refresh, sleep) all resolve to an entry; `homeFolder`
+    /// has no code of its own and `Media Player` is now separate from
+    /// `Media Select`.
+    #[test]
+    fn the_system_preset_names_all_resolve_to_their_codes() {
+        for (name, bytes) in [
+            ("Play/ Pause", [0x03u8, 0x00, 0xCD, 0x00]),
+            ("Scan Next Track", [0x03, 0x00, 0xB5, 0x00]),
+            ("Mute", [0x03, 0x00, 0xE2, 0x00]),
+            ("Volume Up", [0x03, 0x00, 0xE9, 0x00]),
+            ("Lightness Inc", [0x03, 0x00, 0x6F, 0x00]),
+            ("Calculator", [0x03, 0x00, 0x92, 0x01]),
+            ("Mail", [0x03, 0x00, 0x8A, 0x01]),
+            ("WWW Search", [0x03, 0x00, 0x21, 0x02]),
+            ("WWW Home", [0x03, 0x00, 0x23, 0x02]),
+            ("WWW Refresh", [0x03, 0x00, 0x27, 0x02]),
+            ("System Sleep", [0x02, 0x82, 0x00, 0x00]),
+            ("Sleep toggle", [0x0A, 0x10, 0x00, 0x00]),
+        ] {
+            let keycode = keycodes::lookup(name).unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(keycode.bytes, bytes, "{name}");
+        }
+        assert_eq!(
+            keycodes::lookup("Media Player").unwrap().bytes,
+            [0x03, 0x00, 0x83, 0x01]
+        );
+        assert_eq!(
+            keycodes::lookup("Media Select").unwrap().bytes,
+            [0x03, 0x00, 0x83, 0x02]
+        );
+        // The vendor `func` names for the matrix/swap/lock keys the Fn page
+        // shows are hub `FUNC` rows (tag 13), not gen2 keycodes: the CLI must
+        // not resolve them from this table.
+        for hub_only in ["Matrix Screen Effect", "Ctrl/Caps Swap", "Driver Lock"] {
+            assert!(
+                keycodes::lookup(hub_only).is_err(),
+                "{hub_only} is a hub FUNC row, not a gen2 keycode"
+            );
+        }
     }
 }

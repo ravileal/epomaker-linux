@@ -160,21 +160,16 @@ impl ClickSound {
 
     /// Persist the switch. A failed write is not fatal — the in-memory choice
     /// stays — so the error is returned for the caller to show, not swallowed.
+    ///
+    /// The file is shared with the system menu (minimizar/autostart/
+    /// notificações), so the write merges this one key instead of replacing the
+    /// whole object: toggling the beep must not forget the other switches.
     pub fn set_enabled(&mut self, enabled: bool) -> Result<(), String> {
         self.enabled = enabled;
         if self.path.as_os_str().is_empty() {
             return Ok(());
         }
-        let saved = (|| {
-            if let Some(parent) = self.path.parent() {
-                std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-            }
-            let text = serde_json::to_string_pretty(&serde_json::json!({
-                "click_sound": enabled,
-            }))
-            .map_err(|error| error.to_string())?;
-            std::fs::write(&self.path, text).map_err(|error| error.to_string())
-        })();
+        let saved = crate::sysmenu::update_prefs(&self.path, "click_sound", enabled);
         self.save_error = saved.as_ref().err().cloned();
         saved
     }
