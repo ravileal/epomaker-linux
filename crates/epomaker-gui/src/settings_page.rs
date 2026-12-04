@@ -635,6 +635,121 @@ impl GuiApp {
         }
     }
 
+    /// The one button of the named schemas: the whole schema as one
+    /// `SettingBatch` through the same dialog and the same
+    /// [`Self::execute_setting_batch`] a preset uses.
+    ///
+    /// Only fields whose value differs from what the tab read become plans, and
+    /// each plan carries the read-back `before` — a field the board refused to
+    /// read stays locked, exactly like a single-field write.
+    pub(crate) fn apply_named_schema_to_board(
+        &mut self,
+        name: &str,
+        schema: &crate::localschemas::SchemaDraft,
+    ) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada: o esquema fica só no disco");
+            return;
+        };
+        let (vendor_id, product_id) = (board.vendor_id, board.product_id);
+        let model = board.model.clone();
+        let family = self.effective_royuan_family(&board);
+        let Some(family) = family else {
+            self.note(
+                false,
+                "a família desta placa não está publicada no registro: nada foi montado",
+            );
+            return;
+        };
+        let allowed_rates = self.cached_rates(vendor_id, product_id);
+        let Some(view) = self.pages.settings.settings_view.as_ref() else {
+            self.note(
+                false,
+                "leia os ajustes na aba Ajustes antes de gravar um esquema (o plano precisa do antes)",
+            );
+            return;
+        };
+        let current = &view.draft;
+        let mut knobs = Vec::new();
+        if current.profile != schema.profile {
+            knobs.push(SettingKnob::Profile(schema.profile));
+        }
+        if current.debounce != schema.debounce {
+            knobs.push(SettingKnob::Debounce(schema.debounce));
+        }
+        if current.sleep != schema.sleep {
+            knobs.push(SettingKnob::SleepTime(schema.sleep.clone()));
+        }
+        if current.auto_os != schema.auto_os {
+            knobs.push(SettingKnob::AutoOs(schema.auto_os));
+        }
+        if current.kboption != schema.kboption {
+            knobs.push(SettingKnob::KbOption(schema.kboption.clone()));
+        }
+        if let Some(index) = schema.report_rate {
+            if let Some(rate) = royuan_codec::read::ReportRate::from_index(index) {
+                if allowed_rates.contains(&rate) && current.rate != Some(rate) {
+                    knobs.push(SettingKnob::ReportRate(rate));
+                }
+            }
+        }
+        if knobs.is_empty() {
+            self.note(
+                true,
+                format!(
+                    "o esquema \"{name}\" já é o estado lido da placa; nenhum frame a montar"
+                ),
+            );
+            return;
+        }
+        let dry = self.dry_run || self.is_demo();
+        let plans: Vec<SettingPlan> = knobs
+            .iter()
+            .filter_map(|knob| {
+                SettingPlan::prepare(
+                    vendor_id,
+                    product_id,
+                    model.clone(),
+                    family,
+                    knob.clone(),
+                    view.before(knob),
+                    dry,
+                )
+                .ok()
+            })
+            .collect();
+        if plans.is_empty() {
+            self.note(
+                false,
+                format!(
+                    "o esquema \"{name}\" pede campos que esta placa não aceita escrever agora; \
+                     leia os ajustes e confira a família"
+                ),
+            );
+            return;
+        }
+        let fields: Vec<String> = plans
+            .iter()
+            .map(|plan| plan.knob.field_name().to_string())
+            .collect();
+        if dry {
+            self.note(
+                true,
+                format!(
+                    "esquema \"{name}\": {} frame(s) simulados ({})",
+                    plans.len(),
+                    fields.join(", ")
+                ),
+            );
+            self.execute_setting_batch(plans);
+        } else {
+            self.confirm = Some(Confirmed::new(
+                ConfirmAction::SettingBatch(plans.clone()),
+                confirm_view_setting_batch(&plans),
+            ));
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Mouse sleep / standby (CH585)
     // -----------------------------------------------------------------------

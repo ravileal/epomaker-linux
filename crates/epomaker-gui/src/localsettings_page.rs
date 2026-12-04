@@ -265,7 +265,15 @@ impl LocalSettingsPage {
 
     /// The named-schema library card: create, select, rename (≤ 20), describe
     /// and edit the draft; every change auto-saves.
-    pub(crate) fn schemas_card(&mut self, ui: &mut egui::Ui, theme: &Theme) {
+    ///
+    /// Returns `Some((name, draft))` when the operator pressed the one button
+    /// that asks for the schema to be written to the board; the page then opens
+    /// the same SettingBatch confirmation every other settings write uses.
+    pub(crate) fn schemas_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+    ) -> Option<(String, crate::localschemas::SchemaDraft)> {
         self.ensure_schemas_loaded();
         let p = theme.palette;
         let mut create = false;
@@ -355,11 +363,11 @@ impl LocalSettingsPage {
         }
 
         let Some(id) = self.schema_selected else {
-            return;
+            return None;
         };
         let Some(schema) = self.schemas.schema(id).cloned() else {
             self.schema_selected = None;
-            return;
+            return None;
         };
         ui.add_space(theme.spacing.md);
         let mut name_buf = std::mem::take(&mut self.schema_name);
@@ -519,6 +527,34 @@ impl LocalSettingsPage {
                     .color(if *ok { p.text_muted } else { p.danger }),
             );
         }
+        // O botão único: o esquema nomeado inteiro na placa, por um
+        // SettingBatch com o mesmo diálogo de qualquer escrita de ajuste.
+        let mut write = false;
+        ui.add_space(theme.spacing.sm);
+        ui.horizontal(|ui| {
+            if ui
+                .button("Gravar este esquema na placa…")
+                .on_hover_text(
+                    "monta um plano por campo que o esquema muda, relê o antes e abre a \
+                     confirmação única; nada sai antes do diálogo",
+                )
+                .clicked()
+            {
+                write = true;
+            }
+            ui.label(
+                RichText::new("um frame por campo, na ordem do esquema")
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+            );
+        });
+        if write {
+            return self
+                .schemas
+                .schema(id)
+                .map(|schema| (schema.name.clone(), schema.draft.clone()));
+        }
+        None
     }
 }
 
@@ -532,6 +568,7 @@ impl GuiApp {
         let advanced = self.advanced;
         let job_busy = self.job.is_some();
         let mut do_import = false;
+        let schema_write: Option<(String, crate::localschemas::SchemaDraft)>;
         {
         let page = &mut self.pages.localsettings;
 
@@ -785,7 +822,7 @@ impl GuiApp {
         }
 
         ui.add_space(theme.spacing.md);
-        page.schemas_card(ui, &theme);
+        schema_write = page.schemas_card(ui, &theme);
 
         ui.add_space(theme.spacing.md);
         if let Some((ok, text)) = &page.last {
@@ -811,6 +848,9 @@ impl GuiApp {
         }
         if do_import {
             self.import_local_backup();
+        }
+        if let Some((name, draft)) = schema_write {
+            self.apply_named_schema_to_board(&name, &draft);
         }
     }
 

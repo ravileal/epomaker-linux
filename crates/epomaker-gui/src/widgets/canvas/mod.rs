@@ -143,6 +143,97 @@ impl Pan {
     }
 }
 
+/// Points one arrow-key press moves the drawing by.
+pub const PAN_STEP: f32 = 48.0;
+
+/// A canvas command the keyboard can fire, so the plate is navigable without a
+/// mouse: `+`/`−` zoom, arrows pan, `Ctrl+0` recentres.
+///
+/// The mapping is pure and pinned by tests; the page only feeds it the keys the
+/// frame carried. Space + drag and the wheel stay as they were.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CanvasCommand {
+    ZoomIn,
+    ZoomOut,
+    Recenter,
+    PanLeft,
+    PanRight,
+    PanUp,
+    PanDown,
+}
+
+impl CanvasCommand {
+    pub const ALL: [CanvasCommand; 7] = [
+        CanvasCommand::ZoomIn,
+        CanvasCommand::ZoomOut,
+        CanvasCommand::Recenter,
+        CanvasCommand::PanLeft,
+        CanvasCommand::PanRight,
+        CanvasCommand::PanUp,
+        CanvasCommand::PanDown,
+    ];
+
+    /// The command a key carries, or `None` for a key the canvas ignores.
+    ///
+    /// The zoom pair is accepted with or without Ctrl so both the labelled
+    /// shortcut (`Ctrl+=`) and a bare `+` work; `0` only recentres with Ctrl so
+    /// it cannot be swallowed while typing a number elsewhere.
+    pub fn for_key(key: egui::Key, mods: egui::Modifiers) -> Option<CanvasCommand> {
+        match key {
+            egui::Key::Plus | egui::Key::Equals => Some(CanvasCommand::ZoomIn),
+            egui::Key::Minus => Some(CanvasCommand::ZoomOut),
+            egui::Key::Num0 if mods.ctrl => Some(CanvasCommand::Recenter),
+            egui::Key::ArrowLeft => Some(CanvasCommand::PanLeft),
+            egui::Key::ArrowRight => Some(CanvasCommand::PanRight),
+            egui::Key::ArrowUp => Some(CanvasCommand::PanUp),
+            egui::Key::ArrowDown => Some(CanvasCommand::PanDown),
+            _ => None,
+        }
+    }
+
+    /// The shortcut as the status line prints it.
+    pub fn label(self) -> &'static str {
+        match self {
+            CanvasCommand::ZoomIn => "zoom +",
+            CanvasCommand::ZoomOut => "zoom −",
+            CanvasCommand::Recenter => "recentrar",
+            CanvasCommand::PanLeft => "mover para a esquerda",
+            CanvasCommand::PanRight => "mover para a direita",
+            CanvasCommand::PanUp => "mover para cima",
+            CanvasCommand::PanDown => "mover para baixo",
+        }
+    }
+
+    /// Apply to the plate state. `true` when anything moved.
+    pub fn apply(self, zoom: &mut Zoom, pan: &mut Pan) -> bool {
+        match self {
+            CanvasCommand::ZoomIn => zoom.zoom_in(),
+            CanvasCommand::ZoomOut => zoom.zoom_out(),
+            CanvasCommand::Recenter => {
+                let moved = pan.offset != Vec2::ZERO;
+                pan.reset();
+                moved
+            }
+            CanvasCommand::PanLeft => {
+                pan.offset.x -= PAN_STEP;
+                true
+            }
+            CanvasCommand::PanRight => {
+                pan.offset.x += PAN_STEP;
+                true
+            }
+            CanvasCommand::PanUp => {
+                pan.offset.y -= PAN_STEP;
+                true
+            }
+            CanvasCommand::PanDown => {
+                pan.offset.y += PAN_STEP;
+                true
+            }
+        }
+    }
+}
+
 /// Drop the secondary-button presses of this frame, so no context menu can open
 /// over the canvas.
 ///
@@ -480,6 +571,67 @@ mod tests {
 
     fn metrics() -> Metrics {
         Metrics::for_width(crate::keygrid::SVG_WIDTH)
+    }
+
+    // ------------------------------------------------------- keyboard canvas
+    #[test]
+    fn the_keyboard_maps_to_the_zoom_pan_and_recentre_commands() {
+        use egui::{Key, Modifiers};
+        assert_eq!(
+            CanvasCommand::for_key(Key::Plus, Modifiers::NONE),
+            Some(CanvasCommand::ZoomIn)
+        );
+        assert_eq!(
+            CanvasCommand::for_key(Key::Equals, Modifiers::CTRL),
+            Some(CanvasCommand::ZoomIn)
+        );
+        assert_eq!(
+            CanvasCommand::for_key(Key::Minus, Modifiers::NONE),
+            Some(CanvasCommand::ZoomOut)
+        );
+        assert_eq!(
+            CanvasCommand::for_key(Key::ArrowLeft, Modifiers::NONE),
+            Some(CanvasCommand::PanLeft)
+        );
+        assert_eq!(
+            CanvasCommand::for_key(Key::ArrowDown, Modifiers::NONE),
+            Some(CanvasCommand::PanDown)
+        );
+        // `0` only recentres with Ctrl: a bare zero has to stay typeable.
+        assert_eq!(CanvasCommand::for_key(Key::Num0, Modifiers::NONE), None);
+        assert_eq!(
+            CanvasCommand::for_key(Key::Num0, Modifiers::CTRL),
+            Some(CanvasCommand::Recenter)
+        );
+        assert_eq!(CanvasCommand::for_key(Key::A, Modifiers::NONE), None);
+    }
+
+    #[test]
+    fn each_command_moves_exactly_what_its_name_says() {
+        let mut zoom = Zoom::default();
+        let mut pan = Pan::default();
+        assert!(CanvasCommand::ZoomIn.apply(&mut zoom, &mut pan));
+        assert_eq!(zoom.level(), 2);
+        assert!(CanvasCommand::ZoomOut.apply(&mut zoom, &mut pan));
+        assert_eq!(zoom.level(), 1);
+        assert!(!CanvasCommand::ZoomOut.apply(&mut zoom, &mut pan), "no 1× there is nothing below");
+        CanvasCommand::ZoomOut.apply(&mut zoom, &mut pan);
+        assert_eq!(zoom.level(), 1);
+        CanvasCommand::PanRight.apply(&mut zoom, &mut pan);
+        assert_eq!(pan.offset, vec2(PAN_STEP, 0.0));
+        CanvasCommand::PanDown.apply(&mut zoom, &mut pan);
+        assert_eq!(pan.offset, vec2(PAN_STEP, PAN_STEP));
+        CanvasCommand::PanLeft.apply(&mut zoom, &mut pan);
+        CanvasCommand::PanUp.apply(&mut zoom, &mut pan);
+        assert_eq!(pan.offset, Vec2::ZERO);
+        CanvasCommand::PanUp.apply(&mut zoom, &mut pan);
+        assert!(CanvasCommand::Recenter.apply(&mut zoom, &mut pan));
+        assert_eq!(pan.offset, Vec2::ZERO);
+        assert!(!CanvasCommand::Recenter.apply(&mut zoom, &mut pan));
+        // Every command the page can fire has a label; the strip prints it.
+        for command in CanvasCommand::ALL {
+            assert!(!command.label().is_empty());
+        }
     }
 
     // ------------------------------------------------------------------ zoom

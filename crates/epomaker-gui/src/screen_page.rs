@@ -179,6 +179,26 @@ pub(crate) struct ScreenPage {
     pub(crate) canvas_rename: Option<(PathBuf, String)>,
     /// Exclusão pendente, com confirmação.
     pub(crate) canvas_delete: Option<PathBuf>,
+    /// Desfazer/refazer do editor (rascunho): quadros pintados e prancheta.
+    /// Um passo por gesto, com teto — a arte nunca cresce sem limite.
+    pub(crate) history: crate::widgets::canvas::History<crate::screen_page::ScreenEdit>,
+    /// Estado do último quadro sem mudança, o "antes" do próximo gesto.
+    pub(crate) stable: Option<crate::screen_page::ScreenEdit>,
+    /// Impressão digital do estado estável, para detectar a mudança barato.
+    pub(crate) stable_fingerprint: Option<(u64, Option<u64>)>,
+    /// Um gesto já gravou seu "antes"; mudanças seguintes não duplicam o passo.
+    pub(crate) gesture_open: bool,
+    /// O quadro anterior mudou a arte: o próximo quadro igual fecha o gesto e
+    /// é o único que precisa tirar um retrato.
+    pub(crate) changed_last_frame: bool,
+}
+
+/// The draft state an undo step restores: the painted frames and, when the
+/// board publishes a panel, the screen canvas too. No plan, no write.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ScreenEdit {
+    pub(crate) perkey: crate::perkey::ArtSnapshot,
+    pub(crate) canvas: Option<crate::screen_canvas::CanvasSnapshot>,
 }
 
 impl Default for ScreenPage {
@@ -188,7 +208,7 @@ impl Default for ScreenPage {
             .as_deref()
             .and_then(|dir| crate::artlib::list(dir).ok())
             .unwrap_or_default();
-        Self {
+        let mut page = Self {
             screen_form: ScreenForm::default(),
             screen_outcome: None,
             art_name: String::new(),
@@ -235,7 +255,111 @@ impl Default for ScreenPage {
             canvas_clear: crate::screen_canvas::ClearAllGuard::new(),
             canvas_rename: None,
             canvas_delete: None,
+            history: crate::widgets::canvas::History::new(8),
+            stable: None,
+            stable_fingerprint: None,
+            gesture_open: false,
+            changed_last_frame: false,
+        };
+        page.stable = Some(page.edit_state());
+        page.stable_fingerprint = Some(page.fingerprint());
+        page
+    }
+}
+
+impl ScreenPage {
+    /// Snapshot of the draft the editor owns.
+    pub(crate) fn edit_state(&self) -> ScreenEdit {
+        ScreenEdit {
+            perkey: self.perkey.snapshot(),
+            canvas: self.canvas.as_ref().map(|canvas| canvas.snapshot()),
         }
+    }
+
+    /// Cheap identity of the draft: the two fingerprints the editors already
+    /// compute, used to notice a change without comparing every pixel.
+    pub(crate) fn fingerprint(&self) -> (u64, Option<u64>) {
+        (
+            self.perkey.fingerprint(),
+            self.canvas.as_ref().map(|canvas| canvas.fingerprint()),
+        )
+    }
+
+    /// Notice an edit at the end of a frame and record the state before it,
+    /// once per gesture. Nothing is snapshotted while the draft is unchanged.
+    pub(crate) fn track_edit(&mut self) {
+        let fingerprint = self.fingerprint();
+        if self.stable_fingerprint == Some(fingerprint) {
+            // Quiet frame: the gesture (if any) is over. Only a frame that
+            // follows a change needs a snapshot; a plain hover does not.
+            self.gesture_open = false;
+            if self.changed_last_frame {
+                self.stable = Some(self.edit_state());
+                self.changed_last_frame = false;
+            }
+            return;
+        }
+        if !self.gesture_open {
+            let before = self.stable.take().unwrap_or_else(|| self.edit_state());
+            self.history.record(before);
+            self.gesture_open = true;
+        }
+        // Keep the pre-change snapshot while the gesture runs: `stable` is only
+        // replaced on the first quiet frame after it.
+        self.stable_fingerprint = Some(fingerprint);
+        self.changed_last_frame = true;
+    }
+
+    pub(crate) fn can_undo(&self) -> bool {
+        self.history.can_undo()
+    }
+
+    pub(crate) fn can_redo(&self) -> bool {
+        self.history.can_redo()
+    }
+
+    /// Put a snapshot back into the draft, never onto the board.
+    fn restore_edit_state(&mut self, state: &ScreenEdit) {
+        if self.perkey.restore(&state.perkey).is_ok() {
+            self.perkey_error = None;
+        }
+        if let (Some(canvas), Some(snapshot)) = (self.canvas.as_mut(), state.canvas.as_ref()) {
+            let _ = canvas.restore(snapshot);
+            self.canvas_error = None;
+        }
+        // The restored state is the new stable point; the restore itself must
+        // not become another undo step.
+        self.gesture_open = false;
+        self.stable = Some(self.edit_state());
+        self.stable_fingerprint = Some(self.fingerprint());
+        self.changed_last_frame = false;
+        self.perkey_preview = 0;
+    }
+
+    /// Ctrl+Z of the screen editor: painted frames and the canvas, nothing sent.
+    pub(crate) fn undo_screen(&mut self) -> Option<String> {
+        let current = self.edit_state();
+        let previous = self.history.undo(current)?;
+        self.restore_edit_state(&previous);
+        Some(format!(
+            "desfeito: arte de volta a {} quadro(s), {}×{} (nada foi enviado)",
+            self.perkey.len(),
+            self.canvas.as_ref().map(|canvas| canvas.width()).unwrap_or(0),
+            self.canvas.as_ref().map(|canvas| canvas.height()).unwrap_or(0),
+        ))
+    }
+
+    /// Ctrl+Y of the screen editor.
+    pub(crate) fn redo_screen(&mut self) -> Option<String> {
+        let current = self.edit_state();
+        let next = self.history.redo(current)?;
+        self.restore_edit_state(&next);
+        Some(format!(
+            "refeito: arte com {} quadro(s), {}×{} (nada foi enviado)",
+            self.perkey.len(),
+            self.canvas.as_ref().map(|canvas| canvas.width()).unwrap_or(0),
+            self.canvas.as_ref().map(|canvas| canvas.height()).unwrap_or(0),
+        ))
     }
 }
 
@@ -800,6 +924,42 @@ impl GuiApp {
             );
             return;
         };
+
+        // The undo pair of the screen editor, on top of both cards: a stroke or
+        // a frame operation is one step, and the step never leaves the draft.
+        let mut undo = false;
+        let mut redo = false;
+        ui.horizontal(|ui| {
+            undo = ui
+                .add_enabled(
+                    self.pages.screen.can_undo(),
+                    egui::Button::new("Desfazer · Ctrl+Z").small(),
+                )
+                .on_hover_text("volta pintura, quadros e prancheta; nada é enviado à placa")
+                .clicked();
+            redo = ui
+                .add_enabled(
+                    self.pages.screen.can_redo(),
+                    egui::Button::new("Refazer · Ctrl+Y").small(),
+                )
+                .clicked();
+            ui.label(
+                RichText::new("um passo por gesto · pilha limitada")
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+            );
+        });
+        if undo {
+            if let Some(text) = self.pages.screen.undo_screen() {
+                self.note(true, text);
+            }
+        }
+        if redo {
+            if let Some(text) = self.pages.screen.redo_screen() {
+                self.note(true, text);
+            }
+        }
+        ui.add_space(theme.spacing.sm);
 
         if board.screen.is_none() {
             widgets::card(
@@ -3257,9 +3417,147 @@ impl ScreenPage {
         ui: &mut egui::Ui,
         app: &mut GuiApp,
     ) -> Option<Action> {
+        // Ctrl+Z / Ctrl+Y walk the painted frames and the canvas. A focused
+        // text field keeps its own undo, so the keys are only consumed when no
+        // field has focus.
+        let editing = ui.ctx().memory(|memory| memory.focused().is_some());
+        if !editing {
+            let undo_key =
+                ui.input_mut(|input| input.consume_key(egui::Modifiers::CTRL, egui::Key::Z));
+            let redo_key = ui.input_mut(|input| {
+                input.consume_key(egui::Modifiers::CTRL, egui::Key::Y)
+                    || input.consume_key(
+                        egui::Modifiers {
+                            ctrl: true,
+                            shift: true,
+                            ..Default::default()
+                        },
+                        egui::Key::Z,
+                    )
+            });
+            if undo_key {
+                if let Some(text) = self.undo_screen() {
+                    app.note(true, text);
+                }
+            }
+            if redo_key {
+                if let Some(text) = self.redo_screen() {
+                    app.note(true, text);
+                }
+            }
+        }
         std::mem::swap(&mut app.pages.screen, self);
         app.screen_tab(ui);
         std::mem::swap(&mut app.pages.screen, self);
+        self.track_edit();
         None
+    }
+}
+
+/// The undo pair of the screen editor, driven on the page that owns it: a
+/// stroke is one step, a gesture never floods the stack, and the canvas comes
+/// back with the frames.
+#[cfg(test)]
+mod undo_tests {
+    use super::*;
+
+    #[test]
+    fn a_painted_stroke_is_one_step_and_redo_replays_it() {
+        let mut page = ScreenPage::default();
+        for slot in 1..=5 {
+            page.perkey.paint(slot, [0x10, 0x20, 0x30]);
+            page.track_edit();
+        }
+        // One quiet frame closes the gesture.
+        page.track_edit();
+        assert_eq!(page.history.len(), 1, "um gesto, um passo");
+        let message = page.undo_screen().expect("há passo para desfazer");
+        assert!(message.contains("nada foi enviado"), "{message}");
+        for slot in 1..=5 {
+            assert_eq!(
+                page.perkey.current().layer_color(0, slot),
+                Some(None),
+                "tecla {slot} voltou a transparente"
+            );
+        }
+        assert!(page.can_redo());
+        page.redo_screen().expect("refaz o mesmo gesto");
+        for slot in 1..=5 {
+            assert_eq!(
+                page.perkey.current().layer_color(0, slot),
+                Some(Some([0x10, 0x20, 0x30]))
+            );
+        }
+    }
+
+    #[test]
+    fn each_new_gesture_is_one_step_and_the_stack_stops_at_its_limit() {
+        let mut page = ScreenPage::default();
+        for step in 0..(page.history.limit() + 4) {
+            let color = [(step % 200) as u8, 4, 5];
+            page.perkey.paint(1, color);
+            page.track_edit();
+            page.track_edit(); // quiet frame: gesture closed
+        }
+        assert_eq!(page.history.len(), page.history.limit());
+        let mut undone = 0;
+        while page.undo_screen().is_some() {
+            undone += 1;
+        }
+        assert_eq!(undone, page.history.limit(), "nem um passo a mais");
+        assert!(!page.can_undo());
+    }
+
+    #[test]
+    fn frame_operations_and_the_canvas_come_back_together() {
+        let mut page = ScreenPage::default();
+        let panel = crate::screen::panel_for(320, 172).expect("painel medido");
+        page.canvas = Some(
+            crate::screen_canvas::ScreenCanvas::from_panel(Some(panel)).expect("prancheta"),
+        );
+        // Creating the canvas is setup, not an edit: make it the stable state.
+        page.history.clear();
+        page.gesture_open = false;
+        page.stable = Some(page.edit_state());
+        page.stable_fingerprint = Some(page.fingerprint());
+        assert!(!page.can_undo(), "criar a prancheta não é uma edição");
+
+        page.perkey.add_frame().expect("segundo quadro");
+        page.track_edit();
+        page.track_edit();
+        page.canvas
+            .as_mut()
+            .expect("prancheta")
+            .paint(2, 3, [0xAA, 0xBB, 0xCC]);
+        page.track_edit();
+        page.track_edit();
+        assert_eq!(page.history.len(), 2);
+
+        page.undo_screen().expect("desfaz a pintura do canvas");
+        assert_eq!(
+            page.canvas
+                .as_ref()
+                .expect("prancheta")
+                .current()
+                .pixels
+                .chunks(3)
+                .nth(3 * 320 + 2),
+            Some([0, 0, 0].as_slice()),
+            "o pixel pintado sumiu"
+        );
+        assert_eq!(page.perkey.len(), 2, "o quadro novo continua");
+        page.undo_screen().expect("desfaz o quadro novo");
+        assert_eq!(page.perkey.len(), 1);
+        page.redo_screen().expect("refaz o quadro");
+        assert_eq!(page.perkey.len(), 2);
+    }
+
+    #[test]
+    fn the_stack_is_bounded_and_an_empty_one_does_nothing() {
+        let mut page = ScreenPage::default();
+        assert!(page.undo_screen().is_none());
+        assert!(page.redo_screen().is_none());
+        assert!(!page.can_undo() && !page.can_redo());
+        assert_eq!(page.history.limit(), 8);
     }
 }

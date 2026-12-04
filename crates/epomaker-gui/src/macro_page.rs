@@ -65,6 +65,15 @@ pub(crate) struct MacroEditor {
     pub(crate) free_slot: bool,
     /// Where this editor came from: a board read or a local fixture.
     pub(crate) source: Source,
+    /// Buffer of the text-step field (1..=3 characters).
+    pub(crate) text_step: String,
+    /// Text steps inserted in this editing session, shown as their own rows.
+    pub(crate) text_steps: Vec<macros::TextStep>,
+    /// Typed refusal of the last text-step attempt.
+    pub(crate) text_error: Option<String>,
+    /// Desfazer/refazer dos passos de texto deste editor: o texto e a lista de
+    /// passos antes de cada inserção, com teto.
+    pub(crate) history: canvas::History<(String, Vec<macros::TextStep>)>,
 }
 
 pub(crate) struct MacroPage {
@@ -182,6 +191,10 @@ impl GuiApp {
             source: Source::Capture,
             text,
             playback: PlaybackMode::LOOP,
+            text_step: String::new(),
+            text_steps: Vec::new(),
+            text_error: None,
+            history: canvas::History::new(16),
         });
         self.pages.keyboard.sample_loaded = true;
         self.note(
@@ -202,8 +215,87 @@ impl GuiApp {
             source: Source::Device,
             text: row.text.clone(),
             playback: PlaybackMode::LOOP,
+            text_step: String::new(),
+            text_steps: Vec::new(),
+            text_error: None,
+            history: canvas::History::new(16),
         });
     }
+    /// Insert the 1..=3-character text step into the open macro.
+    ///
+    /// The step is an authored event of this editor: it is shown as its own row
+    /// and expands to press/release records on the wire (there is no text
+    /// opcode). The vendor's 248-unit budget is checked before the text
+    /// changes, so a refusal leaves the editor untouched.
+    pub(crate) fn insert_macro_text(&mut self) {
+        let Some(editor) = self.pages.macro_page.macro_editor.as_mut() else {
+            return;
+        };
+        let buffer = editor.text_step.clone();
+        let step = match macros::TextStep::new(buffer.clone(), 0) {
+            Ok(step) => step,
+            Err(error) => {
+                editor.text_error = Some(error.message());
+                return;
+            }
+        };
+        let before = (editor.text.clone(), editor.text_steps.clone());
+        match macros::append_text(&editor.text, &step) {
+            Ok(line) => {
+                editor.history.record(before);
+                editor.text = line;
+                editor.text_step.clear();
+                editor.text_error = None;
+                editor.text_steps.push(step);
+            }
+            Err(error) => editor.text_error = Some(error.message()),
+        }
+        self.validate_macro_editor();
+        if let Some(editor) = self.pages.macro_page.macro_editor.as_ref() {
+            if let Some(error) = &editor.text_error {
+                self.note(false, error.clone());
+            } else {
+                self.note(
+                    true,
+                    format!(
+                        "texto `{}` inserido como um passo do macro; revise e salve pelo diálogo",
+                        buffer
+                    ),
+                );
+            }
+        }
+    }
+
+    /// Ctrl+Z of the macro editor: undo the last inserted text step.
+    pub(crate) fn undo_macro_step(&mut self) -> Option<String> {
+        let editor = self.pages.macro_page.macro_editor.as_mut()?;
+        let current = (editor.text.clone(), editor.text_steps.clone());
+        let previous = editor.history.undo(current)?;
+        editor.text = previous.0;
+        editor.text_steps = previous.1;
+        editor.text_error = None;
+        let steps = editor.text_steps.len();
+        self.validate_macro_editor();
+        Some(format!(
+            "desfeito: texto do macro volta a {steps} passo(s) de texto (nada foi enviado)"
+        ))
+    }
+
+    /// Ctrl+Y of the macro editor.
+    pub(crate) fn redo_macro_step(&mut self) -> Option<String> {
+        let editor = self.pages.macro_page.macro_editor.as_mut()?;
+        let current = (editor.text.clone(), editor.text_steps.clone());
+        let next = editor.history.redo(current)?;
+        editor.text = next.0;
+        editor.text_steps = next.1;
+        editor.text_error = None;
+        let steps = editor.text_steps.len();
+        self.validate_macro_editor();
+        Some(format!(
+            "refeito: texto do macro com {steps} passo(s) de texto (nada foi enviado)"
+        ))
+    }
+
     pub(crate) fn validate_macro_editor(&mut self) {
         let Some(editor) = self.pages.macro_page.macro_editor.as_mut() else {
             return;
@@ -407,6 +499,34 @@ impl GuiApp {
     pub(crate) fn macro_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
+        // Ctrl+Z / Ctrl+Y undo the inserted text steps while no field has
+        // focus; a focused text editor keeps its own character undo.
+        let editing = ui.ctx().memory(|memory| memory.focused().is_some());
+        if !editing {
+            let undo_key =
+                ui.input_mut(|input| input.consume_key(egui::Modifiers::CTRL, egui::Key::Z));
+            let redo_key = ui.input_mut(|input| {
+                input.consume_key(egui::Modifiers::CTRL, egui::Key::Y)
+                    || input.consume_key(
+                        egui::Modifiers {
+                            ctrl: true,
+                            shift: true,
+                            ..Default::default()
+                        },
+                        egui::Key::Z,
+                    )
+            });
+            if undo_key {
+                if let Some(text) = self.undo_macro_step() {
+                    self.note(true, text);
+                }
+            }
+            if redo_key {
+                if let Some(text) = self.redo_macro_step() {
+                    self.note(true, text);
+                }
+            }
+        }
         // A running capture reads this frame's key events before anything is
         // drawn, so the events of the frame that presses "Parar" are still
         // counted (except the click itself, which is a pointer event).
@@ -589,6 +709,7 @@ impl GuiApp {
             let mut start_recording = false;
             let mut stop_recording = false;
             let mut cancel_recording = false;
+            let mut insert_text = false;
             if recording {
                 // The text editor is not drawn during a capture: a keystroke
                 // would be both recorded and typed into the field.
@@ -652,6 +773,37 @@ impl GuiApp {
                         start_recording = true;
                     }
                 });
+                // Macro de texto: o evento próprio do editor. O fio não tem
+                // opcode de texto, então o passo expande em press/release na
+                // hora de salvar; o orçamento de 248 unidades vale igual.
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("macro de texto (1 a 3 caracteres)")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut live.text_step)
+                                .hint_text("Oi!")
+                                .char_limit(macros::TEXT_STEP_MAX_CHARS)
+                                .desired_width(78.0),
+                        );
+                    }
+                    if ui
+                        .button("Inserir texto")
+                        .on_hover_text(
+                            "acrescenta o texto como um passo do macro; expande em press/release \
+                             (com Shift quando o caractere pede) e respeita o orçamento do fornecedor",
+                        )
+                        .clicked()
+                    {
+                        insert_text = true;
+                    }
+                });
+            }
+            if insert_text {
+                self.insert_macro_text();
             }
             if start_recording {
                 let now = ui.input(|input| input.time);
@@ -705,6 +857,31 @@ impl GuiApp {
                         .color(p.danger),
                 );
             }
+            if let Some(error) = &editor.text_error {
+                ui.label(
+                    RichText::new(format!("passo de texto recusado — {error}"))
+                        .small()
+                        .color(p.danger),
+                );
+            }
+            if !editor.text_steps.is_empty() {
+                let steps: Vec<String> = editor
+                    .text_steps
+                    .iter()
+                    .map(|step| {
+                        format!(
+                            "“{}” ({} registro(s) no fio)",
+                            step.text,
+                            step.events().len()
+                        )
+                    })
+                    .collect();
+                ui.label(
+                    RichText::new(format!("passos de texto: {}", steps.join(" · ")))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                );
+            }
             if let Some(draft) = &editor.draft {
                 ui.label(
                     RichText::new(format!(
@@ -716,6 +893,18 @@ impl GuiApp {
                     ))
                     .small()
                     .color(p.ok),
+                );
+                let budget = draft.budget;
+                ui.label(
+                    RichText::new(format!(
+                        "orçamento do fornecedor: {}/{} unidades · {}/{} registros no slot",
+                        budget.units,
+                        budget.limit,
+                        budget.records,
+                        royuan_codec::macro_edit::MAX_EVENTS
+                    ))
+                    .small()
+                    .color(if budget.remaining() < 12 { p.warn } else { p.text_muted }),
                 );
                 ui.label(
                     RichText::new(format!(

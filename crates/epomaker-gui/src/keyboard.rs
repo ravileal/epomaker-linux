@@ -142,6 +142,61 @@ pub(crate) fn parse_keycode(text: &str) -> Option<UsageCode> {
     }
 }
 
+/// What Enter/Escape do in the inline keycode field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InlineKey {
+    /// Enter with the field losing focus: same as the Confirmar button.
+    Confirm,
+    /// Escape while the field has focus: throw the typed value away.
+    Cancel,
+}
+
+/// The vendor's inline-edit keys (`8c1f1a77.js:1 → onKeyDown Enter/Escape`),
+/// as one pure decision so the field cannot drift from the test.
+pub(crate) fn inline_key(
+    lost_focus: bool,
+    has_focus: bool,
+    enter: bool,
+    escape: bool,
+) -> Option<InlineKey> {
+    if lost_focus && enter {
+        Some(InlineKey::Confirm)
+    } else if escape && (has_focus || lost_focus) {
+        // egui surrenders focus on Escape in the same frame, so both flags can
+        // describe the same keystroke.
+        Some(InlineKey::Cancel)
+    } else {
+        None
+    }
+}
+
+/// The canvas command this frame carries, consuming the key so nothing under
+/// the plate sees the same press.
+///
+/// Only called while the plate is hovered, so `-` inside a text field keeps
+/// typing a hyphen.
+pub(crate) fn keyboard_canvas_command(ui: &egui::Ui) -> Option<canvas::CanvasCommand> {
+    let candidates = [
+        (egui::Modifiers::NONE, egui::Key::Plus),
+        (egui::Modifiers::NONE, egui::Key::Equals),
+        (egui::Modifiers::CTRL, egui::Key::Equals),
+        (egui::Modifiers::NONE, egui::Key::Minus),
+        (egui::Modifiers::CTRL, egui::Key::Num0),
+        (egui::Modifiers::NONE, egui::Key::ArrowLeft),
+        (egui::Modifiers::NONE, egui::Key::ArrowRight),
+        (egui::Modifiers::NONE, egui::Key::ArrowUp),
+        (egui::Modifiers::NONE, egui::Key::ArrowDown),
+    ];
+    ui.input_mut(|input| {
+        for (mods, key) in candidates {
+            if input.consume_key(mods, key) {
+                return canvas::CanvasCommand::for_key(key, mods);
+            }
+        }
+        None
+    })
+}
+
 /// How many character keys fit on one row: a fixed 20 cut the grid on a
 /// 1024 px window. About 44 px per cap, kept between 4 and 20.
 pub(crate) fn grid_columns(width: f32) -> usize {
@@ -240,6 +295,65 @@ pub(crate) enum SlotEffect {
     Copied(u8),
     /// Nada a fazer, com o motivo.
     Nothing(String),
+}
+
+/// One item of the floating menu that a right-click on a cap opens.
+///
+/// The vendor's editor opens a context menu on the key itself; this app used to
+/// drop the secondary press on the whole plate. The menu now exists on the cap
+/// (the empty plate keeps a small menu of its own) and every item edits the
+/// draft only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum KeyMenu {
+    /// Put the palette's `choice` on this key (or the whole selection).
+    ApplyHere(u8),
+    /// `KeySlot::None` on this key, or the whole selection.
+    Disable(u8),
+    /// Back to the value the read brought.
+    Restore(u8),
+    /// Paste the copied key function here.
+    Paste(u8),
+    /// Every addressable slot of the layer.
+    SelectAll,
+    /// No key selected.
+    ClearSelection,
+}
+
+/// The board whose vendor record publishes the three knob zones
+/// (`other.knobKeyCodes`): HE65 V2 TMR, `3151:5030`.
+pub(crate) const KNOB_ZONE_USB: (u16, u16) = (0x3151, 0x5030);
+
+/// The three knob zones for a pair, or the honest reason there are none.
+///
+/// The registry only carries the `knob` flag; the zone functions come from the
+/// vendor record (`knobKeyCodes`), which this crate has measured for one pair.
+/// For any other pair the answer is “absent with a reason”, never a guessed
+/// mapping.
+pub(crate) fn knob_zones_for_pair(
+    vendor_id: u16,
+    product_id: u16,
+) -> Result<&'static [keygrid::KnobZoneSpec], String> {
+    let registry = epomaker_registry::Registry::embedded();
+    let rows = registry.capabilities_for_usb(vendor_id, product_id);
+    let declares = rows
+        .iter()
+        .any(|row| row.knob.value == Some(true));
+    if !declares {
+        return Err(
+            "o registro deste modelo não declara knob (`knob` ausente ou nulo); sem zona na grade"
+                .to_string(),
+        );
+    }
+    if (vendor_id, product_id) == KNOB_ZONE_USB {
+        Ok(&keygrid::HE65_KNOB_ZONES)
+    } else {
+        Err(format!(
+            "o modelo declara knob, mas as três zonas (girar/apertar) só estão publicadas \
+             para {vendor:04x}:{product:04x}; sem byte inventado",
+            vendor = KNOB_ZONE_USB.0,
+            product = KNOB_ZONE_USB.1
+        ))
+    }
 }
 
 /// Aplica uma ação do menu ao rascunho. Puro: nada aqui toca a placa.
@@ -471,6 +585,9 @@ pub(crate) struct KeyEdit {
     pub(crate) slot: Option<u8>,
     pub(crate) choice: UsageCode,
     pub(crate) layer: Option<LayerView>,
+    /// The multi-key set at the time, so Ctrl+Z also steps a Shift+click or a
+    /// rectangle back — the selection is part of the pending edit, not chrome.
+    pub(crate) selection: crate::selection::Selection,
 }
 
 impl Default for KeyboardPage {
@@ -530,6 +647,7 @@ impl KeyboardPage {
             slot: self.selected_slot,
             choice: self.choice,
             layer: self.layer.clone(),
+            selection: self.selection.clone(),
         }
     }
 
@@ -538,6 +656,7 @@ impl KeyboardPage {
         self.selected_slot = edit.slot;
         self.choice = edit.choice;
         self.layer = edit.layer;
+        self.selection = edit.selection;
     }
 
     /// Ctrl+Z: step the pending edit back. Returns what was restored, for the
@@ -699,6 +818,17 @@ impl GuiApp {
             self.note(false, Refusal::SlotOutOfLayer(slot).message());
             return;
         };
+        // The vendor refuses to remap the board's own Fn key
+        // (`Fn按键无法修改`). This is that key, so the confirm path stops here
+        // with the reason instead of writing a replacement.
+        if self.fn_slot() == Some(slot) {
+            self.note(
+                false,
+                "a tecla Fn da placa não é remapeável (regra do fornecedor: Fn按键无法修改); \
+                 use outra tecla para uma função Fn",
+            );
+            return;
+        }
         let before = before_slot.encode();
         let after = self.pages.keyboard.choice.bytes();
         let plan = WritePlan {
@@ -1151,6 +1281,38 @@ impl GuiApp {
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
                 );
+                ui.separator();
+                match keycode_picker::fn_choice() {
+                    Some(choice) => {
+                        let fn_bytes = match choice {
+                            UsageCode::Keycode(keycode) => keycode.bytes,
+                            _ => [0x0A, 0x01, 0x00, 0x00],
+                        };
+                        if ui
+                            .button("tecla Fn (especial)")
+                            .on_hover_text(format!(
+                                "grava [{:02x} {:02x} {:02x} {:02x}] — a tecla passa a valer \
+                                 como Fn; a Fn da própria placa o fornecedor não deixa remapear",
+                                fn_bytes[0], fn_bytes[1], fn_bytes[2], fn_bytes[3]
+                            ))
+                            .clicked()
+                        {
+                            self.pages.keyboard.choice = choice;
+                            self.pages.keyboard.keycode_error = None;
+                            self.note(
+                                true,
+                                format!("Fn escolhida {slot_label} — confirme para gravar"),
+                            );
+                        }
+                    }
+                    None => {
+                        ui.label(
+                            RichText::new("Fn ausente do catálogo do codec")
+                                .size(theme.type_scale.small)
+                                .color(p.danger),
+                        );
+                    }
+                }
             });
         }
         ui.add_space(6.0);
@@ -1254,6 +1416,33 @@ impl GuiApp {
                             self.pages.keyboard.choice = code;
                         }
                     }
+                    // Enter confirms the slot exactly like the Confirmar button;
+                    // Escape throws the typed value away and restores what the
+                    // slot holds. Both are the vendor's inline-edit keys
+                    // (`8c1f1a77.js:1 → onKeyDown Enter/Escape`).
+                    let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
+                    let escape = ui.input(|input| input.key_pressed(egui::Key::Escape));
+                    match inline_key(response.lost_focus(), response.has_focus(), enter, escape) {
+                        Some(InlineKey::Confirm) => {
+                            self.note(true, "Enter no campo de keycode: mesma ação do Confirmar");
+                            self.open_confirm_for_slot();
+                        }
+                        Some(InlineKey::Cancel) => {
+                            self.pages.keyboard.keycode_input.clear();
+                            self.pages.keyboard.keycode_error = None;
+                            if let Some(slot) = slot {
+                                self.bind_cursor_to(slot);
+                            } else {
+                                self.pages.keyboard.choice = UsageCode::Transparent;
+                            }
+                            response.surrender_focus();
+                            self.note(
+                                true,
+                                "Escape cancelou a edição do campo: a tecla voltou ao valor do rascunho",
+                            );
+                        }
+                        None => {}
+                    }
                     ui.add_space(8.0);
                     // Com N teclas selecionadas, a nova tecla vale para o
                     // grupo inteiro; continua sendo rascunho.
@@ -1269,9 +1458,11 @@ impl GuiApp {
                         self.apply_choice_to_selection();
                     }
                     ui.add_space(8.0);
-                    // Menu do slot: o clique direito continua suprimido no
-                    // canvas, então as ações moram aqui, num menu de verdade.
+                    // Menu do slot: as mesmas ações do clique direito na tecla,
+                    // sempre disponíveis na barra do editor.
                     let mut picked: Option<SlotAction> = None;
+                    let mut select_all = false;
+                    let mut clear_selection = false;
                     let clipboard = self.pages.keyboard.slot_clipboard;
                     ui.menu_button("⋮", |ui| {
                         ui.label(
@@ -1297,6 +1488,21 @@ impl GuiApp {
                                 ui.close_menu();
                             }
                         }
+                        ui.separator();
+                        if ui.button("Selecionar todas").clicked() {
+                            select_all = true;
+                            ui.close_menu();
+                        }
+                        if ui
+                            .add_enabled(
+                                !self.pages.keyboard.selection.is_empty(),
+                                egui::Button::new("Cancelar seleção"),
+                            )
+                            .clicked()
+                        {
+                            clear_selection = true;
+                            ui.close_menu();
+                        }
                     })
                     .response
                     .on_hover_text("menu do slot: desabilitar, restaurar, copiar/colar, próxima alterada");
@@ -1319,6 +1525,17 @@ impl GuiApp {
                                 SlotEffect::Nothing(text) => self.note(false, text),
                             }
                         }
+                    }
+                    if select_all {
+                        let count = self.select_all_slots();
+                        self.note(
+                            true,
+                            format!("{count} tecla(s) selecionadas; os ajustes valem para o grupo"),
+                        );
+                    }
+                    if clear_selection {
+                        self.clear_selection();
+                        self.note(true, "seleção cancelada; nenhuma tecla está selecionada");
                     }
                 });
                 if UsageCode::from_slot(current).is_none() && slot.is_some() {
@@ -2423,6 +2640,10 @@ impl GuiApp {
         };
         let width = ui.available_width().min(width_cap).max(360.0);
         let switch = self.active_switch_kind();
+        let knob_zones = self
+            .board()
+            .map(|board| knob_zones_for_pair(board.vendor_id, board.product_id))
+            .unwrap_or_else(|| Err("nenhuma placa selecionada: sem zonas de knob".to_string()));
         let pad = theme.spacing.md;
         let layout = self.pages.keyboard.layout();
         let base = Metrics::for_canvas(width, layout.width);
@@ -2434,11 +2655,22 @@ impl GuiApp {
 
         // Canvas gestures. The wheel only zooms while the pointer is over the
         // plate, and Space turns the drag into a pan so a plain drag stays with
-        // the content (a key click).
+        // the content (a key click). The keyboard does the same job without a
+        // mouse: `+`/`-` change the level, the arrows move the plate and
+        // `Ctrl+0` recentres.
         if plate_response.hovered() {
             let wheel = ui.input(|input| input.raw_scroll_delta.y);
             if wheel.abs() > 0.5 {
                 self.pages.keyboard.canvas_zoom.wheel(wheel);
+            }
+            if let Some(command) = keyboard_canvas_command(ui) {
+                let moved = {
+                    let page = &mut self.pages.keyboard;
+                    command.apply(&mut page.canvas_zoom, &mut page.canvas_pan)
+                };
+                if moved {
+                    self.note(true, format!("canvas: {}", command.label()));
+                }
             }
         }
         let space_held = ui.input(|input| input.key_down(egui::Key::Space));
@@ -2448,11 +2680,10 @@ impl GuiApp {
                 .canvas_pan
                 .drag(space_held, plate_response.drag_delta());
         }
-        // Nothing opens a context menu over the plate: the secondary press is
-        // dropped before any widget can read it.
-        if plate_response.hovered() || plate_response.is_pointer_button_down_on() {
-            canvas::suppress_context_menu(ui.ctx());
-        }
+        // A right-click on a cap opens that cap's menu; the empty plate keeps
+        // its own menu (select all / cancel / zoom). No other widget under the
+        // canvas is a TextEdit, so the secondary press no longer has to be
+        // swallowed for the whole plate.
         let zoom = self.pages.keyboard.canvas_zoom;
         let metrics = Metrics::for_canvas(width * zoom.scale(), layout.width);
         let view = canvas::Viewport::new(
@@ -2466,6 +2697,9 @@ impl GuiApp {
         let painter = ui.painter_at(plate);
 
         let mut clicked = None;
+        // Right-click item chosen in this frame, applied after the loop so the
+        // draft the loop draws from does not change mid-draw.
+        let mut key_menu: Option<KeyMenu> = None;
         // The demo fixture shows the three states the vendor screen explains:
         // mint = modified, yellow = disabled, grey = untouched. These marks are
         // display-only — the captured bytes are never altered.
@@ -2550,6 +2784,79 @@ impl GuiApp {
                 if response.clicked() {
                     clicked = Some(slot);
                 }
+                // The floating menu on the cap: the same actions the "⋮" strip
+                // offers, plus the two selection commands the vendor puts in
+                // the canvas menu.
+                let original_value = layer.original[slot as usize];
+                let clipboard = self.pages.keyboard.slot_clipboard;
+                let in_selection = self.pages.keyboard.selection.contains(slot);
+                let selection_len = self.pages.keyboard.selection.len();
+                let group = if in_selection && selection_len > 1 {
+                    format!(" ({} teclas)", selection_len)
+                } else {
+                    String::new()
+                };
+                response.clone().context_menu(|ui| {
+                    ui.label(
+                        RichText::new(format!("tecla {slot} · {}", cap.name))
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.separator();
+                    if ui
+                        .button(format!("Aplicar a escolha{group}"))
+                        .on_hover_text("usa a Nova tecla do painel, só no rascunho")
+                        .clicked()
+                    {
+                        key_menu = Some(KeyMenu::ApplyHere(slot));
+                        ui.close_menu();
+                    }
+                    if ui
+                        .add_enabled(
+                            value != KeySlot::None,
+                            egui::Button::new(format!("Desabilitar{group}")),
+                        )
+                        .clicked()
+                    {
+                        key_menu = Some(KeyMenu::Disable(slot));
+                        ui.close_menu();
+                    }
+                    if ui
+                        .add_enabled(
+                            value != original_value,
+                            egui::Button::new("Restaurar o valor lido"),
+                        )
+                        .clicked()
+                    {
+                        key_menu = Some(KeyMenu::Restore(slot));
+                        ui.close_menu();
+                    }
+                    if ui
+                        .add_enabled(
+                            clipboard.is_some_and(|source| source != slot),
+                            egui::Button::new("Colar a tecla copiada"),
+                        )
+                        .clicked()
+                    {
+                        key_menu = Some(KeyMenu::Paste(slot));
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.button("Selecionar todas").clicked() {
+                        key_menu = Some(KeyMenu::SelectAll);
+                        ui.close_menu();
+                    }
+                    if ui
+                        .add_enabled(
+                            !self.pages.keyboard.selection.is_empty(),
+                            egui::Button::new("Cancelar seleção"),
+                        )
+                        .clicked()
+                    {
+                        key_menu = Some(KeyMenu::ClearSelection);
+                        ui.close_menu();
+                    }
+                });
                 if response.hovered() {
                     let mut text = format!("tecla {} · {}", slot, cap.name);
                     if cap.legend != label {
@@ -2571,8 +2878,9 @@ impl GuiApp {
             }
         }
         // The rotary controls of the selected table: hardware, not keys, so a
-        // click only explains that the control belongs to the firmware. A
-        // layout with no knob draws none.
+        // click only fills the draft with the function the vendor record
+        // publishes for that zone. The three zones exist only where the record
+        // publishes them; elsewhere the knob says so instead of inventing one.
         for (index, knob) in layout.knobs.iter().enumerate() {
             let knob_rect = metrics.layout_knob_rect(origin, knob);
             let knob_response = if view.key_visible(knob_rect) && !space_held {
@@ -2580,6 +2888,12 @@ impl GuiApp {
             } else {
                 None
             };
+            let zone = knob_response
+                .as_ref()
+                .and_then(egui::Response::hover_pos)
+                .and_then(|point| {
+                    keygrid::KnobZone::of(point, knob_rect.center(), knob_rect.width() * 0.5)
+                });
             keygrid::draw_knob(
                 &painter,
                 &theme,
@@ -2590,17 +2904,129 @@ impl GuiApp {
                     .map(egui::Response::hovered)
                     .unwrap_or(false),
             );
-            if let Some(response) = &knob_response {
-                if response.clicked() {
-                    self.note(
-                        true,
-                        "o knob é controle do firmware: não tem slot de keymap e não entra na seleção de tecla",
-                    );
+            match &knob_zones {
+                Ok(zones) => {
+                    keygrid::draw_knob_zones(&painter, &theme, &metrics, knob_rect, zone);
+                    if let Some(response) = &knob_response {
+                        if response.clicked() {
+                            if let Some(spec) =
+                                zone.and_then(|zone| zones.iter().find(|spec| spec.zone == zone))
+                            {
+                                self.pages.keyboard.choice =
+                                    UsageCode::Consumer(spec.consumer);
+                                self.pages.keyboard.keycode_error = None;
+                                self.note(
+                                    true,
+                                    format!(
+                                        "knob · {} escolhido (consumer 0x{:04x}, registro do \
+                                         fornecedor); confirme para gravar na tecla",
+                                        spec.label, spec.consumer
+                                    ),
+                                );
+                            }
+                        }
+                        let text = zone
+                            .and_then(|zone| zones.iter().find(|spec| spec.zone == zone))
+                            .map(|spec| {
+                                format!(
+                                    "{}\nconsumer 0x{:04x} · função do knob no registro do \
+                                     fornecedor; clique para usar na tecla",
+                                    spec.label, spec.consumer
+                                )
+                            })
+                            .unwrap_or_else(|| "Knob · escolha uma das três zonas".to_string());
+                        response.clone().on_hover_text(text);
+                    }
                 }
-                response
-                    .clone()
-                    .on_hover_text("Knob · controle do firmware, fora do keymap (sem slot)");
+                Err(reason) => {
+                    if let Some(response) = &knob_response {
+                        if response.clicked() {
+                            self.note(true, format!("knob sem zonas: {reason}"));
+                        }
+                        response
+                            .clone()
+                            .on_hover_text(format!("Knob · sem zona: {reason}"));
+                    }
+                }
             }
+        }
+        if let Some(item) = key_menu {
+            self.apply_key_menu(item);
+        }
+        // The empty plate keeps the vendor's canvas menu: the two selection
+        // commands and the zoom pair. Nothing here edits a key, and a
+        // right-click on a cap belongs to the cap, so the plate only opens it
+        // when the pointer is not over a key.
+        let pointer_over_key = ui
+            .input(|input| input.pointer.latest_pos())
+            .map(|point| {
+                layout
+                    .keys
+                    .iter()
+                    .any(|cap| metrics.cap_rect(origin, cap).contains(point))
+            })
+            .unwrap_or(false);
+        let mut plate_select_all = false;
+        let mut plate_clear = false;
+        if !pointer_over_key {
+            plate_response.context_menu(|ui| {
+            ui.label(
+                RichText::new("canvas do teclado")
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+            );
+            ui.separator();
+            if ui.button("Selecionar todas").clicked() {
+                plate_select_all = true;
+                ui.close_menu();
+            }
+            if ui
+                .add_enabled(
+                    !self.pages.keyboard.selection.is_empty(),
+                    egui::Button::new("Cancelar seleção"),
+                )
+                .clicked()
+            {
+                plate_clear = true;
+                ui.close_menu();
+            }
+            ui.separator();
+            if ui
+                .add_enabled(
+                    self.pages.keyboard.canvas_zoom.level() < canvas::Zoom::MAX_LEVEL,
+                    egui::Button::new("Aumentar o zoom  (+)"),
+                )
+                .clicked()
+            {
+                self.pages.keyboard.canvas_zoom.zoom_in();
+                ui.close_menu();
+            }
+            if ui
+                .add_enabled(
+                    self.pages.keyboard.canvas_zoom.level() > 1,
+                    egui::Button::new("Diminuir o zoom  (−)"),
+                )
+                .clicked()
+            {
+                self.pages.keyboard.canvas_zoom.zoom_out();
+                ui.close_menu();
+            }
+            if ui.button("Recentrar  (Ctrl+0)").clicked() {
+                self.pages.keyboard.canvas_pan.reset();
+                ui.close_menu();
+            }
+            });
+        }
+        if plate_select_all {
+            let count = self.select_all_slots();
+            self.note(
+                true,
+                format!("{count} tecla(s) selecionadas; os ajustes valem para o grupo"),
+            );
+        }
+        if plate_clear {
+            self.clear_selection();
+            self.note(true, "seleção cancelada; nenhuma tecla está selecionada");
         }
         if let Some(slot) = clicked {
             if ui.input(|input| input.modifiers.shift) {
@@ -2680,6 +3106,11 @@ impl GuiApp {
             redo = ui
                 .add_enabled(can_redo, egui::Button::new("Refazer · Ctrl+Y").small())
                 .clicked();
+            ui.label(
+                RichText::new("+ / − zoom · setas movem · Ctrl+0 recentra")
+                    .size(theme.type_scale.micro)
+                    .color(theme.palette.text_faint),
+            );
             if pan_offset != Vec2::ZERO {
                 recentre = ui.button("Recentrar").clicked();
             }
@@ -2870,6 +3301,117 @@ impl GuiApp {
         }
         changed
     }
+    /// The slot at which the layout draws the board's own Fn key. The vendor
+    /// refuses to remap it (`Fn按键无法修改`), so the confirm path checks this
+    /// slot and refuses with the reason instead of writing a replacement.
+    pub(crate) fn fn_slot(&self) -> Option<u8> {
+        self.pages
+            .keyboard
+            .layout()
+            .keys
+            .iter()
+            .find(|cap| cap.name == "Fn")
+            .and_then(|cap| keygrid::slot_for_name(cap.name))
+    }
+
+    /// “Selecionar todas”: every slot the loaded layer addresses. Returns the
+    /// count, for the status line.
+    pub(crate) fn select_all_slots(&mut self) -> usize {
+        let len = self
+            .pages
+            .keyboard
+            .layer
+            .as_ref()
+            .map(|layer| layer.slots.len())
+            .unwrap_or(crate::keygrid::SLOT_COUNT);
+        let count = self.pages.keyboard.selection.select_all(len);
+        if let Some(primary) = self.pages.keyboard.selection.primary() {
+            self.bind_cursor_to(primary);
+        }
+        count
+    }
+
+    /// “Cancelar seleção”: nothing selected, no cursor, neutral palette.
+    pub(crate) fn clear_selection(&mut self) {
+        self.pages.keyboard.selection.clear();
+        self.pages.keyboard.selected_slot = None;
+        self.pages.keyboard.choice = UsageCode::Transparent;
+        self.pages.keyboard.drag = None;
+    }
+
+    /// Apply the palette's `choice` to one slot group, as a draft only.
+    pub(crate) fn apply_choice_to_slots(&mut self, slots: &[u8]) -> usize {
+        let Some(layer) = self.pages.keyboard.layer.as_mut() else {
+            self.note(false, "nenhuma camada carregada: nada a aplicar");
+            return 0;
+        };
+        apply_choice_to_selection(layer, slots, self.pages.keyboard.choice)
+    }
+
+    /// Run one item of the floating key menu. Every arm edits the draft; the
+    /// write stays behind the single Confirmar dialog.
+    pub(crate) fn apply_key_menu(&mut self, item: KeyMenu) {
+        match item {
+            KeyMenu::ApplyHere(slot) => {
+                let slots = self.menu_targets(slot);
+                let changed = self.apply_choice_to_slots(&slots);
+                if changed == 0 {
+                    self.note(true, "as teclas já têm esse valor; nada mudou no rascunho");
+                } else {
+                    self.note(
+                        true,
+                        format!(
+                            "{changed} tecla(s) receberam {} no rascunho (nada foi enviado)",
+                            usage::slot_label(self.pages.keyboard.choice.to_slot())
+                        ),
+                    );
+                }
+            }
+            KeyMenu::Disable(slot) | KeyMenu::Restore(slot) | KeyMenu::Paste(slot) => {
+                let action = match item {
+                    KeyMenu::Disable(_) => SlotAction::Clear,
+                    KeyMenu::Restore(_) => SlotAction::Restore,
+                    _ => SlotAction::Paste,
+                };
+                let slots = self.menu_targets(slot);
+                if let Some(layer) = self.pages.keyboard.layer.as_mut() {
+                    let mut clipboard = self.pages.keyboard.slot_clipboard;
+                    match apply_slot_action_many(layer, &slots, action, &mut clipboard) {
+                        SlotEffect::Changed(text) => self.note(true, text),
+                        SlotEffect::Copied(source) => self.note(
+                            true,
+                            format!("tecla {source} copiada; escolha o destino e use Colar"),
+                        ),
+                        SlotEffect::Select(next) => self.select_slot(next),
+                        SlotEffect::Nothing(text) => self.note(false, text),
+                    }
+                    self.pages.keyboard.slot_clipboard = clipboard;
+                }
+            }
+            KeyMenu::SelectAll => {
+                let count = self.select_all_slots();
+                self.note(
+                    true,
+                    format!("{count} tecla(s) selecionadas; os ajustes valem para o grupo"),
+                );
+            }
+            KeyMenu::ClearSelection => {
+                self.clear_selection();
+                self.note(true, "seleção cancelada; nenhuma tecla está selecionada");
+            }
+        }
+    }
+
+    /// The slots a key-menu action lands on: the selection when the clicked key
+    /// belongs to it, otherwise just the clicked key.
+    fn menu_targets(&self, slot: u8) -> Vec<u8> {
+        if self.pages.keyboard.selection.contains(slot) {
+            self.pages.keyboard.selection.slots().collect()
+        } else {
+            vec![slot]
+        }
+    }
+
     /// The inventory of paths that exist in the repository but were never
     /// confirmed on hardware. It lives inside Sobre now; the top-bar switch is
     /// the only thing that unlocks them.
@@ -3077,6 +3619,84 @@ mod canvas_tests {
         assert!(page.undo_edit().is_none());
         assert!(page.redo_edit().is_none());
         assert_eq!(page.edit_state(), before);
+    }
+
+    #[test]
+    fn undo_also_steps_the_multi_key_selection_back() {
+        let mut page = page();
+        page.selection.set(7);
+        page.selection.extend([13, 19]);
+        let edited = page.edit_state();
+        page.history.record(edited);
+        // A plain click collapses the set to one key, which is an edit too.
+        page.selection.set(25);
+        assert_eq!(page.selection.len(), 1);
+        assert!(page.undo_edit().is_some());
+        assert_eq!(
+            page.selection.slots().collect::<Vec<_>>(),
+            vec![7, 13, 19],
+            "o grupo inteiro volta, não só o cursor"
+        );
+        assert_eq!(page.selection.primary(), Some(7));
+    }
+
+    #[test]
+    fn the_measured_knob_zones_exist_only_where_the_record_publishes_them() {
+        let zones = knob_zones_for_pair(KNOB_ZONE_USB.0, KNOB_ZONE_USB.1)
+            .expect("o par medido publica as três zonas");
+        assert_eq!(zones.len(), 3);
+        assert_eq!(
+            zones.iter().map(|spec| spec.consumer).collect::<Vec<_>>(),
+            vec![0x00EA, 0x00E2, 0x00E9]
+        );
+        // A pair whose record does not declare a knob, and a pair that declares
+        // one but publishes no zone list, both say so instead of guessing.
+        let absent = knob_zones_for_pair(0x0000, 0x0000).expect_err("par desconhecido");
+        assert!(absent.contains("não declara knob"), "{absent}");
+    }
+
+    #[test]
+    fn enter_confirms_and_escape_cancels_the_inline_field() {
+        assert_eq!(inline_key(true, false, true, false), Some(InlineKey::Confirm));
+        assert_eq!(inline_key(false, true, false, true), Some(InlineKey::Cancel));
+        // Escape after the field lost focus is still the field's cancel: egui
+        // surrenders focus in the same frame. A plain lost focus (click
+        // elsewhere) confirms nothing by itself.
+        assert_eq!(inline_key(true, false, false, true), Some(InlineKey::Cancel));
+        assert_eq!(inline_key(false, false, false, true), None);
+        assert_eq!(inline_key(true, false, false, false), None);
+        assert_eq!(inline_key(false, true, true, false), None);
+    }
+
+    #[test]
+    fn the_page_reads_the_canvas_keys_from_the_frame() {
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: egui::Key::Plus,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        input.events.push(egui::Event::Key {
+            key: egui::Key::ArrowLeft,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        let mut seen = Vec::new();
+        ctx.begin_pass(input);
+        egui::CentralPanel::default().show(&ctx, |ui| {
+            seen.push(keyboard_canvas_command(ui));
+            seen.push(keyboard_canvas_command(ui));
+            seen.push(keyboard_canvas_command(ui));
+        });
+        let _ = ctx.end_pass();
+        assert_eq!(seen[0], Some(canvas::CanvasCommand::ZoomIn));
+        assert_eq!(seen[1], Some(canvas::CanvasCommand::PanLeft));
+        assert_eq!(seen[2], None, "a tecla consumida não dispara duas vezes");
     }
 
     /// The interactions only count if the pages call them: a source scan keeps

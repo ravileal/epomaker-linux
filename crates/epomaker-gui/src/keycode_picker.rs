@@ -67,6 +67,18 @@ impl ProfileSwitch {
         self.keycode().map(UsageCode::Keycode)
     }
 }
+/// The firmware's own Fn key (`0x0A 0x01 0x00 0x00`): a firmware function, not
+/// a HID usage. The vendor's key list writes it like any other keycode, but its
+/// row is separate from the HID/consumer catalogue, so the editor offers it as
+/// its own shortcut instead of hiding it inside the firmware list.
+pub fn fn_key() -> Option<&'static Keycode> {
+    keycodes::lookup("Fn").ok()
+}
+
+/// The editor value for that key.
+pub fn fn_choice() -> Option<UsageCode> {
+    fn_key().map(UsageCode::Keycode)
+}
 
 /// As cinco categorias, na ordem em que a tabela as agrupa.
 pub const CATEGORIES: [Category; 5] = [

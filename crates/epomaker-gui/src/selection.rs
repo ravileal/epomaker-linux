@@ -82,6 +82,16 @@ impl Selection {
         self.primary = None;
     }
 
+    /// “Selecionar todas”: every slot the layer addresses, in ascending order,
+    /// with the primary at the first one. `len` is the slot count of the loaded
+    /// layer (128 on every board this crate knows), so a shorter layer never
+    /// selects a slot it cannot address.
+    pub fn select_all(&mut self, len: usize) -> usize {
+        let len = len.min(crate::keygrid::SLOT_COUNT);
+        self.replace(0..len as u8);
+        self.len()
+    }
+
     /// Keep only slots the layer still has (a re-read can shrink the grid).
     pub fn retain_below(&mut self, len: usize) {
         self.slots.retain(|slot| usize::from(*slot) < len);
@@ -214,5 +224,22 @@ mod tests {
         assert_eq!(selection.primary(), Some(7));
         selection.retain_below(10);
         assert_eq!(selection.slots().collect::<Vec<_>>(), vec![7]);
+    }
+
+    #[test]
+    fn select_all_covers_every_addressable_slot_and_stops_at_the_last() {
+        let mut selection = Selection::new();
+        assert_eq!(selection.select_all(128), 128);
+        assert_eq!(selection.slots().count(), 128);
+        assert_eq!(selection.primary(), Some(0));
+        assert!(selection.contains(127));
+        assert!(selection.contains(126));
+        // A shorter layer never selects a slot it cannot address.
+        assert_eq!(selection.select_all(64), 64);
+        assert_eq!(selection.slots().max(), Some(63));
+        // An empty layer clears the set instead of keeping a stale primary.
+        assert_eq!(selection.select_all(0), 0);
+        assert!(selection.is_empty());
+        assert_eq!(selection.primary(), None);
     }
 }

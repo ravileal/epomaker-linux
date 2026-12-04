@@ -3,7 +3,7 @@ mod tests {
     use crate::backup_page::{restore_header_pill, restore_warning_text};
     use crate::click_assist::ClickSide;
     use crate::keyboard::{
-        cap, grid_columns, read_button_enabled, CustomSub, EditorTab, LayerView,
+        cap, grid_columns, read_button_enabled, CustomSub, EditorTab, KeyMenu, LayerView,
     };
     use crate::mouse_diagram::MousePart;
     use crate::mouse_page::{
@@ -1456,5 +1456,255 @@ mod tests {
         assert!(include_str!("magnetic_page.rs").contains("keyguard::guard"));
         assert!(include_str!("app.rs").contains("discovery::panel"));
         assert!(include_str!("keyboard.rs").contains("selection::keys_in_rect"));
+        // The editor comfort is wired, not just implemented.
+        let keyboard = include_str!("keyboard.rs");
+        for needle in [
+            "context_menu",
+            "keyboard_canvas_command",
+            "draw_knob_zones",
+            "keycode_picker::fn_choice",
+            "select_all_slots",
+        ] {
+            assert!(keyboard.contains(needle), "keyboard.rs não usa {needle}");
+        }
+    }
+
+    /// A keyboard page with the embedded capture and two keys selected.
+    fn keyboard_app() -> GuiApp {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::Demo);
+        app.pages.keyboard.layer = Some(LayerView::from_bytes(
+            Source::Capture,
+            0,
+            &crate::layout::real_read(),
+        ));
+        app.profile = 0;
+        app
+    }
+
+    #[test]
+    fn select_all_and_cancel_selection_work_on_the_loaded_layer() {
+        let mut app = keyboard_app();
+        assert_eq!(app.select_all_slots(), 128);
+        assert_eq!(app.pages.keyboard.selection.primary(), Some(0));
+        assert_eq!(app.pages.keyboard.selected_slot, Some(0));
+        // The palette follows the cursor: slot 0 is Escape in the captured layer.
+        let layer = app.pages.keyboard.layer.as_ref().expect("camada");
+        assert_eq!(
+            app.pages.keyboard.choice,
+            crate::usage::UsageCode::from_slot(layer.slots[0])
+                .unwrap_or(crate::usage::UsageCode::Transparent)
+        );
+        app.clear_selection();
+        assert!(app.pages.keyboard.selection.is_empty());
+        assert_eq!(app.pages.keyboard.selected_slot, None);
+    }
+
+    #[test]
+    fn the_floating_key_menu_edits_the_group_as_a_draft_only() {
+        let mut app = keyboard_app();
+        let before = app
+            .pages
+            .keyboard
+            .layer
+            .as_ref()
+            .expect("camada")
+            .original
+            .clone();
+        app.pages.keyboard.selection.replace([7, 13]);
+        app.pages.keyboard.choice = crate::usage::UsageCode::Hid(0x06);
+        app.apply_key_menu(KeyMenu::ApplyHere(13));
+        let layer = app.pages.keyboard.layer.as_ref().expect("camada");
+        assert_eq!(layer.slots[7], KeySlot::Hid { usage: 0x06 });
+        assert_eq!(layer.slots[13], KeySlot::Hid { usage: 0x06 });
+        assert_eq!(layer.original, before, "a leitura original não muda");
+        // Desabilitar lands on the same group; the original is untouched.
+        app.apply_key_menu(KeyMenu::Disable(7));
+        let layer = app.pages.keyboard.layer.as_ref().expect("camada");
+        assert_eq!(layer.slots[7], KeySlot::None);
+        assert_eq!(layer.slots[13], KeySlot::None);
+        // Restaurar brings the read value back for the group.
+        app.apply_key_menu(KeyMenu::Restore(7));
+        let layer = app.pages.keyboard.layer.as_ref().expect("camada");
+        assert_eq!(layer.slots[7], before[7]);
+        assert_eq!(layer.slots[13], before[13]);
+        // Paste uses the copied slot, never the board.
+        app.pages.keyboard.slot_clipboard = Some(1);
+        app.apply_key_menu(KeyMenu::Paste(13));
+        let layer = app.pages.keyboard.layer.as_ref().expect("camada");
+        assert_eq!(layer.slots[13], layer.original[1]);
+        assert_eq!(app.confirm.is_none(), true, "nada abriu um diálogo de escrita");
+    }
+
+    #[test]
+    fn the_boards_own_fn_key_is_not_remappable_at_confirm_time() {
+        let mut app = keyboard_app();
+        let fn_slot = app.fn_slot().expect("o layout desenha a tecla Fn");
+        app.pages.keyboard.selected_slot = Some(fn_slot);
+        app.pages.keyboard.choice = crate::usage::UsageCode::Hid(0x05);
+        app.open_confirm_for_slot();
+        assert!(app.confirm.is_none(), "a Fn da placa não vira plano");
+        let (ok, text) = app.status.last().expect("aviso");
+        assert!(!ok);
+        assert!(text.contains("Fn"), "{text}");
+        // A key that is not the Fn cap still opens the one confirmation.
+        let other = if fn_slot == 7 { 13 } else { 7 };
+        app.pages.keyboard.selected_slot = Some(other);
+        app.open_confirm_for_slot();
+        assert!(app.confirm.is_some());
+    }
+
+    #[test]
+    fn the_named_schema_writes_as_one_setting_batch() {
+        use crate::localschemas::SchemaDraft;
+        use crate::settings_page::SettingsView;
+
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Settings;
+        let view = SettingsView::fixture();
+        let mut schema = SchemaDraft::default();
+        schema.profile = 3;
+        schema.debounce = 10;
+        schema.sleep = view.draft.sleep.clone();
+        schema.auto_os = view.draft.auto_os;
+        schema.kboption = view.draft.kboption.clone();
+        schema.report_rate = None;
+        app.pages.settings.settings_view = Some(view);
+        app.apply_named_schema_to_board("Teste", &schema);
+        let preview = app
+            .pages
+            .settings
+            .preset_preview
+            .as_ref()
+            .expect("o batch simulado preencheu a prévia");
+        assert_eq!(preview.len(), 2, "perfil e debounce, e só eles");
+        assert!(
+            preview.iter().all(|(plan, _)| plan.dry_run),
+            "no demo nada sai: o batch é simulado"
+        );
+        let kinds: Vec<crate::settings::SettingKind> =
+            preview.iter().map(|(plan, _)| plan.knob.kind()).collect();
+        assert!(kinds.contains(&crate::settings::SettingKind::Profile));
+        assert!(kinds.contains(&crate::settings::SettingKind::Debounce));
+
+        // A schema identical to the read state mounts nothing.
+        app.pages.settings.preset_preview = None;
+        let mut same = schema.clone();
+        same.profile = app
+            .pages
+            .settings
+            .settings_view
+            .as_ref()
+            .expect("view")
+            .draft
+            .profile;
+        same.debounce = app
+            .pages
+            .settings
+            .settings_view
+            .as_ref()
+            .expect("view")
+            .draft
+            .debounce;
+        app.apply_named_schema_to_board("Igual", &same);
+        assert!(app.pages.settings.preset_preview.is_none());
+        let (ok, text) = app.status.last().expect("aviso");
+        assert!(*ok);
+        assert!(text.contains("já é o estado lido"), "{text}");
+    }
+
+    #[test]
+    fn the_macro_text_step_is_its_own_row_and_respects_the_budget() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Macro;
+        app.load_sample();
+        let before = app
+            .pages
+            .macro_page
+            .macro_editor
+            .as_ref()
+            .expect("exemplo")
+            .text
+            .clone();
+        app.pages.macro_page.macro_editor.as_mut().expect("editor").text_step =
+            "Hi".to_string();
+        app.insert_macro_text();
+        let editor = app.pages.macro_page.macro_editor.as_ref().expect("editor");
+        assert_ne!(editor.text, before, "o texto do macro mudou");
+        assert_eq!(editor.text_steps.len(), 1, "o passo aparece como linha própria");
+        assert!(editor.text_error.is_none());
+        let draft = editor.draft.as_ref().expect("o texto continua válido");
+        assert!(draft.budget.units > 0 && draft.budget.units <= 248);
+        let text_with_step = editor.text.clone();
+
+        // Four characters and a non-ASCII one are refused, and the text stays.
+        app.pages.macro_page.macro_editor.as_mut().expect("editor").text_step =
+            "abcd".to_string();
+        app.insert_macro_text();
+        let editor = app.pages.macro_page.macro_editor.as_ref().expect("editor");
+        assert!(editor.text_error.is_some());
+        assert_eq!(editor.text, text_with_step, "a recusa não toca o rascunho");
+        app.pages.macro_page.macro_editor.as_mut().expect("editor").text_step =
+            "ç".to_string();
+        app.insert_macro_text();
+        assert!(app
+            .pages
+            .macro_page
+            .macro_editor
+            .as_ref()
+            .expect("editor")
+            .text_error
+            .as_deref()
+            .is_some_and(|text| text.contains("ç")));
+
+        // Ctrl+Z/Ctrl+Y of the macro editor walk the inserted text steps.
+        app.pages.macro_page.macro_editor.as_mut().expect("editor").text_step =
+            "Hi".to_string();
+        app.insert_macro_text();
+        let with_two = app
+            .pages
+            .macro_page
+            .macro_editor
+            .as_ref()
+            .expect("editor")
+            .text_steps
+            .len();
+        assert_eq!(with_two, 2);
+        app.undo_macro_step().expect("há passo de texto");
+        let editor = app.pages.macro_page.macro_editor.as_ref().expect("editor");
+        assert_eq!(editor.text_steps.len(), 1);
+        assert!(editor.text_error.is_none());
+        assert!(editor.draft.is_some());
+        app.redo_macro_step().expect("refaz o passo");
+        assert_eq!(
+            app.pages
+                .macro_page
+                .macro_editor
+                .as_ref()
+                .expect("editor")
+                .text_steps
+                .len(),
+            2
+        );
+        assert!(app.undo_macro_step().is_some());
+        assert!(app.undo_macro_step().is_some());
+        assert!(app.undo_macro_step().is_none(), "a pilha acabou");
+    }
+
+    #[test]
+    fn the_keyboard_and_macro_tabs_paint_with_the_new_controls() {
+        // The menus, the knob zones and the undo strip are drawn by these two
+        // pages; painting them headless catches a panic a click test would.
+        let mut app = keyboard_app();
+        paint(&mut app, |app, ui| app.keymap_page(ui));
+        app.pages.keyboard.selected_slot = Some(7);
+        paint(&mut app, |app, ui| app.slot_editor(ui));
+
+        let mut macro_app = GuiApp::new_inner(Theme::official(), vec![]);
+        macro_app.selection = Some(Selection::Demo);
+        macro_app.load_sample();
+        paint(&mut macro_app, |app, ui| app.macro_tab(ui));
     }
 }

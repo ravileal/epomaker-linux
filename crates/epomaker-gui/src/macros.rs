@@ -56,6 +56,8 @@ pub struct MacroDraft {
     pub wire_bytes: usize,
     /// Records after modifier expansion.
     pub records: usize,
+    /// Vendor unit cost of the whole macro (limit 248) and the record count.
+    pub budget: MacroBudget,
     /// Page frames the save would send.
     pub frames: Vec<Report>,
 }
@@ -105,15 +107,16 @@ fn finish(slot: usize, mac: Macro) -> Result<MacroDraft, String> {
     if mac.repeat == 0 {
         return Err("repeat=0 tocaria o macro zero vezes; use repeat=1 ou mais".to_string());
     }
-    if mac.events.len() > MAX_EVENTS {
+    if mac.record_count() > MAX_EVENTS {
         return Err(format!(
-            "{} eventos não cabem: um slot guarda no máximo {MAX_EVENTS} registros",
-            mac.events.len()
+            "{} registros não cabem: um slot guarda no máximo {MAX_EVENTS} registros",
+            mac.record_count()
         ));
     }
     let wire_bytes = mac
         .wire_len()
         .map_err(|error| format!("limite do slot: {error}"))?;
+    let budget = check_budget(&mac).map_err(|error| error.message())?;
     let mut block = MacroBlock::new();
     block
         .replace(slot, mac.clone())
@@ -129,6 +132,7 @@ fn finish(slot: usize, mac: Macro) -> Result<MacroDraft, String> {
         records: mac.record_count(),
         macro_: mac,
         wire_bytes,
+        budget,
         frames,
     })
 }
@@ -305,6 +309,318 @@ pub fn execute(io: &mut dyn MacroIo, accepted: &ConfirmedMacro) -> MacroOutcome 
 /// First 12 bytes of a frame: opcode, slot, page, length, last flag.
 pub fn head_hex(frame: &Report) -> String {
     hex(&frame[..12])
+}
+
+// ---------------------------------------------------------------------------
+// Budget of 248 units, and the text step
+// ---------------------------------------------------------------------------
+
+/// Unit ceiling the vendor app enforces for one macro: `checkUiMacroListIsFull`
+/// refuses above `a>248` (`index.e985458e.js:365`). The wire slot is our own
+/// limit (63 long records in 256 bytes); both are checked and the tighter one
+/// wins, so a macro that fits the vendor cannot overflow the slot and a macro
+/// that fills the slot can still be refused by the vendor budget.
+pub const MACRO_BUDGET_UNITS: usize = 248;
+
+/// Most characters a single text step carries. The vendor's text macro allows
+/// three (`组合键` allows one); the event itself is an addition of this editor
+/// because the wire has no text opcode — it expands to press/release records.
+pub const TEXT_STEP_MAX_CHARS: usize = 3;
+
+/// A typed refusal: the macro is over the vendor's unit budget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MacroBudgetError {
+    Over {
+        used: usize,
+        limit: usize,
+        over: usize,
+    },
+}
+
+impl MacroBudgetError {
+    pub fn message(self) -> String {
+        match self {
+            MacroBudgetError::Over { used, limit, over } => format!(
+                "orçamento do fornecedor estourado: {used}/{limit} unidades ({over} acima) — \
+                 encurte o macro; o limite de 248 é medido em unidades, não em eventos"
+            ),
+        }
+    }
+}
+
+impl std::fmt::Display for MacroBudgetError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message())
+    }
+}
+
+/// What a macro costs in the vendor's units and records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MacroBudget {
+    /// Key/mouse record = 1 unit, appended delay = 1 (≤127 ms) or 3.
+    pub units: usize,
+    /// The vendor's ceiling.
+    pub limit: usize,
+    /// Records the slot will carry (the codec's own 63 limit).
+    pub records: usize,
+}
+
+impl MacroBudget {
+    pub fn remaining(self) -> usize {
+        self.limit.saturating_sub(self.units)
+    }
+
+    pub fn is_over(self) -> bool {
+        self.units > self.limit
+    }
+}
+
+/// Units one delay costs, per the vendor's accounting.
+pub fn delay_units(ms: u16) -> usize {
+    match ms {
+        0 => 0,
+        1..=127 => 1,
+        _ => 3,
+    }
+}
+
+/// Mirror of the codec's record expansion, counting each record's unit and the
+/// delay attached to it. Kept next to the budget so the two cannot drift.
+fn record_delays(mac: &Macro) -> Vec<u16> {
+    let mut delays: Vec<u16> = Vec::new();
+    let mut last_key: Option<usize> = None;
+    for event in &mac.events {
+        match *event {
+            royuan_codec::macro_edit::MacroEvent::Key {
+                mods, down, delay_ms, ..
+            } => {
+                if mods != 0 {
+                    let modifiers = mods.count_ones() as usize;
+                    if down {
+                        delays.resize(delays.len() + modifiers, 0);
+                        delays.push(delay_ms);
+                    } else {
+                        delays.push(delay_ms);
+                        last_key = Some(delays.len() - 1);
+                        delays.resize(delays.len() + modifiers, 0);
+                        continue;
+                    }
+                } else {
+                    delays.push(delay_ms);
+                }
+                last_key = Some(delays.len() - 1);
+            }
+            royuan_codec::macro_edit::MacroEvent::Delay { ms } => {
+                if let Some(at) = last_key {
+                    delays[at] = delays[at].saturating_add(ms);
+                }
+            }
+        }
+    }
+    delays
+}
+
+/// The vendor's unit cost of `mac`.
+pub fn macro_budget(mac: &Macro) -> MacroBudget {
+    let delays = record_delays(mac);
+    let units = delays.len() + delays.iter().map(|ms| delay_units(*ms)).sum::<usize>();
+    MacroBudget {
+        units,
+        limit: MACRO_BUDGET_UNITS,
+        records: delays.len(),
+    }
+}
+
+/// Check the budget, with the typed refusal the page prints.
+pub fn check_budget(mac: &Macro) -> Result<MacroBudget, MacroBudgetError> {
+    let budget = macro_budget(mac);
+    if budget.units > budget.limit {
+        return Err(MacroBudgetError::Over {
+            used: budget.units,
+            limit: budget.limit,
+            over: budget.units - budget.limit,
+        });
+    }
+    Ok(budget)
+}
+
+/// Why a text step was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextStepError {
+    /// No character to type.
+    Empty,
+    /// More characters than the vendor's text macro accepts.
+    TooLong { chars: usize, limit: usize },
+    /// A character this editor cannot express as a HID usage (no input method).
+    Unsupported(char),
+    /// The step fits, but the macro would cross the vendor budget.
+    Budget(MacroBudgetError),
+    /// The macro line itself does not parse, so there is nothing to append to.
+    InvalidMacro,
+}
+
+impl TextStepError {
+    pub fn message(self) -> String {
+        match self {
+            TextStepError::Empty => "texto vazio: digite de 1 a 3 caracteres".to_string(),
+            TextStepError::TooLong { chars, limit } => format!(
+                "{chars} caracteres: o macro de texto aceita 1 a {limit}; nada foi inserido"
+            ),
+            TextStepError::Unsupported(ch) => format!(
+                "`{ch}` não tem usage HID nesta tabela (só ASCII imprimível); nada foi inserido"
+            ),
+            TextStepError::Budget(error) => error.message(),
+            TextStepError::InvalidMacro => {
+                "o texto do macro não é analisável; corrija-o antes de inserir um passo de texto"
+                    .to_string()
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for TextStepError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message())
+    }
+}
+
+/// A text step: 1..=3 characters typed as one authored event.
+///
+/// The wire has no text opcode, so the step expands at save time into press and
+/// release records (Shift included for uppercase and shifted symbols). The step
+/// stays the editor's unit: the page shows it as one row and the budget counts
+/// the records it will become.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextStep {
+    pub text: String,
+    /// Delay after the last character, milliseconds.
+    pub delay_ms: u16,
+}
+
+impl TextStep {
+    pub fn new(text: impl Into<String>, delay_ms: u16) -> Result<TextStep, TextStepError> {
+        let step = TextStep {
+            text: text.into(),
+            delay_ms,
+        };
+        step.validate()?;
+        Ok(step)
+    }
+
+    pub fn validate(&self) -> Result<(), TextStepError> {
+        if self.text.is_empty() {
+            return Err(TextStepError::Empty);
+        }
+        let chars = self.text.chars().count();
+        if chars > TEXT_STEP_MAX_CHARS {
+            return Err(TextStepError::TooLong {
+                chars,
+                limit: TEXT_STEP_MAX_CHARS,
+            });
+        }
+        for ch in self.text.chars() {
+            if text_key(ch).is_none() {
+                return Err(TextStepError::Unsupported(ch));
+            }
+        }
+        Ok(())
+    }
+
+    /// The records this step becomes, in typing order.
+    pub fn events(&self) -> Vec<royuan_codec::macro_edit::MacroEvent> {
+        let mut events = Vec::new();
+        for ch in self.text.chars() {
+            let Some((usage, mods)) = text_key(ch) else {
+                continue;
+            };
+            events.push(royuan_codec::macro_edit::MacroEvent::Key {
+                usage,
+                mods,
+                down: true,
+                delay_ms: 0,
+            });
+            events.push(royuan_codec::macro_edit::MacroEvent::Key {
+                usage,
+                mods,
+                down: false,
+                delay_ms: 0,
+            });
+        }
+        if self.delay_ms != 0 {
+            events.push(royuan_codec::macro_edit::MacroEvent::delay(self.delay_ms));
+        }
+        events
+    }
+}
+
+/// HID usage and modifier mask for one printable ASCII character, US layout.
+///
+/// Only ASCII is mapped: a non-ASCII character needs an input method the
+/// firmware does not document, so it is refused instead of guessed.
+pub fn text_key(ch: char) -> Option<(u8, u8)> {
+    use royuan_codec::macro_edit::MOD_LSHIFT;
+    const PLAIN: [(char, u8); 11] = [
+        (' ', 0x2C),
+        ('-', 0x2D),
+        ('=', 0x2E),
+        ('[', 0x2F),
+        (']', 0x30),
+        ('\\', 0x31),
+        (';', 0x33),
+        ('\'', 0x34),
+        ('`', 0x35),
+        (',', 0x36),
+        ('.', 0x37),
+    ];
+    const SHIFTED: [(char, u8); 12] = [
+        ('!', 0x1E),
+        ('@', 0x1F),
+        ('#', 0x20),
+        ('$', 0x21),
+        ('%', 0x22),
+        ('^', 0x23),
+        ('&', 0x24),
+        ('*', 0x25),
+        ('(', 0x26),
+        (')', 0x27),
+        ('_', 0x2D),
+        ('+', 0x2E),
+    ];
+    match ch {
+        'a'..='z' => Some((0x04 + (ch as u8 - b'a'), 0)),
+        'A'..='Z' => Some((0x04 + (ch as u8 - b'A'), MOD_LSHIFT)),
+        '1'..='9' => Some((0x1E + (ch as u8 - b'1'), 0)),
+        '0' => Some((0x27, 0)),
+        '/' => Some((0x38, 0)),
+        '?' => Some((0x38, MOD_LSHIFT)),
+        '{' => Some((0x2F, MOD_LSHIFT)),
+        '}' => Some((0x30, MOD_LSHIFT)),
+        '|' => Some((0x31, MOD_LSHIFT)),
+        ':' => Some((0x33, MOD_LSHIFT)),
+        '"' => Some((0x34, MOD_LSHIFT)),
+        '~' => Some((0x35, MOD_LSHIFT)),
+        '<' => Some((0x36, MOD_LSHIFT)),
+        '>' => Some((0x37, MOD_LSHIFT)),
+        _ => PLAIN
+            .iter()
+            .chain(SHIFTED.iter())
+            .find(|(candidate, _)| *candidate == ch)
+            .map(|(_, usage)| (*usage, if PLAIN.iter().any(|(c, _)| *c == ch) { 0 } else { MOD_LSHIFT })),
+    }
+}
+
+/// Append a text step to the macro line, as the last step before the terminator.
+///
+/// Returns the new one-line text. The budget is checked against the whole
+/// macro, so a text that fits the 3-character limit but not the 248 units is
+/// refused with the typed error instead of producing a plan.
+pub fn append_text(line: &str, step: &TextStep) -> Result<String, TextStepError> {
+    step.validate()?;
+    let (slot, mut mac) =
+        Macro::parse_text(line.trim()).map_err(|_| TextStepError::InvalidMacro)?;
+    mac.events.extend(step.events());
+    check_budget(&mac).map_err(TextStepError::Budget)?;
+    Ok(mac.to_text(slot))
 }
 
 /// A local fixture for the editor, never presented as device content.
@@ -546,5 +862,155 @@ mod tests {
             assert_eq!(draft.slot, slot);
             assert!(draft.frames.iter().all(|frame| frame[0] == 0x0B));
         }
+    }
+
+    // ------------------------------------------------ budget of 248 units
+    #[test]
+    fn a_simple_press_costs_two_units_and_a_delay_its_own_band() {
+        let mut mac = Macro::new("x", 1);
+        mac.events = vec![
+            royuan_codec::macro_edit::MacroEvent::press(0x04),
+            royuan_codec::macro_edit::MacroEvent::release(0x04),
+        ];
+        let budget = check_budget(&mac).expect("dentro do orçamento");
+        assert_eq!(budget.units, 2, "press + release");
+        assert_eq!(budget.records, 2);
+        assert_eq!(budget.limit, MACRO_BUDGET_UNITS);
+        // The delay bands are the vendor's: ≤127 costs 1, above costs 3.
+        assert_eq!(delay_units(0), 0);
+        assert_eq!(delay_units(127), 1);
+        assert_eq!(delay_units(128), 3);
+        mac.events.push(royuan_codec::macro_edit::MacroEvent::delay(200));
+        assert_eq!(macro_budget(&mac).units, 5);
+    }
+
+    #[test]
+    fn a_macro_one_unit_over_the_budget_is_refused_with_a_typed_error() {
+        // 63 keys with a long delay each: 63 keys + 63×3 = 252 units. The slot
+        // itself holds 63 long records, so this is exactly the case where the
+        // vendor budget is the tighter of the two limits.
+        let mut mac = Macro::new("cheio", 1);
+        for _ in 0..62 {
+            mac.events.push(royuan_codec::macro_edit::MacroEvent::Key {
+                usage: 0x04,
+                mods: 0,
+                down: true,
+                delay_ms: 200,
+            });
+        }
+        mac.events.push(royuan_codec::macro_edit::MacroEvent::Key {
+            usage: 0x04,
+            mods: 0,
+            down: false,
+            delay_ms: 200,
+        });
+        let error = check_budget(&mac).expect_err("63 quadros de 200 ms estouram");
+        let MacroBudgetError::Over { used, limit, over } = error;
+        assert_eq!(limit, 248);
+        assert_eq!((used, over), (252, 4));
+        let line = mac.to_text(0);
+        let text_error = draft_from_text(&line).expect_err("o texto é recusado antes do plano");
+        assert!(text_error.contains("orçamento do fornecedor"), "{text_error}");
+        assert!(text_error.contains("248"));
+    }
+
+    // ------------------------------------------------ text step (1..=3 chars)
+    #[test]
+    fn a_text_step_carries_one_to_three_characters_and_expands_to_keys() {
+        let step = TextStep::new("aB1", 40).expect("três caracteres");
+        let events = step.events();
+        // 3 characters × press + release, plus the trailing delay.
+        assert_eq!(events.len(), 7);
+        assert_eq!(text_key('a'), Some((0x04, 0)));
+        assert_eq!(text_key('B'), Some((0x05, royuan_codec::macro_edit::MOD_LSHIFT)));
+        assert_eq!(text_key('1'), Some((0x1E, 0)));
+        assert!(matches!(
+            events[2],
+            royuan_codec::macro_edit::MacroEvent::Key {
+                usage: 0x05,
+                mods,
+                down: true,
+                ..
+            } if mods == royuan_codec::macro_edit::MOD_LSHIFT
+        ));
+    }
+
+    #[test]
+    fn a_text_step_is_refused_typed_when_empty_long_or_not_ascii() {
+        assert_eq!(TextStep::new("", 0).unwrap_err(), TextStepError::Empty);
+        assert_eq!(
+            TextStep::new("abcd", 0).unwrap_err(),
+            TextStepError::TooLong { chars: 4, limit: 3 }
+        );
+        assert_eq!(
+            TextStep::new("ç", 0).unwrap_err(),
+            TextStepError::Unsupported('ç')
+        );
+        // Every refusal has a sentence the page can print and none of them
+        // invents a byte.
+        for text in ["", "abcd"] {
+            let error = TextStep::new(text, 0).unwrap_err();
+            assert!(!error.message().is_empty());
+        }
+        assert_eq!(
+            append_text("not a macro line", &TextStep::new("a", 0).unwrap()),
+            Err(TextStepError::InvalidMacro)
+        );
+    }
+
+    #[test]
+    fn inserting_a_text_step_appends_it_and_the_budget_still_rules() {
+        let base = "macro(3) name=\"x\" repeat=1: press(A) release(A)";
+        let step = TextStep::new("Hi", 0).expect("dois caracteres");
+        let line = append_text(base, &step).expect("cabe");
+        let draft = draft_from_text(&line).expect("linha válida");
+        assert_eq!(draft.slot, 3);
+        // A, A, H (shift + key), H, i, i: the uppercase letter costs 4 records.
+        assert_eq!(draft.records, 8);
+        // refazer a volta: o texto rende o mesmo slot e o mesmo custo
+        let again = append_text(&draft.macro_.to_text(3), &step).expect("cabe");
+        let twice = draft_from_text(&again).expect("linha válida");
+        assert_eq!(twice.records, 14);
+        assert!(twice.budget.units > draft.budget.units);
+    }
+
+    #[test]
+    fn the_text_step_cannot_push_the_macro_past_the_248_units() {
+        // 55 long-delay presses: 55 + 55×3 = 220 units; a 3-char step adds 6
+        // records/units (226, 61 records) — fits both limits.
+        let mut mac = Macro::new("quase", 1);
+        for _ in 0..55 {
+            mac.events.push(royuan_codec::macro_edit::MacroEvent::Key {
+                usage: 0x04,
+                mods: 0,
+                down: true,
+                delay_ms: 200,
+            });
+        }
+        let line = mac.to_text(0);
+        let step = TextStep::new("abc", 0).expect("três");
+        let after = append_text(&line, &step).expect("ainda cabe");
+        let draft = draft_from_text(&after).expect("válido");
+        assert_eq!(draft.budget.units, 226);
+        // 61 long-delay presses: 61 + 61×3 = 244 units, 61 records. Adding a
+        // 3-character step costs 6 more records/units, which crosses the 248
+        // budget before any page is built.
+        let mut mac = Macro::new("cheio", 1);
+        for _ in 0..61 {
+            mac.events.push(royuan_codec::macro_edit::MacroEvent::Key {
+                usage: 0x04,
+                mods: 0,
+                down: true,
+                delay_ms: 200,
+            });
+        }
+        let full = mac.to_text(0);
+        assert_eq!(
+            draft_from_text(&full).expect("244 unidades cabem").budget.units,
+            244
+        );
+        let error = append_text(&full, &step).expect_err("estoura");
+        assert!(matches!(error, TextStepError::Budget(_)), "{error:?}");
+        assert!(error.message().contains("orçamento"));
     }
 }
