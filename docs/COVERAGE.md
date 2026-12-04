@@ -8,12 +8,12 @@ Documento gerado por `tools/merge-coverage.py` a partir dos oito JSONL de `re/an
 
 | status | itens |
 |---|---:|
-| COVERED | 2710 |
-| PARTIAL | 268 |
+| COVERED | 2716 |
+| PARTIAL | 262 |
 | MISSING | 9 |
 | OUT_OF_SCOPE | 1013 |
 
-Lacuna real (**MISSING + PARTIAL**): **277** itens (9 MISSING + 268 PARTIAL), **9.3%** do total sem os OUT_OF_SCOPE (277/2987).
+Lacuna real (**MISSING + PARTIAL**): **271** itens (9 MISSING + 262 PARTIAL), **9.1%** do total sem os OUT_OF_SCOPE (271/2987).
 
 ## Por arquivo (8 camadas)
 
@@ -22,7 +22,7 @@ Lacuna real (**MISSING + PARTIAL**): **277** itens (9 MISSING + 268 PARTIAL), **
 | ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 900 | 5 | 0 | 684 |
 | ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 379 | 3 | 0 | 217 |
 | service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 35 | 0 | 0 | 61 |
-| format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 33 | 6 | 0 | 24 |
+| format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 39 | 0 | 0 | 24 |
 | field | [field.jsonl](../re/analysis/coverage/field.jsonl) | 66 | 50 | 14 | 0 | 2 |
 | wire | [wire.jsonl](../re/analysis/coverage/wire.jsonl) | 285 | 17 | 240 | 9 | 19 |
 | route | [route.jsonl](../re/analysis/coverage/route.jsonl) | 19 | 13 | 0 | 0 | 6 |
@@ -38,9 +38,9 @@ Lacuna real (**MISSING + PARTIAL**): **277** itens (9 MISSING + 268 PARTIAL), **
 | iede | 9 | 1 | 0 | 0 | 8 |
 | interaction | 15 | 13 | 0 | 0 | 2 |
 | model | 1283 | 1283 | 0 | 0 | 0 |
-| persist | 13 | 5 | 4 | 0 | 4 |
+| persist | 13 | 9 | 0 | 0 | 4 |
 | route | 19 | 13 | 0 | 0 | 6 |
-| serialvalid | 16 | 10 | 2 | 0 | 4 |
+| serialvalid | 16 | 12 | 0 | 0 | 4 |
 | service | 96 | 35 | 0 | 0 | 61 |
 | ui-component | 599 | 379 | 3 | 0 | 217 |
 | ui-string | 1589 | 900 | 5 | 0 | 684 |

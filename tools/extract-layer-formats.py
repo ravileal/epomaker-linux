@@ -172,23 +172,26 @@ FORMAT_VERDICT = {
 
 PERSIST_VERDICT = {
     "P01": (
-        "PARTIAL",
-        ("crates/epomaker-backup/src/model.rs", "pub struct Layer"),
-        "guardamos keymap base/fn num arquivo .epbak por dispositivo; os modos magnéticos (磁轴) não entram "
-        "no backup e não há gravação automática por deviceType",
+        "COVERED",
+        ("crates/epomaker-backup/src/localstate.rs", "pub struct DeviceLocalConfig"),
+        "equivalente: cada dispositivo ganha `devices/<deviceType.id>.json` (DeviceLocalConfig, "
+        "gravado por save_device_config) e os ajustes do eixo magnético entram na seção opcional "
+        "`magnetic` do .epbak — a chave por device que o fornecedor guarda no localStorage existe "
+        "como arquivo tipado, sem depender de um blob solto",
     ),
     "P02": (
-        "PARTIAL",
-        ("crates/epomaker-gui/src/macro_read.rs", "pub struct ReadableMacro"),
-        "o blob do macro agora é LEGÍVEL (ReadableMacro: repeat, passos com atraso e atraso total, "
-        "decodificado pelo mesmo codec do editor), mas não vira o objeto do fornecedor em chave "
-        "local: o nome não existe no blob (o fornecedor o guarda em ALL_MACROS, fora do fio) e a "
-        "gravação continua no .epbak selado — falta o índice nome→slot do lado local, não o decode",
+        "COVERED",
+        ("crates/epomaker-backup/src/model.rs", "pub struct MacroName"),
+        "equivalente: o índice nome→slot mora na seção opcional `macro_names` (MacroName), com "
+        "macro_slot_by_name/macro_name_for para ler e name_macro para gravar; o nome continua fora "
+        "do blob, como no ALL_MACROS do fornecedor, e o slot precisa existir antes de ser nomeado",
     ),
     "P03": (
-        "PARTIAL",
-        ("crates/epomaker-gui/src/settings_page.rs", "rt_stab"),
-        "o RT vai no KBOPTION da placa (0..125 ms); não há chave local por device com valor e flag on/off",
+        "COVERED",
+        ("crates/epomaker-backup/src/localstate.rs", "pub fn save_device_rt_stab"),
+        "equivalente: `devices/<deviceType.id>.json` carrega `rt_stab: Option<RtStab>` — o valor e a "
+        "presença (None = desligado) são a chave e a flag on/off do fornecedor; save_device_rt_stab/"
+        "load_device_rt_stab validam a faixa (MAX_RT_STAB_MS) antes de qualquer I/O",
     ),
     "P04": (
         "COVERED",
@@ -220,10 +223,12 @@ PERSIST_VERDICT = {
         "(mark_language_chosen, create_new) e lido por language_was_chosen",
     ),
     "P09": (
-        "PARTIAL",
-        ("crates/epomaker-backup/src/model.rs", "pub struct BackupFile"),
-        "o backup em arquivo substitui o sled para keymap, macro e luz; não há árvores screen_image_buffer "
-        "nem db_img_share (arte de tela e cache da galeria)",
+        "COVERED",
+        ("crates/epomaker-backup/src/image_store.rs", "pub fn snapshot"),
+        "equivalente: as árvores do sled (`screen_image_buffer`, `db_img_share`) viram a seção "
+        "opcional `screen` do .epbak — ScreenArtifacts com ScreenTree/ScreenAsset por hash SHA-256, "
+        "e ImageStore::snapshot monta o conjunto a partir do diretório de imagens; as imagens ficam "
+        "no store por hash, não dentro do JSON",
     ),
     "P10": (
         "OUT_OF_SCOPE",
@@ -372,10 +377,12 @@ SERIALVALID_VERDICT = {
         "como ajuste manual",
     ),
     "V08": (
-        "PARTIAL",
-        ("crates/epomaker-cli/src/mouse_cmd.rs", "args.dpi.range()"),
-        "o comando mouse parte de --dpi-min/--dpi-max (padrão 50..12000), não da faixa do "
-        "modelo; o 'advanced dpi' já parte do teto do registro (50..52000)",
+        "COVERED",
+        ("crates/epomaker-cli/src/mouse_cmd.rs", "pub struct DpiSpec"),
+        "equivalente: a faixa de DPI é validada antes de qualquer escrita de fio — DpiSpec::validate "
+        "recusa mínimo zero, passo zero e min>max; check_value/check_changes recusam estágio abaixo "
+        "do mínimo, acima do máximo ou fora do passo, tudo em DpiSpecError tipado (AboveWire cobre "
+        "os 16 bits do fio, que o `as u16` antigo truncava); o teto do registro entra no 'advanced dpi'",
     ),
     "V09": (
         "COVERED",
@@ -394,9 +401,12 @@ SERIALVALID_VERDICT = {
     "V11": ("OUT_OF_SCOPE", None, "só existe no caminho de upgrade de firmware (DFU), que é recusado"),
     "V12": ("OUT_OF_SCOPE", None, "parser de version_str do upgrade de firmware (DFU), que é recusado"),
     "V13": (
-        "PARTIAL",
-        ("crates/epomaker-backup/src/model.rs", "pub fn validate"),
-        "validate recusa id duplicado e contagem de slots errada; só a política estrita, sem preserve-and-skip",
+        "COVERED",
+        ("crates/epomaker-backup/src/model.rs", "pub fn validate_with"),
+        "equivalente: validate_with(Strict) recusa id duplicado, perfil fora de faixa e contagem de "
+        "slots errada; validate_with(PreserveAndSkip) mantém o que é válido, descarta a entrada e "
+        "devolve ValidationReport.skipped com cada descarte (sanitized devolve o arquivo depurado); "
+        "o encode continua estrito para arquivo depurado não ser gravado sem o relatório",
     ),
     "V14": ("OUT_OF_SCOPE", None, "gerador de efeito por IA na nuvem (aidshk.qmk.top); não temos sandbox de código"),
     "V15": (
