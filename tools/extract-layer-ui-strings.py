@@ -1326,7 +1326,7 @@ def _keycode_entries():
 # coisa (aba/plataforma/campo): não viram regra de keycode para não roubar um
 # PARTIAL/OUT_OF_SCOPE mais específico.
 _KEYCODE_AMBIGUOUS = {"Windows", "Mac", "Android", "Next track", "Color",
-                      "Direction", "Brightness"}
+                      "Direction", "Brightness", "AI"}
 
 
 def _keycode_rules():
@@ -1352,6 +1352,31 @@ def _keycode_rules():
 
 USAGE_RULES = _usage_rules() + _usage_mouse_rules()
 KEYCODE_RULES = _keycode_rules()
+
+# Rótulos que o catálogo HID/consumer e a tabela do firmware soletram com textos
+# que só diferem por caixa. "Media Player" (0x0183) e "Media Select" (0x0283) são
+# keycodes distintos: o dicionário do fornecedor usa `播放器` para o primeiro e a
+# chave "Media Select" para o segundo, que o nosso locale traduz como "Media
+# player". A regra exata (sensível à caixa) fica antes de USAGE_RULES para o
+# primeiro apontar para a entrada certa de keycodes.rs.
+KEYCODE_EXACT = [
+    (r"^Media Player$",
+     ("COVERED", ("keycode_cat", "Media Player"),
+      "tecla de mídia do firmware: 0x0183 (Media Player), entrada própria da tabela "
+      "KEYCODES; a 0x0283 é a 'Media Select', outra tecla")),
+    # `Zoom +`/`Zoom -` são Category::Hid (combo L-Win +/-), e a varredura
+    # automática de KEYCODES pula HID para não roubar o catálogo de usage.rs.
+    # Estas duas não estão em usage.rs: são teclas do firmware com combo de
+    # modificador próprio, então entram por regra explícita.
+    (r"(?i)^zoom in$",
+     ("COVERED", ("keycode_cat", "Zoom +"),
+      "tecla Zoom In do firmware: combo L-Win + '+', entrada 'Zoom +' da tabela "
+      "KEYCODES (0xE3 0x2E); não é o zoom de página do renderer web")),
+    (r"(?i)^zoom out$",
+     ("COVERED", ("keycode_cat", "Zoom -"),
+      "tecla Zoom Out do firmware: combo L-Win + '-', entrada 'Zoom -' da tabela "
+      "KEYCODES (0xE3 0x2D); não é o zoom de página do renderer web")),
+]
 
 
 # --------------------------------------------------------------------------
@@ -1582,10 +1607,59 @@ CURRENT_RULES = [
      ("PARTIAL", ours_symbol("app.rs", "pub fn window_warning"),
       "o aviso é um banner que não bloqueia e informa o tamanho (window_warning); não há "
       "diálogo com os botões 'Check Window'/'Still continue' para clicar")),
-    (r"(?i)^(zoom in|zoom out|press ctrl \+ .*)$",
-     ("MISSING", None,
-      "zoom de página (Ctrl +/-) é do renderer web; a GUI egui não tem zoom de página — "
-      "o tamanho da janela tem aviso próprio (app::window_warning)")),
+    (r"(?i)^(reload|retry|something went wrong on this page|press ctrl \+ .*)$",
+     ("OUT_OF_SCOPE", None,
+      "chrome do renderer web do app oficial: 'recarregar', 'repetir' e o zoom de "
+      "página (Ctrl +/-) só existem porque a tela é uma página Electron; esta GUI é "
+      "nativa (egui/eframe), não tem página para recarregar nem escala de página, e o "
+      "tamanho da janela tem aviso próprio (app::window_warning); Zoom In/Zoom Out "
+      "como tecla continuam sendo keycode (KEYCODES)")),
+    # ---- menu Mais: o grupo de ações e o que ele faz com a sessão do desktop
+    # (sysmenu). Vem antes das tabelas para que o motivo vencido ("não há
+    # integração de bandeja/auto-start/notificações") não vença o controle atual.
+    (r"(?i)^more$",
+     ("COVERED", ours_symbol("sysmenu.rs", 'menu_button("Mais"'),
+      "menu 'Mais' no topo reúne o que estava espalhado pelas abas — salvar esquema "
+      "completo, importar/exportar, descoberta HID, Sobre, Sistema e sair — e devolve "
+      "pedidos por MenuSignals sem tocar na sidebar (sysmenu::draw)")),
+    (r"(?i)^startup options$",
+     ("COVERED", ours_symbol("sysmenu.rs", 'menu_button("Sistema"'),
+      "as opções de sistema ficam no submenu 'Sistema' do menu Mais: minimizar ao "
+      "fechar, iniciar com a sessão, notificações e reset de fábrica recusado "
+      "(sysmenu::draw/SystemMenu)")),
+    (r"(?i)^start on boot$",
+     ("COVERED", ours_symbol("sysmenu.rs", "iniciar com a sessão"),
+      "o switch 'iniciar com a sessão' grava e remove o XDG autostart "
+      "(sysmenu::set_autostart/write_autostart/autostart_path, arquivo "
+      "epomaker-gui.desktop) — sem registro do Windows e sem crate nova")),
+    (r"(?i)^notification settings$",
+     ("COVERED", ours_symbol("sysmenu.rs", "notificações do desktop"),
+      "o switch 'notificações do desktop' só liga se probe_notifier achar o "
+      "notify-send; sem ele a linha mostra NOTIFY_ABSENT em vez de fingir o envio "
+      "(sysmenu::set_notifications/notify)")),
+    (r"(?i)^minimize to tray when closed.*$",
+     ("PARTIAL", ours_symbol("sysmenu.rs", "minimizar ao fechar"),
+      "o switch 'minimizar ao fechar' existe e o X esconde a janela em vez de "
+      "encerrar (CloseAction::Minimize/request_quit); a bandeja em si é ausente por "
+      "decisão (TRAY_ABSENT: o eframe 0.31 não expõe StatusNotifier/AppIndicator e "
+      "uma bandeja exigiria crate nova), então a janela vai para a barra de tarefas, "
+      "não para um ícone de bandeja")),
+    # ---- reset de fábrica do mapa/iluminação: recusado com motivo medido
+    (r"(?i)^(reset lighting|restore factory settings|restoring factory settings.*)$",
+     ("OUT_OF_SCOPE", ours_symbol("sysmenu.rs", "FACTORY_RESET_REFUSED"),
+      "reset de fábrica com escrita: recusado, não escondido — não existe blob de "
+      "padrões para layouts e camadas arbitrários (o próprio app responde "
+      "noDefaultKeycodeForLayer e só oferece 'resetar tudo'); regravar a região "
+      "inteira é o caminho de brick que esta GUI nunca provou, e uma interrupção no "
+      "meio deixaria a camada pela metade. O caminho seguro é por tecla e por preset "
+      "(SAFE_RESET_PATH: Restore Key com releitura comparada)")),
+    # ---- contagem regressiva na tela: não há opcode, a ausência é medida
+    (r"(?i)^(\*can set any screen countdown|screen countdown)$",
+     ("OUT_OF_SCOPE", ours_symbol("screen.rs", "ABSENT_FEATURES"),
+      "sem opcode de tela: o '倒计时' do fornecedor é o keycode 10 24 00 00, não um "
+      "comando de painel, e nenhuma das famílias tem byte de contagem regressiva; a "
+      "ausência é medida e declarada na aba Tela e na tela Sobre "
+      "(screen::ABSENT_FEATURES)")),
     (r"(?i)^(key has been modified|key modified\. please click the save button|"
      r"key deleted\. please click the save button|key is full)$",
      ("COVERED", ours_symbol("perkey.rs", "pub fn slot_counter_line"),
@@ -1901,7 +1975,7 @@ SYMBOL_RULES = [
 ]
 
 RULES = (SYMBOL_RULES + CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_RULES
-         + CATALOG_RULES + USAGE_RULES + LIGHT_RULES + CORRECTIONS + KEYCODE_RULES + [
+         + CATALOG_RULES + KEYCODE_EXACT + USAGE_RULES + LIGHT_RULES + CORRECTIONS + KEYCODE_RULES + [
     # ---- keycodes whose English name collides with an out-of-scope word ----
     (r"^Email$|^Mail$|^Switch to Windows$|^Switch to macOS$|^Switch to Android$|^System switch$|"
      r"^Mission Control \(Mac\)$|^Siri \(Mac\)$|^Launchpad$|^Task View$|^Favorites$|"
@@ -2169,7 +2243,7 @@ RULES = (SYMBOL_RULES + CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_R
                                          "temos arquivos locais de configuração; sem esquemas nomeados/descritos")),
     (r"刷新|Reload|重试|Retry|页面运行出错|Something went wrong", ("MISSING", None,
      "não há recarga de página: o app é nativo, não web")),
-    (r"放大|Zoom In|缩小|Zoom Out|缩放|Ctrl \+|Window size|窗口|Current size|当前尺寸|"
+    (r"缩放|Ctrl \+|Window size|窗口|Current size|当前尺寸|"
      r"larger display|仍然继续|Still continue", ("MISSING", None,
                                                 "aviso de janela/zoom do app web; o egui redimensiona sem aviso")),
     (r"^显示$|^Display$|^隐藏$|^Hide$|展开|Expand|收起|Collapse", ("COVERED", ours(
@@ -2543,6 +2617,54 @@ KEY_DECISIONS = {
     ),
 }
 
+# Decisões por chave que citam um símbolo nosso (KEY_DECISIONS não resolve
+# âncora). O rótulo "AI Assistant" aparece duas vezes no dicionário: a tecla AI
+# do firmware e o assistente de IA do app. A chave do assistente é `AI助手`;
+# a chave em inglês literal está no bloco de nomes de tecla (junto de "Print
+# Screen"/"WIN_D") e é o keycode.
+KEY_DECISIONS_OURS = {
+    "AI Assistant": (
+        "COVERED",
+        ("keycode_cat", "AI"),
+        "tecla AI do firmware: o dicionário lista 'AI Assistant' no bloco de nomes "
+        "de tecla (com 'Print Screen'/'WIN_D'), e a tabela KEYCODES publica o mesmo "
+        "código 0x0A 0x18 como 'AI', com wire_note dizendo quando o corpo é "
+        "SET_BUTTON e não slot de keymap",
+    ),
+}
+
+
+def _resolve(status, our_ref, reason):
+    """Resolve a rule's `ours` reference to file:line.
+
+    Returns (status, cite, reason, lost). `lost` marks a rule that matched but
+    whose literal/symbol is gone from our source: the item becomes MISSING, never
+    a dead line. `our_ref` may be None (OUT_OF_SCOPE/MISSING without anchor).
+    """
+    if our_ref is None:
+        return status, None, reason, False
+    if our_ref[0] == "sym":
+        cite, note = symbol_line(our_ref[1], our_ref[2])
+    elif our_ref[0] == "switch":
+        cite, note = ours_line("switch_catalog.rs", 'name_en: "%s"' % our_ref[1])
+    elif our_ref[0] == "switch_cat":
+        cite, note = ours_line("switch_catalog.rs", '"%s"' % our_ref[1])
+    elif our_ref[0] == "usage_cat":
+        cite, note = ours_line("usage.rs", '"%s", 0x' % our_ref[1])
+    elif our_ref[0] == "keycode_cat":
+        cite, note = codec_line("keycodes.rs", 'name: "%s"' % our_ref[1])
+    elif our_ref[0] == "codec":
+        cite, note = codec_line(our_ref[1], our_ref[2])
+    elif our_ref[0] == "codec_enum":
+        cite, note = enum_variant_line(our_ref[1], our_ref[2])
+    else:
+        cite, note = ours_line(our_ref[1], our_ref[2])
+    if cite is None:
+        return "MISSING", None, note, True
+    if note:
+        reason = "%s; %s" % (reason, note) if reason else note
+    return status, cite, reason, False
+
 
 def classify(key, english, source):
     """(status, ours, reason, matched, lost).
@@ -2556,35 +2678,18 @@ def classify(key, english, source):
         status, reason = unpublished
         return status, None, reason, True, False
     haystack = key + "\n" + english
+    if key in KEY_DECISIONS_OURS:
+        status, our_ref, reason = KEY_DECISIONS_OURS[key]
+        status, cite, reason, lost = _resolve(status, our_ref, reason)
+        return status, cite, reason, True, lost
     if key in KEY_DECISIONS:
         status, _our_ref, reason = KEY_DECISIONS[key]
         return status, None, reason, True, False
     for pattern, rule in RULES:
         if re.search(pattern, haystack, re.M):
             status, our_ref, reason = rule
-            if our_ref is None:
-                return status, None, reason, True, False
-            if our_ref[0] == "sym":
-                cite, note = symbol_line(our_ref[1], our_ref[2])
-            elif our_ref[0] == "switch":
-                cite, note = ours_line("switch_catalog.rs", 'name_en: "%s"' % our_ref[1])
-            elif our_ref[0] == "switch_cat":
-                cite, note = ours_line("switch_catalog.rs", '"%s"' % our_ref[1])
-            elif our_ref[0] == "usage_cat":
-                cite, note = ours_line("usage.rs", '"%s", 0x' % our_ref[1])
-            elif our_ref[0] == "keycode_cat":
-                cite, note = codec_line("keycodes.rs", 'name: "%s"' % our_ref[1])
-            elif our_ref[0] == "codec":
-                cite, note = codec_line(our_ref[1], our_ref[2])
-            elif our_ref[0] == "codec_enum":
-                cite, note = enum_variant_line(our_ref[1], our_ref[2])
-            else:
-                cite, note = ours_line(our_ref[1], our_ref[2])
-            if cite is None:
-                return "MISSING", None, note, True, True
-            if note:
-                reason = "%s; %s" % (reason, note) if reason else note
-            return status, cite, reason, True, False
+            status, cite, reason, lost = _resolve(status, our_ref, reason)
+            return status, cite, reason, True, lost
     return "MISSING", None, DEFAULT_REASON, False, False
 
 

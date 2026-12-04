@@ -222,8 +222,12 @@ EXEC_DECISIONS = {
         ("COVERED", "packaging/install.sh:1",
          "instalação por packaging/install.sh; o NSIS é o instalador do app Windows"),
     "re/vendor/epomaker_win/app-32.7z::EPOMAKER Driver v4.exe":
-        ("PARTIAL", ("crates/epomaker-gui/src/app.rs", "pub(crate) fn nav_panel"),
-         "janela e páginas existem no GUI egui; sem tray e sem i18n do app"),
+        ("OUT_OF_SCOPE", ("crates/epomaker-gui/src/app.rs", "pub(crate) fn nav_panel"),
+         "o binário do fornecedor é janela + páginas + bandeja + seletor de idioma; "
+         "janela e páginas existem no GUI egui (nav_panel), e os dois resíduos são "
+         "decisões, não trabalho pendente: a bandeja é ausente porque o eframe 0.31 não "
+         "expõe StatusNotifier/AppIndicator e exigiria crate nova (sysmenu::TRAY_ABSENT), "
+         "e o idioma do app é único em PT-BR (o idioma da tela é do dispositivo)"),
     "re/vendor/epomaker_win/app-32.7z::resources/elevate.exe":
         ("COVERED", "packaging/70-epomaker.rules:1",
          "acesso a hidraw por regra udev, sem UAC/elevação"),

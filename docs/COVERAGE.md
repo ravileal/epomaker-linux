@@ -8,20 +8,20 @@ Documento gerado por `tools/merge-coverage.py` a partir dos oito JSONL de `re/an
 
 | status | itens |
 |---|---:|
-| COVERED | 2556 |
-| PARTIAL | 416 |
-| MISSING | 55 |
-| OUT_OF_SCOPE | 973 |
+| COVERED | 2566 |
+| PARTIAL | 413 |
+| MISSING | 37 |
+| OUT_OF_SCOPE | 984 |
 
-Lacuna real (**MISSING + PARTIAL**): **471** itens (55 MISSING + 416 PARTIAL), **15.6%** do total sem os OUT_OF_SCOPE (471/3027).
+Lacuna real (**MISSING + PARTIAL**): **450** itens (37 MISSING + 413 PARTIAL), **14.9%** do total sem os OUT_OF_SCOPE (450/3016).
 
 ## Por arquivo (8 camadas)
 
 | arquivo | JSONL | total | COVERED | PARTIAL | MISSING | OUT_OF_SCOPE |
 |---|---|---:|---:|---:|---:|---:|
-| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 769 | 121 | 43 | 656 |
-| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 368 | 16 | 1 | 214 |
-| service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 33 | 6 | 0 | 57 |
+| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 779 | 121 | 25 | 664 |
+| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 368 | 14 | 1 | 216 |
+| service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 33 | 5 | 0 | 58 |
 | format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 28 | 12 | 1 | 22 |
 | field | [field.jsonl](../re/analysis/coverage/field.jsonl) | 66 | 48 | 18 | 0 | 0 |
 | wire | [wire.jsonl](../re/analysis/coverage/wire.jsonl) | 285 | 17 | 240 | 9 | 19 |
@@ -41,9 +41,9 @@ Lacuna real (**MISSING + PARTIAL**): **471** itens (55 MISSING + 416 PARTIAL), *
 | persist | 13 | 5 | 4 | 0 | 4 |
 | route | 19 | 10 | 3 | 1 | 5 |
 | serialvalid | 16 | 8 | 4 | 0 | 4 |
-| service | 96 | 33 | 6 | 0 | 57 |
-| ui-component | 599 | 368 | 16 | 1 | 214 |
-| ui-string | 1589 | 769 | 121 | 43 | 656 |
+| service | 96 | 33 | 5 | 0 | 58 |
+| ui-component | 599 | 368 | 14 | 1 | 216 |
+| ui-string | 1589 | 779 | 121 | 25 | 664 |
 | validation | 17 | 16 | 1 | 0 | 0 |
 | wire | 285 | 17 | 240 | 9 | 19 |
 
@@ -69,7 +69,7 @@ Lacuna real (**MISSING + PARTIAL**): **471** itens (55 MISSING + 416 PARTIAL), *
 
 ### ui-string
 
-**chunk `b277685f.js`** — 43 itens
+**chunk `b277685f.js`** — 25 itens
 
 - `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode-893453` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
@@ -82,38 +82,20 @@ Lacuna real (**MISSING + PARTIAL**): **471** itens (55 MISSING + 416 PARTIAL), *
 - `string.compatible_with_2_4g_devices` (· Compatible with 2.4G devices) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.continue` (Continue) — não há diálogo em etapas que precise de 'continuar'
 - `string.device_initialization_failed_please_check_if_the_usb_interface_is_stable_and_if_the_device_can_be_used_normally_then_unplug_and_reconnect_the_device_and_reselect_the_device_pairing` (Device initialization failed. Please check if the USB interface is stable and if the device can be used normally. Then unplug and reconnect the device, and reselect the device pairing.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
-- `string.dpi` (DPI+) — código de tecla/firmware do fornecedor sem entrada nomeada na tabela de 183 keycodes (keycodes.rs::KEYCODES) nem no catálogo HID/consumer (usage.rs)
-- `string.dpi-9ea3be` (DPI-) — código de tecla/firmware do fornecedor sem entrada nomeada na tabela de 183 keycodes (keycodes.rs::KEYCODES) nem no catálogo HID/consumer (usage.rs)
 - `string.fn_key_cannot_be_modified` (Fn key cannot be modified) — não há trava/edição de Fn como tecla especial nesta GUI
 - `string.fn_key_matrix` (Fn key matrix) — sem tecla Fn especial no editor; só HID/consumer
 - `string.fn_key_swap` (Fn key swap) — sem tecla Fn especial no editor; só HID/consumer
 - `string.fully_press_each_left_and_right_button_to_the_bottom_in_turn_and_hold_until_the_dot_indicator_appears_then_release_indicating_successful_calibration_of_that_button_do_not_skip_any_button_you_may_press_buttons_repeatedly_do_not_unplug_the_data_cable_during_calibration` (Fully press each left and right button to the bottom in turn, and hold until the {dot} indicator appears, then release (indicating successful calibration of that button). Do not skip any button; you may press buttons repeatedly. Do not unplug the data cable during calibration.) — a calibração do fornecedor aqui é a do mouse (L/R magnético, pressionar até o fim); nossa tela calibra o teclado por varredura 0x1C/0x1E
 - `string.microphone_operation_is_not_supported` (Microphone operation is not supported) — não há tecla de microfone no catálogo HID desta GUI
-- `string.minimize_to_tray_when_closed_do_not_exit_the_program` (Minimize to tray when closed, do not exit the program) — não há integração de bandeja/auto-start/notificações nesta GUI
-- `string.more` (More) — rótulo de menu do app oficial; nossa sidebar fixa não tem 'mais/outros'
-- `string.mouse_dpi` (Mouse Dpi) — código de tecla/firmware do fornecedor sem entrada nomeada na tabela de 183 keycodes (keycodes.rs::KEYCODES) nem no catálogo HID/consumer (usage.rs)
-- `string.notification_settings` (Notification settings) — não há integração de bandeja/auto-start/notificações nesta GUI
 - `string.other` (Other) — rótulo de menu do app oficial; nossa sidebar fixa não tem 'mais/outros'
 - `string.paste_the_canvas_lighting_javascript_code_first` (Paste the Canvas lighting JavaScript code first.) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.please_keep_at_least_one_mouse_left_button_function_before_modifying` (Please keep at least one mouse left button function before modifying) — não há editor de botões de mouse (só campos de sensor)
-- `string.press_ctrl_to_reduce_the_page_zoom_ratio` (Press Ctrl + "-" to reduce the page zoom ratio) — zoom de página (Ctrl +/-) é do renderer web; a GUI egui não tem zoom de página — o tamanho da janela tem aviso próprio (app::window_warning)
 - `string.purple_flame` (Purple Flame) — rótulo do dicionário do fornecedor (re/vendor/app_v4/resources/app/dist/js/b277685f.js:121) tem par real no catálogo (switchType68, 紫焰磁轴, switch_catalog.rs); a chave só omite o sufixo genérico e a regra não liga por aproximação — fica aberto para decisão explícita
 - `string.random_color` (Random Color) — não há cor aleatória; o seletor RGB é manual
-- `string.reload` (Reload) — não há recarga de página: o app é nativo, não web
-- `string.reset_lighting` (Reset Lighting) — não há reset de iluminação; os presets só copiam valores para o formulário
-- `string.restore_factory_settings` (Restore Factory Settings) — a guarda restaura só a tecla (Restore Key, [0x0A 0x02]); reset de fábrica do mapa/iluminação inteiro não existe nesta GUI
-- `string.restoring_factory_settings_please_do_not_touch_the_device` (Restoring factory settings, please do not touch the device) — a guarda restaura só a tecla (Restore Key, [0x0A 0x02]); reset de fábrica do mapa/iluminação inteiro não existe nesta GUI
-- `string.retry` (Retry) — não há recarga de página: o app é nativo, não web
-- `string.screen_countdown` (Screen Countdown) — contagem regressiva na tela não existe: o painel simples não tem campo de countdown nem widget de contagem
 - `string.sensitive` (Sensitive) — preset 'Sensitive' do fornecedor: nossos três presets são Comfort/Game/Office (SENSITIVITY_PRESETS) e o modo Sensitive do codec é o do preset Office — não há entrada com esse nome
-- `string.something_went_wrong_on_this_page` (Something went wrong on this page) — não há recarga de página: o app é nativo, não web
-- `string.start_on_boot` (Start on boot) — não há integração de bandeja/auto-start/notificações nesta GUI
-- `string.startup_options` (Startup Options) — não há integração de bandeja/auto-start/notificações nesta GUI
 - `string.the_device_initialization_failed_please_check_if_the_usb_interface_is_stable_and_the_device_can_be_used_normally_then_unplug_the_device_and_try_to_reconnect` (The device initialization failed. Please check if the USB interface is stable and the device can be used normally. Then, unplug the device and try to reconnect.) — não há recarga de página: o app é nativo, não web
 - `string.to_ensure_the_effective_use_of_the_keyboard_please_perform_a_travel_calibration_before_the_following_situations_occur_1_plug_replace_the_switch_2_upgrade_the_firmware_3_the_keyboard_does_not_work_it_is_recommended_to_perform_travel_calibration_in_wired_mode_wireless_mode_may_have_a_larger_delay_for_travel_calibration` (To ensure the effective use of the keyboard, please perform a travel calibration before the following situations occur: 1. Plug/replace the switch 2. Upgrade the firmware 3. The keyboard does not work * It is recommended to perform travel calibration in wired mode. Wireless mode may have a larger delay for travel calibration.) — nosso método é a varredura 0x1C/0x1E, não o assistente de pressionar tecla por tecla
 - `string.ultimate_lighting_atmosphere` (Ultimate Lighting Atmosphere) — efeito de atmosfera do fornecedor sem par entre as 26 identidades do codec (royuan_codec::effects::Effect); a aba não inventa modo
-- `string.zoom_in` (Zoom In) — zoom de página (Ctrl +/-) é do renderer web; a GUI egui não tem zoom de página — o tamanho da janela tem aviso próprio (app::window_warning)
-- `string.zoom_out` (Zoom Out) — zoom de página (Ctrl +/-) é do renderer web; a GUI egui não tem zoom de página — o tamanho da janela tem aviso próprio (app::window_warning)
 
 ### wire
 

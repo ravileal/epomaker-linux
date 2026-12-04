@@ -342,18 +342,23 @@ LAYOUT_UNITS: dict[tuple[str, int, str, int], dict] = {
     },
     ("edf718cb.js", 1, "(anonymous)", 1): {
         "ev": ".map(n=>o.jsx(N,{keyCode:n",
-        "status": "PARTIAL",
-        "reason": "grupo por estado (default/hover/current/current_hover) que "
-                  "desenha a tabela inteira de uma vez: nossa grade desenha um "
-                  "estado só (o do rascunho), sem camada por estado de interação",
-        "anchor": ("fn", "light_page.rs", "grid"),
+        "status": "OUT_OF_SCOPE",
+        "reason": "editor de estados do preview (default/hover/current/current_hover): "
+                  "o componente do fornecedor empilha cópias do mesmo desenho e o "
+                  "extrator lê só o primeiro estado (layout_builtin.rs, regra 1); não "
+                  "existe keycode nem opcode por estado, então o editor não teria o que "
+                  "gravar — ausência declarada em sysmenu::PREVIEW_STATES_ABSENT, não "
+                  "uma camada que falta",
+        "anchor": ("sym", "sysmenu.rs", "PREVIEW_STATES_ABSENT"),
     },
     ("edf718cb.js", 1, "(anonymous)", 2): {
         "ev": "o.jsx(N,{keyCode:n,keyLayout:e[n]",
-        "status": "PARTIAL",
-        "reason": "cartão por tecla ligado ao estado visível (visibleStatus): a "
-                  "grade pinta a tecla direto, sem o cartão por estado",
-        "anchor": ("fn", "light_page.rs", "grid"),
+        "status": "OUT_OF_SCOPE",
+        "reason": "cartão por tecla ligado ao estado visível (visibleStatus): o mesmo "
+                  "caso do grupo por estado — não há dado por estado para gravar (nem "
+                  "keycode nem opcode), e a grade pinta a tecla direto; a ausência é a "
+                  "decisão registrada em sysmenu::PREVIEW_STATES_ABSENT",
+        "anchor": ("sym", "sysmenu.rs", "PREVIEW_STATES_ABSENT"),
     },
     ("edf718cb.js", 1, "(anonymous)", 3): {
         "ev": "onMouseEnter",
@@ -638,6 +643,10 @@ def _part(ident: str, file: str, needle: str, reason: str, kind: str = "fn") -> 
     OVERRIDES[ident] = {"status": "PARTIAL", "reason": reason, "anchor": (kind, file, needle)}
 
 
+def _oos(ident: str, file: str, needle: str, reason: str, kind: str = "sym") -> None:
+    OVERRIDES[ident] = {"status": "OUT_OF_SCOPE", "reason": reason, "anchor": (kind, file, needle)}
+
+
 # --- tela: prancheta de pixels (chunk da página 屏幕设置)
 for _id in ("component.0ef7facd.1.xs", "component.0ef7facd.27.f",
             "component.0ef7facd.27.g", "component.0ef7facd.28.v",
@@ -731,15 +740,20 @@ for _id in ("component.db54e144.1.ne", "component.db54e144.1.render.2"):
     _cov(_id, "settings_page.rs", "apply_named_schema_to_board",
          "o esquema nomeado pode ser gravado na placa: apply_named_schema_to_board "
          "monta só os campos que mudaram, com o antes lido, plano e confirmação")
-# --- preview da iluminação: a faixa do efeito existe; a prévia por estado/geometria não
-for _id in ("component.edf718cb.1.O", "component.edf718cb.1.anonymous",
-            "component.edf718cb.1.anonymous.2"):
-    _part(_id, "light_page.rs", "effect_preview_card",
-          "a prévia do efeito existe como faixa do rascunho (effect_preview_card sobre "
-          "effect_preview_strip, EFFECT_PREVIEW_SAMPLES amostras, rótulo com efeito/"
-          "velocidade/brilho e a nota de que a prévia por tecla depende do mapa tecla→LED); "
-          "o preview do fornecedor ainda sobrepõe camadas por estado (default/hover/current) "
-          "sobre a geometria das teclas, e esse mapa o registro não publica")
+# --- preview da iluminação: a faixa do efeito existe; o editor de ESTADOS não
+# (não há dado por estado). O canvas genérico segue PARTIAL: nossa grade pinta e
+# aceita clique, mas sobre a geometria fixa, não sobre a tabela do modelo.
+_part("component.edf718cb.1.O", "light_page.rs", "effect_preview_card",
+      "canvas do preview: a grade pinta e aceita clique por tecla (light_page::grid), "
+      "mas sobre a geometria fixa do HE65 V2 (keygrid::KEYS), não sobre o SVG/tabela "
+      "que o modelo publica; sem preview ao vivo do efeito, porque não há mapa tecla→LED")
+for _id in ("component.edf718cb.1.anonymous", "component.edf718cb.1.anonymous.2"):
+    _oos(_id, "sysmenu.rs", "PREVIEW_STATES_ABSENT",
+         "editor de estados do preview (default/hover/current/current_hover): o "
+         "componente do fornecedor empilha cópias do mesmo desenho e o extrator lê só o "
+         "primeiro estado (layout_builtin.rs, regra 1); não existe keycode nem opcode "
+         "por estado, então o editor não teria o que gravar — a ausência é a decisão "
+         "registrada em sysmenu::PREVIEW_STATES_ABSENT")
 # --- cartão de efeito salvo e menu do slot/selecionar todas
 _cov("component.index.e985458e.2081.Kie", "light_page.rs", "works_tab",
      "cartão de efeito salvo com miniatura: a sub-aba My Works lista as obras do "
