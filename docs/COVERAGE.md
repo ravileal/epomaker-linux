@@ -8,18 +8,18 @@ Documento gerado por `tools/merge-coverage.py` a partir dos oito JSONL de `re/an
 
 | status | itens |
 |---|---:|
-| COVERED | 1915 |
-| PARTIAL | 682 |
-| MISSING | 513 |
-| OUT_OF_SCOPE | 890 |
+| COVERED | 1986 |
+| PARTIAL | 676 |
+| MISSING | 397 |
+| OUT_OF_SCOPE | 941 |
 
-Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL), **38.4%** do total sem os OUT_OF_SCOPE (1195/3110).
+Lacuna real (**MISSING + PARTIAL**): **1073** itens (397 MISSING + 676 PARTIAL), **35.1%** do total sem os OUT_OF_SCOPE (1073/3059).
 
 ## Por arquivo (8 camadas)
 
 | arquivo | JSONL | total | COVERED | PARTIAL | MISSING | OUT_OF_SCOPE |
 |---|---|---:|---:|---:|---:|---:|
-| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 223 | 306 | 488 | 572 |
+| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 294 | 300 | 372 | 623 |
 | ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 281 | 90 | 13 | 215 |
 | service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 33 | 6 | 0 | 57 |
 | format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 26 | 14 | 1 | 22 |
@@ -43,7 +43,7 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 | serialvalid | 16 | 6 | 6 | 0 | 4 |
 | service | 96 | 33 | 6 | 0 | 57 |
 | ui-component | 599 | 281 | 90 | 13 | 215 |
-| ui-string | 1589 | 223 | 306 | 488 | 572 |
+| ui-string | 1589 | 294 | 300 | 372 | 623 |
 | validation | 17 | 10 | 6 | 1 | 0 |
 | wire | 285 | 17 | 240 | 9 | 19 |
 
@@ -87,7 +87,7 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 
 ### ui-string
 
-**chunk `b277685f.js`** — 488 itens
+**chunk `b277685f.js`** — 372 itens
 
 - `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode-893453` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
@@ -104,11 +104,8 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.after_enabling_pressing_a_key_will_show_a_simulated_displacement_test_for_the_left_shaft_core_and_it_will_also_affect_key_response_speed` (After enabling, pressing a key will show a simulated displacement test for the left shaft core, and it will also affect key response speed.) — recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos
 - `string.after_enabling_the_device_s_lights_screen_and_light_strip_will_automatically_turn_off_and_become_unusable_this_feature_may_reduce_the_device_s_performance_please_proceed_with_caution_if_you_confirm_please_click_the_confirm_button` (After enabling, the device's lights, screen, and light strip will automatically turn off and become unusable. This feature may reduce the device's performance. Please proceed with caution. If you confirm, please click the confirm button.) — a aba Iluminação não tem modo de economia de energia nem bloqueio de edição nesse modo
 - `string.all_pom_magnet_king_axis` (All POM Magnet King Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.always_on-5ab35e` (Always On) — luz lateral (灯带) do fornecedor não existe nesta GUI: a aba Iluminação é só o LEDPARAM do teclado
-- `string.animation_name` (Animation Name) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
 - `string.animation_saving_failed` (Animation saving failed) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
 - `string.animation_saving_successful` (Animation saving successful) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
-- `string.anti_accidental_trigger_mode` (Anti-Accidental Trigger Mode) — sem RT contínuo nem modo anti-toque nesta GUI
 - `string.app_ctrl` (App Ctrl) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.aquarius` (Aquarius) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.at_least_one_key_with_fn_functionality_must_be_retained` (At least one key with Fn functionality must be retained) — não há trava/edição de Fn como tecla especial nesta GUI
@@ -118,7 +115,6 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.back` (Back) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.back-8534d1` (Back) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.barbie_axis` (Barbie Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.beginner_configuration` (Beginner Configuration) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.black_magnetic_switch` (Black Magnetic Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.blue_jade` (Blue Jade) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.blue_jade_magnetic_axis` (Blue Jade Magnetic Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
@@ -137,13 +133,8 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.bmw_switch` (BMW Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.both_l_r` (Both (L+R)) — recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos
 - `string.bottom_out_magnetic` (Bottom-out magnetic) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.breath` (Breath) — luz lateral (灯带) do fornecedor não existe nesta GUI: a aba Iluminação é só o LEDPARAM do teclado
 - `string.brightness-baec87` (Brightness +) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.brightness-c76cf4` (Brightness -) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.brightness_down` (Brightness Down) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.brightness_down-5da234` (Brightness down) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.brightness_up` (Brightness Up) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.brightness_up-acd18b` (Brightness up) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.button_calibration_count_indicators_are_not_supported_in_wireless_mode` (Button calibration count indicators are not supported in wireless mode.) — a calibração do fornecedor aqui é a do mouse (L/R magnético, pressionar até o fim); nossa tela calibra o teclado por varredura 0x1C/0x1E
 - `string.calculator` (Calculator) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.calculator-16b6e0` (Calculator) — sem equivalente no catálogo HID desta GUI (usage.rs)
@@ -153,52 +144,33 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.check_battery` (Check battery) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.check_window` (Check Window) — aviso de janela/zoom do app web; o egui redimensiona sem aviso
 - `string.click_spring_switch` (Click Spring Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.clock` (Clock) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.clockwise` (Clockwise) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.close` (Close) — fechar a janela é do SO; sem diálogo de saída
 - `string.cloud_cyan_switch` (Cloud Cyan Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.cloud_jade_magnetic_switch` (Cloud Jade Magnetic Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.cloud_magnet_axis` (Cloud Magnet Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.color_flow` (Color Flow) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.color_spring` (Color Spring) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.colorful_cross` (Colorful Cross) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.comfort_mode` (Comfort Mode) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.command_json_format_error` (Command JSON format error) — execução de comando JSON do fornecedor; nosso app não expõe essa API
 - `string.compatible_with_2_4g_devices` (· Compatible with 2.4G devices) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.confirm_close` (Confirm close) — fechar a janela é do SO; sem diálogo de saída
 - `string.continue` (Continue) — não há diálogo em etapas que precise de 'continuar'
-- `string.counterclockwise` (Counterclockwise) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.cpu` (CPU) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.crystal_blue` (Crystal Blue) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.crystal_field_magnetic_switch` (Crystal Field Magnetic Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.crystal_jade_mag` (Crystal Jade Mag) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.crystal_white` (Crystal White) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.cuiyu` (CuiYu) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.current_size` (Current size) — aviso de janela/zoom do app web; o egui redimensiona sem aviso
-- `string.custom` (Custom) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.custom-70d085` (Custom) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.custom-c49333` (Custom) — editor de efeito personalizado/ciclo pelo teclado não existe; a aba Iluminação monta só o formulário padrão
-- `string.custom_1` (Custom 1) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.custom_2` (Custom 2) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.custom_3` (Custom 3) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.custom_mode` (Custom Mode) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.cyberpunk_neon` (Cyberpunk neon) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.dark_blue_base_random_keys_pulse_cyan_blue_like_deep_sea_plankton` (Dark blue base; random keys pulse cyan-blue like deep-sea plankton.) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.deep_sea_bioluminescence` (Deep-sea bioluminescence) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.designed_for_players_who_seek_the_ultimate_speed_wasd_keys_set_to_0_1mm_trigger_travel_and_rt_set_to_the_most_sensitive_0_04mm_providing_lightning_fast_response_speed` (Designed for players who seek the ultimate speed. WASD keys set to 0.1mm trigger travel, and RT set to the most sensitive 0.04mm, providing lightning-fast response speed.) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.device_initialization_failed_please_check_if_the_usb_interface_is_stable_and_if_the_device_can_be_used_normally_then_unplug_and_reconnect_the_device_and_reselect_the_device_pairing` (Device initialization failed. Please check if the USB interface is stable and if the device can be used normally. Then unplug and reconnect the device, and reselect the device pairing.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.device_wired_bt_2_4g` (Device (wired / BT / 2.4G)) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.double_jade` (Double Jade) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.double_star` (Double Star) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.dpi` (DPI+) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.dpi-9ea3be` (DPI-) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.dual_effect` (Dual Effect) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.dynamic_light_effect_saved_successfully` (Dynamic light effect saved successfully) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
 - `string.eight_treasures_axis` (Eight Treasures Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.electromagnetic_switch` (Electromagnetic Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.email` (Email) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.email-9ed627` (Email) — sem equivalente no catálogo HID desta GUI (usage.rs)
-- `string.endless` (Endless) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.epomaker_duskrise_magnetic` (Epomaker Duskrise Magnetic) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.epomaker_linear_magnetic_axis` (EPOMAKER Linear Magnetic Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.exit` (Exit) — fechar a janela é do SO; sem diálogo de saída
@@ -209,7 +181,6 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.failed_to_save_dynamic_light_effect` (Failed to save dynamic light effect) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
 - `string.failed_to_save_static_light_effect` (Failed to save static light effect) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
 - `string.favorites` (Favorites) — sem equivalente no catálogo HID desta GUI (usage.rs)
-- `string.fireworks` (Fireworks) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.fn` (Fn) — não há trava/edição de Fn como tecla especial nesta GUI
 - `string.fn-97f220` (Fn) — não há trava/edição de Fn como tecla especial nesta GUI
 - `string.fn_key_cannot_be_modified` (Fn key cannot be modified) — não há trava/edição de Fn como tecla especial nesta GUI
@@ -222,9 +193,6 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.full_travel_continuous_rapid_trigger_rt` (Full Travel Continuous Rapid Trigger (RT)) — sem RT contínuo nem modo anti-toque nesta GUI
 - `string.fully_press_each_left_and_right_button_to_the_bottom_in_turn_and_hold_until_the_dot_indicator_appears_then_release_indicating_successful_calibration_of_that_button_do_not_skip_any_button_you_may_press_buttons_repeatedly_do_not_unplug_the_data_cable_during_calibration` (Fully press each left and right button to the bottom in turn, and hold until the {dot} indicator appears, then release (indicating successful calibration of that button). Do not skip any button; you may press buttons repeatedly. Do not unplug the data cable during calibration.) — a calibração do fornecedor aqui é a do mouse (L/R magnético, pressionar até o fim); nossa tela calibra o teclado por varredura 0x1C/0x1E
 - `string.galaxy_swirl` (Galaxy swirl) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.game_configuration` (Game Configuration) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
-- `string.game_mode` (Game Mode) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
-- `string.gaming_mode` (Gaming Mode) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.gaote_blue_ice_switch` (GaoTe Blue Ice Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.gaote_ice_jade` (GaoTe Ice Jade) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.god_s_eye_switch` (God's Eye Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
@@ -242,7 +210,6 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.high_tech_red` (High-Tech Red) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.home` (Home) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.home-2616cc` (Home) — sem equivalente no catálogo HID desta GUI (usage.rs)
-- `string.hunting_shark_competitive_mode` (Hunting Shark Competitive Mode) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.ice_cream_switch` (Ice Cream Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.ice_isle_switch` (Ice Isle Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.ice_jade` (Ice Jade) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
@@ -250,13 +217,10 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.ice_mint` (Ice Mint) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.ice_silent_v2_magnetic_switch` (Ice Silent V2 Magnetic Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.ice_ultra_r2` (Ice Ultra R2) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.image_name` (Image Name) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
 - `string.image_saving_failed` (Image saving failed) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
 - `string.image_saving_successful` (Image saving successful) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
 - `string.input_language` (Input language) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.intersect` (Intersect) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.interstellar_magnetic_switch_pro` (Interstellar Magnetic Switch PRO) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.inward` (Inward) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.jade_max` (Jade MAX) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.jellyfish_magnetic_switch` (Jellyfish Magnetic Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.k35d40b6e` (带) — rótulo solto do dicionário do fornecedor (tecla 50%, fragmento, cor de usuário, kit) sem tela nossa
@@ -265,11 +229,8 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.kailh_pink` (Kailh Pink) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.kb009e_switch` (KB009E Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.keyboard_lock` (Keyboard lock) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.keystroke_calibration_operation_guide` (Keystroke Calibration Operation Guide) — nosso método é a varredura 0x1C/0x1E, não o assistente de pressionar tecla por tecla
-- `string.kill_two_birds` (Kill Two Birds) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.king_of_elves` (King of Elves) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.kingdom_axis_gaming` (Kingdom Axis Gaming) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.laser` (Laser) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.launchpad` (Launchpad) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.lava_cracks` (Lava cracks) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.led_on_off` (LED on/off) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
@@ -278,22 +239,6 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.left_and_right_buttons_have_different_rapid_trigger_settings_drag_the_sliders_below_to_sync_both` (Left and right buttons have different rapid trigger settings. Drag the sliders below to sync both.) — recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos
 - `string.left_and_right_buttons_have_different_travel_settings_drag_the_sliders_below_to_sync_both` (Left and right buttons have different travel settings. Drag the sliders below to sync both.) — recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos
 - `string.left_tilt_scroll` (Left tilt scroll) — sem equivalente no catálogo HID desta GUI (usage.rs)
-- `string.light_description` (Light Description) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.light_effect_already_exists` (Light Effect already exists) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.light_effect_edit` (Light Effect Edit) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.light_effect_share` (Light Effect Share) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.light_green` (Light Green) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.light_green-22ba69` (Light Green) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.light_name` (Light Name) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.light_shadow` (Light & Shadow) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.lighting_effect` (Lighting effect) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.lighting_effect-112851` (Lighting effect) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.lighting_effect-116b30` (Lighting effect) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.lighting_effect-31414b` (Lighting effect) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.lighting_effect-99332a` (Lighting effect) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.lighting_effect-ab1061` (Lighting effect) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.lighting_effect-c2d565` (Lighting effect) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.lightning` (Lightning) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.lime_switch` (Lime Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.liyu_magnetism` (Liyu Magnetism) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.longhua_magnetism` (Longhua Magnetism) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
@@ -343,55 +288,35 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.more` (More) — rótulo de menu do app oficial; nossa sidebar fixa não tem 'mais/outros'
 - `string.mouse_dpi` (Mouse Dpi) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.music_beat` (Music beat) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.music_follow_3` (Music Follow 3) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.my_computer` (My Computer) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.my_computer-095ba6` (My computer) — sem equivalente no catálogo HID desta GUI (usage.rs)
-- `string.neon-9fe128` (Neon) — luz lateral (灯带) do fornecedor não existe nesta GUI: a aba Iluminação é só o LEDPARAM do teclado
-- `string.new_animation` (New Animation) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
-- `string.new_image` (New Image) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
 - `string.new_light_effect` (New Light Effect) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
 - `string.newcomer` (Newcomer) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.night_blue` (Night Blue) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.no_frame_data_to_save` (No frame data to save) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar/nomear uma obra nem listar as salvas
 - `string.notification_settings` (Notification settings) — não há integração de bandeja/auto-start/notificações nesta GUI
 - `string.nova_magnetic_switch` (Nova Magnetic Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.off-5df8e6` (Off) — luz lateral (灯带) do fornecedor não existe nesta GUI: a aba Iluminação é só o LEDPARAM do teclado
 - `string.office_gaming` (Office / Gaming) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.office_mode` (Office Mode) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.oled_switch` (OLED switch) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.oled_wheel` (OLED wheel) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.omega_magnetism` (Omega Magnetism) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.on_dark_red_bright_orange_cracks_spread_and_fade_randomly_like_cooling_lava` (On dark red, bright orange cracks spread and fade randomly like cooling lava.) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.one_key_implements_four_functions_which_can_bind_1_to_4_functions_according_to_different_pressing_and_releasing_levels_click_the_button_to_achieve_single_trigger_drag_across_multiple_buttons_to_achieve_continuous_trigger_customizable_start_point_and_fully_released_trigger_point` (One key implements four functions, which can bind 1 to 4 functions according to different pressing and releasing levels. * Click the button to achieve single trigger, drag across multiple buttons to achieve continuous trigger; customizable start point and fully released trigger point.) — DKS de quatro níveis por curso (uma função por faixa de acionamento) não é produzido: a seção Teclas avançadas grava DKS de um alvo com janela
-- `string.optimized_for_gaming_wasd_keys_set_to_0_1mm_trigger_travel_and_rt_while_other_keys_maintain_1_5mm_travel_get_an_edge_in_games` (Optimized for gaming, WASD keys set to 0.1mm trigger travel and RT, while other keys maintain 1.5mm travel. Get an edge in games.) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.orange_magnet` (Orange Magnet) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.other` (Other) — rótulo de menu do app oficial; nossa sidebar fixa não tem 'mais/outros'
 - `string.outemu` (Outemu) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.outemu_silent_peach` (Outemu Silent Peach) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.outward` (Outward) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.owlab_ti` (OWlab Ti) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.paste_the_canvas_lighting_javascript_code_first` (Paste the Canvas lighting JavaScript code first.) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.pattern_1` (Pattern 1) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.pattern_2` (Pattern 2) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.pattern_3` (Pattern 3) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.pattern_4` (Pattern 4) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.pattern_5` (Pattern 5) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.peach_axis` (Peach Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.pegasus_magnetic_axis` (Pegasus Magnetic Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.phoenix_silent_magnetic_axis` (Phoenix Silent Magnetic Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.please_keep_at_least_one_mouse_left_button_function_before_modifying` (Please keep at least one mouse left button function before modifying) — não há editor de botões de mouse (só campos de sensor)
-- `string.please_press_each_key_lightly_do_not_miss_any_and_press_the_key_again_wireless_does_not_support_the_number_of_key_calibrations` (Please press each key lightly, do not miss any, and press the key again. Wireless does not support the number of key calibrations.) — nosso método é a varredura 0x1C/0x1E, não o assistente de pressionar tecla por tecla
-- `string.please_press_each_key_lightly_do_not_miss_any_and_press_the_key_again_wireless_does_not_support_the_number_of_key_calibrations-815f78` (Please press each key lightly, do not miss any, and press the key again. Wireless does not support the number of key calibrations.) — nosso método é a varredura 0x1C/0x1E, não o assistente de pressionar tecla por tecla
-- `string.please_press_each_key_to_the_bottom_lightly_and_stay_for_at_least_1_second_when_the_key_turns_green_the_calibration_for_that_key_is_complete_please_do_not_miss_the_key_you_may_press_a_key_multiple_times_the_number_of_keys_calibrated_will_not_be_displayed_in_wireless_mode_do_not_unplug_the_cable_during_calibration` (Please press each key to the bottom lightly and stay for at least 1 second. When the key turns green, the calibration for that key is complete. Please do not miss the key. You may press a key multiple times. The number of keys calibrated will not be displayed in wireless mode. Do not unplug the cable during calibration.) — nosso método é a varredura 0x1C/0x1E, não o assistente de pressionar tecla por tecla
-- `string.please_return_to_the_light_editing_page_for_editing` (Please return to the light editing page for editing) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.please_save_after_editing_in_the_light_editor_page` (Please save after editing in the light editor page) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.please_save_after_editing_the_canvas` (Please save after editing the canvas.) — não há 'salvar após editar o canvas': o plano vai direto para a confirmação, sem biblioteca de obras
 - `string.please_switch_to_custom_mode_first` (Please switch to custom mode first) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.pom_magnet_king` (POM Magnet King) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.power_down` (Power down) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.power_saving` (Power saving) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.power_saving_mode` (Power Saving Mode) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.power_saving_mode_does_not_allow_setting_light_effects` (Power saving mode does not allow setting light effects) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.press_ctrl_to_reduce_the_page_zoom_ratio` (Press Ctrl + "-" to reduce the page zoom ratio) — aviso de janela/zoom do app web; o egui redimensiona sem aviso
 - `string.profile-079123` (Profile +) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.profile-34263f` (Profile-) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
@@ -409,7 +334,6 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.qian_switch` (Qian Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.qinghua` (Qinghua) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.quantum_mechanical_kit` (Quantum Mechanical Kit) — rótulo solto do dicionário do fornecedor (tecla 50%, fragmento, cor de usuário, kit) sem tela nossa
-- `string.rainbow` (Rainbow) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.random_color` (Random Color) — não há cor aleatória; o seletor RGB é manual
 - `string.rapid_trigger` (Rapid Trigger) — recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos
 - `string.read_current_config` (Read Current Config) — recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos
@@ -428,40 +352,20 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.retry` (Retry) — não há recarga de página: o app é nativo, não web
 - `string.rgb_magnetism` (RGB Magnetism) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.right_tilt_scroll` (Right tilt scroll) — sem equivalente no catálogo HID desta GUI (usage.rs)
-- `string.ring_waterfall` (Ring Waterfall) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.ripple` (Ripple) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.ripple-b9367d` (Ripple) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.round` (Round) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.rt_stab` (RT Stab) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
-- `string.rtstab_rt_stable_increase_algorithm` (RTStab (RT Stable Increase Algorithm)) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.ruixun_magnetic_amber_switch` (Ruixun Magnetic Amber Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.ruyi_axis` (Ruyi Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.rx120_mx` (RX120-MX) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.save_animation` (Save Animation) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
 - `string.save_dynamic_light_effect` (Save Dynamic Light Effect) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
-- `string.save_image` (Save Image) — não há biblioteca de obras: o editor por tecla monta os quadros e envia com confirmação, sem salvar, nomear, listar nem apagar obra
 - `string.save_static_light_effect` (Save Static Light Effect) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
 - `string.scroll_down` (Scroll down) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.scroll_up` (Scroll up) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.search-2d5558` (Search) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.seawood_silent` (Seawood Silent) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.sensitive` (Sensitive) — não há presets de sensibilidade (só valores por campo)
-- `string.sensitive_mode` (Sensitive Mode) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
-- `string.separate` (Separate) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.set_light_brightness` (Set Light Brightness) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.set_light_color` (Set Light Color) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.set_light_option` (Set Light Option) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.set_light_speed` (Set Light Speed) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.set_light_type` (Set Light Type) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.set_to_0_to_not_enter_standby` (*Set to 0 to not enter standby) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
-- `string.shadow` (Shadow) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.shadow-da41ab` (Shadow) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.shine` (Shine) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.side_light` (Side light) — luz lateral (灯带) do fornecedor não existe nesta GUI: a aba Iluminação é só o LEDPARAM do teclado
 - `string.silent_magnetic` (Silent magnetic) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.silent_switch` (Silent Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.similarly_press_each_key_lightly_to_the_bottom_and_hold_for_at_least_4_seconds_1_second_in_wired_mode_when_the_key_turns_green_its_calibration_is_complete_repeat_for_the_other_keys_the_number_of_keys_calibrated_will_not_be_displayed_in_wireless_mode_do_not_unplug_the_cable_during_calibration` (Similarly, press each key lightly to the bottom and hold for at least 4 seconds (1 second in wired mode). When the key turns green, its calibration is complete. Repeat for the other keys. The number of keys calibrated will not be displayed in wireless mode. Do not unplug the cable during calibration.) — nosso método é a varredura 0x1C/0x1E, não o assistente de pressionar tecla por tecla
-- `string.simulates_the_trigger_sensitivity_of_a_mechanical_keyboard_for_office_work_and_various_types_of_games_the_default_trigger_travel_is_1_5mm_and_the_fast_trigger_rt_is_disabled` (Simulates the trigger sensitivity of a mechanical keyboard for office work and various types of games. The default trigger travel is 1.5mm, and the fast trigger (RT) is disabled.) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.single_key_implements_4_functions_you_can_bind_1_4_functions_according_to_4_different_pressing_degrees_click_the_key_to_bind_dynamic_key_travel_by_setting_the_desired_key_according_to_different_trigger_travels_1_click_pattern_to_achieve_single_trigger_2_drag_the_blue_dot_to_the_next_pattern_to_achieve_continuous_key_trigger_until_released_at_next_travel_3_drag_the_blue_dot_across_multiple_patterns_to_achieve_continuous_key_trigger_if_you_want_to_repeat_an_action_just_return_to_the_original_key_travel_position_to_continue_no_need_to_complete_the_entire_key_travel_setting` (Single key implements 4 functions: You can bind 1-4 functions according to 4 different pressing degrees. Click the key to bind dynamic key travel by setting the desired key according to different trigger travels. 1.Click pattern to achieve single trigger; 2.Drag the blue dot to the next pattern to achieve continuous key trigger until released at next travel; 3.Drag the blue dot across multiple patterns to achieve continuous key trigger. If you want to repeat an action, just return to the original key travel position to continue, no need to complete the entire key travel setting.) — DKS de quatro níveis por curso (uma função por faixa de acionamento) não é produzido: a seção Teclas avançadas grava DKS de um alvo com janela
 - `string.siri_mac` (Siri (Mac)) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.sled_brightness` (SLED brightness) — SLED (luz lateral por tecla) não existe nesta GUI
@@ -477,23 +381,14 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.sled_speed-94ed6a` (SLED speed +) — SLED (luz lateral por tecla) não existe nesta GUI
 - `string.sleep_timer` (Sleep timer) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.sleep_toggle` (Sleep toggle) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.snake` (Snake) — luz lateral (灯带) do fornecedor não existe nesta GUI: a aba Iluminação é só o LEDPARAM do teclado
-- `string.snake-55955e` (Snake) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.snake_effect_red_elongated_snake_green_square_food_snake_moves_toward_food_on_eat_food_respawns_randomly_and_snake_grows_moderate_speed` (Snake effect: red elongated snake, green square food; snake moves toward food; on eat, food respawns randomly and snake grows; moderate speed.) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.snake_game` (Snake Game) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.soldier_king` (Soldier King) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.something_went_wrong_on_this_page` (Something went wrong on this page) — não há recarga de página: o app é nativo, não web
-- `string.spectrum_cycle` (Spectrum Cycle) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.speed` (Speed) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.speed-34d368` (Speed +) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.speed-850844` (Speed -) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.spiral` (Spiral) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.spread` (Spread) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.spread-eea40b` (Spread) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.stable_8k` (Stable 8k) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
-- `string.star_attraction` (Star Attraction) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.star_magnetic_shaft` (Star Magnetic Shaft) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.starlight-a72527` (Starlight) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.start_on_boot` (Start on boot) — não há integração de bandeja/auto-start/notificações nesta GUI
 - `string.startup_options` (Startup Options) — não há integração de bandeja/auto-start/notificações nesta GUI
 - `string.static_light_effect_saved_successfully` (Static light effect saved successfully) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
@@ -511,7 +406,6 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.system_switch` (System switch) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.system_wake` (System wake) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.taishan_switch` (Taishan Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.tap_wave` (Tap Wave) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.task_view` (Task View) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.temporarily_unavailable` (Temporarily unavailable) — fechar a janela é do SO; sem diálogo de saída
 - `string.thanos` (Thanos) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
@@ -528,27 +422,19 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.tianba_axis` (Tianba Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.tianqing_pro` (Tianqing Pro) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.to_ensure_the_effective_use_of_the_keyboard_please_perform_a_travel_calibration_before_the_following_situations_occur_1_plug_replace_the_switch_2_upgrade_the_firmware_3_the_keyboard_does_not_work_it_is_recommended_to_perform_travel_calibration_in_wired_mode_wireless_mode_may_have_a_larger_delay_for_travel_calibration` (To ensure the effective use of the keyboard, please perform a travel calibration before the following situations occur: 1. Plug/replace the switch 2. Upgrade the firmware 3. The keyboard does not work * It is recommended to perform travel calibration in wired mode. Wireless mode may have a larger delay for travel calibration.) — nosso método é a varredura 0x1C/0x1E, não o assistente de pressionar tecla por tecla
-- `string.toggle_light_color_type` (Toggle Light Color Type) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.traceless_snowstep` (Traceless Snowstep) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.train` (Train) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.travel_setting_test` (Travel Setting & Test) — recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos
 - `string.ttc_magnet_king` (TTC Magnet King) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.ttc_magnet_king_pro` (TTC Magnet King Pro) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.turn_off_sound_effects` (Turn off sound effects) — não há som na GUI
 - `string.turn_on_sound_effects` (Turn on sound effects) — não há som na GUI
 - `string.ufo_purple` (UFO Purple) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.ultimate_configuration` (Ultimate Configuration) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.ultimate_lighting_atmosphere` (Ultimate Lighting Atmosphere) — não há presets de sensibilidade (só valores por campo)
-- `string.untitled_lighting_effect` (Untitled lighting effect) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.upright` (Upright) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.user` (User) — rótulo solto do dicionário do fornecedor (tecla 50%, fragmento, cor de usuário, kit) sem tela nossa
 - `string.user_image` (User image) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.void_switch` (Void Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.wall_orange_switch` (Wall Orange Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.wasd_swap` (WASD swap) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.water_king_magnetic_shaft` (Water King Magnetic Shaft) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
-- `string.waterfall` (Waterfall) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.wave-559297` (Wave) — luz lateral (灯带) do fornecedor não existe nesta GUI: a aba Iluminação é só o LEDPARAM do teclado
 - `string.wheel_backward` (Wheel Backward) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.wheel_click` (Wheel Click) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.wheel_down` (Wheel Down) — sem equivalente no catálogo HID desta GUI (usage.rs)
@@ -558,7 +444,6 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.wheel_up` (Wheel Up) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.wheel_up-097800` (Wheel Up) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.when_enabled_rapid_trigger_will_only_reset_when_you_completely_release_the_key_when_disabled_it_will_reset_when_you_release_the_key_and_the_switch_passes_the_actuation_point` (When enabled, Rapid Trigger will only reset when you completely release the key. When disabled, it will reset when you release the key and the switch passes the actuation point.) — sem RT contínuo nem modo anti-toque nesta GUI
-- `string.when_rt_stab_is_turned_on_the_algorithm_intervenes_to_enhance_the_stability_of_the_bottom_of_the_switch_the_higher_the_intervention_percentage_the_stronger_the_stability_and_the_delay_will_also_increase` (When RT Stab is turned on, the algorithm intervenes to enhance the stability of the bottom of the switch. The higher the intervention percentage, the stronger the stability, and the delay will also increase.) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.when_turned_on_the_sensor_s_maximum_performance_will_be_brought_into_play_reducing_latency_and_making_the_mouse_track_more_precise_but_it_consumes_more_power` (When turned on, the sensor's maximum performance will be brought into play, reducing latency and making the mouse track more precise, but it consumes more power.) — não há presets de sensibilidade (só valores por campo)
 - `string.white_jade_magnet` (White Jade Magnet) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.white_star` (White Star) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
@@ -573,7 +458,6 @@ Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL),
 - `string.xuhua` (Xuhua) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.xuhua_ice_shine` (Xuhua Ice Shine) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.you_are_currently_in_wireless_mode_reading_device_configuration_may_take_longer_it_is_recommended_to_switch_to_wired_mode_to_continue_this_operation_if_you_still_want_to_continue_please_click_ok` (You are currently in wireless mode. Reading device configuration may take longer. It is recommended to switch to wired mode to continue this operation. If you still want to continue, please click OK.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
-- `string.z_shape` (Z-shape) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.zaodi_axis` (ZaoDi Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.zoom_in` (Zoom In) — aviso de janela/zoom do app web; o egui redimensiona sem aviso
 - `string.zoom_out` (Zoom Out) — aviso de janela/zoom do app web; o egui redimensiona sem aviso

@@ -18,6 +18,8 @@ use epomaker_ops::{
     RestoreReport,
 };
 use royuan_codec::fn_layer::{fn_read_frames, FN_BYTES, FN_PAGES};
+use royuan_codec::kboption;
+use royuan_codec::led::SledParam;
 use royuan_codec::macro_blob::{encode_macro_read, join_macro_pages, MACRO_READ_PAGES};
 use royuan_codec::macro_edit::{Macro, MACRO_SLOTS, SLOT_BYTES};
 use royuan_codec::magnetic::{MagneticField, MagneticModel};
@@ -36,6 +38,10 @@ use crate::recoil_page::{self, RecoilIo, RecoilOutcome, RecoilPlan};
 use crate::writeflow::NullIo;
 use crate::settings::{
     ConfirmedSetting, SettingIo, SettingOutcome, SettingsSnapshot,
+};
+use crate::light_page::{
+    LightVerdict, PowerSaveOutcome, PowerSavePlan, PowerSaveReading, SledOutcome, SledPlan,
+    SledReading,
 };
 
 /// Pages of 64 bytes that make one 512-byte layer.
@@ -455,6 +461,200 @@ pub fn write_setting(accepted: &ConfirmedSetting) -> Result<SettingOutcome, Stri
     let _ = io.transport.get(op::IDENTIFY, &[]);
     std::thread::sleep(Duration::from_millis(10));
     Ok(crate::settings::execute(&mut io, accepted))
+}
+
+// ---------------------------------------------------------------------------
+// Lighting side light: SET_SLEDPARAM 0x08 / GET_SLEDPARAM 0x88
+// ---------------------------------------------------------------------------
+
+/// One `0x88` read. `None` means the board echoed the request — no state, not a
+/// remembered value.
+fn read_sled_on(transport: &Transport, family: Family) -> Result<Option<SledParam>, String> {
+    let request = SledParam::request(family);
+    let reply = transport
+        .exchange_raw(request, 25)
+        .map_err(|error| format!("0x88: {error}"))?;
+    if reply == request {
+        return Ok(None);
+    }
+    SledParam::decode(family, &reply)
+        .map(Some)
+        .map_err(|error| format!("0x88: {error}"))
+}
+
+/// Read the side light of one board.
+pub fn read_sled(
+    vendor_id: u16,
+    product_id: u16,
+    family: Family,
+) -> Result<SledReading, String> {
+    let transport = Transport::open(vendor_id, product_id).map_err(|error| error.to_string())?;
+    let _ = transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    let param = read_sled_on(&transport, family)?;
+    let note = if param.is_some() {
+        "lido de GET_SLEDPARAM 0x88".to_string()
+    } else {
+        "0x88 voltou como o próprio pedido (eco): a placa não devolveu o estado da luz lateral"
+            .to_string()
+    };
+    Ok(SledReading {
+        family,
+        param,
+        note,
+    })
+}
+
+fn sled_text(param: &SledParam) -> String {
+    format!(
+        "{} velocidade {} brilho {} opção {} {} cor {:02x}{:02x}{:02x}",
+        param.effect.key(),
+        param.speed,
+        param.brightness,
+        param.option,
+        if param.dazzle { "dazzle" } else { "fixa" },
+        param.rgb.r,
+        param.rgb.g,
+        param.rgb.b
+    )
+}
+
+/// Send one `SET_SLEDPARAM` frame and read `0x88` back in the same session.
+/// Dry-run returns before any transport is opened.
+pub fn send_sled(plan: &SledPlan) -> Result<SledOutcome, String> {
+    if plan.dry_run {
+        return Ok(SledOutcome::simulated(plan));
+    }
+    let transport =
+        Transport::open(plan.vendor_id, plan.product_id).map_err(|error| error.to_string())?;
+    let _ = transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    let before = read_sled_on(&transport, plan.family)?;
+    transport
+        .send(&plan.frame)
+        .map_err(|error| format!("0x08: {error}"))?;
+    // The vendor's settle time before the read-back.
+    std::thread::sleep(Duration::from_millis(100));
+    let after = read_sled_on(&transport, plan.family)?;
+    let verdict = match after {
+        None => LightVerdict::Unverified,
+        Some(seen) if seen == plan.param => LightVerdict::Verified,
+        Some(seen) => LightVerdict::Mismatch {
+            expected: sled_text(&plan.param),
+            got: sled_text(&seen),
+        },
+    };
+    Ok(SledOutcome {
+        sent: true,
+        before,
+        after,
+        verdict,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Power save: yc500 SET_KBOPTION 0x06 / GET_KBOPTION 0x86,
+// gen2 GET_LEDONOFF 0x85 (read only)
+// ---------------------------------------------------------------------------
+
+/// The `0x85` reply on gen2, or the `0x86` block on yc500.
+pub fn read_power_save(
+    vendor_id: u16,
+    product_id: u16,
+    family: Family,
+) -> Result<PowerSaveReading, String> {
+    let transport = Transport::open(vendor_id, product_id).map_err(|error| error.to_string())?;
+    let _ = transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    match family {
+        Family::Gen2 => {
+            let request = kboption::gen2_power_save_request();
+            let reply = transport
+                .exchange_raw(request, 25)
+                .map_err(|error| format!("0x85: {error}"))?;
+            if reply == request {
+                return Err(
+                    "0x85 voltou como o próprio pedido (eco): a placa não devolveu o power save"
+                        .to_string(),
+                );
+            }
+            let power_save = kboption::decode_gen2_power_save(&reply)
+                .map_err(|error| format!("0x85: {error}"))?;
+            Ok(PowerSaveReading {
+                family,
+                power_save,
+                base: None,
+                read_only: true,
+                opcode: kboption::GEN2_LED_ON_OFF,
+            })
+        }
+        Family::Yc500 => {
+            let channel = 0u8;
+            let request =
+                kboption::encode_get(family, channel).map_err(|error| format!("0x86: {error}"))?;
+            let reply = transport
+                .exchange_raw(request, 25)
+                .map_err(|error| format!("0x86: {error}"))?;
+            if reply == request {
+                return Err(
+                    "0x86 voltou como o próprio pedido (eco): a placa não devolveu o bloco KB option"
+                        .to_string(),
+                );
+            }
+            let option = kboption::decode_get(&reply, channel)
+                .map_err(|error| format!("0x86: {error}"))?;
+            Ok(PowerSaveReading {
+                family,
+                power_save: option.power_save,
+                base: Some(option),
+                read_only: false,
+                opcode: family.options_get(),
+            })
+        }
+    }
+}
+
+/// Send the yc500 `0x06` frame and read `0x86` back. gen2 never has a plan.
+pub fn send_power_save(plan: &PowerSavePlan) -> Result<PowerSaveOutcome, String> {
+    if plan.dry_run {
+        return Ok(PowerSaveOutcome::simulated());
+    }
+    let transport =
+        Transport::open(plan.vendor_id, plan.product_id).map_err(|error| error.to_string())?;
+    let _ = transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    transport
+        .send(&plan.frame)
+        .map_err(|error| format!("0x06: {error}"))?;
+    std::thread::sleep(Duration::from_millis(100));
+    let channel: u8 = plan.base.channel;
+    let request =
+        kboption::encode_get(plan.family, channel).map_err(|error| format!("0x86: {error}"))?;
+    let reply = transport
+        .exchange_raw(request, 25)
+        .map_err(|error| format!("0x86: {error}"))?;
+    if reply == request {
+        return Ok(PowerSaveOutcome {
+            sent: true,
+            after: None,
+            verdict: LightVerdict::Unverified,
+        });
+    }
+    let option = kboption::decode_get(&reply, channel).map_err(|error| format!("0x86: {error}"))?;
+    let after = option.power_save;
+    let verdict = if after == plan.enabled {
+        LightVerdict::Verified
+    } else {
+        LightVerdict::Mismatch {
+            expected: if plan.enabled { "ligado" } else { "desligado" }.to_string(),
+            got: if after { "ligado" } else { "desligado" }.to_string(),
+        }
+    };
+    Ok(PowerSaveOutcome {
+        sent: true,
+        after: Some(after),
+        verdict,
+    })
 }
 
 // ---------------------------------------------------------------------------

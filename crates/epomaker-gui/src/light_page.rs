@@ -2,32 +2,51 @@
 //! and per-key paint.
 //!
 //! Everything this page can offer is assembled from the codec the CLI already
-//! uses — [`royuan_codec::led::LedParam`] for the `SET_LEDPARAM` frame and
+//! uses — [`royuan_codec::led::LedParam`] for the `SET_LEDPARAM` frame,
+//! [`royuan_codec::effects`] for the per-family effect and side-light tables,
+//! [`royuan_codec::kboption`] for the yc500 power-save byte, and
 //! [`royuan_codec::per_key`] for the 3-bytes-per-LED colour layer — and then
-//! handed to the one confirmation dialog. The page itself writes nothing:
+//! handed to the one confirmation dialog.
 //!
-//! * the plan carries the exact 64-byte report, built by the codec;
-//! * [`LightPlan::send`] refuses with a typed error, because this GUI's session
-//!   has no `SET_LEDPARAM` transport route (only `epomaker lighting --yes` has
-//!   one today). Nothing is invented and nothing is sent;
-//! * [`LightPlan::read_state`] refuses the same way for `GET_LEDPARAM` (0x87),
-//!   so the "estado atual" is shown as *not read*, never as a guess;
+//! * the main plan carries the exact `SET_LEDPARAM` report, built by the codec;
+//!   its mode byte is validated against the family's `Effect` table
+//!   (`Effect::from_id`), so an id the board does not accept is a typed refusal,
+//!   never a remapped mode. [`LightPlan::send`] still refuses with a typed
+//!   error, because this GUI has no write route for `0x07`;
+//! * the side-light card builds a [`SledParam`] frame from the family's
+//!   [`SledEffect`] table and sends it through `SET_SLEDPARAM 0x08` on the one
+//!   worker slot, with dry-run and confirmation; `GET_SLEDPARAM 0x88` reads it
+//!   back for comparison;
+//! * power save is a write only on yc500 (`SET_KBOPTION 0x06`, byte 4, every
+//!   other bit from a prior `0x86` read) and a read only on gen2
+//!   (`GET_LEDONOFF 0x85`) — the gen2 switch is drawn disabled instead of
+//!   pretending a setter exists;
+//! * "random colour" is the `SET_LEDPARAM` flags nibble 8, not an effect mode;
+//! * [`LightPlan::read_state`] still refuses `GET_LEDPARAM` (0x87), so the main
+//!   "estado atual" is shown as *not read*, never as a guess;
 //! * a per-key plan is refused before it exists: the registry has no key→LED
 //!   map, and [`royuan_codec::per_key::Layout`] must not be fabricated.
 //!
-//! The refusal is the honest coverage: the fields, the frame, the ranges and
-//! the per-key geometry are real; the missing piece is one session function
-//! this front does not own.
+//! The refusal is the honest coverage: the fields, the frames, the ranges and
+//! the per-key geometry are real; what is still missing is the main `0x07`
+//! write route and the key→LED map, neither of which this front owns.
 
 #[allow(unused_imports)]
 use crate::prelude::*;
 use crate::widgets::canvas;
-use royuan_codec::led::{mode_name, LedFlags, LedParam, Rgb, Speed};
+use royuan_codec::effects::{self, Effect as CodecEffect, SledEffect};
+use royuan_codec::kboption::{self, Yc500KbOption};
+use royuan_codec::led::{mode_name, LedFlags, LedParam, Rgb, SledParam, Speed};
 use royuan_codec::per_key;
+use royuan_codec::{Family, REPORT_LEN};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Modes the vendor effect list publishes (`mode=N` in `epomaker lighting`).
+/// Distinct effects the codec's union table carries in either family.
 pub const EFFECT_COUNT: u8 = 26;
+/// The `SET_LEDPARAM` flags nibble that makes the board walk its own colour
+/// table. It is a **flag**, not a mode: the vendor's "random colour" brush sets
+/// this nibble instead of switching the effect.
+pub const RANDOM_COLOR_FLAG: u8 = 8;
 /// Host speed scale: 0 is the slowest, 4 the fastest; the wire inverts it.
 pub const SPEED_MAX: u8 = 4;
 /// Brightness is a raw byte on the wire.
@@ -39,45 +58,64 @@ pub const COLOUR_MAX: u8 = 255;
 /// Keys the HE65 V2 layout draws (`keygrid::KEYS`), the per-key grid's limit.
 pub const GRID_KEYS: usize = 66;
 
-/// One effect mode, with the label this screen shows.
-///
-/// The name comes from [`royuan_codec::led::mode_name`], so a mode the codec
-/// does not know can never appear here with an invented name.
+/// One effect from the codec's per-family table, with the PT-BR label this
+/// screen shows. Both the id and the effect come from
+/// [`royuan_codec::effects::Effect::table`]; no literal here can add a mode the
+/// board does not accept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Effect {
-    pub mode: u8,
+pub struct EffectOption {
+    pub id: u8,
+    pub effect: CodecEffect,
     pub pt: &'static str,
 }
 
-/// The 26 modes, in wire order, with PT-BR labels.
-pub const EFFECTS: &[Effect] = &[
-    Effect { mode: 0, pt: "Desligado" },
-    Effect { mode: 1, pt: "Estático" },
-    Effect { mode: 2, pt: "Respiração" },
-    Effect { mode: 3, pt: "Espectro" },
-    Effect { mode: 4, pt: "Onda" },
-    Effect { mode: 5, pt: "Ondulação" },
-    Effect { mode: 6, pt: "Pontos estelares" },
-    Effect { mode: 7, pt: "Fluxo" },
-    Effect { mode: 8, pt: "Sombra de tecla" },
-    Effect { mode: 9, pt: "Camadas" },
-    Effect { mode: 10, pt: "Senoide" },
-    Effect { mode: 11, pt: "Mola" },
-    Effect { mode: 12, pt: "Néon" },
-    Effect { mode: 13, pt: "Figura do usuário" },
-    Effect { mode: 14, pt: "Radiante" },
-    Effect { mode: 15, pt: "Laço" },
-    Effect { mode: 16, pt: "Grade de cores" },
-    Effect { mode: 17, pt: "Neve" },
-    Effect { mode: 18, pt: "Meteoro" },
-    Effect { mode: 19, pt: "Neve silenciosa" },
-    Effect { mode: 20, pt: "Segue música" },
-    Effect { mode: 21, pt: "Cor da tela" },
-    Effect { mode: 22, pt: "Segue música 2" },
-    Effect { mode: 23, pt: "Trem" },
-    Effect { mode: 24, pt: "Sem fim" },
-    Effect { mode: 25, pt: "Cor do usuário" },
-];
+/// PT-BR label for one codec variant. A new variant in the codec is a compile
+/// error here, so the screen can never silently drop an effect.
+pub fn effect_pt(effect: CodecEffect) -> &'static str {
+    match effect {
+        CodecEffect::Off => "Desligado",
+        CodecEffect::AlwaysOn => "Estático",
+        CodecEffect::Breathing => "Respiração",
+        CodecEffect::SpectrumCycle => "Espectro",
+        CodecEffect::Wave => "Onda",
+        CodecEffect::Ripple => "Ondulação",
+        CodecEffect::Starlight => "Pontos estelares",
+        CodecEffect::Stream => "Fluxo",
+        CodecEffect::Shadow => "Sombra de tecla",
+        CodecEffect::MountainWave => "Camadas",
+        CodecEffect::SineWave => "Senoide",
+        CodecEffect::ColorSpring => "Mola",
+        CodecEffect::FlowerWave => "Néon",
+        CodecEffect::Custom => "Figura do usuário",
+        CodecEffect::KillTwoBirds => "Radiante",
+        CodecEffect::CircleWave => "Laço",
+        CodecEffect::ColorfulCross => "Grade de cores",
+        CodecEffect::SnowFall => "Neve",
+        CodecEffect::Meteor => "Meteoro",
+        CodecEffect::TracelessSnowstep => "Neve silenciosa",
+        CodecEffect::MusicFollow3 => "Segue música 3",
+        CodecEffect::LightShadow => "Sombra de luz",
+        CodecEffect::MusicFollow2 => "Segue música 2",
+        CodecEffect::Train => "Trem",
+        CodecEffect::Endless => "Sem fim",
+        CodecEffect::UserColor => "Cor do usuário",
+    }
+}
+
+/// The effects the family's mode byte accepts, in codec table order.
+///
+/// yc500 carries `LightUserColor` at `66`; ids `25..=65` do not exist there, so
+/// they simply never appear in this list. gen2 keeps the contiguous `0..=25`.
+pub fn effect_options(family: Family) -> Vec<EffectOption> {
+    CodecEffect::table(family)
+        .into_iter()
+        .map(|(id, effect)| EffectOption {
+            id,
+            effect,
+            pt: effect_pt(effect),
+        })
+        .collect()
+}
 
 /// A named starting point: the operator copies it into the form, then confirms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,16 +125,16 @@ pub struct Preset {
     pub speed: u8,
     pub brightness: u8,
     pub rgb: [u8; 3],
-    pub rainbow: bool,
+    pub random_color: bool,
 }
 
 /// Five presets, all inside the ranges the fields accept.
 pub const PRESETS: &[Preset] = &[
-    Preset { name: "Branco fixo", effect: 1, speed: 2, brightness: 4, rgb: [0xFF, 0xFF, 0xFF], rainbow: false },
-    Preset { name: "Respiração azul", effect: 2, speed: 2, brightness: 128, rgb: [0x00, 0x00, 0xFF], rainbow: false },
-    Preset { name: "Onda arco-íris", effect: 4, speed: 2, brightness: 4, rgb: [0xFF, 0xFF, 0xFF], rainbow: true },
-    Preset { name: "Estrelas", effect: 6, speed: 1, brightness: 200, rgb: [0xFF, 0xFF, 0xFF], rainbow: true },
-    Preset { name: "Desligado", effect: 0, speed: 0, brightness: 0, rgb: [0x00, 0x00, 0x00], rainbow: false },
+    Preset { name: "Branco fixo", effect: 1, speed: 2, brightness: 4, rgb: [0xFF, 0xFF, 0xFF], random_color: false },
+    Preset { name: "Respiração azul", effect: 2, speed: 2, brightness: 128, rgb: [0x00, 0x00, 0xFF], random_color: false },
+    Preset { name: "Onda aleatória", effect: 4, speed: 2, brightness: 4, rgb: [0xFF, 0xFF, 0xFF], random_color: true },
+    Preset { name: "Estrelas", effect: 6, speed: 1, brightness: 200, rgb: [0xFF, 0xFF, 0xFF], random_color: true },
+    Preset { name: "Desligado", effect: 0, speed: 0, brightness: 0, rgb: [0x00, 0x00, 0x00], random_color: false },
 ];
 
 /// The vendor's own words for this screen, next to the label that shows them.
@@ -181,15 +219,28 @@ pub enum LightField {
 }
 
 impl LightField {
-    pub fn max(self) -> u8 {
+    /// Ceiling of a numeric field for one family.
+    ///
+    /// `Effect` has no contiguous range: its ids are the codec's table, so it
+    /// reports the largest id the family carries and [`LightDraft::set_field`]
+    /// validates each gap through [`CodecEffect::from_id`].
+    pub fn max_for(self, family: Family) -> u8 {
         match self {
-            LightField::Effect => EFFECT_COUNT - 1,
+            LightField::Effect => effect_options(family)
+                .iter()
+                .map(|option| option.id)
+                .max()
+                .unwrap_or(0),
             LightField::Speed => SPEED_MAX,
             LightField::Brightness | LightField::Red | LightField::Green | LightField::Blue => {
                 COLOUR_MAX
             }
             LightField::Option => OPTION_MAX,
         }
+    }
+
+    pub fn max(self) -> u8 {
+        self.max_for(Family::Gen2)
     }
 
     pub fn label(self) -> &'static str {
@@ -223,6 +274,28 @@ pub enum LightError {
     },
     /// The codec refused to encode (a speed byte, an option nibble).
     Codec(String),
+    /// The family's effect table has no such mode id; nothing was remapped.
+    EffectRefused {
+        id: u8,
+        family: &'static str,
+        allowed: &'static str,
+    },
+    /// The family's side-light table has no such effect.
+    SledRefused {
+        effect: &'static str,
+        family: &'static str,
+    },
+    /// The family's side-light table has no such id.
+    SledIdRefused {
+        id: u8,
+        family: &'static str,
+        allowed: &'static str,
+    },
+    /// gen2 exposes power save only as the `0x85` read.
+    PowerSaveReadOnly { family: &'static str, opcode: u8 },
+    /// The yc500 `0x06` block must be read before a power-save write can keep
+    /// the other bits intact.
+    PowerSaveBaseMissing,
     /// This GUI has no session route for the operation; nothing was sent.
     NoEnginePath {
         operation: &'static str,
@@ -252,6 +325,39 @@ impl std::fmt::Display for LightError {
                 field.label()
             ),
             LightError::Codec(error) => write!(f, "o codec recusou o frame: {error}"),
+            LightError::EffectRefused {
+                id,
+                family,
+                allowed,
+            } => write!(
+                f,
+                "efeito {id} não existe na tabela do {family} (ids {allowed}); o modo não foi \
+                 inventado nem remapeado"
+            ),
+            LightError::SledRefused { effect, family } => write!(
+                f,
+                "luz lateral {effect} não existe na tabela do {family}; nenhum id foi inventado"
+            ),
+            LightError::SledIdRefused {
+                id,
+                family,
+                allowed,
+            } => write!(
+                f,
+                "luz lateral id {id} não existe na tabela do {family} (ids {allowed}); nenhum \
+                 id foi inventado"
+            ),
+            LightError::PowerSaveReadOnly { family, opcode } => write!(
+                f,
+                "power save no {family} é somente leitura (GET_LEDONOFF 0x{opcode:02x}): o \
+                 vendor não implementa um setter aqui, então nenhum controle de escrita é \
+                 oferecido"
+            ),
+            LightError::PowerSaveBaseMissing => write!(
+                f,
+                "leia o bloco KB option (0x86) antes de escrever power save: a escrita mantém \
+                 todos os outros bits, e sem a leitura eles seriam inventados"
+            ),
             LightError::NoEnginePath { operation, opcode } => write!(
                 f,
                 "{operation} (0x{opcode:02x}) não tem rota nesta GUI: o plano foi montado, \
@@ -288,7 +394,8 @@ pub struct LightDraft {
     pub brightness: u8,
     pub option: u8,
     pub rgb: [u8; 3],
-    pub rainbow: bool,
+    /// The `SET_LEDPARAM` flags nibble 8: the board walks its own colour table.
+    pub random_color: bool,
     /// Page-local safety switch; the shell's dry-run is OR-ed with it.
     pub dry_run: bool,
     /// Keygrid slots the operator picked (multi-selection).
@@ -309,7 +416,7 @@ impl Default for LightDraft {
             brightness: 4,
             option: 0,
             rgb: [0xFF, 0xFF, 0xFF],
-            rainbow: true,
+            random_color: true,
             dry_run: true,
             selected: BTreeSet::new(),
             key_colours: BTreeMap::new(),
@@ -319,20 +426,55 @@ impl Default for LightDraft {
 }
 
 impl LightDraft {
-    /// Validate one field and store it. `max + 1` is a typed refusal, not a
-    /// clamp: a clamped value would send a colour the operator never chose.
-    pub fn set_field(&mut self, field: LightField, value: u16) -> Result<u8, LightError> {
-        let max = field.max();
-        if value > u16::from(max) {
+    /// The codec's effect for the current id in this family, or a typed
+    /// refusal. This is the one place the mode byte is checked against the
+    /// vendor table, so a stale id from another family cannot slip through.
+    pub fn effect(&self, family: Family) -> Result<CodecEffect, LightError> {
+        CodecEffect::from_id(family, self.effect).map_err(|_| LightError::EffectRefused {
+            id: self.effect,
+            family: family.name(),
+            allowed: effects::mode_range(family),
+        })
+    }
+
+    /// Whether the current mode id exists in the family's table.
+    pub fn effect_valid(&self, family: Family) -> bool {
+        self.effect(family).is_ok()
+    }
+
+    /// Validate one field and store it. A value the wire or the family table
+    /// does not accept is a typed refusal, not a clamp: a clamped value would
+    /// send a colour or a mode the operator never chose.
+    pub fn set_field(
+        &mut self,
+        family: Family,
+        field: LightField,
+        value: u16,
+    ) -> Result<u8, LightError> {
+        let byte = u8::try_from(value).map_err(|_| LightError::FieldRange {
+            field,
+            value,
+            max: field.max_for(family),
+        })?;
+        if field == LightField::Effect {
+            CodecEffect::from_id(family, byte).map_err(|_| LightError::EffectRefused {
+                id: byte,
+                family: family.name(),
+                allowed: effects::mode_range(family),
+            })?;
+            self.effect = byte;
+            return Ok(byte);
+        }
+        let max = field.max_for(family);
+        if byte > max {
             return Err(LightError::FieldRange {
                 field,
                 value,
                 max,
             });
         }
-        let byte = value as u8;
         match field {
-            LightField::Effect => self.effect = byte,
+            LightField::Effect => unreachable!("handled above"),
             LightField::Speed => self.speed = byte,
             LightField::Brightness => self.brightness = byte,
             LightField::Option => self.option = byte,
@@ -343,11 +485,14 @@ impl LightDraft {
         Ok(byte)
     }
 
-    /// The codec parameter this draft stands for.
-    pub fn param(&self) -> Result<LedParam, LightError> {
+    /// The codec parameter this draft stands for, with the mode byte validated
+    /// against the family's `Effect` table.
+    pub fn param(&self, family: Family) -> Result<LedParam, LightError> {
+        self.effect(family)?;
         let speed = Speed::from_host(self.speed).map_err(|error| LightError::Codec(error.to_string()))?;
-        let flags = if self.rainbow {
-            LedFlags::Rainbow
+        let flags = if self.random_color {
+            // Random colour is this nibble, never a mode of its own.
+            LedFlags::from_code(RANDOM_COLOR_FLAG)
         } else {
             LedFlags::Fixed
         };
@@ -367,7 +512,7 @@ impl LightDraft {
         self.speed = preset.speed;
         self.brightness = preset.brightness;
         self.rgb = preset.rgb;
-        self.rainbow = preset.rainbow;
+        self.random_color = preset.random_color;
     }
 
     /// Paint every selected key with [`LightDraft::key_colour`].
@@ -450,9 +595,9 @@ impl LightPlan {
         dry_run: bool,
     ) -> Result<Self, LightError> {
         let (vendor_id, product_id, model, family) = Self::context(board)?;
-        let param = draft.param()?;
+        let param = draft.param(family)?;
         let frame = param
-            .encode_set(family)
+            .encode_set_checked(family)
             .map_err(|error| LightError::Codec(error.to_string()))?;
         Ok(Self {
             vendor_id,
@@ -509,11 +654,11 @@ impl LightPlan {
             .unwrap_or_default()
     }
 
-    /// Mode plus the codec's own wire name.
+    /// The codec's own name for the mode this plan carries.
     pub fn effect_text(&self) -> String {
-        match mode_name(self.param.mode) {
-            Some(name) => format!("{} ({})", self.param.mode, name),
-            None => format!("{} (modo desconhecido)", self.param.mode),
+        match CodecEffect::from_id(self.family, self.param.mode) {
+            Ok(effect) => format!("{} · {} ({})", self.param.mode, effect.en(), effect.key()),
+            Err(_) => format!("{} (modo fora da tabela)", self.param.mode),
         }
     }
 
@@ -532,6 +677,295 @@ impl LightPlan {
     }
 }
 
+/// One side-light write (`SET_SLEDPARAM 0x08`), before it becomes a frame.
+///
+/// The effect is the codec's [`SledEffect`]; the id it becomes is resolved per
+/// family at plan time, so an effect the board's side light does not carry is a
+/// typed refusal instead of a remapped byte.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SledDraft {
+    pub effect: SledEffect,
+    pub speed: u8,
+    pub brightness: u8,
+    pub option: u8,
+    /// The vendor's `dazzle`: the board walks its own colour table.
+    pub dazzle: bool,
+    pub rgb: [u8; 3],
+    pub dry_run: bool,
+}
+
+impl Default for SledDraft {
+    fn default() -> Self {
+        Self {
+            effect: SledEffect::Breathing,
+            speed: 2,
+            brightness: 128,
+            option: 0,
+            dazzle: false,
+            rgb: [0xFF, 0xFF, 0xFF],
+            dry_run: true,
+        }
+    }
+}
+
+impl SledDraft {
+    /// The wire id this effect has in the family, or the typed refusal.
+    pub fn effect_id(&self, family: Family) -> Result<u8, LightError> {
+        self.effect.id(family).map_err(|_| LightError::SledRefused {
+            effect: self.effect.key(),
+            family: family.name(),
+        })
+    }
+
+    /// Choose an effect by id, refusing an id the family never sends.
+    pub fn set_effect(&mut self, family: Family, id: u8) -> Result<SledEffect, LightError> {
+        let effect = SledEffect::from_id(family, id).map_err(|_| LightError::SledIdRefused {
+            id,
+            family: family.name(),
+            allowed: effects::sled_range(family),
+        })?;
+        self.effect = effect;
+        Ok(effect)
+    }
+
+    /// The codec parameter this draft stands for.
+    pub fn param(&self) -> SledParam {
+        SledParam::new(
+            self.effect,
+            self.speed,
+            self.brightness,
+            self.option,
+            self.dazzle,
+            Rgb::new(self.rgb[0], self.rgb[1], self.rgb[2]),
+        )
+    }
+}
+
+/// How a side-light / power-save write ended, without dressing a simulation as
+/// a confirmation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LightVerdict {
+    /// Dry-run: the frame was drawn, nothing was sent.
+    Simulated,
+    /// Sent and the read-back matched every field.
+    Verified,
+    /// Sent, but this build has no way to compare (kept honest).
+    Unverified,
+    /// Sent and the read-back disagreed.
+    Mismatch { expected: String, got: String },
+}
+
+/// What a side-light send produced.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SledOutcome {
+    pub sent: bool,
+    pub before: Option<SledParam>,
+    pub after: Option<SledParam>,
+    pub verdict: LightVerdict,
+}
+
+impl SledOutcome {
+    /// A dry-run outcome: no transport was opened.
+    pub fn simulated(plan: &SledPlan) -> Self {
+        Self {
+            sent: false,
+            before: plan.before,
+            after: None,
+            verdict: LightVerdict::Simulated,
+        }
+    }
+
+    pub fn describe(&self) -> String {
+        match &self.verdict {
+            LightVerdict::Simulated => "simulado (nenhum frame enviado)".to_string(),
+            LightVerdict::Verified => "enviado; a leitura de volta confere".to_string(),
+            LightVerdict::Unverified => "enviado; sem leitura de volta".to_string(),
+            LightVerdict::Mismatch { expected, got } => {
+                format!("enviado; a leitura de volta não confere — esperado {expected}, lido {got}")
+            }
+        }
+    }
+}
+
+/// Everything the side-light confirmation needs, plus the exact frame.
+#[derive(Clone, Debug)]
+pub struct SledPlan {
+    pub vendor_id: u16,
+    pub product_id: u16,
+    pub model: String,
+    pub family: Family,
+    pub param: SledParam,
+    pub before: Option<SledParam>,
+    pub frame: [u8; REPORT_LEN],
+    pub dry_run: bool,
+}
+
+impl SledPlan {
+    /// Build the one-frame side-light plan. The effect id is resolved by the
+    /// codec for this family; an effect only the other family carries is
+    /// [`LightError::SledRefused`], never a remapped byte.
+    pub fn prepare(
+        board: Option<&BoardInfo>,
+        draft: &SledDraft,
+        before: Option<SledParam>,
+        dry_run: bool,
+    ) -> Result<Self, LightError> {
+        let (vendor_id, product_id, model, family) = LightPlan::context(board)?;
+        draft.effect_id(family)?;
+        let param = draft.param();
+        let frame = param.encode_set(family).map_err(|error| match error {
+            royuan_codec::Error::EffectUnavailable { effect, family } => {
+                LightError::SledRefused { effect, family }
+            }
+            other => LightError::Codec(other.to_string()),
+        })?;
+        Ok(Self {
+            vendor_id,
+            product_id,
+            model,
+            family,
+            param,
+            before,
+            frame,
+            dry_run,
+        })
+    }
+
+    /// The 9 bytes the command uses, as hex.
+    pub fn frame_hex(&self) -> String {
+        frame::hex(&self.frame[..royuan_codec::led::LED_FRAME_USED])
+    }
+
+    pub fn describe(&self) -> String {
+        format!(
+            "luz lateral {} ({}), velocidade {}, brilho {}, opção {}, {}, cor {:02x}{:02x}{:02x}",
+            self.param.effect.key(),
+            self.param.effect.en(),
+            self.param.speed,
+            self.param.brightness,
+            self.param.option,
+            if self.param.dazzle { "dazzle" } else { "cor fixa" },
+            self.param.rgb.r,
+            self.param.rgb.g,
+            self.param.rgb.b
+        )
+    }
+}
+
+/// What was read from the side light. `None` means the board answered with the
+/// request echoed (no state), not a remembered value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SledReading {
+    pub family: Family,
+    pub param: Option<SledParam>,
+    pub note: String,
+}
+
+/// A full power-save read: yc500 also carries the `0x06` block so a later
+/// write can keep every other bit; gen2 is marked read-only.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PowerSaveReading {
+    pub family: Family,
+    pub power_save: bool,
+    pub base: Option<Yc500KbOption>,
+    pub read_only: bool,
+    pub opcode: u8,
+}
+
+/// Whether power save is writable on this family. gen2 is read-only: the vendor
+/// class implements `setKbPowerSaveMode` as a stub, so the UI must not show a
+/// control that pretends otherwise.
+pub fn power_save_read_only(family: Family) -> bool {
+    family == Family::Gen2
+}
+
+/// A yc500 power-save write (`SET_KBOPTION 0x06`, byte 4 only changed).
+#[derive(Clone, Debug)]
+pub struct PowerSavePlan {
+    pub vendor_id: u16,
+    pub product_id: u16,
+    pub model: String,
+    pub family: Family,
+    /// The `0x06` block read from the board; every other bit is preserved.
+    pub base: Yc500KbOption,
+    pub enabled: bool,
+    pub frame: [u8; REPORT_LEN],
+    pub dry_run: bool,
+}
+
+impl PowerSavePlan {
+    /// Build the write. gen2 is refused with [`LightError::PowerSaveReadOnly`];
+    /// yc500 needs the block read first, or [`LightError::PowerSaveBaseMissing`]
+    /// instead of a default that would clobber the other bits.
+    pub fn prepare(
+        board: Option<&BoardInfo>,
+        base: Option<&Yc500KbOption>,
+        enabled: bool,
+        dry_run: bool,
+    ) -> Result<Self, LightError> {
+        let (vendor_id, product_id, model, family) = LightPlan::context(board)?;
+        if power_save_read_only(family) {
+            return Err(LightError::PowerSaveReadOnly {
+                family: family.name(),
+                opcode: kboption::GEN2_LED_ON_OFF,
+            });
+        }
+        let base = *base.ok_or(LightError::PowerSaveBaseMissing)?;
+        let frame = kboption::encode_power_save(family, &base, enabled)
+            .map_err(|error| LightError::Codec(error.to_string()))?;
+        Ok(Self {
+            vendor_id,
+            product_id,
+            model,
+            family,
+            base,
+            enabled,
+            frame,
+            dry_run,
+        })
+    }
+
+    pub fn frame_hex(&self) -> String {
+        frame::hex(&self.frame[..royuan_codec::led::LED_FRAME_USED])
+    }
+
+    pub fn describe(&self) -> String {
+        format!(
+            "power save {} (SET_KBOPTION 0x06, byte 4; os outros bits vêm da leitura)",
+            if self.enabled { "ligado" } else { "desligado" }
+        )
+    }
+}
+
+/// What a power-save send produced.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PowerSaveOutcome {
+    pub sent: bool,
+    pub after: Option<bool>,
+    pub verdict: LightVerdict,
+}
+
+impl PowerSaveOutcome {
+    pub fn simulated() -> Self {
+        Self {
+            sent: false,
+            after: None,
+            verdict: LightVerdict::Simulated,
+        }
+    }
+
+    pub fn describe(&self) -> String {
+        match &self.verdict {
+            LightVerdict::Simulated => "simulado (nenhum frame enviado)".to_string(),
+            LightVerdict::Verified => "enviado; a leitura de volta confere".to_string(),
+            LightVerdict::Unverified => "enviado; sem leitura de volta".to_string(),
+            LightVerdict::Mismatch { expected, got } => {
+                format!("enviado; a leitura de volta não confere — esperado {expected}, lido {got}")
+            }
+        }
+    }
+}
+
 /// What the page asks the shell to do after the frame is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LightRequest {
@@ -541,6 +975,14 @@ pub(crate) enum LightRequest {
     Plan,
     /// Build a per-key plan (refused: no key→LED map).
     PlanPerKey,
+    /// Read the side light with `GET_SLEDPARAM 0x88`.
+    ReadSled,
+    /// Build the side-light plan and open the confirmation.
+    PlanSled,
+    /// Read power save: yc500 `0x86`, gen2 `0x85`.
+    ReadPowerSave,
+    /// Build the yc500 power-save plan and open the confirmation.
+    PlanPowerSave,
 }
 
 /// The page's own state.
@@ -563,6 +1005,18 @@ pub(crate) struct LightPage {
     /// Where the current press started, so a click stays a click and only a
     /// real drag becomes a stroke.
     pub(crate) ink_press: Option<egui::Pos2>,
+    /// The side-light form, its last read and its last outcome.
+    pub(crate) sled: SledDraft,
+    pub(crate) sled_hs: canvas::Hs,
+    pub(crate) sled_reading: Option<SledReading>,
+    pub(crate) sled_outcome: Option<SledOutcome>,
+    pub(crate) sled_error: Option<String>,
+    /// Last power-save read (gen2 read-only, yc500 with the `0x06` block).
+    pub(crate) power_save: Option<PowerSaveReading>,
+    pub(crate) power_save_error: Option<String>,
+    /// The yc500 switch the operator wants; only turned into a frame on plan.
+    pub(crate) power_save_desired: bool,
+    pub(crate) power_save_outcome: Option<PowerSaveOutcome>,
 }
 
 impl Default for LightPage {
@@ -578,6 +1032,15 @@ impl Default for LightPage {
             notice: None,
             ink: canvas::Freehand::default(),
             ink_press: None,
+            sled_hs: canvas::Hs::from_rgb([0xFF, 0xFF, 0xFF]),
+            sled: SledDraft::default(),
+            sled_reading: None,
+            sled_outcome: None,
+            sled_error: None,
+            power_save: None,
+            power_save_error: None,
+            power_save_desired: false,
+            power_save_outcome: None,
         }
     }
 }
@@ -639,7 +1102,7 @@ impl LightPage {
         });
         ui.add_space(theme.spacing.sm);
 
-        if family.is_none() {
+        let Some(family) = family else {
             ui.label(
                 RichText::new(
                     "Esta placa não fala gen2/yc500: o SET_LEDPARAM 0x07 é da família ROYUAN e \
@@ -649,26 +1112,48 @@ impl LightPage {
                 .color(p.warn),
             );
             return None;
-        }
+        };
 
         widgets::card(
             ui,
             theme,
             "Efeito",
-            Some("os 26 modos do vendor, na ordem do fio"),
+            Some("a tabela do codec para esta família, na ordem do fio"),
             |ui| {
                 egui::ComboBox::from_id_salt("luz-efeito")
-                    .width(280.0)
-                    .selected_text(effect_label(self.draft.effect))
+                    .width(300.0)
+                    .selected_text(effect_label(family, self.draft.effect))
                     .show_ui(ui, |ui| {
-                        for effect in EFFECTS {
-                            ui.selectable_value(
-                                &mut self.draft.effect,
-                                effect.mode,
-                                format!("{:02} · {}", effect.mode, effect.pt),
-                            );
+                        for option in effect_options(family) {
+                            if ui
+                                .selectable_label(
+                                    self.draft.effect == option.id,
+                                    format!("{:02} · {}", option.id, option.pt),
+                                )
+                                .clicked()
+                            {
+                                if let Err(error) = self.draft.set_field(
+                                    family,
+                                    LightField::Effect,
+                                    u16::from(option.id),
+                                ) {
+                                    self.notice = Some((false, error.to_string()));
+                                }
+                            }
                         }
                     });
+                if !self.draft.effect_valid(family) {
+                    ui.label(
+                        RichText::new(format!(
+                            "modo {} não existe no {}: o plano vai recusar até escolher um id da \
+                             tabela",
+                            self.draft.effect,
+                            family.name()
+                        ))
+                        .small()
+                        .color(p.warn),
+                    );
+                }
                 ui.add_space(4.0);
                 ui.add(
                     egui::Slider::new(&mut self.draft.speed, 0..=SPEED_MAX)
@@ -721,16 +1206,198 @@ impl LightPage {
                     widgets::pill(ui, theme, "branco", PillTone::Info);
                 }
             });
-            widgets::switch(ui, theme, &mut self.draft.rainbow, "Arco-íris (flags 8)");
+            widgets::switch(ui, theme, &mut self.draft.random_color, "Cor aleatória (flag 8)");
             ui.label(
                 RichText::new(
-                    "Com arco-íris ligado a placa percorre a própria tabela de cores; o RGB do \
-                     pacote só vale com flags 7 (cor fixa).",
+                    "Cor aleatória é o nibble 8 dos flags do LEDPARAM, não um modo: ligada, a placa \
+                     percorre a própria tabela de cores; o RGB do pacote só vale com flags 7.",
                 )
                 .small()
                 .color(p.text_muted),
             );
         });
+        ui.add_space(theme.spacing.sm);
+
+        widgets::card(
+            ui,
+            theme,
+            "Luz lateral (SET_SLEDPARAM 0x08)",
+            Some("tabela própria por família; os ids divergem"),
+            |ui| {
+                let table = SledEffect::table(family);
+                egui::ComboBox::from_id_salt("luz-lateral-efeito")
+                    .width(300.0)
+                    .selected_text(format!(
+                        "{:02} · {}",
+                        table
+                            .iter()
+                            .find(|(_, effect)| *effect == self.sled.effect)
+                            .map(|(id, _)| *id)
+                            .unwrap_or(255),
+                        self.sled.effect.en()
+                    ))
+                    .show_ui(ui, |ui| {
+                        for (id, effect) in table {
+                            if ui
+                                .selectable_label(
+                                    self.sled.effect == effect,
+                                    format!("{id:02} · {} ({})", effect.en(), effect.key()),
+                                )
+                                .clicked()
+                            {
+                                self.sled.effect = effect;
+                            }
+                        }
+                    });
+                ui.add(
+                    egui::Slider::new(&mut self.sled.speed, 0..=SPEED_MAX)
+                        .text("Velocidade (literal, sem inversão)"),
+                );
+                ui.add(
+                    egui::Slider::new(&mut self.sled.brightness, 0..=BRIGHTNESS_MAX)
+                        .text("Brilho (0–255)"),
+                );
+                ui.horizontal(|ui| {
+                    let mut field = canvas::NumberField::new(
+                        i64::from(self.sled.option),
+                        0,
+                        i64::from(OPTION_MAX),
+                    );
+                    if canvas::number_field(ui, theme, "sled-opcao", &mut field, "opção").changed() {
+                        if let Ok(value) = u8::try_from(field.value) {
+                            self.sled.option = value;
+                        }
+                    }
+                    let mut hs = self.sled_hs;
+                    if canvas::color_picker(ui, theme, "cor-sled", &mut hs).changed() {
+                        self.sled_hs = hs;
+                        self.sled.rgb = hs.to_rgb();
+                    }
+                });
+                widgets::switch(ui, theme, &mut self.sled.dazzle, "dazzle (tabela própria de cor)");
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    if ui.button("Ler luz lateral (0x88)").clicked() {
+                        request = Some(LightRequest::ReadSled);
+                    }
+                    if widgets::primary_button(ui, theme, "Montar plano da luz lateral").clicked() {
+                        request = Some(LightRequest::PlanSled);
+                    }
+                });
+                if let Some(reading) = &self.sled_reading {
+                    match reading.param {
+                        Some(param) => {
+                            ui.label(
+                                RichText::new(format!(
+                                    "lido: {} · velocidade {} · brilho {} · cor {:02x}{:02x}{:02x}",
+                                    param.effect.key(),
+                                    param.speed,
+                                    param.brightness,
+                                    param.rgb.r,
+                                    param.rgb.g,
+                                    param.rgb.b
+                                ))
+                                .small()
+                                .color(p.ok),
+                            );
+                        }
+                        None => {
+                            ui.label(RichText::new(&reading.note).small().color(p.warn));
+                        }
+                    }
+                }
+                if let Some(error) = &self.sled_error {
+                    ui.label(RichText::new(error).small().color(p.warn));
+                }
+                if let Some(outcome) = &self.sled_outcome {
+                    ui.label(
+                        RichText::new(format!("último envio: {}", outcome.describe()))
+                            .small()
+                            .color(p.text_muted),
+                    );
+                }
+            },
+        );
+        ui.add_space(theme.spacing.sm);
+
+        widgets::card(
+            ui,
+            theme,
+            "Power save",
+            Some("yc500 escreve em SET_KBOPTION 0x06 · gen2 só lê GET_LEDONOFF 0x85"),
+            |ui| {
+                ui.horizontal(|ui| {
+                    if ui.button("Ler estado").clicked() {
+                        request = Some(LightRequest::ReadPowerSave);
+                    }
+                    if let Some(reading) = &self.power_save {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} — lido de 0x{:02x}{}",
+                                if reading.power_save { "ligado" } else { "desligado" },
+                                reading.opcode,
+                                if reading.read_only { " (somente leitura)" } else { "" }
+                            ))
+                            .small()
+                            .color(p.ok),
+                        );
+                    } else if let Some(error) = &self.power_save_error {
+                        ui.label(RichText::new(error).small().color(p.warn));
+                    }
+                });
+                if power_save_read_only(family) {
+                    // No fake control: the switch is drawn disabled and reads
+                    // only what the 0x85 GET returned.
+                    let mut shown = self
+                        .power_save
+                        .as_ref()
+                        .map(|reading| reading.power_save)
+                        .unwrap_or(false);
+                    ui.add_enabled(
+                        false,
+                        egui::Checkbox::new(&mut shown, "Power save (somente leitura no gen2)"),
+                    );
+                    ui.label(
+                        RichText::new(
+                            "O gen2 publica apenas GET_LEDONOFF 0x85; o setter do vendor é um \
+                             stub, então nenhum controle de escrita é oferecido.",
+                        )
+                        .small()
+                        .color(p.text_muted),
+                    );
+                } else {
+                    let base_ready = self
+                        .power_save
+                        .as_ref()
+                        .and_then(|reading| reading.base.as_ref())
+                        .is_some();
+                    widgets::switch(ui, theme, &mut self.power_save_desired, "Power save");
+                    if !base_ready {
+                        ui.label(
+                            RichText::new(
+                                "leia o bloco KB option (0x86) antes: a escrita muda só o byte 4 \
+                                 e preserva os outros bits",
+                            )
+                            .small()
+                            .color(p.warn),
+                        );
+                    }
+                    if ui
+                        .add_enabled(base_ready, egui::Button::new("Montar plano de power save"))
+                        .clicked()
+                    {
+                        request = Some(LightRequest::PlanPowerSave);
+                    }
+                }
+                if let Some(outcome) = &self.power_save_outcome {
+                    ui.label(
+                        RichText::new(format!("último envio: {}", outcome.describe()))
+                            .small()
+                            .color(p.text_muted),
+                    );
+                }
+            },
+        );
         ui.add_space(theme.spacing.sm);
 
         widgets::card(ui, theme, "Presets", Some("copiam valores para o formulário"), |ui| {
@@ -971,11 +1638,18 @@ impl LightPage {
     }
 }
 
-/// The label for a mode, falling back to the codec's wire name.
-pub fn effect_label(mode: u8) -> String {
-    match EFFECTS.iter().find(|effect| effect.mode == mode) {
-        Some(effect) => effect.pt.to_string(),
-        None => mode_name(mode).unwrap_or("desconhecido").to_string(),
+/// The label for a mode in one family, falling back to the codec's wire name
+/// for an id that belongs to the other family's table.
+pub fn effect_label(family: Family, id: u8) -> String {
+    if let Some(option) = effect_options(family)
+        .into_iter()
+        .find(|option| option.id == id)
+    {
+        return option.pt.to_string();
+    }
+    match mode_name(id) {
+        Some(name) => format!("{id:02} · {name} (fora desta família)"),
+        None => format!("{id:02} · fora da tabela"),
     }
 }
 
@@ -1040,6 +1714,101 @@ pub(crate) fn confirm_view_light(plan: &LightPlan) -> ConfirmView {
     view
 }
 
+/// The dialog for the side-light frame.
+pub(crate) fn confirm_view_sled(plan: &SledPlan) -> ConfirmView {
+    let primary = if plan.dry_run {
+        confirm_send_label(true).to_string()
+    } else {
+        "Enviar 1 frame".to_string()
+    };
+    let mut view = ConfirmView::new(format!("luz lateral · {}", plan.model), primary)
+        .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
+        .row("família", plan.family.name().to_string())
+        .row(
+            "efeito",
+            format!(
+                "{} · {}",
+                plan.param.effect.en(),
+                plan.param.effect.key()
+            ),
+        )
+        .row(
+            "id de fio",
+            plan.param
+                .effect
+                .id(plan.family)
+                .map(|id| id.to_string())
+                .unwrap_or_else(|_| "sem id nesta família".to_string()),
+        )
+        .row("velocidade", plan.param.speed.to_string())
+        .row("brilho", plan.param.brightness.to_string())
+        .row("opção", plan.param.option.to_string())
+        .row("dazzle", if plan.param.dazzle { "sim" } else { "não" }.to_string())
+        .row(
+            "cor",
+            format!(
+                "{:02x} {:02x} {:02x}",
+                plan.param.rgb.r, plan.param.rgb.g, plan.param.rgb.b
+            ),
+        )
+        .frame_caption(
+            "frame SET_SLEDPARAM — [08, modo, velocidade, brilho, (opção<<4)|flags, R, G, B, ck8]:"
+                .to_string(),
+        )
+        .frame(plan.frame_hex())
+        .hint("um frame; leitura de volta por GET_SLEDPARAM 0x88 quando houver rota")
+        .warning(
+            "Não verificado em hardware: o frame vem do codec (led.rs / SledParam), não de uma \
+             captura nesta placa.",
+        )
+        .dry_run(plan.dry_run)
+        .dry_run_note("dry-run ligado: este frame NÃO será enviado");
+    if plan.dry_run {
+        view = view.note("Simular só desenha o frame; nada sai do processo.");
+    }
+    view
+}
+
+/// The dialog for the yc500 power-save frame.
+pub(crate) fn confirm_view_power_save(plan: &PowerSavePlan) -> ConfirmView {
+    let primary = if plan.dry_run {
+        confirm_send_label(true).to_string()
+    } else {
+        "Enviar 1 frame".to_string()
+    };
+    let mut view = ConfirmView::new(format!("power save · {}", plan.model), primary)
+        .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
+        .row("família", plan.family.name().to_string())
+        .row(
+            "power save",
+            if plan.enabled { "ligar" } else { "desligar" }.to_string(),
+        )
+        .row(
+            "bits preservados",
+            format!(
+                "byte2 {:02x} · fn {:01x} · canal {}",
+                plan.base.bitfield(),
+                u8::from(plan.base.fn_matrix),
+                plan.base.channel
+            ),
+        )
+        .frame_caption(
+            "frame SET_KBOPTION — [06, canal, bitfield, fn, power save, 0, 0, ck8]:".to_string(),
+        )
+        .frame(plan.frame_hex())
+        .hint("um frame; leitura de volta por GET_KBOPTION 0x86")
+        .warning(
+            "Não verificado em hardware: o frame vem do codec (kboption::encode_power_save), \
+             não de uma captura nesta placa.",
+        )
+        .dry_run(plan.dry_run)
+        .dry_run_note("dry-run ligado: este frame NÃO será enviado");
+    if plan.dry_run {
+        view = view.note("Simular só desenha o frame; nada sai do processo.");
+    }
+    view
+}
+
 impl GuiApp {
     /// The tab's one entry point.
     pub(crate) fn show_light(&mut self, ui: &mut egui::Ui) {
@@ -1095,6 +1864,88 @@ impl GuiApp {
                     Err(error) => self.note(false, error.to_string()),
                 }
             }
+            LightRequest::ReadSled => {
+                let Some(board) = board else {
+                    self.note(false, LightError::NoBoard.to_string());
+                    return;
+                };
+                let Some(family) = board.family_key.and_then(royuan_family) else {
+                    self.note(false, LightError::FamilyUnsupported(board.family.clone()).to_string());
+                    return;
+                };
+                if self.is_demo() {
+                    self.note(false, "demonstração sem HID: a leitura de 0x88 precisa de placa real");
+                    return;
+                }
+                if let Err(refusal) = gate_idle(self.job.as_ref()) {
+                    self.note(false, refusal.message());
+                    return;
+                }
+                let (tx, rx) = channel();
+                std::thread::spawn(move || {
+                    let result = session::read_sled(board.vendor_id, board.product_id, family);
+                    let _ = tx.send(Msg::SledRead(result));
+                });
+                if let Err(error) = self.start("lendo luz lateral (GET_SLEDPARAM 0x88)", rx) {
+                    self.note(false, error);
+                }
+            }
+            LightRequest::PlanSled => {
+                let before = self.pages.light.sled_reading.as_ref().and_then(|r| r.param);
+                match SledPlan::prepare(board.as_ref(), &self.pages.light.sled, before, app_dry) {
+                    Ok(plan) => {
+                        self.confirm = Some(Confirmed::new(
+                            ConfirmAction::Sled(plan.clone()),
+                            confirm_view_sled(&plan),
+                        ));
+                    }
+                    Err(error) => self.note(false, error.to_string()),
+                }
+            }
+            LightRequest::ReadPowerSave => {
+                let Some(board) = board else {
+                    self.note(false, LightError::NoBoard.to_string());
+                    return;
+                };
+                let Some(family) = board.family_key.and_then(royuan_family) else {
+                    self.note(false, LightError::FamilyUnsupported(board.family.clone()).to_string());
+                    return;
+                };
+                if self.is_demo() {
+                    self.note(false, "demonstração sem HID: a leitura de power save precisa de placa real");
+                    return;
+                }
+                if let Err(refusal) = gate_idle(self.job.as_ref()) {
+                    self.note(false, refusal.message());
+                    return;
+                }
+                let (tx, rx) = channel();
+                std::thread::spawn(move || {
+                    let result = session::read_power_save(board.vendor_id, board.product_id, family);
+                    let _ = tx.send(Msg::PowerSaveRead(result));
+                });
+                if let Err(error) = self.start("lendo power save (0x86 / 0x85)", rx) {
+                    self.note(false, error);
+                }
+            }
+            LightRequest::PlanPowerSave => {
+                let base = self
+                    .pages
+                    .light
+                    .power_save
+                    .as_ref()
+                    .and_then(|reading| reading.base.as_ref());
+                let desired = self.pages.light.power_save_desired;
+                match PowerSavePlan::prepare(board.as_ref(), base, desired, app_dry) {
+                    Ok(plan) => {
+                        self.confirm = Some(Confirmed::new(
+                            ConfirmAction::PowerSave(plan.clone()),
+                            confirm_view_power_save(&plan),
+                        ));
+                    }
+                    Err(error) => self.note(false, error.to_string()),
+                }
+            }
         }
     }
 
@@ -1145,6 +1996,82 @@ impl GuiApp {
             }
         }
     }
+
+    /// Run a confirmed side-light plan. Dry-run never opens the device; a real
+    /// send goes through the one worker slot, `SET_SLEDPARAM` then `0x88`.
+    pub(crate) fn execute_sled_plan(&mut self, plan: SledPlan) {
+        let board = self.board();
+        if let Err(refusal) = gates::can_send(
+            board.as_ref(),
+            gates::PlanKind::Sled,
+            plan.dry_run,
+            self.advanced,
+            self.job.as_ref(),
+        ) {
+            self.note(false, refusal.message());
+            return;
+        }
+        if plan.dry_run {
+            let outcome = SledOutcome::simulated(&plan);
+            self.pages.light.sled_outcome = Some(outcome.clone());
+            self.note(
+                true,
+                format!(
+                    "dry-run: plano de luz lateral montado ({}); {}",
+                    plan.describe(),
+                    outcome.describe()
+                ),
+            );
+            return;
+        }
+        let (tx, rx) = channel();
+        let worker = plan.clone();
+        std::thread::spawn(move || {
+            let result = session::send_sled(&worker).map(|outcome| (outcome, worker));
+            let _ = tx.send(Msg::SledSent(result));
+        });
+        if let Err(error) = self.start("enviando luz lateral (SET_SLEDPARAM 0x08)", rx) {
+            self.note(false, error);
+        }
+    }
+
+    /// Run a confirmed power-save plan. gen2 never reaches here: its plan
+    /// cannot exist, because the read is the only opcode the vendor implements.
+    pub(crate) fn execute_power_save_plan(&mut self, plan: PowerSavePlan) {
+        let board = self.board();
+        if let Err(refusal) = gates::can_send(
+            board.as_ref(),
+            gates::PlanKind::PowerSave,
+            plan.dry_run,
+            self.advanced,
+            self.job.as_ref(),
+        ) {
+            self.note(false, refusal.message());
+            return;
+        }
+        if plan.dry_run {
+            let outcome = PowerSaveOutcome::simulated();
+            self.pages.light.power_save_outcome = Some(outcome.clone());
+            self.note(
+                true,
+                format!(
+                    "dry-run: plano de power save montado ({}); {}",
+                    plan.describe(),
+                    outcome.describe()
+                ),
+            );
+            return;
+        }
+        let (tx, rx) = channel();
+        let worker = plan.clone();
+        std::thread::spawn(move || {
+            let result = session::send_power_save(&worker).map(|outcome| (outcome, worker));
+            let _ = tx.send(Msg::PowerSaveSent(result));
+        });
+        if let Err(error) = self.start("enviando power save (SET_KBOPTION 0x06)", rx) {
+            self.note(false, error);
+        }
+    }
 }
 
 /// The per-key geometry the page promises, in one sentence for the header and
@@ -1176,11 +2103,21 @@ mod tests {
         LightDraft::default()
     }
 
+    /// A yc500 board fixture: same USB pair shape as the demo board, but the
+    /// family slug the region API resolves to `Family::Yc500`.
+    fn yc500_board() -> crate::device::BoardInfo {
+        let mut board = demo_board();
+        board.family = "ROYUAN yc500".to_string();
+        board.family_key = Some("yc500");
+        board.model = "EPOMAKER yc500 — demo (sem HID)".to_string();
+        board.product = Some("fixture yc500 (sem HID)".to_string());
+        board
+    }
+
     // ---------------------------------------------------------------- ranges
     #[test]
     fn cada_campo_aceita_zero_um_maximo_e_recusa_maximo_mais_um() {
         for field in [
-            LightField::Effect,
             LightField::Speed,
             LightField::Brightness,
             LightField::Option,
@@ -1188,11 +2125,11 @@ mod tests {
             LightField::Green,
             LightField::Blue,
         ] {
-            let max = u16::from(field.max());
+            let max = u16::from(field.max_for(Family::Gen2));
             for value in [0u16, 1, max] {
                 let mut form = draft();
                 assert_eq!(
-                    form.set_field(field, value),
+                    form.set_field(Family::Gen2, field, value),
                     Ok(value as u8),
                     "{} aceita {value}",
                     field.label()
@@ -1200,30 +2137,48 @@ mod tests {
             }
             let mut form = draft();
             assert_eq!(
-                form.set_field(field, max + 1),
+                form.set_field(Family::Gen2, field, max + 1),
                 Err(LightError::FieldRange {
                     field,
                     value: max + 1,
-                    max: field.max()
+                    max: field.max_for(Family::Gen2)
                 }),
                 "{} recusa {}",
                 field.label(),
                 max + 1
             );
         }
+        // Effect has no contiguous range: the family table decides each id.
+        for family in [Family::Gen2, Family::Yc500] {
+            let mut form = draft();
+            assert!(form.set_field(family, LightField::Effect, 0).is_ok());
+            let max = u16::from(LightField::Effect.max_for(family));
+            assert_eq!(form.set_field(family, LightField::Effect, max), Ok(max as u8));
+        }
     }
 
     #[test]
     fn os_limites_sao_os_do_fio() {
-        assert_eq!(LightField::Effect.max(), 25);
+        assert_eq!(LightField::Effect.max_for(Family::Gen2), 25);
+        assert_eq!(LightField::Effect.max_for(Family::Yc500), 66);
         assert_eq!(LightField::Speed.max(), 4);
         assert_eq!(LightField::Brightness.max(), 255);
         assert_eq!(LightField::Option.max(), 15);
-        assert_eq!(EFFECTS.len(), EFFECT_COUNT as usize);
-        assert_eq!(
-            crate::light_page::EFFECTS.last().map(|effect| effect.mode),
-            Some(25)
-        );
+        assert_eq!(EFFECT_COUNT as usize, CodecEffect::ALL.len());
+    }
+
+    #[test]
+    fn a_lista_vem_do_codec_e_nao_inventa_id() {
+        let gen2: Vec<u8> = effect_options(Family::Gen2).iter().map(|o| o.id).collect();
+        assert_eq!(gen2, (0..=25).collect::<Vec<u8>>());
+        let yc500: Vec<u8> = effect_options(Family::Yc500).iter().map(|o| o.id).collect();
+        assert_eq!(yc500, (0..=24).chain(std::iter::once(66)).collect::<Vec<u8>>());
+        assert!(!yc500.contains(&25), "25 não existe no yc500");
+        let labels: BTreeSet<&str> = effect_options(Family::Gen2)
+            .iter()
+            .map(|option| option.pt)
+            .collect();
+        assert_eq!(labels.len(), EFFECT_COUNT as usize);
     }
 
     // ------------------------------------------------------------------ frame
@@ -1246,10 +2201,10 @@ mod tests {
     #[test]
     fn a_velocidade_e_invertida_na_wire_do_gen2() {
         let mut form = draft();
-        form.set_field(LightField::Speed, 4).expect("máximo");
+        form.set_field(Family::Gen2, LightField::Speed, 4).expect("máximo");
         let plan = LightPlan::prepare(Some(&demo_board()), &form, None, true).expect("plano");
         assert_eq!(plan.frames[0][2], 0, "host 4 vira 0 na gen2");
-        form.set_field(LightField::Speed, 0).expect("mínimo");
+        form.set_field(Family::Gen2, LightField::Speed, 0).expect("mínimo");
         let plan = LightPlan::prepare(Some(&demo_board()), &form, None, true).expect("plano");
         assert_eq!(plan.frames[0][2], 4, "host 0 vira 4 na gen2");
     }
@@ -1416,7 +2371,6 @@ mod tests {
             let mut form = draft();
             form.apply(preset);
             for (field, value) in [
-                (LightField::Effect, u16::from(preset.effect)),
                 (LightField::Speed, u16::from(preset.speed)),
                 (LightField::Brightness, u16::from(preset.brightness)),
                 (LightField::Red, u16::from(preset.rgb[0])),
@@ -1424,12 +2378,17 @@ mod tests {
                 (LightField::Blue, u16::from(preset.rgb[2])),
             ] {
                 assert!(
-                    value <= u16::from(field.max()),
+                    value <= u16::from(field.max_for(Family::Gen2)),
                     "preset {} tem {} fora da faixa",
                     preset.name,
                     field.label()
                 );
             }
+            assert!(
+                CodecEffect::from_id(Family::Gen2, preset.effect).is_ok(),
+                "preset {} aponta para um modo que a gen2 não tem",
+                preset.name
+            );
             LightPlan::prepare(Some(&demo_board()), &form, None, true)
                 .unwrap_or_else(|error| panic!("preset {} não monta: {error}", preset.name));
         }
@@ -1437,13 +2396,23 @@ mod tests {
 
     #[test]
     fn todo_modo_do_vendor_tem_rotulo_unico_e_nome_no_codec() {
-        let mut labels = BTreeSet::new();
-        for effect in EFFECTS {
-            assert!(mode_name(effect.mode).is_some(), "modo {} sem nome", effect.mode);
-            assert!(labels.insert(effect.pt), "rótulo repetido: {}", effect.pt);
-            assert_eq!(effect_label(effect.mode), effect.pt);
+        for family in [Family::Gen2, Family::Yc500] {
+            let mut labels = BTreeSet::new();
+            for option in effect_options(family) {
+                assert!(
+                    CodecEffect::from_id(family, option.id).is_ok(),
+                    "modo {} sem nome no codec",
+                    option.id
+                );
+                assert!(
+                    labels.insert(option.pt),
+                    "rótulo repetido: {}",
+                    option.pt
+                );
+                assert_eq!(effect_label(family, option.id), option.pt);
+            }
+            assert_eq!(labels.len(), EFFECT_COUNT as usize);
         }
-        assert_eq!(labels.len(), EFFECT_COUNT as usize);
     }
 
     #[test]
@@ -1455,5 +2424,187 @@ mod tests {
             assert!(seen.insert(*vendor), "texto repetido na tabela: {vendor}");
         }
         assert!(COVERAGE_TEXT.len() >= 40, "a tela cobre os textos do 灯光设置");
+    }
+
+    // --------------------------------------------------- efeitos por família
+    #[test]
+    fn id_de_efeito_invalido_e_recusado_por_familia() {
+        let mut form = draft();
+        form.effect = 25;
+        assert!(matches!(
+            form.param(Family::Yc500),
+            Err(LightError::EffectRefused {
+                id: 25,
+                family: "yc500",
+                ..
+            })
+        ));
+        assert!(matches!(
+            form.set_field(Family::Yc500, LightField::Effect, 25),
+            Err(LightError::EffectRefused { id: 25, .. })
+        ));
+        assert!(matches!(
+            LightPlan::prepare(Some(&yc500_board()), &form, None, true),
+            Err(LightError::EffectRefused { id: 25, .. })
+        ));
+        form.effect = 66;
+        assert!(form.param(Family::Gen2).is_err(), "66 é só do yc500");
+        assert!(form.param(Family::Yc500).is_ok());
+        form.effect = 30;
+        for family in [Family::Gen2, Family::Yc500] {
+            assert!(matches!(
+                form.param(family),
+                Err(LightError::EffectRefused { id: 30, .. })
+            ));
+        }
+        assert!(CodecEffect::from_id(Family::Gen2, 26).is_err());
+        assert!(CodecEffect::from_id(Family::Yc500, 65).is_err());
+    }
+
+    #[test]
+    fn o_frame_do_yc500_usa_66_para_cor_do_usuario() {
+        let mut form = draft();
+        form.effect = 66;
+        let plan = LightPlan::prepare(Some(&yc500_board()), &form, None, true).expect("plano");
+        assert_eq!(plan.family, Family::Yc500);
+        assert_eq!(plan.frames[0][1], 66);
+    }
+
+    #[test]
+    fn cor_aleatoria_e_flag_8_e_nao_modo() {
+        assert_eq!(RANDOM_COLOR_FLAG, 8);
+        assert!(CodecEffect::from_label("Random Color").is_none());
+        assert!(effect_options(Family::Gen2)
+            .iter()
+            .chain(effect_options(Family::Yc500).iter())
+            .all(|option| !option.pt.to_lowercase().contains("aleat")));
+        let mut form = draft();
+        form.effect = 4;
+        form.random_color = true;
+        let plan = LightPlan::prepare(Some(&demo_board()), &form, None, true).expect("plano");
+        assert_eq!(plan.frames[0][1], 4, "o modo não mudou");
+        assert_eq!(plan.frames[0][4] & 0x0F, 8, "flag 8 no nibble baixo");
+        form.random_color = false;
+        let plan = LightPlan::prepare(Some(&demo_board()), &form, None, true).expect("plano");
+        assert_eq!(plan.frames[0][4] & 0x0F, 7, "cor fixa");
+    }
+
+    // ------------------------------------------------------------ luz lateral
+    fn sled_draft(effect: SledEffect) -> SledDraft {
+        SledDraft {
+            effect,
+            speed: 2,
+            brightness: 100,
+            option: 1,
+            dazzle: false,
+            rgb: [0x10, 0x20, 0x30],
+            dry_run: true,
+        }
+    }
+
+    #[test]
+    fn sled_usa_os_ids_de_cada_familia() {
+        let gen2: Vec<u8> = SledEffect::table(Family::Gen2)
+            .iter()
+            .map(|(id, _)| *id)
+            .collect();
+        assert_eq!(gen2, vec![0, 1, 2, 3, 4, 5, 6, 14, 15]);
+        let yc500: Vec<u8> = SledEffect::table(Family::Yc500)
+            .iter()
+            .map(|(id, _)| *id)
+            .collect();
+        assert_eq!(yc500, vec![0, 1, 2, 3, 4, 5, 22, 20, 21]);
+
+        let draft = sled_draft(SledEffect::MusicFollow2);
+        let gen2_plan = SledPlan::prepare(Some(&demo_board()), &draft, None, true).expect("gen2");
+        assert_eq!(&gen2_plan.frame[..4], &[0x08, 6, 2, 100]);
+        let yc500_plan = SledPlan::prepare(Some(&yc500_board()), &draft, None, true).expect("yc500");
+        assert_eq!(&yc500_plan.frame[..4], &[0x08, 22, 2, 100]);
+        assert_eq!(gen2_plan.frame_hex().split(' ').count(), 9);
+    }
+
+    #[test]
+    fn sled_recusa_efeito_da_outra_familia_sem_remacar() {
+        let draft = sled_draft(SledEffect::Raindrop);
+        let gen2 = SledPlan::prepare(Some(&demo_board()), &draft, None, true).expect("gen2 tem 14");
+        assert_eq!(gen2.frame[1], 14);
+        assert!(matches!(
+            SledPlan::prepare(Some(&yc500_board()), &draft, None, true),
+            Err(LightError::SledRefused {
+                effect: "LightRaindrop",
+                family: "yc500"
+            })
+        ));
+
+        let mut form = sled_draft(SledEffect::Breathing);
+        assert!(form.set_effect(Family::Gen2, 14).is_ok());
+        assert!(matches!(
+            form.set_effect(Family::Yc500, 14),
+            Err(LightError::SledIdRefused { id: 14, .. })
+        ));
+
+        let screen = sled_draft(SledEffect::ScreenColor);
+        assert!(matches!(
+            SledPlan::prepare(Some(&demo_board()), &screen, None, true),
+            Err(LightError::SledRefused {
+                effect: "LightScreenColor",
+                ..
+            })
+        ));
+        let yc = SledPlan::prepare(Some(&yc500_board()), &screen, None, true).expect("yc500 tem 21");
+        assert_eq!(yc.frame[1], 21);
+    }
+
+    #[test]
+    fn sled_dry_run_nao_abre_transporte() {
+        let draft = sled_draft(SledEffect::Breathing);
+        let plan = SledPlan::prepare(Some(&demo_board()), &draft, None, true).expect("plano");
+        let outcome = crate::session::send_sled(&plan).expect("simulação");
+        assert!(!outcome.sent);
+        assert_eq!(outcome.verdict, LightVerdict::Simulated);
+        assert!(confirm_view_sled(&plan).primary.contains("Simular"));
+    }
+
+    // ------------------------------------------------------------- power save
+    fn kb_base() -> Yc500KbOption {
+        // win-key lock + WASD swap, Fn matrix on, power save off.
+        Yc500KbOption::from_bytes(0, 0x09, 1, 0)
+    }
+
+    #[test]
+    fn power_save_no_gen2_e_somente_leitura() {
+        assert!(power_save_read_only(Family::Gen2));
+        assert!(!power_save_read_only(Family::Yc500));
+        let base = kb_base();
+        assert!(matches!(
+            PowerSavePlan::prepare(Some(&demo_board()), Some(&base), true, true),
+            Err(LightError::PowerSaveReadOnly {
+                family: "gen2",
+                opcode: 0x85
+            })
+        ));
+        // No base means no write: the other bits would be invented.
+        assert!(matches!(
+            PowerSavePlan::prepare(Some(&yc500_board()), None, true, true),
+            Err(LightError::PowerSaveBaseMissing)
+        ));
+    }
+
+    #[test]
+    fn power_save_yc500_escreve_byte_4_e_preserva_o_resto() {
+        let base = kb_base();
+        let plan =
+            PowerSavePlan::prepare(Some(&yc500_board()), Some(&base), true, true).expect("plano");
+        assert_eq!(plan.frame[0], 0x06);
+        assert_eq!(plan.frame[1], 0, "canal");
+        assert_eq!(plan.frame[2], 0x09, "bitfield preservado");
+        assert_eq!(plan.frame[3], 1, "fn matrix preservado");
+        assert_eq!(plan.frame[4], 1, "power save ligado");
+        assert!(!plan.base.power_save);
+        assert!(plan.describe().contains("power save ligado"));
+        assert!(confirm_view_power_save(&plan).primary.contains("Simular"));
+        let off =
+            PowerSavePlan::prepare(Some(&yc500_board()), Some(&base), false, true).expect("plano");
+        assert_eq!(off.frame[4], 0);
     }
 }

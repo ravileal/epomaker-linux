@@ -154,6 +154,10 @@ pub(crate) enum PlanKind<'a> {
     Remap,
     /// One recoil table (`SET_RECOIL_MACRO 0x09` + the `SET_BUTTON` bind).
     Recoil,
+    /// The side light (`SET_SLEDPARAM 0x08`): per-family effect ids.
+    Sled,
+    /// The yc500 power-save byte (`SET_KBOPTION 0x06`, byte 4).
+    PowerSave,
 }
 
 impl PlanKind<'_> {
@@ -194,7 +198,9 @@ pub(crate) fn can_send(
         | PlanKind::Magnetic
         | PlanKind::Calibration
         | PlanKind::Remap
-        | PlanKind::Recoil => Ok(()),
+        | PlanKind::Recoil
+        | PlanKind::Sled
+        | PlanKind::PowerSave => Ok(()),
     }
 }
 

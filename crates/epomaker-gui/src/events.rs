@@ -246,6 +246,64 @@ impl GuiApp {
             Msg::SettingWritten(Err(error)) => {
                 self.note(false, format!("escrita de ajuste falhou: {error}"));
             }
+            Msg::SledRead(Ok(reading)) => {
+                let present = reading.param.is_some();
+                self.pages.light.sled_error = if present {
+                    None
+                } else {
+                    Some(reading.note.clone())
+                };
+                self.note(present, reading.note.clone());
+                self.pages.light.sled_reading = Some(reading);
+            }
+            Msg::SledRead(Err(error)) => {
+                self.pages.light.sled_reading = None;
+                self.pages.light.sled_error = Some(error.clone());
+                self.note(false, format!("leitura da luz lateral falhou: {error}"));
+            }
+            Msg::SledSent(Ok((outcome, plan))) => {
+                let ok = matches!(
+                    &outcome.verdict,
+                    crate::light_page::LightVerdict::Verified
+                        | crate::light_page::LightVerdict::Simulated
+                );
+                let text = format!("luz lateral: {} — {}", plan.describe(), outcome.describe());
+                self.pages.light.sled_outcome = Some(outcome);
+                self.note(ok, text);
+            }
+            Msg::SledSent(Err(error)) => {
+                self.note(false, format!("envio da luz lateral falhou: {error}"));
+            }
+            Msg::PowerSaveRead(Ok(reading)) => {
+                self.pages.light.power_save_desired = reading.power_save;
+                let text = format!(
+                    "power save {} — lido de 0x{:02x}{}",
+                    if reading.power_save { "ligado" } else { "desligado" },
+                    reading.opcode,
+                    if reading.read_only { " (somente leitura no gen2)" } else { "" }
+                );
+                self.pages.light.power_save_error = None;
+                self.pages.light.power_save = Some(reading);
+                self.note(true, text);
+            }
+            Msg::PowerSaveRead(Err(error)) => {
+                self.pages.light.power_save = None;
+                self.pages.light.power_save_error = Some(error.clone());
+                self.note(false, format!("leitura de power save falhou: {error}"));
+            }
+            Msg::PowerSaveSent(Ok((outcome, plan))) => {
+                let ok = matches!(
+                    &outcome.verdict,
+                    crate::light_page::LightVerdict::Verified
+                        | crate::light_page::LightVerdict::Simulated
+                );
+                let text = format!("power save: {} — {}", plan.describe(), outcome.describe());
+                self.pages.light.power_save_outcome = Some(outcome);
+                self.note(ok, text);
+            }
+            Msg::PowerSaveSent(Err(error)) => {
+                self.note(false, format!("envio de power save falhou: {error}"));
+            }
             Msg::MagneticRead(Ok(reading)) => {
                 let present = reading.fields.len();
                 let refused = reading.refused.len();

@@ -193,6 +193,55 @@ def ours_line(file_name, needle, cache={}):
     return "crates/epomaker-gui/src/%s:%d" % (file_name, hits[0]), note
 
 
+CODEC = os.path.join(ROOT, "crates/royuan-codec/src")
+
+
+def ours_codec(file_name, needle):
+    """Âncora no crate royuan-codec (ex.: a tabela `Effect` de effects.rs)."""
+    return ("codec", file_name, needle)
+
+
+def codec_line(file_name, needle, cache={}):
+    """Resolve um literal/linha de `crates/royuan-codec/src/<file>` para file:line."""
+    path = os.path.join(CODEC, file_name)
+    if path not in cache:
+        cache[path] = open(path, encoding="utf-8").read().split("\n")
+    hits = []
+    for number, line_text in enumerate(cache[path], 1):
+        if line_text.lstrip().startswith("//"):
+            continue
+        if needle in line_text:
+            hits.append(number)
+    if not hits:
+        return None, "símbolo sumiu: %r não existe mais em %s" % (needle, file_name)
+    text = "crates/royuan-codec/src/%s:%d" % (file_name, hits[0])
+    if len(hits) > 1:
+        return text, "agulha ambígua: %r aparece %d vezes em %s; usei a linha %d" % (
+            needle, len(hits), file_name, hits[0])
+    return text, None
+
+
+def effect_variant(variant):
+    """Linha da variante no `pub enum Effect` (não nas tabelas key/en/zh)."""
+    return ("codec_enum", "effects.rs", variant)
+
+
+def enum_variant_line(file_name, variant, cache={}):
+    """Resolve `    Variant,` (linha exata) no enum — não as tabelas ALL/key/en."""
+    path = os.path.join(CODEC, file_name)
+    if path not in cache:
+        cache[path] = open(path, encoding="utf-8").read().split("\n")
+    needle = variant + ","
+    hits = [n for n, text in enumerate(cache[path], 1) if text.strip() == needle]
+    if not hits:
+        return None, "variante sumiu: %r não existe em %s" % (variant, file_name)
+    text = "crates/royuan-codec/src/%s:%d" % (file_name, hits[0])
+    if len(hits) > 1:
+        return text, "variante %r aparece %d vezes em %s; usei a linha %d" % (
+            variant, len(hits), file_name, hits[0])
+    return text, None
+
+
 def symbol_line(file_name, needle, cache={}):
     """Como `ours_line`, mas aceita símbolo que não está numa linha com string."""
     lines = _lines(file_name, cache)
@@ -244,6 +293,236 @@ OOS_LIGHTSYNC = ("OUT_OF_SCOPE", None,
 OOS_APP_LANGUAGE = ("OUT_OF_SCOPE", None,
                     "decisão registrada: interface única em PT-BR — o seletor de idioma do "
                     "app não é item de produto (o idioma da tela é do dispositivo)")
+
+# --------------------------------------------------------------------------
+# (0) Correção de premissa: os rótulos de iluminação NÃO são "modos ausentes".
+# O campo de modo aceita 26 identidades (0..=25; `LightUserColor` é 25 no gen2 e
+# 66 no yc500) — `crates/royuan-codec/src/effects.rs::Effect::ALL`. Rótulos que
+# parecem efeito mas não são id dessa tabela são de OUTRA família (o dicionário
+# do fornecedor em `index.e985458e.js:386`), nomes de switch/campo, ou valores
+# de `option`. Estes textos têm de ser COVERED (id real) ou OUT_OF_SCOPE (com a
+# evidência), nunca MISSING como se faltasse o modo. Vêm antes de tudo para
+# vencer a regra genérica "rótulo de iluminação sem par".
+EFFECT_TABLE = [
+    # rótulos, variante de Effect, id base no fio (effects.rs)
+    (("Off", "LightOff"), "Off", 0),
+    (("Always On", "LightAlwaysOn", "Steady"), "AlwaysOn", 1),
+    (("Breathing", "Dynamic Breathing", "Breath", "LightBreath"), "Breathing", 2),
+    (("Spectrum Cycle", "Spectrum", "Neon", "LightNeon"), "SpectrumCycle", 3),
+    (("Wave", "LightWave"), "Wave", 4),
+    (("Ripple", "Ripple Wave", "LightRipple"), "Ripple", 5),
+    (("Starlight", "LightRaindrop"), "Starlight", 6),
+    (("Stream", "Snake", "LightSnake"), "Stream", 7),
+    (("Shadow", "LightPressAction"), "Shadow", 8),
+    (("Mountain Wave", "LightConverage"), "MountainWave", 9),
+    (("Sine Wave", "LightSineWave"), "SineWave", 10),
+    (("Color Spring", "LightKaleidoscope"), "ColorSpring", 11),
+    (("Flower Wave", "LightLineWave"), "FlowerWave", 12),
+    (("Custom", "LightUserPicture", "LightYC3123UserPicture"), "Custom", 13),
+    (("Kill Two Birds", "Laser", "LightLaser"), "KillTwoBirds", 14),
+    (("Circle Wave", "LightCircleWave"), "CircleWave", 15),
+    (("Colorful Cross", "LightDazzing"), "ColorfulCross", 16),
+    (("Snow Fall", "Snowfall", "LightRainDown"), "SnowFall", 17),
+    (("Meteor", "Shooting Star", "LightMeteor"), "Meteor", 18),
+    (("Traceless Snowstep", "LightPressActionOff"), "TracelessSnowstep", 19),
+    (("Music Follow 3", "LightMusicFollow3"), "MusicFollow3", 20),
+    (("Light Shadow", "Light & Shadow", "LightScreenColor"), "LightShadow", 21),
+    (("Music Follow", "Music Follow 2", "LightMusicFollow2"), "MusicFollow2", 22),
+    (("Train", "LightTrain"), "Train", 23),
+    # Fireworks é o rótulo antigo do id 24 (LightFireWorks = Endless); o mesmo
+    # modo, não um efeito extra. effects.rs recusa o rótulo na decodificação,
+    # mas o id que ele nomeia é 24.
+    (("Endless", "Fireworks", "LightFireWorks"), "Endless", 24),
+    (("Light Effect Edit", "LightUserColor"), "UserColor", 25),
+]
+
+OOS_OTHER_FAMILY = (
+    "OUT_OF_SCOPE", None,
+    "rótulo de efeito de outra família no dicionário do fornecedor "
+    "(index.e985458e.js:386); não é id das 26 identidades de Effect::ALL "
+    "(effects.rs), então não vira byte de modo")
+
+OOS_OPTION_VALUE = (
+    "OUT_OF_SCOPE", None,
+    "valor de `option` do efeito 13 (Custom) / 5 (Ripple) no SET_LEDPARAM, "
+    "não um modo separado; a tabela de 26 ids de effects.rs não o contém "
+    "(doc em effects.rs:52-56)")
+
+OOS_SWITCH_NAME = (
+    "OUT_OF_SCOPE", None,
+    "nome de switch/campo de comando do fornecedor (LightType/LightColor/…), "
+    "não um modo do campo de efeito; o modo é uma das 26 identidades de "
+    "effects.rs")
+
+OOS_CYCLE_KEY = (
+    "OUT_OF_SCOPE", None,
+    "tecla de ciclo/direção do fornecedor (brilho, cor, efeito, sentido), "
+    "não um modo; o efeito é escolhido direto no combo de 26 ids de effects.rs")
+
+EVIDENCE_RULES = []
+
+for _labels, _variant, _wire_id in EFFECT_TABLE:
+    for _label in _labels:
+        EVIDENCE_RULES.append((
+            r"^%s$" % re.escape(_label),
+            ("COVERED", effect_variant(_variant),
+             "modo %d de Effect::ALL (%s): identidade real do campo de efeito "
+             "(effects.rs), não uma lacuna de iluminação" % (_wire_id, _variant)),
+        ))
+
+EVIDENCE_RULES += [
+    # ------------------------------------------- rótulos de outra família
+    (r"^Snake Game$", OOS_OTHER_FAMILY),
+    (r"^Waterfall$", OOS_OTHER_FAMILY),
+    (r"^Ring Waterfall$", OOS_OTHER_FAMILY),
+    (r"^Oblique Wave$", OOS_OTHER_FAMILY),
+    (r"^(Lightning|Spiral|Shine)$", OOS_OTHER_FAMILY),
+    (r"^(Color Flow|Multicolor|Dual Effect|Double Star|Star Attraction|Tap Wave)$",
+     ("OUT_OF_SCOPE", None,
+      "rótulo da lista de efeitos de outro modelo do fornecedor; não é um dos "
+      "26 ids de Effect::ALL (effects.rs), então não vira byte de modo")),
+    # valor de option, não modo
+    (r"^(Pattern [1-5]|Custom [1-3])$", OOS_OPTION_VALUE),
+    # Spread é o efeito de luz lateral LightFlowers (SledEffect::Flowers)
+    (r"^Spread$",
+     ("COVERED", ours_codec("effects.rs", "    Flowers,"),
+      "LightFlowers do fornecedor é luz lateral (`SledEffect::Flowers`, "
+      "SET_SLEDPARAM 0x08 em effects.rs), não modo do LEDPARAM principal")),
+    # ------------------------------------------- switches e campos
+    (r"^(Light Switch|Set Light Type|Set Light Color|Set Light Brightness|"
+     r"Set Light Option|Set Light Speed|Toggle Light Color Type)$", OOS_SWITCH_NAME),
+    (r"^(Brightness Up|Brightness Down|Brightness up|Brightness down|Brightness Loop|"
+     r"Color Loop|Color Inc|Color Dec|Effect Inc|Effect Dec|Effect Loop|"
+     r"Direction Left|Direction Right|Direction Loop)$", OOS_CYCLE_KEY),
+    (r"^(Clockwise|Counterclockwise|Intersect|Inward|Outward|Round|Separate|Upright|Z-shape)$",
+     OOS_CYCLE_KEY),
+    (r"^Rainbow$",
+     ("COVERED", ours_symbol("light_page.rs", "RANDOM_COLOR_FLAG"),
+      "arco-íris é a flag RANDOM_COLOR_FLAG (nibble dazzle) do SET_LEDPARAM, "
+      "não um modo da lista de 26")),
+    # economia de energia: codec/GUI expõem leitura (gen2 0x85) e escrita (yc500 0x06)
+    (r"^Power Saving Mode$",
+     ("PARTIAL", ours_symbol("light_page.rs", "PowerSaveReadOnly"),
+      "power save é lido no gen2 (0x85, somente leitura) e escrito no yc500 "
+      "(0x06); a tela não bloqueia a edição durante o modo")),
+    (r"^Power saving mode does not allow setting light effects$",
+     ("PARTIAL", ours_symbol("light_page.rs", "PowerSaveReadOnly"),
+      "o power save existe no codec/tela; a restrição de não editar durante o "
+      "modo não é imposta pela GUI")),
+    (r"^Untitled lighting effect$",
+     ("COVERED", ours("screen_page.rs", "Salvar obra"),
+      "obra sem nome é gravada com nome padrão pelo artlib (ArtDoc::save)")),
+    (r"^(Please return to the light editing page for editing|"
+     r"Please save after editing in the light editor page)$",
+     ("PARTIAL", ours("screen_page.rs", "Salvar obra"),
+      "o editor salva a obra (artlib); não há o aviso de navegação entre páginas "
+      "do app web")),
+    # ------------------------------------------- tela: fps, relógio, widget
+    (r"^Frame Rate：$",
+     ("COVERED", ours("screen_page.rs", ".suffix(\" fps\")"),
+      "o atraso do quadro vira taxa em fps pelo controle da tela "
+      "(screen.rs::fps_from_delay/fps_range/delay_from_fps)")),
+    (r"^Clock$",
+     ("COVERED", ours("screen.rs", "ScreenKind::Clock => \"relógio\""),
+      "widget de relógio da tela (`ScreenKind::Clock`); a hora vai no frame 0x28 "
+      "(SimpleCommand::Clock)")),
+    (r"^Sync Screen Time$",
+     ("COVERED", ours("screen_page.rs", "Sincronizar hora da tela…"),
+      "o botão envia a hora local no frame 0x28 (SimpleCommand::Clock)")),
+    (r"^CPU$",
+     ("OUT_OF_SCOPE", None,
+      "widget de CPU do painel do fornecedor; nosso painel expõe relógio "
+      "(screen.rs ScreenKind::Clock), não o widget de uso de CPU")),
+    # ------------------------------------------- desenho: pincel/borracha/obras
+    (r"^Eraser$",
+     ("COVERED", ours("screen_page.rs", "Limpar camada"),
+      "a ferramenta borracha existe no editor por tecla (perkey.rs::Tool, "
+      "erase/apply_slots)")),
+    (r"^Drawing Board$",
+     ("COVERED", ours("screen_page.rs", "＋ camada"),
+      "o editor de desenho da tela tem pincel, borracha e até 5 camadas "
+      "(perkey.rs::Layer/PerKeyFrame.layers)")),
+    (r"^Undo$|^Redo$",
+     ("PARTIAL", ours("screen_page.rs", "Listar quadros"),
+      "o editor pinta por camada; não há pilha de desfazer/refazer")),
+    (r"^(Save Image|Save Animation|New Image|New Animation|Image Name|Animation Name)$",
+     ("COVERED", ours_symbol("artlib.rs", "pub fn save"),
+      "a obra é gravada em disco, create-only com hash, pelo artlib "
+      "(ArtDoc::save/hash_text; botão 'Salvar obra')")),
+    (r"^Light Description$",
+     ("COVERED", ours("screen_page.rs", "o que esta arte é"),
+      "o editor tem o campo descrição da obra (artlib::ArtDoc.description)")),
+    (r"^Light Name$",
+     ("COVERED", ours("screen_page.rs", "nome do conjunto"),
+      "o editor tem o campo nome da obra (artlib::ArtDoc.name)")),
+    (r"^Light Effect already exists$",
+     ("COVERED", ours_symbol("artlib.rs", "pub fn save"),
+      "a gravação é create-only: o mesmo nome nunca é sobrescrito "
+      "(artlib::ArtDoc::save)")),
+    (r"^(Light Effect Share|Dynamic Light Effect Share|Static Light Effect Share)$",
+     OOS_COMMUNITY),
+    (r"^(Lighting effect)$",
+     ("PARTIAL", ours("light_page.rs", "SET_LEDPARAM"),
+      "o efeito é editável e enviado no SET_LEDPARAM; o rótulo do fornecedor "
+      "aqui é nome de obra gerada, sem par literal")),
+    (r"^Light Green$",
+     ("COVERED", ours("light_page.rs", "R, G, B do pacote"),
+      "a cor da luz é escolhida em RGB (SET_LEDPARAM), incluindo o verde")),
+    # ------------------------------------------- calibração: presets e RT
+    (r"^Comfort Mode$",
+     ("COVERED", ours("calibration_page.rs", "name: \"Comfort\""),
+      "preset Comfort de SENSITIVITY_PRESETS (calibration_page.rs)")),
+    (r"^Game Mode$|^Gaming Mode$",
+     ("COVERED", ours("calibration_page.rs", "name: \"Game\""),
+      "preset Game de SENSITIVITY_PRESETS (calibration_page.rs)")),
+    (r"^Office Mode$",
+     ("COVERED", ours("calibration_page.rs", "name: \"Office\""),
+      "preset Office de SENSITIVITY_PRESETS (calibration_page.rs)")),
+    (r"^Sensitive Mode$",
+     ("COVERED", ours_codec("magnetism_ctl.rs", "    Sensitive,"),
+      "modo Sensitive de KeyMagnetismMode (magnetism_ctl.rs), aplicado pelo preset")),
+    (r"^Custom Mode$",
+     ("COVERED", ours_codec("magnetism_ctl.rs", "    Custom,"),
+      "modo Custom de KeyMagnetismMode (magnetism_ctl.rs)")),
+    (r"^Game Configuration$",
+     ("COVERED", ours("calibration_page.rs", "name: \"Game\""),
+      "configuração de jogo é o preset Game (SENSITIVITY_PRESETS)")),
+    (r"^Beginner Configuration$",
+     ("PARTIAL", ours_symbol("calibration_page.rs", "SENSITIVITY_PRESETS"),
+      "temos presets Comfort/Game/Office; o 'Beginner' do fornecedor não tem par "
+      "dedicado, mas o preset Comfort cobre o mesmo perfil")),
+    (r"^Ultimate Configuration$",
+     ("PARTIAL", ours_symbol("calibration_page.rs", "SENSITIVITY_PRESETS"),
+      "temos presets Comfort/Game/Office; o 'Ultimate' do fornecedor não tem par "
+      "dedicado")),
+    (r"^Hunting Shark Competitive Mode$",
+     ("PARTIAL", ours_codec("magnetism_ctl.rs", "    Custom,"),
+      "o modo Custom de KeyMagnetismMode existe; não há preset dedicado a este "
+      "perfil competitivo")),
+    (r"^RT Stab$|^RTStab \(RT Stable Increase Algorithm\)$|^When RT Stab is turned on",
+     ("COVERED", ours_symbol("calibration_page.rs", "MAX_RT_STAB_MS"),
+      "RT Stab é o byte de estabilização (MAX_RT_STAB_MS=125, passo 25) do "
+      "SET_KBOPTION; o preset grava")),
+    (r"^Anti-Accidental Trigger Mode$",
+     ("COVERED", ours("calibration_page.rs", "anti-toque"),
+      "o anti-toque é campo do preset/KBOPTION (calibration_page.rs)")),
+    (r"^Rapid Trigger will only reset",
+     ("COVERED", ours("calibration_page.rs", "RT contínuo"),
+      "o fluxo RT contínuo existe como MagnetAction::Stream (SET_MAGNETISM_REPOR 0x1B)")),
+    (r"^(Designed for players who seek the ultimate speed|Optimized for gaming)",
+     ("COVERED", ours("calibration_page.rs", "name: \"Game\""),
+      "é a descrição do preset Game (SENSITIVITY_PRESETS)")),
+    (r"^Simulates the trigger sensitivity of a mechanical keyboard",
+     ("COVERED", ours("calibration_page.rs", "name: \"Office\""),
+      "é a descrição do preset Office (SENSITIVITY_PRESETS)")),
+    (r"Keystroke Calibration Operation Guide|press each key to the bottom lightly|"
+     r"press each key lightly",
+     ("COVERED", ours("calibration_page.rs", "pressione cada tecla"),
+      "o assistente de calibração por tecla existe (PressAssistant/AssistantPhase, "
+      "3 fases)")),
+]
+
+
 
 DECISION_RULES = [
     (r"^lightSync_|灯光协同|光影模式|律动模式|设备预览|多端协同|打破品牌壁垒|"
@@ -528,8 +807,9 @@ LIGHT_RULES = [
     (r"^取色器$", ("COVERED", _light('("Color Picker", "Cor por tecla")'), None)),
     (r"^灯效名称$", ("COVERED", _light('("Effect name", "Efeito")'), None)),
     # presets nomeados
-    (r"^彩虹波浪$", ("COVERED", _light('"Onda arco-íris"'),
-                     "o preset copia efeito 4 (Onda) + flag arco-íris para o formulário")),
+    (r"^彩虹波浪$", ("COVERED", ours_symbol("light_page.rs", "RANDOM_COLOR_FLAG"),
+                     "arco-íris/aleatório é a flag RANDOM_COLOR_FLAG do SET_LEDPARAM "
+                     "(efeito 4 + flag), não um modo")),
     (r"^Color white$", ("COVERED", _light('"Branco fixo"'),
                         "o preset Branco fixo copia a cor branca para o formulário")),
     # modos do fornecedor que o seletor cobre, mas sem rótulo par no catálogo
@@ -676,7 +956,7 @@ CORRECTIONS = [
                                            "temos arquivos locais; não há lista de configurações locais nomeadas")),
 ]
 
-RULES = DECISION_RULES + WAVE_RULES + LIGHT_RULES + CORRECTIONS + [
+RULES = EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + LIGHT_RULES + CORRECTIONS + [
     # ---- keycodes whose English name collides with an out-of-scope word ----
     (r"^Email$|^Mail$|^Switch to Windows$|^Switch to macOS$|^Switch to Android$|^System switch$|"
      r"^Mission Control \(Mac\)$|^Siri \(Mac\)$|^Launchpad$|^Task View$|^Favorites$|"
@@ -1145,6 +1425,10 @@ def classify(key, english):
                 return status, None, reason, True, False
             if our_ref[0] == "sym":
                 cite, note = symbol_line(our_ref[1], our_ref[2])
+            elif our_ref[0] == "codec":
+                cite, note = codec_line(our_ref[1], our_ref[2])
+            elif our_ref[0] == "codec_enum":
+                cite, note = enum_variant_line(our_ref[1], our_ref[2])
             else:
                 cite, note = ours_line(our_ref[1], our_ref[2])
             if cite is None:

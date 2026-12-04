@@ -187,6 +187,10 @@ pub(crate) enum ConfirmAction {
     Screen(ScreenPlan),
     Magnetic(MagneticPlan),
     Light(crate::light_page::LightPlan),
+    /// A side-light frame (`SET_SLEDPARAM 0x08`).
+    Sled(crate::light_page::SledPlan),
+    /// The yc500 power-save byte (`SET_KBOPTION 0x06`).
+    PowerSave(crate::light_page::PowerSavePlan),
     /// The magnetic calibration sweep (`0x1C`/`0x1E`).
     Calibration(CalibrationPlan),
     /// Um controle do bloco magnético (`0x1B` stream / `0x1D` modo).
@@ -231,6 +235,14 @@ pub(crate) enum Msg {
     MouseWritten(Result<(MouseOutcome, MousePlan), String>),
     Settings(Result<SettingsSnapshot, String>),
     SettingWritten(Result<(SettingOutcome, SettingPlan), String>),
+    /// `GET_SLEDPARAM 0x88` of the side light.
+    SledRead(Result<crate::light_page::SledReading, String>),
+    SledSent(Result<(crate::light_page::SledOutcome, crate::light_page::SledPlan), String>),
+    /// `GET_KBOPTION 0x86` (yc500) or `GET_LEDONOFF 0x85` (gen2).
+    PowerSaveRead(Result<crate::light_page::PowerSaveReading, String>),
+    PowerSaveSent(
+        Result<(crate::light_page::PowerSaveOutcome, crate::light_page::PowerSavePlan), String>,
+    ),
     MagneticRead(Result<crate::magnetic_page::MagneticReading, String>),
     MagneticWritten(Result<(MagneticOutcome, MagneticPlan), String>),
     CalibrationRead(Result<crate::magnetic_page::MagneticReading, String>),
@@ -811,6 +823,9 @@ impl GuiApp {
         self.pages.magnetic.clear();
         self.pages.calibration.clear();
         self.pages.remap.clear();
+        // A reading belongs to the board it came from: drop the side-light and
+        // power-save state rather than show a gen2 value under a yc500 board.
+        self.pages.light = crate::light_page::LightPage::default();
         self.profile = 0;
         self.preload_capture(0);
         if let Some(board) = self.board() {
@@ -1438,6 +1453,8 @@ impl GuiApp {
             ConfirmAction::Screen(plan) => self.execute_screen_plan(plan),
             ConfirmAction::Magnetic(plan) => self.execute_magnetic_write(plan),
             ConfirmAction::Light(plan) => self.execute_light_plan(plan),
+            ConfirmAction::Sled(plan) => self.execute_sled_plan(plan),
+            ConfirmAction::PowerSave(plan) => self.execute_power_save_plan(plan),
             ConfirmAction::Calibration(plan) => self.execute_calibration_plan(plan),
             ConfirmAction::Magnet(plan) => self.execute_magnet_plan(plan),
             ConfirmAction::Remap(plan) => self.execute_remap_write(plan),
