@@ -12,8 +12,11 @@ One line per canonical i18n key, schema re/analysis/coverage/SCHEMA.md.
 Status is decided by an explicit rule table below; each COVERED/PARTIAL rule
 names a Portuguese string that must exist in our GUI source, and the script
 resolves it to file:line at run time (a missing string is a hard error, never a
-stale line number). Anything matched by no rule is MISSING — never silently
-dropped.
+stale line number). The light, calibration and button-remap screens have their
+own rules: a vendor label is COVERED only where the screen carries a literal for
+it (`light_page.rs` COVERAGE_TEXT/EFFECTS/PRESETS, `calibration_page.rs`,
+`remap_page.rs`). Anything matched by no rule is MISSING — never silently
+dropped — and every unmatched key is listed in the report.
 
 Determinism: the key set is the union of the 19 files, ids are sorted, and the
 file is rewritten only from the source data, so two runs give the same sha256.
@@ -202,22 +205,127 @@ OOS_LEGAL = ("OUT_OF_SCOPE", None,
              "texto legal do app oficial (termos de uso), não é funcionalidade")
 
 LIGHT_MISSING = ("MISSING", None,
-                 "sem tela de iluminação nesta GUI; a página do keymap declara "
-                 "'sem caminho verificado' para LEDPARAM")
+                 "rótulo de iluminação sem par no catálogo da aba Iluminação "
+                 "(EFFECTS/COVERAGE_TEXT de light_page.rs)")
 SWITCH_MISSING = ("MISSING", None,
-                  "catálogo de switch do fornecedor; nossa GUI não tem seletor de switch")
+                  "nome de switch do catálogo do fornecedor; nossa legenda classifica por tipo "
+                  "(switchTypes do registro), não lista os modelos")
 
 M_TAB = {"MISSING": "MISSING", "PARTIAL": "PARTIAL", "COVERED": "COVERED"}
 
 
+# --------------------------------------------------------------------------
+# (2) aba Iluminação: cada rótulo do fornecedor só é COVERED onde light_page.rs
+# carrega o literal par (COVERAGE_TEXT, EFFECTS ou PRESETS). A agulha é o par
+# exato, então o script publica arquivo:linha do literal real; se o par sumir do
+# fonte, a regra não casa e o item volta a MISSING com o motivo da sonda morta.
+def _light(pair):
+    return ours("light_page.rs", pair)
+
+
+LIGHT_RULES = [
+    # títulos e campos da tela
+    (r"^灯光设置$|^灯光$", ("COVERED", _light('("灯光设置", "Iluminação")'),
+                            "aba Iluminação: efeito, velocidade, brilho, cor e presets num SET_LEDPARAM 0x07")),
+    (r"^灯效设置$|^灯效$", ("COVERED", _light('("灯效设置", "Efeito")'), None)),
+    (r"^灯光播放模式$", ("COVERED", _light('("灯光播放模式", "Efeito")'), None)),
+    (r"^灯光亮度$", ("COVERED", _light('("灯光亮度", "Brilho")'), None)),
+    (r"^灯光速度$", ("COVERED", _light('("灯光速度", "Velocidade")'), None)),
+    # efeitos: os que a aba nomeia em PT-BR
+    (r"^常亮$", ("COVERED", _light('("常亮", "Estático")'), None)),
+    (r"^呼吸$", ("COVERED", _light('("呼吸", "Respiração")'), None)),
+    (r"^波浪$", ("COVERED", _light('("波浪", "Onda")'), None)),
+    (r"^普波涟漪$", ("COVERED", _light('("Ripple", "Ondulação")'), None)),
+    (r"^繁星点点$", ("COVERED", _light('("繁星点点", "Pontos estelares")'), None)),
+    (r"^川流不息$", ("COVERED", _light('("川流不息", "Fluxo")'), None)),
+    (r"^正弦波$", ("COVERED", _light('("正弦波", "Senoide")'), None)),
+    (r"^多彩纵横$", ("COVERED", _light('("多彩纵横", "Grade de cores")'), None)),
+    (r"^漫天飞雪$", ("COVERED", _light('("漫天飞雪", "Neve")'), None)),
+    (r"^流星$", ("COVERED", _light('("流星", "Meteoro")'), None)),
+    (r"^霓虹无尽$", ("COVERED", _light('("霓虹无尽", "Néon")'), None)),
+    (r"^自定义色彩$", ("COVERED", _light('("自定义色彩", "Cor do usuário")'), None)),
+    (r"^音乐律动1$", ("COVERED", _light('("音乐律动1", "Segue música")'), None)),
+    (r"^音乐律动2$", ("COVERED", _light('("音乐律动2", "Segue música 2")'), None)),
+    (r"^炫彩$", ("COVERED", _light('("炫彩", "Arco-íris")'),
+                 "arco-íris é uma flag do SET_LEDPARAM, não um modo da lista")),
+    # nomes dos comandos de firmware que a aba usa como vocabulário de efeito
+    (r"^LightOff$", ("COVERED", _light('("Off", "Desligado")'), None)),
+    (r"^LightAlwaysOn$", ("COVERED", _light('("Always On", "Estático")'), None)),
+    (r"^LightBreath$", ("COVERED", _light('("Breath", "Respiração")'), None)),
+    (r"^LightWave$", ("COVERED", _light('("Wave", "Onda")'), None)),
+    (r"^LightSineWave$", ("COVERED", _light('("Sine Wave", "Senoide")'), None)),
+    (r"^LightMusicFollow$|^LightMusicFollow2$", ("COVERED", _light('("Music Follow", "Segue música")'), None)),
+    (r"^LightRaindrop$", ("COVERED", _light('("繁星点点", "Pontos estelares")'), None)),
+    (r"^LightSnake$", ("COVERED", _light('("川流不息", "Fluxo")'), None)),
+    (r"^LightRainDown$", ("COVERED", _light('("漫天飞雪", "Neve")'), None)),
+    # cor, seletor de cor e "pen color" da camada por tecla
+    (r"^颜色$", ("COVERED", _light('"R, G, B do pacote; branco viaja como fa fa fa"'), None)),
+    (r"^灯光编辑$", ("COVERED", _light('("Light Edit", "Cor por tecla")'), None)),
+    (r"^画笔颜色$", ("COVERED", _light('("Pen Color", "Cor por tecla")'), None)),
+    (r"^取色器$", ("COVERED", _light('("Color Picker", "Cor por tecla")'), None)),
+    (r"^灯效名称$", ("COVERED", _light('("Effect name", "Efeito")'), None)),
+    # presets nomeados
+    (r"^彩虹波浪$", ("COVERED", _light('"Onda arco-íris"'),
+                     "o preset copia efeito 4 (Onda) + flag arco-íris para o formulário")),
+    (r"^Color white$", ("COVERED", _light('"Branco fixo"'),
+                        "o preset Branco fixo copia a cor branca para o formulário")),
+    # modos do fornecedor que o seletor cobre, mas sem rótulo par no catálogo
+    (r"^LightStarry$|^LightConverage$|^LightCircleWave$|^LightObliqueWave$|^LightLineWave$",
+     ("PARTIAL", _light('("灯效", "Efeito")'),
+      "o seletor cobre os 26 modos do fio; este rótulo do fornecedor não tem par no nosso EFFECTS")),
+    (r"^静态灯效$|^动态灯效$", ("PARTIAL", _light('("Pen Color", "Cor por tecla")'),
+                                "temos efeito e cor por tecla; não há editor de imagem estática nem de animação")),
+    (r"^灯光开关$|^Light Switch$", ("PARTIAL", _light('("Off", "Desligado")'),
+                                    "desligar é o modo Desligado no seletor; não há interruptor separado")),
+    (r"^切换灯光模式$|^Effect Inc$|^Effect Dec$|^Direction Loop$|^Direction (Left|Right)$",
+     ("PARTIAL", _light('("灯光播放模式", "Efeito")'),
+      "o efeito é escolhido no combo; não há tecla de próximo/anterior nem ciclo pelo teclado")),
+    (r"^Brightness Loop$", ("PARTIAL", _light('"Brilho (0–255)"'),
+                            "brilho é slider de 0 a 255; sem tecla de ciclo")),
+    (r"^Color Loop$|^Color Inc$|^Color Dec$", ("PARTIAL", _light('"R, G, B do pacote'),
+                                               "a cor é escolhida no seletor RGB; sem tecla de próximo/anterior")),
+    # sem tela: luz lateral, LED do receptor, editor de efeito salvo
+    (r"灯带|sideLight|Side light", ("MISSING", None,
+                                    "luz lateral (灯带) do fornecedor não existe nesta GUI: a aba Iluminação é só o LEDPARAM do teclado")),
+    (r"^SLED |SLED", ("MISSING", None,
+                      "SLED (luz lateral por tecla) não existe nesta GUI")),
+    (r"^重置灯效$|^Reset Lighting$", ("MISSING", None,
+                                      "não há reset de iluminação; os presets só copiam valores para o formulário")),
+    (r"^随机颜色$|^Random Color$", ("MISSING", None,
+                                    "não há cor aleatória; o seletor RGB é manual")),
+    (r"^新的灯效$|^New Light Effect$|Save (Static|Dynamic) Light Effect|新的灯效|保存静态灯效|保存动态灯效",
+     ("MISSING", None,
+      "não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos")),
+]
+
+
 CORRECTIONS = [
-    # (1) calibration / RTStab / presets: numeric editing exists, these flows do not
-    (r"行程校准|校准|Calibration|Calibrat|RT ?Stab|RTStab|增稳|弹窗_RTStab|"
-     r"新手配置|游戏配置|极限配置|舒适模式|灵敏模式|游戏模式|自定义模式|Comfort Mode|Sensitive Mode|"
+    # (1) calibration: the screen exists (per-key travel table + 0x1C/0x1E
+    #     sweep); the vendor's press-each-key wizard and the sensitivity presets
+    #     do not.
+    (r"鼠标行程校准|Mouse.*calibrat|calibrat.*mouse", ("MISSING", None,
+                                                      "a calibração do fornecedor aqui é a do mouse (L/R magnético, pressionar até o fim); nossa tela calibra o teclado por varredura 0x1C/0x1E")),
+    (r"^行程校准$|^Travel Calibration$", ("COVERED", ours(
+        "calibration_page.rs", "Calibração de curso: mostra por tecla o travel"),
+        "aba Calibração: tabela de travel/lift/RT por tecla e varredura 0x1C/0x1E com confirmação")),
+    (r"^开始校准$|^Start Calibration$|^正在启动行程校准$|^Starting calibration$", ("COVERED", ours(
+        "calibration_page.rs", "Calibrar {}…"),
+        "a ação de calibrar existe como botão que monta o plano e abre a confirmação")),
+    (r"^取消校准$|^Cancel Calibration$", ("COVERED", ours("confirm.rs", "Cancelar"), None)),
+    (r"^正在进行行程校准$|^Calibrating", ("PARTIAL", ours(
+        "calibration_page.rs", "enviando a calibração (0x1C/0x1E)"),
+        "o estado aparece na barra de trabalho; sem progresso tecla a tecla")),
+    (r"^完成校准$|^Calibration Complete$", ("PARTIAL", ours(
+        "calibration_page.rs", "última calibração · {} · {}"),
+        "o resultado vira nota da barra e linha 'última calibração'; sem diálogo de conclusão")),
+    (r"行程校准提示文本|行程校准弹窗|弹窗_行程校准|Keystroke Calibration Operation Guide|press each key lightly",
+     ("MISSING", None,
+      "nosso método é a varredura 0x1C/0x1E, não o assistente de pressionar tecla por tecla")),
+    (r"RT ?Stab|RTStab|增稳|新手配置|游戏配置|极限配置|舒适模式|灵敏模式|游戏模式|自定义模式|Comfort Mode|Sensitive Mode|"
      r"Game Mode|Custom Mode|Beginner|Game Configuration|Ultimate Configuration|Office Mode|"
      r"Gaming Mode|Simulates the trigger|Optimized for gaming|Designed for players|"
      r"Hunting Shark Competitive", ("MISSING", None,
-                                    "só edição numérica de travel/RT/deadzone; sem calibração, RT Stab nem presets")),
+                                    "sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)")),
     (r"弹窗_动态键程|Single key implements 4 functions|动态键程", ("MISSING", None,
                                                                 "DKS não é produzido pelo editor (o codec só decodifica)")),
     (r"当前按键已设置为高级键|current key is set to an advanced key|当前按键已绑定SnapKey|"
@@ -238,7 +346,7 @@ CORRECTIONS = [
      r"Effect name|Light Effect|Light Brightness|Light Speed|Light Play Mode)$|"
      r"^(Ripple|Ripple Wave|Fireworks|Laser|Kill Two Birds|Double Star|Star Attraction|Shine)$|"
      r"亮度加|亮度减|(?i:brightness (up|down))|Cycle lighting modes|Light Speed|灯光亮度",
-     ("MISSING", None, "sem tela de iluminação nesta GUI (LEDPARAM declarado 'sem caminho verificado')")),
+     ("MISSING", None, "rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)")),
     # (3) keycodes that our catalog does NOT spell
     (r"^(Media Player|Media player|播放器|我的电脑|My Computer|My computer|计算器|Calculator|邮件|Email|Mail|"
      r"主页|Home|^Stop$|^Search$|^Favorites$|^Refresh$|^Launchpad$|^WWW |WWW Home|WWW Back|WWW Forward|"
@@ -271,7 +379,7 @@ CORRECTIONS = [
                                                           "temos nome de arquivo local; sem metadados de publicação")),
     (r"Please save after editing in the light|light editing page|light editor|灯光编辑页|"
      r"Please return to the light", ("MISSING", None,
-                                     "sem tela de iluminação nesta GUI (LEDPARAM declarado 'sem caminho verificado')")),
+                                     "rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)")),
     (r"^Disabled$|^已禁用$", ("COVERED", ours("keyboard.rs", "desabilitada"), None)),
 
 
@@ -279,7 +387,7 @@ CORRECTIONS = [
                                                               "sem tecla Fn especial no editor; só HID/consumer")),
     (r"rhythmPlayMode|^Square$|^Circle$|^Tricicle$|^Mountain$|^Spectrum$", OOS_WIN),
     (r"^LightFireWorks$|^Endless$|^LightTrain$|^LightMusicFollow", ("MISSING", None,
-                                                                   "sem tela de iluminação nesta GUI (LEDPARAM declarado 'sem caminho verificado')")),
+                                                                   "rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)")),
     (r"(?i)red heart|heart at the|crystal[s]? spread|laser|snake animation|pixel aliens|"
      r"matrix|meteor|aurora|firefl(y|ies)|space invaders|ECG|lightning|neon beams|stardust|"
      r"concentric rings|fireworks|flames|lavender|glow", ("OUT_OF_SCOPE", None,
@@ -301,7 +409,7 @@ CORRECTIONS = [
                                            "temos arquivos locais; não há lista de configurações locais nomeadas")),
 ]
 
-RULES = CORRECTIONS + [
+RULES = LIGHT_RULES + CORRECTIONS + [
     # ---- keycodes whose English name collides with an out-of-scope word ----
     (r"^Email$|^Mail$|^Switch to Windows$|^Switch to macOS$|^Switch to Android$|^System switch$|"
      r"^Mission Control \(Mac\)$|^Siri \(Mac\)$|^Launchpad$|^Task View$|^Favorites$|"
@@ -381,7 +489,7 @@ RULES = CORRECTIONS + [
     (r"^Fn层设置$|^Fn Layer Settings$", ("COVERED", ours("fn_page.rs", "Ler camada Fn (0x90)"), None)),
     (r"^屏幕设置$|^Display Settings$", ("COVERED", ours("screen_page.rs", "Tela do dispositivo"), None)),
     (r"^灯光设置$|^Light Settings$|^Light Effect Settings$|灯效设置", ("MISSING", None,
-     "sem tela de iluminação nesta GUI (LEDPARAM declarado 'sem caminho verificado')")),
+     "rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)")),
     (r"^磁轴设置$|^Magnetic Switch Settings$", ("COVERED", ours("magnetic_page.rs",
      "Ponto de acionamento por tecla"), None)),
     (r"^高级键$|Advanced Key Settings", ("MISSING", None,
@@ -392,8 +500,9 @@ RULES = CORRECTIONS + [
      "DKS não é escrito por esta GUI: o codec decodifica, o editor não produz")),
     (r"^板载$|^Profile$|^Profile \d$", ("COVERED", ours("settings_page.rs", "perfil ativo"), None)),
     (r"^fn板载$|^Fn Profile$|Fn板载", ("COVERED", ours("fn_page.rs", "Ler camada Fn (0x90)"), None)),
-    (r"^轴体设置$|^Switch Settings$|轴体类型|Switch Type", ("MISSING", None,
-     "catálogo de switch do fornecedor; nossa GUI não tem seletor de switch")),
+    (r"^轴体设置$|^Switch Settings$|轴体类型|Switch Type", ("COVERED", ours(
+        "keyboard.rs", "Tipo de switch"),
+        "a legenda lê os switchTypes do registro do modelo, pinta a faixa na tecla e classifica por tipo; sem seletor de tipo por tecla")),
     (r"^模拟测试$|Simulation Test|^行程测试$|Simulation Settings", ("PARTIAL", ours(
         "keytest_page.rs", "Teste de teclado"),
         "nosso teste é a leitura evdev ao vivo; a simulação dentro do editor não existe")),
@@ -558,7 +667,7 @@ RULES = CORRECTIONS + [
     (r"亮度|Brightness", ("COVERED", ours("screen_page.rs", "Enviar brilho…"), None)),
     (r"^灯光$|^Light$|灯带|Side light|灯效名称|Effect name|静态灯效|Dynamic Light Effect|Static Light Effect|"
      r"新的灯效|New Light Effect|灯光编辑|Light Edit|Pen Color|Color Picker|取色器|随机颜色|Random Color|"
-     r"音乐律动", ("MISSING", None, "sem tela de iluminação nesta GUI (LEDPARAM declarado 'sem caminho verificado')")),
+     r"音乐律动", ("MISSING", None, "rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)")),
 
     # ---------------- light effects ----------------
     (r"^(Light|sideLight|Led|SetLight|setLight|toggleLight)|灯效|灯带|呼吸|波浪|涟漪|繁星|扩散|川流|如影|"
@@ -568,10 +677,9 @@ RULES = CORRECTIONS + [
      r"Snow|Laser|Train|Snake|Flower|Kaleidoscope|Aurora|Matrix|Firefly|Space invaders|Pixel fireworks|"
      r"ECG|心跳|心电图|音乐节拍|北极光|彩虹|深海|火焰|银河|冰霜|熔岩|矩阵|太空|萤火虫|双星|像素烟花|"
      r"^Wave$|^Steady$|^Breathing$|^Custom \d$|^Off$|^Always On$",
-     ("MISSING", None, "sem tela de iluminação nesta GUI (LEDPARAM declarado 'sem caminho verificado')")),
-    (r"灯光开关|Light Switch|Reset Lighting|重置灯效|省电|Power Saving|低功耗|Low Power", ("PARTIAL", ours(
-        "keyboard.rs", "Iluminação (LEDPARAM)"),
-        "o inventário avançado registra a região de LED sem caminho de escrita; sem controle de luz")),
+     ("MISSING", None, "rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)")),
+    (r"省电|Power Saving|低功耗|Low Power", ("MISSING", None,
+                                             "a aba Iluminação não tem modo de economia de energia nem bloqueio de edição nesse modo")),
 
     # ---------------- magnetic switches ----------------
     (r"行程|travel|Travel|触发点|Trigger point|Trigger Stroke|^RT |RT行程|Rapid Trigger|死区|Dead ?[Zz]one|"
@@ -676,7 +784,8 @@ RULES = CORRECTIONS + [
      r"Toggle Playback with Assigned Key|Knobs cannot be set|Time synchronization)", ("PARTIAL", ours(
          "screen_page.rs", "Último envio"),
          "o envio de tela relata simulado/confirmado; sem 'frame rate oculto', preview ou sincronização de tempo nomeada")),
-    (r"^(Change Key Setting|改键设置)$", ("COVERED", ours("keyboard.rs", "Nova tecla"), None)),
+    (r"^(Change Key Setting|改键设置)$", ("COVERED", ours(
+        "remap_page.rs", "Remapeamento de botões: os 16 botões do mouse"), None)),
     (r"Please Select a Key|Please select the key above|请选择按键|请先到上方键盘选择按键后设置",
      ("COVERED", ours("keyboard.rs", "* Selecione a tecla acima do teclado primeiro"), None)),
     (r"Please select the function or button to configure|请选择需要设置的功能或按键", ("PARTIAL", ours(
@@ -706,8 +815,8 @@ RULES = CORRECTIONS + [
      r"鼠标前进$|鼠标后退$|^Wheel (Up|Down|Forward|Backward)$|^Left Click$|^Right Click$|"
      r"^Forward$|^Back$|^Left Button$|^Right Button$|^Both \(L\+R\)$", ("MISSING", None,
                                                                        "tecla de mouse no keymap; nosso catálogo de slot só tem HID/consumer (usage.rs)")),
-    (r"^Cycle lighting modes$|^切换灯光模式$|^Custom$|^自定义$|^Color$|^颜色$", ("MISSING", None,
-                                                                             "sem tela de iluminação nesta GUI (LEDPARAM declarado 'sem caminho verificado')")),
+    (r"^Cycle lighting modes$|^Custom$|^自定义$|^Color$", ("MISSING", None,
+                                                          "editor de efeito personalizado/ciclo pelo teclado não existe; a aba Iluminação monta só o formulário padrão")),
     (r"（Recommended）|\(Recommended\)", OOS_OTA),
     (r"Successfully loaded to canvas|loaded to canvas|Please save after editing the canvas",
      ("PARTIAL", ours("screen_page.rs", "Imagem na tela"), "carregamos a imagem para preview, sem canvas de desenho")),
@@ -734,20 +843,25 @@ DEFAULT_REASON = "nenhuma regra casou: rótulo do app oficial sem equivalente lo
 
 
 def classify(key, english):
+    """(status, ours, reason, matched, lost).
+
+    `lost` marca a regra que casou a chave mas cujo literal desapareceu do nosso
+    fonte: o item fica MISSING (nunca uma linha morta) e a chave vai para a lista
+    de sondas mortas do relatório.
+    """
     haystack = key + "\n" + english
     for pattern, rule in RULES:
         if re.search(pattern, haystack, re.M):
             status, our_ref, reason = rule
             if our_ref is None:
-                return status, None, reason, True
+                return status, None, reason, True, False
             cite, note = ours_line(our_ref[1], our_ref[2])
             if cite is None:
-                # A agulha sumiu do nosso código: MISSING honesto, sem linha morta.
-                return "MISSING", None, note, True
+                return "MISSING", None, note, True, True
             if note:
                 reason = "%s; %s" % (reason, note) if reason else note
-            return status, cite, reason, True
-    return "MISSING", None, DEFAULT_REASON, False
+            return status, cite, reason, True, False
+    return "MISSING", None, DEFAULT_REASON, False, False
 
 
 # --------------------------------------------------------------------------
@@ -797,6 +911,7 @@ def main():
 
     rows = []
     unmatched = []
+    dead_probes = []
     used_ids = {}
     for key in union:
         english = en.get(key, ("", 0))[0]
@@ -813,7 +928,7 @@ def main():
                     break
         if not source:
             raise SystemExit("chave sem arquivo de origem: %r" % key)
-        status, our, reason, matched = classify(key, english)
+        status, our, reason, matched, lost = classify(key, english)
 
         base = slugify(english) or slugify(key) or ("k" + hashlib.sha1(key.encode()).hexdigest()[:8])
         item_id = "string." + base
@@ -835,6 +950,8 @@ def main():
         rows.append(row)
         if not matched:
             unmatched.append(key)
+        if lost:
+            dead_probes.append((key, reason))
 
     rows.sort(key=lambda r: r["id"])
     if len({r["id"] for r in rows}) != len(rows):
@@ -859,10 +976,14 @@ def main():
     for lang, info in sorted(languages.items()):
         print("  %-3s %-14s %5d / %d" % (lang, info["file"], len(tables[lang]), info["keys"]))
 
-    if unmatched:
-        print("\nsem regra (heurística não apurou): %d" % len(unmatched))
-        for key in unmatched[:20]:
-            print("   - %s" % key)
+    print("\nsem regra (heurística não apurou): %d" % len(unmatched))
+    for key in unmatched[:20]:
+        print("   - %s" % key)
+
+    print("regra casou mas o literal sumiu do nosso fonte (ficou MISSING): %d"
+          % len(dead_probes))
+    for key, why in dead_probes[:20]:
+        print("   - %s: %s" % (key, why))
 
     print("\nprimeiras 5 linhas:")
     for line in payload.splitlines()[:5]:

@@ -240,6 +240,9 @@ SCREEN_ANCHOR = {
     "Fn层设置": ("fn_page.rs", "fn_tab"),
     "键方案库": ("macro_page.rs", "macro_tab"),
     "屏幕设置": ("screen_page.rs", "screen_tab"),
+    "灯光设置": ("light_page.rs", "show_light"),
+    "行程校准": ("calibration_page.rs", "calibration_tab"),
+    "改键设置": ("remap_page.rs", "remap_tab"),
     "本地配置": ("localsettings_page.rs", "localsettings_tab"),
     "#/keyboard-testing": ("keytest_page.rs", "ui"),
     "#/mouse-testing": ("mousetest_page.rs", "ui"),
@@ -263,6 +266,11 @@ R_LANG = re.compile(r"中文简体|语言选择|languageCode")
 R_CTXMENU = re.compile(r"拖选|全选|系统按键")
 R_CALIB = re.compile(r"state_行程校准|行程校准数组")
 R_WEBTOOL = re.compile(r"推荐工具与服务|在线键盘测试")
+# telas novas: o que o fornecedor pede e a nossa tela não tem
+R_LIGHT_AI = re.compile(r"AI灯效|生成灯效|查看生成灯效|灵感|示例描述")
+R_LIGHT_SIDELIGHT = re.compile(r"sideLight|灯带")
+R_LIGHT_FRAME = re.compile(r"加帧|减帧|复制上一帧|删除所有帧|预览失败|删除当前作品|名称不能超过20|画布|画笔|lightCustomization|thumbnailDataUrl|isSavingPlaceholder")
+R_GAME = re.compile(r"子弹数|枪械|压枪|按下播放|循环次数|组合键")
 ROUTE_WORDS = ("键盘设置", "Fn层设置", "键方案库", "屏幕设置", "灯光设置", "灯光协同",
                "本地配置", "社区分享", "个人中心", "行程设置", "指针设置", "改键设置",
                "性能设置", "更多", "欢迎页")
@@ -412,29 +420,92 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
                             "menu de contexto do slot: nosso editor atribui por seletor, sem arrastar/selecionar",
                             *SHELL_ANCHOR)
         if R_CALIB.search(body):
+            if "磁轴按键校准数组" in body and "显示行程校准弹窗" not in body:
+                return anchored("COVERED",
+                                "mapa de travel por tecla lido da placa; nossa Calibração lê o mesmo bloco 0xE5",
+                                "calibration_page.rs", "key_travels")
             return anchored("PARTIAL",
-                            "mapa com dados de calibração: nossa visão por tecla existe na aba magnética, sem sobreposição no mapa",
-                            *MAGNETIC_ANCHOR)
+                            "widget de calibração: nossa tela mostra travel/lift/RT numa tabela, sem popup de progresso",
+                            "calibration_page.rs", "calibration_tab")
         if R_LIGHT.search(body):
-            return "MISSING", "prévia/edição de iluminação não existe na nossa GUI", None
+            if R_LIGHT_AI.search(body):
+                return ("OUT_OF_SCOPE",
+                        "prévia de efeito gerado por AI na nuvem do fornecedor", None)
+            if "travelDistance" in body or "deadzone" in body:
+                return anchored("PARTIAL",
+                                "slider compartilhado de travel/zona morta; nossa edição é por campo na aba magnética",
+                                *MAGNETIC_ANCHOR)
+            if "thumbnailDataUrl" in body or "isSavingPlaceholder" in body:
+                return ("MISSING",
+                        "cartão de efeito salvo (thumbnail da biblioteca de luz) não existe: "
+                        "nossa aba monta o formulário, sem biblioteca de efeitos", None)
+            return anchored("COVERED", "a grade pinta a cor por tecla",
+                            "light_page.rs", "grid")
         if "keyLayout" in body:
             return anchored("COVERED", None, *KEYBOARD_RENDER_ANCHOR)
         if R_SWITCH.search(body):
-            return "MISSING", "tipo de switch por tecla não existe na nossa GUI (grep switchType = 0)", None
+            return anchored("COVERED", "faixa de tipo de switch na tecla (switchTypes do registro)",
+                            "keygrid.rs", "switch_strip")
         return anchored("COVERED", None, *SHELL_ANCHOR)
 
     if screen == "compartilhado":
         if "menu_dropdown" in body or "侧边导航" in body:
             return anchored("COVERED", None, *SHELL_ANCHOR)
         if R_SWITCH.search(body):
-            return "MISSING", "tipo de switch por tecla não existe na nossa GUI (grep switchType = 0)", None
+            return anchored("COVERED", "faixa de tipo de switch na tecla (switchTypes do registro)",
+                            "keygrid.rs", "switch_strip")
         if R_CALIB.search(body):
+            if "磁轴按键校准数组" in body and "显示行程校准弹窗" not in body:
+                return anchored("COVERED",
+                                "mapa de travel por tecla lido da placa; nossa Calibração lê o mesmo bloco 0xE5",
+                                "calibration_page.rs", "key_travels")
             return anchored("PARTIAL",
-                            "widget de calibração: nossa visão por tecla existe na aba magnética, sem sobreposição no mapa",
-                            *MAGNETIC_ANCHOR)
+                            "widget de calibração: nossa tela mostra travel/lift/RT numa tabela, sem popup de progresso",
+                            "calibration_page.rs", "calibration_tab")
         if R_LIGHT.search(body):
-            return "MISSING", "prévia/edição de iluminação não existe na nossa GUI", None
+            if R_LIGHT_AI.search(body):
+                return ("OUT_OF_SCOPE",
+                        "prévia de efeito gerado por AI na nuvem do fornecedor", None)
+            if "travelDistance" in body or "deadzone" in body:
+                return anchored("PARTIAL",
+                                "slider compartilhado de travel/zona morta; nossa edição é por campo na aba magnética",
+                                *MAGNETIC_ANCHOR)
+            return anchored("COVERED", "a grade pinta a cor por tecla",
+                            "light_page.rs", "grid")
         return anchored("COVERED", None, *KEYBOARD_RENDER_ANCHOR)
+
+    # --- telas novas: a unidade só herda a tela se o controle que ela pede existe
+    if screen == "灯光设置":
+        if R_LIGHT_AI.search(body):
+            return ("OUT_OF_SCOPE",
+                    "prévia/edição de efeito gerado por AI na nuvem do fornecedor", None)
+        if is_root:
+            return anchored("COVERED",
+                            "a página monta o SET_LEDPARAM (efeito, velocidade, brilho, cor, presets)",
+                            *SCREEN_ANCHOR["灯光设置"])
+        if R_LIGHT_SIDELIGHT.search(body):
+            return ("MISSING",
+                    "luz lateral (灯带) do fornecedor: a aba Iluminação é só o LEDPARAM do teclado", None)
+        if R_LIGHT_FRAME.search(body):
+            return ("MISSING",
+                    "editor de imagem/animação por tecla (quadros, obras salvas) não existe; "
+                    "a aba pinta a cor por tecla direto na grade, sem quadros", None)
+        return anchored("COVERED", "formulário de efeito/velocidade/brilho/cor e presets do SET_LEDPARAM",
+                        *SCREEN_ANCHOR["灯光设置"])
+
+    if screen == "改键设置":
+        if R_GAME.search(body):
+            return ("MISSING",
+                    "recurso de jogo/macro do remapeamento do fornecedor (munição, recuo, playback) "
+                    "não existe: nossa tela remapeia os 16 botões para funções do CH585", None)
+        return anchored("COVERED", "tabela dos 16 botões com função e frame SET_BUTTON",
+                        *SCREEN_ANCHOR["改键设置"])
+
+    if screen == "行程校准":
+        return anchored("PARTIAL",
+                        "a tela do fornecedor desenha o mouse L/R e um assistente de pressionar botão; "
+                        "a nossa mostra travel/lift/RT por tecla numa tabela, sem o diagrama",
+                        *SCREEN_ANCHOR["行程校准"])
 
     v = verdict[screen]
     status = {"covered": "COVERED", "partial": "PARTIAL", "missing": "MISSING",
@@ -454,7 +525,9 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
     # refinamento: unidade pede ação que não existe no nosso código (a raiz da página
     # não entra — o controle ausente tem linha própria)
     if not is_root and status == "COVERED" and R_SWITCH.search(body):
-        return "MISSING", "tipo de switch por tecla não existe na nossa GUI (grep switchType = 0)", None
+        return anchored("COVERED",
+                        "faixa de tipo de switch na tecla, lida dos switchTypes do registro",
+                        "keygrid.rs", "switch_strip")
     if not is_root and status == "COVERED" and screen == "屏幕设置" and R_GIF.search(body):
         return anchored("PARTIAL",
                         "nosso editor de tela cobre imagem estática e animação própria, não GIF/BMP",

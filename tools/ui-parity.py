@@ -4,12 +4,15 @@
 # tools/ui-parity.py — paridade de telas: app do fornecedor × nosso GUI.
 #
 # REGRA DE CLASSIFICAÇÃO (uma linha por rota; agregar contagem esconde ausência):
-#   COBERTA = existe TELA PRÓPRIA equivalente: variante do enum Tab
-#             (crates/epomaker-gui/src/app.rs) que também está no NAV. Mede-se a
-#             existência da tela, não a fidelidade de cada controle dela.
+#   COBERTA = a tela existe E é provada por símbolo no código nosso. Cada rota
+#             declara uma lista de sondas — `Tab::Light` no enum/NAV, `fn
+#             show_light`, `EFFECTS`, `trait RemapIo`, … — e TODAS têm de
+#             resolver, no fonte, para arquivo:linha. Sem as sondas a rota não é
+#             coberta, mesmo que alguém diga que é.
 #   PARCIAL = a função do fornecedor só existe como SUB-ABA ou PAINEL dentro de
-#             outra tela. O campo "onde" nomeia a tela-mãe e a sub-aba/painel.
-#   AUSENTE = não existe em lugar nenhum do GUI, nem como sub-aba.
+#             outra tela. As sondas do painel também têm de resolver; o campo
+#             "onde" nomeia a tela-mãe e a sub-aba/painel.
+#   AUSENTE = nenhuma sonda resolve: não existe tela própria, sub-aba nem painel.
 #   FORA    = decisão registrada de não implementar: nuvem/comunidade, conta do
 #             fornecedor, recuperação/bootloader e a via de OTA/instalador do
 #             IOT que depende dela. Motivo é obrigatório e vai na tabela.
@@ -17,11 +20,14 @@
 # O QUE O SCRIPT VERIFICA (qualquer falha => exit 1, e nenhuma tabela é impressa):
 #   - toda rota de route_list tem veredito, e todo veredito aponta rota existente;
 #   - COBERTA/PARCIAL só podem citar variante do enum Tab presente no NAV;
+#   - COBERTA exige sondas e pelo menos uma sonda de FUNÇÃO de tela (`fn ...`);
+#   - AUSENTE não pode ter sonda que resolva (símbolo que existe é tela que existe);
+#   - a rota declarada FORA não pode ter símbolo com o nome da função (drift);
 #   - PARCIAL só pode citar sub-aba/painel que o parse achou no código;
-#   - FORA exige motivo, e as contagens têm de fechar com o route_list.
+#   - as contagens têm de fechar com o route_list.
 #
-# As sub-abas não são digitadas à mão: vêm de EditorTab e CustomSub
-# (keyboard.rs) e dos Field do mouse (mouse.rs), todos lidos por parse do fonte.
+# As sondas são a única coisa digitada à mão neste arquivo: o resto (enum, NAV,
+# sub-abas de EditorTab/CustomSub, Field do mouse) é lido por parse do fonte.
 
 from __future__ import annotations
 
@@ -33,10 +39,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VENDOR = ROOT / "re" / "analysis" / "inventory" / "ui.json"
-APP_RS = ROOT / "crates" / "epomaker-gui" / "src" / "app.rs"
-KEYBOARD_RS = ROOT / "crates" / "epomaker-gui" / "src" / "keyboard.rs"
-MOUSE_RS = ROOT / "crates" / "epomaker-gui" / "src" / "mouse.rs"
-MOUSE_PAGE_RS = ROOT / "crates" / "epomaker-gui" / "src" / "mouse_page.rs"
+GUI = ROOT / "crates" / "epomaker-gui" / "src"
+APP_RS = GUI / "app.rs"
+KEYBOARD_RS = GUI / "keyboard.rs"
+MOUSE_RS = GUI / "mouse.rs"
+MOUSE_PAGE_RS = GUI / "mouse_page.rs"
 OUT_JSON = ROOT / "re" / "analysis" / "inventory" / "ui-parity.json"
 OUT_MD = ROOT / "re" / "analysis" / "inventory" / "ui-parity.md"
 
@@ -116,6 +123,35 @@ def honest_titles(src: str) -> dict[str, str]:
     return out
 
 
+# --------------------------------------------------- detecção de símbolo nosso
+#
+# Uma sonda é (arquivo, regex, rótulo). Resolve só em código vivo: linha de
+# comentário não conta, e arquivo ausente resolve para nada. O retorno é
+# "caminho:linha" relativo ao repo, que é o que a tabela e o JSON publicam.
+
+_FILE_CACHE: dict[str, list[str]] = {}
+
+
+def _lines(file_name: str) -> list[str]:
+    if file_name not in _FILE_CACHE:
+        path = GUI / file_name
+        _FILE_CACHE[file_name] = (
+            path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+        )
+    return _FILE_CACHE[file_name]
+
+
+def find_symbol(probe: tuple[str, str, str]) -> str | None:
+    file_name, pattern, _label = probe
+    rx = re.compile(pattern)
+    for number, text in enumerate(_lines(file_name), 1):
+        if text.lstrip().startswith("//"):
+            continue
+        if rx.search(text):
+            return "crates/epomaker-gui/src/%s:%d" % (file_name, number)
+    return None
+
+
 # ------------------------------------------------------------------ dados nossos
 
 def load_ours() -> dict:
@@ -169,103 +205,194 @@ def load_ours() -> dict:
 
 # --------------------------------------------------------- veredito por rota
 #
-# Só existe UM lugar com juízo humano: este mapa. O que ele afirma é conferido
-# contra o parse acima antes de qualquer linha ser impressa.
+# O único juízo humano aqui é o mapa de SONDA: qual símbolo prova cada rota.
+# O status não é digitado — é derivado da resolução das sondas, então tirar a
+# tela do código rebaixa a rota sozinho, e pôr a tela de volta a promove.
 
 ROUTE_MAP: dict[str, dict] = {
     "键盘设置": {
-        "status": "covered",
+        "kind": "screen",
         "tab": "Keymap",
+        "probe": [
+            ("app.rs", r"\bTab::Keymap\b", "Tab::Keymap"),
+            ("keyboard.rs", r"\bfn keymap_page\b", "fn keymap_page"),
+        ],
         "note": "grade de teclas, editor de slot, escrita de camada",
     },
     "Fn层设置": {
-        "status": "covered",
+        "kind": "screen",
         "tab": "Fn",
+        "probe": [
+            ("app.rs", r"\bTab::Fn\b", "Tab::Fn"),
+            ("fn_page.rs", r"\bfn fn_tab\b", "fn fn_tab"),
+        ],
         "note": "camada Fn própria (leitura, edição, escrita)",
     },
     "键方案库": {
-        "status": "covered",
+        "kind": "screen",
         "tab": "Macro",
+        "probe": [
+            ("app.rs", r"\bTab::Macro\b", "Tab::Macro"),
+            ("macro_page.rs", r"\bfn macro_tab\b", "fn macro_tab"),
+        ],
         "note": "aba Macro é a biblioteca por slot; 'layouts prontos' vive em Teclado > Esquema de Teclas, ainda declarativo",
     },
     "屏幕设置": {
-        "status": "covered",
+        "kind": "screen",
         "tab": "Screen",
+        "probe": [
+            ("app.rs", r"\bTab::Screen\b", "Tab::Screen"),
+            ("screen_page.rs", r"\bfn screen_tab\b", "fn screen_tab"),
+        ],
         "note": "imagem, animação, brilho e comandos simples do painel",
     },
     "灯光设置": {
-        "status": "missing",
-        "note": "nenhum código de RGB/efeito: o brilho existente é do painel, não da iluminação",
+        "kind": "screen",
+        "tab": "Light",
+        "probe": [
+            ("app.rs", r"\bTab::Light\b", "Tab::Light"),
+            ("light_page.rs", r"\bfn show_light\b", "fn show_light"),
+            ("light_page.rs", r"\bpub const EFFECTS\b", "EFFECTS"),
+            ("light_page.rs", r"\bfn prepare\b", "LightPlan::prepare"),
+        ],
+        "note": "efeito, velocidade, brilho, cor, presets e cor por tecla num SET_LEDPARAM 0x07; 26 modos, confirmação e dry-run",
     },
     "灯光协同": {
-        "status": "missing",
+        "kind": "screen",
+        "tab": "LightSync",
+        "probe": [
+            ("app.rs", r"\bTab::LightSync\b", "Tab::LightSync"),
+            ("app.rs", r"\bfn light_sync\b|\bfn show_light_sync\b", "fn light_sync"),
+        ],
         "note": "sincronia de luz entre dispositivos não existe em lugar nenhum",
     },
     "本地配置": {
-        "status": "covered",
+        "kind": "screen",
         "tab": "LocalSettings",
+        "probe": [
+            ("app.rs", r"\bTab::LocalSettings\b", "Tab::LocalSettings"),
+            ("localsettings_page.rs", r"\bfn localsettings_tab\b", "fn localsettings_tab"),
+        ],
         "note": "arquivos de configuração locais, sem nuvem",
     },
     "社区分享": {
-        "status": "out_of_scope",
+        "kind": "out_of_scope",
         "reason": "nuvem/comunidade: sem servidor, sem upload nem download de perfis (decisão registrada na tela Sobre)",
+        "watch": ("app.rs", r"\bfn community\b|\bfn share_page\b", "fn community|fn share_page"),
     },
     "个人中心": {
-        "status": "out_of_scope",
+        "kind": "out_of_scope",
         "reason": "conta do fornecedor: sem login, sem sessão remota (decisão registrada na tela Sobre)",
+        "watch": ("app.rs", r"\bfn account_page\b|\bfn user_center\b", "fn account_page|fn user_center"),
     },
     "更多": {
-        "status": "out_of_scope",
+        "kind": "out_of_scope",
         "reason": "atualização de firmware/driver e instalador do IOT pela via de OTA/bootloader, declarada fora de escopo na tela Sobre",
+        "watch": ("app.rs", r"\bfn ota_page\b|\bfn firmware_page\b", "fn ota_page|fn firmware_page"),
     },
     "改键设置": {
-        "status": "missing",
-        "note": "a aba Mouse só ajusta sensor e desempenho; não há remapeamento de botão do mouse",
+        "kind": "screen",
+        "tab": "Remap",
+        "probe": [
+            ("app.rs", r"\bTab::Remap\b", "Tab::Remap"),
+            ("remap_page.rs", r"\bfn remap_tab\b", "fn remap_tab"),
+            ("remap_page.rs", r"\bfn set_frame\b", "fn set_frame"),
+            ("remap_page.rs", r"\btrait RemapIo\b", "trait RemapIo"),
+        ],
+        "note": "16 botões do mouse, seletor de função e frame SET_BUTTON com leitura, escrita e comparação",
     },
     "指针设置": {
-        "status": "partial",
+        "kind": "panel",
         "tab": "Mouse",
         "panel": ["Dpi", "Polling", "MotionSync"],
         "where": "Mouse · painel do sensor (DPI, polling, motion sync)",
+        "probe": [
+            ("app.rs", r"\bTab::Mouse\b", "Tab::Mouse"),
+            ("mouse_page.rs", r"\bfn mouse_tab\b", "fn mouse_tab"),
+        ],
         "note": "mesma tela do mouse, sem aba própria",
     },
     "行程设置": {
-        "status": "partial",
+        "kind": "panel",
         "tab": "Keymap",
         "sub": "Chaves Magnéticas",
         "where": "Teclado > Chaves Magnéticas (travel, lift, RT, zona morta)",
+        "probe": [
+            ("app.rs", r"\bTab::Keymap\b", "Tab::Keymap"),
+            ("magnetic_page.rs", r"\bfn magnetic_editor\b", "fn magnetic_editor"),
+        ],
         "note": "o ajuste por tecla existe, mas só dentro da sub-aba",
     },
     "行程校准": {
-        "status": "missing",
-        "note": "calibração de curso (0x1C/0x1E) só existe como comando no CLI, sem tela no GUI",
+        "kind": "screen",
+        "tab": "Calibration",
+        "probe": [
+            ("app.rs", r"\bTab::Calibration\b", "Tab::Calibration"),
+            ("calibration_page.rs", r"\bfn calibration_tab\b", "fn calibration_tab"),
+            ("calibration_page.rs", r"\bfn build_plan\b", "fn build_plan"),
+            ("calibration_page.rs", r"\bfn key_travels\b", "fn key_travels"),
+            ("calibration_page.rs", r"\bfn out_of_range\b", "fn out_of_range"),
+        ],
+        "note": "tabela de travel/lift/RT por tecla e varredura 0x1C/0x1E com confirmação; a do fornecedor é a variante do mouse L/R, mesma varredura",
     },
     "性能设置": {
-        "status": "partial",
+        "kind": "panel",
         "tab": "Mouse",
         "panel": ["LiftOff", "Debounce", "Ripple", "LineCorrection"],
         "where": "Mouse · painel de desempenho (lift-off, debounce, ripple, correção de linha)",
+        "probe": [
+            ("app.rs", r"\bTab::Mouse\b", "Tab::Mouse"),
+            ("mouse_page.rs", r"\bfn mouse_tab\b", "fn mouse_tab"),
+        ],
         "note": "mesma tela do mouse, sem aba própria",
     },
     "欢迎页": {
-        "status": "out_of_scope",
+        "kind": "out_of_scope",
         "reason": "onboarding/instalação do IOT: conteúdo web de primeira execução, nenhuma escrita na placa",
+        "watch": ("app.rs", r"\bfn welcome_page\b|\bfn onboarding\b", "fn welcome_page|fn onboarding"),
     },
     "救援模式": {
-        "status": "out_of_scope",
+        "kind": "out_of_scope",
         "reason": "recuperação/bootloader: risco de brick, declarada fora de escopo na tela Sobre",
+        "watch": ("app.rs", r"\bfn recovery_page\b|\bfn rescue_mode\b", "fn recovery_page|fn rescue_mode"),
     },
     "#/keyboard-testing": {
-        "status": "covered",
+        "kind": "screen",
         "tab": "KeyTest",
+        "probe": [
+            ("app.rs", r"\bTab::KeyTest\b", "Tab::KeyTest"),
+            ("keytest_page.rs", r"\bfn ui\b", "fn ui (keytest_page)"),
+        ],
         "note": "teste de teclado pela rota hash do fornecedor",
     },
     "#/mouse-testing": {
-        "status": "covered",
+        "kind": "screen",
         "tab": "MouseTest",
+        "probe": [
+            ("app.rs", r"\bTab::MouseTest\b", "Tab::MouseTest"),
+            ("mousetest_page.rs", r"\bfn ui\b", "fn ui (mousetest_page)"),
+        ],
         "note": "teste de mouse pela rota hash do fornecedor",
     },
 }
+
+
+def resolve(spec: dict) -> tuple[str, list[str], list[str]]:
+    """(status, evidências resolvidas, sondas que faltaram) — status derivado."""
+    if spec["kind"] == "out_of_scope":
+        return "out_of_scope", [], []
+    evidence: list[str] = []
+    gaps: list[str] = []
+    for probe in spec.get("probe") or []:
+        hit = find_symbol(probe)
+        if hit:
+            evidence.append("%s (%s)" % (hit, probe[2]))
+        else:
+            gaps.append("%s em %s" % (probe[2], probe[0]))
+    ok = bool(spec.get("probe")) and not gaps
+    if spec["kind"] == "screen":
+        return ("covered" if ok else "missing"), evidence, gaps
+    return ("partial" if ok else "missing"), evidence, gaps
 
 
 # --------------------------------------------------------------------- checks
@@ -303,16 +430,27 @@ def check(ours: dict, routes: list[dict], vendor_routes: int) -> list[str]:
     sub_set = set(ours["sub_labels"].values()) | set(ours["editor_labels"].values())
 
     for name, spec in ROUTE_MAP.items():
-        status = spec.get("status")
-        if status not in STATUS_ORDER:
-            errs.append(f"{name}: status inválido {status!r}")
+        kind = spec.get("kind")
+        if kind not in ("screen", "panel", "out_of_scope"):
+            errs.append(f"{name}: kind inválido {kind!r}")
             continue
+        status, evidence, gaps = resolve(spec)
+
         if status in ("covered", "partial"):
             tab = spec.get("tab")
             if tab not in tab_set:
                 errs.append(f"{name}: {status} cita Tab::{tab} que não existe no enum")
             elif tab not in ours["nav"]:
                 errs.append(f"{name}: {status} cita Tab::{tab} que não está no NAV")
+        if kind == "screen" and status == "missing":
+            if evidence:
+                errs.append(f"{name}: ausente mas sonda resolveu ({evidence})")
+        if status == "covered":
+            probes = spec.get("probe") or []
+            if not probes:
+                errs.append(f"{name}: coberta sem sonda (não prova a tela)")
+            elif not any(p[2].startswith("fn ") for p in probes):
+                errs.append(f"{name}: coberta sem sonda de função de tela (`fn ...`)")
         if status == "partial":
             sub = spec.get("sub")
             panel = spec.get("panel") or []
@@ -329,10 +467,15 @@ def check(ours: dict, routes: list[dict], vendor_routes: int) -> list[str]:
                     )
         if status == "out_of_scope" and not spec.get("reason", "").strip():
             errs.append(f"{name}: fora de escopo sem motivo registrado")
+        if kind == "out_of_scope":
+            watch = spec.get("watch")
+            if watch and find_symbol(watch):
+                errs.append(
+                    f"{name}: declarada fora de escopo mas {watch[2]} existe no código "
+                    f"({find_symbol(watch)}) — reclassifique antes de publicar"
+                )
 
-    total = sum(
-        1 for spec in ROUTE_MAP.values() if spec.get("status") in STATUS_ORDER
-    )
+    total = len(ROUTE_MAP)
     if total != len(routes):
         errs.append(f"contagens somam {total}, route_list tem {len(routes)}")
     return errs
@@ -352,7 +495,7 @@ def build(ours: dict, routes: list[dict]) -> dict:
     rows = []
     for route in routes:
         spec = ROUTE_MAP[route["name"]]
-        status = spec["status"]
+        status, evidence, gaps = resolve(spec)
         if status == "covered":
             where = f"Tab::{spec['tab']} ({ours['tab_labels'].get(spec['tab'], '?')})"
         elif status == "partial":
@@ -372,6 +515,8 @@ def build(ours: dict, routes: list[dict]) -> dict:
                 "status": status,
                 "where": where,
                 "note": note or "",
+                "evidence": evidence,
+                "gaps": gaps,
             }
         )
 
@@ -412,6 +557,18 @@ def table(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def evidence_block(rows: list[dict]) -> str:
+    lines = []
+    for r in rows:
+        if r["status"] in ("covered", "partial") and r["evidence"]:
+            lines.append(f"  {r['route']}: " + " · ".join(r["evidence"]))
+        elif r["status"] != "out_of_scope":
+            lines.append(
+                f"  {r['route']}: sem símbolo — " + (", ".join(r["gaps"]) or "nenhuma sonda declarada")
+            )
+    return "\n".join(lines)
+
+
 def markdown(data: dict, ours: dict) -> str:
     c = data
     out = [
@@ -419,13 +576,15 @@ def markdown(data: dict, ours: dict) -> str:
         "",
         (
             f"**{c['vendor_routes']} rotas do fornecedor · {c['covered']} cobertas · "
-            f"{c['partial']} parciais · {c['missing']} ausentes · "
+            f"{c['partial']} {'parcial' if c['partial'] == 1 else 'parciais'} · "
+            f"{c['missing']} {'ausente' if c['missing'] == 1 else 'ausentes'} · "
             f"{c['out_of_scope']} fora de escopo**"
         ),
         "",
-        "Regra: **coberta** = tela própria equivalente (variante do `enum Tab`, presente no `NAV`); "
-        "**parcial** = só existe como sub-aba ou painel de outra tela; "
-        "**ausente** = não existe; **fora de escopo** = decisão registrada "
+        "Regra: **coberta** = tela própria provada por símbolo no código nosso (toda sonda da rota "
+        "resolve para arquivo:linha, e ao menos uma é a `fn` que desenha a tela, com a variante do "
+        "`enum Tab` presente no `NAV`); **parcial** = só existe como sub-aba ou painel de outra tela; "
+        "**ausente** = nenhuma sonda resolve; **fora de escopo** = decisão registrada "
         "(nuvem/comunidade, conta, recuperação/bootloader e a via de OTA/IOT).",
         "",
         "| # | rota (fornecedor) | id | status | onde no nosso app | nota |",
@@ -442,6 +601,13 @@ def markdown(data: dict, ours: dict) -> str:
         ]
         out.append("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
 
+    out += ["", "## Sondas (o que prova cada rota)", ""]
+    for r in c["rows"]:
+        if r["status"] in ("covered", "partial") and r["evidence"]:
+            out.append(f"- **{r['route']}** ({STATUS_PT[r['status']]}): " + "; ".join(r["evidence"]))
+        elif r["status"] != "out_of_scope":
+            out.append(f"- **{r['route']}** ({STATUS_PT[r['status']]}): sem símbolo — " + (", ".join(r["gaps"]) or "nenhuma sonda"))
+
     out += [
         "",
         "## Sub-abas lidas do código",
@@ -456,12 +622,18 @@ def markdown(data: dict, ours: dict) -> str:
             + ", ".join(ours["sub_stub"])
         )
 
+    lead = (
+        f"Falta **{c['missing']} tela** de fato"
+        if c["missing"] == 1
+        else f"Faltam **{c['missing']} telas** de fato"
+    )
     out += [
         "",
         "## Veredito",
         "",
         (
-            f"Faltam **{c['missing']} telas** de fato — "
+            lead
+            + " — "
             + ", ".join(x["route"] for x in c["by_status"]["missing"])
             + f" — e {c['partial']} das {c['vendor_routes']} só existem embutidas em outra tela."
         ),
@@ -499,6 +671,9 @@ def main() -> int:
         names = ", ".join(x["route"] for x in data["by_status"][status])
         if names:
             print(f"{STATUS_PT[status]}: {names}")
+    print()
+    print("sondas por rota (arquivo:linha = símbolo encontrado):")
+    print(evidence_block(data["rows"]))
     print()
     print(
         f"veredito: faltam {data['missing']} telas de fato; "
