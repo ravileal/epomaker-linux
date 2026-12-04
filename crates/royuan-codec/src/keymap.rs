@@ -7,7 +7,7 @@
 //!
 //! | tag | meaning | bytes 1..3 |
 //! |---|---|---|
-//! | `0x00` | HID usage | `[0, usage, 0]`; a combo puts usages in bytes 1 and 3 |
+//! | `0x00` | HID usage | `[0, usage, 0]`; a combo stores 2–3 usages contiguously: `[0, k1, k2, k3]` |
 //! | `0x01` | mouse button | button index |
 //! | `0x03` | consumer usage | `[0, lo, hi]` |
 //! | `0x09` | macro | `[mode, index, 0]` |
@@ -222,6 +222,10 @@ pub enum KeySlot {
     /// `[0x00, 0x00, usage, 0x00]`.
     Hid { usage: u8 },
     /// `[0x00, first, 0x00, second]` — the two usage codes of a combo.
+    ///
+    /// The typed slot only carries two usages. The vendor's three-usage combo
+    /// `[0, k1, k2, k3]` is modelled by [`crate::keymap::KeyCombo`] and rides
+    /// in [`KeySlot::Raw`] when it has to become a slot.
     Combo { first: u8, second: u8 },
     /// `[0x01, button, 0x00, 0x00]`.
     MouseButton { button: u8 },
@@ -276,9 +280,10 @@ impl KeySlot {
                         second: 0,
                     }
                 } else {
-                    // A byte the typed variants cannot carry (byte 2 of a
-                    // `[0, x, y, z]` slot with z != 0) must survive as `Raw`,
-                    // otherwise decoding reports a value it cannot re-encode.
+                    // A byte the typed variant cannot carry (three usages, or
+                    // the contiguous two-usage `[0, k1, k2, 0]`) survives as
+                    // `Raw`; [`KeyCombo::decode`] names it without inventing a
+                    // slot shape the older variants do not have.
                     KeySlot::Raw(bytes)
                 }
             }
@@ -335,7 +340,9 @@ impl KeySlot {
     /// from a board. A caller *building* a slot uses this instead:
     ///
     /// * macro byte 1 must be `0..=2` ([`PlaybackMode`]);
-    /// * a SnapKey/MDS member must carry a non-zero keycode.
+    /// * a SnapKey/MDS member must carry a non-zero keycode;
+    /// * a combo must carry 2–3 HID usages that are not all identical
+    ///   ([`KeySlot::combo`]).
     ///
     /// A SnapKey/MDS *pair* additionally needs two different keys and one shared
     /// group number — that check lives in [`crate::snap_key::KeyGroupBinding`].
@@ -349,10 +356,207 @@ impl KeySlot {
                     "SnapKey/MDS member has keycode 0 (the no-key sentinel)".to_string(),
                 ));
             }
+            KeySlot::Combo { first, second } if second != 0 => {
+                check_combo(&[first, second]).map_err(|error| Error::Refused(error.to_string()))?;
+            }
             _ => {}
         }
         Ok(self.encode())
     }
+
+    /// Read this slot as a combo, when it is one.
+    ///
+    /// Typed two-usage slots and raw contiguous/three-usage slots both decode;
+    /// a single HID usage, a macro or a mouse button returns `None`.
+    pub fn as_combo(&self) -> Option<Result<KeyCombo, ComboError>> {
+        match self {
+            KeySlot::Combo { first, second } => Some(KeyCombo::new(&[*first, *second])),
+            KeySlot::Raw(bytes) => KeyCombo::decode(*bytes),
+            _ => None,
+        }
+    }
+}
+
+/// A Combo key: two or three HID usages one key emits together.
+///
+/// Wire form is the vendor's `configToMatrix` output: `[0, skey, key, key2]`
+/// with the usages contiguous and zero-padded (`re/analysis/js/index.beauty.js:98870`;
+/// the same `[0, ...keys, pad]` shape at `re/vendor/bundle.pretty.js:41011`).
+/// Decoding is the vendor's `changeArrToConfig` rule: a tag-0 slot that is not
+/// the single-usage `[0, 0, usage, 0]` is a combo (`index.beauty.js:98948`).
+///
+/// Unlike [`KeySlot::Combo`], which is the older two-usage variant and keeps
+/// bytes 1 and 3, this type holds the actual wire bytes and supports three
+/// usages. It is deliberately *not* a `KeySlot` variant: adding one would break
+/// every exhaustive `match` on `KeySlot` outside this crate.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyCombo {
+    /// The non-zero usages, in wire order (`2..=3`).
+    present: [u8; COMBO_MAX_KEYS],
+    /// How many entries of `present` are live.
+    len: u8,
+}
+
+impl KeyCombo {
+    /// Build a combo from 2–3 HID usages.
+    ///
+    /// Refused, with a typed [`ComboError`]:
+    ///
+    /// * fewer than two keys — one key is a plain [`KeySlot::Hid`], never a
+    ///   combo (the vendor writes `[0, 0, usage, 0]` for it);
+    /// * more than three keys — the slot has three payload bytes;
+    /// * all keys identical — a combo that repeats itself emits nothing useful,
+    ///   and the firmware has no dedup step;
+    /// * a key outside the HID usage range `0x04..=0xE7` — the vendor's
+    ///   `configToMatrix` only builds a combo while `key <= 255`, otherwise it
+    ///   falls back to the single keycode; a consumer/mouse/macro code cannot
+    ///   ride in a HID combo.
+    pub fn new(keys: &[u8]) -> Result<KeyCombo, ComboError> {
+        check_combo(keys)?;
+        let mut present = [0u8; COMBO_MAX_KEYS];
+        present[..keys.len()].copy_from_slice(keys);
+        Ok(KeyCombo {
+            present,
+            len: keys.len() as u8,
+        })
+    }
+
+    /// A typed slot that carries this combo's exact bytes.
+    ///
+    /// A combo is always contiguous (`[0, k1, k2, k3]`), so it rides as
+    /// [`KeySlot::Raw`]. The older [`KeySlot::Combo`] variant keeps bytes 1 and
+    /// 3 and therefore cannot represent this wire shape without moving bytes;
+    /// callers that need that variant build it explicitly.
+    pub fn to_slot(&self) -> KeySlot {
+        KeySlot::Raw(self.encode())
+    }
+
+    /// The four wire bytes: `[0x00, k1, k2, k3]`, zero-padded.
+    pub fn encode(&self) -> [u8; SLOT_LEN] {
+        [
+            0x00,
+            self.present[0],
+            self.present[1],
+            if self.len >= 3 { self.present[2] } else { 0 },
+        ]
+    }
+
+    /// Decode a tag-0 combo slot, or `None` when the slot is not one.
+    ///
+    /// A single usage in byte 2 is a plain key, not a combo. A lone usage in
+    /// byte 1 or byte 3 is not a combo either.
+    pub fn decode(bytes: [u8; SLOT_LEN]) -> Option<Result<KeyCombo, ComboError>> {
+        if bytes[0] != 0x00 {
+            return None;
+        }
+        let [b1, b2, b3] = [bytes[1], bytes[2], bytes[3]];
+        let nonzero: Vec<u8> = [b1, b2, b3].into_iter().filter(|k| *k != 0).collect();
+        if nonzero.len() < COMBO_MIN_KEYS {
+            return None;
+        }
+        // Preserve the byte order the board sent: the contiguous three-usage
+        // form and the older two-usage hole form both round-trip.
+        let ordered: Vec<u8> = if b1 != 0 && b2 != 0 {
+            [b1, b2, b3].into_iter().filter(|k| *k != 0).collect()
+        } else {
+            [b1, b3].into_iter().filter(|k| *k != 0).collect()
+        };
+        Some(KeyCombo::new(&ordered))
+    }
+
+    /// The non-zero usages, in wire order.
+    pub fn keys(&self) -> &[u8] {
+        &self.present[..self.len as usize]
+    }
+
+    /// How many keys the combo carries.
+    pub fn len(&self) -> usize {
+        self.len as usize
+    }
+
+    /// Always false: [`KeyCombo::new`] refuses an empty combo.
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
+
+/// Fewest keys a combo slot can carry.
+pub const COMBO_MIN_KEYS: usize = 2;
+/// Most keys a combo slot can carry: bytes 1..3.
+pub const COMBO_MAX_KEYS: usize = 3;
+
+/// Why a combo could not be built.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ComboError {
+    /// Fewer than two keys: that is a plain keycode, not a combo.
+    TooFew { got: usize },
+    /// More than three keys: the slot has only bytes 1..3.
+    TooMany { got: usize },
+    /// Every key is the same usage.
+    AllKeysIdentical { key: u8 },
+    /// A key that is not a HID usage (`0x04..=0xE7`).
+    NotHidUsage { key: u8 },
+}
+
+impl ComboError {
+    /// Machine-friendly name for the CLI / JSON.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            ComboError::TooFew { .. } => "combo-too-few",
+            ComboError::TooMany { .. } => "combo-too-many",
+            ComboError::AllKeysIdentical { .. } => "combo-all-identical",
+            ComboError::NotHidUsage { .. } => "combo-not-hid",
+        }
+    }
+}
+
+impl std::fmt::Display for ComboError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ComboError::TooFew { got } => write!(
+                out,
+                "combo needs 2 to 3 keys, got {got}: a single key is a plain HID usage, not a combo"
+            ),
+            ComboError::TooMany { got } => {
+                write!(out, "combo holds at most 3 keys, got {got}")
+            }
+            ComboError::AllKeysIdentical { key } => write!(
+                out,
+                "combo repeats the same key {key:#04x}; the firmware emits it once, so the combo is refused"
+            ),
+            ComboError::NotHidUsage { key } => write!(
+                out,
+                "combo member {key:#04x} is not a HID usage (0x04-0xE7); \
+                 consumer, mouse and firmware codes cannot ride in a combo"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ComboError {}
+
+/// A HID usage the vendor accepts as a combo member.
+pub fn is_hid_usage(key: u8) -> bool {
+    (0x04..=0xE7).contains(&key)
+}
+
+/// Validate 2–3 combo keys: HID usages, not all identical.
+pub fn check_combo(keys: &[u8]) -> Result<(), ComboError> {
+    if keys.len() < COMBO_MIN_KEYS {
+        return Err(ComboError::TooFew { got: keys.len() });
+    }
+    if keys.len() > COMBO_MAX_KEYS {
+        return Err(ComboError::TooMany { got: keys.len() });
+    }
+    for key in keys {
+        if !is_hid_usage(*key) {
+            return Err(ComboError::NotHidUsage { key: *key });
+        }
+    }
+    if keys.iter().all(|key| *key == keys[0]) {
+        return Err(ComboError::AllKeysIdentical { key: keys[0] });
+    }
+    Ok(())
 }
 
 /// The all-zero slot's meaning depends on the layer it sits in.

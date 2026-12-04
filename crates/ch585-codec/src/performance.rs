@@ -17,6 +17,24 @@
 //! O vendor **satura** em vez de recusar; aqui o valor entra como byte e o
 //! clamp é reproduzido no encoder, com a conta citada, para que o frame seja o
 //! mesmo que o app envia.
+//!
+//! ## A "emulação de roda" (`0x05`) é config, não leitura de evento
+//!
+//! O campo do opcode `0x05` aparece com três nomes no vendor, todos o mesmo
+//! byte:
+//!
+//! * `wheelSimulateMs` na camada v2-real —
+//!   `getWheelButtonReleaseTime`/`setWheelButtonReleaseTime`,
+//!   `re/vendor/bundle.pretty.js:75700-75707`;
+//! * `scrollUpTime` no decoder de `0x9F` (`mouse_basic::AllParams0`, campo
+//!   `report[10]` — `960b540a.js:1@10243`);
+//! * "滚轮模拟" (Scroll Emulation) no rótulo da UI, que é o mesmo slider de
+//!   1..255 ms de [`set_wheel_release`] (`f9dee4f5.js:19`).
+//!
+//! Não existe comando de "distância" ou "passos" da roda: a única métrica é o
+//! tempo em milissegundos que o botão da roda fica pressionado na emulação
+//! (`wheelSimulateMs`). [`set_wheel_simulate`] é o builder que **recusa** fora
+//! de 1..=255 em vez de saturar.
 
 use crate::error::Error;
 use crate::frame::{Frame, Report, REPORT_LEN};
@@ -67,6 +85,33 @@ pub fn set_debounce(ms: u8) -> Result<Frame, Error> {
 /// (`:75705-75707`).
 pub fn set_wheel_release(ms: u8) -> Result<Frame, Error> {
     byte_command(Opcode::SetWheelReleaseTime, ms.max(1))
+}
+
+/// Menor tempo aceito para a emulação de roda: `Math.max(1, …)`
+/// (`re/vendor/bundle.pretty.js:75706`).
+pub const WHEEL_SIMULATE_MIN_MS: u8 = 1;
+
+/// Maior tempo aceito: o campo é um byte (`Math.min(255, …)`,
+/// `re/vendor/bundle.pretty.js:75706`).
+pub const WHEEL_SIMULATE_MAX_MS: u8 = 255;
+
+/// `SET_WHEEL_RELEASE_TIME` (`0x05`) — o `wheelSimulateMs` da "emulação de
+/// roda".
+///
+/// Mesmo frame de [`set_wheel_release`], mas com validação em vez de saturação:
+/// `0` devolve [`Error::ValueOutOfRange`] em vez de virar 1 em silêncio. O
+/// valor em 1..=255 produz exatamente os bytes que o vendor manda
+/// (`setScrollUpTime`, `960b540a.js:1@5280`: `[0x05, t]`).
+pub fn set_wheel_simulate(ms: u8) -> Result<Frame, Error> {
+    if !(WHEEL_SIMULATE_MIN_MS..=WHEEL_SIMULATE_MAX_MS).contains(&ms) {
+        return Err(Error::ValueOutOfRange {
+            field: "wheel simulate (ms)",
+            value: i32::from(ms),
+            min: i32::from(WHEEL_SIMULATE_MIN_MS),
+            max: i32::from(WHEEL_SIMULATE_MAX_MS),
+        });
+    }
+    byte_command(Opcode::SetWheelReleaseTime, ms)
 }
 
 /// `SET_DOWNCOUNT`: `[0x0B, segundos]` — o Always Fire do EM5 PRO.
@@ -141,7 +186,9 @@ pub fn parse_debounce(report: &Report) -> Result<u8, Error> {
 }
 
 /// Atraso de liberação da roda a partir da resposta de
-/// `GET_WHEEL_RELEASE_TIME`.
+/// `GET_WHEEL_RELEASE_TIME` (`0x85`): o `wheelSimulateMs` em milissegundos
+/// (`:75706`). É a única métrica da emulação de roda — não há leitura de
+/// distância ou de passos.
 pub fn parse_wheel_release(report: &Report) -> Result<u8, Error> {
     parse_byte(Opcode::GetWheelReleaseTime, report)
 }
@@ -154,4 +201,62 @@ pub fn parse_always_fire_seconds(report: &Report) -> Result<u8, Error> {
 /// Modo de resposta a partir da resposta de `GET_KEY_RESPONSE`.
 pub fn parse_key_response(report: &Report) -> Result<KeyResponse, Error> {
     parse_byte(Opcode::GetKeyResponse, report).map(KeyResponse::from_byte)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frame::CHECKSUM_INDEX;
+
+    /// Frames do bundle: `setScrollUpTime` manda `[0x05, t]` e o checksum é
+    /// `0xFF - soma(0..7)` (`re/vendor/bundle.pretty.js:38528`).
+    #[test]
+    fn wheel_simulate_golden_matches_the_bundle() {
+        let one = set_wheel_simulate(1).expect("1 ms");
+        assert_eq!(&one.report()[..2], &[0x05, 0x01]);
+        assert_eq!(one.report()[CHECKSUM_INDEX], 0xF9);
+        assert!(one.verify_checksum().is_ok());
+
+        let max = set_wheel_simulate(255).expect("255 ms");
+        assert_eq!(&max.report()[..2], &[0x05, 0xFF]);
+        assert_eq!(max.report()[CHECKSUM_INDEX], 0xFB);
+        assert!(max.verify_checksum().is_ok());
+
+        // Mesmos bytes do builder que reproduz o clamp do vendor.
+        assert_eq!(one, set_wheel_release(1).expect("clamp"));
+    }
+
+    #[test]
+    fn wheel_simulate_rejects_zero_and_is_the_only_invalid_byte() {
+        assert_eq!(
+            set_wheel_simulate(0),
+            Err(Error::ValueOutOfRange {
+                field: "wheel simulate (ms)",
+                value: 0,
+                min: 1,
+                max: 255,
+            })
+        );
+        // 1..=255 cobre todo o byte útil: nada acima de 255 é representável.
+        for ms in 1..=u8::MAX {
+            assert!(set_wheel_simulate(ms).is_ok(), "{ms}");
+        }
+    }
+
+    #[test]
+    fn parse_wheel_simulate_reads_byte_one_and_checks_the_echo() {
+        let mut report = [0u8; REPORT_LEN];
+        report[0] = 0x85;
+        report[1] = 200;
+        assert_eq!(parse_wheel_release(&report), Ok(200));
+
+        report[0] = 0x84;
+        assert!(matches!(
+            parse_wheel_release(&report),
+            Err(Error::UnexpectedOpcode {
+                expected: 0x85,
+                found: 0x84
+            })
+        ));
+    }
 }

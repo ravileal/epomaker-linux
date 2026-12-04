@@ -22,6 +22,8 @@
 
 pub mod blocklist;
 pub mod config;
+pub mod dks;
+pub mod dpi;
 pub mod effects;
 pub mod error;
 pub mod fn_layer;
@@ -45,6 +47,7 @@ pub mod screen_data;
 pub mod sku;
 pub mod snap_key;
 pub mod sync_color;
+pub mod travel_setting;
 pub mod user_gif;
 pub mod userpic;
 pub mod wireless;
@@ -71,8 +74,19 @@ pub use keycodes::{
     Category as KeycodeCategory, Keycode, KeycodeError, KEYCODES,
 };
 pub use keymap::{
-    KeySlot, KeymapPage, Layer, LayerKind, MacroMode, PlaybackMode, Special, SlotMeaning,
+    check_combo, is_hid_usage, ComboError, KeyCombo, KeySlot, KeymapPage, Layer, LayerKind,
+    MacroMode, PlaybackMode, Special, SlotMeaning, COMBO_MAX_KEYS, COMBO_MIN_KEYS,
     GEN2_READ_PAGES,
+};
+pub use dks::{
+    DksError, DksLevel, DksProfile, DKS_ENTRY_LEN, DKS_LEVELS, DKS_MAX_ENTRIES, DKS_MAX_MM,
+    DKS_MIN_MM, DKS_SCALE, DKS_STEP_MM, DKS_TABLE_LEN, DKS_WIRE_MAX_MM,
+};
+pub use dpi::{
+    DpiError, DpiSetting, DpiStepRange, Sensor, DPI_DEFAULT_STEP, DPI_GLOBAL_MAX, DPI_GLOBAL_MIN,
+};
+pub use travel_setting::{
+    TravelError, TravelSetting, TRAVEL_MAX_MM, TRAVEL_MIN_MM,
 };
 pub use led::{LedFlags, LedParam, Rgb, SledParam, Speed, LED_OPTION_MAX};
 pub use led_map::{

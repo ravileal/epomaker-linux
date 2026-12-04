@@ -123,9 +123,19 @@ pub fn set_profile(profile: u8) -> Result<Frame, Error> {
 /// Nota: a camada v2 antiga (`Xk.resetMouse`, `:73903`) manda `[2]`, que é o
 /// mesmo número de `SET_PROFILE`. A camada v2-real desta família manda
 /// `RESET_MOUSE` (14); é o valor usado aqui.
+///
+/// Este é o **único** reset do CH585: reinicia o mouse e ele volta a
+/// enumerar. Não existe opcode de restaurar padrão de fábrica, do sensor ou do
+/// ponteiro — os botões "重置" da UI reescrevem o valor normal (`0x18` para
+/// ângulo, `0x10` para DPI). O app v4 chama o mesmo `[0x0E]` em `reset`
+/// (`960b540a.js:1@7639`) e espera [`RESET_SETTLE_MS`] antes do próximo frame.
 pub fn reset() -> Frame {
     Frame::command(Opcode::ResetMouse, &[]).expect("comando sem payload")
 }
+
+/// Espera que o vendor aplica depois de [`reset`]: `vendorSleep(300)`
+/// (`960b540a.js:1@7639`). É política de transporte; o frame não a carrega.
+pub const RESET_SETTLE_MS: u64 = 300;
 
 /// Mágica do bootloader: `[0x7F, 55 AA 55 AA]` —
 /// `re/vendor/bundle.pretty.js:75241`.

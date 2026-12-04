@@ -33,7 +33,7 @@
 //!
 //! | tag | category | payload | range accepted here |
 //! |---|---|---|---|
-//! | `0x00` | [`Category::Hid`] | HID usage, or a 2-usage combo | usage `0x04..=0xE7` |
+//! | `0x00` | [`Category::Hid`] | HID usage, or a 2–3 usage combo | usage `0x04..=0xE7` |
 //! | `0x01` | [`Category::Mouse`] | button + direction | button `0xF0..=0xF5`, arg `0, 1, 0xFF` |
 //! | `0x02` | [`Category::System`] | system power/sleep/wake | `0x81..=0x83` |
 //! | `0x03` | [`Category::Consumer`] | 16-bit consumer usage | `0x0001..=0x03FF` |
@@ -156,7 +156,7 @@ impl Category {
     /// as printed by the CLI.
     pub fn range(self) -> &'static str {
         match self {
-            Category::Hid => "tag 0x00, usage 0x04-0xE7 (combos: b1 and b3)",
+            Category::Hid => "tag 0x00, usage 0x04-0xE7 (combos: 2-3 usages in b1-b3)",
             Category::System => "tag 0x02, code 0x81-0x83",
             Category::Consumer => "tag 0x03, usage 0x0001-0x03FF",
             Category::Mouse => "tag 0x01 buttons 0xF0-0xF5 (arg 0/1/0xFF); tag 0x04 wheel 0x01-0x04",
@@ -555,14 +555,18 @@ pub fn validate(bytes: [u8; 4]) -> Result<(), KeycodeError> {
         return Ok(());
     }
     match tag {
-        // Plain HID usage, a combo with one usage in b1 and one in b3, or a
-        // modifier byte in b2 plus the usage in b3 (Ctrl+Up: 00 00 E0 52).
+        // Plain HID usage, a 2–3 usage combo with contiguous payload bytes
+        // (`[0, k1, k2, k3]`, the vendor's `configToMatrix` order), the legacy
+        // two-usage slot `[0, k1, 0, k3]`, or a modifier byte in b2 plus the
+        // usage in b3 (Ctrl+Up: 00 00 E0 52).
         0x00 => {
             let usage = |value: u8| (0x04..=0xE7).contains(&value);
             let single = b1 == 0 && b2 != 0 && b3 == 0 && usage(b2);
-            let combo = b1 != 0 && b2 == 0 && b3 != 0 && usage(b1) && usage(b3);
+            let combo_contiguous =
+                b1 != 0 && b2 != 0 && usage(b1) && usage(b2) && (b3 == 0 || usage(b3));
+            let combo_legacy = b1 != 0 && b2 == 0 && b3 != 0 && usage(b1) && usage(b3);
             let modified = b1 == 0 && (0xE0..=0xE7).contains(&b2) && usage(b3);
-            if single || combo || modified {
+            if single || combo_contiguous || combo_legacy || modified {
                 Ok(())
             } else {
                 Err(out(bytes, "HID usage must be 0x04-0xE7"))

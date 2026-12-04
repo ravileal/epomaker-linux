@@ -53,6 +53,19 @@
 //!   (`performancePresentation.fps20K.labelKey = mouse.em5Pro.killMode`,
 //!   `:73750-73757`), não um opcode novo; [`set_kill_mode`] é o mesmo frame de
 //!   [`set_fps_20000`].
+//! * **Super Mode de ângulo**: é UI pura. O botão "超频模式" da página
+//!   `Mouse_指针设置` só troca os limites do mostrador
+//!   (`w=()=>s?{min:-90,max:90}:{min:-45,max:45}`, `15444890.js:1@12902`) e o
+//!   booleano nunca entra no store nem em `setSNESOR_ANGLE`
+//!   (`index.e985458e.js:490`). O byte do ângulo é o mesmo `0x18` com
+//!   −90..=90; por isso [`AngleRange`] é só a janela de validação, e não um
+//!   segundo comando.
+//! * **Reset do padrão do ponteiro/sensor**: o botão "重置" da página de
+//!   ângulo grava `0` pelo `0x18` (`D(0),a.鼠标设置.ANGLE=E(0)`,
+//!   `15444890.js:1@17850`) e o "重置所有DPI" reescreve a lista pelos comandos
+//!   normais de DPI; nenhum dos dois tem opcode próprio. O único reset de
+//!   dispositivo é [`crate::info::reset`] (`0x0E`), que reinicia o mouse e não
+//!   restaura padrões de fábrica.
 //! * **Pointer Sensitivity**: a camada v2-real devolve erro
 //!   `Sensitivity not supported on Click v2 protocol` (`:75660-75668`) — é
 //!   velocidade de cursor do sistema operacional, não um byte do mouse.
@@ -287,6 +300,80 @@ pub fn set_angle_tune(angle: i8) -> Result<Frame, Error> {
     byte_command(Opcode::SetAngleTune, angle as u8)
 }
 
+/// Menor ângulo que o vendor aceita: `Math.abs(t) > 90` é erro
+/// (`re/vendor/bundle.pretty.js:76220`).
+pub const ANGLE_TUNE_MIN_DEGREES: i8 = -90;
+
+/// Maior ângulo que o vendor aceita (`re/vendor/bundle.pretty.js:76220`).
+pub const ANGLE_TUNE_MAX_DEGREES: i8 = 90;
+
+/// Maior ângulo do mostrador **sem** "Super Mode" (`{min:-45,max:45}`,
+/// `15444890.js:1@12902`).
+pub const ANGLE_TUNE_STANDARD_MAX_DEGREES: i8 = 45;
+
+/// Janela de ângulo que a UI v4 mostra — e que não muda o byte.
+///
+/// O botão "超频模式" (Super Mode) da página `Mouse_指针设置` liga/desliga
+/// apenas os limites do mostrador; o store não guarda o booleano e
+/// `setSNESOR_ANGLE` manda o mesmo `[0x18, byte]` nos dois casos
+/// (`index.e985458e.js:490`). Não existe comando de super mode: um encoder que
+/// inventasse um segundo opcode estaria enviando um byte que o vendor nunca
+/// mandou. O valor em graus, esse sim, é real e é validado aqui.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum AngleRange {
+    /// ±45°, o mostrador padrão (`{min:-45,max:45}`).
+    Standard,
+    /// ±90° com o "Super Mode" ligado (`{min:-90,max:90}`).
+    Super,
+}
+
+impl AngleRange {
+    /// Limites inclusivos em graus.
+    pub const fn bounds(self) -> (i8, i8) {
+        match self {
+            AngleRange::Standard => (
+                -ANGLE_TUNE_STANDARD_MAX_DEGREES,
+                ANGLE_TUNE_STANDARD_MAX_DEGREES,
+            ),
+            AngleRange::Super => (ANGLE_TUNE_MIN_DEGREES, ANGLE_TUNE_MAX_DEGREES),
+        }
+    }
+
+    /// `true` quando `angle` cabe na janela do mostrador.
+    pub const fn contains(self, angle: i8) -> bool {
+        let (min, max) = self.bounds();
+        angle >= min && angle <= max
+    }
+}
+
+/// `SET_ANGLE_TUNE` validado pela janela do mostrador ([`AngleRange`]).
+///
+/// Em [`AngleRange::Super`] o frame é idêntico ao de [`set_angle_tune`];
+/// em [`AngleRange::Standard`] valores fora de ±45 são recusados, que é o que
+/// a UI v4 faz ao arrastar o ponteiro sem o super mode
+/// (`Math.max(o.min,Math.min(o.max,n))`, `15444890.js:1@13084`).
+pub fn set_angle_tune_in(angle: i8, range: AngleRange) -> Result<Frame, Error> {
+    let (min, max) = range.bounds();
+    if !range.contains(angle) {
+        return Err(Error::ValueOutOfRange {
+            field: "angle tune",
+            value: i32::from(angle),
+            min: i32::from(min),
+            max: i32::from(max),
+        });
+    }
+    byte_command(Opcode::SetAngleTune, angle as u8)
+}
+
+/// Botão "重置" da página de ângulo: grava `0` no mesmo `SET_ANGLE_TUNE`.
+///
+/// Não há opcode de "restaurar padrão do sensor/ponteiro": o componente chama
+/// `D(0),a.鼠标设置.ANGLE=E(0)` (`15444890.js:1@17850`), que chega ao fio como
+/// `[0x18, 0x00]`. Este builder é o frame real por trás daquele botão.
+pub fn set_angle_tune_reset() -> Result<Frame, Error> {
+    byte_command(Opcode::SetAngleTune, 0)
+}
+
 /// Pedido de leitura de um campo do sensor: `[opcode]`.
 pub fn query(op: Opcode) -> Result<Frame, Error> {
     match op {
@@ -347,4 +434,144 @@ pub fn set_sensitivity(_x: u8, _y: u8) -> Result<Frame, Error> {
     Err(Error::Unsupported(
         "Pointer Sensitivity é velocidade de cursor do SO: a camada v2-real do vendor devolve 'Sensitivity not supported on Click v2 protocol' (bundle.pretty.js:75660)",
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frame::{CHECKSUM_INDEX, REPORT_LEN};
+
+    /// Frames do vendor: `setSNESOR_ANGLE=async t=>sendMsg([24, t])`
+    /// (`960b540a.js:1@13343`) e `Math.abs(t) > 90` recusado
+    /// (`bundle.pretty.js:76220`). O byte é complemento de dois.
+    #[test]
+    fn angle_golden_matches_the_bundle() {
+        let minus45 = set_angle_tune(-45).expect("-45");
+        assert_eq!(&minus45.report()[..2], &[0x18, 0xD3]);
+        assert_eq!(minus45.report()[CHECKSUM_INDEX], 0x14);
+        assert!(minus45.verify_checksum().is_ok());
+
+        let plus90 = set_angle_tune(90).expect("+90");
+        assert_eq!(&plus90.report()[..2], &[0x18, 0x5A]);
+        assert_eq!(plus90.report()[CHECKSUM_INDEX], 0x8D);
+
+        let minus90 = set_angle_tune(-90).expect("-90");
+        assert_eq!(&minus90.report()[..2], &[0x18, 0xA6]);
+        assert_eq!(minus90.report()[CHECKSUM_INDEX], 0x41);
+    }
+
+    /// Super Mode troca só a janela; o byte é o mesmo e o frame de ±90 é
+    /// idêntico ao de `set_angle_tune`. ±46 é válido em Super e recusado em
+    /// Standard.
+    #[test]
+    fn super_mode_widens_the_window_but_not_the_wire() {
+        assert_eq!(AngleRange::Standard.bounds(), (-45, 45));
+        assert_eq!(AngleRange::Super.bounds(), (-90, 90));
+        assert_eq!(set_angle_tune_in(90, AngleRange::Super), set_angle_tune(90));
+        assert_eq!(
+            set_angle_tune_in(-90, AngleRange::Super),
+            set_angle_tune(-90)
+        );
+        assert!(set_angle_tune_in(46, AngleRange::Super).is_ok());
+        assert_eq!(
+            set_angle_tune_in(46, AngleRange::Standard),
+            Err(Error::ValueOutOfRange {
+                field: "angle tune",
+                value: 46,
+                min: -45,
+                max: 45,
+            })
+        );
+        assert_eq!(
+            set_angle_tune_in(-46, AngleRange::Standard),
+            Err(Error::ValueOutOfRange {
+                field: "angle tune",
+                value: -46,
+                min: -45,
+                max: 45,
+            })
+        );
+    }
+
+    #[test]
+    fn angle_outside_the_device_limit_is_rejected_in_both_windows() {
+        assert_eq!(
+            set_angle_tune_in(91, AngleRange::Super),
+            Err(Error::ValueOutOfRange {
+                field: "angle tune",
+                value: 91,
+                min: -90,
+                max: 90,
+            })
+        );
+        assert_eq!(
+            set_angle_tune_in(-91, AngleRange::Super),
+            Err(Error::ValueOutOfRange {
+                field: "angle tune",
+                value: -91,
+                min: -90,
+                max: 90,
+            })
+        );
+        // A janela padrão já recusa 91 por ser maior que 45 — o erro reporta o
+        // limite que foi violado, não o do dispositivo.
+        assert_eq!(
+            set_angle_tune_in(91, AngleRange::Standard),
+            Err(Error::ValueOutOfRange {
+                field: "angle tune",
+                value: 91,
+                min: -45,
+                max: 45,
+            })
+        );
+        assert_eq!(
+            set_angle_tune_in(-91, AngleRange::Standard),
+            Err(Error::ValueOutOfRange {
+                field: "angle tune",
+                value: -91,
+                min: -45,
+                max: 45,
+            })
+        );
+        // O limite do dispositivo continua valendo para o builder sem janela.
+        assert_eq!(
+            set_angle_tune(91),
+            Err(Error::ValueOutOfRange {
+                field: "angle tune",
+                value: 91,
+                min: -90,
+                max: 90,
+            })
+        );
+    }
+
+    /// O "重置" da UI grava zero pelo mesmo `0x18`; não há opcode de reset de
+    /// ponteiro/sensor.
+    #[test]
+    fn pointer_reset_is_a_zero_angle_command() {
+        let reset = set_angle_tune_reset().expect("reset");
+        assert_eq!(&reset.report()[..2], &[0x18, 0x00]);
+        assert_eq!(reset.report()[CHECKSUM_INDEX], 0xE7);
+        assert_eq!(reset, set_angle_tune(0).expect("zero"));
+    }
+
+    #[test]
+    fn parse_angle_reads_two_complement_and_checks_the_echo() {
+        let mut report = [0u8; REPORT_LEN];
+        report[0] = 0x98;
+        report[1] = 0xA6;
+        assert_eq!(parse_angle(&report), Ok(-90));
+
+        report[1] = 0x2D;
+        assert_eq!(parse_angle(&report), Ok(45));
+
+        report[0] = 0x95;
+        assert!(matches!(
+            parse_angle(&report),
+            Err(Error::UnexpectedOpcode {
+                expected: 0x98,
+                found: 0x95
+            })
+        ));
+    }
 }

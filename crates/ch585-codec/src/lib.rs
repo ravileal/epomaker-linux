@@ -96,7 +96,7 @@ pub use frame::{
     checksum, verify, Frame, Report, BODY_OFFSET, CHECKSUM_INDEX, REPORT_ID, REPORT_LEN,
     RESERVED_HEADER,
 };
-pub use info::{DeviceInfo, BOOTLOADER_MAGIC};
+pub use info::{DeviceInfo, BOOTLOADER_MAGIC, RESET_SETTLE_MS};
 pub use magnetic::{
     AxisCalibration, HapticLevel, MagneticParams, PressTravelLevel, ReleaseTravelLevel, RtLevel,
     Side, SideMagnetic, Sides,
@@ -104,12 +104,15 @@ pub use magnetic::{
 pub use mouse_basic::AllParams0;
 pub use opcodes::Opcode;
 pub use pan1080::{MouseOption0, OptionFlags, PanDpiSlot};
-pub use performance::KeyResponse;
+pub use performance::{KeyResponse, WHEEL_SIMULATE_MAX_MS, WHEEL_SIMULATE_MIN_MS};
 pub use receiver::{ImageRequest, Rect};
 pub use receiver_led::{DongleReceiverLed, ReceiverLed};
 pub use recoil::{Bullet, Gun};
 pub use report_rate::{PollingRate, RatePolicy};
-pub use sensor::SensorProfile;
+pub use sensor::{
+    AngleRange, SensorProfile, ANGLE_TUNE_MAX_DEGREES, ANGLE_TUNE_MIN_DEGREES,
+    ANGLE_TUNE_STANDARD_MAX_DEGREES,
+};
 pub use transport::{Device, Transport};
 pub use unsupported::{Unsupported, ALL as UNSUPPORTED};
 

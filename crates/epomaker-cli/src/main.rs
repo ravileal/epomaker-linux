@@ -20,6 +20,7 @@ use crate::region_path as rp;
 use crate::write_path as wp;
 
 mod board;
+mod advanced_cmd;
 mod effects_cmd;
 mod error;
 mod extras_cmd;
@@ -170,6 +171,9 @@ USAGE:
                                   restore the magnetic region through the region
                                   restore path (Restored/FillerNormalized/
                                   Unverifiable/Skipped)
+    epomaker advanced combo K1 K2 [K3] | dks ... | travel MM | dpi N
+                                  combo/DKS/travel/DPI dry-runs: build the bytes
+                                  and print them, never open HID
     epomaker pan1080 VID PID [--device-id N]
                                   resolve a Pan1080 mouse in the catalogue and
                                   print the read plan from pan1080-codec; opens
@@ -277,6 +281,7 @@ fn main() -> ExitCode {
         "effects" => effects_cmd::effects_cli(&args[1..]),
         "sled" => royuan_cmd(&args[1..], effects_cmd::sled_cli),
         "magnetic" => magnetic_cli::cli(&args[1..]),
+        "advanced" => advanced_cmd::cli(&args[1..]),
         "extras" => royuan_cmd(&args[1..], extras_cmd::cli),
         "wireless" => wireless_cmd::cli(&args[1..]),
         "mouse" => mouse_cmd::cli(&args[1..]),

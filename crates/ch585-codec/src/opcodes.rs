@@ -41,7 +41,8 @@ pub enum Opcode {
     /// `Gk.SET_DEBOUNCE` — `:73819`. `[0x04, ms]` (`sendByte`, `:75696-75699`).
     SetDebounce = 0x04,
     /// `Gk.SET_WHEEL_RELEASE_TIME` — `:73819`. `[0x05, ms]` com 1..=255
-    /// (`setWheelButtonReleaseTime`, `:75705-75707`).
+    /// (`setWheelButtonReleaseTime`, `:75705-75707`). É a "emulação de roda"
+    /// (`滚轮模拟`): o campo se chama `wheelSimulateMs` na camada v2-real.
     SetWheelReleaseTime = 0x05,
     /// `Gk.SET_POLLING_RATE` — `re/vendor/bundle.pretty.js:73819`.
     SetPollingRate = 0x08,
