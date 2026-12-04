@@ -65,6 +65,7 @@ pub mod screen_page;
 pub mod session;
 pub mod settings;
 pub mod settings_page;
+pub mod snapkey_page;
 pub mod switch_catalog;
 pub mod switch_type;
 pub mod theme;

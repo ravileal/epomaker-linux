@@ -176,6 +176,9 @@ pub(crate) enum PlanKind<'a> {
     PowerSave,
     /// Uma função de conexão `0x0E` gravada num slot (link ou pareamento).
     Wireless,
+    /// Um grupo SnapKey/MDS: dois slots do keymap, ou os quatro frames `0x65`
+    /// de uma placa magnética. Nunca foi provado no hardware.
+    SnapKey,
 }
 
 impl PlanKind<'_> {
@@ -219,7 +222,8 @@ pub(crate) fn can_send(
         | PlanKind::Recoil
         | PlanKind::Sled
         | PlanKind::PowerSave
-        | PlanKind::Wireless => Ok(()),
+        | PlanKind::Wireless
+        | PlanKind::SnapKey => Ok(()),
     }
 }
 

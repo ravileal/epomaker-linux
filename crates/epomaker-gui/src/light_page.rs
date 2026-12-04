@@ -39,7 +39,7 @@ use crate::prelude::*;
 use crate::widgets::canvas;
 use royuan_codec::effects::{self, Effect as CodecEffect, SledEffect};
 use royuan_codec::kboption::{self, Yc500KbOption};
-use royuan_codec::led::{mode_name, LedFlags, LedParam, Rgb, SledParam, Speed};
+use royuan_codec::led::{mode_name, LedFlags, LedParam, Rgb, SledParam, Speed, LED_OPTION_MAX};
 use royuan_codec::per_key;
 use royuan_codec::{Family, REPORT_LEN};
 use std::collections::{BTreeMap, BTreeSet};
@@ -60,6 +60,40 @@ pub const OPTION_MAX: u8 = 15;
 pub const COLOUR_MAX: u8 = 255;
 /// Keys the HE65 V2 layout draws (`keygrid::KEYS`), the per-key grid's limit.
 pub const GRID_KEYS: usize = 66;
+
+/// One entry of the `灯光播放模式` selector: the option nibble the family's
+/// light type accepts.
+///
+/// The nibble is `0..=15` (`LED_OPTION_MAX`). The vendor's exact label for an
+/// index lives in the per-light-type `options` array of the device model
+/// (`option_arr`, `index.beauty.js:7673`), which the registry does not export;
+/// this selector therefore names the family and the index, never an invented
+/// effect. The vendor clamps the picked index to `option_arr.len() - 1`, a
+/// model-data bound the codec cannot see.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LightPlaybackOption {
+    pub id: u8,
+    pub label: String,
+}
+
+/// The 16 option nibble values the family's `SET_LEDPARAM` accepts, in order.
+pub fn light_playback_options(family: Family) -> Vec<LightPlaybackOption> {
+    (0..=LED_OPTION_MAX)
+        .map(|id| LightPlaybackOption {
+            id,
+            label: format!("opção {id} · {}", family.name()),
+        })
+        .collect()
+}
+
+/// Set the playback option through the codec, refusing 16+ instead of letting
+/// the nibble shift truncate it into a different index.
+pub fn set_light_playback_option(param: &mut LedParam, option: u8) -> Result<u8, String> {
+    param
+        .set_option(option)
+        .map_err(|error| format!("opção {option} recusada: {error}"))?;
+    Ok(param.playback_option())
+}
 
 /// One effect from the codec's per-family table, with the PT-BR label this
 /// screen shows. Both the id and the effect come from
@@ -1353,12 +1387,37 @@ impl LightPage {
                     egui::Slider::new(&mut self.draft.brightness, 0..=BRIGHTNESS_MAX)
                         .text("Brilho (0–255)"),
                 );
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new("Opção (nibble de modo: direção ou slot da figura)")
+                        RichText::new("Modo de reprodução da luz (opção 0..=15)")
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
+                    let options = light_playback_options(family);
+                    let current = options
+                        .iter()
+                        .find(|option| option.id == self.draft.option)
+                        .map(|option| option.label.clone())
+                        .unwrap_or_else(|| {
+                            format!("opção {} · {}", self.draft.option, family.name())
+                        });
+                    let mut picked = self.draft.option;
+                    egui::ComboBox::from_id_salt("luz-modo-reproducao")
+                        .selected_text(current)
+                        .show_ui(ui, |ui| {
+                            for option in &options {
+                                ui.selectable_value(&mut picked, option.id, &option.label);
+                            }
+                        });
+                    if picked != self.draft.option {
+                        if let Err(error) = self.draft.set_field(
+                            family,
+                            LightField::Option,
+                            u16::from(picked),
+                        ) {
+                            self.notice = Some((false, error.to_string()));
+                        }
+                    }
                     // The nibble is a small integer: the ⊙ field steps it with
                     // the arrow keys and the wheel, the same interactions the
                     // vendor's own number inputs answer to.
@@ -2971,5 +3030,31 @@ mod tests {
         let off =
             PowerSavePlan::prepare(Some(&yc500_board()), Some(&base), false, true).expect("plano");
         assert_eq!(off.frame[4], 0);
+    }
+
+    #[test]
+    fn o_seletor_de_reproducao_cobre_0_a_15_e_recusa_16() {
+        let mut param = LedParam::new(
+            4,
+            Speed::from_host(2).expect("velocidade"),
+            4,
+            0,
+            LedFlags::Fixed,
+            Rgb::new(0xFF, 0xFF, 0xFF),
+        );
+        assert_eq!(set_light_playback_option(&mut param, 15), Ok(15));
+        assert_eq!(param.playback_option(), 15);
+        let frame = param.encode_set(Family::Gen2).expect("frame");
+        assert_eq!(frame[4] >> 4, 15, "o nibble alto é o option");
+
+        let before = param.option;
+        let error = set_light_playback_option(&mut param, 16).expect_err("16 passa do nibble");
+        assert!(error.contains("16"), "{error}");
+        assert_eq!(param.option, before, "recusa não muda o campo");
+
+        let options = light_playback_options(Family::Gen2);
+        assert_eq!(options.len(), 16, "0..=15");
+        assert_eq!(options.first().map(|option| option.id), Some(0));
+        assert_eq!(options.last().map(|option| option.id), Some(15));
     }
 }

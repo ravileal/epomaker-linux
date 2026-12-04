@@ -72,6 +72,59 @@ impl GuiApp {
                     error,
                 ));
             }
+            Msg::SnapKeySent(Ok((outcome, plan))) => {
+                let frames = outcome.sent;
+                match &outcome.verdict {
+                    crate::snapkey_page::SnapVerdict::Landed => {
+                        // A keymap group is two ordinary slot values: mirror
+                        // them in the draft so the grid shows what landed.
+                        if let Some(layer) = self.pages.keyboard.layer.as_mut() {
+                            for (index, slot) in plan.binding.slots() {
+                                if let Some(cell) = layer.slots.get_mut(index as usize) {
+                                    *cell = slot;
+                                }
+                                if let Some(original) = layer.original.get_mut(index as usize) {
+                                    *original = slot;
+                                }
+                            }
+                        }
+                        self.publish(crate::notice::Notice::landed_with(
+                            crate::notice::Domain::Keymap,
+                            frames,
+                            plan.describe(),
+                        ));
+                    }
+                    crate::snapkey_page::SnapVerdict::Diverged { expected, got } => {
+                        self.publish(crate::notice::Notice::diverged(
+                            crate::notice::Domain::Keymap,
+                            frames,
+                            expected.clone(),
+                            got.clone(),
+                        ));
+                    }
+                    crate::snapkey_page::SnapVerdict::Unconfirmed { reason } => {
+                        self.publish(crate::notice::Notice::unconfirmed(
+                            crate::notice::Domain::Keymap,
+                            frames,
+                            format!("{} — {reason}", plan.describe()),
+                        ));
+                    }
+                    crate::snapkey_page::SnapVerdict::Simulated => {
+                        self.publish(crate::notice::Notice::simulated(
+                            crate::notice::Domain::Keymap,
+                            0,
+                            plan.describe(),
+                        ));
+                    }
+                }
+                self.pages.keyboard.snapkey.last = Some((plan, outcome));
+            }
+            Msg::SnapKeySent(Err(error)) => {
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::Keymap,
+                    error,
+                ));
+            }
             Msg::Macros(Ok(report)) => {
                 let count = report.rows.len();
                 let empty = report.empty_slots;

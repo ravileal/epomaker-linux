@@ -38,6 +38,7 @@ use crate::mouse_sleep::{
 };
 use crate::remap_page::{self, RemapIo, RemapOutcome, RemapPlan, BUTTONS};
 use crate::recoil_page::{self, RecoilIo, RecoilOutcome, RecoilPlan};
+use crate::snapkey_page::{SnapKeyOutcome, SnapKeyPlan, SnapPath, SnapVerdict};
 use crate::wireless_page::{self, ConfirmedWireless, WirelessPlan};
 use crate::writeflow::NullIo;
 use crate::settings::{
@@ -174,6 +175,104 @@ fn read_keymap_slot_on(
     let mut out = [0u8; 4];
     out.copy_from_slice(&reply[offset..offset + 4]);
     Ok(out)
+}
+
+/// Run a confirmed SnapKey/MDS group.
+///
+/// The keymap path sends the two `0x0A` slot frames and reads both slots back;
+/// the magnetic path sends the four `0x65` frames and has no read-back (the
+/// vendor never reads the pair either), so its verdict is `Unconfirmed`.
+pub fn write_snapkey(plan: &SnapKeyPlan) -> Result<SnapKeyOutcome, String> {
+    if plan.dry_run {
+        return Ok(SnapKeyOutcome::simulated(plan));
+    }
+    let transport =
+        Transport::open(plan.vendor_id, plan.product_id).map_err(|error| error.to_string())?;
+    let _ = transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+
+    match plan.path {
+        SnapPath::Magnetic => {
+            for frame in &plan.frames {
+                std::thread::sleep(Duration::from_millis(5));
+                transport
+                    .send(frame)
+                    .map_err(|error| format!("0x65: {error}"))?;
+                // Vendor cadence between magnetic frames.
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Ok(SnapKeyOutcome {
+                sent: plan.frames.len(),
+                path: plan.path,
+                verdict: SnapVerdict::Unconfirmed {
+                    reason: "o caminho 0x65 não devolve o par; o vendor também não relê o grupo"
+                        .to_string(),
+                },
+                read_back: Vec::new(),
+            })
+        }
+        SnapPath::Keymap => {
+            for frame in &plan.frames {
+                transport
+                    .send(frame)
+                    .map_err(|error| format!("0x0A: {error}"))?;
+                // The vendor sleep after a slot frame, before the next one.
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let expected = plan.slots_after();
+            let mut read_back: Vec<[u8; 4]> = Vec::with_capacity(2);
+            for (slot, _want) in expected.iter() {
+                let page = slot / 16;
+                let request = page_frame(plan.profile, page);
+                let reply = transport
+                    .exchange_raw(request, 30)
+                    .map_err(|error| format!("0x8A: {error}"))?;
+                if reply == request {
+                    return Err(format!(
+                        "a leitura de volta da tecla {slot} voltou como eco; nada foi confirmado"
+                    ));
+                }
+                let offset = (*slot as usize % 16) * 4;
+                let mut got = [0u8; 4];
+                got.copy_from_slice(&reply[offset..offset + 4]);
+                read_back.push(got);
+            }
+            if read_back == expected.map(|(_, bytes)| bytes).to_vec() {
+                Ok(SnapKeyOutcome {
+                    sent: plan.frames.len(),
+                    path: plan.path,
+                    verdict: SnapVerdict::Landed,
+                    read_back,
+                })
+            } else {
+                Ok(SnapKeyOutcome {
+                    sent: plan.frames.len(),
+                    path: plan.path,
+                    verdict: SnapVerdict::Diverged {
+                        expected: expected
+                            .iter()
+                            .map(|(_, bytes)| hex4(bytes))
+                            .collect::<Vec<_>>()
+                            .join(" / "),
+                        got: read_back
+                            .iter()
+                            .map(hex4)
+                            .collect::<Vec<_>>()
+                            .join(" / "),
+                    },
+                    read_back,
+                })
+            }
+        }
+    }
+}
+
+/// `0a 00 05 00` — four slot bytes as hex.
+fn hex4(bytes: &[u8; 4]) -> String {
+    format!(
+        "{:02x} {:02x} {:02x} {:02x}",
+        bytes[0], bytes[1], bytes[2], bytes[3]
+    )
 }
 
 /// `0x8F` GET_DEVICE_INFO: the connection byte, raw (no invented label).

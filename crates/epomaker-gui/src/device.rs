@@ -62,6 +62,9 @@ pub struct BoardInfo {
     pub candidates: Vec<String>,
     /// The configuration collection (0xFFFF/2) is present.
     pub config_collection: bool,
+    /// The catalogue marks this pair as a magnetic-axis board. Only these can
+    /// take the `0x65` SnapKey path; every other board binds through the keymap.
+    pub magnetic: bool,
     /// Number of HID interfaces the board exposes.
     pub interfaces: usize,
     /// `Some` only for a mouse the catalogue resolves as CH585.
@@ -96,6 +99,12 @@ impl BoardInfo {
     /// A keyboard this GUI can read settings from (gen2 / yc500).
     pub fn is_keyboard(&self) -> bool {
         matches!(self.family_key, Some("gen2") | Some("yc500"))
+    }
+
+    /// The catalogue declares a magnetic-axis board, so SnapKey can travel as
+    /// `SET_MULTI_MAGNETISM 0x65` (MDS cannot: see `royuan_codec::snap_key`).
+    pub fn is_magnetic(&self) -> bool {
+        self.magnetic
     }
 
     /// The catalogue names a panel for this pair.
@@ -192,6 +201,10 @@ pub fn resolve(interfaces: &[Interface]) -> Vec<BoardInfo> {
         let product = own.iter().find_map(|i| i.product.clone());
         let mouse = mouse_info(&registry, vendor_id, product_id, family);
         let (screen, screen_reason) = screen_info(&registry, vendor_id, product_id);
+        let magnetic = registry
+            .model_configs(vendor_id, product_id)
+            .iter()
+            .any(|config| config.magnetic_axis);
         out.push(BoardInfo {
             vendor_id,
             product_id,
@@ -202,6 +215,7 @@ pub fn resolve(interfaces: &[Interface]) -> Vec<BoardInfo> {
             records: records.len(),
             candidates,
             config_collection,
+            magnetic,
             interfaces: own.len(),
             mouse,
             screen,

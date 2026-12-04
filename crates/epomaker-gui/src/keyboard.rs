@@ -364,6 +364,8 @@ pub(crate) struct KeyboardPage {
     /// Formulário das teclas avançadas (DKS, MT, TGL, Fn Lock, Restore Key,
     /// System Key, Extended): campos, recusa e prévia.
     pub(crate) advanced: AdvancedForm,
+    /// Grupo SnapKey/MDS: as duas teclas escolhidas e o último envio.
+    pub(crate) snapkey: crate::snapkey_page::SnapKeyForm,
 }
 
 /// What an undo step restores: the pending edit, not a write.
@@ -405,6 +407,7 @@ impl Default for KeyboardPage {
             skip_history: false,
             slot_clipboard: None,
             advanced: AdvancedForm::default(),
+            snapkey: crate::snapkey_page::SnapKeyForm::default(),
         }
     }
 }
@@ -1510,6 +1513,8 @@ impl GuiApp {
     /// matrix slots that have no cap, where they used to live beside the
     /// keyboard. Only reachable with the advanced switch on.
     pub(crate) fn advanced_editor(&mut self, ui: &mut egui::Ui) {
+        self.snapkey_editor(ui);
+        ui.add_space(12.0);
         let theme = self.theme;
         let p = theme.palette;
         ui.label(

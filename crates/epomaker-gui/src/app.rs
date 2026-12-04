@@ -183,6 +183,8 @@ pub(crate) enum ConfirmAction {
     Slot(WritePlan),
     Macro(MacroWritePlan),
     Mouse(MousePlan),
+    /// Um grupo SnapKey/MDS: dois slots do keymap ou quatro frames `0x65`.
+    SnapKey(crate::snapkey_page::SnapKeyPlan),
     /// Um plano do eixo magnético do mouse CH585 (`0x42`..`0x48`).
     MouseMagnetic(crate::mouse_magnetic::MouseMagneticPlan),
     /// Calibração de topo/fundo (`0x40`/`0x41`) ou travel da tecla (`0x46`).
@@ -238,6 +240,8 @@ pub(crate) enum Msg {
     Boards(Result<Vec<BoardInfo>, String>),
     Layer(Result<(u8, Vec<u8>), String>),
     Written(Result<(Outcome, WritePlan), String>),
+    /// Um grupo SnapKey/MDS gravado (caminho keymap ou magnético).
+    SnapKeySent(Result<(crate::snapkey_page::SnapKeyOutcome, crate::snapkey_page::SnapKeyPlan), String>),
     Macros(Result<MacroReadReport, String>),
     MacroWritten(Result<(MacroOutcome, MacroWritePlan), String>),
     Fn(Result<FnReadResult, String>),
@@ -1515,6 +1519,7 @@ impl GuiApp {
                 self.note(true, "confirmação cancelada; nada foi enviado");
             }
             ConfirmAction::Slot(plan) => self.execute_slot_write(plan),
+            ConfirmAction::SnapKey(plan) => self.execute_snapkey_plan(plan),
             ConfirmAction::Macro(plan) => self.execute_macro_write(plan),
             ConfirmAction::Mouse(plan) => self.execute_mouse_write(plan),
             ConfirmAction::MouseMagnetic(plan) => self.execute_mouse_magnetic_write(plan),
@@ -1859,6 +1864,7 @@ pub fn demo_board() -> BoardInfo {
             "EPOMAKER HE75 V2".to_string(),
         ],
         config_collection: true,
+        magnetic: true,
         interfaces: 0,
         mouse: None,
         screen: None,
@@ -1887,6 +1893,7 @@ pub fn demo_mouse_board() -> BoardInfo {
             "EPOMAKER EM3".to_string(),
         ],
         config_collection: true,
+        magnetic: false,
         interfaces: 0,
         mouse: Some(MouseInfo {
             sensor: Some("PAW3395".to_string()),
@@ -1919,6 +1926,7 @@ pub fn demo_screen_board() -> BoardInfo {
             "EPOMAKER L75".to_string(),
         ],
         config_collection: true,
+        magnetic: false,
         interfaces: 0,
         mouse: None,
         screen: Some(device::ScreenInfo {

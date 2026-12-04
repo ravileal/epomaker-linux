@@ -21,7 +21,7 @@
 //! refused instead of encoded.
 
 use royuan_codec::keycodes::{self, Keycode};
-use royuan_codec::keymap::KeySlot;
+use royuan_codec::keymap::{KeySlot, PlaybackMode};
 
 /// One value the user can pick in the editor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +39,9 @@ pub enum UsageCode {
     /// A parameterised advanced key (DKS, MT, TGL, System Key, Extended) that
     /// the "Teclas avançadas" form already validated: the four bytes, exactly.
     Advanced([u8; 4]),
+    /// Um slot `0x09` que liga a tecla ao macro `index` com o modo de
+    /// reprodução escolhido (Loop/Auto/Press). O byte 1 é o `PlaybackMode`.
+    Macro { mode: PlaybackMode, index: u8 },
 }
 
 impl UsageCode {
@@ -50,6 +53,10 @@ impl UsageCode {
             UsageCode::Consumer(usage) => KeySlot::Consumer { usage },
             UsageCode::Keycode(keycode) => KeySlot::Raw(keycode.bytes),
             UsageCode::Advanced(bytes) => KeySlot::Raw(bytes),
+            UsageCode::Macro { mode, index } => KeySlot::Macro {
+                mode: mode.macro_mode(),
+                index,
+            },
         }
     }
 
@@ -69,6 +76,9 @@ impl UsageCode {
                 .unwrap_or_else(|| format!("cons {usage:#06x}")),
             UsageCode::Keycode(keycode) => keycode.name.to_string(),
             UsageCode::Advanced(bytes) => crate::advanced_form::short_label(bytes),
+            UsageCode::Macro { mode, index } => {
+                format!("macro {index} ({})", short_playback(mode))
+            }
         }
     }
 
@@ -83,6 +93,17 @@ impl UsageCode {
                 keycode.name, keycode.bytes[0], keycode.bytes[1], keycode.bytes[2], keycode.bytes[3]
             ),
             UsageCode::Advanced(bytes) => crate::advanced_form::full_label(bytes),
+            UsageCode::Macro { mode, index } => {
+                let [tag, byte1, byte2, byte3] = KeySlot::Macro {
+                    mode: mode.macro_mode(),
+                    index,
+                }
+                .encode();
+                format!(
+                    "macro {index} — {} (slot 09 {tag:02x} {byte1:02x} {byte2:02x} {byte3:02x})",
+                    mode.label()
+                )
+            }
         }
     }
 
@@ -104,8 +125,20 @@ impl UsageCode {
                         .ok()
                         .map(|_| UsageCode::Advanced(bytes))
                 }),
+            KeySlot::Macro { mode, index } => PlaybackMode::try_from_wire(mode.code())
+                .ok()
+                .map(|mode| UsageCode::Macro { mode, index }),
             other => keycodes::by_bytes(other.encode()).map(UsageCode::Keycode),
         }
+    }
+}
+
+/// Rótulo curto do modo de reprodução, para o keycap.
+fn short_playback(mode: PlaybackMode) -> &'static str {
+    match mode.wire() {
+        0 => "loop",
+        1 => "auto",
+        _ => "press",
     }
 }
 
@@ -513,6 +546,21 @@ mod tests {
         assert!(code.full().contains("0b 02 04 14"), "{}", code.full());
         // O valor volta da placa para o mesmo rascunho, sem virar "cru".
         assert_eq!(UsageCode::from_slot(KeySlot::decode(bytes)), Some(code));
+    }
+
+    #[test]
+    fn a_macro_binding_round_trips_and_keeps_its_playback_byte() {
+        let code = UsageCode::Macro {
+            mode: PlaybackMode::PRESS,
+            index: 5,
+        };
+        assert_eq!(code.bytes(), [0x09, 0x02, 0x05, 0x00]);
+        assert_eq!(code.to_slot(), KeySlot::Macro {
+            mode: royuan_codec::keymap::MacroMode::Hold,
+            index: 5,
+        });
+        assert_eq!(UsageCode::from_slot(KeySlot::decode(code.bytes())), Some(code));
+        assert!(code.short().contains("press"), "{}", code.short());
     }
 
     fn usage_label() -> String {

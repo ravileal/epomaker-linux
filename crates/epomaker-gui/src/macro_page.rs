@@ -4,6 +4,49 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 use crate::widgets::canvas;
+use royuan_codec::keymap::PlaybackMode;
+
+/// Os três modos do seletor de reprodução (`循环 / 自动 / 按下`), na ordem do
+/// fornecedor. `Press` é o `按下播放` / press-to-play documentado.
+pub const PLAYBACK_MODES: [PlaybackMode; 3] =
+    [PlaybackMode::LOOP, PlaybackMode::AUTO, PlaybackMode::PRESS];
+
+/// O rótulo que a tela mostra para cada modo.
+pub fn playback_label(mode: PlaybackMode) -> &'static str {
+    match mode.wire() {
+        0 => "Loop (循环)",
+        1 => "Auto (自动)",
+        _ => "Press (按下 / Press to Play)",
+    }
+}
+
+/// O alias documentado: `按下播放` é o mesmo valor `2`, não um quarto modo.
+pub const PRESS_TO_PLAY_ALIAS: &str =
+    "Press to Play é o alias de 按下 (`MacroMode::PRESS_TO_PLAY`): mesmo byte 2, \
+     não um modo separado";
+
+/// O slot `0x09` que liga `index` ao macro no modo escolhido.
+///
+/// Byte 0 é o tag, byte 1 é o [`PlaybackMode`], byte 2 é o índice do macro e
+/// byte 3 é zero — exatamente o que `configToMatrix` grava. O codec recusa um
+/// modo acima de 2 (`PlaybackMode::try_from_wire`) e o `encode_checked` repete
+/// a checagem antes do frame.
+pub fn playback_slot(mode: PlaybackMode, index: u8) -> Result<[u8; 4], String> {
+    KeySlot::Macro {
+        mode: mode.macro_mode(),
+        index,
+    }
+    .encode_checked()
+    .map_err(|error| format!("o codec recusou o slot 0x09: {error}"))
+}
+
+/// O mesmo slot a partir do byte cru (0..=2). `3` é recusado aqui, antes de
+/// qualquer frame, com a faixa do codec.
+pub fn playback_slot_from_byte(byte: u8, index: u8) -> Result<[u8; 4], String> {
+    let mode = PlaybackMode::try_from_wire(byte)
+        .map_err(|error| format!("modo de reprodução {byte} recusado: {error}"))?;
+    playback_slot(mode, index)
+}
 
 /// An open macro slot in the editor.
 #[derive(Clone, Debug)]
@@ -11,6 +54,8 @@ pub(crate) struct MacroEditor {
     pub(crate) slot: usize,
     pub(crate) name: String,
     pub(crate) text: String,
+    /// Modo de reprodução que o slot `0x09` desta ligação vai gravar no byte 1.
+    pub(crate) playback: PlaybackMode,
     pub(crate) draft: Option<MacroDraft>,
     pub(crate) error: Option<String>,
     /// What the slot held when it was opened (empty for a free slot).
@@ -136,6 +181,7 @@ impl GuiApp {
             free_slot: true,
             source: Source::Capture,
             text,
+            playback: PlaybackMode::LOOP,
         });
         self.pages.keyboard.sample_loaded = true;
         self.note(
@@ -155,6 +201,7 @@ impl GuiApp {
             free_slot: false,
             source: Source::Device,
             text: row.text.clone(),
+            playback: PlaybackMode::LOOP,
         });
     }
     pub(crate) fn validate_macro_editor(&mut self) {
@@ -721,6 +768,93 @@ impl GuiApp {
                 });
             }
 
+            // Modo de reprodução: o byte 1 do slot 0x09 que liga a tecla a este
+            // macro. O seletor do fornecedor vive na página de macro
+            // (`currentSelectedMacro.type`) e é o mesmo campo.
+            {
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new("Modo de reprodução (byte 1 do slot 0x09)")
+                        .size(theme.type_scale.body),
+                );
+                let mut playback = editor.playback;
+                let mut picked = false;
+                ui.horizontal_wrapped(|ui| {
+                    for mode in PLAYBACK_MODES {
+                        if ui
+                            .selectable_label(playback == mode, playback_label(mode))
+                            .clicked()
+                        {
+                            playback = mode;
+                            picked = true;
+                        }
+                    }
+                });
+                if picked {
+                    if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                        live.playback = playback;
+                    }
+                }
+                match playback_slot(playback, editor.slot as u8) {
+                    Ok(bytes) => {
+                        ui.label(
+                            RichText::new(format!(
+                                "slot 09  {:02x} {:02x} {:02x} {:02x}",
+                                bytes[0], bytes[1], bytes[2], bytes[3]
+                            ))
+                            .monospace()
+                            .size(theme.type_scale.small)
+                            .color(p.text),
+                        );
+                    }
+                    Err(error) => {
+                        ui.label(
+                            RichText::new(error)
+                                .size(theme.type_scale.small)
+                                .color(p.danger),
+                        );
+                    }
+                }
+                ui.label(
+                    RichText::new(PRESS_TO_PLAY_ALIAS)
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                );
+                let selected = self.pages.keyboard.selected_slot;
+                let mut bind = false;
+                if ui
+                    .add_enabled(
+                        selected.is_some(),
+                        egui::Button::new("Usar esta ligação na tecla selecionada"),
+                    )
+                    .on_hover_text(
+                        "põe o slot 0x09 no rascunho da tecla; o Confirmar da aba Teclado \
+                         grava o byte 1 com este modo",
+                    )
+                    .on_disabled_hover_text("selecione a tecla na aba Teclado primeiro")
+                    .clicked()
+                {
+                    bind = true;
+                }
+                if bind {
+                    if let Some(slot) = selected {
+                        self.pages.keyboard.choice = UsageCode::Macro {
+                            mode: playback,
+                            index: editor.slot as u8,
+                        };
+                        self.note(
+                            true,
+                            format!(
+                                "tecla {slot} recebeu a ligação ao macro {} no modo {}; \
+                                 confirme na aba Teclado para gravar o slot 0x09",
+                                editor.slot,
+                                playback_label(playback)
+                            ),
+                        );
+                    }
+                }
+            }
+
             let gen2 = self
                 .board()
                 .map(|board| board.family_key == Some("gen2"))
@@ -946,5 +1080,36 @@ mod tests {
         assert!(message.contains("esquema de macros salvo"), "{message}");
         assert!(message.contains("slot 2"), "{message}");
         assert!(message.contains("5 slot(s)"), "{message}");
+    }
+
+    #[test]
+    fn playback_modes_write_bytes_0_1_and_2_at_slot_byte_one() {
+        for (mode, byte) in [
+            (PlaybackMode::LOOP, 0u8),
+            (PlaybackMode::AUTO, 1),
+            (PlaybackMode::PRESS, 2),
+        ] {
+            let slot = playback_slot(mode, 7).expect("modo válido");
+            assert_eq!(slot, [0x09, byte, 7, 0x00], "{}", playback_label(mode));
+            assert_eq!(playback_slot_from_byte(byte, 7).unwrap(), slot);
+        }
+    }
+
+    #[test]
+    fn playback_mode_3_is_refused_before_any_frame() {
+        let error = playback_slot_from_byte(3, 7).expect_err("3 não tem significado");
+        assert!(error.contains('3'), "{error}");
+        assert!(error.contains("recusado"), "{error}");
+        // O codec também recusa pelo caminho tipado: não existe um quarto modo.
+        assert!(PlaybackMode::try_from_wire(3).is_err());
+    }
+
+    #[test]
+    fn press_to_play_is_the_documented_alias_of_mode_2() {
+        assert_eq!(royuan_codec::keymap::MacroMode::PRESS_TO_PLAY.code(), 2);
+        assert_eq!(PlaybackMode::PRESS.wire(), 2);
+        assert_eq!(PlaybackMode::PRESS.label(), "press to play");
+        assert!(PRESS_TO_PLAY_ALIAS.contains("mesmo byte 2"), "{PRESS_TO_PLAY_ALIAS}");
+        assert!(playback_label(PlaybackMode::PRESS).contains("Press to Play"));
     }
 }
