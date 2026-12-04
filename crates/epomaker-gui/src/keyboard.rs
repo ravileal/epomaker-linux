@@ -4,6 +4,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 use crate::switch_type::{self, SwitchCatalog, SwitchKind};
+use crate::widgets::canvas;
 
 /// The four tabs under the keyboard, in the vendor app's order and wording.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,7 +66,7 @@ impl CustomSub {
 
 
 /// One loaded layer plus the values it had when it was read.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LayerView {
     pub(crate) source: Source,
     pub(crate) profile: u8,
@@ -174,6 +175,27 @@ pub(crate) struct KeyboardPage {
     pub(crate) switch_choice: Option<SwitchKind>,
     /// Cache do catálogo do par USB: `Registry::embedded` reparseia o JSON.
     pub(crate) switch_catalog: Option<((u16, u16), Option<SwitchCatalog>)>,
+    /// Zoom do canvas do keymap: cinco degraus, 1×..4×.
+    pub(crate) canvas_zoom: canvas::Zoom,
+    /// Deslocamento do canvas (Space + arrastar).
+    pub(crate) canvas_pan: canvas::Pan,
+    /// Pilha de desfazer/refazer da edição pendente, limitada.
+    pub(crate) history: canvas::History<KeyEdit>,
+    /// Um passo de desfazer/refazer aplicado neste quadro não volta à pilha.
+    pub(crate) skip_history: bool,
+}
+
+/// What an undo step restores: the pending edit, not a write.
+///
+/// The keymap page never mutates the board directly — it keeps a `choice` for the
+/// selected slot and a draft copy of the layer. Undo walks that draft, so the
+/// operator sees the grid step back before anything is confirmed, and a write is
+/// still one explicit confirmation away.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct KeyEdit {
+    pub(crate) slot: Option<u8>,
+    pub(crate) choice: UsageCode,
+    pub(crate) layer: Option<LayerView>,
 }
 
 impl Default for KeyboardPage {
@@ -190,7 +212,58 @@ impl Default for KeyboardPage {
             switch_tint: true,
             switch_choice: None,
             switch_catalog: None,
+            canvas_zoom: canvas::Zoom::default(),
+            canvas_pan: canvas::Pan::default(),
+            history: canvas::History::default(),
+            skip_history: false,
         }
+    }
+}
+
+impl KeyboardPage {
+    /// The state an undo step restores.
+    pub(crate) fn edit_state(&self) -> KeyEdit {
+        KeyEdit {
+            slot: self.selected_slot,
+            choice: self.choice,
+            layer: self.layer.clone(),
+        }
+    }
+
+    /// Put `edit` back, without touching the board.
+    pub(crate) fn restore_edit(&mut self, edit: KeyEdit) {
+        self.selected_slot = edit.slot;
+        self.choice = edit.choice;
+        self.layer = edit.layer;
+    }
+
+    /// Ctrl+Z: step the pending edit back. Returns what was restored, for the
+    /// status line.
+    pub(crate) fn undo_edit(&mut self) -> Option<String> {
+        let current = self.edit_state();
+        let previous = self.history.undo(current)?;
+        let slot = previous.slot;
+        let label = usage::slot_label(previous.choice.to_slot());
+        self.restore_edit(previous);
+        self.skip_history = true;
+        Some(match slot {
+            Some(slot) => format!("desfeito: tecla {slot} volta a {label} (nada foi enviado)"),
+            None => "desfeito: nenhuma tecla estava selecionada".to_string(),
+        })
+    }
+
+    /// Ctrl+Y (or Ctrl+Shift+Z): replay the step that was undone.
+    pub(crate) fn redo_edit(&mut self) -> Option<String> {
+        let current = self.edit_state();
+        let next = self.history.redo(current)?;
+        let slot = next.slot;
+        let label = usage::slot_label(next.choice.to_slot());
+        self.restore_edit(next);
+        self.skip_history = true;
+        Some(match slot {
+            Some(slot) => format!("refeito: tecla {slot} em {label} (nada foi enviado)"),
+            None => "refeito: seleção limpa".to_string(),
+        })
     }
 }
 
@@ -1049,6 +1122,31 @@ impl GuiApp {
         let theme = self.theme;
         let mut want_read = false;
         let mut want_capture = false;
+        // Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z) walk the pending edit. They are
+        // consumed before any TextEdit can take them, so the keycode field does
+        // not undo its own characters.
+        let undo_key = ui.input_mut(|input| input.consume_key(egui::Modifiers::CTRL, egui::Key::Z));
+        let redo_key = ui.input_mut(|input| {
+            input.consume_key(egui::Modifiers::CTRL, egui::Key::Y)
+                || (input.consume_key(
+                    egui::Modifiers {
+                        ctrl: true,
+                        shift: true,
+                        ..Default::default()
+                    },
+                    egui::Key::Z,
+                ))
+        });
+        if undo_key {
+            if let Some(text) = self.pages.keyboard.undo_edit() {
+                self.note(true, text);
+            }
+        }
+        if redo_key {
+            if let Some(text) = self.pages.keyboard.redo_edit() {
+                self.note(true, text);
+            }
+        }
         // The page scrolls vertically: on a 1024 px window the keyboard plus
         // the editor does not fit, and a clipped grid was the bug.
         egui::ScrollArea::vertical()
@@ -1284,22 +1382,45 @@ impl GuiApp {
             return;
         };
         let width = ui.available_width().min(width_cap).max(360.0);
-        let metrics = Metrics::for_width(width);
         let switch = self.active_switch_kind();
         let pad = theme.spacing.md;
-        let (plate, _) = ui.allocate_exact_size(
-            Vec2::new(width + pad * 2.0, metrics.height() + pad * 2.0),
-            Sense::hover(),
-        );
-        let painter = ui.painter_at(plate);
-        painter.rect_filled(plate, theme.radius.lg(), p.surface_sunken);
-        painter.rect_stroke(
+        let base = Metrics::for_width(width);
+        let plate_size = Vec2::new(width + pad * 2.0, base.height() + pad * 2.0);
+        let (plate, plate_response) =
+            ui.allocate_exact_size(plate_size, Sense::click_and_drag());
+
+        // Canvas gestures. The wheel only zooms while the pointer is over the
+        // plate, and Space turns the drag into a pan so a plain drag stays with
+        // the content (a key click).
+        if plate_response.hovered() {
+            let wheel = ui.input(|input| input.raw_scroll_delta.y);
+            if wheel.abs() > 0.5 {
+                self.pages.keyboard.canvas_zoom.wheel(wheel);
+            }
+        }
+        let space_held = ui.input(|input| input.key_down(egui::Key::Space));
+        if plate_response.dragged() {
+            self.pages
+                .keyboard
+                .canvas_pan
+                .drag(space_held, plate_response.drag_delta());
+        }
+        // Nothing opens a context menu over the plate: the secondary press is
+        // dropped before any widget can read it.
+        if plate_response.hovered() || plate_response.is_pointer_button_down_on() {
+            canvas::suppress_context_menu(ui.ctx());
+        }
+        let zoom = self.pages.keyboard.canvas_zoom;
+        let metrics = Metrics::for_width(width * zoom.scale());
+        let view = canvas::Viewport::new(
             plate,
-            theme.radius.lg(),
-            Stroke::new(1.0_f32, p.border),
-            StrokeKind::Inside,
+            Vec2::new(keygrid::SVG_WIDTH, keygrid::SVG_HEIGHT),
+            zoom,
+            &mut self.pages.keyboard.canvas_pan,
         );
-        let origin = plate.min + Vec2::splat(pad);
+        let origin = view.origin;
+        canvas::plate(ui, &theme, plate);
+        let painter = ui.painter_at(plate);
 
         let mut clicked = None;
         // The demo fixture shows the three states the vendor screen explains:
@@ -1316,7 +1437,18 @@ impl GuiApp {
             .filter(|_| layer.source == Source::Capture);
         for key in keygrid::KEYS {
             let key_rect = metrics.rect(origin, key);
-            let response = ui.interact(key_rect, ui.id().with(("tecla", key.slot)), Sense::click());
+            // A key clipped by the zoom keeps no hit area: the plate owns the
+            // pointer there, otherwise a half-visible cap would steal a pan.
+            let response = if space_held || !view.key_visible(key_rect) {
+                None
+            } else {
+                Some(ui.interact(
+                    key_rect,
+                    ui.id().with(("tecla", key.slot)),
+                    Sense::click(),
+                ))
+            };
+            let hovered = response.as_ref().map(egui::Response::hovered).unwrap_or(false);
             let value = layer.slots[key.slot as usize];
             let changed = match showcase {
                 Some(()) => DEMO_CHANGED.contains(&key.slot),
@@ -1342,7 +1474,7 @@ impl GuiApp {
                 KeyLook::Disabled
             } else if overlay.is_some() {
                 KeyLook::FnLayer
-            } else if response.hovered() {
+            } else if hovered {
                 KeyLook::Hover
             } else {
                 KeyLook::Rest
@@ -1356,21 +1488,23 @@ impl GuiApp {
                 switch,
             };
             keygrid::draw_key(&painter, &theme, &metrics, key_rect, &visual);
-            if response.clicked() {
-                clicked = Some(key.slot);
-            }
-            if response.hovered() {
-                let mut text = format!("tecla {} · {}\n{}", key.slot, key.name, label);
-                if let Some(fn_text) = &fn_text {
-                    text.push_str(&format!("\nFn: {fn_text}"));
+            if let Some(response) = &response {
+                if response.clicked() {
+                    clicked = Some(key.slot);
                 }
-                if let Some(kind) = switch {
-                    text.push_str(&format!(
-                        "\ntipo de switch: {} (registro do modelo)",
-                        kind.label()
-                    ));
+                if response.hovered() {
+                    let mut text = format!("tecla {} · {}\n{}", key.slot, key.name, label);
+                    if let Some(fn_text) = &fn_text {
+                        text.push_str(&format!("\nFn: {fn_text}"));
+                    }
+                    if let Some(kind) = switch {
+                        text.push_str(&format!(
+                            "\ntipo de switch: {} (registro do modelo)",
+                            kind.label()
+                        ));
+                    }
+                    response.clone().on_hover_text(text);
                 }
-                response.on_hover_text(text);
             }
         }
         // The 67th element of the SVG: the rotary knob. It has no keymap slot,
@@ -1378,23 +1512,68 @@ impl GuiApp {
         // that the control belongs to the firmware.
         let knob = keygrid::knob();
         let knob_rect = metrics.knob_rect(origin, &knob);
-        let knob_response = ui.interact(knob_rect, ui.id().with("knob"), Sense::click());
+        let knob_response = if view.key_visible(knob_rect) && !space_held {
+            Some(ui.interact(knob_rect, ui.id().with("knob"), Sense::click()))
+        } else {
+            None
+        };
         keygrid::draw_knob(
             &painter,
             &theme,
             &metrics,
             knob_rect,
-            knob_response.hovered(),
+            knob_response.as_ref().map(egui::Response::hovered).unwrap_or(false),
         );
-        if knob_response.clicked() {
-            self.note(
-                true,
-                "o knob é controle do firmware: não tem slot de keymap e não entra na seleção de tecla",
-            );
+        if let Some(response) = &knob_response {
+            if response.clicked() {
+                self.note(
+                    true,
+                    "o knob é controle do firmware: não tem slot de keymap e não entra na seleção de tecla",
+                );
+            }
+            response
+                .clone()
+                .on_hover_text("Knob · controle do firmware, fora do keymap (sem slot)");
         }
-        knob_response.on_hover_text("Knob · controle do firmware, fora do keymap (sem slot)");
         if let Some(slot) = clicked {
             self.select_slot(slot);
+        }
+        self.canvas_controls(ui, &theme);
+    }
+    /// The strip under the plate: zoom, undo/redo and recentre.
+    fn canvas_controls(&mut self, ui: &mut egui::Ui, theme: &Theme) {
+        let history = &self.pages.keyboard.history;
+        let (can_undo, can_redo) = (history.can_undo(), history.can_redo());
+        let pan_offset = self.pages.keyboard.canvas_pan.offset;
+        let mut undo = false;
+        let mut redo = false;
+        let mut recentre = false;
+        ui.horizontal_wrapped(|ui| {
+            canvas::zoom_bar(ui, theme, &mut self.pages.keyboard.canvas_zoom);
+            ui.add_space(8.0);
+            undo = ui
+                .add_enabled(can_undo, egui::Button::new("Desfazer · Ctrl+Z").small())
+                .on_hover_text("volta a edição pendente um passo; nada é enviado à placa")
+                .clicked();
+            redo = ui
+                .add_enabled(can_redo, egui::Button::new("Refazer · Ctrl+Y").small())
+                .clicked();
+            if pan_offset != Vec2::ZERO {
+                recentre = ui.button("Recentrar").clicked();
+            }
+        });
+        if undo {
+            if let Some(text) = self.pages.keyboard.undo_edit() {
+                self.note(true, text);
+            }
+        }
+        if redo {
+            if let Some(text) = self.pages.keyboard.redo_edit() {
+                self.note(true, text);
+            }
+        }
+        if recentre {
+            self.pages.keyboard.canvas_pan.reset();
         }
     }
     pub(crate) fn media_cluster(&mut self, ui: &mut egui::Ui) {
@@ -1593,9 +1772,155 @@ impl KeyboardPage {
         ui: &mut egui::Ui,
         app: &mut GuiApp,
     ) -> Option<Action> {
+        // One snapshot per frame: every path that mutates the pending edit
+        // (palette click, keycode field, discard, restore) lands in the same
+        // undo stack without each of them having to remember to record.
+        let before = self.edit_state();
         std::mem::swap(&mut app.pages.keyboard, self);
         app.keymap_page(ui);
         std::mem::swap(&mut app.pages.keyboard, self);
+        let after = self.edit_state();
+        if self.skip_history {
+            self.skip_history = false;
+        } else if before != after {
+            self.history.record(before);
+        }
         None
+    }
+}
+
+/// The canvas interactions, asserted on the page that owns them.
+///
+/// A drag lives in `widgets::canvas`, but the *edit* it feeds is this page's, so
+/// these tests drive the real `KeyboardPage` state: what undo restores, how far
+/// the stack goes, and that the canvas starts neutral.
+#[cfg(test)]
+mod canvas_tests {
+    use super::*;
+
+    fn page() -> KeyboardPage {
+        let mut page = KeyboardPage::default();
+        page.layer = Some(LayerView::from_bytes(
+            Source::Capture,
+            0,
+            &layout::real_read(),
+        ));
+        page.selected_slot = Some(7);
+        page.choice = UsageCode::Hid(0x04);
+        page
+    }
+
+    /// Type one edit and record it the way `KeyboardPage::ui` does.
+    fn edit(page: &mut KeyboardPage, choice: UsageCode) {
+        let before = page.edit_state();
+        page.choice = choice;
+        page.history.record(before);
+    }
+
+    #[test]
+    fn undo_restores_the_previous_choice_and_redo_replays_it() {
+        let mut page = page();
+        edit(&mut page, UsageCode::Hid(0x05));
+        assert_eq!(page.choice, UsageCode::Hid(0x05));
+        assert!(page.history.can_undo());
+
+        let message = page.undo_edit().expect("há um passo para desfazer");
+        assert!(message.contains("tecla 7"), "{message}");
+        assert_eq!(page.choice, UsageCode::Hid(0x04), "voltou ao valor de antes");
+        assert!(page.skip_history, "o passo restaurado não volta à pilha");
+        page.skip_history = false;
+
+        assert!(page.redo_edit().is_some());
+        assert_eq!(page.choice, UsageCode::Hid(0x05), "refez a mesma edição");
+        assert!(page.skip_history);
+    }
+
+    #[test]
+    fn undo_also_restores_a_discarded_layer() {
+        let mut page = page();
+        // One edit, then the discard button: the undo step is the state the
+        // discard is about to throw away.
+        if let Some(layer) = page.layer.as_mut() {
+            layer.slots[7] = KeySlot::Hid { usage: 0x06 };
+        }
+        let edited = page.edit_state();
+        page.history.record(edited);
+        if let Some(layer) = page.layer.as_mut() {
+            layer.slots = layer.original.clone();
+        }
+        assert!(!page.layer.as_ref().unwrap().dirty(), "o descarte limpou a camada");
+        assert!(page.undo_edit().is_some());
+        let layer = page.layer.as_ref().expect("camada");
+        assert_eq!(layer.slots[7], KeySlot::Hid { usage: 0x06 }, "a edição descartada volta");
+    }
+
+    #[test]
+    fn the_undo_stack_stops_at_its_limit() {
+        let mut page = page();
+        for step in 0..(canvas::history::DEFAULT_LIMIT + 6) {
+            let choice = if step % 2 == 0 {
+                UsageCode::Hid(0x05)
+            } else {
+                UsageCode::Hid(0x06)
+            };
+            edit(&mut page, choice);
+        }
+        assert_eq!(page.history.len(), canvas::history::DEFAULT_LIMIT);
+        let mut steps = 0;
+        while page.undo_edit().is_some() {
+            steps += 1;
+            page.skip_history = false;
+        }
+        assert_eq!(steps, canvas::history::DEFAULT_LIMIT, "nem um passo a mais");
+        assert!(!page.history.can_undo());
+    }
+
+    #[test]
+    fn an_empty_history_does_not_move_the_edit() {
+        let mut page = page();
+        let before = page.edit_state();
+        assert!(page.undo_edit().is_none());
+        assert!(page.redo_edit().is_none());
+        assert_eq!(page.edit_state(), before);
+    }
+
+    /// The interactions only count if the pages call them: a source scan keeps
+    /// a future refactor from dropping the wiring while the unit tests of
+    /// `widgets::canvas` stay green.
+    #[test]
+    fn every_canvas_interaction_is_reached_from_a_page() {
+        let keyboard = include_str!("keyboard.rs");
+        for needle in [
+            "canvas::suppress_context_menu",
+            "canvas::zoom_bar",
+            "canvas_zoom.wheel",
+            "canvas_pan",
+            "undo_edit",
+            "redo_edit",
+        ] {
+            assert!(keyboard.contains(needle), "keyboard.rs não usa {needle}");
+        }
+        let light = include_str!("light_page.rs");
+        for needle in ["canvas::color_picker", "canvas::number_field", "ink.extend"] {
+            assert!(light.contains(needle), "light_page.rs não usa {needle}");
+        }
+        let magnetic = include_str!("magnetic_page.rs");
+        assert!(magnetic.contains("canvas::dks_strip"), "a régua de DKS não está ligada");
+        let macro_page = include_str!("macro_page.rs");
+        assert!(macro_page.contains("canvas::pager_row"), "a lista de macros não pagina");
+        assert!(
+            macro_page.contains("canvas::recorder::capture"),
+            "o gravador não é chamado pela aba Macro"
+        );
+    }
+
+    #[test]
+    fn the_canvas_starts_at_one_to_one_and_centred() {
+        let page = KeyboardPage::default();
+        assert_eq!(page.canvas_zoom.level(), 1);
+        assert!((page.canvas_zoom.scale() - 1.0).abs() < f32::EPSILON);
+        assert_eq!(page.canvas_pan.offset, Vec2::ZERO);
+        assert!(page.history.is_empty());
+        assert!(!page.skip_history);
     }
 }

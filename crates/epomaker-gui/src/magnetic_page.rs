@@ -40,6 +40,7 @@ use crate::writeflow::{self, TextMismatch, Verdict, WriteFlow};
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use crate::widgets::canvas;
 
 /// Pages one `0xE5` read of a field needs: four whole 64-byte replies carry the
 /// 256-byte field (the read side is asymmetric — see the codec's docs).
@@ -1520,6 +1521,23 @@ impl GuiApp {
                     .collect();
             }
         });
+
+        // The DKS point, dragged along the travel ruler. It writes the same
+        // `bulk_value` the row above uses — the drag prepares the edit, and
+        // "Aplicar" is still what puts it in the draft, so nothing here is a
+        // second write route.
+        let mut stage = bulk_value;
+        let dragged = canvas::dks_strip(
+            ui,
+            &theme,
+            "Ponto de DKS — arraste entre os estágios; o valor entra no rascunho só ao aplicar",
+            field.range(),
+            reading.model.precision,
+            &mut stage,
+        );
+        if dragged.changed() {
+            bulk_value = stage;
+        }
 
         ui.add_space(4.0);
         let mut cols = 3 + reading.fields.len() as usize;

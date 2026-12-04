@@ -1,0 +1,11 @@
+[package]
+name = "pan1080-codec"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure builders for the Pan1080 mouse feature-report family (CommonMsPan1080)"
+
+# Nada de HID aqui: o crate só monta e lê os bytes do feature report. Quem fala
+# com o aparelho implementa o transporte em outro lugar.
+[dependencies]
+thiserror = { workspace = true }

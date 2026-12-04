@@ -30,6 +30,7 @@ mod lighting_cmd;
 mod macro_cmd;
 mod magnetic_cli;
 mod mouse_cmd;
+mod pan1080_cmd;
 mod profile_cmd;
 mod profile_ops;
 mod settings_cmd;
@@ -146,6 +147,10 @@ USAGE:
                                   restore the magnetic region through the region
                                   restore path (Restored/FillerNormalized/
                                   Unverifiable/Skipped)
+    epomaker pan1080 VID PID [--device-id N]
+                                  resolve a Pan1080 mouse in the catalogue and
+                                  print the read plan from pan1080-codec; opens
+                                  nothing and sends nothing (no write path)
     epomaker mouse VID PID [--get] [--set CHAVE=VALOR ...] [--plan|--yes]
                            [--profile N] [--family F] [--dpi-max N] [--dpi-step N]
                            [--sensor NOME] [--gap-ms N]
@@ -249,6 +254,7 @@ fn main() -> ExitCode {
         "magnetic" => magnetic_cli::cli(&args[1..]),
         "extras" => royuan_cmd(&args[1..], extras_cmd::cli),
         "mouse" => mouse_cmd::cli(&args[1..]),
+        "pan1080" => pan1080_cmd::cli(&args[1..]),
         "keycode" => keycode_cmd::cli(&args[1..]),
         "macro" => royuan_cmd(&args[1..], macro_cmd::cli),
         "fn-read" => royuan_cmd(&args[1..], fnread::cli),
@@ -1973,6 +1979,7 @@ fn parse_family(s: &str) -> Option<Family> {
         "yc500" | "royuan-yc500" => Some(Family::RoyuanYc500),
         "gen2" | "royuan-gen2" => Some(Family::RoyuanGen2),
         "ch585" => Some(Family::RoyuanCh585),
+        "pan1080" | "pan-1080" => Some(Family::Pan1080),
         "huafenda" => Some(Family::Huafenda),
         "ruilianwei" => Some(Family::Ruilianwei),
         "qmk" | "via" | "qmk-via" => Some(Family::QmkVia),

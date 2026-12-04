@@ -21,6 +21,7 @@
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use crate::widgets::canvas;
 use royuan_codec::led::{mode_name, LedFlags, LedParam, Rgb, Speed};
 use royuan_codec::per_key;
 use std::collections::{BTreeMap, BTreeSet};
@@ -542,16 +543,30 @@ pub(crate) struct LightPage {
     pub(crate) last_plan: Option<LightPlan>,
     /// A local note for the shell's status line.
     pub(crate) notice: Option<(bool, String)>,
+    /// HS state of the global colour field, kept next to the RGB it produces.
+    pub(crate) colour_hs: canvas::Hs,
+    /// HS state of the per-key colour field.
+    pub(crate) key_hs: canvas::Hs,
+    /// The freehand brush over the key grid.
+    pub(crate) ink: canvas::Freehand,
+    /// Where the current press started, so a click stays a click and only a
+    /// real drag becomes a stroke.
+    pub(crate) ink_press: Option<egui::Pos2>,
 }
 
 impl Default for LightPage {
     fn default() -> Self {
+        let draft = LightDraft::default();
         Self {
-            draft: LightDraft::default(),
+            colour_hs: canvas::Hs::from_rgb(draft.rgb),
+            key_hs: canvas::Hs::from_rgb(draft.key_colour),
+            draft,
             reading: None,
             read_error: None,
             last_plan: None,
             notice: None,
+            ink: canvas::Freehand::default(),
+            ink_press: None,
         }
     }
 }
@@ -652,24 +667,42 @@ impl LightPage {
                     egui::Slider::new(&mut self.draft.brightness, 0..=BRIGHTNESS_MAX)
                         .text("Brilho (0–255)"),
                 );
-                ui.add(
-                    egui::Slider::new(&mut self.draft.option, 0..=OPTION_MAX)
-                        .text("Opção (nibble de modo: direção ou slot da figura)"),
-                );
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("Opção (nibble de modo: direção ou slot da figura)")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    // The nibble is a small integer: the ⊙ field steps it with
+                    // the arrow keys and the wheel, the same interactions the
+                    // vendor's own number inputs answer to.
+                    let mut field = canvas::NumberField::new(
+                        i64::from(self.draft.option),
+                        0,
+                        i64::from(OPTION_MAX),
+                    );
+                    if canvas::number_field(ui, theme, "luz-opcao", &mut field, "").changed() {
+                        if let Ok(value) = u8::try_from(field.value) {
+                            self.draft.option = value;
+                        }
+                    }
+                });
             },
         );
         ui.add_space(theme.spacing.sm);
 
         widgets::card(ui, theme, "Cor", Some("R, G, B do pacote; branco viaja como fa fa fa"), |ui| {
             ui.horizontal(|ui| {
-                let mut srgb = self.draft.rgb;
-                if ui.color_edit_button_srgb(&mut srgb).changed() {
-                    self.draft.rgb = srgb;
+                let mut hs = self.colour_hs;
+                if canvas::color_picker(ui, theme, "cor-global", &mut hs).changed() {
+                    self.colour_hs = hs;
+                    self.draft.rgb = hs.to_rgb();
                 }
+                let srgb = self.draft.rgb;
                 ui.label(
                     RichText::new(format!(
                         "{:02x} {:02x} {:02x}",
-                        self.draft.rgb[0], self.draft.rgb[1], self.draft.rgb[2]
+                        srgb[0], srgb[1], srgb[2]
                     ))
                     .monospace(),
                 );
@@ -712,8 +745,9 @@ impl LightPage {
             |ui| {
                 ui.label(
                     RichText::new(
-                        "Clique para marcar ou desmarcar; Shift+clique só acrescenta. A grade é \
-                         a do layout-he65v2.json, a mesma da aba Teclado.",
+                        "Clique para marcar ou desmarcar; Shift+clique só acrescenta; arraste sobre \
+                         a grade para pintar a seleção à mão livre. A grade é a do \
+                         layout-he65v2.json, a mesma da aba Teclado.",
                     )
                     .small()
                     .color(p.text_muted),
@@ -737,9 +771,10 @@ impl LightPage {
                 });
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    let mut srgb = self.draft.key_colour;
-                    if ui.color_edit_button_srgb(&mut srgb).changed() {
-                        self.draft.key_colour = srgb;
+                    let mut hs = self.key_hs;
+                    if canvas::color_picker(ui, theme, "cor-tecla", &mut hs).changed() {
+                        self.key_hs = hs;
+                        self.draft.key_colour = hs.to_rgb();
                     }
                     if widgets::primary_button(ui, theme, "Pintar selecionadas").clicked() {
                         self.draft.paint_selected();
@@ -850,7 +885,7 @@ impl LightPage {
         let pad = theme.spacing.md;
         let (plate, _) = ui.allocate_exact_size(
             Vec2::new(width + pad * 2.0, metrics.height() + pad * 2.0),
-            Sense::hover(),
+            Sense::click_and_drag(),
         );
         let painter = ui.painter_at(plate);
         painter.rect_filled(plate, theme.radius.lg(), p.surface_sunken);
@@ -889,11 +924,38 @@ impl LightPage {
                 self.draft.pick_key(key.slot, additive);
             }
             response.on_hover_text(format!(
-                "{}\\nslot {} · {}",
+                "{}\nslot {} · {}",
                 key.name,
                 key.slot,
                 if painted { "cor própria" } else { "cor global (prévia)" }
             ));
+        }
+        // Freehand: holding the button and dragging paints every cap the stroke
+        // crosses. A plain click stays a click — the stroke only starts after
+        // the pointer moves past the slop, so `pick_key` is not fought over.
+        let (down, pointer) = ui.input(|input| (input.pointer.primary_down(), input.pointer.interact_pos()));
+        match pointer.filter(|pos| plate.contains(*pos)) {
+            Some(pos) if down => {
+                let anchor = *self.ink_press.get_or_insert(pos);
+                if anchor.distance(pos) > 4.0 {
+                    let fresh = if self.ink.active() {
+                        self.ink.extend(pos, origin, &metrics)
+                    } else {
+                        let first = self.ink.begin(anchor, origin, &metrics);
+                        let more = self.ink.extend(pos, origin, &metrics);
+                        let mut joined = first;
+                        joined.extend(more);
+                        joined
+                    };
+                    for slot in fresh {
+                        self.draft.selected.insert(slot);
+                    }
+                }
+            }
+            _ => {
+                self.ink_press = None;
+                self.ink.end();
+            }
         }
     }
 }

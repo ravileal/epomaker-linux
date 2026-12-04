@@ -143,6 +143,7 @@ pub fn family_label(family: CatalogFamily) -> &'static str {
         CatalogFamily::RoyuanYc500 => "royuan-yc500",
         CatalogFamily::RoyuanGen2 => "royuan-gen2",
         CatalogFamily::RoyuanCh585 => "royuan-ch585",
+        CatalogFamily::Pan1080 => "pan1080",
         CatalogFamily::Huafenda => "huafenda",
         CatalogFamily::Ruilianwei => "ruilianwei",
         CatalogFamily::QmkVia => "qmk-via",

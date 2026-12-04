@@ -256,6 +256,11 @@ pub enum Family {
     RoyuanGen2,
     /// ROYUAN CH585 8 kHz lineage (mice, "真 v2").
     RoyuanCh585,
+    /// Pan1080 mouse stack (`CommonMsPan1080`): 71 catalogue rows across
+    /// `pan1080`/`pan1076` and four unnamed mice. Codec:
+    /// `crates/pan1080-codec`. Not a keyboard family and not on the
+    /// reversible write path.
+    Pan1080,
     /// Huafenda ("华奋达") OEM stack.
     Huafenda,
     /// Ruilianwei ("睿联威") hall-effect stack.
@@ -312,6 +317,19 @@ impl Family {
             }
         }
         Self::classify(vendor_id, description)
+    }
+
+    /// Family named by the vendor's `protoFamily` field, when it names one.
+    ///
+    /// A classe que fala o protocolo, não o nome do modelo: existem teclados
+    /// `ry5088_*_pan1080_*` cuja `protoFamily` é ROYUAN. Só a classe
+    /// `pan1080.mouse (...)` vira [`Family::Pan1080`].
+    pub fn classify_proto_family(proto_family: &str) -> Option<Family> {
+        let proto = proto_family.trim().to_ascii_lowercase();
+        if proto.starts_with("pan1080.mouse") {
+            return Some(Family::Pan1080);
+        }
+        None
     }
 
     /// Classify from the Chinese description the vendor ships for each record.
@@ -476,6 +494,12 @@ pub struct Device {
     pub report_id: Option<u8>,
     #[serde(default)]
     pub description: Option<String>,
+    /// `protoFamily` from the vendor table: the class that actually speaks the
+    /// wire protocol (`pan1080.mouse (CommonMsPan1080)`). The description is
+    /// empty for 1.285 of the 1.342 rows, so this field is the family signal
+    /// the vendor rows carry even when their prose says nothing.
+    #[serde(default, rename = "protoFamily")]
+    pub proto_family: Option<String>,
     #[serde(default, rename = "configClass")]
     pub config_class: Option<String>,
     #[serde(default, rename = "wirelessVid")]
@@ -564,6 +588,15 @@ impl Device {
             self.config_class.as_deref(),
             self.product_num,
         );
+        if resolved == Family::Unknown {
+            if let Some(family) = self
+                .proto_family
+                .as_deref()
+                .and_then(Family::classify_proto_family)
+            {
+                return family;
+            }
+        }
         // The factory-chain hint only fills records the description could not
         // resolve; it never overrides a device id or a gen2 config class.
         if resolved == Family::Unknown {

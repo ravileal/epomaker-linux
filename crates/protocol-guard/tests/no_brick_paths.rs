@@ -44,6 +44,7 @@ use std::path::{Path, PathBuf};
 /// montam protocolo e têm seus próprios testes.
 const CODEC_CRATES: &[&str] = &[
     "ch585-codec",
+    "pan1080-codec",
     "oemsdk-codec",
     "royuan-codec",
     "ruilianwei-codec",

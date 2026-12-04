@@ -11,11 +11,17 @@ Status mapping (the table's status is about physical proof, the schema is about
 our coverage):
 
     PROVADO EM HARDWARE          -> COVERED        (ours = codec path)
-    IMPLEMENTADO NÃO TESTADO     -> PARTIAL        (frame exists, effect unproven)
+    IMPLEMENTADO NÃO TESTADO     -> PARTIAL        (reason 'sem prova em hardware')
     RECUSADO COM MOTIVO          -> OUT_OF_SCOPE   (registered refusal, reason set)
-    SEMÂNTICA NÃO DETERMINADA    -> MISSING        (opcode known, effect unknown)
-    NÃO IMPLEMENTADO             -> MISSING
+    SEMÂNTICA NÃO DETERMINADA    -> MISSING        (reason 'semântica não determinada —
+                                                    falta captura do fornecedor')
+    NÃO IMPLEMENTADO             -> MISSING        (lacuna de código, nosso lado)
     NÃO EXISTE NESTE MODELO      -> OUT_OF_SCOPE   (firmware lacks it)
+
+MISSING tem duas origens que o relatório precisa separar: opcode cujo efeito o
+fornecedor não documenta (não é falta de código nosso, é falta de captura) e
+opcode cujo efeito é conhecido mas não implementamos. O `reason` carrega a
+distinção.
 
 `id` is `wire.<family>.<opcode>.<chunk-line-col>`, stable while the vendor
 bundle is unchanged and unique per send site (two sites may share an opcode).
@@ -168,16 +174,17 @@ def build() -> list[dict]:
         if resolution_note:
             reason = resolution_note
         elif status == "PARTIAL":
-            reason = (
-                "frame implementado e conferido contra vetor/dublê, mas nada prova "
-                f"o efeito em placa (mapa: IMPLEMENTADO NÃO TESTADO; efeito: "
-                f"{short(row['effect'])})"
-            )
+            reason = "sem prova em hardware"
         elif status == "MISSING":
-            reason = (
-                "opcode existe no fornecedor, efeito não estabelecido o bastante "
-                f"para implementar sem adivinhar ({short(row['effect'])})"
-            )
+            if row["status"] == "SEMÂNTICA NÃO DETERMINADA":
+                reason = (
+                    "semântica não determinada — falta captura do fornecedor"
+                )
+            else:
+                reason = (
+                    "não implementado no nosso código; efeito conhecido: "
+                    f"{short(row['effect'])}"
+                )
         elif status == "OUT_OF_SCOPE":
             reason = (
                 "decisão registrada no mapa de protocolo (RECUSADO COM MOTIVO): "

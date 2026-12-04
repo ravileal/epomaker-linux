@@ -45,10 +45,13 @@ const KNOWN_IDENTITY_COLLISIONS: &[u32] = &[
 /// Quantas linhas do catálogo não resolvem para família nenhuma hoje.
 ///
 /// Caiu de 1.281 para 135 quando `tools/gen-family-mapping.py` passou a derivar
-/// o mapa do campo `protoFamily` do catálogo: 1.303 entradas (gen2 945, yc500
-/// 130, ch585 155, pan1080 71, oem-sdk 2). Subir é regressão; descer exige
-/// atualizar o pin aqui, de propósito.
-const KNOWN_UNRESOLVED_MODELS: usize = 135;
+/// o mapa do campo `protoFamily`; caiu de 135 para 64 quando
+/// `epomaker_registry::Family` ganhou a variante `Pan1080` lida do mesmo campo
+/// (71 linhas: 53 `pan1080*`, 14 `pan1076*` e 4 mouses sem prefixo). As 64 que
+/// sobram são 30 dongles (`dongle.base`) e 34 teclados ROYUAN cuja classe o
+/// mapa não fecha. Subir é regressão; descer exige atualizar o pin aqui, de
+/// propósito.
+const KNOWN_UNRESOLVED_MODELS: usize = 64;
 
 /// Os nomes que ainda ficam sem família, sem repetição e já em ordem.
 ///
@@ -59,44 +62,22 @@ const KNOWN_UNRESOLVED_MODELS: usize = 135;
 const KNOWN_UNRESOLVED_NAMES: &[&str] = &[
     "commonDgCh585", "dangle_pan1080_g182_hwtzc28_3395_1k_8k", "dangle_pan1080_g182_zc21_3311",
     "dangle_pan1080_g182_zc28_3395_b", "dangle_pan1080_g63b_3950_hwt_1k_8k", "dangle_pan1080_g72_3950_1k_8k_2m",
-    "mouse_m11b_3950_8k_8k", "mouse_pan1076_g59b_3104", "mouse_pan1076_io11pro",
-    "mouse_pan1076_io11pro52", "mouse_pan1076_jy_m682_3311", "mouse_pan1076_kxo_1k_1k_3m",
-    "mouse_pan1076_m11_3311", "mouse_pan1076_ms302_1k_1k_3m", "mouse_pan1076_xmg06_3311",
-    "mouse_pan1076_yyx0082_3311", "mouse_pan1076_yyx_018_3311", "mouse_pan1076_yyx_018_s205",
-    "mouse_pan1080_YYX008_2_3950_1k_8k_3m", "mouse_pan1080_fl_g72_3950_1k_8k_2m", "mouse_pan1080_frm_f9_1k_3311",
-    "mouse_pan1080_frm_f9b_1k_3311", "mouse_pan1080_fuling_ag68k_3395_2m_1k_1k", "mouse_pan1080_g062_zc01_3104",
-    "mouse_pan1080_g16_3395_1k_1k", "mouse_pan1080_g182_ajazz_3395_1k_8k", "mouse_pan1080_g182_ajazz_screen3950_1k_8k",
-    "mouse_pan1080_g182_daxaprow2_3395_1k_8k", "mouse_pan1080_g182_fwd_zc21_3311", "mouse_pan1080_g182_hwt_zc21_3311",
-    "mouse_pan1080_g182_hwt_zc28_3395_b_1k_8k", "mouse_pan1080_g182_hwtzc28_3395_1k_8k", "mouse_pan1080_g182_snxzc28_3395_8k_8k",
-    "mouse_pan1080_g182_zc28_3950_screen_8k_8k", "mouse_pan1080_g59", "mouse_pan1080_g62_3395_1k_8k",
-    "mouse_pan1080_g62_3950_d_screen_1k_8k_3m", "mouse_pan1080_g62_aj159_3950_1k_8k_3m", "mouse_pan1080_g62_aj159_apex_3955_1k_8k_3m",
-    "mouse_pan1080_g62_meetion3395_1k_8k", "mouse_pan1080_g62_screen_1k_8k", "mouse_pan1080_g63_1k_8k",
-    "mouse_pan1080_g63_4k", "mouse_pan1080_g68b_3395_8k_8k", "mouse_pan1080_g72_3950_1k_8k",
-    "mouse_pan1080_g86e_3950_1k_8k", "mouse_pan1080_g86g_3395_1k_8k_2m", "mouse_pan1080_io11pro",
-    "mouse_pan1080_io11pro52", "mouse_pan1080_io11promax_3399", "mouse_pan1080_jy_m682_3395_1k_8k",
-    "mouse_pan1080_keb_m607pro_3395_1k_8k", "mouse_pan1080_ksn_m607_3950_1k_8k", "mouse_pan1080_lw101_3395_8k_8k",
-    "mouse_pan1080_m513_3395_1k_8k", "mouse_pan1080_m660_3212", "mouse_pan1080_m660_s203",
-    "mouse_pan1080_m680b_3212", "mouse_pan1080_m8_3311", "mouse_pan1080_r2b_3950_1k_8k",
-    "mouse_pan1080_xmg05_1k_8k_3395", "mouse_pan1080_xmg_g16b_3395_1k_8k", "mouse_pan1080_zmd_xm_3311_1k_1k_3m",
-    "mouse_r3_1k_8k", "mouse_ry6601_qfn48_g33_yj_zc5_3315_1k_1k", "mouse_ry6601_qfn48_ms305_zero3_3311_1k_1k_3m",
-    "mouse_ry6601_qfn48_ms306zero1_3311_1k_3m", "mouse_ry6601_qfn48_yyx_r3_3395_3m_1k_8k", "mouse_x3_8k",
-    "mouse_xm_ms301_1k_1k_3m", "pan1076_m682b_3311_1k_1k_2m", "pan1076_yyx_018_3311_d_1k_1k",
-    "pan1080_g182aj3311zc21_1k_1k_3311_3m", "pan1080_g63b_3950_hwt_1k_8k", "pan1086_chaorun_ach105_3m",
-    "pan1086_k77_n98_3m", "pan1086_ousaide_dk218_3m_rgb_kb", "pan1086_spm_pl108w_soc",
-    "pan1086_youxiang_k60s_k60_3m", "ry5088_0005_osd_he61_uk_3m_8k_1k", "ry5088_dyh_1m_8k_ry1049e",
-    "ry5088_dyh_cz61_dm_8k", "ry5088_dyh_h60_pro_8k_1k_3m", "ry5088_dyh_uk_1m_8k_ry1049e",
-    "ry5088_fl_k2402_3m_8k_8k", "ry5088_hf_kf109_1m_8k", "ry5088_jk_tk75v5_8k",
-    "ry5088_k2505_8k_8k", "ry5088_k2505he_ua_1m_8k", "ry5088_k2506he_c_3m_8k_8k",
-    "ry5088_mhx_cnc60_1m_8k", "ry5088_mjk_mineral02_8k_8k", "ry5088_mk666_soc_8k_002",
-    "ry5088_qd_xxy_st_mks82_3m_8k_8k", "ry5088_qd_xxy_st_mks98b_3m_8k_8k", "ry5088_sg8995_3m_8k_1k",
-    "ry5088_sg_9004_uk_1m_8k", "ry5088_sg_9006_b_1m_8k", "ry5088_sg_sg9015_1m_8k",
-    "ry5088_sg_zyl_sg9097_a_1m_8k", "ry5088_x78rt001_mag75_8k_dm", "ry5088_xgh_alice69_3m_8k",
-    "ry5088_zdm_beat68_v2_zero_1m_8k", "ry5088_zdm_beat68_v2_zero_3m_8k", "ry5088_zdm_beat75v2_8k_dm",
-    "ry5088_zdm_k980_8k_1k", "ry6602_dj_ak8753c_2m_1k_1k", "ry6602_nbd_mk25101_3m_1k_1k",
-    "ry6602_qn_nj98ep_v2_3m_1k", "ry6609_zmd_x87_8k_8k_3m", "yc3121_youxiang_k80c_1m_1k_ry1049e",
-    "yc3121_yzi_mk825_soc_uk", "yc3123_dj_ak8752b_soc", "yc3123_k2505_1m_1k_soc",
-    "yc3123_k2505_3m_1k_soc", "yc3123_sg8995_3m_1k_soc", "yc3123_youxiang_k81_eq_wk_81_3m_1k",
-    "yc500_kiiboom81_soc",
+    "mouse_ry6601_qfn48_g33_yj_zc5_3315_1k_1k", "mouse_ry6601_qfn48_ms305_zero3_3311_1k_1k_3m", "mouse_ry6601_qfn48_ms306zero1_3311_1k_3m",
+    "mouse_ry6601_qfn48_yyx_r3_3395_3m_1k_8k", "pan1086_chaorun_ach105_3m", "pan1086_k77_n98_3m",
+    "pan1086_ousaide_dk218_3m_rgb_kb", "pan1086_spm_pl108w_soc", "pan1086_youxiang_k60s_k60_3m",
+    "ry5088_0005_osd_he61_uk_3m_8k_1k", "ry5088_dyh_1m_8k_ry1049e", "ry5088_dyh_cz61_dm_8k",
+    "ry5088_dyh_h60_pro_8k_1k_3m", "ry5088_dyh_uk_1m_8k_ry1049e", "ry5088_fl_k2402_3m_8k_8k",
+    "ry5088_hf_kf109_1m_8k", "ry5088_jk_tk75v5_8k", "ry5088_k2505_8k_8k",
+    "ry5088_k2505he_ua_1m_8k", "ry5088_k2506he_c_3m_8k_8k", "ry5088_mhx_cnc60_1m_8k",
+    "ry5088_mjk_mineral02_8k_8k", "ry5088_mk666_soc_8k_002", "ry5088_qd_xxy_st_mks82_3m_8k_8k",
+    "ry5088_qd_xxy_st_mks98b_3m_8k_8k", "ry5088_sg8995_3m_8k_1k", "ry5088_sg_9004_uk_1m_8k",
+    "ry5088_sg_9006_b_1m_8k", "ry5088_sg_sg9015_1m_8k", "ry5088_sg_zyl_sg9097_a_1m_8k",
+    "ry5088_x78rt001_mag75_8k_dm", "ry5088_xgh_alice69_3m_8k", "ry5088_zdm_beat68_v2_zero_1m_8k",
+    "ry5088_zdm_beat68_v2_zero_3m_8k", "ry5088_zdm_beat75v2_8k_dm", "ry5088_zdm_k980_8k_1k",
+    "ry6602_dj_ak8753c_2m_1k_1k", "ry6602_nbd_mk25101_3m_1k_1k", "ry6602_qn_nj98ep_v2_3m_1k",
+    "ry6609_zmd_x87_8k_8k_3m", "yc3121_youxiang_k80c_1m_1k_ry1049e", "yc3121_yzi_mk825_soc_uk",
+    "yc3123_dj_ak8752b_soc", "yc3123_k2505_1m_1k_soc", "yc3123_k2505_3m_1k_soc",
+    "yc3123_sg8995_3m_1k_soc", "yc3123_youxiang_k81_eq_wk_81_3m_1k", "yc500_kiiboom81_soc",
 ];
 
 /// Uma linha do catálogo do ponto de vista da unicidade.

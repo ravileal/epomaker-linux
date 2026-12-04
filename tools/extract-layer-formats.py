@@ -180,14 +180,16 @@ PERSIST_VERDICT = {
         "o RT vai no KBOPTION da placa (0..125 ms); não há chave local por device com valor e flag on/off",
     ),
     "P04": (
-        "MISSING",
-        None,
-        "tabela de recuo (recoil/gun) por dispositivo não existe na CLI nem na GUI",
+        "COVERED",
+        ("crates/epomaker-backup/src/localstate.rs", "pub fn save_gun_table"),
+        "equivalente: `DeviceGun_<id>` vira `DeviceGun_<id>.json` (save_gun_table) com top_dead e a "
+        "lista de recuo, validada por device e limitada a MAX_GUN_BULLETS",
     ),
     "P05": (
-        "MISSING",
-        None,
-        "nenhuma preferência é gravada: não há chave nem arquivo para idioma, fundo, prompts ou switches",
+        "COVERED",
+        ("crates/epomaker-backup/src/localstate.rs", "pub fn save_preferences"),
+        "equivalente: as chaves soltas viram `preferences.json` tipado (save_preferences); as chaves "
+        "que o app não interpreta ficam em `Preferences::extra` e sobrevivem à regravação",
     ),
     "P06": (
         "OUT_OF_SCOPE",
@@ -195,14 +197,16 @@ PERSIST_VERDICT = {
         "appUpPath é do autoatualizador (OTA) e a outra chave é o histórico do chat de IA (nuvem)",
     ),
     "P07": (
-        "MISSING",
-        None,
-        "não há escolha de idioma da interface nem main-language.json; a GUI é PT-BR fixa",
+        "COVERED",
+        ("crates/epomaker-backup/src/localstate.rs", "pub fn save_language"),
+        "equivalente: `main-language.json` com `{languageCode, updatedAt}` (save_language), código "
+        "restrito a LANGUAGE_CODES; muda só o diretório, XDG no lugar de %APPDATA%",
     ),
     "P08": (
-        "MISSING",
-        None,
-        "não há marcador de idioma já escolhido (clickLanguage)",
+        "COVERED",
+        ("crates/epomaker-backup/src/localstate.rs", "pub fn mark_language_chosen"),
+        "equivalente: marcador vazio `clickLanguage` criado só na primeira escolha "
+        "(mark_language_chosen, create_new) e lido por language_was_chosen",
     ),
     "P09": (
         "PARTIAL",
@@ -221,9 +225,10 @@ PERSIST_VERDICT = {
         "cópia do diretório iot_manager com exes/dlls do daemon Windows/macOS; plataforma do fornecedor",
     ),
     "P12": (
-        "MISSING",
-        None,
-        "não há toggle de iniciar com o sistema (autostart/login item)",
+        "COVERED",
+        ("crates/epomaker-backup/src/localstate.rs", "pub fn set_autostart"),
+        "equivalente: `setLoginItemSettings` vira entrada XDG `autostart/epomaker.desktop` "
+        "(set_autostart), criada ao ligar e removida ao desligar",
     ),
     "P13": (
         "OUT_OF_SCOPE",
@@ -335,14 +340,16 @@ SERIALVALID_VERDICT = {
         "equivalente: o tipo Macro carrega repeat como u16 (teto 65535) e o editor recusa repeat=0",
     ),
     "V05": (
-        "MISSING",
-        None,
-        "não há checagem de par press/release: o parser aceita press sem release e o slot fica com tecla presa",
+        "COVERED",
+        ("crates/epomaker-backup/src/macro_balance.rs", "pub fn check_blob"),
+        "equivalente: check_blob/check_all conferem cada press com seu release e a gravação recusa o "
+        "backup com tecla presa (BackupFile::sealed chama check_macro_balance, model.rs)",
     ),
     "V06": (
-        "MISSING",
-        None,
-        "nenhuma validação de nome com 20 caracteres em backup, CLI ou GUI",
+        "COVERED",
+        ("crates/epomaker-backup/src/screen_import.rs", "pub fn check_name"),
+        "equivalente: check_name recusa nome vazio ou acima de MAX_NAME_CHARS = 20, contando "
+        "caracteres (não bytes)",
     ),
     "V07": (
         "PARTIAL",

@@ -8,12 +8,12 @@ Documento gerado por `tools/merge-coverage.py` a partir dos oito JSONL de `re/an
 
 | status | itens |
 |---|---:|
-| COVERED | 1763 |
+| COVERED | 1770 |
 | PARTIAL | 791 |
-| MISSING | 609 |
+| MISSING | 602 |
 | OUT_OF_SCOPE | 837 |
 
-Lacuna real (**MISSING + PARTIAL**): **1400** itens (609 MISSING + 791 PARTIAL), **44.3%** do total sem os OUT_OF_SCOPE (1400/3163).
+Lacuna real (**MISSING + PARTIAL**): **1393** itens (602 MISSING + 791 PARTIAL), **44.0%** do total sem os OUT_OF_SCOPE (1393/3163).
 
 ## Por arquivo (8 camadas)
 
@@ -22,7 +22,7 @@ Lacuna real (**MISSING + PARTIAL**): **1400** itens (609 MISSING + 791 PARTIAL),
 | ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 164 | 347 | 515 | 563 |
 | ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 277 | 88 | 63 | 171 |
 | service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 33 | 6 | 0 | 57 |
-| format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 19 | 14 | 8 | 22 |
+| format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 26 | 14 | 1 | 22 |
 | field | [field.jsonl](../re/analysis/coverage/field.jsonl) | 66 | 31 | 22 | 13 | 0 |
 | wire | [wire.jsonl](../re/analysis/coverage/wire.jsonl) | 285 | 17 | 240 | 9 | 19 |
 | route | [route.jsonl](../re/analysis/coverage/route.jsonl) | 19 | 10 | 3 | 1 | 5 |
@@ -38,9 +38,9 @@ Lacuna real (**MISSING + PARTIAL**): **1400** itens (609 MISSING + 791 PARTIAL),
 | iede | 9 | 0 | 1 | 0 | 8 |
 | interaction | 15 | 1 | 2 | 12 | 0 |
 | model | 1283 | 1212 | 71 | 0 | 0 |
-| persist | 13 | 0 | 4 | 5 | 4 |
+| persist | 13 | 5 | 4 | 0 | 4 |
 | route | 19 | 10 | 3 | 1 | 5 |
-| serialvalid | 16 | 4 | 6 | 2 | 4 |
+| serialvalid | 16 | 6 | 6 | 0 | 4 |
 | service | 96 | 33 | 6 | 0 | 57 |
 | ui-component | 599 | 277 | 88 | 63 | 171 |
 | ui-string | 1589 | 164 | 347 | 515 | 563 |
@@ -72,28 +72,11 @@ Lacuna real (**MISSING + PARTIAL**): **1400** itens (609 MISSING + 791 PARTIAL),
 - `interaction.wheel_canvas_zoom` (roda do mouse = zoom do canvas (escala 1..5)) — o keymap é desenhado em escala fixa; não há zoom de canvas
 - `interaction.wheel_numeric_field` (roda do mouse altera valor de campo numérico) — a roda não altera campo numérico; nenhum handler de scroll
 
-### persist
-
-**prefixo `persist`** — 5 itens
-
-- `persist.p04` (localStorage: key `DeviceGun_<deviceId>`) — tabela de recuo (recoil/gun) por dispositivo não existe na CLI nem na GUI
-- `persist.p05` (localStorage: single-value preference keys) — nenhuma preferência é gravada: não há chave nem arquivo para idioma, fundo, prompts ou switches
-- `persist.p07` (file: %APPDATA%\EPOMAKER Driver v4\main-language.json (app.getPath('userData'))) — não há escolha de idioma da interface nem main-language.json; a GUI é PT-BR fixa
-- `persist.p08` (file: <install dir>/clickLanguage (app.getAppPath())) — não há marcador de idioma já escolhido (clickLanguage)
-- `persist.p12` (OS autostart entry: setLoginItemSettings({openAtLogin, path: execPath})) — não há toggle de iniciar com o sistema (autostart/login item)
-
 ### route
 
 **灯光协同** — 1 item
 
 - `route.light-sync` (灯光协同) — sincronia de luz entre dispositivos não existe em lugar nenhum
-
-### serialvalid
-
-**prefixo `serialvalid`** — 2 itens
-
-- `serialvalid.v05` (Macro key balance) — não há checagem de par press/release: o parser aceita press sem release e o slot fica com tecla presa
-- `serialvalid.v06` (Display name length) — nenhuma validação de nome com 20 caracteres em backup, CLI ou GUI
 
 ### ui-component
 
@@ -711,24 +694,24 @@ Lacuna real (**MISSING + PARTIAL**): **1400** itens (609 MISSING + 791 PARTIAL),
 
 **família `ch585-mouse`** — 2 itens
 
-- `wire.ch585-mouse.46.82819faf.1.4025` (SET_KEY_TRAVEL) — opcode existe no fornecedor, efeito não estabelecido o bastante para implementar sem adivinhar (frame de 64 B só com o opcode e corpo zerado, à espera de ACK; o nome diz "obter curso" mas o método é de escrita)
-- `wire.ch585-mouse.99.45d53ea9.1.171` (GET_KEY_MODULE) — opcode existe no fornecedor, efeito não estabelecido o bastante para implementar sem adivinhar (nenhum: o campo é declarado e nunca usado na classe do mouse)
+- `wire.ch585-mouse.46.82819faf.1.4025` (SET_KEY_TRAVEL) — semântica não determinada — falta captura do fornecedor
+- `wire.ch585-mouse.99.45d53ea9.1.171` (GET_KEY_MODULE) — semântica não determinada — falta captura do fornecedor
 
 **família `ch585-receptor`** — 1 item
 
-- `wire.ch585-receptor.af.fb90a2fd.1.3747` (GET_MENU) — opcode existe no fornecedor, efeito não estabelecido o bastante para implementar sem adivinhar (intenção obscura; o leitor do vendor parece copiado de `getOledVersion`)
+- `wire.ch585-receptor.af.fb90a2fd.1.3747` (GET_MENU) — semântica não determinada — falta captura do fornecedor
 
 **família `pan1080-mouse`** — 2 itens
 
-- `wire.pan1080-mouse.55.fde61d29.1.12097` (FEA_CMD_SET_DOWNCOUNT) — opcode existe no fornecedor, efeito não estabelecido o bastante para implementar sem adivinhar (frame de 24 B com o valor no byte 8; o que conta (sleep, desligamento, timer) não está estabelecido)
-- `wire.pan1080-mouse.ad.700c063d.1.175` (FEA_CMD_GETOLED_VERSION) — opcode existe no fornecedor, efeito não estabelecido o bastante para implementar sem adivinhar (pede versão; o 8K usa o mesmo 173 como `getUSBVersion`, então quem responde (painel ou USB) não está separado)
+- `wire.pan1080-mouse.55.fde61d29.1.12097` (FEA_CMD_SET_DOWNCOUNT) — semântica não determinada — falta captura do fornecedor
+- `wire.pan1080-mouse.ad.700c063d.1.175` (FEA_CMD_GETOLED_VERSION) — semântica não determinada — falta captura do fornecedor
 
 **família `royuan-gen2`** — 4 itens
 
-- `wire.royuan-gen2.05.9fc7ce46.1.233` (FEA_CMD_SET_LEDONOFF) — opcode existe no fornecedor, efeito não estabelecido o bastante para implementar sem adivinhar (byte 3 igual a 1 ou 0; o vendor chama o método de `setKbPowerSaveMode`)
-- `wire.royuan-gen2.85.1ce4de03.1.31413` (FEA_CMD_GET_LEDONOFF) — opcode existe no fornecedor, efeito não estabelecido o bastante para implementar sem adivinhar (semântica não determinada)
-- `wire.royuan-gen2.85.9fc7ce46.1.359` (FEA_CMD_GET_LEDONOFF) — opcode existe no fornecedor, efeito não estabelecido o bastante para implementar sem adivinhar (semântica não determinada)
-- `wire.royuan-gen2.85.fa4a56e0.1.201` (FEA_CMD_GET_LEDONOFF) — opcode existe no fornecedor, efeito não estabelecido o bastante para implementar sem adivinhar (semântica não determinada)
+- `wire.royuan-gen2.05.9fc7ce46.1.233` (FEA_CMD_SET_LEDONOFF) — semântica não determinada — falta captura do fornecedor
+- `wire.royuan-gen2.85.1ce4de03.1.31413` (FEA_CMD_GET_LEDONOFF) — semântica não determinada — falta captura do fornecedor
+- `wire.royuan-gen2.85.9fc7ce46.1.359` (FEA_CMD_GET_LEDONOFF) — semântica não determinada — falta captura do fornecedor
+- `wire.royuan-gen2.85.fa4a56e0.1.201` (FEA_CMD_GET_LEDONOFF) — semântica não determinada — falta captura do fornecedor
 
 ## Veredito
 

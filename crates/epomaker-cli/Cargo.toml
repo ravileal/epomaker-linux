@@ -29,6 +29,7 @@ via-registry = { path = "../via-registry" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 libc = { workspace = true }
 ch585-codec = { path = "../ch585-codec" }
+pan1080-codec = { path = "../pan1080-codec" }
 ruilianwei-codec = { path = "../ruilianwei-codec" }
 protocol-variants = { path = "../protocol-variants" }
 serde_json = { workspace = true }

@@ -909,6 +909,7 @@ dependencies = [
  "hidapi",
  "image",
  "libc",
+ "pan1080-codec",
  "protocol-variants",
  "royuan-codec",
  "ruilianwei-codec",
@@ -2369,6 +2370,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "36820e9051aca1014ddc75770aab4d68bc1e9e632f0f5627c4086bc216fb583b"
 dependencies = [
  "ttf-parser",
+]
+
+[[package]]
+name = "pan1080-codec"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
 ]
 
 [[package]]

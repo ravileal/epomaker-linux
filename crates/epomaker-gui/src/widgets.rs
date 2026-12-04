@@ -840,3 +840,7 @@ mod tests {
         }
     }
 }
+
+/// The canvas interactions: zoom, pan, freehand, DKS drag, colour picker,
+/// numeric fields, pagination, undo/redo and the in-app macro recorder.
+pub mod canvas;

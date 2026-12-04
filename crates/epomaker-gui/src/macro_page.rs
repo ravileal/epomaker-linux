@@ -3,6 +3,7 @@
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use crate::widgets::canvas;
 
 /// An open macro slot in the editor.
 #[derive(Clone, Debug)]
@@ -29,6 +30,10 @@ pub(crate) struct MacroPage {
     pub(crate) macro_source: Option<Source>,
     pub(crate) macro_editor: Option<MacroEditor>,
     pub(crate) macro_outcome: Option<(u8, MacroOutcome)>,
+    /// Página da lista de macros: oito linhas por página, com input e elipses.
+    pub(crate) pager: canvas::Pager,
+    /// Gravador in-app: keydown/keyup da janela viram press/release.
+    pub(crate) recorder: canvas::Recorder,
 }
 
 impl Default for MacroPage {
@@ -41,6 +46,8 @@ impl Default for MacroPage {
             macro_source: None,
             macro_editor: None,
             macro_outcome: None,
+            pager: canvas::Pager::new(8),
+            recorder: canvas::Recorder::default(),
         }
     }
 }
@@ -285,6 +292,12 @@ impl GuiApp {
     pub(crate) fn macro_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
+        // A running capture reads this frame's key events before anything is
+        // drawn, so the events of the frame that presses "Parar" are still
+        // counted (except the click itself, which is a pointer event).
+        if self.pages.macro_page.recorder.is_active() {
+            canvas::recorder::capture(ui, &mut self.pages.macro_page.recorder);
+        }
         ui.label(
             RichText::new(
                 "Lista lida por GET_MACRO 0x8B; abrir um slot mostra o texto no formato do \
@@ -390,6 +403,13 @@ impl GuiApp {
             if !self.pages.macro_page.macro_rows.is_empty() {
                 ui.add_space(4.0);
                 let rows = self.pages.macro_page.macro_rows.clone();
+                let mut pager = self.pages.macro_page.pager.clone();
+                pager.set_total(rows.len());
+                let slice = pager.slice();
+                let page_rows: Vec<MacroRow> = rows
+                    .get(slice.clone())
+                    .map(|slice| slice.to_vec())
+                    .unwrap_or_default();
                 let mut open_row: Option<MacroRow> = None;
                 egui::Grid::new("macros-lista")
                     .num_columns(4)
@@ -400,7 +420,7 @@ impl GuiApp {
                             ui.label(RichText::new(header).small().color(p.text_muted));
                         }
                         ui.end_row();
-                        for row in &rows {
+                        for row in &page_rows {
                             let selected = self.pages.macro_page.macro_editor.as_ref().map(|editor| editor.slot)
                                 == Some(row.index);
                             if ui
@@ -426,6 +446,10 @@ impl GuiApp {
                 if let Some(row) = open_row {
                     self.open_macro_row(&row);
                 }
+                ui.add_space(4.0);
+                let _ = canvas::pager_row(ui, &theme, "macros", &mut pager);
+                self.pages.macro_page.pager = pager;
+                let _ = slice;
             }
         }
 
@@ -446,18 +470,109 @@ impl GuiApp {
                     ui.label(RichText::new("lido da placa").small().color(p.text_muted));
                 }
             });
-            let mut text = editor.text.clone();
-            let response = ui.add(
-                egui::TextEdit::multiline(&mut text)
-                    .code_editor()
-                    .desired_rows(2)
-                    .desired_width(f32::INFINITY),
-            );
-            if response.changed() {
-                if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
-                    live.text = text;
+            let recording = self.pages.macro_page.recorder.is_active();
+            let mut start_recording = false;
+            let mut stop_recording = false;
+            let mut cancel_recording = false;
+            if recording {
+                // The text editor is not drawn during a capture: a keystroke
+                // would be both recorded and typed into the field.
+                ui.horizontal(|ui| {
+                    widgets::pill(ui, &theme, "gravando", PillTone::Danger);
+                    ui.label(
+                        RichText::new(
+                            "teclas dadas nesta janela viram press/release; nada vai para a placa",
+                        )
+                        .small()
+                        .color(p.text_muted),
+                    );
+                    if ui.button("Parar e usar").clicked() {
+                        stop_recording = true;
+                    }
+                    if ui.button("Cancelar").clicked() {
+                        cancel_recording = true;
+                    }
+                });
+                let captured = self.pages.macro_page.recorder.events().len();
+                ui.label(
+                    RichText::new(format!(
+                        "{captured} evento(s) capturado(s) · teclas sem nome HID são recusadas \
+                         ({})",
+                        self.pages.macro_page.recorder.dropped()
+                    ))
+                    .small()
+                    .color(p.text_muted),
+                );
+                ui.label(
+                    RichText::new(
+                        "captura só dentro do app (sem hook global do sistema): troque de janela e \
+                         a gravação não vê mais nada",
+                    )
+                    .small()
+                    .color(p.warn),
+                );
+            } else {
+                let mut text = editor.text.clone();
+                let response = ui.add(
+                    egui::TextEdit::multiline(&mut text)
+                        .code_editor()
+                        .desired_rows(2)
+                        .desired_width(f32::INFINITY),
+                );
+                if response.changed() {
+                    if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                        live.text = text;
+                    }
+                    self.validate_macro_editor();
                 }
-                self.validate_macro_editor();
+                ui.horizontal(|ui| {
+                    if ui
+                        .button("Gravar macro (captura no app)")
+                        .on_hover_text(
+                            "grava keydown/keyup desta janela e escreve press/delay/release no \
+                             editor; depois você revisa e salva pelo diálogo de sempre",
+                        )
+                        .clicked()
+                    {
+                        start_recording = true;
+                    }
+                });
+            }
+            if start_recording {
+                let now = ui.input(|input| input.time);
+                self.pages.macro_page.recorder.start(now);
+                self.note(
+                    true,
+                    "gravando: as teclas desta janela entram como press/release com o intervalo real",
+                );
+            }
+            if cancel_recording {
+                self.pages.macro_page.recorder.clear();
+                self.note(true, "gravação cancelada: o texto do editor não mudou");
+            }
+            if stop_recording {
+                let line = self
+                    .pages
+                    .macro_page
+                    .recorder
+                    .to_text(editor.slot, "Gravação");
+                self.pages.macro_page.recorder.stop();
+                match line {
+                    Some(line) => {
+                        if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                            live.text = line;
+                        }
+                        self.validate_macro_editor();
+                        self.note(
+                            true,
+                            "captura aplicada ao editor: revise o texto e salve pelo diálogo de sempre",
+                        );
+                    }
+                    None => self.note(
+                        false,
+                        "nenhuma tecla capturada: a gravação ficou vazia e o editor não mudou",
+                    ),
+                }
             }
             let editor = self.pages.macro_page.macro_editor.clone().unwrap_or(editor);
             ui.label(

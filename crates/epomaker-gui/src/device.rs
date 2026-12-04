@@ -144,6 +144,7 @@ pub fn family_label(family: Family) -> &'static str {
         Family::QmkVia => "QMK/VIA",
         Family::Ruilianwei => "Ruilianwei",
         Family::RoyuanCh585 => "ROYUAN CH585",
+        Family::Pan1080 => "Pan1080",
         Family::Huafenda => "Huafenda",
         Family::OemSdk => "OEM SDK",
         Family::Sonix => "Sonix",

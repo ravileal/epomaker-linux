@@ -16,6 +16,7 @@ members = [
     "crates/epomaker-hw",
     "crates/epomaker-acceptance",
     "crates/ch585-codec",
+    "crates/pan1080-codec",
     "crates/via-registry",
     "crates/epomaker-daemon",
     "crates/oemsdk-codec",

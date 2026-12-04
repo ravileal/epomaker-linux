@@ -132,6 +132,7 @@ pub fn registry_family_name(family: RegistryFamily) -> &'static str {
         RegistryFamily::RoyuanYc500 => "royuan-yc500",
         RegistryFamily::RoyuanGen2 => "royuan-gen2",
         RegistryFamily::RoyuanCh585 => "royuan-ch585",
+        RegistryFamily::Pan1080 => "pan1080",
         RegistryFamily::Huafenda => "huafenda",
         RegistryFamily::Ruilianwei => "ruilianwei",
         RegistryFamily::QmkVia => "qmk-via",
