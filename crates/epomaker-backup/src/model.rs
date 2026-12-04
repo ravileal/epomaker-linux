@@ -734,10 +734,24 @@ impl BackupFile {
     }
 
     /// Recalcula os hashes e devolve o arquivo pronto para gravar.
+    ///
+    /// Além de [`BackupFile::validate`], recusa macro com tecla presa: o
+    /// fornecedor faz a mesma checagem antes de gravar
+    /// (`checkAreAllKeysReleased`), e um arquivo que carrega `press` sem
+    /// `release` deixaria a tecla travada no host assim que fosse restaurado.
+    /// A checagem fica **aqui**, no caminho de gravação, e não na leitura: um
+    /// backup antigo com macro torto continua abrindo, e quem quiser auditá-lo
+    /// chama [`BackupFile::check_macro_balance`].
     pub fn sealed(mut self) -> Result<Self> {
         self.validate()?;
+        self.check_macro_balance()?;
         self.integrity = self.computed_integrity()?;
         Ok(self)
+    }
+
+    /// Confere o balanço press/release de cada slot de macro.
+    pub fn check_macro_balance(&self) -> Result<()> {
+        crate::macro_balance::check_all(&self.macros).map_err(Error::from)
     }
 
     /// Invariantes estruturais do modelo.
@@ -797,10 +811,7 @@ impl BackupFile {
                 if !seen_profiles.contains(&self.active_profile) {
                     return Err(Error::Corrupt {
                         what: "active_profile",
-                        detail: format!(
-                            "perfil {} não existe no arquivo",
-                            self.active_profile
-                        ),
+                        detail: format!("perfil {} não existe no arquivo", self.active_profile),
                     });
                 }
                 if let ExportScope::Profile(index) = self.scope {

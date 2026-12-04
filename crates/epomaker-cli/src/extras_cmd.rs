@@ -493,10 +493,10 @@ fn gif(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
     };
     let total = match option_value(args, "--frames") {
         Some(text) => number(text, 255, "--frames")? as u8,
-        None => 1,
+        None => user_gif::MIN_FRAMES,
     };
     let delay = match option_value(args, "--delay") {
-        Some(text) => number(text, u16::MAX as u64, "--delay")? as u16,
+        Some(text) => number(text, user_gif::MAX_FRAME_DELAY_MS as u64, "--delay")? as u16,
         None => 40,
     };
     let colours = read_colours(args)?;

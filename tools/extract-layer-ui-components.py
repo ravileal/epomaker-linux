@@ -270,16 +270,25 @@ ROUTE_WORDS = ("键盘设置", "Fn层设置", "键方案库", "屏幕设置", "�
 
 # ------------------------------------------------------------------ parse do fonte
 
-def rust_anchor(file: str, fn: str) -> str:
+def rust_anchor(file: str, fn: str) -> str | None:
+    """Linha do símbolo `fn <nome>` em `file`, calculada a cada extração."""
     path = GUI / file
     if not path.exists():
-        raise SystemExit(f"ours: {file} não existe")
+        return None
     lines = path.read_text(encoding="utf-8").splitlines()
     pat = re.compile(r"\bfn\s+%s\b" % re.escape(fn))
     for i, line in enumerate(lines, 1):
         if pat.search(line):
             return f"crates/epomaker-gui/src/{file}:{i}"
-    raise SystemExit(f"ours: fn {fn} não encontrada em {file}")
+    return None
+
+
+def anchored(status: str, reason: str | None, file: str, fn: str):
+    """Status com a âncora resolvida; se o símbolo sumiu, vira MISSING honesto."""
+    cite = rust_anchor(file, fn)
+    if cite is None:
+        return "MISSING", f"símbolo sumiu: fn {fn} não existe mais em {file}", None
+    return status, reason, cite
 
 
 def lazy_aliases() -> tuple[dict[str, str], dict[str, list[str]]]:
@@ -399,33 +408,33 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
         if R_LANG.search(body):
             return "MISSING", "seletor de idioma do app não existe (interface fixa em PT-BR)", None
         if R_CTXMENU.search(body):
-            return ("PARTIAL",
-                    "menu de contexto do slot: nosso editor atribui por seletor, sem arrastar/selecionar",
-                    rust_anchor(*SHELL_ANCHOR))
+            return anchored("PARTIAL",
+                            "menu de contexto do slot: nosso editor atribui por seletor, sem arrastar/selecionar",
+                            *SHELL_ANCHOR)
         if R_CALIB.search(body):
-            return ("PARTIAL",
-                    "mapa com dados de calibração: nossa visão por tecla existe na aba magnética, sem sobreposição no mapa",
-                    rust_anchor(*MAGNETIC_ANCHOR))
+            return anchored("PARTIAL",
+                            "mapa com dados de calibração: nossa visão por tecla existe na aba magnética, sem sobreposição no mapa",
+                            *MAGNETIC_ANCHOR)
         if R_LIGHT.search(body):
             return "MISSING", "prévia/edição de iluminação não existe na nossa GUI", None
         if "keyLayout" in body:
-            return "COVERED", None, rust_anchor(*KEYBOARD_RENDER_ANCHOR)
+            return anchored("COVERED", None, *KEYBOARD_RENDER_ANCHOR)
         if R_SWITCH.search(body):
             return "MISSING", "tipo de switch por tecla não existe na nossa GUI (grep switchType = 0)", None
-        return "COVERED", None, rust_anchor(*SHELL_ANCHOR)
+        return anchored("COVERED", None, *SHELL_ANCHOR)
 
     if screen == "compartilhado":
         if "menu_dropdown" in body or "侧边导航" in body:
-            return "COVERED", None, rust_anchor(*SHELL_ANCHOR)
+            return anchored("COVERED", None, *SHELL_ANCHOR)
         if R_SWITCH.search(body):
             return "MISSING", "tipo de switch por tecla não existe na nossa GUI (grep switchType = 0)", None
         if R_CALIB.search(body):
-            return ("PARTIAL",
-                    "widget de calibração: nossa visão por tecla existe na aba magnética, sem sobreposição no mapa",
-                    rust_anchor(*MAGNETIC_ANCHOR))
+            return anchored("PARTIAL",
+                            "widget de calibração: nossa visão por tecla existe na aba magnética, sem sobreposição no mapa",
+                            *MAGNETIC_ANCHOR)
         if R_LIGHT.search(body):
             return "MISSING", "prévia/edição de iluminação não existe na nossa GUI", None
-        return "COVERED", None, rust_anchor(*KEYBOARD_RENDER_ANCHOR)
+        return anchored("COVERED", None, *KEYBOARD_RENDER_ANCHOR)
 
     v = verdict[screen]
     status = {"covered": "COVERED", "partial": "PARTIAL", "missing": "MISSING",
@@ -440,16 +449,16 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
         reason = f"decisão registrada: {note}"
     ours = None
     if status in ("COVERED", "PARTIAL") and screen in SCREEN_ANCHOR:
-        ours = rust_anchor(*SCREEN_ANCHOR[screen])
+        status, reason, ours = anchored(status, reason, *SCREEN_ANCHOR[screen])
 
     # refinamento: unidade pede ação que não existe no nosso código (a raiz da página
     # não entra — o controle ausente tem linha própria)
     if not is_root and status == "COVERED" and R_SWITCH.search(body):
         return "MISSING", "tipo de switch por tecla não existe na nossa GUI (grep switchType = 0)", None
     if not is_root and status == "COVERED" and screen == "屏幕设置" and R_GIF.search(body):
-        return ("PARTIAL",
-                "nosso editor de tela cobre imagem estática e animação própria, não GIF/BMP",
-                rust_anchor(*SCREEN_ANCHOR["屏幕设置"]))
+        return anchored("PARTIAL",
+                        "nosso editor de tela cobre imagem estática e animação própria, não GIF/BMP",
+                        *SCREEN_ANCHOR["屏幕设置"])
     return status, reason, ours
 
 

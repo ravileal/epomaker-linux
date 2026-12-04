@@ -65,66 +65,66 @@ DECISIONS = {
         "KV interno da UI do fornecedor (iot_db); não é estado do dispositivo"),
     ("iot_manager", "ControlFeature"): (OOS, None,
         "liga/desliga os serviços do fornecedor (ritmo, tela, sensores, teclado, HID)"),
-    ("iot_manager", "IsRunning"): ("COVERED", f"{SERVICE_RS}:174", None),
-    ("iot_manager", "ControlDeviceLoopCheckStatus"): ("COVERED", f"{SERVICE_RS}:178",
+    ("iot_manager", "IsRunning"): ("COVERED", (SERVICE_RS, '"ping" => Ok(json!({ "pong": true'), None),
+    ("iot_manager", "ControlDeviceLoopCheckStatus"): ("COVERED", (SERVICE_RS, '"device.state" => self.device_state(params)'),
         "sonda sempre ligada; estado e intervalo aparecem em device.state/monitor"),
-    ("iot_manager", "ControlAllDeviceLoopCheckStatus"): ("COVERED", f"{SERVICE_RS}:178",
+    ("iot_manager", "ControlAllDeviceLoopCheckStatus"): ("COVERED", (SERVICE_RS, '"device.state" => self.device_state(params)'),
         "idem, sem vid/pid quando há uma placa só"),
-    ("iot_manager", "ControlDeviceLight"): ("COVERED", f"{SERVICE_RS}:190",
+    ("iot_manager", "ControlDeviceLight"): ("COVERED", (SERVICE_RS, '"profile.read" => self.profile_read(params)'),
         "lighting.read/lighting.apply, com confirmação"),
-    ("iot_manager", "StartClientMonitoring"): ("COVERED", f"{SOCKET_RS}:249",
+    ("iot_manager", "StartClientMonitoring"): ("COVERED", (SOCKET_RS, "fn subscribe(mut stream: UnixStream"),
         "watch.subscribe: snapshot + eventos"),
-    ("iot_manager", "GetVersion"): ("COVERED", f"{SERVICE_RS}:175", None),
+    ("iot_manager", "GetVersion"): ("COVERED", (SERVICE_RS, '"version" => Ok(self.version())'), None),
     ("iot_manager", "KillProcessOnPort"): (OOS, None,
         "mata processo por porta TCP no Windows; não temos listener de rede"),
-    ("iot_manager", "AddDeviceFilter"): ("COVERED", f"{SERVICE_RS}:176",
+    ("iot_manager", "AddDeviceFilter"): ("COVERED", (SERVICE_RS, '"devices.list" => self.devices_list()'),
         "catálogo embutido por VID/PID faz o papel de filtro, fixo"),
     ("iot_manager", "Shutdown"): (OOS, None,
         "encerrar é SIGTERM/systemd stop; um RPC que mata o próprio serviço não tem uso local"),
 
     # -- hid.HidService (11) ---------------------------------------------
-    ("hid", "StartDeviceMonitoring"): ("COVERED", f"{SOCKET_RS}:249",
+    ("hid", "StartDeviceMonitoring"): ("COVERED", (SOCKET_RS, "fn subscribe(mut stream: UnixStream"),
         "watch.subscribe: snapshot + eventos"),
     ("hid", "Write"): (OOS, None,
         "escrita HID crua sem semântica; nossa escrita é operação tipada com confirmação e gate"),
-    ("hid", "GetFeatureReport"): ("COVERED", f"{SERVICE_RS}:177",
+    ("hid", "GetFeatureReport"): ("COVERED", (SERVICE_RS, '"devices.probe" => self.devices_probe(params)'),
         "devices.probe por feature report (identify 0x8F)"),
     ("hid", "SendFeatureReport"): (OOS, None,
         "frame arbitrário não passa pelo gate de escrita; só operações tipadas"),
-    ("hid", "ListenToReports"): ("COVERED", f"{INPUT_RS}:106",
+    ("hid", "ListenToReports"): ("COVERED", (INPUT_RS, "pub fn run("),
         "input.test: janela de relatórios crus, somente leitura"),
-    ("hid", "ListenManyReports"): ("COVERED", f"{INPUT_RS}:106",
+    ("hid", "ListenManyReports"): ("COVERED", (INPUT_RS, "pub fn run("),
         "input.test lê os nós hidraw do par USB juntos"),
-    ("hid", "LockDevice"): ("COVERED", f"{SERVICE_RS}:1095",
+    ("hid", "LockDevice"): ("COVERED", (SERVICE_RS, "fn claim_write(&self"),
         "sessão de escrita única; o segundo escritor recebe busy (-32004)"),
-    ("hid", "UnlockDevice"): ("COVERED", f"{SERVICE_RS}:1369",
+    ("hid", "UnlockDevice"): ("COVERED", (SERVICE_RS, "impl Drop for WriteGuard"),
         "Drop do WriteGuard libera ao fim do pedido"),
-    ("hid", "GetVersion"): ("COVERED", f"{SERVICE_RS}:175", None),
+    ("hid", "GetVersion"): ("COVERED", (SERVICE_RS, '"version" => Ok(self.version())'), None),
     ("hid", "Shutdown"): (OOS, None, "idem IotManager.Shutdown"),
     ("hid", "KillProcessOnPort"): (OOS, None, "idem: não temos listener TCP"),
 
     # -- rhythm_analysis.RhythmAnalysisService (4) -----------------------
-    ("rhythm_analysis", "ListAudioDevices"): ("PARTIAL", f"{CAPTURE_RS}:65",
+    ("rhythm_analysis", "ListAudioDevices"): ("PARTIAL", (CAPTURE_RS, "pub fn detect() -> Backend"),
         "escolhe o sink por nome (--device); não enumera os dispositivos de áudio"),
-    ("rhythm_analysis", "GetConfiguration"): ("COVERED", f"{ANALYSIS_RS}:57",
+    ("rhythm_analysis", "GetConfiguration"): ("COVERED", (ANALYSIS_RS, "pub struct AnalysisParams"),
         "AnalysisParams::default expõe a geometria FFT em uso"),
-    ("rhythm_analysis", "Configure"): ("PARTIAL", f"{STREAM_CMD}:482",
+    ("rhythm_analysis", "Configure"): ("PARTIAL", (STREAM_CMD, "pub fn music_cmd"),
         "só --device e --fps; ganho, tilt, contraste, release, min/max dB e attack são constantes"),
-    ("rhythm_analysis", "StreamData"): ("COVERED", f"{CAPTURE_RS}:209",
+    ("rhythm_analysis", "StreamData"): ("COVERED", (CAPTURE_RS, "pub fn run_capture("),
         "epomaker music captura o monitor do sink e envia frames 0x59 continuamente"),
 
     # -- screen.ScreenService (2) ----------------------------------------
-    ("screen", "StreamScreenThumbnails"): ("COVERED", f"{SCREEN_RS}:131",
+    ("screen", "StreamScreenThumbnails"): ("COVERED", (SCREEN_RS, "pub fn render(params: &Value)"),
         "screen.render reduz a cor média/mosaico; epomaker screen-sync captura e envia"),
-    ("screen", "ListScreens"): ("COVERED", f"{SCREEN_RS}:53",
+    ("screen", "ListScreens"): ("COVERED", (SCREEN_RS, "pub fn list_monitors()"),
         "conectores DRM conectados lidos de /sys/class/drm"),
 
     # -- systeminfo.SystemInfoService (1) --------------------------------
-    ("systeminfo", "GetSystemInfo"): ("COVERED", f"{SYSTEM_RS}:23",
+    ("systeminfo", "GetSystemInfo"): ("COVERED", (SYSTEM_RS, "pub fn info(params: &Value)"),
         "system.info: CPU, memória, disco, rede e temperatura; frame 0x22 em hex"),
 
     # -- keyboard.KeyboardService (1) ------------------------------------
-    ("keyboard", "SubscribeKeyEvents"): ("PARTIAL", f"{INPUT_RS}:106",
+    ("keyboard", "SubscribeKeyEvents"): ("PARTIAL", (INPUT_RS, "pub fn run("),
         "relatórios HID do teclado EPOMAKER, janela de até 5 s; não é hook global de teclado/mouse"),
 
     # -- aimsg.AiService (3, remoto) -------------------------------------
@@ -159,17 +159,17 @@ HTTP_DECISIONS = {
 }
 
 PORT_DECISIONS = {
-    6015: ("COVERED", f"{SOCKET_RS}:114",
+    6015: ("COVERED", (SOCKET_RS, "pub fn bind(path: PathBuf)"),
            "nosso plano de controle é socket Unix (AF_UNIX), sem porta TCP; arquitetura diferente da gRPC-Web"),
-    3838: ("COVERED", f"{SERVICE_RS}:177",
+    3838: ("COVERED", (SERVICE_RS, '"devices.probe" => self.devices_probe(params)'),
            "acesso HID no próprio daemon, sem broker TCP"),
-    3839: ("COVERED", f"{CAPTURE_RS}:209",
+    3839: ("COVERED", (CAPTURE_RS, "pub fn run_capture("),
            "sem listener TCP; captura de áudio no crate/CLI"),
-    3840: ("COVERED", f"{SCREEN_RS}:53",
+    3840: ("COVERED", (SCREEN_RS, "pub fn list_monitors()"),
            "sem listener TCP; leitura DRM no daemon"),
-    3850: ("COVERED", f"{SYSTEM_RS}:23",
+    3850: ("COVERED", (SYSTEM_RS, "pub fn info(params: &Value)"),
            "sem listener TCP; sensores lidos do kernel"),
-    3834: ("PARTIAL", f"{INPUT_RS}:106",
+    3834: ("PARTIAL", (INPUT_RS, "pub fn run("),
            "porta do hook global que não existe; input.test lê relatórios HID do teclado em janela limitada"),
     3814: (OOS, None,
            "porta do driver legado do fornecedor que o app monitora e mata; não temos driver legado"),
@@ -222,28 +222,28 @@ EXEC_DECISIONS = {
         ("COVERED", "packaging/install.sh:1",
          "instalação por packaging/install.sh; o NSIS é o instalador do app Windows"),
     "re/vendor/epomaker_win/app-32.7z::EPOMAKER Driver v4.exe":
-        ("PARTIAL", "crates/epomaker-gui/src/app.rs:360",
+        ("PARTIAL", ("crates/epomaker-gui/src/app.rs", "pub(crate) fn nav_panel"),
          "janela e páginas existem no GUI egui; sem tray e sem i18n do app"),
     "re/vendor/epomaker_win/app-32.7z::resources/elevate.exe":
         ("COVERED", "packaging/70-epomaker.rules:1",
          "acesso a hidraw por regra udev, sem UAC/elevação"),
     "re/vendor/app_v4/resources/app/iot_manager/iot_manager_rs.exe":
-        ("COVERED", f"{SOCKET_RS}:114",
+        ("COVERED", (SOCKET_RS, "pub fn bind(path: PathBuf)"),
          "nosso daemon único faz o plano de controle; sem supervisor de filhos"),
     "re/vendor/app_v4/resources/app/iot_manager/common_hid_rs.exe":
-        ("COVERED", f"{SERVICE_RS}:177",
+        ("COVERED", (SERVICE_RS, '"devices.probe" => self.devices_probe(params)'),
          "acesso HID no próprio daemon"),
     "re/vendor/app_v4/resources/app/iot_manager/rhythm_service.exe":
-        ("COVERED", f"{CAPTURE_RS}:209",
+        ("COVERED", (CAPTURE_RS, "pub fn run_capture("),
          "captura + FFT no epomaker-music/CLI; sem serviço residente"),
     "re/vendor/app_v4/resources/app/iot_manager/screen_capture_service.exe":
-        ("COVERED", f"{SCREEN_RS}:53",
+        ("COVERED", (SCREEN_RS, "pub fn list_monitors()"),
          "screen.list/screen.render no daemon e screen-sync no CLI"),
     "re/vendor/app_v4/resources/app/iot_manager/system_info_hid_rs.exe":
-        ("COVERED", f"{SYSTEM_RS}:23",
+        ("COVERED", (SYSTEM_RS, "pub fn info(params: &Value)"),
          "system.info no daemon e oled-panel no CLI"),
     "re/vendor/app_v4/resources/app/iot_manager/keyboard_monitor_service.exe":
-        ("PARTIAL", f"{INPUT_RS}:106",
+        ("PARTIAL", (INPUT_RS, "pub fn run("),
          "hook global rdev não existe; input.test lê relatórios HID em janela limitada"),
 }
 
@@ -301,6 +301,13 @@ def build() -> list[dict]:
         if item_id in used:
             raise SystemExit(f"id duplicado: {item_id}")
         used.add(item_id)
+        # `ours` pode ser (arquivo, agulha): a linha é calculada agora.
+        if isinstance(ours, tuple):
+            ours, note = resolve(*ours)
+            if ours is None:
+                status, reason = "MISSING", note
+            elif note:
+                reason = f"{reason}; {note}" if reason else note
         if status not in STATUSES:
             raise SystemExit(f"status inválido em {item_id}: {status}")
         if status in {"COVERED", "PARTIAL"}:
@@ -376,6 +383,34 @@ def build() -> list[dict]:
 
     items.sort(key=lambda row: row["id"])
     return items
+
+
+def resolve(rel: str, needle: str) -> tuple[str | None, str | None]:
+    """Resolve `agulha` para `arquivo:linha` lendo o arquivo agora.
+
+    Devolve (citação, nota). Sem a agulha, a citação é None e a nota diz que o
+    símbolo sumiu — o item vira MISSING em vez de apontar linha morta. Agulha
+    repetida usa a primeira ocorrência, e a nota registra a ambiguidade.
+    """
+    path = ROOT / rel
+    if not path.is_file():
+        return None, f"símbolo sumiu: {rel} não existe mais"
+    hits = [
+        number
+        for number, line_text in enumerate(
+            path.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+        )
+        if needle in line_text and not line_text.lstrip().startswith("//")
+    ]
+    if not hits:
+        return None, f"símbolo sumiu: {needle!r} não existe mais em {rel}"
+    note = None
+    if len(hits) > 1:
+        note = (
+            f"agulha ambígua: {needle!r} aparece {len(hits)} vezes em {rel}; "
+            f"usei a primeira (linha {hits[0]})"
+        )
+    return f"{rel}:{hits[0]}", note
 
 
 def check_ours(item_id: str, ours: str) -> None:

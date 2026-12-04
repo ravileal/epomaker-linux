@@ -1,0 +1,861 @@
+//! A tela `改键设置` do mouse: os 16 botões do CH585, a função de cada um e o
+//! frame `SET_BUTTON` que a escrita envia.
+//!
+//! O vocabulário é o do backend (`ch585_codec::buttons`): `ButtonFunction`
+//! cobre o keymapper `rN`/`eN` inteiro, `parse_function` traduz o texto que a
+//! CLI também aceita e `parse_map` lê os 64 bytes de `GET_ALL_BUTTONS`. A
+//! escrita passa pelo [`writeflow`]: lê o mapa, envia um `SET_BUTTON`, relê e
+//! compara — o mesmo motor das outras telas.
+//!
+//! Sem mouse CH585 selecionado a tela é um estado vazio honesto: nada de mapa
+//! de exemplo se passando por leitura.
+
+#[allow(unused_imports)]
+use crate::prelude::*;
+use crate::writeflow::TextMismatch;
+use ch585_codec::buttons::{self, ButtonFunction};
+
+/// Quantos botões o firmware expõe em `GET_ALL_BUTTONS`.
+pub const BUTTONS: usize = buttons::KEY_COUNT;
+/// O maior índice válido (lista de 16: 0..=15).
+pub const LAST_BUTTON: u8 = (BUTTONS - 1) as u8;
+
+/// As funções prontas que a tela oferece no seletor, na ordem do fornecedor.
+/// O texto de cada uma vem de [`ButtonFunction::label`], o mesmo do CLI.
+pub fn presets() -> Vec<ButtonFunction> {
+    vec![
+        ButtonFunction::Left,
+        ButtonFunction::Right,
+        ButtonFunction::Middle,
+        ButtonFunction::Back,
+        ButtonFunction::Forward,
+        ButtonFunction::ScrollUp,
+        ButtonFunction::ScrollDown,
+        ButtonFunction::DpiCycle,
+        ButtonFunction::DpiUp,
+        ButtonFunction::DpiDown,
+        ButtonFunction::ProfileCycle,
+        ButtonFunction::ProfileUp,
+        ButtonFunction::ProfileDown,
+        ButtonFunction::Disabled,
+    ]
+}
+
+/// Nome do botão pela posição, sem inventar a função que ele tem.
+pub fn button_name(index: usize) -> String {
+    format!("botão {index}")
+}
+
+/// Valida o índice antes de qualquer frame: 0 e 15 entram, 16 não.
+pub fn check_index(index: u8) -> Result<(), String> {
+    if index <= LAST_BUTTON {
+        Ok(())
+    } else {
+        Err(format!(
+            "botão {index} fora de faixa: o mouse expõe {BUTTONS} botões (0..={LAST_BUTTON})"
+        ))
+    }
+}
+
+/// Um mapa de exemplo para o modo fixture: nunca é lido de uma placa e a tela
+/// diz isso em toda linha.
+pub fn fixture_map() -> [ButtonFunction; BUTTONS] {
+    let mut map = [ButtonFunction::Disabled; BUTTONS];
+    for (index, function) in [
+        ButtonFunction::Left,
+        ButtonFunction::Right,
+        ButtonFunction::Middle,
+        ButtonFunction::Back,
+        ButtonFunction::Forward,
+        ButtonFunction::ScrollUp,
+        ButtonFunction::ScrollDown,
+        ButtonFunction::DpiCycle,
+        ButtonFunction::DpiUp,
+        ButtonFunction::DpiDown,
+        ButtonFunction::ProfileCycle,
+        ButtonFunction::ProfileDown,
+        ButtonFunction::ProfileUp,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        map[index] = function;
+    }
+    map
+}
+
+/// O frame que a escrita do botão `index` enviaria.
+pub fn set_frame(profile: u8, index: u8, function: &ButtonFunction) -> Result<[u8; 64], String> {
+    check_index(index)?;
+    buttons::set_button(profile, index, function)
+        .map(|frame| *frame.report())
+        .map_err(|error| error.to_string())
+}
+
+/// Um remapeamento pronto: o mapa antes, o mapa depois, o único frame e o
+/// índice que ele toca.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RemapPlan {
+    pub vendor_id: u16,
+    pub product_id: u16,
+    pub model: String,
+    pub profile: u8,
+    pub before: [ButtonFunction; BUTTONS],
+    pub after: [ButtonFunction; BUTTONS],
+    pub index: u8,
+    pub frame: [u8; 64],
+    pub dry_run: bool,
+    /// `true` quando o mapa de base é um exemplo local, não uma leitura.
+    pub fixture: bool,
+}
+
+impl RemapPlan {
+    /// Monta o plano de um único botão. O índice e a função passam pelo codec
+    /// antes de existir frame; função igual à atual não vira plano.
+    pub fn prepare(
+        vendor_id: u16,
+        product_id: u16,
+        model: impl Into<String>,
+        profile: u8,
+        before: [ButtonFunction; BUTTONS],
+        index: u8,
+        function: ButtonFunction,
+        dry_run: bool,
+        fixture: bool,
+    ) -> Result<RemapPlan, String> {
+        check_index(index)?;
+        let current = before
+            .get(index as usize)
+            .copied()
+            .ok_or_else(|| format!("botão {index} fora do mapa de {BUTTONS}"))?;
+        if current == function {
+            return Err(format!(
+                "{} já está em {}; nada a escrever",
+                button_name(index as usize),
+                function.label()
+            ));
+        }
+        let frame = set_frame(profile, index, &function)?;
+        let mut after = before;
+        after[index as usize] = function;
+        Ok(RemapPlan {
+            vendor_id,
+            product_id,
+            model: model.into(),
+            profile,
+            before,
+            after,
+            index,
+            frame,
+            dry_run,
+            fixture,
+        })
+    }
+
+    pub fn frame_hex(&self) -> String {
+        frame::hex(&self.frame)
+    }
+
+    pub fn frame_head_hex(&self) -> String {
+        frame::hex(&self.frame[..14])
+    }
+
+    pub fn before_label(&self) -> String {
+        self.before[self.index as usize].label()
+    }
+
+    pub fn after_label(&self) -> String {
+        self.after[self.index as usize].label()
+    }
+
+    /// `true` quando a base é um exemplo local: nunca vira escrita real.
+    pub fn forced_simulation(&self) -> bool {
+        self.fixture
+    }
+}
+
+/// O canal mínimo do remapeamento: ler as 16 funções e enviar um `SET_BUTTON`.
+pub trait RemapIo {
+    fn read_map(&mut self, profile: u8) -> Result<[ButtonFunction; BUTTONS], String>;
+    fn write(&mut self, frame: &[u8; 64]) -> Result<(), String>;
+}
+
+impl<'io> writeflow::WriteFlow<dyn RemapIo + 'io> for RemapPlan {
+    type Before = [ButtonFunction; BUTTONS];
+    type ReadBack = [ButtonFunction; BUTTONS];
+    type Mismatch = TextMismatch;
+
+    fn dry_run(&self) -> bool {
+        self.dry_run
+    }
+
+    fn read_before(&self, io: &mut (dyn RemapIo + 'io)) -> Result<Self::Before, String> {
+        io.read_map(self.profile)
+    }
+
+    fn send_all(&self, io: &mut (dyn RemapIo + 'io)) -> Result<usize, (usize, String)> {
+        io.write(&self.frame).map(|_| 1).map_err(|error| (0, error))
+    }
+
+    fn reread(&self, io: &mut (dyn RemapIo + 'io)) -> Result<Self::ReadBack, String> {
+        io.read_map(self.profile)
+    }
+
+    fn compare(&self, got: &Self::ReadBack) -> Verdict<TextMismatch> {
+        if got[self.index as usize] == self.after[self.index as usize] {
+            Verdict::Landed
+        } else {
+            Verdict::Mismatch(TextMismatch {
+                expected: self.after_label(),
+                got: got[self.index as usize].label(),
+            })
+        }
+    }
+
+    fn simulated(&self) -> (Option<Self::Before>, Option<Self::ReadBack>) {
+        (Some(self.before), Some(self.after))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RemapOutcome {
+    pub verdict: Verdict<TextMismatch>,
+    pub sent: usize,
+    pub before: Option<[ButtonFunction; BUTTONS]>,
+    pub read_back: Option<[ButtonFunction; BUTTONS]>,
+}
+
+/// Roda o mesmo motor: antes, frame, releitura, comparação.
+pub fn execute(io: &mut dyn RemapIo, plan: &RemapPlan) -> RemapOutcome {
+    let flow = writeflow::run(plan, io);
+    RemapOutcome {
+        verdict: flow.verdict,
+        sent: flow.sent,
+        before: flow.before,
+        read_back: flow.read_back,
+    }
+}
+
+/// `NullIo` só existe para o dry-run; o motor não o chama quando simula.
+impl RemapIo for crate::writeflow::NullIo {
+    fn read_map(&mut self, _profile: u8) -> Result<[ButtonFunction; BUTTONS], String> {
+        Err("NullIo: leitura simulada não abre o dispositivo".to_string())
+    }
+
+    fn write(&mut self, _frame: &[u8; 64]) -> Result<(), String> {
+        Err("NullIo: escrita simulada não abre o dispositivo".to_string())
+    }
+}
+
+/// O diálogo do remapeamento: antes/depois e o frame exato do botão.
+pub(crate) fn confirm_view_remap(plan: &RemapPlan) -> ConfirmView {
+    let mut view = ConfirmView::new(
+        format!(
+            "{} — remapeamento de botão ({})",
+            plan.model,
+            button_name(plan.index as usize)
+        ),
+        if plan.dry_run {
+            confirm_send_label(true).to_string()
+        } else {
+            "Enviar frame".to_string()
+        },
+    )
+    .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
+    .row("perfil", format!("{}", plan.profile + 1))
+    .row("botão", format!("{} de {BUTTONS}", plan.index))
+    .row("antes", plan.before_label())
+    .row("depois", plan.after_label())
+    .frame_caption("frame SET_BUTTON (64 bytes, feature report):")
+    .frame(plan.frame_hex())
+    .hint(
+        "GET_ALL_BUTTONS 0x81 antes · um SET_BUTTON 0x00 · 10 ms antes · 100 ms depois · \
+         0x81 de novo e comparação",
+    )
+    .dry_run(plan.dry_run)
+    .dry_run_note("dry-run ligado: este frame NÃO será enviado")
+    .warning(
+        "Não verificado em hardware: o frame vem do keymapper do fornecedor \
+         (ch585-codec/buttons.rs), não de uma escrita provada neste mouse.",
+    );
+    if plan.forced_simulation() {
+        view = view.note("O mapa em tela é um exemplo local (fixture): este plano só simula.");
+    }
+    view
+}
+
+pub(crate) struct RemapPage {
+    /// O mapa lido da placa. `None` = nada lido nesta sessão.
+    pub map: Option<[ButtonFunction; BUTTONS]>,
+    /// Cópia editável do mapa; só existe depois de uma leitura/fixture.
+    pub drafts: Option<[ButtonFunction; BUTTONS]>,
+    pub source: Source,
+    pub selected: usize,
+    pub input: String,
+    pub error: Option<String>,
+    pub last: Option<(RemapPlan, RemapOutcome)>,
+}
+
+impl Default for RemapPage {
+    fn default() -> Self {
+        Self {
+            map: None,
+            drafts: None,
+            source: Source::Device,
+            selected: 0,
+            input: String::new(),
+            error: None,
+            last: None,
+        }
+    }
+}
+
+impl RemapPage {
+    pub(crate) fn fixture(&mut self) {
+        let map = fixture_map();
+        self.map = Some(map);
+        self.drafts = Some(map);
+        self.source = Source::Capture;
+        self.error = None;
+        self.input = map[0].label();
+    }
+
+    pub(crate) fn load(&mut self, map: [ButtonFunction; BUTTONS]) {
+        self.map = Some(map);
+        self.drafts = Some(map);
+        self.source = Source::Device;
+        self.error = None;
+        self.selected = self.selected.min(BUTTONS - 1);
+        self.input = map[self.selected].label();
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.map = None;
+        self.drafts = None;
+        self.source = Source::Device;
+        self.error = None;
+        self.last = None;
+    }
+
+    pub(crate) fn selected_draft(&self) -> Option<ButtonFunction> {
+        self.drafts
+            .and_then(|drafts| drafts.get(self.selected).copied())
+    }
+
+    pub(crate) fn select(&mut self, index: usize) {
+        self.selected = index.min(BUTTONS - 1);
+        self.input = self
+            .drafts
+            .and_then(|drafts| drafts.get(self.selected).copied())
+            .map(|function| function.label())
+            .unwrap_or_default();
+    }
+
+    /// Entry point, same swap the other pages use.
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, app: &mut GuiApp) -> Option<Action> {
+        std::mem::swap(&mut app.pages.remap, self);
+        app.remap_tab(ui);
+        std::mem::swap(&mut app.pages.remap, self);
+        None
+    }
+}
+
+impl GuiApp {
+    pub(crate) fn ensure_remap_view(&mut self) {
+        if self.pages.remap.map.is_some() {
+            return;
+        }
+        if self.is_demo() {
+            self.pages.remap.fixture();
+        }
+    }
+
+    /// `Ler do mouse` — `GET_ALL_BUTTONS 0x81` no worker.
+    pub(crate) fn read_remap_board(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if !board.is_mouse() {
+            self.note(false, "esta placa não é um mouse CH585; não há 16 botões a ler");
+            return;
+        }
+        if self.is_demo() {
+            self.ensure_remap_view();
+            self.note(
+                true,
+                "remapeamento: mapa de exemplo local (fixture), nenhum HID foi aberto; \
+                 toda escrita aqui é dry-run",
+            );
+            return;
+        }
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
+        let (tx, rx) = channel();
+        let (vid, pid) = (board.vendor_id, board.product_id);
+        let profile = self
+            .pages
+            .mouse
+            .mouse_view
+            .as_ref()
+            .map(|view| view.draft.onboard_profile)
+            .unwrap_or(0);
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::RemapRead(session::read_button_map(vid, pid, profile)));
+        });
+        if let Err(error) = self.start("lendo as 16 funções dos botões (0x81)", rx) {
+            self.note(false, error);
+        }
+    }
+
+    /// Builds the plan for one button and opens the one dialog.
+    pub(crate) fn open_confirm_for_remap(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if !board.is_mouse() {
+            self.note(false, "esta placa não é um mouse CH585");
+            return;
+        }
+        let Some(before) = self.pages.remap.map else {
+            self.note(
+                false,
+                "leia os botões do mouse antes de remapear: sem o mapa lido não há \"antes\"",
+            );
+            return;
+        };
+        let Some(function) = self.pages.remap.selected_draft() else {
+            self.note(false, "selecione um botão e uma função antes de confirmar");
+            return;
+        };
+        let index = self.pages.remap.selected as u8;
+        let profile = self
+            .pages
+            .mouse
+            .mouse_view
+            .as_ref()
+            .map(|view| view.draft.onboard_profile)
+            .unwrap_or(0);
+        let fixture = self.pages.remap.source == Source::Capture;
+        let dry_run = self.dry_run || self.is_demo();
+        match RemapPlan::prepare(
+            board.vendor_id,
+            board.product_id,
+            board.model.clone(),
+            profile,
+            before,
+            index,
+            function,
+            dry_run,
+            fixture,
+        ) {
+            Ok(plan) => {
+                self.confirm = Some(Confirmed::new(
+                    ConfirmAction::Remap(plan.clone()),
+                    confirm_view_remap(&plan),
+                ));
+            }
+            Err(error) => self.note(false, error),
+        }
+    }
+
+    /// The only place a remap confirmation becomes work.
+    pub(crate) fn execute_remap_write(&mut self, plan: RemapPlan) {
+        let board = self.board();
+        if let Err(refusal) = gates::can_send(
+            board.as_ref(),
+            gates::PlanKind::Remap,
+            plan.dry_run,
+            self.advanced,
+            self.job.as_ref(),
+        ) {
+            self.note(false, refusal.message());
+            return;
+        }
+        if plan.dry_run {
+            let outcome = execute(&mut writeflow::NullIo, &plan);
+            self.note(true, "dry-run: nenhum frame de remapeamento foi enviado");
+            self.pages.remap.last = Some((plan, outcome));
+            return;
+        }
+        let (tx, rx) = channel();
+        let for_thread = plan.clone();
+        std::thread::spawn(move || {
+            let result =
+                session::write_remap(&for_thread).map(|outcome| (outcome, for_thread.clone()));
+            let _ = tx.send(Msg::RemapWritten(result));
+        });
+        if let Err(error) = self.start("enviando um SET_BUTTON", rx) {
+            self.note(false, error);
+        }
+    }
+
+    /// The tab body.
+    pub(crate) fn remap_tab(&mut self, ui: &mut egui::Ui) {
+        // The CH585 fixture fills the page when the tab is opened in demo mode.
+        self.ensure_remap_view();
+        let theme = self.theme;
+        let p = theme.palette;
+        ui.label(
+            RichText::new(
+                "Remapeamento de botões: os 16 botões do mouse, a função de cada um \
+                 e o frame SET_BUTTON que sai. Cada escrita: GET_ALL_BUTTONS 0x81, um frame, \
+                 0x81 de novo e comparação.",
+            )
+            .small()
+            .color(p.text_muted),
+        );
+        ui.add_space(6.0);
+
+        let Some(board) = self.board() else {
+            ui.label(
+                RichText::new(
+                    "Nenhum mouse selecionado. Esta tela só existe para um CH585 que o catálogo \
+                     resolve como mouse; sem ele, não há 16 botões para listar.",
+                )
+                .color(p.text_muted),
+            );
+            return;
+        };
+        if !board.is_mouse() {
+            ui.label(
+                RichText::new(
+                    "A placa selecionada não é um mouse CH585: não há botões de mouse para \
+                     remapear. Selecione um mouse (ou a fixture CH585) no seletor de dispositivo.",
+                )
+                .color(p.warn),
+            );
+            return;
+        }
+
+        ui.horizontal(|ui| {
+            if widgets::primary_button_enabled(
+                ui,
+                &theme,
+                !self.is_demo() && self.job.is_none(),
+                "Ler do mouse",
+                if self.is_demo() {
+                    "modo fixture: o mapa em tela já é o exemplo local; não há HID para ler"
+                } else {
+                    "uma leitura já está em andamento"
+                },
+            )
+            .clicked()
+            {
+                self.read_remap_board();
+            }
+            if self.pages.remap.source == Source::Capture {
+                ui.label(
+                    RichText::new("mapa de exemplo local (fixture): nenhum HID aberto")
+                        .small()
+                        .color(p.warn),
+                );
+            }
+        });
+        if let Some(error) = &self.pages.remap.error {
+            ui.label(RichText::new(error).small().color(p.danger));
+        }
+        ui.add_space(6.0);
+
+        let Some(drafts) = self.pages.remap.drafts else {
+            ui.label(
+                RichText::new(
+                    "Nenhum mapa nesta sessão. Clique em \"Ler do mouse\" para ver as 16 \
+                     funções; sem leitura, não existe \"antes\" para a escrita.",
+                )
+                .color(p.text_muted),
+            );
+            return;
+        };
+
+        let profile = self
+            .pages
+            .mouse
+            .mouse_view
+            .as_ref()
+            .map(|view| view.draft.onboard_profile)
+            .unwrap_or(0);
+        let mut select: Option<usize> = None;
+        egui::Grid::new("tabela-botoes")
+            .num_columns(4)
+            .spacing([10.0, 3.0])
+            .striped(true)
+            .show(ui, |ui| {
+                for header in ["botão", "função atual", "frame SET_BUTTON", ""] {
+                    ui.label(RichText::new(header).small().strong().color(p.text_muted));
+                }
+                ui.end_row();
+                for index in 0..BUTTONS {
+                    let function = drafts[index];
+                    let selected = self.pages.remap.selected == index;
+                    let name = button_name(index);
+                    if ui
+                        .selectable_label(selected, RichText::new(&name).small())
+                        .clicked()
+                    {
+                        select = Some(index);
+                    }
+                    ui.label(RichText::new(function.label()).small().color(p.text));
+                    let frame_text = set_frame(profile, index as u8, &function)
+                        .map(|frame| frame::hex(&frame[..10]))
+                        .unwrap_or_else(|error| error);
+                    ui.label(
+                        RichText::new(format!("{frame_text} …"))
+                            .monospace()
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                    );
+                    let dirty = self
+                        .pages
+                        .remap
+                        .map
+                        .map(|map| map[index] != function)
+                        .unwrap_or(false);
+                    if dirty {
+                        widgets::pill(ui, &theme, "alterado", PillTone::Warn);
+                    } else {
+                        ui.label("");
+                    }
+                    ui.end_row();
+                }
+            });
+        if let Some(index) = select {
+            self.pages.remap.select(index);
+        }
+
+        ui.add_space(8.0);
+        let current = self.pages.remap.selected;
+        ui.label(
+            RichText::new(format!(
+                "{} · escolha a função (vocabulário do backend) ou digite o nome da CLI",
+                button_name(current)
+            ))
+            .small()
+            .color(p.text_muted),
+        );
+        ui.horizontal(|ui| {
+            let selected_label = self
+                .pages
+                .remap
+                .selected_draft()
+                .map(|function| function.label())
+                .unwrap_or_else(|| "—".to_string());
+            egui::ComboBox::from_id_salt("funcao-botao")
+                .selected_text(RichText::new(selected_label).small())
+                .width(190.0)
+                .show_ui(ui, |ui| {
+                    for function in presets() {
+                        let picked = self.pages.remap.selected_draft() == Some(function);
+                        if ui
+                            .selectable_label(picked, RichText::new(function.label()).small())
+                            .clicked()
+                        {
+                            if let Some(drafts) = self.pages.remap.drafts.as_mut() {
+                                drafts[current] = function;
+                            }
+                            self.pages.remap.input = function.label();
+                            self.pages.remap.error = None;
+                        }
+                    }
+                });
+            let response = ui.add(
+                egui::TextEdit::singleline(&mut self.pages.remap.input)
+                    .hint_text("forward · dpi+ · macro:3 · shortcut:0xE0,0x04")
+                    .desired_width(230.0),
+            );
+            if response.changed() {
+                let text = self.pages.remap.input.clone();
+                match buttons::parse_function(&text) {
+                    Ok(function) => {
+                        if let Some(drafts) = self.pages.remap.drafts.as_mut() {
+                            drafts[current] = function;
+                        }
+                        self.pages.remap.error = None;
+                    }
+                    Err(error) => {
+                        self.pages.remap.error =
+                            Some(format!("função {text:?}: {error}"));
+                    }
+                }
+            }
+        });
+        let Some(selected) = self.pages.remap.drafts.map(|drafts| drafts[current]) else {
+            return;
+        };
+        ui.label(
+            RichText::new(match set_frame(profile, current as u8, &selected) {
+                Ok(frame) => format!("frame exato: {}", frame::hex(&frame)),
+                Err(error) => format!("sem frame: {error}"),
+            })
+            .monospace()
+            .size(theme.type_scale.micro)
+            .color(p.text_muted),
+        );
+        ui.add_space(6.0);
+        let changed = self
+            .pages
+            .remap
+            .map
+            .map(|map| map[current] != selected)
+            .unwrap_or(false);
+        let enabled = changed && self.job.is_none();
+        if widgets::primary_button_enabled(
+            ui,
+            &theme,
+            enabled,
+            &format!("Aplicar no {}…", button_name(current)),
+            if !changed {
+                "o botão já está nessa função; escolha outra"
+            } else {
+                "espere o trabalho atual terminar"
+            },
+        )
+        .clicked()
+        {
+            self.open_confirm_for_remap();
+        }
+
+        if let Some((plan, outcome)) = &self.pages.remap.last {
+            ui.add_space(8.0);
+            ui.separator();
+            ui.label(
+                RichText::new(format!(
+                    "último remapeamento · {} · antes {} → depois {}",
+                    button_name(plan.index as usize),
+                    plan.before_label(),
+                    plan.after_label()
+                ))
+                .small()
+                .color(p.text_muted),
+            );
+            match &outcome.verdict {
+                Verdict::Simulated => {
+                    ui.label(
+                        RichText::new(
+                            "dry-run: nada foi enviado; este é o frame que sairia",
+                        )
+                        .color(p.accent_text),
+                    );
+                }
+                Verdict::Landed => {
+                    ui.label(
+                        RichText::new("read-back confere: o mouse aceitou a função")
+                            .color(p.ok),
+                    );
+                }
+                Verdict::Mismatch(mismatch) => {
+                    ui.label(
+                        RichText::new(format!(
+                            "a leitura de volta não confere — esperado {}, lido {}",
+                            mismatch.expected, mismatch.got
+                        ))
+                        .color(p.danger),
+                    );
+                }
+                Verdict::Canceled => {
+                    ui.label(RichText::new("cancelado; nada foi confirmado").color(p.warn));
+                }
+                Verdict::Failed(error) => {
+                    ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn plan(index: u8, function: ButtonFunction) -> RemapPlan {
+        RemapPlan::prepare(
+            0x3151,
+            0x503A,
+            "EPOMAKER EM5 PRO",
+            0,
+            fixture_map(),
+            index,
+            function,
+            true,
+            true,
+        )
+        .expect("plano de teste")
+    }
+
+    #[test]
+    fn the_index_range_is_checked_at_zero_fifteen_and_sixteen() {
+        let left = ButtonFunction::Left;
+        assert!(set_frame(0, 0, &left).is_ok(), "0 é um botão válido");
+        assert!(set_frame(0, 15, &ButtonFunction::Disabled).is_ok(), "15 é o último");
+        let error = set_frame(0, 16, &ButtonFunction::Disabled)
+            .expect_err("16 não existe no bloco de 16 botões");
+        assert!(error.contains("fora de faixa"), "{error}");
+        assert!(check_index(0).is_ok());
+        assert!(check_index(15).is_ok());
+        assert!(check_index(16).is_err());
+        assert_eq!(LAST_BUTTON, 15);
+        assert_eq!(BUTTONS, 16);
+    }
+
+    #[test]
+    fn a_plan_carries_one_frame_and_the_exact_before_after() {
+        let plan = plan(15, ButtonFunction::Forward);
+        assert_eq!(plan.before[15], ButtonFunction::Disabled);
+        assert_eq!(plan.after[15], ButtonFunction::Forward);
+        assert_eq!(plan.before_label(), "desabilitado");
+        assert_eq!(plan.after_label(), "avançar");
+        // O frame é o SET_BUTTON: opcode 0x00, índice no byte 1 e o corpo em 8..12.
+        let head = plan.frame_head_hex();
+        assert!(head.starts_with("00 0f 00 00 00 00 00"), "{head}");
+        let body = plan.frame[8..12].to_vec();
+        assert_eq!(body, ButtonFunction::Forward.encode());
+        assert_eq!(plan.dry_run, true, "o plano de teste nasce em dry-run");
+    }
+
+    #[test]
+    fn a_button_that_already_has_the_function_does_not_become_a_plan() {
+        let error = RemapPlan::prepare(
+            0x3151,
+            0x503A,
+            "EM5 PRO",
+            0,
+            fixture_map(),
+            0,
+            ButtonFunction::Left,
+            true,
+            true,
+        )
+        .expect_err("função igual não escreve");
+        assert!(error.contains("já está"), "{error}");
+    }
+
+    #[test]
+    fn the_same_write_engine_simulates_without_touching_the_device() {
+        let plan = plan(3, ButtonFunction::Forward);
+        let outcome = execute(&mut writeflow::NullIo, &plan);
+        assert_eq!(outcome.verdict, Verdict::Simulated);
+        assert_eq!(outcome.sent, 0, "dry-run não envia");
+        assert_eq!(outcome.before, Some(plan.before));
+        assert_eq!(outcome.read_back, Some(plan.after));
+        let view = confirm_view_remap(&plan);
+        assert!(view.dry_run);
+        assert_eq!(view.primary, "Simular (nada é enviado)");
+        assert!(view.frames.iter().any(|line| line.starts_with("00 03")));
+        assert!(view.warning.unwrap_or_default().contains("Não verificado"));
+    }
+
+    #[test]
+    fn the_empty_state_names_the_missing_mouse_instead_of_inventing_a_map() {
+        let page = RemapPage::default();
+        assert!(page.map.is_none());
+        assert!(page.drafts.is_none());
+        assert!(page.selected_draft().is_none());
+        let mut fixture = RemapPage::default();
+        fixture.fixture();
+        assert_eq!(fixture.source, Source::Capture);
+        assert_eq!(fixture.map.expect("mapa de exemplo")[0], ButtonFunction::Left);
+    }
+}

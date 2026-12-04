@@ -23,6 +23,9 @@ mod tests {
             include_str!("rawtest_page.rs"),
             include_str!("localsettings_page.rs"),
             include_str!("about_page.rs"),
+            include_str!("calibration_page.rs"),
+            include_str!("remap_page.rs"),
+            include_str!("switch_type.rs"),
         ]
         .join("\n")
     }
@@ -84,13 +87,15 @@ mod tests {
             Tab::Macro,
             Tab::Fn,
             Tab::Mouse,
+            Tab::Remap,
+            Tab::Calibration,
             Tab::Settings,
             Tab::Screen,
             Tab::LocalSettings,
         ] {
             assert!(tab.is_unverified(), "{} deveria estar marcada", tab.label());
         }
-        // The sidebar shows all eleven sections, in order, once each.
+        // The sidebar shows all fourteen sections, in order, once each.
         let mut labels: Vec<&str> = Tab::NAV.iter().map(|tab| tab.label()).collect();
         labels.dedup();
         assert_eq!(
@@ -98,10 +103,13 @@ mod tests {
             [
                 "Teclado",
                 "Mouse",
+                "Remapeamento",
                 "Teste de teclado",
                 "Teste de mouse",
                 "Macro",
                 "Fn",
+                "Iluminação",
+                "Calibração",
                 "Ajustes",
                 "Tela",
                 "Backup",
@@ -144,6 +152,12 @@ mod tests {
         assert!(Tab::NAV.contains(&Tab::KeyTest));
         assert!(Tab::NAV.contains(&Tab::MouseTest));
         assert!(Tab::NAV.contains(&Tab::LocalSettings));
+        // As duas telas novas entram no roteador com ícones existentes.
+        assert!(Tab::NAV.contains(&Tab::Remap));
+        assert!(Tab::NAV.contains(&Tab::Calibration));
+        assert_eq!(Tab::Remap.icon(), Icon::Mouse);
+        assert_eq!(Tab::Calibration.icon(), Icon::Fn);
+        assert_eq!(Tab::NAV.len(), 14, "doze antigas + Remapeamento + Calibração");
         // The two observation pages never name a write engine (the test body
         // itself names the forbidden strings, so only the page code is read).
         let raw = include_str!("keytest_page.rs")

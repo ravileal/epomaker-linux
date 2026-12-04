@@ -61,7 +61,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             { "kind": LayerKind::Base.as_str(), "slots": base },
             { "kind": LayerKind::Fn.as_str(), "slots": fnn },
         ],
-        "macros": [[1u8, 0, 4, 129, 5, 0, 40, 0, 0]],
+        "macros": [[1u8, 0, 4, 129, 4, 0, 40, 0, 0]],
         "lighting": {
             "mode": 1,
             "speed": 2,

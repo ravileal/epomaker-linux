@@ -692,6 +692,31 @@ pub fn keymap_offset(family: BoardFamily, edit: &RegionKeymapEdit) -> Result<usi
     Ok((edit.layer as usize * per_layer + index) * key_len)
 }
 
+/// A tecla Fn não se remapeia: o app do fornecedor recusa o clique nela
+/// ("Fn按键无法修改", `index.e985458e.js:487`). O firmware aceitaria
+/// (`PROTOCOL.md`, "Overwriting a slot holding Fn is permitted"), então a
+/// recusa é nossa — e ela vale também no dry-run, antes de qualquer frame.
+/// `restore` não passa por aqui: um backup com a Fn alterada continua
+/// restaurável de propósito.
+pub(crate) fn fn_remap_refusal(
+    family: BoardFamily,
+    layer: u8,
+    index: u16,
+    current: [u8; 4],
+    new: &[u8],
+) -> Option<String> {
+    if family.royuan().is_none() || layer != 0 || new.len() != 4 {
+        return None;
+    }
+    if !royuan_codec::KeySlot::decode(current).is_fn() {
+        return None;
+    }
+    Some(format!(
+        "o slot {index} da camada base é a tecla Fn ([0x0A,0x01,0x00,0x00]); \
+         o fornecedor não permite remapear a Fn (Fn按键无法修改)"
+    ))
+}
+
 fn patch_region_keymap(
     backup: &RegionBackup,
     family: BoardFamily,
@@ -708,6 +733,19 @@ fn patch_region_keymap(
             "edição em {offset}..{end} passa do keymap de {} bytes",
             dump.bytes.len()
         )));
+    }
+    // A tecla Fn não se remapeia: o app do fornecedor recusa o clique nela
+    // ("Fn按键无法修改", `index.e985458e.js:487`). O firmware aceitaria
+    // (`PROTOCOL.md`, "Overwriting a slot holding Fn is permitted"), então a
+    // recusa é nossa — e ela vale também no dry-run, antes de qualquer frame.
+    // `restore` não passa por aqui: um backup com a Fn alterada continua
+    // restaurável de propósito.
+    let mut current = [0u8; 4];
+    if end - offset == 4 {
+        current.copy_from_slice(&dump.bytes[offset..end]);
+    }
+    if let Some(reason) = fn_remap_refusal(family, edit.layer, edit.index, current, &edit.bytes) {
+        return Err(CliError::Usage(reason));
     }
     dump.bytes[offset..end].copy_from_slice(&edit.bytes);
     Ok(target)
@@ -863,5 +901,29 @@ mod tests {
             line.starts_with("macros: FALHA DE LEITURA —"),
             "falha de transporte não é 'não suportado': {line}"
         );
+    }
+
+    #[test]
+    fn the_fn_key_refuses_a_remap_but_a_normal_slot_does_not() {
+        use epomaker_ops::BoardFamily;
+
+        let fn_slot = [0x0A, 0x01, 0x00, 0x00];
+        let hid = [0x00, 0x00, 0x04, 0x00];
+        let reason = fn_remap_refusal(
+            BoardFamily::RoyuanGen2,
+            0,
+            71,
+            fn_slot,
+            &[0x00, 0x00, 0x05, 0x00],
+        )
+        .expect("a Fn recusa");
+        assert!(reason.contains("tecla Fn"), "{reason}");
+        assert!(reason.contains("71"), "{reason}");
+
+        assert!(fn_remap_refusal(BoardFamily::RoyuanGen2, 0, 12, hid, &fn_slot).is_none());
+        // Só a camada base: a Fn da camada Fn é outra tecla.
+        assert!(fn_remap_refusal(BoardFamily::RoyuanGen2, 1, 12, fn_slot, &hid).is_none());
+        // VIA/ruilianwei não usam o slot de 4 bytes do ROYUAN.
+        assert!(fn_remap_refusal(BoardFamily::Via, 0, 12, fn_slot, &hid).is_none());
     }
 }

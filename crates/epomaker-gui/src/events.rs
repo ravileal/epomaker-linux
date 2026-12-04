@@ -309,6 +309,96 @@ impl GuiApp {
             Msg::MagneticWritten(Err(error)) => {
                 self.note(false, format!("escrita magnética falhou: {error}"));
             }
+            Msg::CalibrationRead(Ok(reading)) => {
+                let present = reading.fields.len();
+                let refused = reading.refused.len();
+                self.pages.calibration.reading = Some(reading);
+                self.pages.calibration.read_error = None;
+                let text = if present == 0 {
+                    format!(
+                        "a leitura de curso não devolveu campo nenhum ({refused} recusado(s)); \
+                         nada a calibrar nesta placa"
+                    )
+                } else {
+                    format!(
+                        "{present} campo(s) de curso lido(s); {refused} recusado(s) com o \
+                         motivo medido"
+                    )
+                };
+                self.note(present > 0, text);
+            }
+            Msg::CalibrationRead(Err(error)) => {
+                self.pages.calibration.reading = None;
+                self.pages.calibration.read_error = Some(error.clone());
+                self.note(false, format!("leitura de curso falhou: {error}"));
+            }
+            Msg::CalibrationSent(Ok((outcome, plan))) => {
+                let kind = plan.kind;
+                self.note(true, outcome.note.clone());
+                if !outcome.simulated {
+                    self.note(
+                        true,
+                        format!(
+                            "{} enviado ({} frame(s)); a placa não confirma — confira o curso \
+                             no teclado",
+                            kind.label(),
+                            outcome.sent
+                        ),
+                    );
+                }
+                self.pages.calibration.last = Some((plan, outcome));
+            }
+            Msg::CalibrationSent(Err(error)) => {
+                self.note(false, format!("calibração falhou: {error}"));
+            }
+            Msg::RemapRead(Ok(map)) => {
+                self.pages.remap.load(map);
+                self.note(
+                    true,
+                    "16 funções dos botões lidas por 0x81; a escrita relê e compara",
+                );
+            }
+            Msg::RemapRead(Err(error)) => {
+                self.pages.remap.error = Some(error.clone());
+                self.note(false, format!("leitura dos botões falhou: {error}"));
+            }
+            Msg::RemapWritten(Ok((outcome, plan))) => {
+                if outcome.verdict == Verdict::Landed {
+                    if let Some(map) = self.pages.remap.map.as_mut() {
+                        map[plan.index as usize] = plan.after[plan.index as usize];
+                    }
+                    if let Some(drafts) = self.pages.remap.drafts.as_mut() {
+                        drafts[plan.index as usize] = plan.after[plan.index as usize];
+                    }
+                    self.note(
+                        true,
+                        format!(
+                            "{}: leitura de volta confere ({})",
+                            crate::remap_page::button_name(plan.index as usize),
+                            plan.after_label()
+                        ),
+                    );
+                } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
+                    self.note(
+                        false,
+                        format!(
+                            "{}: a leitura de volta não confere — esperado {}, lido {}",
+                            crate::remap_page::button_name(plan.index as usize),
+                            mismatch.expected,
+                            mismatch.got
+                        ),
+                    );
+                } else if let Verdict::Failed(error) = &outcome.verdict {
+                    self.note(
+                        false,
+                        format!("{}: {error}", crate::remap_page::button_name(plan.index as usize)),
+                    );
+                }
+                self.pages.remap.last = Some((plan, outcome));
+            }
+            Msg::RemapWritten(Err(error)) => {
+                self.note(false, format!("escrita do botão falhou: {error}"));
+            }
             Msg::ScreenSent(Ok(outcome)) => {
                 let (ok, text) = screen_note(&outcome);
                 self.note(ok, text);
@@ -464,6 +554,20 @@ impl GuiApp {
         let mut page = std::mem::take(&mut self.pages.mouse);
         let _ = page.ui(ui, self);
         self.pages.mouse = page;
+    }
+
+    /// Hand the frame to the button-remap page and take its state back.
+    pub(crate) fn show_remap(&mut self, ui: &mut egui::Ui) {
+        let mut page = std::mem::take(&mut self.pages.remap);
+        let _ = page.ui(ui, self);
+        self.pages.remap = page;
+    }
+
+    /// Hand the frame to the calibration page and take its state back.
+    pub(crate) fn show_calibration(&mut self, ui: &mut egui::Ui) {
+        let mut page = std::mem::take(&mut self.pages.calibration);
+        let _ = page.ui(ui, self);
+        self.pages.calibration = page;
     }
 
     /// Hand the frame to the settings page and take its state back.

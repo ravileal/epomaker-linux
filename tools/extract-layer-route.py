@@ -73,13 +73,24 @@ STATUS = {
 }
 
 
-def symbol_line(path: Path, symbol: str) -> str | None:
+def symbol_line(path: Path, symbol: str) -> tuple[str | None, str | None]:
+    """Resolve o símbolo para `arquivo:linha` lendo o arquivo agora."""
     needle = symbol.split("::")[-1]
     pattern = re.compile(rf"\b{re.escape(needle)}\b")
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        if pattern.search(line):
-            return f"{path.relative_to(ROOT)}:{number}"
-    return None
+    hits = [
+        number
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if pattern.search(line)
+    ]
+    if not hits:
+        return None, f"símbolo sumiu: {symbol} não existe mais em {path.name}"
+    note = None
+    if len(hits) > 1:
+        note = (
+            f"agulha ambígua: {symbol} aparece {len(hits)} vezes em {path.name}; "
+            f"usei a primeira (linha {hits[0]})"
+        )
+    return f"{path.relative_to(ROOT)}:{hits[0]}", note
 
 
 def bundle_source(component_file: str) -> str:
@@ -105,18 +116,23 @@ def build() -> list[dict]:
             hashlib.sha1(name.encode("utf-8")).hexdigest()[:8],
         )
         ours = None
+        reason = entry.get("note")
         if status == "COVERED":
             match = re.search(r"Tab::(\w+)", entry.get("where", ""))
             if not match:
                 raise SystemExit(f"rota coberta sem Tab:: no destino: {name!r}")
-            ours = symbol_line(APP_RS, f"Tab::{match.group(1)}")
+            ours, note = symbol_line(APP_RS, f"Tab::{match.group(1)}")
             if ours is None:
-                raise SystemExit(f"Tab::{match.group(1)} não existe em app.rs")
+                status, reason = "MISSING", note
+            elif note:
+                reason = f"{reason}; {note}" if reason else note
         elif status == "PARTIAL":
             path, symbol = PARTIAL_SYMBOL[name]
-            ours = symbol_line(path, symbol)
+            ours, note = symbol_line(path, symbol)
             if ours is None:
-                raise SystemExit(f"{symbol} não existe em {path.name}")
+                status, reason = "MISSING", note
+            elif note:
+                reason = f"{reason}; {note}" if reason else note
 
         rows.append(
             {
@@ -126,7 +142,7 @@ def build() -> list[dict]:
                 "source": bundle_source(source_row["component_file"]),
                 "ours": ours,
                 "status": status,
-                "reason": entry.get("note"),
+                "reason": reason,
             }
         )
 

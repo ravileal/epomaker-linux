@@ -235,7 +235,7 @@ mod tests {
                 { "kind": "base", "slots": vec![0u32; SLOTS_PER_LAYER] },
                 { "kind": "fn", "slots": vec![0u32; SLOTS_PER_LAYER] },
             ],
-            "macros": [[1u8, 0, 4, 129]],
+            "macros": [[1u8, 0, 4, 129, 4, 40, 0, 0]],
             "lighting": { "mode": 1, "speed": 2, "brightness": 4, "color": [255, 0, 0] },
         })
         .to_string()
@@ -255,7 +255,10 @@ mod tests {
         assert_eq!(file.active_profile, 0);
         assert_eq!(file.profiles.len(), 1);
         assert_eq!(file.macros.len(), 1);
-        assert_eq!(file.macros[0].bytes().unwrap(), vec![1, 0, 4, 129]);
+        assert_eq!(
+            file.macros[0].bytes().unwrap(),
+            vec![1, 0, 4, 129, 4, 40, 0, 0]
+        );
         file.verify_integrity().unwrap();
         let entry = file.lighting[0];
         assert_eq!(entry.effect, 1);

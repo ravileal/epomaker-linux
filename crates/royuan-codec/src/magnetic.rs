@@ -196,6 +196,11 @@ impl MmRange {
     /// Travel, lift and both RT points: the vendor's widest envelope
     /// (0.1 lower bound, 4.0 upper bound — see the module docs).
     pub const TRAVEL: MmRange = MmRange { min: 0.1, max: 4.0 };
+    /// The vendor's *UI* envelope for the actuation travel
+    /// (`travel:{min:.1,max:3.3,step:.005}`, `index.e985458e.js:365`, `Vd=3.3`
+    /// at `:487`). It is stricter than [`MmRange::TRAVEL`] on purpose: the wire
+    /// accepts 4.0, the supplier's dialog does not.
+    pub const VENDOR_TRAVEL: MmRange = MmRange { min: 0.1, max: 3.3 };
     /// Dead zones start at zero (`deadzone:{min:0,max:1}` in the device
     /// records, e.g. `index.e985458e.js:365`).
     pub const DEAD_ZONE: MmRange = MmRange { min: 0.0, max: 1.0 };
@@ -209,6 +214,22 @@ impl MmRange {
     pub fn label(self) -> String {
         format!("{:.2}..={:.2}", self.min, self.max)
     }
+}
+
+/// Smallest millimetre increment the vendor's travel dialog accepts
+/// (`step:.005`, `index.e985458e.js:365`).
+pub const TRAVEL_STEP_MM: f32 = 0.005;
+
+/// Is `mm` an exact multiple of `step` (up to float noise)?
+///
+/// The wire only holds multiples of the model's precision, so a value that is
+/// not on the grid would be silently rounded by [`mm_to_counts`].
+pub fn is_on_step(mm: f32, step: f32) -> bool {
+    if !mm.is_finite() || !(step > 0.0) {
+        return false;
+    }
+    let k = mm / step;
+    (k - k.round()).abs() < 1e-4
 }
 
 /// One millimetre-valued field of the block, in the vendor's own numbering.

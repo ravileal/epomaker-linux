@@ -37,8 +37,11 @@
 use std::sync::OnceLock;
 
 use eframe::egui;
-use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2};
+use egui::{
+    Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2,
+};
 
+use crate::switch_type::SwitchKind;
 use crate::theme::Theme;
 
 /// Width of the vendor SVG canvas, in its own pixels.
@@ -381,6 +384,20 @@ pub struct KeyVisual<'a> {
     pub look: KeyLook,
     /// Draw the legends dimmer (a key outside the current profile).
     pub dim: bool,
+    /// Tipo de switch do registro do modelo, quando há um escolhido. `None`
+    /// deixa a tecla neutra — nunca se inventa um tipo por tecla.
+    pub switch: Option<SwitchKind>,
+}
+
+/// A faixa de cor do tipo de switch, dentro da tecla. `None` quando a tecla
+/// não tem tipo: o desenho não pinta nada além do cap normal.
+pub fn switch_strip(rect: Rect, switch: Option<SwitchKind>) -> Option<(Rect, Color32)> {
+    let kind = switch.filter(|kind| kind.known())?;
+    let strip = Rect::from_min_max(
+        egui::pos2(rect.left() + 3.0, rect.bottom() - 9.0),
+        egui::pos2(rect.right() - 3.0, rect.bottom() - 2.0),
+    );
+    Some((strip, kind.color()))
 }
 
 /// Paint one key cap. The look is unchanged from the rest of the app; only the
@@ -422,6 +439,12 @@ pub fn draw_key(painter: &Painter, theme: &Theme, metrics: &Metrics, rect: Rect,
         ],
         Stroke::new(1.0_f32, bevel),
     );
+
+    // Switch-type tint: one thin strip along the inside of the bottom edge, so
+    // the colour is readable without fighting the cap states or the legends.
+    if let Some((strip, color)) = switch_strip(rect, visual.switch) {
+        painter.rect_filled(strip, CornerRadius::same(1), color);
+    }
 
     let text_color = if visual.dim {
         p.text_muted
@@ -475,8 +498,15 @@ pub fn draw_key(painter: &Painter, theme: &Theme, metrics: &Metrics, rect: Rect,
     }
 
     if let Some(sub) = &visual.sub {
+        // The switch strip owns the bottom edge; the slot id sits above it so
+        // neither the colour nor the number is hidden.
+        let bottom = if visual.switch.map(|kind| kind.known()).unwrap_or(false) {
+            rect.bottom() - 10.0
+        } else {
+            rect.bottom() - 2.0
+        };
         painter.text(
-            egui::pos2(rect.right() - 3.0, rect.bottom() - 2.0),
+            egui::pos2(rect.right() - 3.0, bottom),
             Align2::RIGHT_BOTTOM,
             sub,
             metrics.small_legend(),
@@ -845,5 +875,23 @@ mod tests {
         let half = Metrics::for_width(SVG_WIDTH / 2.0);
         let small = half.knob_rect(egui::pos2(0.0, 0.0), &knob());
         assert!((small.right() - SVG_WIDTH / 2.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn the_switch_strip_stays_inside_the_cap_and_vanishes_without_data() {
+        let rect = Rect::from_min_size(egui::pos2(10.0, 20.0), Vec2::new(40.0, 40.0));
+        assert!(switch_strip(rect, None).is_none(), "sem tipo = tecla neutra");
+        assert!(
+            switch_strip(rect, Some(SwitchKind::Unknown)).is_none(),
+            "tipo não classificado não pinta"
+        );
+        let (strip, color) = switch_strip(rect, Some(SwitchKind::Magnetic)).expect("faixa");
+        assert_eq!(color, SwitchKind::Magnetic.color());
+        assert!(rect.contains_rect(strip), "faixa dentro do cap");
+        assert!(strip.height() > 0.0 && strip.width() > 0.0);
+        assert!((strip.bottom() - rect.bottom() + 2.0).abs() < 0.01);
+        assert!(strip.height() >= 5.0, "faixa visível no cap de 40 px");
+        let optical = switch_strip(rect, Some(SwitchKind::Optical)).expect("faixa");
+        assert_ne!(optical.1, color, "tipos diferentes, cores diferentes");
     }
 }

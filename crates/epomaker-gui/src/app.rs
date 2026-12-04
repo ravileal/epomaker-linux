@@ -10,6 +10,7 @@ use royuan_codec::keymap::KeySlot;
 use royuan_codec::Os;
 
 use crate::backup_page::restore_header_pill;
+use crate::calibration_page::{CalibrationKind, CalibrationOutcome, CalibrationPlan};
 #[allow(unused_imports)]
 use crate::confirm::{self, confirm_send_label, ConfirmView, Confirmed};
 #[allow(unused_imports)]
@@ -24,6 +25,7 @@ use crate::macros::{MacroOutcome, MacroWritePlan};
 use crate::magnetic_page::{MagneticOutcome, MagneticPlan};
 use crate::mouse::{self, Field, MouseOutcome, MousePlan, MouseSnapshot};
 use crate::mouse_page::{mouse_field_name_pt, MouseView};
+use crate::remap_page::{RemapOutcome, RemapPlan};
 use crate::screen_page::sample_count;
 use crate::screen::{CancelToken, LoadedImage, ScreenOutcome, ScreenPlan, SimpleCommand};
 use crate::session::{self, BackupSummary, FnReadResult, MacroReadReport, RestorePreview};
@@ -58,10 +60,13 @@ pub enum Selection {
 pub(crate) enum Tab {
     Keymap,
     Mouse,
+    Remap,
     KeyTest,
     MouseTest,
     Macro,
     Fn,
+    Light,
+    Calibration,
     Settings,
     Screen,
     Backup,
@@ -72,13 +77,16 @@ pub(crate) enum Tab {
 impl Tab {
     /// Sidebar order: keyboards first, then the verified and unverified tool
     /// screens, then the reference pages.
-    const NAV: [Tab; 11] = [
+    const NAV: [Tab; 14] = [
         Tab::Keymap,
         Tab::Mouse,
+        Tab::Remap,
         Tab::KeyTest,
         Tab::MouseTest,
         Tab::Macro,
         Tab::Fn,
+        Tab::Light,
+        Tab::Calibration,
         Tab::Settings,
         Tab::Screen,
         Tab::Backup,
@@ -90,10 +98,13 @@ impl Tab {
         match self {
             Tab::Keymap => "Teclado",
             Tab::Mouse => "Mouse",
+            Tab::Remap => "Remapeamento",
             Tab::KeyTest => "Teste de teclado",
             Tab::MouseTest => "Teste de mouse",
             Tab::Macro => "Macro",
             Tab::Fn => "Fn",
+            Tab::Light => "Iluminação",
+            Tab::Calibration => "Calibração",
             Tab::Settings => "Ajustes",
             Tab::Screen => "Tela",
             Tab::Backup => "Backup",
@@ -105,9 +116,13 @@ impl Tab {
     fn icon(self) -> Icon {
         match self {
             Tab::Keymap | Tab::KeyTest => Icon::Keyboard,
-            Tab::Mouse | Tab::MouseTest => Icon::Mouse,
+            Tab::Mouse | Tab::MouseTest | Tab::Remap => Icon::Mouse,
             Tab::Macro => Icon::Macro,
             Tab::Fn => Icon::Fn,
+            // The closest existing mark: a power symbol, the light on/off.
+            Tab::Light => Icon::Plug,
+            // Course/axis control: the Fn mark is the nearest curve glyph.
+            Tab::Calibration => Icon::Fn,
             Tab::Settings => Icon::Settings,
             Tab::Screen => Icon::Screen,
             Tab::Backup | Tab::LocalSettings => Icon::Backup,
@@ -120,10 +135,13 @@ impl Tab {
         match self {
             Tab::Keymap => "Teclado · layout",
             Tab::Mouse => "Dispositivo · mouse",
+            Tab::Remap => "Dispositivo · remapeamento de botões",
             Tab::KeyTest => "Dispositivo · teste de teclado",
             Tab::MouseTest => "Dispositivo · teste de mouse",
             Tab::Macro => "Teclado · macro",
             Tab::Fn => "Teclado · camada Fn",
+            Tab::Light => "Teclado · iluminação",
+            Tab::Calibration => "Teclado · calibração de curso",
             Tab::Settings => "Teclado · ajustes",
             Tab::Screen => "Dispositivo · tela",
             Tab::Backup => "Arquivo · backup",
@@ -138,7 +156,10 @@ impl Tab {
             self,
             Tab::Macro
                 | Tab::Fn
+                | Tab::Light
                 | Tab::Mouse
+                | Tab::Remap
+                | Tab::Calibration
                 | Tab::Settings
                 | Tab::Screen
                 | Tab::LocalSettings
@@ -158,6 +179,11 @@ pub(crate) enum ConfirmAction {
     Setting(SettingPlan),
     Screen(ScreenPlan),
     Magnetic(MagneticPlan),
+    Light(crate::light_page::LightPlan),
+    /// The magnetic calibration sweep (`0x1C`/`0x1E`).
+    Calibration(CalibrationPlan),
+    /// One mouse button (`SET_BUTTON`), through the shared write engine.
+    Remap(RemapPlan),
     DeleteMacro {
         slot: u8,
     },
@@ -195,6 +221,10 @@ pub(crate) enum Msg {
     SettingWritten(Result<(SettingOutcome, SettingPlan), String>),
     MagneticRead(Result<crate::magnetic_page::MagneticReading, String>),
     MagneticWritten(Result<(MagneticOutcome, MagneticPlan), String>),
+    CalibrationRead(Result<crate::magnetic_page::MagneticReading, String>),
+    CalibrationSent(Result<(CalibrationOutcome, CalibrationPlan), String>),
+    RemapRead(Result<[ch585_codec::buttons::ButtonFunction; crate::remap_page::BUTTONS], String>),
+    RemapWritten(Result<(RemapOutcome, RemapPlan), String>),
     ScreenSent(Result<ScreenOutcome, String>),
     BackedUp(Result<BackupSummary, String>),
     Previewed(Result<RestorePreview, String>),
@@ -312,10 +342,13 @@ pub(crate) struct Pages {
     pub(crate) keyboard: crate::keyboard::KeyboardPage,
     pub(crate) macro_page: crate::macro_page::MacroPage,
     pub(crate) fn_page: crate::fn_page::FnPage,
+    pub(crate) light: crate::light_page::LightPage,
     pub(crate) mouse: crate::mouse_page::MousePage,
+    pub(crate) remap: crate::remap_page::RemapPage,
     pub(crate) keytest: crate::keytest_page::KeyTestPage,
     pub(crate) mousetest: crate::mousetest_page::MouseTestPage,
     pub(crate) magnetic: crate::magnetic_page::MagneticPage,
+    pub(crate) calibration: crate::calibration_page::CalibrationPage,
     pub(crate) settings: crate::settings_page::SettingsPage,
     pub(crate) screen: crate::screen_page::ScreenPage,
     pub(crate) backup: crate::backup_page::BackupPage,
@@ -437,7 +470,10 @@ impl GuiApp {
             self.tab = match tab.as_str() {
                 "macro" => Tab::Macro,
                 "fn" => Tab::Fn,
+                "luz" | "light" | "iluminacao" | "iluminação" => Tab::Light,
                 "mouse" => Tab::Mouse,
+                "remapeamento" | "remap" | "botoes" | "botões" => Tab::Remap,
+                "calibracao" | "calibração" | "calibration" | "curso" => Tab::Calibration,
                 "keytest" | "teste-teclado" => Tab::KeyTest,
                 "mousetest" | "teste-mouse" => Tab::MouseTest,
                 "settings" | "ajustes" => Tab::Settings,
@@ -542,6 +578,38 @@ impl GuiApp {
                 self.open_confirm_for_setting(SettingKnob::Debounce(8));
             }
         }
+        // Tipo de switch: a cor por tecla vem do registro; `off` desliga, e um
+        // tipo nomeado é uma escolha explícita entre os que o registro lista.
+        if let Ok(value) = std::env::var("EPOMAKER_GUI_SWITCH") {
+            let value = value.trim().to_ascii_lowercase();
+            if matches!(value.as_str(), "off" | "0" | "none" | "nenhum") {
+                self.pages.keyboard.switch_tint = false;
+            } else if let Some(kind) = crate::switch_type::SwitchKind::from_wire(&value) {
+                self.pages.keyboard.switch_choice = Some(kind);
+                self.pages.keyboard.switch_tint = true;
+            }
+        }
+        // Calibração: the fixture fills the travel table; the dialog opens over
+        // a dry-run plan so the screenshot shows the two frames and the warning.
+        if self.tab == Tab::Calibration && self.is_demo() {
+            self.pages.calibration.fixture();
+            if std::env::var("EPOMAKER_GUI_CONFIRM").as_deref() == Ok("calibration") {
+                self.open_confirm_for_calibration(CalibrationKind::Max);
+            }
+        }
+        // Remapeamento: the CH585 fixture, one button changed, dry-run dialog.
+        if self.tab == Tab::Remap && self.is_demo() {
+            self.ensure_remap_view();
+            if std::env::var("EPOMAKER_GUI_CONFIRM").as_deref() == Ok("remap") {
+                self.pages.remap.select(3);
+                if let Some(drafts) = self.pages.remap.drafts.as_mut() {
+                    drafts[3] = ch585_codec::buttons::ButtonFunction::Forward;
+                }
+                self.pages.remap.input =
+                    ch585_codec::buttons::ButtonFunction::Forward.label();
+                self.open_confirm_for_remap();
+            }
+        }
         // Local containers: the listing is a directory read, so it can happen
         // during startup without opening a device.
         if self.tab == Tab::LocalSettings {
@@ -564,6 +632,12 @@ impl GuiApp {
                 Ok("screen-clear") => self.open_confirm_for_simple(SimpleCommand::Clear),
                 _ => {}
             }
+        }
+        // Iluminação: the dialog over the measured default state, dry-run.
+        if self.tab == Tab::Light
+            && std::env::var("EPOMAKER_GUI_CONFIRM").as_deref() == Ok("light")
+        {
+            self.open_confirm_for_light();
         }
     }
     pub(crate) fn note(&mut self, ok: bool, text: impl Into<String>) {
@@ -614,6 +688,8 @@ impl GuiApp {
         self.pages.mouse.mouse_view = None;
         self.pages.settings.settings_view = None;
         self.pages.magnetic.clear();
+        self.pages.calibration.clear();
+        self.pages.remap.clear();
         self.pages.backup.backup_path = session::default_backup_path(0x3151, 0x5030)
             .display()
             .to_string();
@@ -645,6 +721,8 @@ impl GuiApp {
         self.pages.fn_page.fn_attempted = false;
         self.pages.settings.settings_view = None;
         self.pages.magnetic.clear();
+        self.pages.calibration.clear();
+        self.pages.remap.clear();
         self.pages.backup.backup = None;
         self.pages.backup.preview = None;
         self.pages.backup.backup_path = session::default_backup_path(0x3151, 0x5047)
@@ -679,6 +757,8 @@ impl GuiApp {
         self.pages.fn_page.fn_attempted = false;
         self.pages.settings.settings_view = None;
         self.pages.magnetic.clear();
+        self.pages.calibration.clear();
+        self.pages.remap.clear();
         self.pages.backup.backup = None;
         self.pages.backup.preview = None;
         self.pages.backup.backup_path = session::default_backup_path(0x3151, 0x5002)
@@ -708,6 +788,8 @@ impl GuiApp {
         self.pages.mouse.mouse_view = None;
         self.pages.settings.settings_view = None;
         self.pages.magnetic.clear();
+        self.pages.calibration.clear();
+        self.pages.remap.clear();
         self.profile = 0;
         self.preload_capture(0);
         if let Some(board) = self.board() {
@@ -1066,8 +1148,12 @@ impl GuiApp {
                 let board = self.board();
                 for tab in Tab::NAV {
                     let applicable = match tab {
-                        Tab::Mouse => board.as_ref().map(|b| b.is_mouse()).unwrap_or(false),
-                        Tab::Settings => board.as_ref().map(|b| b.is_keyboard()).unwrap_or(false),
+                        Tab::Mouse | Tab::Remap => {
+                            board.as_ref().map(|b| b.is_mouse()).unwrap_or(false)
+                        }
+                        Tab::Settings | Tab::Calibration => {
+                            board.as_ref().map(|b| b.is_keyboard()).unwrap_or(false)
+                        }
                         _ => true,
                     };
                     let enabled = applicable || self.tab == tab;
@@ -1081,8 +1167,11 @@ impl GuiApp {
                     );
                     if !applicable {
                         let why = match tab {
-                            Tab::Mouse => {
+                            Tab::Mouse | Tab::Remap => {
                                 "só aparece para uma placa que o catálogo resolve como mouse CH585"
+                            }
+                            Tab::Calibration => {
+                                "só para um teclado gen2/yc500, a família que tem 0x1C/0x1E"
                             }
                             _ => "só para uma placa gen2/yc500 (esta fala outra família)",
                         };
@@ -1221,7 +1310,19 @@ impl GuiApp {
                  Sem mouse presente, o estado vazio diz o que falta."
             }
             Tab::Fn => "Camada Fn (0x90), oito páginas; base e Fn lado a lado, sem inventar valor.",
+            Tab::Light => {
+                "Efeito, velocidade, brilho, cor e cor por tecla: frame 0x07 montado pelo codec, \
+                 confirmação única e dry-run por padrão."
+            }
             Tab::Mouse => "CH585: 14 ajustes, um frame por escrita, releitura comparada.",
+            Tab::Remap => {
+                "Remapeamento de botões: os 16 botões do mouse, a função de cada um e o frame \
+                 SET_BUTTON exato — GET, SET, GET e comparação."
+            }
+            Tab::Calibration => {
+                "Calibração de curso: travel, lift e rapid trigger por tecla; a varredura \
+                 0x1C/0x1E altera a placa, então o plano nasce em dry-run."
+            }
             Tab::Settings => "Perfil, debounce, temporizadores de sleep, auto-OS e KB option.",
             Tab::Screen => {
                 "Imagem 0x25/0x29, animação e os comandos do painel: nada sai sem o diálogo \
@@ -1310,6 +1411,9 @@ impl GuiApp {
             ConfirmAction::Setting(plan) => self.execute_setting_write(plan),
             ConfirmAction::Screen(plan) => self.execute_screen_plan(plan),
             ConfirmAction::Magnetic(plan) => self.execute_magnetic_write(plan),
+            ConfirmAction::Light(plan) => self.execute_light_plan(plan),
+            ConfirmAction::Calibration(plan) => self.execute_calibration_plan(plan),
+            ConfirmAction::Remap(plan) => self.execute_remap_write(plan),
             ConfirmAction::DeleteMacro { slot } => match self.forget_macro(slot) {
                 Ok(text) => self.note(true, text),
                 Err(error) => self.note(false, error),
@@ -1417,9 +1521,12 @@ impl eframe::App for GuiApp {
                         Tab::Keymap => {}
                         Tab::Macro => self.show_macro_page(ui),
                         Tab::Fn => self.show_fn_page(ui),
+                        Tab::Light => self.show_light(ui),
                         Tab::Mouse => self.show_mouse(ui),
+                        Tab::Remap => self.show_remap(ui),
                         Tab::KeyTest => self.show_keytest(ui),
                         Tab::MouseTest => self.show_mousetest(ui),
+                        Tab::Calibration => self.show_calibration(ui),
                         Tab::Settings => self.show_settings(ui),
                         Tab::Screen => self.show_screen(ui),
                         Tab::Backup => self.show_backup(ui),

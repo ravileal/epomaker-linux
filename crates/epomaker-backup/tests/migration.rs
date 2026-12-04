@@ -56,7 +56,8 @@ fn legacy_macros_and_lighting_are_rebuilt_with_indexes() {
     assert_eq!(file.macros[0].index, 0, "índice é a posição no array v0");
     assert_eq!(
         file.macros[0].bytes().unwrap(),
-        vec![1, 0, 4, 129, 5, 0, 40, 0, 0]
+        vec![1, 0, 4, 129, 4, 0, 40, 0, 0],
+        "press(0x04) seguido do release da mesma tecla"
     );
 
     let entry = file.lighting.first().expect("iluminação migrada");

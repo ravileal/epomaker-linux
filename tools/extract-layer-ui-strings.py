@@ -150,8 +150,9 @@ def load_locale(path):
 
 
 # --------------------------------------------------------------------------
-# Our side: a (file, needle) pair is resolved to "file:line" by finding the
-# exact string literal. A needle that no longer exists aborts the run.
+# Our side: a (file, needle) pair is resolved to "file:line" by searching the
+# exact string now. A needle that no longer exists turns the item MISSING
+# instead of leaving a dead line citation behind.
 # --------------------------------------------------------------------------
 def ours(file_name, needle):
     return ("gui", file_name, needle)
@@ -161,16 +162,22 @@ def ours_line(file_name, needle, cache={}):
     path = os.path.join(GUI, file_name)
     if path not in cache:
         cache[path] = open(path, encoding="utf-8").read().split("\n")
+    hits = []
     for number, line_text in enumerate(cache[path], 1):
         stripped = line_text.lstrip()
         if stripped.startswith("//"):
             continue
         if needle in line_text and '"' in line_text:
-            return "%s:%d" % (("crates/epomaker-gui/src/" + file_name), number)
-    raise SystemExit(
-        "regra aponta para texto que não existe mais: %r em %s "
-        "(corrija a tabela de regras, não o número da linha)" % (needle, file_name)
-    )
+            hits.append(number)
+    if not hits:
+        return None, "símbolo sumiu: %r não existe mais em %s" % (needle, file_name)
+    note = None
+    if len(hits) > 1:
+        note = (
+            "agulha ambígua: %r aparece %d vezes em %s; usei a primeira (linha %d)"
+            % (needle, len(hits), file_name, hits[0])
+        )
+    return "crates/epomaker-gui/src/%s:%d" % (file_name, hits[0]), note
 
 
 # --------------------------------------------------------------------------
@@ -733,7 +740,13 @@ def classify(key, english):
             status, our_ref, reason = rule
             if our_ref is None:
                 return status, None, reason, True
-            return status, ours_line(our_ref[1], our_ref[2]), reason, True
+            cite, note = ours_line(our_ref[1], our_ref[2])
+            if cite is None:
+                # A agulha sumiu do nosso código: MISSING honesto, sem linha morta.
+                return "MISSING", None, note, True
+            if note:
+                reason = "%s; %s" % (reason, note) if reason else note
+            return status, cite, reason, True
     return "MISSING", None, DEFAULT_REASON, False
 
 

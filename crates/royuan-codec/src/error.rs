@@ -30,6 +30,9 @@ pub enum Error {
     #[error("payload is {0} bytes, a bulk page carries at most 56")]
     Payload(usize),
 
+    #[error("animation has {got} frame(s); the vendor refuses a GIF with fewer than {min}")]
+    FrameCount { got: u8, min: u8 },
+
     #[error("colour buffer is {got} bytes; this command takes at most {max} (one RGB triple per matrix slot)")]
     ColourBuffer { got: usize, max: usize },
 

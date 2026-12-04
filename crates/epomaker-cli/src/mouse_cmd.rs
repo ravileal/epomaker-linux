@@ -40,6 +40,7 @@
 use epomaker_hid::REPORT_LEN;
 
 use ch585_codec::{
+    buttons::{self, ButtonFunction},
     dpi::{self, DpiBlock, DpiSlot},
     info,
     performance::{self, KeyResponse},
@@ -1492,6 +1493,9 @@ fn send(
 /// `epomaker mouse ...` — parse + run, para o `main` e para os testes.
 pub fn cli(args: &[String]) -> std::process::ExitCode {
     use std::process::ExitCode;
+    if args.first().map(String::as_str) == Some("remap") {
+        return remap_cli(&args[1..]);
+    }
     if crate::profile_cmd::has(args, "--help") || args.iter().any(|arg| arg == "-h") {
         print!("{HELP}");
         return ExitCode::SUCCESS;
@@ -1511,6 +1515,312 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
         }
     }
     match run(&parsed) {
+        Ok(outcome) if outcome.unsupported.is_empty() => ExitCode::SUCCESS,
+        Ok(_) => ExitCode::from(3),
+        Err(error) => {
+            eprintln!("erro: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// `epomaker mouse remap` — a tela 改键设置
+// ---------------------------------------------------------------------------
+
+pub const REMAP_HELP: &str = "\
+epomaker mouse remap — remapeia os 16 botões do mouse (tela 改键设置)
+
+USAGE:
+    epomaker mouse remap VID PID [--get] [--set N=FUNÇÃO ...] [--profile N] [--plan|--yes]
+
+Sem --set o comando lê e imprime o mapa atual, um GET_ALL_BUTTONS 0x81 (1 frame).
+Com --set o padrão é o plano: nenhum frame é enviado sem --yes. --plan vence
+--yes. Cada botão mudado é um SET_BUTTON 0x00, com a cadência do vendor (10 ms
+antes, 1 frame, 100 ms depois); no fim o bloco inteiro é relido e cada botão é
+comparado — divergência aborta sem reenviar.
+
+FUNÇÕES (as da tela 改键设置; bundle.pretty.js:80451-80575):
+    left|esquerdo        botão esquerdo               01 00 F0 00
+    right|direito        botão direito                01 00 F1 00
+    middle|meio          botão do meio (clique)       01 00 F2 00
+    back|voltar          voltar                       01 00 F3 00
+    forward|avançar      avançar                      01 00 F4 00
+    scroll-up            roda para cima               01 00 F5 01
+    scroll-down          roda para baixo              01 00 F5 FF
+    dpi                  ciclo de DPI                 14 00 00 00
+    dpi+ | dpi-          DPI mais / DPI menos         14 00 01|02 00
+    profile              ciclo de perfil              08 00 03 00
+    profile+ | profile-  perfil mais / menos          08 00 01|02 00
+    disabled             desabilita o botão           00 00 00 00
+    key:COD             uma tecla (HID, 1..255)       00 00 COD 00
+    shortcut:C1,C2      atalho de até 3 códigos       00 C1 C2 C3
+    macro:ID[:MODO]     macro (MODO = repeat|always|release)
+    media:COD           tecla de mídia (16 bits)
+    system:COD          código de sistema cru (16 bits)
+    fire:ALVO[:MS[:N]]  tecla de tiro (alvo 0x04..0xF2)
+
+Exemplos:
+    epomaker mouse remap 3151 5030
+    epomaker mouse remap 3151 5030 --set 3=forward --set 4=back
+    epomaker mouse remap 3151 5030 --set 5=dpi+ --set 6=disabled --yes
+";
+
+/// `epomaker mouse remap VID PID ...`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemapArgs {
+    pub vid: u16,
+    pub pid: u16,
+    pub profile: u8,
+    pub plan_only: bool,
+    pub yes: bool,
+    /// Pares `(índice do botão, função)`, na ordem da linha de comando.
+    pub assignments: Vec<(u8, ButtonFunction)>,
+}
+
+impl Default for RemapArgs {
+    fn default() -> Self {
+        Self {
+            vid: 0,
+            pid: 0,
+            profile: 0,
+            plan_only: false,
+            yes: false,
+            assignments: Vec::new(),
+        }
+    }
+}
+
+pub fn parse_remap(args: &[String]) -> Result<RemapArgs, CfgError> {
+    const USAGE: &str = "usage: epomaker mouse remap VID PID [--get] [--set N=FUNÇÃO ...] \
+                         [--profile N] [--plan|--yes]";
+    let vid = args.first().and_then(|arg| parse_id(arg));
+    let pid = args.get(1).and_then(|arg| parse_id(arg));
+    let (Some(vid), Some(pid)) = (vid, pid) else {
+        return Err(CfgError::Usage(USAGE.to_string()));
+    };
+    let mut parsed = RemapArgs {
+        vid,
+        pid,
+        ..RemapArgs::default()
+    };
+    let mut want_get = false;
+    let mut index = 2;
+    while index < args.len() {
+        let arg = &args[index];
+        match arg.as_str() {
+            "--get" => want_get = true,
+            "--plan" => parsed.plan_only = true,
+            "--yes" => parsed.yes = true,
+            "--profile" => {
+                let text = args.get(index + 1).ok_or_else(|| {
+                    CfgError::Usage("--profile exige um número (0..=7)".to_string())
+                })?;
+                parsed.profile = profile_number(text)?;
+                index += 1;
+            }
+            "--set" => {
+                let pair = args.get(index + 1).ok_or_else(|| {
+                    CfgError::Usage("--set exige N=FUNÇÃO (ex.: --set 4=forward)".to_string())
+                })?;
+                parsed.assignments.push(parse_assignment(pair)?);
+                index += 1;
+            }
+            other if other.starts_with("--") && other.contains('=') => {
+                parsed.assignments.push(parse_assignment(&other[2..])?);
+            }
+            other => {
+                return Err(CfgError::Usage(format!(
+                    "argumento desconhecido: {other:?}\n{USAGE}"
+                )))
+            }
+        }
+        index += 1;
+    }
+    if want_get && !parsed.assignments.is_empty() {
+        return Err(CfgError::Usage(
+            "--get lê e --set escreve: escolha um por chamada".to_string(),
+        ));
+    }
+    for (position, (key, _)) in parsed.assignments.iter().enumerate() {
+        if parsed.assignments[..position]
+            .iter()
+            .any(|(other, _)| other == key)
+        {
+            return Err(CfgError::Usage(format!(
+                "o botão {key} aparece mais de uma vez; use uma atribuição por botão"
+            )));
+        }
+    }
+    Ok(parsed)
+}
+
+fn parse_assignment(pair: &str) -> Result<(u8, ButtonFunction), CfgError> {
+    let (key, function) = pair.split_once('=').ok_or_else(|| {
+        CfgError::Usage(format!(
+            "esperava N=FUNÇÃO, veio {pair:?}; ex.: 3=forward, 5=dpi+, 7=disabled"
+        ))
+    })?;
+    let key: u8 = key
+        .trim()
+        .parse()
+        .map_err(|_| CfgError::Usage(format!("botão {key:?} não é um número")))?;
+    if key as usize >= buttons::KEY_COUNT {
+        return Err(CfgError::Usage(format!(
+            "botão {key} fora de 0..=15: o bloco do mouse tem 16 teclas"
+        )));
+    }
+    let function = buttons::parse_function(function)
+        .map_err(|error| CfgError::Usage(format!("{error}\n{REMAP_HELP}")))?;
+    Ok((key, function))
+}
+
+/// `epomaker mouse remap ...`: plano por padrão, HID só com `--yes`.
+pub fn run_remap(args: &RemapArgs) -> Result<Outcome, CfgError> {
+    // O plano nunca abre o HID: uma placa fechada que recusaria qualquer frame.
+    if args.plan_only || (!args.assignments.is_empty() && !args.yes) {
+        let mut closed = ClosedBoard;
+        return run_remap_with_board(&mut closed, args);
+    }
+    let mut board = HidBoard::open(args.vid, args.pid)?;
+    run_remap_with_board(&mut board, args)
+}
+
+fn run_remap_with_board(board: &mut dyn Board, args: &RemapArgs) -> Result<Outcome, CfgError> {
+    let mut outcome = Outcome::default();
+    if args.assignments.is_empty() {
+        if args.plan_only {
+            print_remap_read_plan(args)?;
+            return Ok(outcome);
+        }
+        let map = read_button_map(board, args.profile)?;
+        println!(
+            "mapa de botões do perfil {} (16 botões, SET_BUTTON 0x00):",
+            args.profile
+        );
+        print_map(&map);
+        return Ok(outcome);
+    }
+    if args.plan_only || !args.yes {
+        print_remap_plan(args)?;
+        return Ok(outcome);
+    }
+    apply_remap(board, args, &mut outcome)?;
+    Ok(outcome)
+}
+
+fn remap_error(error: buttons::RemapError) -> CfgError {
+    CfgError::Hw(format!("remapeamento de botão: {error}"))
+}
+
+fn read_button_map(
+    board: &mut dyn Board,
+    profile: u8,
+) -> Result<[ButtonFunction; buttons::KEY_COUNT], CfgError> {
+    let request = *buttons::query_all(profile).map_err(hw_error)?.report();
+    let reply = read_checked(board, &request, "GET_ALL_BUTTONS")?;
+    buttons::parse_map(&reply).map_err(remap_error)
+}
+
+fn print_map(map: &[ButtonFunction; buttons::KEY_COUNT]) {
+    for (index, function) in map.iter().enumerate() {
+        println!(
+            "  {index:>2}  {:<28} {}",
+            function.label(),
+            hex(&function.encode())
+        );
+    }
+}
+
+fn print_remap_read_plan(args: &RemapArgs) -> Result<(), CfgError> {
+    let frame = buttons::query_all(args.profile).map_err(hw_error)?;
+    println!(
+        "plano: 1 GET_ALL_BUTTONS 0x81 (bloco de 16 botões, 1 frame, {READ_SETTLE_MS} ms de espera)"
+    );
+    println!("  GET_ALL_BUTTONS              {}", hex(&frame.report()[..8]));
+    println!("dry-run: nada é enviado por --plan; sem --set o comando lê e imprime o mapa");
+    Ok(())
+}
+
+fn print_remap_plan(args: &RemapArgs) -> Result<(), CfgError> {
+    println!(
+        "plano: {} botão(ões) do mouse, 1 frame SET_BUTTON 0x00 cada",
+        args.assignments.len()
+    );
+    for (key, function) in &args.assignments {
+        let frame = buttons::set_button(args.profile, *key, function).map_err(remap_error)?;
+        println!(
+            "  botão {key:>2}: {} — SET_BUTTON 0x00, frame {}",
+            function.label(),
+            hex(&frame.report()[..12])
+        );
+    }
+    println!(
+        "  cadência : {WRITE_GAP_BEFORE_MS} ms antes, 1 frame, {WRITE_GAP_AFTER_MS} ms depois, \
+         relê o bloco e compara"
+    );
+    println!(
+        "  {UNVERIFIED}: os bytes vêm do keymapper do vendor \
+         (re/vendor/bundle.pretty.js:80451), não de uma captura nesta placa"
+    );
+    println!("dry-run: nada foi enviado; use --yes para escrever");
+    Ok(())
+}
+
+fn apply_remap(
+    board: &mut dyn Board,
+    args: &RemapArgs,
+    outcome: &mut Outcome,
+) -> Result<(), CfgError> {
+    let before = read_button_map(board, args.profile)?;
+    println!("mapa antes:");
+    print_map(&before);
+    for (key, function) in &args.assignments {
+        let frame = buttons::set_button(args.profile, *key, function).map_err(remap_error)?;
+        println!(
+            "botão {key}: {} → {}",
+            before[*key as usize].label(),
+            function.label()
+        );
+        println!("frame: {}", hex(&frame.report()[..12]));
+        board.write(frame.report(), WRITE_GAP_BEFORE_MS, WRITE_GAP_AFTER_MS)?;
+        outcome.writes += 1;
+    }
+    let after = read_button_map(board, args.profile)?;
+    println!("mapa depois:");
+    print_map(&after);
+    for (key, function) in &args.assignments {
+        let found = &after[*key as usize];
+        if found != function {
+            return Err(CfgError::Mismatch {
+                command: "SET_BUTTON",
+                expected: function.label(),
+                found: found.label(),
+            });
+        }
+    }
+    println!(
+        "veredito: {} botão(ões) confirmados por leitura",
+        args.assignments.len()
+    );
+    Ok(())
+}
+
+/// `epomaker mouse remap ...` — parse + run, para o `main` e para os testes.
+pub fn remap_cli(args: &[String]) -> std::process::ExitCode {
+    use std::process::ExitCode;
+    if crate::profile_cmd::has(args, "--help") || args.iter().any(|arg| arg == "-h") {
+        print!("{REMAP_HELP}");
+        return ExitCode::SUCCESS;
+    }
+    let parsed = match parse_remap(args) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            eprintln!("erro: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match run_remap(&parsed) {
         Ok(outcome) if outcome.unsupported.is_empty() => ExitCode::SUCCESS,
         Ok(_) => ExitCode::from(3),
         Err(error) => {
@@ -1542,6 +1852,7 @@ mod tests {
         pub ripple: bool,
         pub kill: bool,
         pub led: ReceiverLed,
+        pub buttons: [ButtonFunction; buttons::KEY_COUNT],
         pub echoes: Vec<u8>,
         pub ignore_writes: bool,
         pub reads: Vec<[u8; REPORT_LEN]>,
@@ -1575,6 +1886,18 @@ mod tests {
                     brightness: 4,
                     option: 0,
                     rgb: [0xFF, 0x80, 0x00],
+                },
+                buttons: {
+                    let mut buttons = [ButtonFunction::Disabled; buttons::KEY_COUNT];
+                    buttons[0] = ButtonFunction::Left;
+                    buttons[1] = ButtonFunction::Right;
+                    buttons[2] = ButtonFunction::Middle;
+                    buttons[3] = ButtonFunction::Forward;
+                    buttons[4] = ButtonFunction::Back;
+                    buttons[5] = ButtonFunction::DpiCycle;
+                    // Tipo 10 (SPECIAL), como na matriz de fábrica do vendor.
+                    buttons[6] = ButtonFunction::Raw([0x0A, 0x05, 0x00, 0x00]);
+                    buttons
                 },
                 echoes: Vec::new(),
                 ignore_writes: false,
@@ -1660,6 +1983,17 @@ mod tests {
                 }
                 0x84 => self.reply_byte(0x84, self.debounce),
                 0x85 => self.reply_byte(0x85, self.wheel),
+                0x81 => {
+                    // O bloco de 16 botões ocupa o relatório inteiro; o byte 7
+                    // é dado de tecla, então a resposta não leva checksum.
+                    let mut frame = [0u8; REPORT_LEN];
+                    for (index, function) in self.buttons.iter().enumerate() {
+                        let at = index * ch585_codec::buttons::KEYCODE_LEN;
+                        frame[at..at + ch585_codec::buttons::KEYCODE_LEN]
+                            .copy_from_slice(&function.encode());
+                    }
+                    frame
+                }
                 other => {
                     return Err(CfgError::Hw(format!(
                         "o mouse falso não conhece a leitura 0x{other:02x}"
@@ -1712,6 +2046,17 @@ mod tests {
                         option: frame[12],
                         rgb: [frame[13], frame[14], frame[15]],
                     }
+                }
+                0x00 => {
+                    let key = frame[1] as usize;
+                    if key >= ch585_codec::buttons::KEY_COUNT {
+                        return Err(CfgError::Hw(format!(
+                            "SET_BUTTON com índice {key} fora de 0..=15"
+                        )));
+                    }
+                    let mut code = [0u8; ch585_codec::buttons::KEYCODE_LEN];
+                    code.copy_from_slice(&frame[8..12]);
+                    self.buttons[key] = ButtonFunction::decode(&code);
                 }
                 other => {
                     return Err(CfgError::Hw(format!(
@@ -2000,5 +2345,128 @@ mod tests {
         for (command, frame) in read_frames(&args) {
             assert_eq!(frame[7], checksum(&frame), "{command}");
         }
+    }
+
+    // -- remap (改键设置) -----------------------------------------------------
+
+    fn remap_args(assignments: Vec<(u8, ButtonFunction)>) -> RemapArgs {
+        RemapArgs {
+            vid: 0x3151,
+            pid: 0x5030,
+            assignments,
+            yes: true,
+            ..RemapArgs::default()
+        }
+    }
+
+    #[test]
+    fn o_plano_do_remap_nao_abre_hid() {
+        let mut args = remap_args(vec![
+            (0, ButtonFunction::Left),
+            (15, ButtonFunction::Macro { id: 2, mode: 0 }),
+        ]);
+        args.plan_only = true;
+        args.yes = true; // --plan vence --yes
+        // `ClosedBoard` falha em qualquer leitura ou escrita: o plano só
+        // termina Ok se não tocar o canal — isto é, sem abrir HID.
+        let outcome = run_remap(&args).expect("plano com placa fechada");
+        assert_eq!(outcome.writes, 0, "o plano não escreve");
+        let mut board = FakeMouse::new();
+        run_remap_with_board(&mut board, &args).expect("plano");
+        assert_eq!(board.reads.len(), 0, "o plano não lê");
+        assert_eq!(board.write_count(), 0, "o plano não escreve");
+    }
+
+    #[test]
+    fn o_remap_escreve_um_frame_por_botao_e_confirma_por_leitura() {
+        let mut board = FakeMouse::new();
+        let args = remap_args(vec![
+            (3, ButtonFunction::DpiUp),
+            (15, ButtonFunction::Macro { id: 2, mode: 1 }),
+        ]);
+        let outcome = run_remap_with_board(&mut board, &args).expect("remap");
+        assert_eq!(outcome.writes, 2);
+        assert_eq!(board.write_count(), 2, "um frame por botão");
+        for (frame, before, after) in &board.writes {
+            assert_eq!(frame[0], 0x00, "SET_BUTTON");
+            assert_eq!(frame[7], checksum(frame), "checksum do byte 7");
+            assert_eq!(
+                (*before, *after),
+                (WRITE_GAP_BEFORE_MS, WRITE_GAP_AFTER_MS),
+                "cadência"
+            );
+        }
+        assert_eq!(board.writes[0].0[1], 3);
+        assert_eq!(board.writes[1].0[1], 15);
+        assert_eq!(board.buttons[3], ButtonFunction::DpiUp);
+        assert_eq!(
+            board.buttons[15],
+            ButtonFunction::Macro { id: 2, mode: 1 }
+        );
+        assert_eq!(board.reads.len(), 2, "um antes e um depois");
+        assert_eq!(board.reads[0][0], 0x81, "a leitura é o bloco inteiro");
+    }
+
+    #[test]
+    fn o_remap_aborta_se_a_leitura_de_volta_divergir() {
+        let mut board = FakeMouse::new();
+        board.ignore_writes = true;
+        let args = remap_args(vec![(4, ButtonFunction::Forward)]);
+        let error = run_remap_with_board(&mut board, &args).expect_err("divergência");
+        match error {
+            CfgError::Mismatch {
+                command,
+                expected,
+                found,
+            } => {
+                assert_eq!(command, "SET_BUTTON");
+                assert_eq!(expected, "avançar");
+                assert_eq!(found, "voltar");
+            }
+            other => panic!("esperava Mismatch, veio {other:?}"),
+        }
+        assert_eq!(board.write_count(), 1, "escreveu uma vez e não repetiu");
+    }
+
+    #[test]
+    fn a_leitura_do_remap_mostra_o_mapa_sem_escrever() {
+        let mut board = FakeMouse::new();
+        let args = RemapArgs {
+            plan_only: false,
+            yes: true,
+            ..remap_args(Vec::new())
+        };
+        let outcome = run_remap_with_board(&mut board, &args).expect("leitura");
+        assert_eq!(outcome.writes, 0);
+        assert_eq!(board.write_count(), 0);
+        assert_eq!(board.reads.len(), 1);
+        assert_eq!(board.reads[0][0], 0x81);
+    }
+
+    #[test]
+    fn o_parse_do_remap_aceita_set_e_recusa_indice_funcao_e_duplicata() {
+        let words = |text: &str| {
+            text.split_whitespace()
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        };
+        let parsed = parse_remap(&words(
+            "3151 5030 --set 3=forward --set 15=dpi+ --profile 2 --yes",
+        ))
+        .expect("parse");
+        assert_eq!(parsed.profile, 2);
+        assert!(parsed.yes);
+        assert_eq!(
+            parsed.assignments,
+            vec![
+                (3, ButtonFunction::Forward),
+                (15, ButtonFunction::DpiUp),
+            ]
+        );
+        assert!(parse_remap(&words("3151 5030 --set 16=forward")).is_err());
+        assert!(parse_remap(&words("3151 5030 --set 300=forward")).is_err());
+        assert!(parse_remap(&words("3151 5030 --set 3=teleporte")).is_err());
+        assert!(parse_remap(&words("3151 5030 --set 3=forward --set 3=back")).is_err());
+        assert!(parse_remap(&words("3151 5030 --get --set 3=forward")).is_err());
     }
 }

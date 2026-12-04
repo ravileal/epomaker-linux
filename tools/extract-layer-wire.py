@@ -134,7 +134,6 @@ def build() -> list[dict]:
     table = load_map()
     rows: list[dict] = []
     missing_map: list[str] = []
-    missing_ours: list[str] = []
 
     for site in sites:
         loc = site["loc"]
@@ -149,10 +148,16 @@ def build() -> list[dict]:
             missing_map.append(f"{loc}: status {row['status']!r}")
             continue
         ours = None
+        resolution_note = None
         if status in ("COVERED", "PARTIAL"):
             ours = resolve_ours(row["evidence"])
             if ours is None:
-                missing_ours.append(f"{site['fam']} {row['cmd']}: {row['evidence']}")
+                # a evidência do mapa não aponta mais código nosso: MISSING honesto
+                resolution_note = (
+                    "símbolo sumiu: a evidência do mapa de protocolo não resolve "
+                    f"arquivo:linha nosso ({short(row['evidence'])})"
+                )
+                status = "MISSING"
         op_tag = "payload" if key[1] == "payload" else f"{key[1]:02x}"
         item_id = (
             f"wire.{family_slug(site['fam'])}.{op_tag}."
@@ -160,7 +165,9 @@ def build() -> list[dict]:
         )
 
         reason = None
-        if status == "PARTIAL":
+        if resolution_note:
+            reason = resolution_note
+        elif status == "PARTIAL":
             reason = (
                 "frame implementado e conferido contra vetor/dublê, mas nada prova "
                 f"o efeito em placa (mapa: IMPLEMENTADO NÃO TESTADO; efeito: "
@@ -191,8 +198,6 @@ def build() -> list[dict]:
 
     if missing_map:
         raise SystemExit(f"pontos de envio sem linha no mapa: {missing_map[:5]}")
-    if missing_ours:
-        raise SystemExit(f"itens sem `ours` resolvível: {missing_ours[:5]}")
 
     rows.sort(key=lambda r: r["id"])
     ids = [r["id"] for r in rows]

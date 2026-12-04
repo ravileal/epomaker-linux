@@ -13,9 +13,9 @@ Regras que este script impõe (e que fazem ele falhar em vez de mentir):
 
 1. Todo item da fonte entra, com `source` = arquivo:linha real do bundle do
    fornecedor (o arquivo precisa existir e a linha precisa existir).
-2. `ours` é citado como caminho:linha e a linha é conferida no nosso código
-   (`needle`), então renomear a função quebra a extração em vez de deixar uma
-   citação podre.
+2. `ours` guarda só a agulha (o texto exato procurado no nosso código); a linha
+   é calculada a cada extração. Agulha que sumiu vira MISSING com reason
+   "símbolo sumiu", nunca uma linha morta.
 3. Os 10 conjuntos de defaults são conferidos campo a campo: cada campo que o
    fornecedor declara tem de estar (a) listado em `DEFAULT_FIELDS`, (b) existir
    como campo de struct em `defaults.rs`, (c) ser atribuído no bloco do conjunto
@@ -44,24 +44,39 @@ DEFAULTS_RS = ROOT / "crates" / "epomaker-backup" / "src" / "defaults.rs"
 STATUSES = ("COVERED", "PARTIAL", "MISSING", "OUT_OF_SCOPE")
 
 # ---------------------------------------------------------------------------
-# Citações do nosso lado: (arquivo, linha, trecho que TEM de estar na linha).
+# Citações do nosso lado: (arquivo, agulha exata procurada no arquivo).
+#
+# A linha NÃO fica gravada na tabela: ela é resolvida na hora da extração,
+# procurando a agulha. Código que cresce ou encolhe não invalida a citação.
 # ---------------------------------------------------------------------------
 
 
-def cite(rel: str, line: int, needle: str) -> str:
-    """Confere a citação e devolve `caminho:linha`."""
+def resolve(rel: str, needle: str) -> tuple[str | None, str | None]:
+    """Resolve `agulha` para `arquivo:linha` lendo o arquivo agora.
+
+    Devolve (citação, nota). Sem a agulha, a citação é None e a nota diz que o
+    símbolo sumiu — o item vira MISSING em vez de apontar linha morta. Agulha
+    repetida usa a primeira ocorrência, e a nota registra a ambiguidade.
+    """
     path = ROOT / rel
     if not path.is_file():
-        raise SystemExit(f"citação morta: {rel} não existe")
-    lines = path.read_text(encoding="utf-8").splitlines()
-    if line > len(lines):
-        raise SystemExit(f"citação morta: {rel} tem {len(lines)} linhas, pedi {line}")
-    if needle not in lines[line - 1]:
-        raise SystemExit(
-            f"citação morta: {rel}:{line} não contém {needle!r} "
-            f"(linha: {lines[line - 1].strip()[:90]!r})"
+        return None, f"símbolo sumiu: {rel} não existe mais"
+    hits = [
+        number
+        for number, line_text in enumerate(
+            path.read_text(encoding="utf-8", errors="replace").splitlines(), 1
         )
-    return f"{rel}:{line}"
+        if needle in line_text and not line_text.lstrip().startswith("//")
+    ]
+    if not hits:
+        return None, f"símbolo sumiu: {needle!r} não existe mais em {rel}"
+    note = None
+    if len(hits) > 1:
+        note = (
+            f"agulha ambígua: {needle!r} aparece {len(hits)} vezes em {rel}; "
+            f"usei a primeira (linha {hits[0]})"
+        )
+    return f"{rel}:{hits[0]}", note
 
 
 # ---------------------------------------------------------------------------
@@ -76,7 +91,7 @@ FORMAT_VERDICT = {
     ),
     ".json": (
         "PARTIAL",
-        ("crates/via-codec/src/via_json.rs", 256, "pub fn to_json"),
+        ("crates/via-codec/src/via_json.rs", "pub fn to_json"),
         "lemos e escrevemos JSON (definição VIA, keymap e backup por região), mas não os manifestos "
         "do fornecedor: APPVersion.json, CurrentCompany.json, CONFIG.json, package.json, main-language.json",
     ),
@@ -87,27 +102,27 @@ FORMAT_VERDICT = {
     ),
     ".png": (
         "PARTIAL",
-        ("crates/epomaker-gui/src/screen.rs", 504, "pub fn load_image"),
+        ("crates/epomaker-gui/src/screen.rs", "pub fn load_image"),
         "lemos PNG (decoder da GUI e do CLI); não exportamos PNG, só o fixture de teste escreve um",
     ),
     ".gif": (
         "PARTIAL",
-        ("crates/epomaker-cli/src/screen_cmd.rs", 414, '"gif"'),
+        ("crates/epomaker-cli/src/screen_cmd.rs", '"gif"'),
         "o CLI aceita .gif como quadro único via image crate; não separamos quadros animados nem gravamos GIF",
     ),
     ".jpg": (
         "COVERED",
-        ("crates/epomaker-gui/src/screen.rs", 534, "IMAGE_EXTENSIONS"),
+        ("crates/epomaker-gui/src/screen.rs", "IMAGE_EXTENSIONS"),
         None,
     ),
     ".jpeg": (
         "COVERED",
-        ("crates/epomaker-gui/src/app.rs", 1598, "*.jpeg"),
+        ("crates/epomaker-gui/src/app.rs", "*.jpeg"),
         None,
     ),
     ".bmp": (
         "COVERED",
-        ("crates/epomaker-cli/src/screen_cmd.rs", 414, '"bmp"'),
+        ("crates/epomaker-cli/src/screen_cmd.rs", '"bmp"'),
         None,
     ),
     ".exe": (
@@ -132,12 +147,12 @@ FORMAT_VERDICT = {
     ),
     ".ttf": (
         "COVERED",
-        ("crates/epomaker-gui/src/theme.rs", 268, "FONT_MONO_BYTES"),
+        ("crates/epomaker-gui/src/theme.rs", "FONT_MONO_BYTES"),
         None,
     ),
     ".otf": (
         "COVERED",
-        ("crates/epomaker-gui/src/theme.rs", 266, "FONT_UI_BYTES"),
+        ("crates/epomaker-gui/src/theme.rs", "FONT_UI_BYTES"),
         None,
     ),
     ".mp3": (
@@ -150,18 +165,18 @@ FORMAT_VERDICT = {
 PERSIST_VERDICT = {
     "P01": (
         "PARTIAL",
-        ("crates/epomaker-backup/src/model.rs", 249, "pub struct Layer"),
+        ("crates/epomaker-backup/src/model.rs", "pub struct Layer"),
         "guardamos keymap base/fn num arquivo .epbak por dispositivo; os modos magnéticos (磁轴) não entram "
         "no backup e não há gravação automática por deviceType",
     ),
     "P02": (
         "PARTIAL",
-        ("crates/epomaker-backup/src/model.rs", 443, "pub struct MacroSlot"),
+        ("crates/epomaker-backup/src/model.rs", "pub struct MacroSlot"),
         "macros ficam como blob hexadecimal opaco no backup; não há objeto {name,delay,loopTime,type,event[]} em chave local",
     ),
     "P03": (
         "PARTIAL",
-        ("crates/epomaker-gui/src/settings_page.rs", 704, "rt_stab"),
+        ("crates/epomaker-gui/src/settings_page.rs", "rt_stab"),
         "o RT vai no KBOPTION da placa (0..125 ms); não há chave local por device com valor e flag on/off",
     ),
     "P04": (
@@ -191,7 +206,7 @@ PERSIST_VERDICT = {
     ),
     "P09": (
         "PARTIAL",
-        ("crates/epomaker-backup/src/model.rs", 557, "pub struct BackupFile"),
+        ("crates/epomaker-backup/src/model.rs", "pub struct BackupFile"),
         "o backup em arquivo substitui o sled para keymap, macro e luz; não há árvores screen_image_buffer "
         "nem db_img_share (arte de tela e cache da galeria)",
     ),
@@ -226,7 +241,7 @@ IEDE_VERDICT = {
     "IE6": ("OUT_OF_SCOPE", None, "download de efeito de luz da nuvem do fornecedor"),
     "IE7": (
         "PARTIAL",
-        ("crates/epomaker-gui/src/screen.rs", 504, "pub fn load_image"),
+        ("crates/epomaker-gui/src/screen.rs", "pub fn load_image"),
         "importamos PNG/JPEG do disco (e BMP/GIF como quadro único no CLI); não dividimos GIF em quadros "
         "nem carregamos nome ≤20 e índice de camada do fornecedor",
     ),
@@ -300,23 +315,23 @@ DEFAULT_NO_VALUE = {
 SERIALVALID_VERDICT = {
     "V01": (
         "COVERED",
-        ("crates/epomaker-cli/src/lighting_cmd.rs", 178, '"r" | "g" | "b"'),
+        ("crates/epomaker-cli/src/lighting_cmd.rs", '"r" | "g" | "b"'),
         "equivalente: hex_byte + Rgb::new (epomaker-cli/src/lighting_cmd.rs) prendem cada canal em 0..=255, "
         "o mesmo domínio de 0..0xFFFFFF",
     ),
     "V02": (
         "COVERED",
-        ("crates/epomaker-backup/src/screen_image.rs", 266, "check_frame_delay"),
+        ("crates/epomaker-backup/src/screen_image.rs", "check_frame_delay"),
         "equivalente: check_frame_delay recusa atraso fora de MIN_FRAME_DELAY_CS..=MAX_FRAME_DELAY_CS (1..=255 cs)",
     ),
     "V03": (
         "COVERED",
-        ("crates/epomaker-backup/src/screen_image.rs", 252, "check_frames"),
+        ("crates/epomaker-backup/src/screen_image.rs", "check_frames"),
         "equivalente: check_frames usa MAX_FRAMES = 255",
     ),
     "V04": (
         "COVERED",
-        ("crates/epomaker-gui/src/macros.rs", 105, "repeat == 0"),
+        ("crates/epomaker-gui/src/macros.rs", "repeat == 0"),
         "equivalente: o tipo Macro carrega repeat como u16 (teto 65535) e o editor recusa repeat=0",
     ),
     "V05": (
@@ -331,23 +346,23 @@ SERIALVALID_VERDICT = {
     ),
     "V07": (
         "PARTIAL",
-        ("crates/epomaker-cli/src/mouse_cmd.rs", 348, "--dpi-step 0"),
+        ("crates/epomaker-cli/src/mouse_cmd.rs", "--dpi-step 0"),
         "temos passo único por modelo (--dpi-step, padrão 50); falta a tabela por sensor (PAW3955/PAW3311) "
         "e o override dpiStepRanges",
     ),
     "V08": (
         "PARTIAL",
-        ("crates/epomaker-cli/src/mouse_cmd.rs", 1018, "args.dpi.range()"),
+        ("crates/epomaker-cli/src/mouse_cmd.rs", "args.dpi.range()"),
         "a faixa vem de --dpi-min/--dpi-max (padrão 50..12000), não do registro do modelo (50..52000 quando ausente)",
     ),
     "V09": (
         "PARTIAL",
-        ("crates/epomaker-cli/src/settings_cmd.rs", 255, "fn parse_sleep"),
+        ("crates/epomaker-cli/src/settings_cmd.rs", "fn parse_sleep"),
         "aceitamos u16 minutos sem faixa min/max do modelo; a conversão segundos→minutos existe no protocolo",
     ),
     "V10": (
         "PARTIAL",
-        ("crates/epomaker-cli/src/magnetic_cmd.rs", 693, "mm_to_counts(change.mm"),
+        ("crates/epomaker-cli/src/magnetic_cmd.rs", "mm_to_counts(change.mm"),
         "faixa única 0.10..=4.00 mm por campo (travel/lift/RT/deadzone); falta o teto global de 3.3 mm "
         "e o step por modelo do travelSetting",
     ),
@@ -355,7 +370,7 @@ SERIALVALID_VERDICT = {
     "V12": ("OUT_OF_SCOPE", None, "parser de version_str do upgrade de firmware (DFU), que é recusado"),
     "V13": (
         "PARTIAL",
-        ("crates/epomaker-backup/src/model.rs", 744, "pub fn validate"),
+        ("crates/epomaker-backup/src/model.rs", "pub fn validate"),
         "validate recusa id duplicado e contagem de slots errada; só a política estrita, sem preserve-and-skip",
     ),
     "V14": ("OUT_OF_SCOPE", None, "gerador de efeito por IA na nuvem (aidshk.qmk.top); não temos sandbox de código"),
@@ -366,7 +381,7 @@ SERIALVALID_VERDICT = {
     ),
     "V16": (
         "PARTIAL",
-        ("crates/epomaker-gui/src/localstore.rs", 215, "create_new(true)"),
+        ("crates/epomaker-gui/src/localstore.rs", "create_new(true)"),
         "o export recusa sobrescrever (create_new) em vez de sufixar o nome com (n+1)",
     ),
 }
@@ -477,7 +492,7 @@ def defaults_verdicts() -> dict[str, tuple]:
             ):
                 missing.append(path)
 
-        ours = ("crates/epomaker-backup/src/defaults.rs", 207, "pub fn vendor")
+        ours = ("crates/epomaker-backup/src/defaults.rs", "pub fn vendor")
         if missing:
             verdicts[set_id] = (
                 "PARTIAL",
@@ -519,9 +534,16 @@ def vendor_source(entry: dict) -> str:
 
 def row(item_id: str, layer: str, name: str, source: str, verdict) -> dict:
     status, ours_spec, reason = verdict
+    ours = None
+    if ours_spec is not None:
+        ours, note = resolve(*ours_spec)
+        if ours is None:
+            # A agulha sumiu do nosso código: MISSING honesto, sem linha morta.
+            status, reason = "MISSING", note
+        elif note:
+            reason = f"{reason}; {note}" if reason else note
     if status not in STATUSES:
         raise SystemExit(f"{item_id}: status fora do enum: {status}")
-    ours = cite(*ours_spec) if ours_spec else None
     if status in ("COVERED", "PARTIAL") and ours is None:
         raise SystemExit(f"{item_id}: {status} sem ours")
     if status in ("PARTIAL", "OUT_OF_SCOPE") and not reason:

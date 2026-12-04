@@ -5,9 +5,16 @@
 //! validações). Deste conjunto, **22 itens** são o que a nossa onda de formatos
 //! pode entregar sem hardware: os 9 canais de import/export, os 10 conjuntos de
 //! defaults e as 3 dimensões medidas de imagem de tela (pixels, bytes, quadros).
-//! Os tipos de arquivo são assets/binários do fornecedor, os locais de
-//! persistência são o `localStorage`/sled dele, e as 16 validações são regras
-//! dentro do app Electron — nenhum dos três é um formato que nós gravamos.
+//! Dos 9 canais, 8 são nuvem e 1 — a importação local de imagem — passou a ser
+//! nossa: [`crate::screen_import`] decodifica PNG, JPEG, BMP e GIF (com os
+//! quadros da animação) e aplica o nome de até 20 caracteres e o índice de
+//! camada do fornecedor.
+//!
+//! O que esta tabela **não** cobre: os 13 locais de persistência e as 16
+//! validações de serializador. Eles vivem em [`crate::localstate`],
+//! [`crate::image_store`] e [`crate::macro_balance`], e a citação por item fica
+//! no extrator da camada (`tools/extract-layer-formats.py`), que aponta
+//! `arquivo:linha` para o símbolo de cada um.
 //!
 //! A tabela existe em código, e não só no relatório, para que o número da
 //! resposta seja conferível: [`implemented`] e [`out_of_scope`] derivam dela, e
@@ -58,28 +65,116 @@ pub struct LayerItem {
 
 /// Os 22 itens: 9 canais + 10 defaults + 3 dimensões de imagem.
 pub const LAYER_ITEMS: [LayerItem; 22] = [
-    LayerItem { id: "IE1", name: "upload de perfil (share)", status: Status::OutOfScope(Reason::Cloud) },
-    LayerItem { id: "IE2", name: "download de perfil", status: Status::OutOfScope(Reason::Cloud) },
-    LayerItem { id: "IE3", name: "upload de macro", status: Status::OutOfScope(Reason::Cloud) },
-    LayerItem { id: "IE4", name: "download de macro", status: Status::OutOfScope(Reason::Cloud) },
-    LayerItem { id: "IE5", name: "upload de efeito de luz", status: Status::OutOfScope(Reason::Cloud) },
-    LayerItem { id: "IE6", name: "download de efeito de luz", status: Status::OutOfScope(Reason::Cloud) },
-    LayerItem { id: "IE7", name: "importação local de imagem", status: Status::OutOfScope(Reason::Scope) },
-    LayerItem { id: "IE8", name: "importação de efeito por IA", status: Status::OutOfScope(Reason::Cloud) },
-    LayerItem { id: "IE9", name: "galeria da comunidade", status: Status::OutOfScope(Reason::Cloud) },
-    LayerItem { id: "D01", name: "catálogo de dispositivos", status: Status::Implemented },
-    LayerItem { id: "D02", name: "DPI do mouse", status: Status::Implemented },
-    LayerItem { id: "D03", name: "luz do teclado", status: Status::Implemented },
-    LayerItem { id: "D04", name: "luz lateral", status: Status::Implemented },
-    LayerItem { id: "D05", name: "curso e RT magnético", status: Status::Implemented },
-    LayerItem { id: "D06", name: "timers de sono", status: Status::Implemented },
-    LayerItem { id: "D07", name: "geometria de tela", status: Status::Implemented },
-    LayerItem { id: "D08", name: "macro nova", status: Status::Implemented },
-    LayerItem { id: "D09", name: "outras configurações", status: Status::Implemented },
-    LayerItem { id: "D10", name: "marca e build", status: Status::Implemented },
-    LayerItem { id: "L01", name: "limite de pixels da tela", status: Status::Implemented },
-    LayerItem { id: "L02", name: "limite de bytes por quadro/arquivo", status: Status::Implemented },
-    LayerItem { id: "L03", name: "limite de quadros", status: Status::Implemented },
+    LayerItem {
+        id: "IE1",
+        name: "upload de perfil (share)",
+        status: Status::OutOfScope(Reason::Cloud),
+    },
+    LayerItem {
+        id: "IE2",
+        name: "download de perfil",
+        status: Status::OutOfScope(Reason::Cloud),
+    },
+    LayerItem {
+        id: "IE3",
+        name: "upload de macro",
+        status: Status::OutOfScope(Reason::Cloud),
+    },
+    LayerItem {
+        id: "IE4",
+        name: "download de macro",
+        status: Status::OutOfScope(Reason::Cloud),
+    },
+    LayerItem {
+        id: "IE5",
+        name: "upload de efeito de luz",
+        status: Status::OutOfScope(Reason::Cloud),
+    },
+    LayerItem {
+        id: "IE6",
+        name: "download de efeito de luz",
+        status: Status::OutOfScope(Reason::Cloud),
+    },
+    LayerItem {
+        id: "IE7",
+        name: "importação local de imagem",
+        status: Status::Implemented,
+    },
+    LayerItem {
+        id: "IE8",
+        name: "importação de efeito por IA",
+        status: Status::OutOfScope(Reason::Cloud),
+    },
+    LayerItem {
+        id: "IE9",
+        name: "galeria da comunidade",
+        status: Status::OutOfScope(Reason::Cloud),
+    },
+    LayerItem {
+        id: "D01",
+        name: "catálogo de dispositivos",
+        status: Status::Implemented,
+    },
+    LayerItem {
+        id: "D02",
+        name: "DPI do mouse",
+        status: Status::Implemented,
+    },
+    LayerItem {
+        id: "D03",
+        name: "luz do teclado",
+        status: Status::Implemented,
+    },
+    LayerItem {
+        id: "D04",
+        name: "luz lateral",
+        status: Status::Implemented,
+    },
+    LayerItem {
+        id: "D05",
+        name: "curso e RT magnético",
+        status: Status::Implemented,
+    },
+    LayerItem {
+        id: "D06",
+        name: "timers de sono",
+        status: Status::Implemented,
+    },
+    LayerItem {
+        id: "D07",
+        name: "geometria de tela",
+        status: Status::Implemented,
+    },
+    LayerItem {
+        id: "D08",
+        name: "macro nova",
+        status: Status::Implemented,
+    },
+    LayerItem {
+        id: "D09",
+        name: "outras configurações",
+        status: Status::Implemented,
+    },
+    LayerItem {
+        id: "D10",
+        name: "marca e build",
+        status: Status::Implemented,
+    },
+    LayerItem {
+        id: "L01",
+        name: "limite de pixels da tela",
+        status: Status::Implemented,
+    },
+    LayerItem {
+        id: "L02",
+        name: "limite de bytes por quadro/arquivo",
+        status: Status::Implemented,
+    },
+    LayerItem {
+        id: "L03",
+        name: "limite de quadros",
+        status: Status::Implemented,
+    },
 ];
 
 /// Quantos itens estão implementados.
@@ -125,8 +220,16 @@ mod tests {
 
     #[test]
     fn the_split_adds_up_and_matches_the_declaration() {
-        assert_eq!(implemented(), 13, "10 defaults + 3 limites de imagem");
-        assert_eq!(out_of_scope().len(), 9, "os nove canais do fornecedor");
+        assert_eq!(
+            implemented(),
+            14,
+            "10 defaults + 3 limites + importação local"
+        );
+        assert_eq!(
+            out_of_scope().len(),
+            8,
+            "os oito canais de nuvem do fornecedor"
+        );
         assert_eq!(implemented() + out_of_scope().len(), LAYER_ITEMS.len());
     }
 
@@ -147,14 +250,16 @@ mod tests {
     }
 
     #[test]
-    fn the_ten_defaults_and_three_limits_are_implemented() {
+    fn the_ten_defaults_three_limits_and_local_import_are_implemented() {
         let ids: Vec<&str> = implemented_items().into_iter().map(|(id, _)| id).collect();
-        for id in ["D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09", "D10"] {
+        for id in [
+            "D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09", "D10",
+        ] {
             assert!(ids.contains(&id), "{id} deveria estar implementado");
         }
-        for id in ["L01", "L02", "L03"] {
+        for id in ["L01", "L02", "L03", "IE7"] {
             assert!(ids.contains(&id), "{id} deveria estar implementado");
         }
-        assert_eq!(ids.len(), 13);
+        assert_eq!(ids.len(), 14);
     }
 }

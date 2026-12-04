@@ -51,6 +51,12 @@ pub const GIF_MAX_BYTES: usize = 128 * 3;
 pub const GEN2_GIF_PAGES: u8 = 7;
 /// yc500 delay is one byte, so the ceiling is 255 ms.
 pub const YC500_GIF_DELAY_MAX: u16 = u8::MAX as u16;
+/// Fewest frames an animation may carry: the vendor's own generator refuses a
+/// GIF with one frame ("生成动画至少需要两帧", `dist/js/0ef7facd.js:28`).
+pub const MIN_FRAMES: u8 = 2;
+/// Frame delay the vendor's input saturates at, both families
+/// (`t<0?t=0:t>255&&(t=255)`, `dist/js/8c1f1a77.js:1`).
+pub const MAX_FRAME_DELAY_MS: u16 = u8::MAX as u16;
 
 /// One animation frame: where it sits in the sequence and how long it shows.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +94,19 @@ pub fn encode_page(
 ) -> Result<Report, Error> {
     if payload.len() > GIF_PAGE_PAYLOAD {
         return Err(Error::Payload(payload.len()));
+    }
+    if frame.frame_num < MIN_FRAMES {
+        return Err(Error::FrameCount {
+            got: frame.frame_num,
+            min: MIN_FRAMES,
+        });
+    }
+    if frame.delay_ms > MAX_FRAME_DELAY_MS {
+        return Err(Error::Range {
+            what: "GIF frame delay (ms)",
+            value: frame.delay_ms,
+            max: MAX_FRAME_DELAY_MS,
+        });
     }
     match family {
         Family::Gen2 => {

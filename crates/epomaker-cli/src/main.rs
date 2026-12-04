@@ -22,7 +22,9 @@ use crate::write_path as wp;
 mod board;
 mod error;
 mod extras_cmd;
+mod fields_cmd;
 mod fnread;
+mod keycode_cmd;
 mod kmread;
 mod lighting_cmd;
 mod macro_cmd;
@@ -44,6 +46,10 @@ epomaker — EPOMAKER / ROYUAN keyboard tooling
 USAGE:
     epomaker catalog [family]     list the embedded device registry
     epomaker families             count devices per OEM protocol stack
+    epomaker fields [MODEL] [--json] [--check]
+                                  the 34 vendor record fields for one model:
+                                  value, origin and the dry-run command that
+                                  writes it; null prints as null, never zero
     epomaker discover             enumerate HID and resolve every known model
     epomaker protocol             show the named command tables
     epomaker scan                 enumerate HID devices and resolve them
@@ -74,6 +80,12 @@ USAGE:
                                   print the snapshot and every event until
                                   Ctrl-C (or N events)
     epomaker status [VID PID]     read 2.4G receiver status frame
+    epomaker keycode list [--category C] [--json]
+    epomaker keycode show NAME [--family gen2|yc500] [--profile N] [--slot N]
+                               [--os win|mac|android|ios] [--json]
+                                  tabela de keycodes de firmware do vendor e o
+                                  frame de um slot em dry-run (sem HID); recusa
+                                  nome desconhecido e valor fora de faixa
 
     epomaker backup VID PID --out PATH [--note TEXT] [--family F] [--plan]
                                   capture every region, write a backup
@@ -212,6 +224,7 @@ fn main() -> ExitCode {
     match cmd {
         "catalog" | "list" => list(args.get(1).map(String::as_str)),
         "families" => families(),
+        "fields" => fields_cmd::cli(&args[1..]),
         "discover" => discover(),
         "protocol" => protocol(),
         "variants" => variants_cmd(&args[1..]),
@@ -236,6 +249,7 @@ fn main() -> ExitCode {
         "magnetic" => magnetic_cli::cli(&args[1..]),
         "extras" => royuan_cmd(&args[1..], extras_cmd::cli),
         "mouse" => mouse_cmd::cli(&args[1..]),
+        "keycode" => keycode_cmd::cli(&args[1..]),
         "macro" => royuan_cmd(&args[1..], macro_cmd::cli),
         "fn-read" => royuan_cmd(&args[1..], fnread::cli),
         "music" => stream_cmd::music_cmd(&args[1..]),

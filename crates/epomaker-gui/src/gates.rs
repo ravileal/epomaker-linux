@@ -148,6 +148,10 @@ pub(crate) enum PlanKind<'a> {
     Restore,
     /// The magnetic block (0x65): gen2 only, never proved on hardware.
     Magnetic,
+    /// The magnetic calibration control (`0x1C`/`0x1E`): changes the board.
+    Calibration,
+    /// One mouse button (`SET_BUTTON 0x00`), through the shared write engine.
+    Remap,
 }
 
 impl PlanKind<'_> {
@@ -181,7 +185,13 @@ pub(crate) fn can_send(
             gate_layer_provenance(layer, dry_run)
         }
         PlanKind::Macro { source } => gate_macro_source(source),
-        PlanKind::Mouse | PlanKind::Setting | PlanKind::Screen | PlanKind::Restore | PlanKind::Magnetic => Ok(()),
+        PlanKind::Mouse
+        | PlanKind::Setting
+        | PlanKind::Screen
+        | PlanKind::Restore
+        | PlanKind::Magnetic
+        | PlanKind::Calibration
+        | PlanKind::Remap => Ok(()),
     }
 }
 

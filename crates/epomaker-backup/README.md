@@ -291,12 +291,59 @@ formatos do inventário:
   arquivo de backup: são a semente de um teclado sem backup.
 
 O módulo `layer` fecha a conta da camada: 22 itens (9 canais de import/export +
-10 conjuntos de defaults + 3 dimensões de limite de imagem), 13 implementados e
-9 fora (8 nuvem, 1 escopo).
+10 conjuntos de defaults + 3 dimensões de limite de imagem), 14 implementados
+(10 defaults, 3 limites e a importação local de imagem) e 8 fora (todos nuvem).
 
 ---
 
-## 8. O que **não** é modelado
+## 8. Importação de imagem, buffers em disco e estado local
+
+Quatro módulos que fecham as lacunas de formato e persistência do inventário sem
+tocar hardware nem nuvem.
+
+* **`screen_import`** — importa imagem de tela em **quatro** formatos: PNG, JPEG,
+  BMP (decoder do `image`, feature `bmp` ligada neste crate) e GIF. O GIF usa o
+  decoder próprio de `gif_decode`, porque o decoder de GIF do `image` depende do
+  crate `gif`, que não está no cache offline do repo — a CLI listava `.gif` e
+  `.bmp` sem conseguir abrir nenhum dos dois. O decoder entrega **todos** os
+  quadros da animação, com delay em centésimos e descarte (disposal) aplicado,
+  e o LZW é decodificado de verdade (não é leitura de cabeçalho). A importação
+  aplica as regras do fornecedor: nome de até 20 caracteres, camada 1..=5,
+  geometria igual à do painel, bytes e quadros dentro da fórmula medida. Todo
+  erro é tipado (`ScreenDecodeError`) — nada falha em silêncio.
+* **`image_store`** — os dois buffers do fornecedor em disco:
+  `screen_image_buffer` (arte salva) e `db_img_share` (cache de galeria). Nome
+  do arquivo = SHA-256 do conteúdo, gravação **create-only** (mesmo conteúdo é
+  idempotente; arquivo existente nunca é reaberto para escrita), leitura que
+  reconfere o hash contra o nome, e teto por arquivo igual ao do painel
+  (`12 MiB − 4 KiB` por padrão). O teste cobre 0, 1, máximo e máximo+1 bytes.
+* **`localstate`** — o que é estado da máquina e não do teclado, com arquivo
+  próprio: tabela de recuo por dispositivo (`DeviceGun_<id>.json`, P04), RT por
+  dispositivo (`<id>_RTStab_value` + `_RTStab_open`, P03, 0..=125 ms),
+  preferências tipadas com chaves desconhecidas preservadas (P05), idioma
+  (`main-language.json`, P07, lista fechada de 15 códigos), marcador de idioma
+  já escolhido (`clickLanguage` vazio, P08) e autostart XDG (P12). Id de
+  dispositivo vira nome de arquivo, então é validado antes de qualquer I/O;
+  configuração é gravada de forma atômica (temporário + `rename`), e só a marca
+  de idioma é create-only.
+* **`macro_balance`** — o par press/release que o fornecedor exige
+  (`checkAreAllKeysReleased`, `index.e985458e.js:487`). O slot de 256 bytes é
+  lido registro a registro (inclusive a forma longa do delay) e a gravação é
+  recusada com `Error::MacroBalance` quando uma tecla é pressionada sem
+  release ou solta sem press. A checagem roda em `BackupFile::sealed`, ou seja,
+  no caminho de gravação: backup antigo com macro torto continua **abrindo**
+  (leitura permissiva), e `BackupFile::check_macro_balance` audita sob demanda.
+  Movimento de mouse (`0xF9`) não entra no balanço — não tem par.
+
+O que fica de fora, com motivo: os canais de nuvem (share, galeria, IA), o
+`APPVersion.json` e o `iot_manager` do autoatualizador, o leveldb do Chromium,
+o som de clique (`.mp3`) e os binários do fornecedor (`.exe`, `.dll`, `.sys`,
+`.dmg`, `.zip`, `.bin`). Nenhum deles é formato nosso, e os de nuvem/OTA
+dependem de serviço que não temos.
+
+---
+
+## 9. O que **não** é modelado
 
 Declarado de propósito, para ninguém supor que "backup completo" cobre isto:
 
@@ -315,8 +362,10 @@ Declarado de propósito, para ninguém supor que "backup completo" cobre isto:
 * **Keycode semântico.** Os bytes são preservados; nomes vêm do codec quando a
   família sabe traduzir (`hid 0x04`, `via 0x04A1`), mas não há tabela de
   keycodes QMK no arquivo.
-* **Bytecode de macro.** O blob é opaco: não é decodificado, validado nem
-  reescrito — inclusive o buffer de macro do VIA, cujo conteúdo é aplicação.
+* **Bytecode de macro.** O blob continua opaco: não é decodificado em eventos
+  nem reescrito. A única leitura é estrutural, para o balanço press/release
+  (`macro_balance`); o buffer do VIA, cujo conteúdo é aplicação, não é
+  interpretado.
 * **Sonix família B (`0xFF13`).** A tabela de 576 B / 144 slots não tem ordem
   lógica reconstruída upstream; o formato fixa 128 slots e não finge cobrir.
 * **Variante de cabeçalho Fn do gen2** (`vendor-a-fnmapping-v2`), que desloca o

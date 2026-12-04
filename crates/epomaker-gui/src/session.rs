@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use epomaker_hid::{op, Transport, REPORT_LEN};
+use ch585_codec::buttons::{self, ButtonFunction};
 use epomaker_ops::{
     provider, restore_region_backup_report, restore_region_backup_selected_report, BoardFamily,
     RegionBackend, RegionBackup, RegionIdentity, RegionKind, RegionProvider, RegionStatus,
@@ -24,10 +25,12 @@ use royuan_codec::{Family, Os};
 
 use crate::frame::{self, Outcome, SlotIo, WritePlan};
 use crate::macros::{self, ConfirmedMacro, MacroIo, MacroOutcome, MacroRow};
+use crate::calibration_page::{CalibrationOutcome, CalibrationPlan};
 use crate::magnetic_page::{self, ConfirmedMagnetic, MagneticIo, MagneticReading};
 use crate::mouse::{
     ConfirmedMouse, MouseIo, MouseOutcome, MouseSnapshot,
 };
+use crate::remap_page::{self, RemapIo, RemapOutcome, RemapPlan, BUTTONS};
 use crate::writeflow::NullIo;
 use crate::settings::{
     ConfirmedSetting, SettingIo, SettingOutcome, SettingsSnapshot,
@@ -850,6 +853,105 @@ pub fn default_backup_path(vendor_id: u16, product_id: u16) -> PathBuf {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     backup_dir().join(format!("{vendor_id:04x}-{product_id:04x}-{stamp}.json"))
+}
+
+// ---------------------------------------------------------------------------
+// Mouse buttons: GET_ALL_BUTTONS 0x81, SET_BUTTON 0x00 (tela 改键设置)
+// ---------------------------------------------------------------------------
+
+/// Live button channel: 0x81 reads the 64-byte block, 0x00 writes one button.
+struct HidButtonIo {
+    transport: Transport,
+}
+
+impl HidButtonIo {
+    fn open(vendor_id: u16, product_id: u16) -> Result<Self, String> {
+        let transport =
+            Transport::open(vendor_id, product_id).map_err(|error| error.to_string())?;
+        Ok(Self { transport })
+    }
+}
+
+impl RemapIo for HidButtonIo {
+    fn read_map(&mut self, profile: u8) -> Result<[ButtonFunction; BUTTONS], String> {
+        let request = *buttons::query_all(profile)
+            .map_err(|error| format!("0x81: {error}"))?
+            .report();
+        let reply = self
+            .transport
+            .exchange_raw(request, 30)
+            .map_err(|error| format!("0x81: {error}"))?;
+        if reply == request {
+            return Err(
+                "0x81 voltou como o próprio pedido (eco): esta placa não devolveu o mapa \
+                 de botões"
+                    .to_string(),
+            );
+        }
+        buttons::parse_map(&reply).map_err(|error| error.to_string())
+    }
+
+    fn write(&mut self, frame: &[u8; 64]) -> Result<(), String> {
+        // Mesma cadência do vendor para um SET de mouse.
+        std::thread::sleep(Duration::from_millis(10));
+        self.transport
+            .send(frame)
+            .map_err(|error| error.to_string())?;
+        std::thread::sleep(Duration::from_millis(100));
+        Ok(())
+    }
+}
+
+/// Read the 16 button functions in one device session.
+pub fn read_button_map(
+    vendor_id: u16,
+    product_id: u16,
+    profile: u8,
+) -> Result<[ButtonFunction; BUTTONS], String> {
+    let mut io = HidButtonIo::open(vendor_id, product_id)?;
+    let _ = io.transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    io.read_map(profile)
+}
+
+/// Run a confirmed remap: the same `writeflow` as the other screens.
+pub fn write_remap(plan: &RemapPlan) -> Result<RemapOutcome, String> {
+    if plan.dry_run {
+        return Ok(remap_page::execute(&mut NullIo, plan));
+    }
+    let mut io = HidButtonIo::open(plan.vendor_id, plan.product_id)?;
+    let _ = io.transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    Ok(remap_page::execute(&mut io, plan))
+}
+
+// ---------------------------------------------------------------------------
+// Calibration: SET_MAGNETISM_CAL 0x1C / MAXIMUM 0x1E
+// ---------------------------------------------------------------------------
+
+/// Send the calibration cycle. The vendor toggles the sweep on, waits ~2 s and
+/// toggles it off; there is no read-back and the board sends no ack, so the
+/// outcome says exactly that instead of claiming a verification.
+pub fn send_calibration(plan: &CalibrationPlan) -> Result<CalibrationOutcome, String> {
+    if plan.dry_run {
+        return Ok(CalibrationOutcome::simulated(plan.kind));
+    }
+    let transport = Transport::open(plan.vendor_id, plan.product_id)
+        .map_err(|error| error.to_string())?;
+    let _ = transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    let mut sent = 0usize;
+    for (index, frame) in plan.frames.iter().enumerate() {
+        if index > 0 {
+            // The sweep the vendor waits for before turning it off.
+            std::thread::sleep(Duration::from_millis(2_000));
+        }
+        transport
+            .send(frame)
+            .map_err(|error| format!("0x{:02X}: {error}", plan.opcode()))?;
+        sent += 1;
+    }
+    Ok(CalibrationOutcome::sent(sent))
 }
 
 #[cfg(test)]

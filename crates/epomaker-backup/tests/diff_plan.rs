@@ -18,7 +18,8 @@ fn mutated() -> epomaker_backup::BackupFile {
     let mut file = golden();
     file.set_slot(0, LayerKind::Base, 3, Slot::from_hid(0x05))
         .unwrap();
-    file.macros[0] = MacroSlot::from_bytes(0, &[0x01, 0x00, 0x05, 0x81]).unwrap();
+    file.macros[0] =
+        MacroSlot::from_bytes(0, &[0x01, 0x00, 0x05, 0x81, 0x05, 0x28, 0x00, 0x00]).unwrap();
     file.lighting
         .iter_mut()
         .find(|entry| entry.effect == 2)
@@ -47,7 +48,7 @@ fn diff_reports_exactly_the_semantic_mutations() {
     assert!(matches!(
         &changes[1],
         Change::Macro { index: 0, from: Some(from), to: Some(to) }
-            if from == "0100048104280581050000000000" && to == "01000581"
+            if from == "0100048104280581050000000000" && to == "0100058105280000"
     ));
     assert!(matches!(
         &changes[2],
@@ -117,7 +118,7 @@ fn plan_contains_only_what_is_needed_in_safe_order() {
             },
             Op::SetMacro {
                 index: 0,
-                blob: "01000581".to_string(),
+                blob: "0100058105280000".to_string(),
             },
             Op::SetLighting {
                 profile: 0,

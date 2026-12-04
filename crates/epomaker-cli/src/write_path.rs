@@ -409,6 +409,19 @@ pub fn run_keymap_apply<K: Keyboard>(
     }
 
     let current = Backup::capture(keyboard, &profile, "antes do apply")?;
+    // Mesma recusa do caminho por região: a Fn não se remapeia
+    // ("Fn按键无法修改", `index.e985458e.js:487`). O backup recém-lido é o
+    // estado real da placa, então a checagem acontece antes de qualquer frame.
+    if spec.layer == royuan_codec::LayerKind::Base {
+        let at = Slot::new(spec.layer, spec.profile, spec.index);
+        if current.slot_value(at, profile.family())?.is_fn() {
+            return Err(CliError::Usage(format!(
+                "o slot {} do perfil {} é a tecla Fn ([0x0A,0x01,0x00,0x00]); \
+                 o fornecedor não permite remapear a Fn (Fn按键无法修改)",
+                spec.index, spec.profile
+            )));
+        }
+    }
     let safety = board.safety_path();
     if let Some(parent) = safety.parent() {
         fs::create_dir_all(parent).map_err(|e| CliError::io(parent, e))?;

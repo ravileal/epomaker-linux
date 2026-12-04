@@ -2,7 +2,8 @@
 //!
 //! Cada um dos dez conjuntos do fornecedor tem de carregar **todos** os campos
 //! que o inventário lista para ele (`DEFAULT_FIELDS`), e a camada tem de fechar
-//! em 22 itens com 13 implementados e 9 fora.
+//! em 22 itens com 14 implementados (10 defaults + 3 limites + importação
+//! local) e 8 fora (os canais de nuvem).
 
 use epomaker_backup::{defaults, layer, FactoryDefaults, DEFAULT_FIELDS, SET_IDS};
 
@@ -12,7 +13,10 @@ fn all_ten_vendor_sets_are_present_and_numbered() {
     assert_eq!(sets.len(), 10);
     assert_eq!(SET_IDS.len(), 10);
     for (id, _) in &sets {
-        assert!(matches!(*id, "D01" | "D02" | "D03" | "D04" | "D05" | "D06" | "D07" | "D08" | "D09" | "D10"));
+        assert!(matches!(
+            *id,
+            "D01" | "D02" | "D03" | "D04" | "D05" | "D06" | "D07" | "D08" | "D09" | "D10"
+        ));
     }
 }
 
@@ -46,8 +50,14 @@ fn the_vendor_values_are_the_measured_ones() {
     assert_eq!(defaults.catalogue.arrays, 12);
 
     // D02: 5 níveis, 50..24.000 passo 50, lista [800, 1600, 2400, 5000, 12000].
-    assert_eq!(defaults.mouse_dpi.default_dpi, vec![800, 1600, 2400, 5000, 12_000]);
-    assert_eq!((defaults.mouse_dpi.min, defaults.mouse_dpi.max), (50, 24_000));
+    assert_eq!(
+        defaults.mouse_dpi.default_dpi,
+        vec![800, 1600, 2400, 5000, 12_000]
+    );
+    assert_eq!(
+        (defaults.mouse_dpi.min, defaults.mouse_dpi.max),
+        (50, 24_000)
+    );
 
     // D03/D04: branco, efeito inicial desligado.
     assert_eq!(defaults.keyboard_light.color, 0x00FF_FFFF);
@@ -65,13 +75,23 @@ fn the_vendor_values_are_the_measured_ones() {
 
     // D07: 160 × 80, RGB565, 5 camadas.
     assert_eq!(
-        (defaults.screen.width, defaults.screen.height, defaults.screen.rgb_bits),
+        (
+            defaults.screen.width,
+            defaults.screen.height,
+            defaults.screen.rgb_bits
+        ),
         (160, 80, 16)
     );
     assert_eq!(defaults.screen.max_layers, 5);
 
     // D08: macro {delay:1, loopTime:1}, 65535 no teto de repetição.
-    assert_eq!((defaults.macro_defaults.delay, defaults.macro_defaults.loop_time), (1, 1));
+    assert_eq!(
+        (
+            defaults.macro_defaults.delay,
+            defaults.macro_defaults.loop_time
+        ),
+        (1, 1)
+    );
     assert_eq!(defaults.macro_defaults.loop_max, 65_535);
 
     // D09: reportRate 125 (8.000 nas peças 8K), debounce 1, system win.
@@ -89,26 +109,29 @@ fn the_vendor_values_are_the_measured_ones() {
 #[test]
 fn the_format_layer_declares_twenty_two_items() {
     assert_eq!(layer::LAYER_ITEMS.len(), 22);
-    assert_eq!(layer::implemented(), 13);
-    assert_eq!(layer::out_of_scope().len(), 9);
+    assert_eq!(layer::implemented(), 14);
+    assert_eq!(layer::out_of_scope().len(), 8);
 
-    // Os nove canais de import/export do fornecedor são os que ficam de fora.
-    let out: Vec<&str> = layer::out_of_scope().into_iter().map(|(id, _, _)| id).collect();
-    for id in ["IE1", "IE2", "IE3", "IE4", "IE5", "IE6", "IE7", "IE8", "IE9"] {
+    // Os oito canais de nuvem do fornecedor são os que ficam de fora; a
+    // importação local de imagem (IE7) passou a ser nossa.
+    let out: Vec<&str> = layer::out_of_scope()
+        .into_iter()
+        .map(|(id, _, _)| id)
+        .collect();
+    for id in ["IE1", "IE2", "IE3", "IE4", "IE5", "IE6", "IE8", "IE9"] {
         assert!(out.contains(&id), "{id} deveria estar fora de escopo");
     }
+    let implemented: Vec<&str> = layer::implemented_items()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    assert!(implemented.contains(&"IE7"));
 
-    // Oito são nuvem; a importação local de imagem é escopo (decoder na GUI).
     let cloud = layer::out_of_scope()
         .into_iter()
         .filter(|(_, _, reason)| *reason == layer::Reason::Cloud)
         .count();
     assert_eq!(cloud, 8);
-    let scope = layer::out_of_scope()
-        .into_iter()
-        .filter(|(_, _, reason)| *reason == layer::Reason::Scope)
-        .count();
-    assert_eq!(scope, 1);
     let dfu = layer::out_of_scope()
         .into_iter()
         .filter(|(_, _, reason)| *reason == layer::Reason::Dfu)

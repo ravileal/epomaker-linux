@@ -26,22 +26,31 @@ fn board() -> BackupFile {
     file.set_slot(1, LayerKind::Base, 0, Slot::from_hid(0x29))
         .unwrap();
     file.macros
-        .push(MacroSlot::from_bytes(0, &[0x01, 0x00, 0x04, 0x81, 0x00]).unwrap());
+        .push(MacroSlot::from_bytes(0, &[0x01, 0x00, 0x04, 0x81, 0x04, 0x28, 0x00, 0x00]).unwrap());
     file.macros
-        .push(MacroSlot::from_bytes(1, &[0x02, 0x00, 0x05, 0x81, 0x00]).unwrap());
-    file.lighting.push(
-        LightingEntry::new(0, 1, LightingState::new(1, 2, 4, [0xFF, 0x00, 0x00])).active(),
-    );
+        .push(MacroSlot::from_bytes(1, &[0x02, 0x00, 0x05, 0x81, 0x05, 0x28, 0x00, 0x00]).unwrap());
     file.lighting
-        .push(LightingEntry::new(1, 2, LightingState::new(2, 1, 3, [0x00, 0xFF, 0x00])));
+        .push(LightingEntry::new(0, 1, LightingState::new(1, 2, 4, [0xFF, 0x00, 0x00])).active());
+    file.lighting.push(LightingEntry::new(
+        1,
+        2,
+        LightingState::new(2, 1, 3, [0x00, 0xFF, 0x00]),
+    ));
     file
 }
 
 #[test]
 fn the_full_export_carries_no_scope_field() {
     let text = export_all(&board()).unwrap();
-    assert_eq!(text, encode(&board()).unwrap(), "backup inteiro é o container puro");
-    assert!(!text.contains("\"scope\""), "campo omitido no backup inteiro");
+    assert_eq!(
+        text,
+        encode(&board()).unwrap(),
+        "backup inteiro é o container puro"
+    );
+    assert!(
+        !text.contains("\"scope\""),
+        "campo omitido no backup inteiro"
+    );
     assert_eq!(decode(&text).unwrap().scope, ExportScope::Full);
 }
 
@@ -74,7 +83,10 @@ fn a_macros_export_round_trips_without_keymap() {
     assert!(back.profiles.is_empty());
     assert!(back.lighting.is_empty());
     assert_eq!(back.macros.len(), 2);
-    assert_eq!(back.macros[1].bytes().unwrap(), vec![0x02, 0x00, 0x05, 0x81, 0x00]);
+    assert_eq!(
+        back.macros[1].bytes().unwrap(),
+        vec![0x02, 0x00, 0x05, 0x81, 0x05, 0x28, 0x00, 0x00]
+    );
     back.verify_integrity().unwrap();
     assert_eq!(encode(&back).unwrap(), text);
 }
@@ -100,7 +112,10 @@ fn a_profile_that_does_not_exist_is_refused() {
 #[test]
 fn a_partial_export_is_not_a_restore_source() {
     let full = decode(&export_all(&board()).unwrap()).unwrap();
-    for text in [export_profile(&board(), 0).unwrap(), export_macros(&board()).unwrap()] {
+    for text in [
+        export_profile(&board(), 0).unwrap(),
+        export_macros(&board()).unwrap(),
+    ] {
         let partial = decode(&text).unwrap();
         assert!(matches!(
             plan_restore(&full, &partial, &RestorePolicy::strict()),
@@ -125,7 +140,10 @@ fn writing_is_create_only_and_leaves_the_first_file_intact() {
         ExportScope::Profile(0),
     ] {
         assert!(
-            matches!(write_export(&path, &board(), scope), Err(Error::AlreadyExists { .. })),
+            matches!(
+                write_export(&path, &board(), scope),
+                Err(Error::AlreadyExists { .. })
+            ),
             "segunda gravação com {scope:?} tinha de falhar"
         );
     }
@@ -135,7 +153,9 @@ fn writing_is_create_only_and_leaves_the_first_file_intact() {
     let macros_path = dir.join("board-macros.epbak");
     write_export(&macros_path, &board(), ExportScope::MacrosOnly).unwrap();
     assert_eq!(
-        decode(&std::fs::read_to_string(&macros_path).unwrap()).unwrap().scope,
+        decode(&std::fs::read_to_string(&macros_path).unwrap())
+            .unwrap()
+            .scope,
         ExportScope::MacrosOnly
     );
 

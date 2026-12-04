@@ -64,12 +64,17 @@ pub mod defaults;
 pub mod diff;
 pub mod error;
 pub mod export;
+pub mod gif_decode;
 pub mod hash;
+pub mod image_store;
 pub mod layer;
+pub mod localstate;
+pub mod macro_balance;
 pub mod migrate;
 pub mod model;
 pub mod plan;
 pub mod screen_image;
+pub mod screen_import;
 pub mod slot;
 
 pub use container::{decode, decode_bytes, encode, encode_bytes, HASH_PREFIX, MAGIC};
@@ -83,7 +88,18 @@ pub use error::{Error, Result};
 pub use export::{
     export, export_all, export_macros, export_profile, write_create_new, write_export,
 };
+pub use gif_decode::{GifError, GifFrame, GifImage};
+pub use image_store::{
+    ImageStore, StoreError, StoredImage, MAX_IMAGE_BYTES, SCREEN_TREE, SHARE_TREE, TREES,
+};
 pub use layer::{implemented, implemented_items, out_of_scope, LayerItem, Reason, Status};
+pub use localstate::{
+    GunTable, LanguagePref, LocalState, LocalStateError, Preferences, RtStab, LANGUAGE_CODES,
+    MAX_GUN_BULLETS, MAX_RT_STAB_MS,
+};
+pub use macro_balance::{
+    check_all as check_macro_balance, MacroBalanceError, MacroBalanceKind, PRESS_FLAG,
+};
 pub use migrate::{migrate_to, Migration};
 pub use model::{
     BackupFile, DeviceIdentity, ExportScope, Integrity, Layer, LayerKind, LightingEntry,
@@ -93,6 +109,10 @@ pub use model::{
 pub use plan::{is_safe_order, plan_restore, Op, RestorePolicy, DEFAULT_PER_KEY_LIMIT};
 pub use screen_image::{
     check_file_bytes, check_frame_delay, check_frames, check_geometry, check_layers,
-    ImageLimitError, Panel, MEASURED_PANELS, MAX_FRAMES, MAX_LAYERS, MAX_PIXELS, MAX_SIDE,
+    ImageLimitError, Panel, MAX_FRAMES, MAX_LAYERS, MAX_PIXELS, MAX_SIDE, MEASURED_PANELS,
+};
+pub use screen_import::{
+    check_layer, check_name, decode_frames, load_for_panel, ScreenArt, ScreenDecodeError,
+    ScreenFormat, ScreenFrame, MAX_NAME_CHARS,
 };
 pub use slot::Slot;

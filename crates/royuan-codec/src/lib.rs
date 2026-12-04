@@ -27,6 +27,7 @@ pub mod fn_layer;
 pub mod frame;
 pub mod json;
 pub mod kboption;
+pub mod keycodes;
 pub mod keymap;
 pub mod led;
 pub mod led_map;
@@ -58,6 +59,11 @@ pub use fn_layer::{
     encode_fn_page, fn_read_frames, join_fn_pages, FnLayer, FnPage, FN_BYTES, FN_PAGES,
 };
 pub use frame::{checksum_bit7, checksum_bit8, ChecksumSlot, Report, COMMAND_LEN, REPORT_LEN};
+pub use keycodes::{
+    all as keycodes, by_bytes as keycode_by_bytes, by_category as keycodes_by_category,
+    from_value as keycode_from_value, lookup as keycode_lookup, validate as keycode_validate,
+    Category as KeycodeCategory, Keycode, KeycodeError, KEYCODES,
+};
 pub use keymap::{
     KeySlot, KeymapPage, Layer, LayerKind, MacroMode, Special, SlotMeaning, GEN2_READ_PAGES,
 };
@@ -73,9 +79,10 @@ pub use macro_blob::{
 };
 pub use kboption::{Yc500KbOption};
 pub use magnetic::{
-    counts_to_mm, decode_page, mm_to_counts, MagneticBlock, MagneticError, MagneticField,
-    MagneticKey, MagneticModel, MmRange, Precision, HE65_V2_BLOCK_BYTES, HE65_V2_KEYS,
-    MAGNETIC_GET_OPCODE, MAGNETIC_HEADER_LEN, MAGNETIC_PAGE_PAYLOAD, MAGNETIC_SET_OPCODE,
+    counts_to_mm, decode_page, is_on_step, mm_to_counts, MagneticBlock, MagneticError,
+    MagneticField, MagneticKey, MagneticModel, MmRange, Precision, HE65_V2_BLOCK_BYTES,
+    HE65_V2_KEYS, MAGNETIC_GET_OPCODE, MAGNETIC_HEADER_LEN, MAGNETIC_PAGE_PAYLOAD,
+    MAGNETIC_SET_OPCODE, TRAVEL_STEP_MM,
 };
 pub use magnetism_ctl::{
     encode_calibrate_max, encode_calibrate_min, encode_key_mode, encode_report_stream,
@@ -91,7 +98,7 @@ pub use screen_data::{
 pub use sync_color::{SYNC_COLOR_MAX_BYTES, SYNC_COLOR_PAGE_PAYLOAD};
 pub use user_gif::{
     pages as user_gif_pages, GifFrame, GEN2_GIF_PAGES, GIF_MAX_BYTES, GIF_PAGE_PAYLOAD,
-    YC500_GIF_DELAY_MAX,
+    MAX_FRAME_DELAY_MS, MIN_FRAMES, YC500_GIF_DELAY_MAX,
 };
 pub use opcodes::{Family, Os, RelayTarget};
 pub use per_key::{Block, LayerHeader, LayerPage, Layout, LedPage};

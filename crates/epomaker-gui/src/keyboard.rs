@@ -3,6 +3,7 @@
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use crate::switch_type::{self, SwitchCatalog, SwitchKind};
 
 /// The four tabs under the keyboard, in the vendor app's order and wording.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,6 +168,12 @@ pub(crate) struct KeyboardPage {
     pub(crate) keycode_input: String,
     pub(crate) last_write: Option<WriteReport>,
     pub(crate) sample_loaded: bool,
+    /// Coloração por tipo de switch ligada (o registro é a única fonte).
+    pub(crate) switch_tint: bool,
+    /// Tipo escolhido pelo operador entre os que o registro declara.
+    pub(crate) switch_choice: Option<SwitchKind>,
+    /// Cache do catálogo do par USB: `Registry::embedded` reparseia o JSON.
+    pub(crate) switch_catalog: Option<((u16, u16), Option<SwitchCatalog>)>,
 }
 
 impl Default for KeyboardPage {
@@ -180,11 +187,51 @@ impl Default for KeyboardPage {
             keycode_input: String::new(),
             last_write: None,
             sample_loaded: false,
+            switch_tint: true,
+            switch_choice: None,
+            switch_catalog: None,
         }
     }
 }
 
 impl GuiApp {
+    /// The switch-type catalog of the selected pair, cached per pair.
+    pub(crate) fn switch_catalog(&mut self) -> Option<&SwitchCatalog> {
+        let board = self.board()?;
+        let key = (board.vendor_id, board.product_id);
+        let cached = self
+            .pages
+            .keyboard
+            .switch_catalog
+            .as_ref()
+            .map(|(pair, _)| *pair)
+            == Some(key);
+        if !cached {
+            let catalog = switch_type::catalog_for_pair(key.0, key.1);
+            self.pages.keyboard.switch_catalog = Some((key, catalog));
+        }
+        self.pages
+            .keyboard
+            .switch_catalog
+            .as_ref()
+            .and_then(|(_, catalog)| catalog.as_ref())
+    }
+
+    /// The kind the grid paints with: only when the toggle is on and either the
+    /// record has one single type or the operator picked one of the declared
+    /// types. `None` is the neutral cap.
+    pub(crate) fn active_switch_kind(&mut self) -> Option<SwitchKind> {
+        if !self.pages.keyboard.switch_tint {
+            return None;
+        }
+        let choice = self.pages.keyboard.switch_choice;
+        let tint = match self.switch_catalog() {
+            Some(catalog) => switch_type::tint_for(catalog, choice),
+            None => None,
+        };
+        tint
+    }
+
     /// Show something in the grid before the operator presses "Ler".
     pub(crate) fn preload_capture(&mut self, profile: u8) {
         if self.pages.keyboard.layer.is_none() {
@@ -1078,6 +1125,86 @@ impl GuiApp {
             ));
         }
     }
+    /// The switch-type block of the legend: the toggle, the type the record
+    /// declares and, when the record lists more than one type, the explicit
+    /// choice. Never a per-key claim the record does not support.
+    pub(crate) fn switch_legend(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let (rule, _) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+        ui.painter().rect_filled(rule, CornerRadius::ZERO, p.border);
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new("Tipo de switch")
+                .size(theme.type_scale.micro)
+                .color(p.text_muted)
+                .strong(),
+        );
+        ui.add_space(2.0);
+        widgets::switch(
+            ui,
+            &theme,
+            &mut self.pages.keyboard.switch_tint,
+            "colorir por switch",
+        )
+        .on_hover_text(
+            "pinta uma faixa na tecla com o tipo que o registro do modelo declara; \
+             desligado, a grade volta a ser neutra",
+        );
+        let catalog = self.switch_catalog().cloned();
+        match catalog {
+            None => {
+                ui.label(
+                    RichText::new(
+                        "o registro deste modelo não declara tipo de switch \
+                         (switchTypes ausente): grade neutra, nenhum tipo inventado",
+                    )
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
+                );
+            }
+            Some(catalog) => {
+                ui.label(
+                    RichText::new(catalog.summary_pt())
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                )
+                .on_hover_text(&catalog.source);
+                let mut choice = self.pages.keyboard.switch_choice;
+                for kind in catalog.kinds_known() {
+                    if switch_type::legend_chip(ui, &theme, kind, choice == Some(kind)) {
+                        choice = if choice == Some(kind) { None } else { Some(kind) };
+                    }
+                    ui.add_space(1.0);
+                }
+                self.pages.keyboard.switch_choice = choice;
+                match switch_type::tint_for(&catalog, choice) {
+                    Some(kind) => {
+                        ui.label(
+                            RichText::new(format!(
+                                "faixa {}: declaração do registro, não leitura por tecla",
+                                kind.label()
+                            ))
+                            .size(theme.type_scale.micro)
+                            .color(kind.color()),
+                        );
+                    }
+                    None => {
+                        ui.label(
+                            RichText::new(
+                                "sem tipo único no registro: a grade fica neutra até você \
+                                 escolher um dos tipos acima",
+                            )
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                        );
+                    }
+                }
+            }
+        }
+        ui.add_space(4.0);
+    }
     /// The colour legend as a compact vertical column to the right of the
     /// keyboard, the way the vendor app stacks it: four chips plus the block's
     /// name and the source of what is on screen.
@@ -1101,6 +1228,8 @@ impl GuiApp {
             "desabilitada",
         );
         widgets::legend_chip(ui, &theme, p.key_bg_dirty, p.key_bg_dirty, "alterada");
+        ui.add_space(6.0);
+        self.switch_legend(ui);
         if self.is_demo() {
             ui.label(
                 RichText::new("cores ilustrativas no modo de demonstração")
@@ -1156,6 +1285,7 @@ impl GuiApp {
         };
         let width = ui.available_width().min(width_cap).max(360.0);
         let metrics = Metrics::for_width(width);
+        let switch = self.active_switch_kind();
         let pad = theme.spacing.md;
         let (plate, _) = ui.allocate_exact_size(
             Vec2::new(width + pad * 2.0, metrics.height() + pad * 2.0),
@@ -1223,6 +1353,7 @@ impl GuiApp {
                 fn_label: overlay,
                 look,
                 dim: false,
+                switch,
             };
             keygrid::draw_key(&painter, &theme, &metrics, key_rect, &visual);
             if response.clicked() {
@@ -1232,6 +1363,12 @@ impl GuiApp {
                 let mut text = format!("tecla {} · {}\n{}", key.slot, key.name, label);
                 if let Some(fn_text) = &fn_text {
                     text.push_str(&format!("\nFn: {fn_text}"));
+                }
+                if let Some(kind) = switch {
+                    text.push_str(&format!(
+                        "\ntipo de switch: {} (registro do modelo)",
+                        kind.label()
+                    ));
                 }
                 response.on_hover_text(text);
             }

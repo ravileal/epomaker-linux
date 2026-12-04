@@ -79,6 +79,9 @@ pub const TERMINATOR_BYTES: usize = 2;
 /// Most events a slot can hold: every record in the long form,
 /// `(256 - 2) / 4 = 63`.
 pub const MAX_EVENTS: usize = (SLOT_BYTES - HEADER_BYTES) / EVENT_LONG_BYTES;
+/// Longest macro name the vendor's scheme dialog accepts ("方案名称最多20个字符",
+/// `dist/js/681ec3d3.js:2`, `T.length>20`).
+pub const MAX_NAME_CHARS: usize = 20;
 /// Payload bytes per write page (`pageSize: 56`, `42218`).
 pub const PAGE_PAYLOAD: usize = 56;
 /// Pages per slot (`totalPages: 5`, `42219`).
@@ -175,6 +178,8 @@ pub enum TextErrorKind {
     SlotOutOfRange,
     /// A `mods=` list with a name that is not a modifier.
     UnknownModifier,
+    /// A `name=` longer than [`MAX_NAME_CHARS`].
+    NameTooLong,
 }
 
 /// A malformed macro line: the offending token, and where it sits.
@@ -858,7 +863,16 @@ impl<'a> Parser<'a> {
             if self.rest().starts_with("name=") {
                 self.pos += "name=".len();
                 self.skip_space();
+                let column = self.column();
                 name = self.quoted()?;
+                if name.chars().count() > MAX_NAME_CHARS {
+                    return Err(self.error(
+                        column,
+                        &name,
+                        "macro name is longer than 20 characters",
+                        TextErrorKind::NameTooLong,
+                    ));
+                }
             } else if self.rest().starts_with("repeat=") {
                 self.pos += "repeat=".len();
                 let column = self.column();

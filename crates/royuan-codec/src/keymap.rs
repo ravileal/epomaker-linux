@@ -224,6 +224,16 @@ impl KeySlot {
         }
     }
 
+    /// Is this slot the Fn key itself (`[0x0A, 0x01, 0, 0]`)?
+    ///
+    /// The vendor app refuses to remap that key ("Fn按键无法修改",
+    /// `index.e985458e.js:487`). The firmware itself accepts the write
+    /// (`re/analysis/he65v2/web/_src/PROTOCOL.md`, "Overwriting a slot holding
+    /// Fn is permitted"), so the refusal is the tool's, not the board's.
+    pub fn is_fn(self) -> bool {
+        matches!(self, KeySlot::Special(Special::Fn))
+    }
+
     pub fn is_none(self) -> bool {
         matches!(self, KeySlot::None)
     }

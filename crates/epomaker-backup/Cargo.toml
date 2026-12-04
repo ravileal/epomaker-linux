@@ -16,3 +16,7 @@ sha2 = "0.10"
 thiserror = "2"
 royuan-codec = { path = "../royuan-codec" }
 via-codec = { path = "../via-codec" }
+# Decoder de PNG/JPEG/BMP. A feature `gif` fica de fora de propósito: ela puxa
+# o crate `gif`, que não está no cache offline do repo — o GIF é decodificado
+# por `src/gif_decode.rs`.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp"] }

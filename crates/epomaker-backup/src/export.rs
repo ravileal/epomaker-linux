@@ -133,8 +133,13 @@ mod tests {
             .unwrap();
         file.set_slot(1, LayerKind::Base, 0, Slot::from_hid(0x05))
             .unwrap();
-        file.macros
-            .push(crate::model::MacroSlot::from_bytes(0, &[1, 2, 3]).unwrap());
+        file.macros.push(
+            crate::model::MacroSlot::from_bytes(
+                0,
+                &[0x01, 0x00, 0x04, 0x81, 0x04, 0x28, 0x00, 0x00],
+            )
+            .unwrap(),
+        );
         file
     }
 
@@ -154,10 +159,7 @@ mod tests {
         assert_eq!(back.profiles[0].index, 1);
         assert_eq!(back.active_profile, 1);
         assert!(back.macros.is_empty());
-        assert_eq!(
-            back.slot(1, LayerKind::Base, 0),
-            Some(Slot::from_hid(0x05))
-        );
+        assert_eq!(back.slot(1, LayerKind::Base, 0), Some(Slot::from_hid(0x05)));
     }
 
     #[test]

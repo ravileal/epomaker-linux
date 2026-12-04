@@ -186,6 +186,23 @@ pub enum Error {
     #[error("perfil {0} não existe no backup de origem")]
     ProfileMissing(u8),
 
+    /// Macro com `press` sem `release` (ou `release` sem `press`): gravar
+    /// deixaria a tecla presa no host.
+    #[error("{0}")]
+    MacroBalance(#[from] crate::macro_balance::MacroBalanceError),
+
+    /// Importação de imagem de tela recusada (formato, nome, camada, painel).
+    #[error("{0}")]
+    ScreenImage(#[from] crate::screen_import::ScreenDecodeError),
+
+    /// Buffer de imagem em disco (`screen_image_buffer`, `db_img_share`).
+    #[error("{0}")]
+    ImageStore(#[from] crate::image_store::StoreError),
+
+    /// Estado local da máquina (preferências, RT, recuo, idioma, autostart).
+    #[error("{0}")]
+    LocalState(#[from] crate::localstate::LocalStateError),
+
     /// Falha de I/O ao ler o arquivo.
     #[error("erro de I/O: {0}")]
     Io(#[from] std::io::Error),

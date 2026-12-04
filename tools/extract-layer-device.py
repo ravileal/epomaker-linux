@@ -117,7 +117,7 @@ def struct_field(struct: str, field: str) -> tuple[int, str] | None:
             start = index
             break
     if start is None:
-        raise SystemExit(f"struct {struct} nao existe em {LIB_RS}")
+        return None
     for index in range(start + 1, len(LIB_LINES)):
         line = LIB_LINES[index]
         if line.startswith("}"):
@@ -218,7 +218,7 @@ FIELD_ROWS: list[dict] = [
         struct="Device",
         rust="description",
         probe=lambda: _inv("protoFamily"),
-        ours=("crates/epomaker-registry/src/lib.rs", 560, "pub fn family"),
+        ours=("crates/epomaker-registry/src/lib.rs", "pub fn family"),
         declared="derivado: Family::classify",
     ),
     dict(
@@ -420,32 +420,78 @@ def short(value: Any) -> str:
     return text if len(text) <= 60 else text[:57] + "..."
 
 
+def resolve(rel: str, needle: str) -> tuple[str | None, str | None]:
+    """Resolve `agulha` para `arquivo:linha` lendo o arquivo agora.
+
+    Devolve (citação, nota). Sem a agulha, a citação é None e a nota diz que o
+    símbolo sumiu — o item vira MISSING em vez de apontar linha morta. Agulha
+    repetida usa a primeira ocorrência, e a nota registra a ambiguidade.
+    """
+    path = ROOT / rel
+    if not path.is_file():
+        return None, f"símbolo sumiu: {rel} não existe mais"
+    hits = [
+        number
+        for number, line_text in enumerate(
+            path.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+        )
+        if needle in line_text and not line_text.lstrip().startswith("//")
+    ]
+    if not hits:
+        return None, f"símbolo sumiu: {needle!r} não existe mais em {rel}"
+    note = None
+    if len(hits) > 1:
+        note = (
+            f"agulha ambígua: {needle!r} aparece {len(hits)} vezes em {rel}; "
+            f"usei a primeira (linha {hits[0]})"
+        )
+    return f"{rel}:{hits[0]}", note
+
+
+def with_note(reason: str | None, note: str | None) -> str | None:
+    if not note:
+        return reason
+    return f"{reason}; {note}" if reason else note
+
+
 def field_rows() -> list[dict]:
     rows = []
     for spec in FIELD_ROWS:
         override = spec.get("ours")
-        found = struct_field(spec["struct"], spec["rust"])
+        note = None
         if override:
-            found = (override[1], "Option<")
-        if found is None:
-            rows.append(
-                dict(
-                    id=spec["id"],
-                    layer="field",
-                    name=spec["name"],
-                    source=RECORD_SOURCE,
-                    ours=None,
-                    status="MISSING",
-                    reason=f"o struct {spec['struct']} não declara {spec['rust']}",
+            ours, note = resolve(*override)
+            if ours is None:
+                rows.append(
+                    dict(
+                        id=spec["id"],
+                        layer="field",
+                        name=spec["name"],
+                        source=RECORD_SOURCE,
+                        ours=None,
+                        status="MISSING",
+                        reason=note,
+                    )
                 )
-            )
-            continue
-        line, declared = found
-        ours = (
-            f"{override[0]}:{override[1]}"
-            if override
-            else f"crates/epomaker-registry/src/lib.rs:{line}"
-        )
+                continue
+            declared = "Option<"
+        else:
+            found = struct_field(spec["struct"], spec["rust"])
+            if found is None:
+                rows.append(
+                    dict(
+                        id=spec["id"],
+                        layer="field",
+                        name=spec["name"],
+                        source=RECORD_SOURCE,
+                        ours=None,
+                        status="MISSING",
+                        reason=f"o struct {spec['struct']} não declara {spec['rust']}",
+                    )
+                )
+                continue
+            line, declared = found
+            ours = f"crates/epomaker-registry/src/lib.rs:{line}"
         label = spec.get("declared") or (
             "Option" if "Option<" in declared else "obrigatório"
         )
@@ -459,10 +505,11 @@ def field_rows() -> list[dict]:
                     source=RECORD_SOURCE,
                     ours=ours,
                     status="PARTIAL",
-                    reason=(
+                    reason=with_note(
                         f"campo presente ({label}), "
                         f"mas {spec['name']} vem null na HE65 V2 (productNum "
-                        f"{HE65_PRODUCT_NUM})"
+                        f"{HE65_PRODUCT_NUM})",
+                        note,
                     ),
                 )
             )
@@ -475,10 +522,11 @@ def field_rows() -> list[dict]:
                 source=RECORD_SOURCE,
                 ours=ours,
                 status="COVERED",
-                reason=(
+                reason=with_note(
                     f"campo presente ({label}); "
                     f"valor na HE65 V2: {short(value)}"
-                    + (f" ({spec['note']})" if spec.get("note") else "")
+                    + (f" ({spec['note']})" if spec.get("note") else ""),
+                    note,
                 ),
             )
         )
@@ -492,7 +540,7 @@ INTERACTIONS: dict[int, dict] = {
     1: dict(
         slug="click_key_to_remap",
         status="COVERED",
-        ours=("crates/epomaker-gui/src/keyboard.rs", 1228, "response.clicked()"),
+        ours=("crates/epomaker-gui/src/keyboard.rs", "response.clicked()"),
         reason="clique na tecla seleciona o slot e o editor troca o uso pela paleta",
     ),
     2: dict(
@@ -542,7 +590,7 @@ INTERACTIONS: dict[int, dict] = {
     9: dict(
         slug="enter_escape_inline_edit",
         status="PARTIAL",
-        ours=("crates/epomaker-gui/src/keyboard.rs", 743, "response.changed()"),
+        ours=("crates/epomaker-gui/src/keyboard.rs", "response.changed()"),
         reason="a edição aplica a cada tecla digitada (changed()); não existe "
         "Enter para confirmar nem Escape para cancelar",
     ),
@@ -581,7 +629,7 @@ INTERACTIONS: dict[int, dict] = {
     15: dict(
         slug="language_dropdown",
         status="PARTIAL",
-        ours=("crates/epomaker-gui/src/screen_page.rs", 922, "ComboBox::from_id_salt"),
+        ours=("crates/epomaker-gui/src/screen_page.rs", "ComboBox::from_id_salt"),
         reason="só o idioma do painel OLED tem dropdown; a interface é PT-BR fixa",
     ),
 }
@@ -603,9 +651,14 @@ def interaction_rows() -> list[dict]:
     for item in items:
         spec = INTERACTIONS[item["n"]]
         ours = None
+        reason = spec["reason"]
+        status = spec["status"]
         if spec["ours"]:
-            path, line, _token = spec["ours"]
-            ours = f"{path}:{line}"
+            ours, note = resolve(*spec["ours"])
+            if ours is None:
+                status, reason = "MISSING", note
+            else:
+                reason = with_note(reason, note)
         rows.append(
             dict(
                 id=f"interaction.{spec['slug']}",
@@ -613,8 +666,8 @@ def interaction_rows() -> list[dict]:
                 name=item["name"],
                 source=source_of(item["evidence"]),
                 ours=ours,
-                status=spec["status"],
-                reason=spec["reason"],
+                status=status,
+                reason=reason,
             )
         )
     return rows
@@ -627,26 +680,26 @@ VALIDATIONS: dict[int, dict] = {
     1: dict(
         slug="macro_budget",
         status="PARTIAL",
-        ours=("crates/epomaker-gui/src/macros.rs", 108, "MAX_EVENTS"),
+        ours=("crates/epomaker-gui/src/macros.rs", "MAX_EVENTS"),
         reason="nosso limite é 63 eventos em 256 B por slot; o fornecedor mede "
         "um orçamento de 248 unidades (tecla 1, posição 3, delay 1 ou 3)",
     ),
     2: dict(
         slug="macro_loop_range",
         status="COVERED",
-        ours=("crates/epomaker-gui/src/macros.rs", 105, "repeat == 0"),
+        ours=("crates/epomaker-gui/src/macros.rs", "repeat == 0"),
         reason="repeat é u16 e zero é recusado: 1..=65535, igual ao fornecedor",
     ),
     3: dict(
         slug="macro_event_delay_max",
         status="COVERED",
-        ours=("crates/royuan-codec/src/macro_edit.rs", 215, "delay_ms: u16"),
+        ours=("crates/royuan-codec/src/macro_edit.rs", "delay_ms: u16"),
         reason="delay do evento é u16 no registro: teto 65535 ms",
     ),
     4: dict(
         slug="combo_max_keys",
         status="PARTIAL",
-        ours=("crates/royuan-codec/src/keymap.rs", 152, "combo"),
+        ours=("crates/royuan-codec/src/keymap.rs", "Combo { first: u8, second: u8 }"),
         reason="nosso combo é um par de usages (2 teclas); o fornecedor permite 3",
     ),
     5: dict(
@@ -658,80 +711,82 @@ VALIDATIONS: dict[int, dict] = {
     ),
     6: dict(
         slug="scheme_name_length",
-        status="MISSING",
-        ours=None,
-        reason="o nome do macro não tem limite de caracteres; o fornecedor corta em 20",
+        status="COVERED",
+        ours=("crates/royuan-codec/src/macro_edit.rs", "name.chars().count() > MAX_NAME_CHARS"),
+        reason="o parser de texto do macro recusa name= acima de 20 caracteres "
+        "(MAX_NAME_CHARS), o mesmo corte do fornecedor (T.length>20)",
     ),
     7: dict(
         slug="dpi_stage_max",
         status="COVERED",
-        ours=("crates/epomaker-gui/src/mouse.rs", 270, "SLOT_COUNT"),
+        ours=("crates/epomaker-gui/src/mouse.rs", "SLOT_COUNT"),
         reason="dpi::SLOT_COUNT = 8 estágios, igual ao máximo do fornecedor",
     ),
     8: dict(
         slug="dpi_range_per_device",
         status="COVERED",
-        ours=("crates/epomaker-gui/src/mouse.rs", 238, "DpiRange"),
+        ours=("crates/epomaker-gui/src/mouse.rs", "DpiRange"),
         reason="DpiRange com min 50, step 50 e max vindo do sensor do modelo "
         "(exemplo do fornecedor: 50..24000/50)",
     ),
     9: dict(
         slug="travel_range_step",
         status="PARTIAL",
-        ours=("crates/epomaker-gui/src/magnetic_page.rs", 127, "range_gate"),
+        ours=("crates/epomaker-gui/src/magnetic_page.rs", "range_gate"),
         reason="nossa faixa é 0.1..=4.0 mm com passo 0.01; o fornecedor usa "
         "0.1..3.3 mm com passo 0.005",
     ),
     10: dict(
         slug="animation_frame_delay",
-        status="PARTIAL",
-        ours=("crates/epomaker-gui/src/screen.rs", 753, "delay_ms == 0"),
-        reason="aceitamos 1..=255 ms porque 0 é imagem estática; o fornecedor "
-        "satura a entrada em 0..255",
+        status="COVERED",
+        ours=("crates/royuan-codec/src/user_gif.rs", "if frame.delay_ms > MAX_FRAME_DELAY_MS"),
+        reason="0..=255 ms aceito nas duas famílias; acima de 255 é recusado "
+        "(MAX_FRAME_DELAY_MS), o mesmo teto que o fornecedor satura",
     ),
     11: dict(
         slug="animation_frame_max",
         status="COVERED",
-        ours=("crates/epomaker-gui/src/screen.rs", 797, "max_frames"),
+        ours=("crates/epomaker-gui/src/screen.rs", "max_frames"),
         reason="o painel aplica max_frames: 50 no 320x172 e teto 255 nos demais",
     ),
     12: dict(
         slug="gif_min_frames",
-        status="MISSING",
-        ours=None,
-        reason="animação é um diretório de PNG/JPEG e não exige 2 quadros; "
-        "nenhuma recusa de GIF de 1 quadro",
+        status="COVERED",
+        ours=("crates/royuan-codec/src/user_gif.rs", "if frame.frame_num < MIN_FRAMES"),
+        reason="encode_page recusa frame_num < 2 (MIN_FRAMES) nas duas famílias, "
+        "o mesmo piso do gerador do fornecedor",
     ),
     13: dict(
         slug="image_import_formats",
         status="PARTIAL",
-        ours=("crates/epomaker-gui/src/screen.rs", 534, "IMAGE_EXTENSIONS"),
+        ours=("crates/epomaker-gui/src/screen.rs", "IMAGE_EXTENSIONS"),
         reason="aceitamos PNG e JPEG; o fornecedor aceita image/* e decodifica "
         "só PNG/GIF",
     ),
     14: dict(
         slug="rgb_channel_range",
         status="COVERED",
-        ours=("crates/epomaker-gui/src/mouse.rs", 30, "DPI_PALETTE"),
+        ours=("crates/epomaker-gui/src/mouse.rs", "DPI_PALETTE"),
         reason="canais são u8 (0..=255) na paleta e nos pixels da tela",
     ),
     15: dict(
         slug="window_min_size_warning",
         status="PARTIAL",
-        ours=("crates/epomaker-gui/src/main.rs", 49, "min_inner_size"),
+        ours=("crates/epomaker-gui/src/main.rs", "min_inner_size"),
         reason="nossa janela mínima é 1024x680; o fornecedor avisa abaixo de 1280x720",
     ),
     16: dict(
         slug="fn_key_not_remappable",
-        status="MISSING",
-        ours=None,
-        reason="select_slot (keyboard.rs:1357) aceita o slot 71 como qualquer "
-        "outro; não há recusa da tecla Fn",
+        status="COVERED",
+        ours=("crates/epomaker-cli/src/region_path.rs", "if !royuan_codec::KeySlot::decode(current).is_fn()"),
+        reason="o apply por região (dry-run e escrita) recusa reescrever um slot "
+        "da camada base que decodifica como Fn ([0x0A,0x01,0,0]); o restore não "
+        "passa pelo portão de propósito",
     ),
     17: dict(
         slug="onboard_layers_per_device",
         status="PARTIAL",
-        ours=("crates/epomaker-gui/src/app.rs", 829, '"1", "2", "3", "4"'),
+        ours=("crates/epomaker-gui/src/app.rs", '"1", "2", "3", "4"'),
         reason="a GUI fixa 4 perfis (1..4); o registro tem 2, 4 ou 8 por modelo",
     ),
 }
@@ -743,9 +798,14 @@ def validation_rows() -> list[dict]:
     for item in items:
         spec = VALIDATIONS[item["n"]]
         ours = None
+        reason = spec["reason"]
+        status = spec["status"]
         if spec["ours"]:
-            path, line, _token = spec["ours"]
-            ours = f"{path}:{line}"
+            ours, note = resolve(*spec["ours"])
+            if ours is None:
+                status, reason = "MISSING", note
+            else:
+                reason = with_note(reason, note)
         rows.append(
             dict(
                 id=f"validation.{spec['slug']}",
@@ -753,8 +813,8 @@ def validation_rows() -> list[dict]:
                 name=item["rule"],
                 source=source_of(item["evidence"]),
                 ours=ours,
-                status=spec["status"],
-                reason=spec["reason"],
+                status=status,
+                reason=reason,
             )
         )
     return rows
@@ -764,6 +824,11 @@ def validation_rows() -> list[dict]:
 # verificacao (o extrator se reprova antes de escrever)
 # --------------------------------------------------------------------------
 def check_ours(rows: list[dict]) -> None:
+    """Sanidade da citação já resolvida: o caminho existe e a linha existe.
+
+    A linha foi calculada agora por `resolve`, procurando a agulha; aqui só se
+    confere que ela cai dentro do arquivo (defesa contra citação vazia).
+    """
     for row in rows:
         ours = row["ours"]
         if ours is None:
@@ -772,23 +837,10 @@ def check_ours(rows: list[dict]) -> None:
         path = ROOT / path_text
         if not path.is_file():
             raise SystemExit(f"{row['id']}: ours nao existe: {path_text}")
-        lines = path.read_text(encoding="utf-8").splitlines()
+        total = len(path.read_text(encoding="utf-8", errors="replace").splitlines())
         line = int(line_text)
-        if not 1 <= line <= len(lines):
-            raise SystemExit(f"{row['id']}: linha {line} fora de {path_text}")
-        token = None
-        for table in (INTERACTIONS, VALIDATIONS):
-            for spec in table.values():
-                if spec["ours"] and f"{spec['ours'][0]}:{spec['ours'][1]}" == ours:
-                    token = spec["ours"][2]
-        if token is None:
-            spec = next(spec for spec in FIELD_ROWS if spec["id"] == row["id"])
-            token = spec["ours"][2] if spec.get("ours") else spec["rust"]
-        if token not in lines[line - 1]:
-            raise SystemExit(
-                f"{row['id']}: {ours} nao contem {token!r} "
-                f"(linha: {lines[line - 1].strip()!r})"
-            )
+        if not 1 <= line <= total:
+            raise SystemExit(f"{row['id']}: linha {line} fora de {path_text} ({total})")
 
 
 def check_rows(rows: list[dict]) -> None:
