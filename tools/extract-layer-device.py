@@ -613,8 +613,9 @@ INTERACTIONS: dict[int, dict] = {
     12: dict(
         slug="canvas_context_menu",
         status="COVERED",
-        ours=("crates/epomaker-gui/src/keyboard.rs", "canvas::suppress_context_menu(ui.ctx())"),
-        reason="o botão direito sobre a placa é consumido antes de qualquer widget abrir menu",
+        ours=("crates/epomaker-gui/src/widgets/canvas/mod.rs", "pub fn suppress_context_menu"),
+        reason="o botão direito sobre a placa é consumido antes de qualquer widget abrir menu "
+        "(widgets::canvas::suppress_context_menu, chamado no canvas)",
     ),
     13: dict(
         slug="touch_drag_color_slider",
@@ -681,10 +682,11 @@ def interaction_rows() -> list[dict]:
 VALIDATIONS: dict[int, dict] = {
     1: dict(
         slug="macro_budget",
-        status="PARTIAL",
-        ours=("crates/epomaker-gui/src/macros.rs", "MAX_EVENTS"),
-        reason="nosso limite é 63 eventos em 256 B por slot; o fornecedor mede "
-        "um orçamento de 248 unidades (tecla 1, posição 3, delay 1 ou 3)",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/macros.rs", "pub const MACRO_BUDGET_UNITS"),
+        reason="o orçamento de 248 unidades do fornecedor é aplicado antes de gravar "
+        "(MacroBudget/check_budget: tecla 1, posição 3, delay 1 ou 3); MAX_EVENTS "
+        "continua como teto de armazenamento do slot, não como orçamento",
     ),
     2: dict(
         slug="macro_loop_range",
@@ -700,16 +702,17 @@ VALIDATIONS: dict[int, dict] = {
     ),
     4: dict(
         slug="combo_max_keys",
-        status="PARTIAL",
-        ours=("crates/royuan-codec/src/keymap.rs", "Combo { first: u8, second: u8 }"),
-        reason="nosso combo é um par de usages (2 teclas); o fornecedor permite 3",
+        status="COVERED",
+        ours=("crates/royuan-codec/src/keymap.rs", "pub struct KeyCombo"),
+        reason="KeyCombo carrega dois ou três usages contíguos [00 k1 k2 k3] com "
+        "recusa tipada (ComboError); a GUI edita na grade com COMBO_LIMIT = 3",
     ),
     5: dict(
         slug="text_macro_char_limit",
-        status="MISSING",
-        ours=None,
-        reason="não há macro de texto (1 ou 3 caracteres); o editor só grava "
-        "teclas, modificadores e delays",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/macros.rs", "pub struct TextStep"),
+        reason="TextStep aceita 1..=3 caracteres ASCII e expande em press/release; "
+        "não-ASCII é recusado, e o texto cabe também no orçamento de 248 unidades",
     ),
     6: dict(
         slug="scheme_name_length",
@@ -733,10 +736,11 @@ VALIDATIONS: dict[int, dict] = {
     ),
     9: dict(
         slug="travel_range_step",
-        status="PARTIAL",
-        ours=("crates/epomaker-gui/src/magnetic_page.rs", "range_gate"),
-        reason="nossa faixa é 0.1..=4.0 mm com passo 0.01; o fornecedor usa "
-        "0.1..3.3 mm com passo 0.005",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/magnetic_page.rs", "fn range_gate"),
+        reason="range_gate aplica 0,10..=3,30 mm e o passo 0,005 (ou o passo que o "
+        "modelo declara) ao travel, com erro tipado; o CLI 'advanced travel' usa o "
+        "mesmo teto de 3,3 mm",
     ),
     10: dict(
         slug="animation_frame_delay",
@@ -762,8 +766,9 @@ VALIDATIONS: dict[int, dict] = {
         slug="image_import_formats",
         status="PARTIAL",
         ours=("crates/epomaker-gui/src/screen.rs", "IMAGE_EXTENSIONS"),
-        reason="aceitamos PNG e JPEG; o fornecedor aceita image/* e decodifica "
-        "só PNG/GIF",
+        reason="aceitamos png/jpg/jpeg/bmp/gif por lista de extensões "
+        "(IMAGE_EXTENSIONS) e decodificamos PNG/BMP/GIF; não há o filtro image/* "
+        "por tipo MIME do fornecedor",
     ),
     14: dict(
         slug="rgb_channel_range",
@@ -773,9 +778,11 @@ VALIDATIONS: dict[int, dict] = {
     ),
     15: dict(
         slug="window_min_size_warning",
-        status="PARTIAL",
-        ours=("crates/epomaker-gui/src/main.rs", "min_inner_size"),
-        reason="nossa janela mínima é 1024x680; o fornecedor avisa abaixo de 1280x720",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/app.rs", "pub fn window_warning"),
+        reason="abaixo de 1280×720 a janela mostra o aviso advisory do fornecedor "
+        "(MIN_WINDOW/window_warning), com o tamanho atual e sem bloquear nada; o "
+        "mínimo arrastável continua 1024×680",
     ),
     16: dict(
         slug="fn_key_not_remappable",
@@ -787,9 +794,11 @@ VALIDATIONS: dict[int, dict] = {
     ),
     17: dict(
         slug="onboard_layers_per_device",
-        status="PARTIAL",
-        ours=("crates/epomaker-gui/src/app.rs", '"1", "2", "3", "4"'),
-        reason="a GUI fixa 4 perfis (1..4); o registro tem 2, 4 ou 8 por modelo",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/profile_presets.rs", "pub fn profile_count_for_usb"),
+        reason="o número de perfis onboard vem do profileCount do modelo "
+        "(ProfileCount/profile_count_for_usb): 2, 4 ou 8 conforme o registro; par "
+        "ambíguo mostra o maior e diz o motivo, sem fixar 4",
     ),
 }
 

@@ -1426,6 +1426,134 @@ CORRECTIONS = [
 # "sem desenho") não vença um controle que hoje existe. Cada âncora é resolvida
 # na extração: literal/símbolo que sumir vira MISSING (lost), nunca linha morta.
 CURRENT_RULES = [
+    # ---- onda final: aviso de janela, timing da tela, contador de slots,
+    # parâmetros genéricos, cabeçalho da imagem, rótulo de efeito e salvar
+    # global. Vem ANTES de todas as tabelas: motivo vencido ("não há aviso",
+    # "sem contador", "sem parâmetros") não pode vencer controle que já existe.
+    (r"(?i)^(?:⚠️ )?(window size is too small.*|the current window size is too small.*|"
+     r"the window size may continue to shrink.*|switch to a larger display.*|current size)$",
+     ("COVERED", ours_symbol("app.rs", "pub fn window_warning"),
+      "banner de janela abaixo de 1280×720 (app::MIN_WINDOW/window_warning): mostra o "
+      "tamanho atual e avisa que os painéis ficam cortados ou rolam, como o fornecedor, "
+      "sem bloquear nada")),
+    (r"(?i)^(check window|still continue)$",
+     ("PARTIAL", ours_symbol("app.rs", "pub fn window_warning"),
+      "o aviso é um banner que não bloqueia e informa o tamanho (window_warning); não há "
+      "diálogo com os botões 'Check Window'/'Still continue' para clicar")),
+    (r"(?i)^(zoom in|zoom out|press ctrl \+ .*)$",
+     ("MISSING", None,
+      "zoom de página (Ctrl +/-) é do renderer web; a GUI egui não tem zoom de página — "
+      "o tamanho da janela tem aviso próprio (app::window_warning)")),
+    (r"(?i)^(key has been modified|key modified\. please click the save button|"
+     r"key deleted\. please click the save button|key is full)$",
+     ("COVERED", ours_symbol("perkey.rs", "pub fn slot_counter_line"),
+      "o estado 'alterações pendentes' fica na barra até o Confirmar e o editor mostra o "
+      "contador de slots por camada, 'camada N · X de Y slots' "
+      "(perkey::slot_counter_line/filled_in_layer/slot_total); a macro mostra o orçamento "
+      "usado/limite (MacroBudget) e recusa o slot cheio antes de gravar")),
+    (r"(?i)^(please save the keys.*|the current scheme is unsaved.*|"
+     r"unsaved modifications detected.*)$",
+     ("PARTIAL", ours("keyboard.rs", "Alterações pendentes"),
+      "o estado 'alterações pendentes' e o contador de slots existem, mas não há diálogo "
+      "que bloqueie sair ou adicionar outra tecla antes de salvar, como o fornecedor pede")),
+    (r"(?i)^(advanced options|advanced setting|parameter settings|performance setting|settings|"
+     r"increasing the key debouncing time.*)$",
+     ("COVERED", ours_symbol("settings_page.rs", "pub(crate) const SETTING_FIELDS"),
+      "a aba Ajustes tem a tabela 'Parâmetros genéricos': os seis campos que o modelo já lê "
+      "e escreve, com faixa, GET/SET, estado lido e filtro por nome/faixa "
+      "(SettingFieldSpec/SETTING_FIELDS/setting_fields) — nenhum campo inventado")),
+    (r"(?i)^(screen playback mode|click to switch|loop playback|playback method|switch playback)$",
+     ("PARTIAL", ours_symbol("screen.rs", "pub const IMAGE_HEADER"),
+      "o cabeçalho de imagem tem 7 campos (IMAGE_HEADER: cmd, quadro, total, atraso, "
+      "página LE16, len, ck) e nenhum byte de modo ou laço (header_has_mode_byte=false); "
+      "a aba mostra a tabela e declara a ausência, e taxa/ciclo vêm de set_timing")),
+    (r"(?i)^rainbow wave sweeps all keys.*$",
+     ("PARTIAL", ours_symbol("light_page.rs", "pub fn pair_label"),
+      "descrição do efeito arco-íris (Onda + RANDOM_COLOR_FLAG): o seletor lista o efeito "
+      "com nome do fornecedor, chave do codec e id (EffectOption::pair_label), mas não "
+      "reproduz a descrição longa como texto da tela")),
+    (r"(?i)^lighting effect$",
+     ("COVERED", ours_symbol("light_page.rs", "pub fn pair_label"),
+      "todo efeito é rotulado com nome do fornecedor + chave do codec + id "
+      "(EffectOption::pair_label) e a obra salva leva a mesma identidade "
+      "(effectlib::EffectEntry::identity_label), nunca 'id N'")),
+    (r"(?i)^(\*?\s*please click the save button to save the scheme after setting is complete|"
+     r"save|save failed|saved successfully|save configuration)$",
+     ("COVERED", ours_symbol("localsettings_page.rs", "global_save_card"),
+      "o cartão 'Salvar esquema completo' grava as seis áreas do modelo no mesmo "
+      "SchemaStore em dois gestos (global_save_card/global_save_step), com estado de "
+      "sucesso e de falha no próprio cartão")),
+    (r"(?i)^save fn configuration$",
+     ("PARTIAL", ours_symbol("localsettings_page.rs", "global_save_card"),
+      "o salvar global cobre as seis áreas de Ajustes; a configuração Fn vai à placa pelo "
+      "fluxo da aba Fn, sem esquema nomeado próprio")),
+    (r"(?i)^save method.*auto save$",
+     ("PARTIAL", ours_symbol("localschemas.rs", "pub fn autosave"),
+      "o esquema nomeado grava por autosave a cada mudança (SchemaStore::autosave) e o "
+      "salvar completo é manual em dois gestos; não há seletor 'método de salvamento'")),
+    (r"(?i)^(count|delay|interval|ms|time|frame rate|image interval)$|^(帧数|图片间隔)$",
+     ("COVERED", ours_symbol("screen.rs", "pub fn set_timing"),
+      "o cartão de reprodução mostra N quadros, atraso por quadro em ms, taxa derivada e "
+      "duração de um ciclo (SetTiming/set_timing), tudo derivado do cabeçalho real")),
+    (r"(?i)^(minutes|分钟)$",
+     ("COVERED", ours("settings.rs", "sleeptime := {}/{}/{}/{} min"),
+      "a unidade em minutos é a do sleeptime: quatro temporizadores em min em Ajustes "
+      "(SettingKnob::SleepTime)")),
+    (r"(?i)^(loop time|循环时间)$",
+     ("PARTIAL", ours_symbol("screen.rs", "pub fn set_timing"),
+      "não há byte de laço no cabeçalho (header_has_mode_byte=false); a tela mostra a "
+      "duração de um ciclo derivada do atraso (set_timing) e declara a ausência da contagem")),
+    (r"(?i)^(page|页)$",
+     ("PARTIAL", ours_symbol("screen.rs", "pub const IMAGE_HEADER"),
+      "a página do cabeçalho (LE16) é calculada e aparece na tabela de bytes; não há "
+      "controle de paginação na tela")),
+    (r"(?i)^(size|尺寸)$",
+     ("PARTIAL", ours_symbol("screen.rs", "pub fn panel_for"),
+      "a geometria publicada (320×172, 240×240, 394×142) é validada na importação "
+      "(panel_for); não há editor de tamanho — a imagem manda")),
+    (r"(?i)^(seconds|秒)$",
+     ("PARTIAL", ours("settings_page.rs", "Os minutos são convertidos para segundos no frame"),
+      "o sleeptime edita minutos e o frame leva segundos; não há campo de segundos na UI")),
+    (r"(?i)^(name|rename|rename successful|name cannot be empty|"
+     r"the name cannot exceed 20 characters)$",
+     ("COVERED", ours_symbol("localschemas.rs", "pub fn rename"),
+      "o esquema nomeado cria e renomeia com validação: vazio recusado e teto de 20 "
+      "caracteres (localschemas::name_error/rename; cartão 'Esquemas nomeados')")),
+    (r"(?i)^new$",
+     ("COVERED", ours_symbol("localschemas.rs", "pub fn create(&mut self, name: &str)"),
+      "o cartão 'Esquemas nomeados' cria um esquema com nome provisório "
+      "(SchemaStore::create), edita nome/descrição e grava por autosave")),
+    (r"(?i)^new fn config$",
+     ("PARTIAL", ours_symbol("localschemas.rs", "pub fn create(&mut self, name: &str)"),
+      "o SchemaStore cria esquema nomeado das seis áreas de Ajustes; uma configuração Fn "
+      "nomeada própria não existe — a camada Fn vai à placa pela aba Fn")),
+    (r"(?i)^(static layer|dynamic layer)$|^(静态图层|动态图层)$",
+     ("PARTIAL", ours_symbol("screen_canvas.rs", "pub struct ScreenCanvas"),
+      "a prancheta de pixels da TELA existe (ScreenCanvas/CanvasFrame: pincel, borracha, "
+      "balde, quadros e ClearAllGuard); ela pinta um plano só, sem as camadas estática e "
+      "dinâmica que o editor do fornecedor separa")),
+    (r"(?i)^please switch to custom mode first$",
+     ("PARTIAL", ours_symbol("calibration_page.rs", "SENSITIVITY_PRESETS"),
+      "o modo Custom de KeyMagnetismMode existe (código 3) e os três presets gravam o "
+      "modo; a tela não exige trocar para Custom antes de editar, porque edita campo a campo")),
+    (r"(?i)^sensitive$",
+     ("MISSING", None,
+      "preset 'Sensitive' do fornecedor: nossos três presets são Comfort/Game/Office "
+      "(SENSITIVITY_PRESETS) e o modo Sensitive do codec é o do preset Office — não há "
+      "entrada com esse nome")),
+    (r"(?i)^ultimate lighting atmosphere$",
+     ("MISSING", None,
+      "efeito de atmosfera do fornecedor sem par entre as 26 identidades do codec "
+      "(royuan_codec::effects::Effect); a aba não inventa modo")),
+    (r"(?i)^when turned on, the sensor.*$",
+     ("PARTIAL", ours_symbol("mouse_page.rs", "Painel de desempenho"),
+      "o painel de desempenho tem seis campos (resposta, ângulo, tiro contínuo, roda, "
+      "kill mode, perfil), mas não o toggle de desempenho máximo do sensor (menos "
+      "latência, mais consumo)")),
+    (r"(?i)^restore board$|^恢复画板$",
+     ("PARTIAL", ours_symbol("screen_canvas.rs", "pub struct ClearAllGuard"),
+      "a prancheta tem ClearAllGuard: limpar exige armar; não há 'Restaurar quadro' "
+      "depois de limpar (a limpeza devolve preto e não guarda o anterior)")),
     # ---- luz lateral (SET_SLEDPARAM 0x08 / leitura 0x88)
     (r"(?i)^(sled[ _]|side light$)", ("COVERED", ours_symbol("light_page.rs", "pub struct SledDraft"),
                  "cartão de luz lateral da sub-aba Light Edit (SledDraft/SledPlan): "
@@ -1507,7 +1635,7 @@ CURRENT_RULES = [
       "(screen_artlib::ScreenArtDoc::save); gravar depois de editar é o mesmo "
       "'Salvar obra', e a falha vira mensagem da tela")),
     (r"(?i)^no frame data to save$",
-     ("PARTIAL", ours_symbol("screen_artlib.rs", "pub struct ScreenCanvas"),
+     ("PARTIAL", ours_symbol("screen_canvas.rs", "pub struct ScreenCanvas"),
       "a prancheta nunca fica sem quadro (limpar devolve preto) e a arte nunca "
       "fica vazia; não há recusa própria de 'sem dados de quadro'")),
     (r"(?i)^screen$",
@@ -1896,10 +2024,10 @@ RULES = (CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RU
     (r"动画|Animation|animat|^帧|Frame Rate|Add Frame|Remove Frame|Copy Previous|Undo|Redo|Brush|Eraser|"
      r"画笔|橡皮擦|画板|Drawing Board|清空当前帧|删除所有帧|自动补帧|自动生成帧|Save Image|Save Animation|"
      r"Image Name|Animation Name|New Image|New Animation|静态图层|动态图层|Static Layer|Dynamic Layer",
-     ("PARTIAL", ours("screen_page.rs", "Enviar animação…"),
-      "a tela envia quadros PNG/JPEG/GIF de arquivo e a prancheta por tecla importa PNG/BMP/GIF "
-      "para o rascunho (prancheta_import::load/apply); a prancha de desenho da TELA (pincel, "
-      "borracha, quadros pintados) não existe")),
+     ("PARTIAL", ours_symbol("screen_canvas.rs", "pub struct ScreenCanvas"),
+      "a prancheta de pixels da TELA existe (screen_canvas::ScreenCanvas/CanvasFrame: "
+      "pincel, borracha, balde, quadros e ClearAllGuard); a unidade pede um recurso que "
+      "ela ainda não tem (camada estática/dinâmica, restaurar quadro ou taxa por quadro)")),
     (r"循环播放|Loop Playback|^Loop$|播放方式|Playback Method|切换播放|Switch Playback|"
      r"屏幕播放方式|Screen Playback Mode|Click to Switch", ("PARTIAL", ours(
          "screen_page.rs", "delay por quadro (ms)"), "a animação sai com delay por quadro; sem modos de reprodução no painel")),
@@ -1921,8 +2049,10 @@ RULES = (CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RU
      r"ECG|心跳|心电图|音乐节拍|北极光|彩虹|深海|火焰|银河|冰霜|熔岩|矩阵|太空|萤火虫|双星|像素烟花|"
      r"^Wave$|^Steady$|^Breathing$|^Custom \d$|^Off$|^Always On$",
      ("MISSING", None, "rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)")),
-    (r"省电|Power Saving|低功耗|Low Power", ("MISSING", None,
-                                             "a aba Iluminação não tem modo de economia de energia nem bloqueio de edição nesse modo")),
+    (r"省电|Power Saving|低功耗|Low Power", ("PARTIAL", ours_symbol("light_page.rs", "PowerSaveReadOnly"),
+                                             "power save existe (leitura 0x85 no gen2, escrita "
+                                             "0x06 no yc500), mas a aba não tem botão de modo "
+                                             "nem bloqueia a edição durante ele")),
 
     # ---------------- magnetic switches ----------------
     (r"行程|travel|Travel|触发点|Trigger point|Trigger Stroke|^RT |RT行程|Rapid Trigger|死区|Dead ?[Zz]one|"
@@ -2044,11 +2174,16 @@ RULES = (CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RU
      ("PARTIAL", ours("keyboard.rs", "Tipo de switch"),
       "o tipo é escolhido na legenda a partir dos modelos que o registro declara; atribuir "
       "tipo por tecla não existe, porque o firmware não informa o tipo de cada uma")),
-    (r"Adjust the time for triggering|"
-     r"Click to toggle continuous|Hold key for continuous|^Release$|^Disabled$|"
-     r"切换开关文本|按住按键则按键持续触发|^抬起$",
+    (r"Adjust the time for triggering|^Release$|^抬起$|^调整触发时间$",
+     ("COVERED", ours_symbol("dks_editor.rs", "pub struct DksDraft"),
+      "os limiares make/break do DKS são editáveis em mm com validação de sobreposição "
+      "e cobertura (dks_editor::DksDraft/dks_card), e o MT tem alvo e janela em "
+      "advanced_form")),
+    (r"Click to toggle continuous|Hold key for continuous|^Disabled$|"
+     r"切换开关文本|按住按键则按键持续触发",
      ("PARTIAL", ours("keyboard.rs", "duas funções numa tecla"),
-      "só a decodificação do valor especial existe; os diálogos de DKS/MT não")),
+      "DKS e MT têm formulário (dks_editor/advanced_form); a alternância 'click to "
+      "toggle continuous' e o texto de troca não têm campo próprio")),
     (r"Don't switch|Skip Tutorial|Need help|Open Settings|Go to Windows settings|"
      r"To ensure this feature|Reset All Layouts|Compatible apps|Adjust Priority|Don't remind",
      OOS_WIN),
@@ -2075,7 +2210,10 @@ RULES = (CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RU
     (r"Successfully loaded to canvas|loaded to canvas|Please save after editing the canvas",
      ("PARTIAL", ours("screen_page.rs", "Imagem na tela"), "carregamos a imagem para preview, sem canvas de desenho")),
     (r"When enabled, all settings will be applied|applied immediately", ("PARTIAL", ours(
-        "localsettings_page.rs", "Exportar cópia"), "nada é aplicado sem confirmação; não há 'auto-save' de esquema")),
+        "localsettings_page.rs", "Exportar cópia"),
+        "as escritas na placa sempre passam pelo Confirmar (writeflow), sem o modo "
+        "'aplicar imediatamente'; o rascunho do esquema nomeado tem autosave "
+        "(SchemaStore::autosave), que não é o mesmo toggle")),
     (r"Compatible with multiple platforms|smooth cross-server", OOS_PROMO),
 
     # ---------------- switch catalog (last: everything else wins) ----------------
@@ -2095,6 +2233,33 @@ RULES = (CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RU
 # "not established by rule" in the report instead of being hidden.
 DEFAULT_REASON = "nenhuma regra casou: rótulo do app oficial sem equivalente localizado nesta GUI"
 
+# Chaves duplicadas do dicionário do fornecedor cujo TEXTO colide com o de outra
+# tela: a decisão registrada vale para a CHAVE, não para o texto. Sem esta
+# tabela, `rename` (galeria da community) herdaria o rename do esquema local,
+# `lightSync_label_size` (LightSync) herdaria a geometria da tela e `Effect Loop`
+# (tecla de ciclo) herdaria o rótulo do efeito. São as únicas chaves que colidem
+# com regras desta onda; o texto delas é o mesmo das canônicas.
+KEY_DECISIONS = {
+    "rename": (
+        "OUT_OF_SCOPE",
+        None,
+        "community/galeria do fornecedor: sem nuvem, decisão em about_page.rs",
+    ),
+    "lightSync_label_size": (
+        "OUT_OF_SCOPE",
+        None,
+        "LightSync (灯光协同) sincroniza a luz entre dois dispositivos — exige um "
+        "segundo teclado/mouse no mesmo PC (hardware de terceiro); decisão registrada: "
+        "fora do escopo",
+    ),
+    "Effect Loop": (
+        "OUT_OF_SCOPE",
+        None,
+        "tecla de ciclo/direção do fornecedor (brilho, cor, efeito, sentido), não um "
+        "modo; o efeito é escolhido direto no combo de 26 ids de effects.rs",
+    ),
+}
+
 
 def classify(key, english):
     """(status, ours, reason, matched, lost).
@@ -2104,6 +2269,9 @@ def classify(key, english):
     de sondas mortas do relatório.
     """
     haystack = key + "\n" + english
+    if key in KEY_DECISIONS:
+        status, _our_ref, reason = KEY_DECISIONS[key]
+        return status, None, reason, True, False
     for pattern, rule in RULES:
         if re.search(pattern, haystack, re.M):
             status, our_ref, reason = rule

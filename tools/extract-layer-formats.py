@@ -352,15 +352,17 @@ SERIALVALID_VERDICT = {
         "caracteres (não bytes)",
     ),
     "V07": (
-        "PARTIAL",
-        ("crates/epomaker-cli/src/mouse_cmd.rs", "--dpi-step 0"),
-        "temos passo único por modelo (--dpi-step, padrão 50); falta a tabela por sensor (PAW3955/PAW3311) "
-        "e o override dpiStepRanges",
+        "COVERED",
+        ("crates/royuan-codec/src/dpi.rs", "pub fn step_for"),
+        "o passo vem do sensor e das dpiStepRanges do modelo (DpiSetting::step_for), com "
+        "override por --range no 'advanced dpi'; o --dpi-step do comando mouse continua "
+        "como ajuste manual",
     ),
     "V08": (
         "PARTIAL",
         ("crates/epomaker-cli/src/mouse_cmd.rs", "args.dpi.range()"),
-        "a faixa vem de --dpi-min/--dpi-max (padrão 50..12000), não do registro do modelo (50..52000 quando ausente)",
+        "o comando mouse parte de --dpi-min/--dpi-max (padrão 50..12000), não da faixa do "
+        "modelo; o 'advanced dpi' já parte do teto do registro (50..52000)",
     ),
     "V09": (
         "PARTIAL",
@@ -368,10 +370,11 @@ SERIALVALID_VERDICT = {
         "aceitamos u16 minutos sem faixa min/max do modelo; a conversão segundos→minutos existe no protocolo",
     ),
     "V10": (
-        "PARTIAL",
-        ("crates/epomaker-cli/src/magnetic_cmd.rs", "mm_to_counts(change.mm"),
-        "faixa única 0.10..=4.00 mm por campo (travel/lift/RT/deadzone); falta o teto global de 3.3 mm "
-        "e o step por modelo do travelSetting",
+        "COVERED",
+        ("crates/epomaker-cli/src/advanced_cmd.rs", "TravelSetting::vendor_default()"),
+        "o 'advanced travel' usa a faixa 0.10..=3.30 mm com passo 0.005 e aceita o passo do "
+        "modelo (--model-step); o comando magnético converte com a precisão do modelo "
+        "(mm_to_counts/model.precision)",
     ),
     "V11": ("OUT_OF_SCOPE", None, "só existe no caminho de upgrade de firmware (DFU), que é recusado"),
     "V12": ("OUT_OF_SCOPE", None, "parser de version_str do upgrade de firmware (DFU), que é recusado"),
