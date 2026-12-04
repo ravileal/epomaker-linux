@@ -1,5 +1,7 @@
-//! The lighting screen (`灯光设置`): effect, speed, brightness, colour, presets
-//! and per-key paint.
+//! The lighting screen (`灯光设置`): the three sub-tabs of the official app —
+//! **Light** (the 5×4 vendor effect grid, brightness, speed, play mode, colour),
+//! **Light Edit** (the advanced fields: option nibble, flags, side light, power
+//! save and per-key paint) and **My Works** (the create-only effect library).
 //!
 //! Everything this page can offer is assembled from the codec the CLI already
 //! uses — [`royuan_codec::led::LedParam`] for the `SET_LEDPARAM` frame,
@@ -24,7 +26,8 @@
 //!   other bit from a prior `0x86` read) and a read only on gen2
 //!   (`GET_LEDONOFF 0x85`) — the gen2 switch is drawn disabled instead of
 //!   pretending a setter exists;
-//! * "random colour" is the `SET_LEDPARAM` flags nibble 8, not an effect mode;
+//! * "Shining" (`炫彩`) is the `SET_LEDPARAM` flags nibble 8, not an effect
+//!   mode; "Cor personalizada" is flags 7 plus the RGB the packet carries;
 //! * [`LightPlan::read_state`] still refuses `GET_LEDPARAM` (0x87), so the main
 //!   "estado atual" is shown as *not read*, never as a guess;
 //! * a per-key plan is refused before it exists: the registry has no key→LED
@@ -36,6 +39,7 @@
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use crate::effectlib;
 use crate::widgets::canvas;
 use royuan_codec::effects::{self, Effect as CodecEffect, SledEffect};
 use royuan_codec::kboption::{self, Yc500KbOption};
@@ -52,8 +56,204 @@ pub const EFFECT_COUNT: u8 = 26;
 pub const RANDOM_COLOR_FLAG: u8 = 8;
 /// Host speed scale: 0 is the slowest, 4 the fastest; the wire inverts it.
 pub const SPEED_MAX: u8 = 4;
-/// Brightness is a raw byte on the wire.
+/// Brightness is a raw byte on the wire **for the side light**; the main
+/// backlight uses the vendor's 0..=4 level scale below.
 pub const BRIGHTNESS_MAX: u8 = 255;
+/// Teto do nível de brilho do fornecedor: 0 é `Escuro`, 4 é `Brilho`.
+pub const BRIGHTNESS_LEVEL_MAX: u8 = 4;
+/// A escala 0..=4 do `Light Brightness` → byte do fio do `SET_LEDPARAM`.
+///
+/// O registro do dispositivo declara `defaultLightValues.lightBright: 4` e a
+/// tabela de luz da placa dá `亮度_max` (brightness max) por modelo; nas duas
+/// famílias ROYUAN desta tela o byte vai **direto**, 0..=4
+/// (`re/analysis/he65v2/web/_src/PROTOCOL.md`: "Brightness direct, 0..4 on most
+/// boards"). A tabela escrita aqui é o contrato da tela: ela nomeia os cinco
+/// níveis e prova que nenhum byte cru (0..=255) chega ao frame. Uma leitura
+/// fora de 0..=4 não é encaixada em nenhum nível — vira `None` e a tela mostra
+/// o byte como veio.
+pub const BRIGHTNESS_LEVELS: [u8; 5] = [0, 1, 2, 3, 4];
+/// O byte do fio para um nível da escala do fornecedor, recusando 5+.
+pub fn brightness_byte(level: u8) -> Result<u8, LightError> {
+    if level > BRIGHTNESS_LEVEL_MAX {
+        return Err(LightError::FieldRange {
+            field: LightField::Brightness,
+            value: u16::from(level),
+            max: BRIGHTNESS_LEVEL_MAX,
+        });
+    }
+    Ok(BRIGHTNESS_LEVELS[usize::from(level)])
+}
+/// O nível 0..=4 de um byte lido do fio; `None` quando o byte está fora da
+/// escala (nunca um clamp silencioso).
+pub fn brightness_level(byte: u8) -> Option<u8> {
+    BRIGHTNESS_LEVELS
+        .iter()
+        .position(|candidate| *candidate == byte)
+        .map(|index| index as u8)
+}
+/// O nome que a tela mostra para um nível; os extremos são as palavras do
+/// fornecedor (`暗` / `亮` → Escuro / Brilho).
+pub fn brightness_name(level: u8) -> &'static str {
+    match level {
+        0 => "Escuro",
+        1 => "Baixo",
+        2 => "Médio",
+        3 => "Alto",
+        4 => "Brilho",
+        _ => "fora da escala",
+    }
+}
+
+/// A grade do fornecedor, na ordem em que o app oficial desenha os 20 botões
+/// (`shots/02-lighting.png`, aba Light Settings › Light), 5 colunas × 4 linhas.
+///
+/// Os nomes são os rótulos ingleses do vendor; [`effect_cell`] os resolve pela
+/// identidade do codec ([`CodecEffect::from_label`] normaliza caixa e espaços).
+pub const VENDOR_EFFECT_GRID: [&str; 20] = [
+    "Wave",
+    "Ripple",
+    "Starlight",
+    "Stream",
+    "Shadow",
+    "Mountain Wave",
+    "Sine Wave",
+    "Color Spring",
+    "Traceless Snowstep",
+    "Flower Wave",
+    "Kill Two Birds",
+    "Circle Wave",
+    "Colorful Cross",
+    "Snow Fall",
+    "Meteor",
+    "Always On",
+    "Dynamic Breathing",
+    "Spectrum Cycle",
+    "Custom",
+    "Music Follow",
+];
+
+/// Quantas colunas a grade do fornecedor desenha; 20 nomes / 5 = 4 linhas.
+pub const VENDOR_GRID_COLUMNS: usize = 5;
+
+/// Um botão da grade: o rótulo do vendor, a identidade do codec que ele nomeia
+/// e o id de fio na família atual — ou o motivo de estar desabilitado.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EffectCell {
+    pub vendor: &'static str,
+    pub effect: Option<CodecEffect>,
+    pub id: Option<u8>,
+    /// `Some(motivo)` quando o botão aparece desabilitado; nunca escondido.
+    pub disabled: Option<String>,
+}
+
+impl EffectCell {
+    /// Whether the button can be pressed for this family.
+    pub fn available(&self) -> bool {
+        self.disabled.is_none() && self.id.is_some()
+    }
+
+    /// Resolve a cell from the identity **and** the id that would go on the
+    /// wire, so a table that hands over the wrong family's id (for example the
+    /// base id 25 of `LightUserColor`, which yc500 sends as 66) is caught here
+    /// and drawn disabled instead of sending a byte the board never accepts.
+    pub fn resolve(
+        family: Family,
+        vendor: &'static str,
+        effect: Option<CodecEffect>,
+        id: Option<u8>,
+    ) -> Self {
+        let Some(effect) = effect else {
+            return Self {
+                vendor,
+                effect: None,
+                id: None,
+                disabled: Some(format!(
+                    "\"{vendor}\" não é uma identidade do codec; o botão fica desabilitado em vez \
+                     de inventar um modo"
+                )),
+            };
+        };
+        let Some(id) = id else {
+            return Self {
+                vendor,
+                effect: Some(effect),
+                id: None,
+                disabled: Some(format!(
+                    "{} não tem id de fio nesta família; desabilitado, nunca remapeado",
+                    effect.en()
+                )),
+            };
+        };
+        if !CodecEffect::accepts(family, id) {
+            return Self {
+                vendor,
+                effect: Some(effect),
+                id: None,
+                disabled: Some(format!(
+                    "{} (id {id}) não existe na tabela do {} (ids {}); desabilitado, nunca \
+                     remapeado",
+                    effect.en(),
+                    family.name(),
+                    effects::mode_range(family)
+                )),
+            };
+        }
+        Self {
+            vendor,
+            effect: Some(effect),
+            id: Some(id),
+            disabled: None,
+        }
+    }
+}
+
+/// One vendor-grid button, resolved for `family`.
+pub fn effect_cell(family: Family, vendor: &'static str) -> EffectCell {
+    match CodecEffect::from_label(vendor) {
+        Some(effect) => EffectCell::resolve(family, vendor, Some(effect), Some(effect.id(family))),
+        None => EffectCell::resolve(family, vendor, None, None),
+    }
+}
+
+/// The 20 vendor buttons, in the official app's order, for one family.
+pub fn vendor_grid(family: Family) -> Vec<EffectCell> {
+    VENDOR_EFFECT_GRID
+        .iter()
+        .map(|vendor| effect_cell(family, vendor))
+        .collect()
+}
+
+/// The three sub-tabs of the official screen (`Light` / `Light Edit` /
+/// `My Works`), in that order. They are drawn before any board check, so the
+/// empty screen still shows them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LightTab {
+    #[default]
+    Light,
+    Edit,
+    Works,
+}
+
+impl LightTab {
+    pub const ALL: [LightTab; 3] = [LightTab::Light, LightTab::Edit, LightTab::Works];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            LightTab::Light => "Light",
+            LightTab::Edit => "Light Edit",
+            LightTab::Works => "My Works",
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            LightTab::Light => "efeito, brilho, velocidade, modo e cor",
+            LightTab::Edit => "opções avançadas: opção, flags, luz lateral, power save, cor por tecla",
+            LightTab::Works => "efeitos salvos em disco",
+        }
+    }
+}
+
 /// The mode nibble of byte 4 (direction, or the USERPIC slot for mode 13).
 pub const OPTION_MAX: u8 = 15;
 /// Colour channels are raw bytes.
@@ -165,12 +365,13 @@ pub struct Preset {
     pub random_color: bool,
 }
 
-/// Five presets, all inside the ranges the fields accept.
+/// Five presets, all inside the ranges the fields accept. Brightness is the
+/// vendor's 0..=4 level ([`BRIGHTNESS_LEVELS`]), not a raw byte.
 pub const PRESETS: &[Preset] = &[
     Preset { name: "Branco fixo", effect: 1, speed: 2, brightness: 4, rgb: [0xFF, 0xFF, 0xFF], random_color: false },
-    Preset { name: "Respiração azul", effect: 2, speed: 2, brightness: 128, rgb: [0x00, 0x00, 0xFF], random_color: false },
+    Preset { name: "Respiração azul", effect: 2, speed: 2, brightness: 2, rgb: [0x00, 0x00, 0xFF], random_color: false },
     Preset { name: "Onda aleatória", effect: 4, speed: 2, brightness: 4, rgb: [0xFF, 0xFF, 0xFF], random_color: true },
-    Preset { name: "Estrelas", effect: 6, speed: 1, brightness: 200, rgb: [0xFF, 0xFF, 0xFF], random_color: true },
+    Preset { name: "Estrelas", effect: 6, speed: 1, brightness: 3, rgb: [0xFF, 0xFF, 0xFF], random_color: true },
     Preset { name: "Desligado", effect: 0, speed: 0, brightness: 0, rgb: [0x00, 0x00, 0x00], random_color: false },
 ];
 
@@ -224,7 +425,8 @@ pub const COVERAGE_TEXT: &[(&str, &str)] = &[
     ("Breath", "Respiração"),
     ("Ripple", "Ondulação"),
     ("Music Follow", "Segue música"),
-    ("Custom Color", "Cor do usuário"),
+    ("Custom Color", "Cor personalizada"),
+    ("Shining", "Shining"),
     ("User Colour", "Cor do usuário"),
     ("Effect name", "Efeito"),
     ("Effect mode", "Efeito"),
@@ -240,7 +442,8 @@ pub const COVERAGE_TEXT: &[(&str, &str)] = &[
     ("Endless", "Sem fim"),
     ("Pen Color", "Cor por tecla"),
     ("Color Picker", "Cor por tecla"),
-    ("Light Edit", "Cor por tecla"),
+    ("Light Edit", "Avançado"),
+    ("My Works", "Minhas obras"),
 ];
 
 /// One editable field, with the ceiling the wire imposes.
@@ -269,9 +472,8 @@ impl LightField {
                 .max()
                 .unwrap_or(0),
             LightField::Speed => SPEED_MAX,
-            LightField::Brightness | LightField::Red | LightField::Green | LightField::Blue => {
-                COLOUR_MAX
-            }
+            LightField::Brightness => BRIGHTNESS_LEVEL_MAX,
+            LightField::Red | LightField::Green | LightField::Blue => COLOUR_MAX,
             LightField::Option => OPTION_MAX,
         }
     }
@@ -545,8 +747,9 @@ impl LightDraft {
     pub fn param(&self, family: Family) -> Result<LedParam, LightError> {
         self.effect(family)?;
         let speed = Speed::from_host(self.speed).map_err(|error| LightError::Codec(error.to_string()))?;
+        let brightness = brightness_byte(self.brightness)?;
         let flags = if self.random_color {
-            // Random colour is this nibble, never a mode of its own.
+            // Shining (炫彩) is this nibble, never a mode of its own.
             LedFlags::from_code(RANDOM_COLOR_FLAG)
         } else {
             LedFlags::Fixed
@@ -554,7 +757,7 @@ impl LightDraft {
         Ok(LedParam::new(
             self.effect,
             speed,
-            self.brightness,
+            brightness,
             self.option,
             flags,
             Rgb::new(self.rgb[0], self.rgb[1], self.rgb[2]),
@@ -720,9 +923,14 @@ impl LightPlan {
     /// The sentence the dialog and the status line share.
     pub fn describe(&self) -> String {
         format!(
-            "efeito {}, velocidade {}/4, brilho {}, cor {:02x}{:02x}{:02x}, flags {}",
+            "efeito {}, velocidade {}/4, brilho nível {}/4 ({}), byte do fio {}, cor \
+             {:02x}{:02x}{:02x}, flags {}",
             self.effect_text(),
             self.param.speed.host(),
+            brightness_level(self.param.brightness).unwrap_or(255),
+            brightness_level(self.param.brightness)
+                .map(brightness_name)
+                .unwrap_or("fora da escala"),
             self.param.brightness,
             self.param.rgb.r,
             self.param.rgb.g,
@@ -1207,6 +1415,9 @@ pub(crate) enum LightRequest {
 
 /// The page's own state.
 pub(crate) struct LightPage {
+    /// Which of the three official sub-tabs is open. Drawn before the board
+    /// check, so an empty screen still shows `Light / Light Edit / My Works`.
+    pub(crate) tab: LightTab,
     pub(crate) draft: LightDraft,
     /// Last state read from a board in this session, when one exists.
     pub(crate) reading: Option<LedParam>,
@@ -1237,12 +1448,22 @@ pub(crate) struct LightPage {
     /// The yc500 switch the operator wants; only turned into a frame on plan.
     pub(crate) power_save_desired: bool,
     pub(crate) power_save_outcome: Option<PowerSaveOutcome>,
+    /// `My Works`: the effect library on disk, the name/note of a new work and
+    /// the two-step rename/delete targets.
+    pub(crate) works: Vec<effectlib::EffectEntry>,
+    pub(crate) works_loaded: bool,
+    pub(crate) works_error: Option<String>,
+    pub(crate) work_name: String,
+    pub(crate) work_note: String,
+    pub(crate) work_rename: Option<(std::path::PathBuf, String)>,
+    pub(crate) work_delete: Option<std::path::PathBuf>,
 }
 
 impl Default for LightPage {
     fn default() -> Self {
         let draft = LightDraft::default();
         Self {
+            tab: LightTab::Light,
             colour_hs: canvas::Hs::from_rgb(draft.rgb),
             key_hs: canvas::Hs::from_rgb(draft.key_colour),
             draft,
@@ -1261,6 +1482,13 @@ impl Default for LightPage {
             power_save_error: None,
             power_save_desired: false,
             power_save_outcome: None,
+            works: Vec::new(),
+            works_loaded: false,
+            works_error: None,
+            work_name: String::new(),
+            work_note: String::new(),
+            work_rename: None,
+            work_delete: None,
         }
     }
 }
@@ -1272,6 +1500,10 @@ impl LightPage {
 
     /// Draw the form. Returns the shell request instead of touching the shell,
     /// so the page never borrows the app twice.
+    ///
+    /// The three official sub-tabs are drawn **before** the board check: an
+    /// empty screen keeps its `Light / Light Edit / My Works` navigation and
+    /// each tab explains what it would do with a board.
     pub(crate) fn body(
         &mut self,
         ui: &mut egui::Ui,
@@ -1279,45 +1511,76 @@ impl LightPage {
         board: Option<&BoardInfo>,
         app_dry_run: bool,
     ) -> Option<LightRequest> {
-        let p = theme.palette;
         let mut request = None;
-
+        self.tab_bar(ui, theme);
+        ui.add_space(4.0);
         ui.label(
             RichText::new(
-                "Efeito, velocidade, brilho e cor num único SET_LEDPARAM (0x07). A tela monta o \
-                 frame e abre a confirmação; nada é enviado sem ela, e dry-run é o padrão.",
+                "Light é o essencial do original (efeito, brilho, velocidade, modo e cor); Light \
+                 Edit guarda a opção, as flags, a luz lateral, o power save e a cor por tecla; My \
+                 Works é a biblioteca de efeitos em disco.",
             )
             .small()
-            .color(p.text_muted),
+            .color(theme.palette.text_muted),
         );
-        ui.add_space(4.0);
-
-        let Some(board) = board else {
-            ui.label(
-                RichText::new("nenhuma placa selecionada: escolha um dispositivo no painel")
-                    .color(p.warn),
-            );
-            return None;
-        };
-
-        let family = board.family_key.and_then(royuan_family);
-        let sled_range = sled_limits(Some(board));
-        if !sled_range.accepts(self.sled.brightness) {
-            self.sled.brightness = self.sled.brightness.clamp(sled_range.min, sled_range.max);
+        ui.add_space(6.0);
+        match self.tab {
+            LightTab::Light => self.light_tab(ui, theme, board, app_dry_run, &mut request),
+            LightTab::Edit => self.edit_tab(ui, theme, board, app_dry_run, &mut request),
+            LightTab::Works => self.works_tab(ui, theme, board),
         }
+        request
+    }
+
+    /// The three sub-tabs, always on screen.
+    fn tab_bar(&mut self, ui: &mut egui::Ui, theme: &Theme) {
+        let p = theme.palette;
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!("placa {} · {}", board.usb(), board.model))
-                    .small()
-                    .color(p.text_muted),
-            );
-            match family {
-                Some(family) => {
-                    widgets::pill(ui, theme, family.name(), PillTone::Info);
-                    widgets::pill(ui, theme, "0x07 SET_LEDPARAM", PillTone::Warn);
+            for tab in LightTab::ALL {
+                let selected = self.tab == tab;
+                let text = RichText::new(tab.title())
+                    .size(theme.type_scale.button)
+                    .color(if selected { p.text } else { p.text_muted });
+                let response = ui.selectable_label(selected, text);
+                if response.clicked() {
+                    self.tab = tab;
+                }
+                response.on_hover_text(tab.hint());
+            }
+        });
+    }
+
+    /// The board line shared by Light and Light Edit. Returns the ROYUAN family
+    /// when this page can build a `SET_LEDPARAM` frame for the board.
+    fn board_header(
+        &self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        board: Option<&BoardInfo>,
+        app_dry_run: bool,
+    ) -> Option<Family> {
+        let p = theme.palette;
+        let family = Self::family_of(board);
+        ui.horizontal(|ui| {
+            match board {
+                Some(board) => {
+                    ui.label(
+                        RichText::new(format!("placa {} · {}", board.usb(), board.model))
+                            .small()
+                            .color(p.text_muted),
+                    );
+                    match family {
+                        Some(family) => {
+                            widgets::pill(ui, theme, family.name(), PillTone::Info);
+                            widgets::pill(ui, theme, "0x07 SET_LEDPARAM", PillTone::Warn);
+                        }
+                        None => {
+                            widgets::pill(ui, theme, "família não suportada", PillTone::Danger);
+                        }
+                    }
                 }
                 None => {
-                    widgets::pill(ui, theme, "família não suportada", PillTone::Danger);
+                    widgets::pill(ui, theme, "nenhuma placa", PillTone::Warn);
                 }
             }
             if app_dry_run || self.draft.dry_run {
@@ -1325,81 +1588,127 @@ impl LightPage {
             }
         });
         ui.add_space(theme.spacing.sm);
+        match (board, family) {
+            (None, _) => {
+                ui.label(
+                    RichText::new("nenhuma placa selecionada: escolha um dispositivo no painel")
+                        .color(p.warn),
+                );
+            }
+            (Some(_), None) => {
+                ui.label(
+                    RichText::new(
+                        "Esta placa não fala gen2/yc500: o SET_LEDPARAM 0x07 é da família ROYUAN e \
+                         não é montado aqui.",
+                    )
+                    .small()
+                    .color(p.warn),
+                );
+            }
+            _ => {}
+        }
+        family
+    }
 
-        let Some(family) = family else {
-            ui.label(
-                RichText::new(
-                    "Esta placa não fala gen2/yc500: o SET_LEDPARAM 0x07 é da família ROYUAN e \
-                     não é montado aqui.",
-                )
-                .small()
-                .color(p.warn),
-            );
-            return None;
-        };
+    fn family_of(board: Option<&BoardInfo>) -> Option<Family> {
+        board.and_then(|board| board.family_key.and_then(royuan_family))
+    }
+
+    /// Light: the essential controls of the official screen — the 5×4 effect
+    /// grid, brightness, speed, play mode, colour and presets.
+    fn light_tab(
+        &mut self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        board: Option<&BoardInfo>,
+        app_dry_run: bool,
+        request: &mut Option<LightRequest>,
+    ) {
+        let p = theme.palette;
+        let family = self.board_header(ui, theme, board, app_dry_run);
+        let field_family = family.unwrap_or(Family::Gen2);
 
         widgets::card(
             ui,
             theme,
-            "Efeito",
-            Some("a tabela do codec para esta família, na ordem do fio"),
+            "Efeitos",
+            Some("os 20 botões do fornecedor, 5×4, na ordem do original"),
             |ui| {
-                egui::ComboBox::from_id_salt("luz-efeito")
-                    .width(300.0)
-                    .selected_text(effect_label(family, self.draft.effect))
-                    .show_ui(ui, |ui| {
-                        for option in effect_options(family) {
-                            if ui
-                                .selectable_label(
-                                    self.draft.effect == option.id,
-                                    format!("{:02} · {}", option.id, option.pt),
-                                )
-                                .clicked()
-                            {
-                                if let Err(error) = self.draft.set_field(
-                                    family,
-                                    LightField::Effect,
-                                    u16::from(option.id),
-                                ) {
-                                    self.notice = Some((false, error.to_string()));
-                                }
-                            }
-                        }
-                    });
-                if !self.draft.effect_valid(family) {
-                    ui.label(
-                        RichText::new(format!(
-                            "modo {} não existe no {}: o plano vai recusar até escolher um id da \
-                             tabela",
-                            self.draft.effect,
-                            family.name()
-                        ))
-                        .small()
-                        .color(p.warn),
-                    );
+                if let Some(id) = self.effect_grid(ui, theme, family) {
+                    if let Err(error) =
+                        self.draft
+                            .set_field(field_family, LightField::Effect, u16::from(id))
+                    {
+                        self.notice = Some((false, error.to_string()));
+                    }
                 }
                 ui.add_space(4.0);
+                ui.label(
+                    RichText::new(
+                        "O rótulo do fornecedor resolve para a identidade do codec; o id vem da \
+                         tabela da família. Um efeito que a família não tiver aparece \
+                         desabilitado com o motivo, nunca escondido nem inventado. As identidades \
+                         fora desta grade (Desligado, Seguir música 3, Sombra de luz, Trem, Sem \
+                         fim, Cor do usuário) continuam em Light Edit.",
+                    )
+                    .small()
+                    .color(p.text_muted),
+                );
+            },
+        );
+        ui.add_space(theme.spacing.sm);
+
+        widgets::card(
+            ui,
+            theme,
+            "Brilho e velocidade",
+            Some("escala 0..4 do fornecedor; o byte do fio é o nível"),
+            |ui| {
+                let mut level = self.draft.brightness;
+                if ui
+                    .add(
+                        egui::Slider::new(&mut level, 0..=BRIGHTNESS_LEVEL_MAX)
+                            .text("Brilho (Escuro → Brilho)"),
+                    )
+                    .changed()
+                {
+                    if let Err(error) = self.draft.set_field(
+                        field_family,
+                        LightField::Brightness,
+                        u16::from(level),
+                    ) {
+                        self.notice = Some((false, error.to_string()));
+                    }
+                }
+                let byte = brightness_byte(self.draft.brightness).unwrap_or(0);
+                ui.label(
+                    RichText::new(format!(
+                        "nível {} de {} · {} · byte do fio {byte} (0x{byte:02x}) — a tabela está \
+                         documentada em BRIGHTNESS_LEVELS",
+                        self.draft.brightness,
+                        BRIGHTNESS_LEVEL_MAX,
+                        brightness_name(self.draft.brightness),
+                    ))
+                    .small()
+                    .color(p.text_muted),
+                );
                 ui.add(
                     egui::Slider::new(&mut self.draft.speed, 0..=SPEED_MAX)
                         .text("Velocidade (0 lento · 4 rápido)"),
                 );
-                ui.add(
-                    egui::Slider::new(&mut self.draft.brightness, 0..=BRIGHTNESS_MAX)
-                        .text("Brilho (0–255)"),
-                );
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new("Modo de reprodução da luz (opção 0..=15)")
+                        RichText::new("Light Play Mode (opção 0..=15)")
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
-                    let options = light_playback_options(family);
+                    let options = light_playback_options(field_family);
                     let current = options
                         .iter()
                         .find(|option| option.id == self.draft.option)
                         .map(|option| option.label.clone())
                         .unwrap_or_else(|| {
-                            format!("opção {} · {}", self.draft.option, family.name())
+                            format!("opção {} · {}", self.draft.option, field_family.name())
                         });
                     let mut picked = self.draft.option;
                     egui::ComboBox::from_id_salt("luz-modo-reproducao")
@@ -1411,213 +1720,526 @@ impl LightPage {
                         });
                     if picked != self.draft.option {
                         if let Err(error) = self.draft.set_field(
-                            family,
+                            field_family,
                             LightField::Option,
                             u16::from(picked),
                         ) {
                             self.notice = Some((false, error.to_string()));
                         }
                     }
-                    // The nibble is a small integer: the ⊙ field steps it with
-                    // the arrow keys and the wheel, the same interactions the
-                    // vendor's own number inputs answer to.
-                    let mut field = canvas::NumberField::new(
-                        i64::from(self.draft.option),
-                        0,
-                        i64::from(OPTION_MAX),
+                    ui.label(
+                        RichText::new(
+                            "o índice do vendor (o dropdown 'Multi') vem do option_arr da placa, \
+                             que o registro não exporta",
+                        )
+                        .small()
+                        .color(p.text_faint),
                     );
-                    if canvas::number_field(ui, theme, "luz-opcao", &mut field, "").changed() {
-                        if let Ok(value) = u8::try_from(field.value) {
-                            self.draft.option = value;
-                        }
-                    }
                 });
             },
         );
-        ui.add_space(theme.spacing.sm);
-
-        widgets::card(ui, theme, "Cor", Some("R, G, B do pacote; branco viaja como fa fa fa"), |ui| {
-            ui.horizontal(|ui| {
-                let mut hs = self.colour_hs;
-                if canvas::color_picker(ui, theme, "cor-global", &mut hs).changed() {
-                    self.colour_hs = hs;
-                    self.draft.rgb = hs.to_rgb();
-                }
-                let srgb = self.draft.rgb;
-                ui.label(
-                    RichText::new(format!(
-                        "{:02x} {:02x} {:02x}",
-                        srgb[0], srgb[1], srgb[2]
-                    ))
-                    .monospace(),
-                );
-                if self.draft.rgb == [0xFF, 0xFF, 0xFF] {
-                    widgets::pill(ui, theme, "branco", PillTone::Info);
-                }
-            });
-            colour_swatches(ui, theme, &mut self.draft.rgb);
-            widgets::switch(ui, theme, &mut self.draft.random_color, "Cor aleatória (flag 8)");
-            ui.label(
-                RichText::new(
-                    "Cor aleatória é o nibble 8 dos flags do LEDPARAM, não um modo: ligada, a placa \
-                     percorre a própria tabela de cores; o RGB do pacote só vale com flags 7.",
-                )
-                .small()
-                .color(p.text_muted),
-            );
-        });
         ui.add_space(theme.spacing.sm);
 
         widgets::card(
             ui,
             theme,
-            "Luz lateral (SET_SLEDPARAM 0x08)",
-            Some("tabela própria por família; os ids divergem"),
+            "Cor",
+            Some("Shining é o flag 8; a cor personalizada é o flag 7 + RGB"),
             |ui| {
-                let table = SledEffect::table(family);
-                egui::ComboBox::from_id_salt("luz-lateral-efeito")
-                    .width(300.0)
-                    .selected_text(format!(
-                        "{:02} · {}",
-                        table
-                            .iter()
-                            .find(|(_, effect)| *effect == self.sled.effect)
-                            .map(|(id, _)| *id)
-                            .unwrap_or(255),
-                        self.sled.effect.en()
-                    ))
-                    .show_ui(ui, |ui| {
-                        for (id, effect) in table {
-                            if ui
-                                .selectable_label(
-                                    self.sled.effect == effect,
-                                    format!("{id:02} · {} ({})", effect.en(), effect.key()),
-                                )
-                                .clicked()
-                            {
-                                self.sled.effect = effect;
-                            }
-                        }
-                    });
-                ui.add(
-                    egui::Slider::new(&mut self.sled.speed, 0..=SPEED_MAX)
-                        .text("Velocidade (literal, sem inversão)"),
-                );
-                ui.add(
-                    egui::Slider::new(
-                        &mut self.sled.brightness,
-                        sled_range.min..=sled_range.max,
-                    )
-                    .text(format!(
-                        "Brilho ({}–{})",
-                        sled_range.min, sled_range.max
-                    )),
-                );
-                ui.label(
-                    RichText::new(if sled_range.declared {
-                        format!(
-                            "brilho é o byte do registro; esta placa declara a faixa {}..={} \
-                             (sled.brightnessLevels); fora dela o plano é recusado",
-                            sled_range.min, sled_range.max
-                        )
-                    } else {
-                        "brilho é o byte do registro; o fornecedor não restringe esta placa, \
-                         então a faixa é 0–255"
-                            .to_string()
-                    })
-                    .small()
-                    .color(p.text_muted),
-                );
                 ui.horizontal(|ui| {
-                    let mut field = canvas::NumberField::new(
-                        i64::from(self.sled.option),
-                        0,
-                        i64::from(OPTION_MAX),
+                    if ui
+                        .selectable_label(self.draft.random_color, "Shining")
+                        .clicked()
+                    {
+                        self.draft.random_color = true;
+                    }
+                    if ui
+                        .selectable_label(!self.draft.random_color, "Cor personalizada")
+                        .clicked()
+                    {
+                        self.draft.random_color = false;
+                    }
+                    widgets::pill(
+                        ui,
+                        theme,
+                        &format!("flags {}", if self.draft.random_color { 8 } else { 7 }),
+                        if self.draft.random_color {
+                            PillTone::Info
+                        } else {
+                            PillTone::Ok
+                        },
                     );
-                    if canvas::number_field(ui, theme, "sled-opcao", &mut field, "opção").changed() {
-                        if let Ok(value) = u8::try_from(field.value) {
-                            self.sled.option = value;
-                        }
-                    }
-                    let mut hs = self.sled_hs;
-                    if canvas::color_picker(ui, theme, "cor-sled", &mut hs).changed() {
-                        self.sled_hs = hs;
-                        self.sled.rgb = hs.to_rgb();
-                    }
                 });
-                colour_swatches(ui, theme, &mut self.sled.rgb);
-                ui.label(
-                    RichText::new(sled_option_note(self.sled.effect))
+                if self.draft.random_color {
+                    ui.label(
+                        RichText::new(
+                            "Shining (炫彩) é o nibble 8 dos flags do LEDPARAM, não um modo: a \
+                             placa percorre a própria tabela de cores e o RGB do pacote não é \
+                             usado.",
+                        )
                         .small()
                         .color(p.text_muted),
-                );
-                // The vendor's macro actions `SLED Speed ±`, `SLED Color ±` and
-                // `SLED Option ±` as buttons; the brightness loop is the slider
-                // above. Every step stays inside the same ranges the plan checks.
-                ui.horizontal_wrapped(|ui| {
-                    if ui.small_button("− velocidade").clicked() {
-                        self.sled.speed = sled_step_speed(self.sled.speed, false);
-                    }
-                    if ui.small_button("+ velocidade").clicked() {
-                        self.sled.speed = sled_step_speed(self.sled.speed, true);
-                    }
-                    if ui.small_button("− cor").clicked() {
-                        self.sled.rgb = sled_step_colour(self.sled.rgb, false);
-                    }
-                    if ui.small_button("+ cor").clicked() {
-                        self.sled.rgb = sled_step_colour(self.sled.rgb, true);
-                    }
-                    if ui.small_button("− opção").clicked() {
-                        self.sled.option = sled_step_option(self.sled.option, false);
-                    }
-                    if ui.small_button("+ opção").clicked() {
-                        self.sled.option = sled_step_option(self.sled.option, true);
-                    }
-                });
-                widgets::switch(ui, theme, &mut self.sled.dazzle, "dazzle (tabela própria de cor)");
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    if ui.button("Ler luz lateral (0x88)").clicked() {
-                        request = Some(LightRequest::ReadSled);
-                    }
-                    if widgets::primary_button(ui, theme, "Montar plano da luz lateral").clicked() {
-                        request = Some(LightRequest::PlanSled);
-                    }
-                });
-                if let Some(reading) = &self.sled_reading {
-                    match reading.param {
-                        Some(param) => {
-                            ui.label(
-                                RichText::new(format!(
-                                    "lido: {} · velocidade {} · brilho {} · cor {:02x}{:02x}{:02x}",
-                                    param.effect.key(),
-                                    param.speed,
-                                    param.brightness,
-                                    param.rgb.r,
-                                    param.rgb.g,
-                                    param.rgb.b
-                                ))
-                                .small()
-                                .color(p.ok),
-                            );
+                    );
+                } else {
+                    ui.horizontal(|ui| {
+                        let mut hs = self.colour_hs;
+                        if canvas::color_picker(ui, theme, "cor-global", &mut hs).changed() {
+                            self.colour_hs = hs;
+                            self.draft.rgb = hs.to_rgb();
                         }
-                        None => {
-                            ui.label(RichText::new(&reading.note).small().color(p.warn));
+                        let srgb = self.draft.rgb;
+                        ui.label(
+                            RichText::new(format!("{:02x} {:02x} {:02x}", srgb[0], srgb[1], srgb[2]))
+                                .monospace(),
+                        );
+                        if self.draft.rgb == [0xFF, 0xFF, 0xFF] {
+                            widgets::pill(ui, theme, "branco", PillTone::Info);
                         }
-                    }
-                }
-                if let Some(error) = &self.sled_error {
-                    ui.label(RichText::new(error).small().color(p.warn));
-                }
-                if let Some(outcome) = &self.sled_outcome {
+                    });
+                    colour_swatches(ui, theme, &mut self.draft.rgb);
                     ui.label(
-                        RichText::new(format!("último envio: {}", outcome.describe()))
-                            .small()
-                            .color(p.text_muted),
+                        RichText::new(
+                            "Cor personalizada grava o RGB do pacote com flags 7; o seletor fica \
+                             visível enquanto ela estiver ativa.",
+                        )
+                        .small()
+                        .color(p.text_muted),
                     );
                 }
             },
         );
+        ui.add_space(theme.spacing.sm);
+
+        widgets::card(ui, theme, "Presets", Some("copiam valores para o formulário"), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for preset in PRESETS {
+                    if ui.button(preset.name).clicked() {
+                        self.draft.apply(preset);
+                        self.notice = Some((
+                            true,
+                            format!("preset “{}” copiado para o formulário", preset.name),
+                        ));
+                    }
+                }
+            });
+        });
+        ui.add_space(theme.spacing.sm);
+
+        widgets::card(ui, theme, "Estado atual", Some("GET_LEDPARAM 0x87"), |ui| {
+            ui.horizontal(|ui| {
+                if ui.button("Ler estado da placa").clicked() {
+                    *request = Some(LightRequest::Read);
+                }
+                match (&self.reading, &self.read_error) {
+                    (Some(param), _) => {
+                        ui.label(
+                            RichText::new(format!(
+                                "lido: modo {} · velocidade {}/4 · brilho {}{} · cor {:02x}{:02x}{:02x}",
+                                param.mode,
+                                param.speed.host(),
+                                param.brightness,
+                                brightness_level(param.brightness)
+                                    .map(|level| format!(" (nível {level}, {})", brightness_name(level)))
+                                    .unwrap_or_else(|| " (fora da escala 0..4)".to_string()),
+                                param.rgb.r,
+                                param.rgb.g,
+                                param.rgb.b
+                            ))
+                            .small()
+                            .color(p.ok),
+                        );
+                    }
+                    (None, Some(error)) => {
+                        ui.label(RichText::new(error.to_string()).small().color(p.warn));
+                    }
+                    (None, None) => {
+                        ui.label(
+                            RichText::new("ainda não lido nesta sessão")
+                                .small()
+                                .color(p.text_muted),
+                        );
+                    }
+                }
+            });
+            if let Some(before) = &self.reading {
+                ui.label(
+                    RichText::new(format!(
+                        "antes: modo {} · brilho {} · flags {}",
+                        before.mode,
+                        before.brightness,
+                        before.flags.code()
+                    ))
+                    .small()
+                    .color(p.text_muted),
+                );
+            }
+        });
+        ui.add_space(theme.spacing.md);
+
+        ui.horizontal(|ui| {
+            if widgets::primary_button(ui, theme, "Montar plano").clicked() {
+                *request = Some(LightRequest::Plan);
+            }
+            ui.label(
+                RichText::new(
+                    "O plano mostra o frame exato; sem confirmar, nenhum byte sai do processo.",
+                )
+                .small()
+                .color(p.text_muted),
+            );
+        });
+    }
+
+    /// The 5×4 vendor grid. Returns the wire id the operator clicked, or
+    /// `None`. A cell without a family (or without an identity in it) is drawn
+    /// disabled and explains itself on hover.
+    fn effect_grid(
+        &mut self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        family: Option<Family>,
+    ) -> Option<u8> {
+        let p = theme.palette;
+        let mut picked = None;
+        let resolved = family.unwrap_or(Family::Gen2);
+        let cells: Vec<EffectCell> = if family.is_some() {
+            vendor_grid(resolved)
+        } else {
+            vendor_grid(resolved)
+                .into_iter()
+                .map(|mut cell| {
+                    cell.id = None;
+                    cell.disabled =
+                        Some("sem placa selecionada: escolha um dispositivo para saber o id".to_string());
+                    cell
+                })
+                .collect()
+        };
+        egui::Grid::new("luz-grade-fornecedor")
+            .num_columns(VENDOR_GRID_COLUMNS)
+            .spacing([8.0, 8.0])
+            .show(ui, |ui| {
+                for (index, cell) in cells.iter().enumerate() {
+                    let selected = match (family, cell.id) {
+                        (Some(_), Some(id)) => self.draft.effect == id,
+                        _ => false,
+                    };
+                    let label = format!(
+                        "{}\n{}",
+                        cell.vendor,
+                        cell.effect.map(effect_pt).unwrap_or("—")
+                    );
+                    let button = egui::Button::new(
+                        RichText::new(label)
+                            .size(theme.type_scale.small)
+                            .color(if selected { p.text } else { p.text_muted }),
+                    )
+                    .min_size(Vec2::new(138.0, 44.0))
+                    .fill(if selected { p.accent_soft } else { p.surface_raised });
+                    let response = ui.add_enabled(cell.available(), button);
+                    let response = match &cell.disabled {
+                        Some(reason) => response.on_disabled_hover_text(reason),
+                        None => response.on_hover_text(format!(
+                            "id {} · {}",
+                            cell.id.unwrap_or_default(),
+                            cell.effect.map(CodecEffect::key).unwrap_or("-")
+                        )),
+                    };
+                    if response.clicked() {
+                        picked = cell.id;
+                    }
+                    if (index + 1) % VENDOR_GRID_COLUMNS == 0 {
+                        ui.end_row();
+                    }
+                }
+            });
+        picked
+    }
+
+    /// Light Edit: everything that is not on the official front card — the
+    /// complete codec effect table, the option nibble, flags, side light,
+    /// power save and the per-key paint with its refusal.
+    fn edit_tab(
+        &mut self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        board: Option<&BoardInfo>,
+        app_dry_run: bool,
+        request: &mut Option<LightRequest>,
+    ) {
+        let p = theme.palette;
+        let family = self.board_header(ui, theme, board, app_dry_run);
+        let field_family = family.unwrap_or(Family::Gen2);
+        let sled_range = sled_limits(board);
+        if !sled_range.accepts(self.sled.brightness) {
+            self.sled.brightness = self.sled.brightness.clamp(sled_range.min, sled_range.max);
+        }
+
+        widgets::card(
+            ui,
+            theme,
+            "Efeito (tabela do codec)",
+            Some("inclui as identidades que a grade do fornecedor não mostra"),
+            |ui| {
+                let enabled = family.is_some();
+                ui.add_enabled_ui(enabled, |ui| {
+                    egui::ComboBox::from_id_salt("luz-efeito")
+                        .width(320.0)
+                        .selected_text(effect_label(field_family, self.draft.effect))
+                        .show_ui(ui, |ui| {
+                            for option in effect_options(field_family) {
+                                if ui
+                                    .selectable_label(
+                                        self.draft.effect == option.id,
+                                        format!("{:02} · {}", option.id, option.pt),
+                                    )
+                                    .clicked()
+                                {
+                                    if let Err(error) = self.draft.set_field(
+                                        field_family,
+                                        LightField::Effect,
+                                        u16::from(option.id),
+                                    ) {
+                                        self.notice = Some((false, error.to_string()));
+                                    }
+                                }
+                            }
+                        });
+                });
+                if !self.draft.effect_valid(field_family) {
+                    ui.label(
+                        RichText::new(format!(
+                            "modo {} não existe no {}: o plano vai recusar até escolher um id da \
+                             tabela",
+                            self.draft.effect,
+                            field_family.name()
+                        ))
+                        .small()
+                        .color(p.warn),
+                    );
+                }
+                if !VENDOR_EFFECT_GRID
+                    .iter()
+                    .any(|vendor| effect_cell(field_family, vendor).id == Some(self.draft.effect))
+                {
+                    ui.label(
+                        RichText::new(
+                            "este id não está na grade de 20 do fornecedor; ele continua acessível \
+                             aqui em vez de ser escondido",
+                        )
+                        .small()
+                        .color(p.text_faint),
+                    );
+                }
+            },
+        );
+        ui.add_space(theme.spacing.sm);
+
+        widgets::card(
+            ui,
+            theme,
+            "Avançado",
+            Some("opção 0..15 e flags do byte 4"),
+            |ui| {
+                ui.horizontal(|ui| {
+                    let mut field = canvas::NumberField::new(
+                        i64::from(self.draft.option),
+                        0,
+                        i64::from(OPTION_MAX),
+                    );
+                    if canvas::number_field(ui, theme, "luz-opcao", &mut field, "opção 0..15")
+                        .changed()
+                    {
+                        if let Err(error) = self.draft.set_field(
+                            field_family,
+                            LightField::Option,
+                            u16::try_from(field.value).unwrap_or(0),
+                        ) {
+                            self.notice = Some((false, error.to_string()));
+                        }
+                    }
+                    ui.label(
+                        RichText::new(
+                            "nibble alto do byte 4: direção do efeito, ou o slot USERPIC no modo 13",
+                        )
+                        .small()
+                        .color(p.text_muted),
+                    );
+                });
+                widgets::switch(
+                    ui,
+                    theme,
+                    &mut self.draft.random_color,
+                    "Flags: Shining (8) — desligado grava 7 e usa o RGB",
+                );
+            },
+        );
+        ui.add_space(theme.spacing.sm);
+
+        if let Some(family) = family {
+            widgets::card(
+                ui,
+                theme,
+                "Luz lateral (SET_SLEDPARAM 0x08)",
+                Some("tabela própria por família; os ids divergem"),
+                |ui| {
+                    let table = SledEffect::table(family);
+                    egui::ComboBox::from_id_salt("luz-lateral-efeito")
+                        .width(300.0)
+                        .selected_text(format!(
+                            "{:02} · {}",
+                            table
+                                .iter()
+                                .find(|(_, effect)| *effect == self.sled.effect)
+                                .map(|(id, _)| *id)
+                                .unwrap_or(255),
+                            self.sled.effect.en()
+                        ))
+                        .show_ui(ui, |ui| {
+                            for (id, effect) in table {
+                                if ui
+                                    .selectable_label(
+                                        self.sled.effect == effect,
+                                        format!("{id:02} · {} ({})", effect.en(), effect.key()),
+                                    )
+                                    .clicked()
+                                {
+                                    self.sled.effect = effect;
+                                }
+                            }
+                        });
+                    ui.add(
+                        egui::Slider::new(&mut self.sled.speed, 0..=SPEED_MAX)
+                            .text("Velocidade (literal, sem inversão)"),
+                    );
+                    ui.add(
+                        egui::Slider::new(
+                            &mut self.sled.brightness,
+                            sled_range.min..=sled_range.max,
+                        )
+                        .text(format!("Brilho ({}–{})", sled_range.min, sled_range.max)),
+                    );
+                    ui.label(
+                        RichText::new(if sled_range.declared {
+                            format!(
+                                "brilho é o byte do registro; esta placa declara a faixa {}..={} \
+                                 (sled.brightnessLevels); fora dela o plano é recusado",
+                                sled_range.min, sled_range.max
+                            )
+                        } else {
+                            "brilho é o byte do registro; o fornecedor não restringe esta placa, \
+                             então a faixa é 0–255"
+                                .to_string()
+                        })
+                        .small()
+                        .color(p.text_muted),
+                    );
+                    ui.horizontal(|ui| {
+                        let mut field = canvas::NumberField::new(
+                            i64::from(self.sled.option),
+                            0,
+                            i64::from(OPTION_MAX),
+                        );
+                        if canvas::number_field(ui, theme, "sled-opcao", &mut field, "opção")
+                            .changed()
+                        {
+                            if let Ok(value) = u8::try_from(field.value) {
+                                self.sled.option = value;
+                            }
+                        }
+                        let mut hs = self.sled_hs;
+                        if canvas::color_picker(ui, theme, "cor-sled", &mut hs).changed() {
+                            self.sled_hs = hs;
+                            self.sled.rgb = hs.to_rgb();
+                        }
+                    });
+                    colour_swatches(ui, theme, &mut self.sled.rgb);
+                    ui.label(
+                        RichText::new(sled_option_note(self.sled.effect))
+                            .small()
+                            .color(p.text_muted),
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.small_button("− velocidade").clicked() {
+                            self.sled.speed = sled_step_speed(self.sled.speed, false);
+                        }
+                        if ui.small_button("+ velocidade").clicked() {
+                            self.sled.speed = sled_step_speed(self.sled.speed, true);
+                        }
+                        if ui.small_button("− cor").clicked() {
+                            self.sled.rgb = sled_step_colour(self.sled.rgb, false);
+                        }
+                        if ui.small_button("+ cor").clicked() {
+                            self.sled.rgb = sled_step_colour(self.sled.rgb, true);
+                        }
+                        if ui.small_button("− opção").clicked() {
+                            self.sled.option = sled_step_option(self.sled.option, false);
+                        }
+                        if ui.small_button("+ opção").clicked() {
+                            self.sled.option = sled_step_option(self.sled.option, true);
+                        }
+                    });
+                    widgets::switch(
+                        ui,
+                        theme,
+                        &mut self.sled.dazzle,
+                        "dazzle (tabela própria de cor)",
+                    );
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Ler luz lateral (0x88)").clicked() {
+                            *request = Some(LightRequest::ReadSled);
+                        }
+                        if widgets::primary_button(ui, theme, "Montar plano da luz lateral")
+                            .clicked()
+                        {
+                            *request = Some(LightRequest::PlanSled);
+                        }
+                    });
+                    if let Some(reading) = &self.sled_reading {
+                        match reading.param {
+                            Some(param) => {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "lido: {} · velocidade {} · brilho {} · cor {:02x}{:02x}{:02x}",
+                                        param.effect.key(),
+                                        param.speed,
+                                        param.brightness,
+                                        param.rgb.r,
+                                        param.rgb.g,
+                                        param.rgb.b
+                                    ))
+                                    .small()
+                                    .color(p.ok),
+                                );
+                            }
+                            None => {
+                                ui.label(RichText::new(&reading.note).small().color(p.warn));
+                            }
+                        }
+                    }
+                    if let Some(error) = &self.sled_error {
+                        ui.label(RichText::new(error).small().color(p.warn));
+                    }
+                    if let Some(outcome) = &self.sled_outcome {
+                        ui.label(
+                            RichText::new(format!("último envio: {}", outcome.describe()))
+                                .small()
+                                .color(p.text_muted),
+                        );
+                    }
+                },
+            );
+        } else {
+            ui.label(
+                RichText::new(
+                    "Luz lateral, power save e o plano 0x07 precisam de uma placa gen2/yc500 \
+                     selecionada; sem ela, nada é montado.",
+                )
+                .small()
+                .color(p.warn),
+            );
+        }
         ui.add_space(theme.spacing.sm);
 
         widgets::card(
@@ -1628,7 +2250,7 @@ impl LightPage {
             |ui| {
                 ui.horizontal(|ui| {
                     if ui.button("Ler estado").clicked() {
-                        request = Some(LightRequest::ReadPowerSave);
+                        *request = Some(LightRequest::ReadPowerSave);
                     }
                     if let Some(reading) = &self.power_save {
                         ui.label(
@@ -1645,48 +2267,56 @@ impl LightPage {
                         ui.label(RichText::new(error).small().color(p.warn));
                     }
                 });
-                if power_save_read_only(family) {
-                    // No fake control: the switch is drawn disabled and reads
-                    // only what the 0x85 GET returned.
-                    let mut shown = self
-                        .power_save
-                        .as_ref()
-                        .map(|reading| reading.power_save)
-                        .unwrap_or(false);
-                    ui.add_enabled(
-                        false,
-                        egui::Checkbox::new(&mut shown, "Power save (somente leitura no gen2)"),
-                    );
-                    ui.label(
-                        RichText::new(
-                            "O gen2 publica apenas GET_LEDONOFF 0x85; o setter do vendor é um \
-                             stub, então nenhum controle de escrita é oferecido.",
-                        )
-                        .small()
-                        .color(p.text_muted),
-                    );
-                } else {
-                    let base_ready = self
-                        .power_save
-                        .as_ref()
-                        .and_then(|reading| reading.base.as_ref())
-                        .is_some();
-                    widgets::switch(ui, theme, &mut self.power_save_desired, "Power save");
-                    if !base_ready {
+                match family {
+                    Some(family) if power_save_read_only(family) => {
+                        let mut shown = self
+                            .power_save
+                            .as_ref()
+                            .map(|reading| reading.power_save)
+                            .unwrap_or(false);
+                        ui.add_enabled(
+                            false,
+                            egui::Checkbox::new(&mut shown, "Power save (somente leitura no gen2)"),
+                        );
                         ui.label(
                             RichText::new(
-                                "leia o bloco KB option (0x86) antes: a escrita muda só o byte 4 \
-                                 e preserva os outros bits",
+                                "O gen2 publica apenas GET_LEDONOFF 0x85; o setter do vendor é um \
+                                 stub, então nenhum controle de escrita é oferecido.",
                             )
                             .small()
-                            .color(p.warn),
+                            .color(p.text_muted),
                         );
                     }
-                    if ui
-                        .add_enabled(base_ready, egui::Button::new("Montar plano de power save"))
-                        .clicked()
-                    {
-                        request = Some(LightRequest::PlanPowerSave);
+                    Some(_) => {
+                        let base_ready = self
+                            .power_save
+                            .as_ref()
+                            .and_then(|reading| reading.base.as_ref())
+                            .is_some();
+                        widgets::switch(ui, theme, &mut self.power_save_desired, "Power save");
+                        if !base_ready {
+                            ui.label(
+                                RichText::new(
+                                    "leia o bloco KB option (0x86) antes: a escrita muda só o byte \
+                                     4 e preserva os outros bits",
+                                )
+                                .small()
+                                .color(p.warn),
+                            );
+                        }
+                        if ui
+                            .add_enabled(base_ready, egui::Button::new("Montar plano de power save"))
+                            .clicked()
+                        {
+                            *request = Some(LightRequest::PlanPowerSave);
+                        }
+                    }
+                    None => {
+                        ui.label(
+                            RichText::new("sem placa: nenhuma leitura ou escrita é oferecida")
+                                .small()
+                                .color(p.warn),
+                        );
                     }
                 }
                 if let Some(outcome) = &self.power_save_outcome {
@@ -1698,21 +2328,6 @@ impl LightPage {
                 }
             },
         );
-        ui.add_space(theme.spacing.sm);
-
-        widgets::card(ui, theme, "Presets", Some("copiam valores para o formulário"), |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for preset in PRESETS {
-                    if ui.button(preset.name).clicked() {
-                        self.draft.apply(preset);
-                        self.notice = Some((
-                            true,
-                            format!("preset \\\"{}\\\" copiado para o formulário", preset.name),
-                        ));
-                    }
-                }
-            });
-        });
         ui.add_space(theme.spacing.sm);
 
         widgets::card(
@@ -1766,8 +2381,8 @@ impl LightPage {
                     }
                     ui.label(
                         RichText::new(
-                            "A cor por tecla exige o mapa tecla→LED da placa, que o registro \
-                             não publica: a prévia fica na tela e o plano é recusado.",
+                            "A cor por tecla exige o mapa tecla→LED da placa, que o registro não \
+                             publica: a prévia fica na tela e o plano é recusado.",
                         )
                         .small()
                         .color(p.warn),
@@ -1778,7 +2393,7 @@ impl LightPage {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     if widgets::primary_button(ui, theme, "Montar plano por tecla").clicked() {
-                        request = Some(LightRequest::PlanPerKey);
+                        *request = Some(LightRequest::PlanPerKey);
                     }
                     if let Some(plan) = &self.last_plan {
                         ui.label(
@@ -1790,69 +2405,283 @@ impl LightPage {
                 });
             },
         );
-        ui.add_space(theme.spacing.sm);
+    }
 
-        widgets::card(ui, theme, "Estado atual", Some("GET_LEDPARAM 0x87"), |ui| {
-            ui.horizontal(|ui| {
-                if ui.button("Ler estado da placa").clicked() {
-                    request = Some(LightRequest::Read);
-                }
-                match (&self.reading, &self.read_error) {
-                    (Some(param), _) => {
-                        ui.label(
-                            RichText::new(format!(
-                                "lido: modo {} · velocidade {}/4 · brilho {} · cor {:02x}{:02x}{:02x}",
-                                param.mode,
-                                param.speed.host(),
-                                param.brightness,
-                                param.rgb.r,
-                                param.rgb.g,
-                                param.rgb.b
-                            ))
-                            .small()
-                            .color(p.ok),
-                        );
-                    }
-                    (None, Some(error)) => {
-                        ui.label(RichText::new(error.to_string()).small().color(p.warn));
-                    }
-                    (None, None) => {
-                        ui.label(
-                            RichText::new("ainda não lido nesta sessão")
-                                .small()
-                                .color(p.text_muted),
-                        );
-                    }
-                }
-            });
-            if let Some(before) = &self.reading {
-                ui.label(
-                    RichText::new(format!(
-                        "antes: modo {} · brilho {} · flags {}",
-                        before.mode,
-                        before.brightness,
-                        before.flags.code()
-                    ))
-                    .small()
-                    .color(p.text_muted),
-                );
+    /// My Works: the effect library. Every row carries a drawn thumbnail, the
+    /// effect identity, a two-step rename and a two-step delete; saving is
+    /// create-only with the hash recomputed by [`effectlib`].
+    fn works_tab(&mut self, ui: &mut egui::Ui, theme: &Theme, board: Option<&BoardInfo>) {
+        let p = theme.palette;
+        let family = Self::family_of(board);
+        if self.works.is_empty() && self.works_error.is_none() && !self.works_loaded {
+            self.reload_works();
+        }
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Nome").small().color(p.text_muted));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.work_name)
+                    .hint_text("ex.: Onda mint")
+                    .desired_width(180.0),
+            );
+            ui.label(RichText::new("Nota").small().color(p.text_muted));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.work_note)
+                    .hint_text("opcional")
+                    .desired_width(240.0),
+            );
+            if ui
+                .add_enabled(family.is_some(), egui::Button::new("Salvar como novo"))
+                .clicked()
+            {
+                self.save_work(family);
+            }
+            if ui.button("Atualizar lista").clicked() {
+                self.reload_works();
             }
         });
-        ui.add_space(theme.spacing.md);
-
-        ui.horizontal(|ui| {
-            if widgets::primary_button(ui, theme, "Montar plano").clicked() {
-                request = Some(LightRequest::Plan);
+        match effectlib::work_dir() {
+            Ok(dir) => {
+                ui.label(
+                    RichText::new(format!("pasta: {} (create-only, com hash)", dir.display()))
+                        .small()
+                        .color(p.text_faint),
+                );
             }
+            Err(error) => {
+                self.works_error = Some(error);
+            }
+        }
+        if let Some(error) = &self.works_error {
+            ui.label(RichText::new(error).small().color(p.warn));
+        }
+        ui.add_space(theme.spacing.sm);
+        if self.works.is_empty() {
             ui.label(
                 RichText::new(
-                    "O plano mostra o frame exato; sem confirmar, nenhum byte sai do processo.",
+                    "nenhum efeito salvo ainda: monte o efeito na aba Light, dê um nome e salve. \
+                     A biblioteca nunca sobrescreve um arquivo existente.",
                 )
                 .small()
                 .color(p.text_muted),
             );
-        });
-        request
+            return;
+        }
+        let entries = self.works.clone();
+        for entry in entries {
+            let mut apply = false;
+            let mut rename = false;
+            let mut delete = false;
+            ui.horizontal(|ui| {
+                work_thumbnail(ui, theme, &entry);
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(&entry.name).strong());
+                    ui.label(
+                        RichText::new(format!(
+                            "{} · velocidade {}/4 · brilho {}/4 ({}) · {} · hash {:016x}",
+                            entry.effect.en(),
+                            entry.speed,
+                            entry.brightness,
+                            brightness_name(entry.brightness),
+                            if entry.random_color {
+                                "Shining (flag 8)"
+                            } else {
+                                "cor personalizada (flag 7)"
+                            },
+                            entry.hash
+                        ))
+                        .small()
+                        .color(p.text_muted),
+                    );
+                    if !entry.note.is_empty() {
+                        ui.label(RichText::new(&entry.note).small().color(p.text_faint));
+                    }
+                });
+            });
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(family.is_some(), egui::Button::new("Aplicar"))
+                    .clicked()
+                {
+                    apply = true;
+                }
+                if ui.button("Renomear").clicked() {
+                    rename = true;
+                }
+                if ui.button("Apagar").clicked() {
+                    delete = true;
+                }
+                if family.is_none() {
+                    ui.label(
+                        RichText::new("aplicar precisa de uma placa (a identidade vira id de fio)")
+                            .small()
+                            .color(p.text_faint),
+                    );
+                }
+            });
+            if apply {
+                self.apply_work(&entry, family);
+            }
+            if rename {
+                self.work_rename = Some((entry.path.clone(), entry.name.clone()));
+            }
+            if delete {
+                self.work_delete = Some(entry.path.clone());
+            }
+            if self
+                .work_rename
+                .as_ref()
+                .map(|(path, _)| *path == entry.path)
+                .unwrap_or(false)
+            {
+                let mut commit = None;
+                let mut cancel = false;
+                if let Some((path, name)) = self.work_rename.as_mut() {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("novo nome").small().color(p.text_muted));
+                        ui.add(egui::TextEdit::singleline(name).desired_width(180.0));
+                        if ui.button("Renomear").clicked() {
+                            commit = Some((path.clone(), name.clone()));
+                        }
+                        if ui.button("Cancelar").clicked() {
+                            cancel = true;
+                        }
+                    });
+                }
+                if cancel {
+                    self.work_rename = None;
+                }
+                if let Some((path, name)) = commit {
+                    match effectlib::work_dir().and_then(|dir| effectlib::rename(&dir, &path, &name))
+                    {
+                        Ok(new_path) => {
+                            self.work_rename = None;
+                            self.notice = Some((
+                                true,
+                                format!("renomeado para {}", new_path.display()),
+                            ));
+                            self.reload_works();
+                        }
+                        Err(error) => {
+                            self.works_error = Some(error);
+                        }
+                    }
+                }
+            }
+            if self
+                .work_delete
+                .as_ref()
+                .map(|path| *path == entry.path)
+                .unwrap_or(false)
+            {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(format!("apagar “{}” do disco?", entry.name))
+                            .small()
+                            .color(p.warn),
+                    );
+                    if ui.button("Apagar de vez").clicked() {
+                        match effectlib::delete(&entry.path) {
+                            Ok(()) => {
+                                self.work_delete = None;
+                                self.notice =
+                                    Some((true, format!("“{}” apagado", entry.name)));
+                                self.reload_works();
+                            }
+                            Err(error) => self.works_error = Some(error),
+                        }
+                    }
+                    if ui.button("Cancelar").clicked() {
+                        self.work_delete = None;
+                    }
+                });
+            }
+            ui.separator();
+        }
+    }
+
+    fn reload_works(&mut self) {
+        self.works_loaded = true;
+        match effectlib::work_dir().and_then(|dir| effectlib::list(&dir)) {
+            Ok(entries) => {
+                self.works = entries;
+                self.works_error = None;
+            }
+            Err(error) => {
+                self.works = Vec::new();
+                self.works_error = Some(error);
+            }
+        }
+    }
+
+    /// Save the current form as a new work. Refused without a board, without a
+    /// name, or when the id is not an identity of the current family.
+    fn save_work(&mut self, family: Option<Family>) {
+        let Some(family) = family else {
+            self.works_error = Some(
+                "sem placa selecionada: a obra guarda a identidade do codec; escolha um \
+                 dispositivo para salvar"
+                    .to_string(),
+            );
+            return;
+        };
+        let name = self.work_name.trim();
+        if name.is_empty() {
+            self.works_error = Some("dê um nome à obra; nada foi gravado".to_string());
+            return;
+        }
+        let effect = match CodecEffect::from_id(family, self.draft.effect) {
+            Ok(effect) => effect,
+            Err(error) => {
+                self.works_error = Some(error.to_string());
+                return;
+            }
+        };
+        let doc = effectlib::EffectDoc::new(
+            name,
+            self.work_note.trim(),
+            effect,
+            self.draft.speed,
+            self.draft.brightness,
+            self.draft.option,
+            self.draft.rgb,
+            self.draft.random_color,
+        );
+        match effectlib::work_dir().and_then(|dir| doc.save(&dir)) {
+            Ok(path) => {
+                self.notice = Some((true, format!("efeito salvo em {}", path.display())));
+                self.works_error = None;
+                self.reload_works();
+            }
+            Err(error) => self.works_error = Some(error),
+        }
+    }
+
+    /// Apply a saved work to the form, resolving the stored identity to the
+    /// family's wire id (refusing when that family does not carry it).
+    fn apply_work(&mut self, entry: &effectlib::EffectEntry, family: Option<Family>) {
+        let Some(family) = family else {
+            self.works_error = Some("sem placa: não há id de fio para aplicar a obra".to_string());
+            return;
+        };
+        let id = entry.effect.id(family);
+        if !CodecEffect::accepts(family, id) {
+            self.works_error = Some(format!(
+                "{} (id {id}) não existe na tabela do {}; a obra não foi aplicada",
+                entry.effect.en(),
+                family.name()
+            ));
+            return;
+        }
+        self.draft.effect = id;
+        self.draft.speed = entry.speed;
+        self.draft.brightness = entry.brightness;
+        self.draft.option = entry.option;
+        self.draft.rgb = entry.rgb;
+        self.draft.random_color = entry.random_color;
+        self.colour_hs = canvas::Hs::from_rgb(entry.rgb);
+        self.works_error = None;
+        self.notice = Some((true, format!("\"{}\" aplicado ao formulário", entry.name)));
+        self.tab = LightTab::Light;
     }
 
     /// The per-key grid: the vendor geometry, painted with the draft colours.
@@ -1966,6 +2795,61 @@ fn ink_for(rgb: [u8; 3], painted: bool) -> Color32 {
     }
 }
 
+/// A drawn thumbnail for one saved effect: the colour dimmed to the saved
+/// brightness, or the seven-swatch palette stripes when the work is Shining.
+/// No image file is stored — the preview is painted from the document.
+fn work_thumbnail(ui: &mut egui::Ui, theme: &Theme, entry: &effectlib::EffectEntry) {
+    let p = theme.palette;
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(76.0, 30.0), Sense::hover());
+    let painter = ui.painter_at(rect);
+    let scale = |channel: u8| -> u8 {
+        (u16::from(channel) * (u16::from(entry.brightness) + 1) / (u16::from(BRIGHTNESS_LEVEL_MAX) + 1))
+            as u8
+    };
+    if entry.random_color {
+        let stripe = rect.width() / 7.0;
+        for (index, (_, colour)) in palette().iter().enumerate() {
+            let stripe_rect = egui::Rect::from_min_size(
+                egui::pos2(rect.left() + stripe * index as f32, rect.top()),
+                Vec2::new(stripe, rect.height()),
+            );
+            painter.rect_filled(
+                stripe_rect,
+                0.0,
+                Color32::from_rgb(scale(colour.r), scale(colour.g), scale(colour.b)),
+            );
+        }
+    } else {
+        painter.rect_filled(
+            rect,
+            theme.radius.sm(),
+            Color32::from_rgb(
+                scale(entry.rgb[0]),
+                scale(entry.rgb[1]),
+                scale(entry.rgb[2]),
+            ),
+        );
+    }
+    painter.rect_stroke(
+        rect,
+        theme.radius.sm(),
+        Stroke::new(1.0_f32, p.border),
+        StrokeKind::Inside,
+    );
+    let legend: String = entry.effect.en().chars().take(12).collect();
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        legend,
+        egui::FontId::proportional(9.0),
+        if entry.brightness >= 3 {
+            Color32::from_black_alpha(200)
+        } else {
+            Color32::from_white_alpha(220)
+        },
+    );
+}
+
 /// The dialog for the one frame.
 pub(crate) fn confirm_view_light(plan: &LightPlan) -> ConfirmView {
     let primary = if plan.dry_run {
@@ -1980,7 +2864,16 @@ pub(crate) fn confirm_view_light(plan: &LightPlan) -> ConfirmView {
     .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
     .row("efeito", plan.effect_text())
     .row("velocidade", format!("{}/4", plan.param.speed.host()))
-    .row("brilho", plan.param.brightness.to_string())
+    .row(
+        "brilho",
+        format!(
+            "{} (nível {}, byte do fio)",
+            brightness_level(plan.param.brightness)
+                .map(brightness_name)
+                .unwrap_or("fora da escala"),
+            plan.param.brightness
+        ),
+    )
     .row(
         "cor",
         format!(
@@ -2475,7 +3368,7 @@ mod tests {
         assert_eq!(LightField::Effect.max_for(Family::Gen2), 25);
         assert_eq!(LightField::Effect.max_for(Family::Yc500), 66);
         assert_eq!(LightField::Speed.max(), 4);
-        assert_eq!(LightField::Brightness.max(), 255);
+        assert_eq!(LightField::Brightness.max(), BRIGHTNESS_LEVEL_MAX);
         assert_eq!(LightField::Option.max(), 15);
         assert_eq!(EFFECT_COUNT as usize, CodecEffect::ALL.len());
     }
@@ -2508,7 +3401,8 @@ mod tests {
         );
         assert_eq!(plan.frame_hex(), "07 04 02 04 08 fa fa fa f8");
         assert!(plan.describe().contains("velocidade 2/4"));
-        assert!(plan.describe().contains("brilho 4"));
+        assert!(plan.describe().contains("brilho nível 4/4 (Brilho)"));
+        assert!(plan.describe().contains("byte do fio 4"));
     }
 
     #[test]
@@ -3056,5 +3950,261 @@ mod tests {
         assert_eq!(options.len(), 16, "0..=15");
         assert_eq!(options.first().map(|option| option.id), Some(0));
         assert_eq!(options.last().map(|option| option.id), Some(15));
+    }
+
+    // ------------------------------------------------- grade do fornecedor
+    #[test]
+    fn a_grade_do_fornecedor_tem_vinte_botoes_em_cinco_por_quatro() {
+        assert_eq!(VENDOR_EFFECT_GRID.len(), 20);
+        assert_eq!(VENDOR_EFFECT_GRID.len() % VENDOR_GRID_COLUMNS, 0);
+        assert_eq!(VENDOR_EFFECT_GRID.len() / VENDOR_GRID_COLUMNS, 4);
+        assert_eq!(VENDOR_EFFECT_GRID[0], "Wave");
+        assert_eq!(VENDOR_EFFECT_GRID[19], "Music Follow");
+        let names: BTreeSet<&str> = VENDOR_EFFECT_GRID.iter().copied().collect();
+        assert_eq!(names.len(), 20, "nenhum botão se repete");
+        for family in [Family::Gen2, Family::Yc500] {
+            let grid = vendor_grid(family);
+            assert_eq!(grid.len(), 20);
+            for cell in &grid {
+                assert!(
+                    cell.available(),
+                    "{} deveria existir no {}: {:?}",
+                    cell.vendor,
+                    family.name(),
+                    cell.disabled
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn cada_nome_do_vendor_vira_a_identidade_do_codec() {
+        let expected = [
+            ("Wave", CodecEffect::Wave, 4),
+            ("Ripple", CodecEffect::Ripple, 5),
+            ("Starlight", CodecEffect::Starlight, 6),
+            ("Stream", CodecEffect::Stream, 7),
+            ("Shadow", CodecEffect::Shadow, 8),
+            ("Mountain Wave", CodecEffect::MountainWave, 9),
+            ("Sine Wave", CodecEffect::SineWave, 10),
+            ("Color Spring", CodecEffect::ColorSpring, 11),
+            ("Traceless Snowstep", CodecEffect::TracelessSnowstep, 19),
+            ("Flower Wave", CodecEffect::FlowerWave, 12),
+            ("Kill Two Birds", CodecEffect::KillTwoBirds, 14),
+            ("Circle Wave", CodecEffect::CircleWave, 15),
+            ("Colorful Cross", CodecEffect::ColorfulCross, 16),
+            ("Snow Fall", CodecEffect::SnowFall, 17),
+            ("Meteor", CodecEffect::Meteor, 18),
+            ("Always On", CodecEffect::AlwaysOn, 1),
+            ("Dynamic Breathing", CodecEffect::Breathing, 2),
+            ("Spectrum Cycle", CodecEffect::SpectrumCycle, 3),
+            ("Custom", CodecEffect::Custom, 13),
+            ("Music Follow", CodecEffect::MusicFollow2, 22),
+        ];
+        assert_eq!(expected.len(), VENDOR_EFFECT_GRID.len());
+        for (vendor, effect, id) in expected {
+            let cell = effect_cell(Family::Gen2, vendor);
+            assert_eq!(cell.effect, Some(effect), "{vendor}");
+            assert_eq!(cell.id, Some(id), "{vendor}");
+            assert!(cell.available(), "{vendor}");
+            // As 20 identidades desta grade ficam abaixo de 66, então o id do
+            // yc500 é o mesmo do gen2.
+            assert_eq!(effect_cell(Family::Yc500, vendor).id, Some(id), "{vendor}");
+        }
+    }
+
+    #[test]
+    fn efeito_indisponivel_aparece_desabilitado_com_motivo() {
+        // Um rótulo que o i18n do vendor mostra mas que não é identidade do
+        // codec: o botão continua desenhado, desabilitado, com o motivo.
+        let unknown = effect_cell(Family::Gen2, "Waterfall");
+        assert!(!unknown.available());
+        assert_eq!(unknown.id, None);
+        assert!(
+            unknown
+                .disabled
+                .as_deref()
+                .unwrap_or_default()
+                .contains("não é uma identidade do codec"),
+            "{:?}",
+            unknown.disabled
+        );
+        // Id de outra família: 25 é a base do LightUserColor, que o yc500
+        // manda como 66. A célula desabilita em vez de remapear o byte.
+        let stale = EffectCell::resolve(
+            Family::Yc500,
+            "Light Effect Edit",
+            Some(CodecEffect::UserColor),
+            Some(25),
+        );
+        assert!(!stale.available());
+        assert!(
+            stale
+                .disabled
+                .as_deref()
+                .unwrap_or_default()
+                .contains("não existe na tabela do yc500"),
+            "{:?}",
+            stale.disabled
+        );
+        // A mesma identidade com o id certo (66) fica disponível.
+        let right = effect_cell(Family::Yc500, "Light Effect Edit");
+        assert!(right.available());
+        assert_eq!(right.id, Some(66));
+    }
+
+    // ------------------------------------------------------------- brightness
+    #[test]
+    fn brilho_zero_a_quatro_vira_o_byte_do_fio() {
+        for level in 0..=BRIGHTNESS_LEVEL_MAX {
+            let byte = brightness_byte(level).expect("nível válido");
+            assert_eq!(byte, level, "no gen2/yc500 o byte do fio é o próprio nível");
+            assert_eq!(brightness_level(byte), Some(level));
+            assert_eq!(BRIGHTNESS_LEVELS[usize::from(level)], byte);
+        }
+        assert_eq!(brightness_level(5), None, "byte fora da escala não vira nível");
+        assert!(matches!(
+            brightness_byte(5),
+            Err(LightError::FieldRange {
+                field: LightField::Brightness,
+                value: 5,
+                max: 4
+            })
+        ));
+        assert_eq!(brightness_name(0), "Escuro");
+        assert_eq!(brightness_name(4), "Brilho");
+        // O frame carrega o byte convertido pela tabela, não um valor cru.
+        for level in 0..=4 {
+            let mut form = draft();
+            form.brightness = level;
+            let plan = LightPlan::prepare(Some(&demo_board()), &form, None, true).expect("plano");
+            assert_eq!(plan.param.brightness, level);
+            assert_eq!(plan.frames[0][3], level);
+        }
+        // Um valor fora da escala posto à força no rascunho é recusado no
+        // plano, nunca truncado para 0..4.
+        let mut form = draft();
+        form.brightness = 7;
+        assert!(matches!(
+            LightPlan::prepare(Some(&demo_board()), &form, None, true),
+            Err(LightError::FieldRange {
+                field: LightField::Brightness,
+                value: 7,
+                max: 4
+            })
+        ));
+    }
+
+    // ------------------------------------------------------------------- cor
+    #[test]
+    fn shining_e_cor_personalizada_trocam_o_flag() {
+        let mut form = draft();
+        form.random_color = true;
+        let plan = LightPlan::prepare(Some(&demo_board()), &form, None, true).expect("plano");
+        assert_eq!(plan.param.flags.code(), RANDOM_COLOR_FLAG);
+        assert_eq!(plan.frames[0][4] & 0x0F, 8);
+        form.random_color = false;
+        form.rgb = [0x12, 0x34, 0x56];
+        let plan = LightPlan::prepare(Some(&demo_board()), &form, None, true).expect("plano");
+        assert_eq!(plan.param.flags.code(), 7);
+        assert_eq!(&plan.frames[0][5..8], &[0x12, 0x34, 0x56]);
+        assert_eq!(plan.frames[0][4] & 0x0F, 7);
+        // Shining é flag, não modo: o id do efeito não muda ao trocar a cor.
+        form.random_color = true;
+        let plan = LightPlan::prepare(Some(&demo_board()), &form, None, true).expect("plano");
+        assert_eq!(plan.param.mode, form.effect);
+    }
+
+    // ------------------------------------------------------------------ abas
+    #[test]
+    fn as_tres_sub_abas_existem_mesmo_com_a_tela_vazia() {
+        use egui::{CentralPanel, RawInput};
+        assert_eq!(LightTab::ALL.len(), 3);
+        let titles: Vec<&str> = LightTab::ALL.iter().map(|tab| tab.title()).collect();
+        assert_eq!(titles, ["Light", "Light Edit", "My Works"]);
+
+        let ctx = egui::Context::default();
+        let theme = Theme::official();
+        theme.install(&ctx);
+        let mut app = GuiApp::for_test();
+        app.tab = Tab::Light;
+        app.selection = None;
+        for _ in 0..2 {
+            ctx.begin_pass(RawInput::default());
+            CentralPanel::default().show(&ctx, |ui| app.show_light(ui));
+            let _ = ctx.end_pass();
+        }
+        assert_eq!(app.pages.light.tab, LightTab::Light);
+        // Cada aba desenha sem placa e continua selecionada; nenhuma some.
+        for tab in LightTab::ALL {
+            app.pages.light.tab = tab;
+            ctx.begin_pass(RawInput::default());
+            CentralPanel::default().show(&ctx, |ui| app.show_light(ui));
+            let _ = ctx.end_pass();
+            assert_eq!(app.pages.light.tab, tab, "a aba {} sumiu", tab.title());
+        }
+        assert!(app.confirm.is_none(), "nenhuma aba abre confirmação sozinha");
+
+        // Com a fixture (gen2) as três abas também desenham, agora com o id de
+        // fio resolvido e a grade habilitada.
+        app.selection = Some(Selection::Demo);
+        for tab in LightTab::ALL {
+            app.pages.light.tab = tab;
+            for _ in 0..2 {
+                ctx.begin_pass(RawInput::default());
+                CentralPanel::default().show(&ctx, |ui| app.show_light(ui));
+                let _ = ctx.end_pass();
+            }
+            assert_eq!(app.pages.light.tab, tab, "a aba {} sumiu com placa", tab.title());
+        }
+        assert!(app.confirm.is_none(), "desenhar as abas não abre confirmação");
+    }
+
+    // --------------------------------------------------------- my works
+    #[test]
+    fn a_biblioteca_grava_aplica_renomeia_e_apaga() {
+        use crate::effectlib;
+        fn scratch(tag: &str) -> PathBuf {
+            let dir = std::env::temp_dir().join(format!(
+                "epomaker-gui-light-page-works-{}-{tag}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).expect("scratch");
+            dir
+        }
+        let dir = scratch("cycle");
+        let doc = effectlib::EffectDoc::new(
+            "Onda mint",
+            "teste",
+            CodecEffect::Wave,
+            2,
+            4,
+            1,
+            [0x6C, 0xE7, 0xB0],
+            false,
+        );
+        let path = doc.save(&dir).expect("grava");
+        assert!(path.exists());
+        let entries = effectlib::list(&dir).expect("lista");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].effect, CodecEffect::Wave);
+
+        // Aplicar resolve a identidade para o id da família.
+        let mut page = LightPage::default();
+        page.apply_work(&entries[0], Some(Family::Gen2));
+        assert_eq!(page.draft.effect, 4);
+        assert_eq!(page.draft.brightness, 4);
+        assert_eq!(page.draft.rgb, [0x6C, 0xE7, 0xB0]);
+        assert_eq!(page.tab, LightTab::Light);
+
+        let renamed = effectlib::rename(&dir, &path, "Onda nova").expect("renomeia");
+        assert!(!path.exists());
+        let entries = effectlib::list(&dir).expect("lista");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, "Onda nova");
+        effectlib::delete(&renamed).expect("apaga");
+        assert!(effectlib::list(&dir).expect("lista").is_empty());
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -27,6 +27,7 @@ pub mod click_assist;
 pub mod confirm;
 pub mod device;
 pub mod discovery;
+pub mod effectlib;
 pub mod fn_page;
 pub mod events;
 pub mod fnpage;
