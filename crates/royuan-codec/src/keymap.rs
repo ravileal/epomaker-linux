@@ -12,7 +12,14 @@
 //! | `0x03` | consumer usage | `[0, lo, hi]` |
 //! | `0x09` | macro | `[mode, index, 0]` |
 //! | `0x0A` | special | `[Fn 1, power save 12, Caps LED swap 17, 0]` |
+//! | `0x16` | SnapKey member | `[group, keycode, 0]`; the two keys share `group` |
+//! | `0x17` | MDS member | `[group, keycode, 0]`; same grouping as `0x16` |
 //! | all zero | Fn layer: fall through to base; base layer: the key is dead |
+//!
+//! Tags `0x16`/`0x17` are the vendor's `ConfigSnap`/`ConfigMDS` slot values
+//! (`index.e985458e.js`, beautified `re/analysis/js/index.beauty.js:98918` and
+//! `:98921`). A binding is two slots sharing the group number — see
+//! [`crate::snap_key`].
 //!
 //! # The write side, as the vendor builds it
 //!
@@ -81,6 +88,15 @@ impl LayerKind {
 }
 
 /// Macro slot trigger mode, byte 1 of a `0x09` slot.
+///
+/// Vendor labels (`index.beauty.js:17882-17891` `uiMacroTypeToMacroType` and
+/// `:98758` `configToMatrix`):
+///
+/// | wire | vendor label | internal name |
+/// |---|---|---|
+/// | `0` | `循环` / `循环次数` | `repeat_times` — play the loop `loopTime` times |
+/// | `1` | `自动` / `使用指派按键切换开/关播放` | `on_off` — an assigned key toggles playback |
+/// | `2` | `按下` / `按下播放` | `touch_repeat` — play while pressed |
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MacroMode {
     Repeat,
@@ -90,6 +106,13 @@ pub enum MacroMode {
 }
 
 impl MacroMode {
+    /// `2` under its vendor name: “press to play” / `touch_repeat`.
+    ///
+    /// The historical variant name [`MacroMode::Hold`] is kept so existing
+    /// callers keep compiling; the wire meaning is press-to-play, not a plain
+    /// hold-to-repeat.
+    pub const PRESS_TO_PLAY: MacroMode = MacroMode::Hold;
+
     pub fn code(self) -> u8 {
         match self {
             MacroMode::Repeat => 0,
@@ -105,6 +128,55 @@ impl MacroMode {
             1 => MacroMode::Toggle,
             2 => MacroMode::Hold,
             other => MacroMode::Other(other),
+        }
+    }
+}
+
+/// The macro playback byte as a *validated* field: exactly the three values the
+/// vendor's 播放方式 selector can produce.
+///
+/// `循环 / 自动 / 按下` is not an LED setting — the selector lives on the macro
+/// page (`re/vendor/.../40295a83.js:1` char 7188) and writes
+/// `currentSelectedMacro.type`, which `configToMatrix` turns into byte 1 of the
+/// `0x09` slot (`index.beauty.js:98758`). `固定间隔` is a *recording* toggle
+/// (`isFixed`, `681ec3d3.js:2` char 34669) with no wire byte; `按下播放` is the
+/// internal name of the `按下` value (`touch_repeat`). Anything above `2` has no
+/// meaning and is refused instead of being clamped.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct PlaybackMode(u8);
+
+impl PlaybackMode {
+    /// `0` — `循环` / `repeat_times`.
+    pub const LOOP: PlaybackMode = PlaybackMode(0);
+    /// `1` — `自动` / `on_off` (assigned key toggles playback).
+    pub const AUTO: PlaybackMode = PlaybackMode(1);
+    /// `2` — `按下` / `按下播放` / `touch_repeat`.
+    pub const PRESS: PlaybackMode = PlaybackMode(2);
+
+    pub fn try_from_wire(code: u8) -> Result<Self, Error> {
+        if code > 2 {
+            return Err(Error::Range {
+                what: "macro playback mode",
+                value: code as u16,
+                max: 2,
+            });
+        }
+        Ok(Self(code))
+    }
+
+    pub fn wire(self) -> u8 {
+        self.0
+    }
+
+    pub fn macro_mode(self) -> MacroMode {
+        MacroMode::from_code(self.0)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self.0 {
+            0 => "loop count",
+            1 => "auto (assigned key toggles)",
+            _ => "press to play",
         }
     }
 }
@@ -159,6 +231,12 @@ pub enum KeySlot {
     Macro { mode: MacroMode, index: u8 },
     /// `[0x0A, code, 0x00, 0x00]`.
     Special(Special),
+    /// `[0x16, group, keycode, 0x00]` — one member of a SnapKey pair.
+    /// The two keys of the pair share `number`; see [`crate::snap_key`].
+    SnapKey { number: u8, keycode: u8 },
+    /// `[0x17, group, keycode, 0x00]` — one member of an MDS pair (last key
+    /// pressed wins). Same grouping rule as [`KeySlot::SnapKey`].
+    Mds { number: u8, keycode: u8 },
     /// Anything this model does not name, preserved byte for byte.
     Raw([u8; 4]),
 }
@@ -173,6 +251,8 @@ impl KeySlot {
             KeySlot::Consumer { usage } => [0x03, 0x00, usage as u8, (usage >> 8) as u8],
             KeySlot::Macro { mode, index } => [0x09, mode.code(), index, 0x00],
             KeySlot::Special(special) => [0x0A, special.code(), 0x00, 0x00],
+            KeySlot::SnapKey { number, keycode } => [0x16, number, keycode, 0x00],
+            KeySlot::Mds { number, keycode } => [0x17, number, keycode, 0x00],
             KeySlot::Raw(bytes) => bytes,
         }
     }
@@ -211,6 +291,17 @@ impl KeySlot {
                 index: b2,
             },
             0x0A if b2 == 0 && b3 == 0 => KeySlot::Special(Special::from_code(b1)),
+            // A group member must name a real key: keycode 0 is the no-key
+            // sentinel, so `[0x16, n, 0, 0]` stays `Raw` instead of decoding to
+            // a member that can never be written back.
+            0x16 if b2 != 0 && b3 == 0 => KeySlot::SnapKey {
+                number: b1,
+                keycode: b2,
+            },
+            0x17 if b2 != 0 && b3 == 0 => KeySlot::Mds {
+                number: b1,
+                keycode: b2,
+            },
             _ => KeySlot::Raw(bytes),
         }
     }
@@ -236,6 +327,31 @@ impl KeySlot {
 
     pub fn is_none(self) -> bool {
         matches!(self, KeySlot::None)
+    }
+
+    /// Encode with the typed fields checked against their wire range.
+    ///
+    /// [`KeySlot::encode`] stays total: it also has to re-emit `Raw` bytes read
+    /// from a board. A caller *building* a slot uses this instead:
+    ///
+    /// * macro byte 1 must be `0..=2` ([`PlaybackMode`]);
+    /// * a SnapKey/MDS member must carry a non-zero keycode.
+    ///
+    /// A SnapKey/MDS *pair* additionally needs two different keys and one shared
+    /// group number — that check lives in [`crate::snap_key::KeyGroupBinding`].
+    pub fn encode_checked(self) -> Result<[u8; SLOT_LEN], Error> {
+        match self {
+            KeySlot::Macro { mode, .. } => {
+                PlaybackMode::try_from_wire(mode.code())?;
+            }
+            KeySlot::SnapKey { keycode, .. } | KeySlot::Mds { keycode, .. } if keycode == 0 => {
+                return Err(Error::Refused(
+                    "SnapKey/MDS member has keycode 0 (the no-key sentinel)".to_string(),
+                ));
+            }
+            _ => {}
+        }
+        Ok(self.encode())
     }
 }
 
@@ -820,5 +936,66 @@ mod write_fixtures {
         assert_eq!(frame[0], 0x0A, "byte 0: SET_KEYMATRIX of rongyuan-v1");
         assert_ne!(frame[0], 0x13, "byte 0: 0x13 is vendor-a-keymapping-v2");
         assert_eq!(frame[2], 12, "byte 2: the slot, where a page carries 0xFF");
+    }
+
+    #[test]
+    fn playback_mode_is_the_three_vendor_values() {
+        // 循环 / 自动 / 按下 → repeat_times / on_off / touch_repeat → 0 / 1 / 2.
+        for (mode, byte) in [
+            (PlaybackMode::LOOP, 0u8),
+            (PlaybackMode::AUTO, 1),
+            (PlaybackMode::PRESS, 2),
+        ] {
+            let slot = KeySlot::Macro {
+                mode: mode.macro_mode(),
+                index: 5,
+            };
+            assert_eq!(slot.encode(), [0x09, byte, 5, 0x00]);
+            assert_eq!(PlaybackMode::try_from_wire(byte).unwrap(), mode);
+        }
+    }
+
+    #[test]
+    fn a_playback_mode_above_two_is_refused() {
+        let err = PlaybackMode::try_from_wire(3).expect_err("mode 3 has no vendor meaning");
+        assert!(err.to_string().contains("macro playback mode"), "{err}");
+        let slot = KeySlot::Macro {
+            mode: MacroMode::Other(3),
+            index: 0,
+        };
+        assert!(slot.encode_checked().is_err());
+        // Decoding stays permissive: a board's byte is data, not a build request.
+        assert_eq!(KeySlot::decode([0x09, 3, 0, 0]), slot);
+    }
+
+    #[test]
+    fn snap_and_mds_slots_roundtrip_and_keep_the_group() {
+        let snap = KeySlot::SnapKey {
+            number: 4,
+            keycode: 0x04,
+        };
+        let mds = KeySlot::Mds {
+            number: 4,
+            keycode: 0x05,
+        };
+        assert_eq!(snap.encode(), [0x16, 4, 0x04, 0x00]);
+        assert_eq!(mds.encode(), [0x17, 4, 0x05, 0x00]);
+        assert_eq!(KeySlot::decode(snap.encode()), snap);
+        assert_eq!(KeySlot::decode(mds.encode()), mds);
+        assert_eq!(snap.encode_checked().unwrap(), snap.encode());
+    }
+
+    #[test]
+    fn a_group_member_without_a_keycode_stays_raw() {
+        // keycode 0 is the no-key sentinel; `[0x16, n, 0, 0]` must not decode to
+        // a member that cannot be written back.
+        assert_eq!(KeySlot::decode([0x16, 4, 0, 0]), KeySlot::Raw([0x16, 4, 0, 0]));
+        let err = KeySlot::SnapKey {
+            number: 4,
+            keycode: 0,
+        }
+        .encode_checked()
+        .expect_err("keycode 0 is refused on the build side");
+        assert!(err.to_string().contains("no-key sentinel"), "{err}");
     }
 }

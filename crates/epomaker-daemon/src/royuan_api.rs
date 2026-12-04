@@ -587,6 +587,16 @@ fn describe_slot(bytes: [u8; 4]) -> (String, String, bool) {
             true,
         ),
         KeySlot::Special(special) => ("special".to_string(), format!("especial {special:?}"), true),
+        KeySlot::SnapKey { number, keycode } => (
+            "snapkey".to_string(),
+            format!("snapkey grupo {number} tecla {}", key_name(keycode)),
+            true,
+        ),
+        KeySlot::Mds { number, keycode } => (
+            "mds".to_string(),
+            format!("mds grupo {number} tecla {}", key_name(keycode)),
+            true,
+        ),
         KeySlot::Raw(raw) => ("raw".to_string(), format!("cru {}", hex(&raw)), true),
     };
     (kind, text, bound)

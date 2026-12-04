@@ -52,6 +52,7 @@ pub mod mouse;
 pub mod mouse_magnetic;
 pub mod mouse_page;
 pub mod mouse_sleep;
+pub mod notice;
 pub mod perkey;
 pub mod prelude;
 pub mod profile_presets;

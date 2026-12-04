@@ -564,14 +564,12 @@ mod tests {
         let mut app = GuiApp::for_test();
         app.handle(Msg::Restored(Ok(report)));
         assert!(app.pages.backup.restore_report.is_some());
-        assert!(
-            app.status
-                .iter()
-                .filter(|(_, text)| text.contains("restauração · "))
-                .count()
-                >= 5
-        );
-        assert!(app.status.iter().any(|(ok, _)| !ok));
+        // Um plano de restauração publica um aviso único, não uma linha por
+        // região; a divergência de qualquer região deixa o aviso vermelho.
+        assert_eq!(app.status.len(), 1, "um plano, um aviso: {:?}", app.status);
+        let (ok, text) = app.status.last().expect("o aviso saiu");
+        assert!(!ok, "restauração incompleta não é sucesso: {text}");
+        assert!(text.contains("restauração parcial"), "{text}");
     }
 
     // ------------------------------------------- honestidade (onda 2)
@@ -1211,4 +1209,86 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_landed_slot_write_publishes_one_counted_success() {
+        let mut app = GuiApp::for_test();
+        let plan = WritePlan {
+            vendor_id: 0x3151,
+            product_id: 0x5030,
+            model: "EPOMAKER HE65 V2".to_string(),
+            profile: 0,
+            slot: 41,
+            before: [0, 0, 0, 0],
+            after: [0x04, 0, 0, 0],
+            dry_run: false,
+        };
+        let outcome = frame::Outcome {
+            verdict: Verdict::Landed,
+            sent: 1,
+            read_back: Some([0x04, 0, 0, 0]),
+        };
+        app.handle(Msg::Written(Ok((outcome, plan))));
+        assert_eq!(app.status.len(), 1, "um plano, um aviso");
+        let (ok, text) = app.status.last().expect("o aviso saiu");
+        assert!(*ok, "{text}");
+        assert!(text.contains("1 frame enviado"), "{text}");
+        assert!(text.contains("leitura de volta confere"), "{text}");
+    }
+
+    #[test]
+    fn a_diverged_read_back_is_a_failure_and_never_says_it_matched() {
+        let mut app = GuiApp::for_test();
+        let plan = WritePlan {
+            vendor_id: 0x3151,
+            product_id: 0x5030,
+            model: "EPOMAKER HE65 V2".to_string(),
+            profile: 0,
+            slot: 41,
+            before: [0, 0, 0, 0],
+            after: [0x04, 0, 0, 0],
+            dry_run: false,
+        };
+        let outcome = frame::Outcome {
+            verdict: Verdict::Mismatch(crate::writeflow::SlotMismatch {
+                expected: [0x04, 0, 0, 0],
+                got: [0x03, 0, 0, 0],
+            }),
+            sent: 1,
+            read_back: Some([0x03, 0, 0, 0]),
+        };
+        app.handle(Msg::Written(Ok((outcome, plan))));
+        let (ok, text) = app.status.last().expect("o aviso saiu");
+        assert!(!ok, "divergência não é sucesso: {text}");
+        assert!(text.contains("divergiu"), "{text}");
+        assert!(text.contains("04 00 00 00"), "{text}");
+        assert!(text.contains("03 00 00 00"), "{text}");
+        assert!(text.contains(crate::notice::NoticeCode::ReadBack.code()), "{text}");
+        assert!(!text.contains("confere"), "{text}");
+    }
+
+    #[test]
+    fn a_dry_run_plan_publishes_exactly_one_notice() {
+        let mut app = GuiApp::for_test();
+        app.execute_mouse_write(mouse_plan(true));
+        assert_eq!(app.status.len(), 1, "um plano executado, um aviso: {:?}", app.status);
+        let (ok, text) = app.status.last().expect("o aviso saiu");
+        assert!(*ok, "dry-run é seguro: {text}");
+        assert!(text.contains("dry-run"), "{text}");
+        assert!(text.contains("nada foi enviado"), "{text}");
+    }
+
+    #[test]
+    fn a_refused_plan_carries_our_catalog_code_and_the_measured_reason() {
+        let mut app = GuiApp::for_test();
+        app.advanced = false;
+        app.execute_mouse_write(mouse_plan(false));
+        let (ok, text) = app.status.last().expect("o aviso saiu");
+        assert!(!ok, "{text}");
+        assert!(text.contains("recusado"), "{text}");
+        assert!(text.contains("avançado"), "{text}");
+        assert!(
+            text.contains(crate::notice::NoticeCode::AdvancedOff.code()),
+            "{text}"
+        );
+    }
 }

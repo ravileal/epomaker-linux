@@ -1,0 +1,536 @@
+//! Um aviso de resultado por plano executado.
+//!
+//! Toda escrita confirmada termina numa única linha da barra de status. A
+//! linha sempre diz três coisas: qual área mudou, quantos frames saíram e o
+//! que a leitura de volta respondeu. Um read-back diferente do plano é
+//! `Diverged`, nunca sucesso; uma recusa carrega o motivo e um código do nosso
+//! catálogo; uma falha de transporte é `IoFailed`.
+//!
+//! O catálogo é nosso: [`NoticeCode`] não reutiliza código de fornecedor,
+//! porque o vendor não publica um. Cada código nomeia uma condição que este
+//! app sabe reconhecer, e a mensagem correspondente é a que aparece na linha.
+
+use crate::gates::Refusal;
+
+/// A área que o plano mudou. É o sujeito da frase de status.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Domain {
+    Keymap,
+    Macro,
+    /// A camada Fn é somente leitura nesta GUI; o rótulo existe para que um
+    /// aviso futuro não invente outro nome.
+    Fn,
+    Light,
+    Sled,
+    PowerSave,
+    Wireless,
+    MagneticKeys,
+    MouseMagnetic,
+    MouseCalibration,
+    /// Curso do teclado (`0x1C`/`0x1E`).
+    Calibration,
+    Screen,
+    Recoil,
+    Remap,
+    Mouse,
+    Settings,
+    Backup,
+}
+
+impl Domain {
+    /// O nome que a barra de status usa, em PT-BR.
+    pub fn label(self) -> &'static str {
+        match self {
+            Domain::Keymap => "teclado",
+            Domain::Macro => "macro",
+            Domain::Fn => "camada Fn",
+            Domain::Light => "iluminação",
+            Domain::Sled => "luz lateral",
+            Domain::PowerSave => "power save",
+            Domain::Wireless => "conexão",
+            Domain::MagneticKeys => "chaves magnéticas",
+            Domain::MouseMagnetic => "eixo magnético do mouse",
+            Domain::MouseCalibration => "calibração do mouse",
+            Domain::Calibration => "calibração de curso",
+            Domain::Screen => "tela",
+            Domain::Recoil => "recuo",
+            Domain::Remap => "botões do mouse",
+            Domain::Mouse => "mouse",
+            Domain::Settings => "ajustes",
+            Domain::Backup => "backup",
+        }
+    }
+}
+
+/// O catálogo pequeno de códigos das nossas mensagens de erro.
+///
+/// Não há código de fornecedor aqui: cada entrada é uma condição que o nosso
+/// código distingue antes ou depois do frame. O código vai entre colchetes no
+/// fim da linha de status, para o operador poder citá-lo num relato.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NoticeCode {
+    /// A escrita real exige o switch "avançado" (caminho não provado).
+    AdvancedOff,
+    /// O slot único de trabalho ainda está ocupado.
+    Busy,
+    /// Não há placa selecionada.
+    NoBoard,
+    /// A camada em tela não é uma leitura desta placa/perfil.
+    Layer,
+    /// A placa ou a família não expõe o comando.
+    Unsupported,
+    /// Um valor ou slot está fora da faixa que o modelo aceita.
+    InvalidValue,
+    /// O transporte falhou (HID não abriu, não respondeu ou caiu).
+    Transport,
+    /// A placa respondeu, mas o valor lido difere do plano.
+    ReadBack,
+    /// O comando não tem leitura de volta; o envio não foi confirmado.
+    NoReadBack,
+    /// Falha ao gravar ou ler um arquivo local (backup/restauração).
+    File,
+    /// O operador interrompeu o envio.
+    Canceled,
+}
+
+impl NoticeCode {
+    /// Todos os códigos, na ordem do catálogo. O teste fixa o tamanho.
+    pub const ALL: [NoticeCode; 11] = [
+        NoticeCode::AdvancedOff,
+        NoticeCode::Busy,
+        NoticeCode::NoBoard,
+        NoticeCode::Layer,
+        NoticeCode::Unsupported,
+        NoticeCode::InvalidValue,
+        NoticeCode::Transport,
+        NoticeCode::ReadBack,
+        NoticeCode::NoReadBack,
+        NoticeCode::File,
+        NoticeCode::Canceled,
+    ];
+
+    /// O identificador estável que aparece na linha de status.
+    pub fn code(self) -> &'static str {
+        match self {
+            NoticeCode::AdvancedOff => "E-ADV-01",
+            NoticeCode::Busy => "E-BUSY-02",
+            NoticeCode::NoBoard => "E-BOARD-03",
+            NoticeCode::Layer => "E-LAYER-04",
+            NoticeCode::Unsupported => "E-UNSUP-05",
+            NoticeCode::InvalidValue => "E-VAL-06",
+            NoticeCode::Transport => "E-IO-07",
+            NoticeCode::ReadBack => "E-RB-08",
+            NoticeCode::NoReadBack => "E-NORB-09",
+            NoticeCode::File => "E-FILE-10",
+            NoticeCode::Canceled => "E-CAN-11",
+        }
+    }
+
+    /// A condição em uma frase curta; é o texto do catálogo, não do vendor.
+    pub fn message(self) -> &'static str {
+        match self {
+            NoticeCode::AdvancedOff => {
+                "escrita real exige o modo avançado e nunca foi provada no hardware"
+            }
+            NoticeCode::Busy => "outro trabalho ainda ocupa a placa",
+            NoticeCode::NoBoard => "nenhuma placa selecionada",
+            NoticeCode::Layer => "a camada em tela não veio desta placa",
+            NoticeCode::Unsupported => "a placa não expõe este comando",
+            NoticeCode::InvalidValue => "valor fora da faixa que o modelo aceita",
+            NoticeCode::Transport => "o dispositivo não respondeu ao frame",
+            NoticeCode::ReadBack => "a placa respondeu com um valor diferente do enviado",
+            NoticeCode::NoReadBack => "o comando não tem leitura de volta",
+            NoticeCode::File => "não foi possível gravar ou ler o arquivo",
+            NoticeCode::Canceled => "o operador interrompeu o envio",
+        }
+    }
+}
+
+/// O desfecho de um plano, já classificado.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoticeKind {
+    /// O read-back bateu com o plano.
+    Landed { frames: usize, detail: Option<String> },
+    /// O read-back respondeu, mas difere do plano.
+    Diverged { frames: usize, expected: String, got: String },
+    /// O frame saiu e o comando não tem como confirmar.
+    Unconfirmed { frames: usize, reason: String },
+    /// A escrita foi recusada antes de qualquer frame.
+    Refused { code: NoticeCode, reason: String },
+    /// O transporte falhou antes ou depois de parte dos frames.
+    IoFailed { code: NoticeCode, reason: String },
+    /// O operador parou o envio no meio.
+    Canceled { frames: usize },
+    /// Dry-run: o plano foi montado e nada saiu.
+    Simulated { frames: usize, detail: String },
+    /// Um arquivo local foi gravado (backup).
+    Saved { items: usize, noun: &'static str, detail: String },
+    /// Uma restauração terminou; só é verde quando todas as regiões conferem.
+    Restored { verified: usize, unverified: usize, detail: String },
+}
+
+/// Um aviso completo: a área e o desfecho.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Notice {
+    pub domain: Domain,
+    pub kind: NoticeKind,
+}
+
+impl Notice {
+    pub fn landed(domain: Domain, frames: usize) -> Self {
+        Self {
+            domain,
+            kind: NoticeKind::Landed { frames, detail: None },
+        }
+    }
+
+    pub fn landed_with(domain: Domain, frames: usize, detail: impl Into<String>) -> Self {
+        Self {
+            domain,
+            kind: NoticeKind::Landed {
+                frames,
+                detail: Some(detail.into()),
+            },
+        }
+    }
+
+    pub fn diverged(
+        domain: Domain,
+        frames: usize,
+        expected: impl Into<String>,
+        got: impl Into<String>,
+    ) -> Self {
+        Self {
+            domain,
+            kind: NoticeKind::Diverged {
+                frames,
+                expected: expected.into(),
+                got: got.into(),
+            },
+        }
+    }
+
+    pub fn unconfirmed(domain: Domain, frames: usize, reason: impl Into<String>) -> Self {
+        Self {
+            domain,
+            kind: NoticeKind::Unconfirmed {
+                frames,
+                reason: reason.into(),
+            },
+        }
+    }
+
+    pub fn refused(domain: Domain, code: NoticeCode, reason: impl Into<String>) -> Self {
+        Self {
+            domain,
+            kind: NoticeKind::Refused {
+                code,
+                reason: reason.into(),
+            },
+        }
+    }
+
+    /// A recusa de um gate já traz o motivo que o operador leu; o código vem
+    /// do tipo, não de uma string.
+    pub(crate) fn refused_gate(domain: Domain, refusal: &Refusal) -> Self {
+        Self::refused(domain, refusal.code(), refusal.message())
+    }
+
+    pub fn io_failed(domain: Domain, reason: impl Into<String>) -> Self {
+        Self {
+            domain,
+            kind: NoticeKind::IoFailed {
+                code: NoticeCode::Transport,
+                reason: reason.into(),
+            },
+        }
+    }
+
+    pub fn file_failed(domain: Domain, reason: impl Into<String>) -> Self {
+        Self {
+            domain,
+            kind: NoticeKind::IoFailed {
+                code: NoticeCode::File,
+                reason: reason.into(),
+            },
+        }
+    }
+
+    pub fn canceled(domain: Domain, frames: usize) -> Self {
+        Self {
+            domain,
+            kind: NoticeKind::Canceled { frames },
+        }
+    }
+
+    pub fn simulated(domain: Domain, frames: usize, detail: impl Into<String>) -> Self {
+        Self {
+            domain,
+            kind: NoticeKind::Simulated {
+                frames,
+                detail: detail.into(),
+            },
+        }
+    }
+
+    pub fn saved(domain: Domain, items: usize, noun: &'static str, detail: impl Into<String>) -> Self {
+        Self {
+            domain,
+            kind: NoticeKind::Saved {
+                items,
+                noun,
+                detail: detail.into(),
+            },
+        }
+    }
+
+    pub fn restored(domain: Domain, verified: usize, unverified: usize, detail: impl Into<String>) -> Self {
+        Self {
+            domain,
+            kind: NoticeKind::Restored {
+                verified,
+                unverified,
+                detail: detail.into(),
+            },
+        }
+    }
+
+    /// `(ok, texto)` — exatamente o par que a barra de status já consome.
+    /// `ok` só é verdadeiro quando o read-back confirmou ou quando nada saiu
+    /// de propósito (dry-run); "enviado sem leitura de volta" não é sucesso.
+    pub fn line(&self) -> (bool, String) {
+        let area = self.domain.label();
+        match &self.kind {
+            NoticeKind::Landed { frames, detail } => {
+                let mut text = format!("{area}: {}; leitura de volta confere", sent(*frames));
+                if let Some(detail) = detail {
+                    text.push_str(" — ");
+                    text.push_str(detail);
+                }
+                (true, text)
+            }
+            NoticeKind::Diverged {
+                frames,
+                expected,
+                got,
+            } => (
+                false,
+                format!(
+                    "{area}: {}; a leitura de volta divergiu — esperado {expected}, lido {got} [{}]",
+                    sent(*frames),
+                    NoticeCode::ReadBack.code()
+                ),
+            ),
+            NoticeKind::Unconfirmed { frames, reason } => (
+                false,
+                format!(
+                    "{area}: {}; sem confirmação — {reason} [{}]",
+                    sent(*frames),
+                    NoticeCode::NoReadBack.code()
+                ),
+            ),
+            NoticeKind::Refused { code, reason } => (
+                false,
+                format!("{area}: recusado — {reason} [{}]", code.code()),
+            ),
+            NoticeKind::IoFailed { code, reason } => (
+                false,
+                format!("{area}: falha de IO — {reason} [{}]", code.code()),
+            ),
+            NoticeKind::Canceled { frames } => (
+                false,
+                format!(
+                    "{area}: cancelado — {}; o resto não saiu [{}]",
+                    if *frames == 0 {
+                        "nenhum frame saiu".to_string()
+                    } else {
+                        sent(*frames)
+                    },
+                    NoticeCode::Canceled.code()
+                ),
+            ),
+            NoticeKind::Simulated { frames, detail } => {
+                let prefix = if *frames == 0 {
+                    String::new()
+                } else {
+                    format!("{frames} frame(s) montado(s); ")
+                };
+                (true, format!("{area}: dry-run — {prefix}{detail}; nada foi enviado"))
+            }
+            NoticeKind::Saved {
+                items,
+                noun,
+                detail,
+            } => (
+                true,
+                format!(
+                    "{area}: {items} {noun} gravado(s); {detail}"
+                ),
+            ),
+            NoticeKind::Restored {
+                verified,
+                unverified,
+                detail,
+            } => {
+                if *unverified == 0 {
+                    (
+                        true,
+                        format!("{area}: restauração conferida — {verified} região(ões) verificada(s); {detail}"),
+                    )
+                } else {
+                    (
+                        false,
+                        format!(
+                            "{area}: restauração parcial — {unverified} região(ões) sem confirmação; {detail} [{}]",
+                            NoticeCode::ReadBack.code()
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/// "1 frame enviado" / "3 frames enviados".
+fn sent(frames: usize) -> String {
+    if frames == 1 {
+        "1 frame enviado".to_string()
+    } else {
+        format!("{frames} frames enviados")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_landed_write_counts_frames_and_says_the_read_back_matched() {
+        let (ok, text) = Notice::landed(Domain::Keymap, 1).line();
+        assert!(ok, "{text}");
+        assert!(text.contains("teclado"), "{text}");
+        assert!(text.contains("1 frame enviado"), "{text}");
+        assert!(text.contains("leitura de volta confere"), "{text}");
+        assert!(!text.contains("E-"), "sucesso não carrega código de erro: {text}");
+    }
+
+    #[test]
+    fn a_read_back_divergence_is_red_and_names_both_values() {
+        let (ok, text) = Notice::diverged(Domain::Keymap, 1, "0a 00 00 00", "09 00 00 00").line();
+        assert!(!ok, "divergência não é sucesso: {text}");
+        assert!(text.contains("divergiu"), "{text}");
+        assert!(text.contains("0a 00 00 00"), "{text}");
+        assert!(text.contains("09 00 00 00"), "{text}");
+        assert!(text.contains(NoticeCode::ReadBack.code()), "{text}");
+        assert!(!text.contains("confere"), "não pode afirmar conferência: {text}");
+    }
+
+    #[test]
+    fn a_refusal_carries_the_reason_and_the_catalog_code() {
+        let (ok, text) = Notice::refused(
+            Domain::Settings,
+            NoticeCode::AdvancedOff,
+            "escrita real recusada: ligue o switch",
+        )
+        .line();
+        assert!(!ok, "{text}");
+        assert!(text.contains("recusado"), "{text}");
+        assert!(text.contains("escrita real recusada"), "{text}");
+        assert!(text.contains("E-ADV-01"), "{text}");
+    }
+
+    #[test]
+    fn an_io_failure_is_distinct_from_a_refusal() {
+        let (ok, text) = Notice::io_failed(Domain::Screen, "HID fechou no meio").line();
+        assert!(!ok, "{text}");
+        assert!(text.contains("falha de IO"), "{text}");
+        assert!(text.contains("HID fechou no meio"), "{text}");
+        assert!(text.contains(NoticeCode::Transport.code()), "{text}");
+        assert!(!text.contains("recusado"), "{text}");
+    }
+
+    #[test]
+    fn a_command_without_read_back_is_not_painted_as_success() {
+        let (ok, text) = Notice::unconfirmed(
+            Domain::MouseCalibration,
+            1,
+            "o firmware não devolve o byte calibrado",
+        )
+        .line();
+        assert!(!ok, "sem read-back não é sucesso: {text}");
+        assert!(text.contains("sem confirmação"), "{text}");
+        assert!(text.contains("E-NORB-09"), "{text}");
+        assert!(!text.contains("confere"), "{text}");
+    }
+
+    #[test]
+    fn a_dry_run_says_nothing_left_the_process() {
+        let (ok, text) = Notice::simulated(Domain::Sled, 1, "frame de luz lateral montado").line();
+        assert!(ok, "dry-run é seguro: {text}");
+        assert!(text.contains("dry-run"), "{text}");
+        assert!(text.contains("1 frame enviado montado(s)") || text.contains("montado"), "{text}");
+        assert!(text.contains("nada foi enviado"), "{text}");
+        assert!(!text.contains("confere"), "{text}");
+    }
+
+    #[test]
+    fn a_cancel_is_not_a_success_and_says_how_much_left() {
+        let (ok, text) = Notice::canceled(Domain::Screen, 2).line();
+        assert!(!ok, "{text}");
+        assert!(text.contains("cancelado"), "{text}");
+        assert!(text.contains("2 frames enviados"), "{text}");
+        assert!(text.contains("E-CAN-11"), "{text}");
+    }
+
+    #[test]
+    fn a_partial_restore_is_red_and_a_complete_one_is_green() {
+        let (ok, text) =
+            Notice::restored(Domain::Backup, 3, 1, "1 região pulada").line();
+        assert!(!ok, "{text}");
+        assert!(text.contains("restauração parcial"), "{text}");
+        assert!(text.contains("1 região(ões) sem confirmação"), "{text}");
+
+        let (ok, text) = Notice::restored(Domain::Backup, 4, 0, "arquivo lido").line();
+        assert!(ok, "{text}");
+        assert!(text.contains("restauração conferida"), "{text}");
+    }
+
+    #[test]
+    fn the_catalog_is_small_unique_and_every_entry_has_a_message() {
+        assert_eq!(NoticeCode::ALL.len(), 11, "catálogo pequeno por contrato");
+        let mut codes = std::collections::HashSet::new();
+        for code in NoticeCode::ALL {
+            assert!(codes.insert(code.code()), "código repetido: {}", code.code());
+            assert!(!code.code().is_empty());
+            assert!(!code.message().is_empty());
+        }
+    }
+
+    #[test]
+    fn every_domain_has_its_own_portuguese_label() {
+        let domains = [
+            Domain::Keymap,
+            Domain::Macro,
+            Domain::Fn,
+            Domain::Light,
+            Domain::Sled,
+            Domain::PowerSave,
+            Domain::Wireless,
+            Domain::MagneticKeys,
+            Domain::MouseMagnetic,
+            Domain::MouseCalibration,
+            Domain::Calibration,
+            Domain::Screen,
+            Domain::Recoil,
+            Domain::Remap,
+            Domain::Mouse,
+            Domain::Settings,
+            Domain::Backup,
+        ];
+        let mut labels = std::collections::HashSet::new();
+        for domain in domains {
+            assert!(!domain.label().is_empty());
+            assert!(labels.insert(domain.label()), "rótulo repetido: {}", domain.label());
+        }
+    }
+}

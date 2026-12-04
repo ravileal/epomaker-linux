@@ -1033,14 +1033,18 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::MouseMagnetic, &refusal);
             return;
         }
         let accepted = plan.clone().confirm();
         if plan.dry_run {
             let outcome = execute(&mut writeflow::NullIo, &accepted);
             self.pages.mouse_magnetic.last = Some((plan, outcome));
-            self.note(true, "dry-run: nenhum frame magnético foi enviado");
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::MouseMagnetic,
+                0,
+                "plano do eixo magnético montado",
+            ));
             return;
         }
         let (tx, rx) = channel();
@@ -1051,7 +1055,10 @@ impl GuiApp {
             let _ = tx.send(Msg::MouseMagneticWritten(result));
         });
         if let Err(error) = self.start("enviando o eixo magnético do mouse", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::MouseMagnetic,
+                error,
+            ));
         }
     }
 
@@ -1095,7 +1102,7 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::MouseCalibration, &refusal);
             return;
         }
         let accepted = plan.clone().confirm();
@@ -1108,7 +1115,11 @@ impl GuiApp {
                     dry_run: true,
                 });
             self.pages.mouse_magnetic.last_cal = Some((action, outcome));
-            self.note(true, "dry-run: nenhum frame de calibração foi enviado");
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::MouseCalibration,
+                0,
+                format!("calibração de {} montada", action.label()),
+            ));
             return;
         }
         let (tx, rx) = channel();
@@ -1117,7 +1128,10 @@ impl GuiApp {
             let _ = tx.send(Msg::MouseCalibrationSent(result));
         });
         if let Err(error) = self.start("enviando calibração do eixo magnético", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::MouseCalibration,
+                error,
+            ));
         }
     }
 

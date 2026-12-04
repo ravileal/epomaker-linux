@@ -116,6 +116,12 @@ impl Slot {
                     format!("macro {mode:?} #{index}")
                 }
                 royuan_codec::KeySlot::Special(special) => format!("special {special:?}"),
+                royuan_codec::KeySlot::SnapKey { number, keycode } => {
+                    format!("snapkey group {number} key 0x{keycode:02X}")
+                }
+                royuan_codec::KeySlot::Mds { number, keycode } => {
+                    format!("mds group {number} key 0x{keycode:02X}")
+                }
                 royuan_codec::KeySlot::Raw(_) => format!("raw {}", self.to_hex()),
             },
             ProtocolVariant::Via => format!("via {}", self.to_via()),

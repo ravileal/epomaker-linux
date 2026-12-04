@@ -625,8 +625,17 @@ impl GuiApp {
         if plan.dry_run {
             // A dry-run is answered locally: no thread, no HID, no send.
             let outcome = frame::perform(&mut writeflow::NullIo, &plan);
+            let detail = format!(
+                "frame do perfil {} tecla {} montado",
+                plan.profile + 1,
+                plan.slot
+            );
             self.pages.keyboard.last_write = Some(WriteReport { plan, outcome });
-            self.note(true, "dry-run: nada foi enviado à placa");
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::Keymap,
+                0,
+                detail,
+            ));
             return;
         }
         let board = self.board();
@@ -644,7 +653,7 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Keymap, &refusal);
             return;
         }
         let (tx, rx) = channel();
@@ -655,7 +664,10 @@ impl GuiApp {
             let _ = tx.send(Msg::Written(result));
         });
         if let Err(error) = self.start("enviando um frame de slot", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::Keymap,
+                error,
+            ));
         }
     }
     /// The area under the keyboard: four tabs plus the panel they open, exactly

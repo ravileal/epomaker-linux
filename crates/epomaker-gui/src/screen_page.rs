@@ -640,7 +640,7 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Screen, &refusal);
             return;
         }
         if plan.dry_run {
@@ -652,15 +652,20 @@ impl GuiApp {
             match screen::run_plan_with(&plan, gap, Control::none()) {
                 Ok(outcome) => {
                     self.pages.screen.screen_outcome = Some(outcome);
-                    self.note(
-                        true,
+                    self.publish(crate::notice::Notice::simulated(
+                        crate::notice::Domain::Screen,
+                        0,
                         format!(
-                            "dry-run: planilha de {} página(s) montada, nada foi enviado à tela",
+                            "planilha de {} página(s) montada",
                             plan.total_pages
                         ),
-                    );
+                    ));
                 }
-                Err(error) => self.note(false, error),
+                Err(error) => self.publish(crate::notice::Notice::refused(
+                    crate::notice::Domain::Screen,
+                    crate::notice::NoticeCode::InvalidValue,
+                    error,
+                )),
             }
             return;
         }

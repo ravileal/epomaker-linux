@@ -41,17 +41,36 @@ impl GuiApp {
                     if let Some(layer) = self.pages.keyboard.layer.as_mut() {
                         layer.original[plan.slot as usize] = KeySlot::decode(plan.after);
                     }
-                    self.note(true, format!("tecla {} confirmado por leitura", plan.slot));
+                    self.publish(crate::notice::Notice::landed_with(
+                        crate::notice::Domain::Keymap,
+                        outcome.sent,
+                        format!("tecla {} confirmada", plan.slot),
+                    ));
+                } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
+                    self.publish(crate::notice::Notice::diverged(
+                        crate::notice::Domain::Keymap,
+                        outcome.sent,
+                        format!("tecla {}: {}", plan.slot, frame::hex(&mismatch.expected)),
+                        format!("tecla {}: {}", plan.slot, frame::hex(&mismatch.got)),
+                    ));
+                } else if let Verdict::Failed(error) = &outcome.verdict {
+                    self.publish(crate::notice::Notice::io_failed(
+                        crate::notice::Domain::Keymap,
+                        error.clone(),
+                    ));
                 } else {
-                    self.note(
-                        false,
-                        format!("tecla {}: a leitura de volta não confere", plan.slot),
-                    );
+                    self.publish(crate::notice::Notice::canceled(
+                        crate::notice::Domain::Keymap,
+                        outcome.sent,
+                    ));
                 }
                 self.pages.keyboard.last_write = Some(WriteReport { plan, outcome });
             }
             Msg::Written(Err(error)) => {
-                self.note(false, format!("escrita falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::Keymap,
+                    error,
+                ));
             }
             Msg::Macros(Ok(report)) => {
                 let count = report.rows.len();
@@ -84,24 +103,47 @@ impl GuiApp {
                         // O conjunto é o "scheme" global do fornecedor: o slot
                         // conferido entra nele, não é um arquivo por macro.
                         let slots = self.pages.macro_page.macro_rows.len();
-                        self.note(
-                            true,
+                        self.publish(crate::notice::Notice::landed_with(
+                            crate::notice::Domain::Macro,
+                            outcome.sent,
                             format!(
-                                "{} ({} bytes comparados)",
+                                "{} · {} bytes comparados",
                                 crate::macro_page::scheme_saved(slot, slots),
                                 outcome.compared
                             ),
-                        );
+                        ));
+                    } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
+                        self.publish(crate::notice::Notice::diverged(
+                            crate::notice::Domain::Macro,
+                            outcome.sent,
+                            format!(
+                                "byte {} = {:02x}",
+                                mismatch.offset, mismatch.expected
+                            ),
+                            format!(
+                                "byte {} = {:02x}",
+                                mismatch.offset, mismatch.got
+                            ),
+                        ));
                     } else if let Verdict::Failed(error) = &outcome.verdict {
-                        self.note(false, format!("macro {slot} falhou: {error}"));
+                        self.publish(crate::notice::Notice::io_failed(
+                            crate::notice::Domain::Macro,
+                            error.clone(),
+                        ));
                     } else {
-                        self.note(false, format!("macro {slot}: a releitura não confere"));
+                        self.publish(crate::notice::Notice::canceled(
+                            crate::notice::Domain::Macro,
+                            outcome.sent,
+                        ));
                     }
                     self.pages.macro_page.macro_outcome = Some((slot, outcome));
                 }
             }
             Msg::MacroWritten(Err(error)) => {
-                self.note(false, format!("escrita de macro falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::Macro,
+                    error,
+                ));
             }
             Msg::Fn(Ok(result)) => {
                 if result.answered {
@@ -165,32 +207,49 @@ impl GuiApp {
                             view.draft.set_value(plan.field, &plan.expected);
                             set_snapshot_value(&mut view.loaded, plan.field, &plan.expected);
                         }
-                        self.note(
-                            true,
+                        self.publish(crate::notice::Notice::landed_with(
+                            crate::notice::Domain::Mouse,
+                            outcome.sent,
                             format!(
-                                "{}: leitura de volta confere ({})",
+                                "{} agora é {}",
                                 mouse_field_name_pt(plan.field),
                                 plan.expected.label()
                             ),
-                        );
+                        ));
                     } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
-                        self.note(
-                            false,
+                        self.publish(crate::notice::Notice::diverged(
+                            crate::notice::Domain::Mouse,
+                            outcome.sent,
                             format!(
-                                "{}: a leitura de volta não confere — esperado {}, lido {}",
+                                "{} {}",
                                 mouse_field_name_pt(plan.field),
-                                mismatch.expected,
+                                mismatch.expected
+                            ),
+                            format!(
+                                "{} {}",
+                                mouse_field_name_pt(plan.field),
                                 mismatch.got
                             ),
-                        );
+                        ));
                     } else if let Verdict::Failed(error) = &outcome.verdict {
-                        self.note(false, format!("{}: {error}", mouse_field_name_pt(plan.field)));
+                        self.publish(crate::notice::Notice::io_failed(
+                            crate::notice::Domain::Mouse,
+                            error.clone(),
+                        ));
+                    } else {
+                        self.publish(crate::notice::Notice::canceled(
+                            crate::notice::Domain::Mouse,
+                            outcome.sent,
+                        ));
                     }
                     self.pages.mouse.last_mouse = Some((plan, outcome));
                 }
             }
             Msg::MouseWritten(Err(error)) => {
-                self.note(false, format!("escrita do mouse falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::Mouse,
+                    error,
+                ));
             }
             Msg::MouseMagnetic(Ok(reading)) => {
                 let draft = reading.draft();
@@ -221,40 +280,64 @@ impl GuiApp {
                             reading.params = params.normalized();
                         }
                     }
-                    self.note(
-                        true,
-                        format!(
-                            "eixo magnético: {} frame(s) enviados, o 0x9F confere nos cinco níveis",
-                            outcome.sent
-                        ),
-                    );
+                    self.publish(crate::notice::Notice::landed_with(
+                        crate::notice::Domain::MouseMagnetic,
+                        outcome.sent,
+                        "o 0x9F confere nos cinco níveis",
+                    ));
                 } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
-                    self.note(
-                        false,
-                        format!(
-                            "eixo magnético: a leitura de volta não confere — {}",
-                            mismatch.got
-                        ),
-                    );
+                    self.publish(crate::notice::Notice::diverged(
+                        crate::notice::Domain::MouseMagnetic,
+                        outcome.sent,
+                        mismatch.expected.clone(),
+                        mismatch.got.clone(),
+                    ));
                 } else if let Verdict::Failed(error) = &outcome.verdict {
-                    self.note(false, format!("eixo magnético: {error}"));
+                    self.publish(crate::notice::Notice::io_failed(
+                        crate::notice::Domain::MouseMagnetic,
+                        error.clone(),
+                    ));
+                } else {
+                    self.publish(crate::notice::Notice::canceled(
+                        crate::notice::Domain::MouseMagnetic,
+                        outcome.sent,
+                    ));
                 }
                 self.pages.mouse_magnetic.last = Some((plan, outcome));
             }
             Msg::MouseMagneticWritten(Err(error)) => {
-                self.note(false, format!("escrita do eixo magnético falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::MouseMagnetic,
+                    error,
+                ));
             }
             Msg::MouseCalibrationSent(Ok((action, outcome))) => {
-                let text = if outcome.dry_run {
-                    format!("dry-run: calibração não enviada · {}", outcome.frame_hex)
+                if outcome.dry_run {
+                    self.publish(crate::notice::Notice::simulated(
+                        crate::notice::Domain::MouseCalibration,
+                        0,
+                        format!("calibração de {} montada", action.label()),
+                    ));
                 } else {
-                    format!("calibração enviada ({} frame), sem releitura", outcome.sent)
-                };
-                self.note(true, text);
+                    // Não existe GET do byte calibrado: o envio não pode ser
+                    // pintado como sucesso confirmado.
+                    self.publish(crate::notice::Notice::unconfirmed(
+                        crate::notice::Domain::MouseCalibration,
+                        outcome.sent,
+                        format!(
+                            "{} saiu no frame {}; o firmware não devolve o byte calibrado",
+                            action.label(),
+                            outcome.frame_hex
+                        ),
+                    ));
+                }
                 self.pages.mouse_magnetic.last_cal = Some((action, outcome));
             }
             Msg::MouseCalibrationSent(Err(error)) => {
-                self.note(false, format!("calibração do eixo magnético falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::MouseCalibration,
+                    error,
+                ));
             }
             Msg::Settings(Ok(snapshot)) => {
                 let unsupported = snapshot.unsupported.len();
@@ -287,39 +370,46 @@ impl GuiApp {
                                 &expected,
                             );
                         }
-                        self.note(
-                            true,
-                            format!(
-                                "{}: leitura de volta confere ({})",
-                                plan.knob.field_name(),
-                                expected.label()
-                            ),
-                        );
+                        self.publish(crate::notice::Notice::landed_with(
+                            crate::notice::Domain::Settings,
+                            outcome.sent,
+                            format!("{} agora é {}", plan.knob.field_name(), expected.label()),
+                        ));
                     } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
-                        self.note(
-                            false,
-                            format!(
-                                "{}: a leitura de volta não confere — esperado {}, lido {}",
-                                plan.knob.field_name(),
-                                mismatch.expected,
-                                mismatch.got
-                            ),
-                        );
+                        self.publish(crate::notice::Notice::diverged(
+                            crate::notice::Domain::Settings,
+                            outcome.sent,
+                            format!("{} {}", plan.knob.field_name(), mismatch.expected),
+                            format!("{} {}", plan.knob.field_name(), mismatch.got),
+                        ));
                     } else if let Verdict::Failed(error) = &outcome.verdict {
-                        self.note(false, format!("{}: {error}", plan.knob.field_name()));
+                        self.publish(crate::notice::Notice::io_failed(
+                            crate::notice::Domain::Settings,
+                            error.clone(),
+                        ));
+                    } else {
+                        self.publish(crate::notice::Notice::canceled(
+                            crate::notice::Domain::Settings,
+                            outcome.sent,
+                        ));
                     }
                     self.pages.settings.last_setting = Some((plan, outcome));
                 }
             }
             Msg::SettingWritten(Err(error)) => {
-                self.note(false, format!("escrita de ajuste falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::Settings,
+                    error,
+                ));
             }
             Msg::SettingBatchWritten(Ok(results)) => {
                 let total = results.len();
                 let mut landed = 0;
-                let mut failed = 0;
+                let mut diverged: Option<crate::writeflow::TextMismatch> = None;
+                let mut frames = 0;
                 for (plan, outcome) in results {
                     let expected = settings::expected_value(&plan.knob);
+                    frames += outcome.sent;
                     if outcome.verdict == Verdict::Landed {
                         landed += 1;
                         self.ensure_settings_view();
@@ -332,28 +422,34 @@ impl GuiApp {
                             );
                         }
                     } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
-                        failed += 1;
-                        self.note(
-                            false,
-                            format!(
-                                "preset · {}: esperado {}, lido {}",
-                                plan.knob.field_name(),
-                                mismatch.expected,
-                                mismatch.got
-                            ),
-                        );
-                    } else if let Verdict::Failed(error) = &outcome.verdict {
-                        failed += 1;
-                        self.note(false, format!("preset · {}: {error}", plan.knob.field_name()));
+                        if diverged.is_none() {
+                            diverged = Some(mismatch.clone());
+                        }
                     }
                 }
-                self.note(
-                    failed == 0,
-                    format!("preset: {landed} de {total} ajuste(s) com releitura conferida"),
-                );
+                // Um preset é um plano só: a barra recebe uma linha, não uma
+                // por campo. A divergência do primeiro campo que não voltou
+                // basta para o resultado ser falha.
+                if let Some(mismatch) = diverged {
+                    self.publish(crate::notice::Notice::diverged(
+                        crate::notice::Domain::Settings,
+                        frames,
+                        format!("preset com {total} campo(s): {}", mismatch.expected),
+                        mismatch.got.clone(),
+                    ));
+                } else {
+                    self.publish(crate::notice::Notice::landed_with(
+                        crate::notice::Domain::Settings,
+                        frames,
+                        format!("{landed} de {total} ajuste(s) do preset conferidos"),
+                    ));
+                }
             }
             Msg::SettingBatchWritten(Err(error)) => {
-                self.note(false, format!("preset falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::Settings,
+                    error,
+                ));
             }
             Msg::MouseSleep(Ok(values)) => {
                 self.pages.settings.sleep_24_minutes =
@@ -385,27 +481,40 @@ impl GuiApp {
                             }
                         }
                     }
-                    self.note(
-                        true,
-                        format!("{}: releitura confere ({} s)", plan.channel.label_pt(), plan.seconds),
-                    );
-                } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
-                    self.note(
-                        false,
+                    self.publish(crate::notice::Notice::landed_with(
+                        crate::notice::Domain::Settings,
+                        outcome.sent,
                         format!(
-                            "{}: esperado {}, lido {}",
+                            "{} agora dorme em {} s",
                             plan.channel.label_pt(),
-                            mismatch.expected,
-                            mismatch.got
+                            plan.seconds
                         ),
-                    );
+                    ));
+                } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
+                    self.publish(crate::notice::Notice::diverged(
+                        crate::notice::Domain::Settings,
+                        outcome.sent,
+                        format!("{} {} s", plan.channel.label_pt(), mismatch.expected),
+                        format!("{} {} s", plan.channel.label_pt(), mismatch.got),
+                    ));
                 } else if let Verdict::Failed(error) = &outcome.verdict {
-                    self.note(false, format!("{}: {error}", plan.channel.label_pt()));
+                    self.publish(crate::notice::Notice::io_failed(
+                        crate::notice::Domain::Settings,
+                        error.clone(),
+                    ));
+                } else {
+                    self.publish(crate::notice::Notice::canceled(
+                        crate::notice::Domain::Settings,
+                        outcome.sent,
+                    ));
                 }
                 self.pages.settings.last_sleep = Some((outcome, plan));
             }
             Msg::MouseSleepWritten(Err(error)) => {
-                self.note(false, format!("escrita do sleep falhou: {error}"))
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::Settings,
+                    error,
+                ));
             }
             Msg::SledRead(Ok(reading)) => {
                 let present = reading.param.is_some();
@@ -423,17 +532,45 @@ impl GuiApp {
                 self.note(false, format!("leitura da luz lateral falhou: {error}"));
             }
             Msg::SledSent(Ok((outcome, plan))) => {
-                let ok = matches!(
-                    &outcome.verdict,
-                    crate::light_page::LightVerdict::Verified
-                        | crate::light_page::LightVerdict::Simulated
-                );
-                let text = format!("luz lateral: {} — {}", plan.describe(), outcome.describe());
+                let frames = usize::from(outcome.sent);
+                match &outcome.verdict {
+                    crate::light_page::LightVerdict::Verified => {
+                        self.publish(crate::notice::Notice::landed_with(
+                            crate::notice::Domain::Sled,
+                            frames,
+                            plan.describe(),
+                        ))
+                    }
+                    crate::light_page::LightVerdict::Simulated => {
+                        self.publish(crate::notice::Notice::simulated(
+                            crate::notice::Domain::Sled,
+                            frames,
+                            "plano de luz lateral montado",
+                        ))
+                    }
+                    crate::light_page::LightVerdict::Unverified => {
+                        self.publish(crate::notice::Notice::unconfirmed(
+                            crate::notice::Domain::Sled,
+                            frames,
+                            "a luz lateral foi enviada, mas não tem leitura de volta confirmada",
+                        ))
+                    }
+                    crate::light_page::LightVerdict::Mismatch { expected, got } => {
+                        self.publish(crate::notice::Notice::diverged(
+                            crate::notice::Domain::Sled,
+                            frames,
+                            expected.clone(),
+                            got.clone(),
+                        ))
+                    }
+                }
                 self.pages.light.sled_outcome = Some(outcome);
-                self.note(ok, text);
             }
             Msg::SledSent(Err(error)) => {
-                self.note(false, format!("envio da luz lateral falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::Sled,
+                    error,
+                ));
             }
             Msg::PowerSaveRead(Ok(reading)) => {
                 self.pages.light.power_save_desired = reading.power_save;
@@ -453,17 +590,45 @@ impl GuiApp {
                 self.note(false, format!("leitura de power save falhou: {error}"));
             }
             Msg::PowerSaveSent(Ok((outcome, plan))) => {
-                let ok = matches!(
-                    &outcome.verdict,
-                    crate::light_page::LightVerdict::Verified
-                        | crate::light_page::LightVerdict::Simulated
-                );
-                let text = format!("power save: {} — {}", plan.describe(), outcome.describe());
+                let frames = usize::from(outcome.sent);
+                match &outcome.verdict {
+                    crate::light_page::LightVerdict::Verified => {
+                        self.publish(crate::notice::Notice::landed_with(
+                            crate::notice::Domain::PowerSave,
+                            frames,
+                            plan.describe(),
+                        ))
+                    }
+                    crate::light_page::LightVerdict::Simulated => {
+                        self.publish(crate::notice::Notice::simulated(
+                            crate::notice::Domain::PowerSave,
+                            frames,
+                            "plano de power save montado",
+                        ))
+                    }
+                    crate::light_page::LightVerdict::Unverified => {
+                        self.publish(crate::notice::Notice::unconfirmed(
+                            crate::notice::Domain::PowerSave,
+                            frames,
+                            "o byte de power save saiu, mas não há leitura de volta confirmada",
+                        ))
+                    }
+                    crate::light_page::LightVerdict::Mismatch { expected, got } => {
+                        self.publish(crate::notice::Notice::diverged(
+                            crate::notice::Domain::PowerSave,
+                            frames,
+                            expected.clone(),
+                            got.clone(),
+                        ))
+                    }
+                }
                 self.pages.light.power_save_outcome = Some(outcome);
-                self.note(ok, text);
             }
             Msg::PowerSaveSent(Err(error)) => {
-                self.note(false, format!("envio de power save falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::PowerSave,
+                    error,
+                ));
             }
             Msg::MagneticRead(Ok(reading)) => {
                 let present = reading.fields.len();
@@ -506,28 +671,36 @@ impl GuiApp {
                         }
                         self.pages.magnetic.draft = Some(block.clone());
                     }
-                    self.note(
-                        true,
-                        format!(
-                            "chaves magnéticas: {} página(s) enviadas, leitura de volta confere",
-                            outcome.sent
-                        ),
-                    );
+                    self.publish(crate::notice::Notice::landed_with(
+                        crate::notice::Domain::MagneticKeys,
+                        outcome.sent,
+                        "o bloco lido de volta confere com o plano",
+                    ));
                 } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
-                    self.note(
-                        false,
-                        format!(
-                            "chaves magnéticas: a leitura de volta não confere — {}",
-                            mismatch.got
-                        ),
-                    );
+                    self.publish(crate::notice::Notice::diverged(
+                        crate::notice::Domain::MagneticKeys,
+                        outcome.sent,
+                        mismatch.expected.clone(),
+                        mismatch.got.clone(),
+                    ));
                 } else if let Verdict::Failed(error) = &outcome.verdict {
-                    self.note(false, format!("chaves magnéticas: {error}"));
+                    self.publish(crate::notice::Notice::io_failed(
+                        crate::notice::Domain::MagneticKeys,
+                        error.clone(),
+                    ));
+                } else {
+                    self.publish(crate::notice::Notice::canceled(
+                        crate::notice::Domain::MagneticKeys,
+                        outcome.sent,
+                    ));
                 }
                 self.pages.magnetic.last = Some((plan, outcome));
             }
             Msg::MagneticWritten(Err(error)) => {
-                self.note(false, format!("escrita magnética falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::MagneticKeys,
+                    error,
+                ));
             }
             Msg::CalibrationRead(Ok(reading)) => {
                 let present = reading.fields.len();
@@ -554,17 +727,23 @@ impl GuiApp {
             }
             Msg::CalibrationSent(Ok((outcome, plan))) => {
                 let kind = plan.kind;
-                self.note(true, outcome.note.clone());
-                if !outcome.simulated {
-                    self.note(
-                        true,
+                // A varredura não tem leitura de volta: um envio real não é
+                // sucesso confirmado, é "saiu e a placa não confirma".
+                if outcome.simulated {
+                    self.publish(crate::notice::Notice::simulated(
+                        crate::notice::Domain::Calibration,
+                        0,
+                        outcome.note.clone(),
+                    ));
+                } else {
+                    self.publish(crate::notice::Notice::unconfirmed(
+                        crate::notice::Domain::Calibration,
+                        outcome.sent,
                         format!(
-                            "{} enviado ({} frame(s)); a placa não confirma — confira o curso \
-                             no teclado",
-                            kind.label(),
-                            outcome.sent
+                            "{} saiu; a placa não confirma — confira o curso no teclado",
+                            kind.label()
                         ),
-                    );
+                    ));
                 }
                 // O assistente só avança quando a varredura daquela fase saiu.
                 match kind {
@@ -584,7 +763,10 @@ impl GuiApp {
                     .calibration
                     .progress
                     .finish(format!("falhou: {error}"));
-                self.note(false, format!("calibração falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::Calibration,
+                    error,
+                ));
             }
             Msg::CalibrationSettings(Ok(snapshot)) => {
                 match snapshot.kboption.clone() {
@@ -617,48 +799,48 @@ impl GuiApp {
                 self.note(false, format!("leitura do KBOPTION falhou: {error}"));
             }
             Msg::MagnetSent(Ok((outcome, plan))) => {
-                let simulated = outcome.simulated;
-                let note = outcome.note.clone();
-                // Verde só quando é dry-run ou quando a leitura de volta
-                // confirma o que foi pedido; um modo divergente é falha.
-                let confirmed = match (&plan.action, outcome.read_back) {
-                    (crate::calibration_page::MagnetAction::Mode(wanted), Some(got)) => {
-                        *wanted == got
-                    }
-                    _ => true,
-                };
-                self.note(simulated || confirmed, note.clone());
-                if let Some(mode) = outcome.read_back {
+                if outcome.simulated {
+                    self.publish(crate::notice::Notice::simulated(
+                        crate::notice::Domain::MagneticKeys,
+                        0,
+                        outcome.note.clone(),
+                    ));
+                } else if let Some(mode) = outcome.read_back {
+                    // Verde só quando o 0x9D devolve o modo pedido; um modo
+                    // diferente é divergência, nunca sucesso.
+                    let confirmed = match &plan.action {
+                        crate::calibration_page::MagnetAction::Mode(wanted) => *wanted == mode,
+                        _ => true,
+                    };
                     if confirmed {
-                        self.note(
-                            true,
-                            format!(
-                                "leitura de volta pelo 0x9D confirma o modo {}",
-                                mode.name()
-                            ),
-                        );
+                        self.publish(crate::notice::Notice::landed_with(
+                            crate::notice::Domain::MagneticKeys,
+                            outcome.sent,
+                            format!("o 0x9D devolve o modo {}", mode.name()),
+                        ));
                     } else {
-                        self.note(
-                            false,
-                            format!(
-                                "leitura de volta pelo 0x9D devolveu {} — a escrita não confere",
-                                mode.name()
-                            ),
-                        );
+                        self.publish(crate::notice::Notice::diverged(
+                            crate::notice::Domain::MagneticKeys,
+                            outcome.sent,
+                            format!("modo {}", plan.action.label()),
+                            format!("modo {}", mode.name()),
+                        ));
                     }
-                }
-                if !simulated && outcome.read_back.is_none() {
-                    self.note(
-                        true,
-                        "frame enviado; o stream 0x1B não tem leitura de volta nesta família"
-                            .to_string(),
-                    );
+                } else {
+                    self.publish(crate::notice::Notice::unconfirmed(
+                        crate::notice::Domain::MagneticKeys,
+                        outcome.sent,
+                        "o stream 0x1B não tem leitura de volta nesta família",
+                    ));
                 }
                 self.pages.calibration.last_magnet = Some((plan, outcome));
             }
             Msg::MagnetSent(Err(error)) => {
                 self.pages.calibration.control_error = Some(error.clone());
-                self.note(false, format!("controle magnético falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::MagneticKeys,
+                    error,
+                ));
             }
             Msg::RemapRead(Ok(map)) => {
                 self.pages.remap.load(map);
@@ -679,34 +861,48 @@ impl GuiApp {
                     if let Some(drafts) = self.pages.remap.drafts.as_mut() {
                         drafts[plan.index as usize] = plan.after[plan.index as usize];
                     }
-                    self.note(
-                        true,
+                    self.publish(crate::notice::Notice::landed_with(
+                        crate::notice::Domain::Remap,
+                        outcome.sent,
                         format!(
-                            "{}: leitura de volta confere ({})",
+                            "{} agora é {}",
                             crate::remap_page::button_name(plan.index as usize),
                             plan.after_label()
                         ),
-                    );
+                    ));
                 } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
-                    self.note(
-                        false,
+                    self.publish(crate::notice::Notice::diverged(
+                        crate::notice::Domain::Remap,
+                        outcome.sent,
                         format!(
-                            "{}: a leitura de volta não confere — esperado {}, lido {}",
+                            "{} {}",
                             crate::remap_page::button_name(plan.index as usize),
-                            mismatch.expected,
+                            mismatch.expected
+                        ),
+                        format!(
+                            "{} {}",
+                            crate::remap_page::button_name(plan.index as usize),
                             mismatch.got
                         ),
-                    );
+                    ));
                 } else if let Verdict::Failed(error) = &outcome.verdict {
-                    self.note(
-                        false,
-                        format!("{}: {error}", crate::remap_page::button_name(plan.index as usize)),
-                    );
+                    self.publish(crate::notice::Notice::io_failed(
+                        crate::notice::Domain::Remap,
+                        error.clone(),
+                    ));
+                } else {
+                    self.publish(crate::notice::Notice::canceled(
+                        crate::notice::Domain::Remap,
+                        outcome.sent,
+                    ));
                 }
                 self.pages.remap.last = Some((plan, outcome));
             }
             Msg::RemapWritten(Err(error)) => {
-                self.note(false, format!("escrita do botão falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::Remap,
+                    error,
+                ));
             }
             Msg::WirelessSlot(Ok((profile, slot, bytes))) => {
                 let panel = &mut self.pages.settings.wireless;
@@ -742,33 +938,52 @@ impl GuiApp {
             }
             Msg::WirelessSent(Ok((outcome, plan))) => {
                 match &outcome.verdict {
-                    Verdict::Landed => self.note(
-                        true,
-                        format!(
-                            "tecla {}: leitura de volta confere, a função {} está no slot",
-                            plan.slot,
-                            plan.after_label()
+                    Verdict::Landed => self.publish(
+                        crate::notice::Notice::landed_with(
+                            crate::notice::Domain::Wireless,
+                            outcome.sent,
+                            format!(
+                                "a tecla {} agora carrega {}",
+                                plan.slot,
+                                plan.after_label()
+                            ),
                         ),
                     ),
-                    Verdict::Mismatch(mismatch) => self.note(
-                        false,
-                        format!(
-                            "tecla {}: a leitura de volta não confere — esperado {}, lido {}",
-                            plan.slot,
-                            frame::hex(&mismatch.expected),
-                            frame::hex(&mismatch.got)
+                    Verdict::Mismatch(mismatch) => self.publish(
+                        crate::notice::Notice::diverged(
+                            crate::notice::Domain::Wireless,
+                            outcome.sent,
+                            format!("tecla {}: {}", plan.slot, frame::hex(&mismatch.expected)),
+                            format!("tecla {}: {}", plan.slot, frame::hex(&mismatch.got)),
                         ),
                     ),
                     Verdict::Failed(error) => {
-                        self.note(false, format!("tecla {}: {error}", plan.slot))
+                        self.publish(crate::notice::Notice::io_failed(
+                            crate::notice::Domain::Wireless,
+                            error.clone(),
+                        ))
                     }
-                    Verdict::Simulated => self.note(true, "dry-run: nada foi enviado"),
-                    Verdict::Canceled => self.note(true, "cancelado; nada confirmado"),
+                    Verdict::Simulated => self.publish(
+                        crate::notice::Notice::simulated(
+                            crate::notice::Domain::Wireless,
+                            outcome.sent,
+                            format!("tecla {}: plano montado", plan.slot),
+                        ),
+                    ),
+                    Verdict::Canceled => self.publish(
+                        crate::notice::Notice::canceled(
+                            crate::notice::Domain::Wireless,
+                            outcome.sent,
+                        ),
+                    ),
                 }
                 self.pages.settings.wireless.last = Some((plan, outcome));
             }
             Msg::WirelessSent(Err(error)) => {
-                self.note(false, format!("escrita do slot de conexão falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::Wireless,
+                    error,
+                ));
             }
             Msg::RecoilRead(Ok((gun, bullets))) => {
                 match self.pages.recoil.apply_read(gun, bullets) {
@@ -794,37 +1009,52 @@ impl GuiApp {
                         self.pages.recoil.source = Some(Source::Device);
                         self.pages.recoil.loaded_gun = Some(plan.gun);
                         self.pages.recoil.last_error = None;
-                        self.note(
-                            true,
+                        self.publish(crate::notice::Notice::landed_with(
+                            crate::notice::Domain::Recoil,
+                            outcome.sent,
                             format!(
-                                "{gun}: {} página(s) e releitura conferem ({} tiros)",
+                                "{gun}: {} página(s) conferidas, {} tiro(s) na tabela",
                                 plan.pages.len(),
                                 plan.bullets.len()
                             ),
-                        );
+                        ));
                     }
                     Verdict::Simulated => {
-                        self.note(true, format!("{gun}: dry-run, nenhum frame foi enviado"));
+                        self.publish(crate::notice::Notice::simulated(
+                            crate::notice::Domain::Recoil,
+                            outcome.sent,
+                            format!("{gun}: plano montado"),
+                        ));
                     }
-                    Verdict::Mismatch(mismatch) => self.note(
-                        false,
-                        format!(
-                            "{gun}: a releitura não confere — esperado {}, lido {}",
-                            mismatch.expected, mismatch.got
+                    Verdict::Mismatch(mismatch) => self.publish(
+                        crate::notice::Notice::diverged(
+                            crate::notice::Domain::Recoil,
+                            outcome.sent,
+                            format!("{gun} {}", mismatch.expected),
+                            format!("{gun} {}", mismatch.got),
                         ),
                     ),
                     Verdict::Failed(error) => {
-                        self.note(false, format!("{gun}: {error}"));
+                        self.publish(crate::notice::Notice::io_failed(
+                            crate::notice::Domain::Recoil,
+                            error.clone(),
+                        ));
                     }
                     Verdict::Canceled => {
-                        self.note(false, format!("{gun}: envio interrompido; nada confirmado"));
+                        self.publish(crate::notice::Notice::canceled(
+                            crate::notice::Domain::Recoil,
+                            outcome.sent,
+                        ));
                     }
                 }
                 self.pages.recoil.last = Some((plan, outcome));
             }
             Msg::RecoilWritten(Err(error)) => {
                 self.pages.recoil.last_error = Some(error.clone());
-                self.note(false, format!("escrita do recuo falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::Recoil,
+                    error,
+                ));
             }
             Msg::ScreenSent(Ok(outcome)) => {
                 let (ok, text) = screen_note(&outcome);
@@ -832,7 +1062,10 @@ impl GuiApp {
                 self.pages.screen.screen_outcome = Some(outcome);
             }
             Msg::ScreenSent(Err(error)) => {
-                self.note(false, format!("envio de tela falhou: {error}"));
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::Screen,
+                    error,
+                ));
             }
             Msg::ScreenLoaded(Ok((path, loaded))) => {
                 self.pages.screen.screen_form.image.preview = Some(ScreenPreview {
@@ -867,18 +1100,23 @@ impl GuiApp {
                 // and only updates its label.
             }
             Msg::BackedUp(Ok(summary)) => {
-                self.note(
-                    true,
-                    format!(
-                        "backup gravado: {} ({} de {} regiões suportadas)",
-                        summary.path.display(),
-                        summary.supported,
-                        summary.total()
-                    ),
-                );
+                let supported = summary.supported;
+                let total = summary.total();
+                let path = summary.path.display().to_string();
+                self.publish(crate::notice::Notice::saved(
+                    crate::notice::Domain::Backup,
+                    supported,
+                    "região(ões)",
+                    format!("{path} ({supported} de {total} suportadas)"),
+                ));
                 self.pages.backup.backup = Some(summary);
             }
-            Msg::BackedUp(Err(error)) => self.note(false, format!("backup falhou: {error}")),
+            Msg::BackedUp(Err(error)) => {
+                self.publish(crate::notice::Notice::file_failed(
+                    crate::notice::Domain::Backup,
+                    error,
+                ))
+            }
             Msg::Previewed(Ok(preview)) => {
                 self.note(
                     true,
@@ -886,36 +1124,36 @@ impl GuiApp {
                 );
                 self.pages.backup.preview = Some(preview);
             }
-            Msg::Previewed(Err(error)) => self.note(false, format!("backup ilegível: {error}")),
+            Msg::Previewed(Err(error)) => {
+                self.publish(crate::notice::Notice::file_failed(
+                    crate::notice::Domain::Backup,
+                    format!("backup ilegível: {error}"),
+                ))
+            }
             Msg::Restored(Ok(report)) => {
-                for (ok, text) in restore_notes(&report) {
-                    self.note(ok, text);
-                }
-                if !report.is_complete() {
-                    self.note(
-                        false,
-                        format!(
-                            "restauração parcial: {} região(ões) não conferida(s) — veja a aba Backup",
-                            report.unverifiable().len()
-                        ),
-                    );
-                } else {
-                    self.note(
-                        true,
-                        format!(
-                            "restauração completa: {} região(ões) conferida(s){}",
-                            report.verified(),
-                            if report.skipped() > 0 {
-                                format!(", {} pulada(s)", report.skipped())
-                            } else {
-                                String::new()
-                            }
-                        ),
-                    );
-                }
+                // Um plano de restauração é um aviso só: a contagem das
+                // regiões conferidas, não uma linha por região.
+                let verified = report.verified();
+                let unverified = report.unverifiable().len();
+                let skipped = report.skipped();
+                self.publish(crate::notice::Notice::restored(
+                    crate::notice::Domain::Backup,
+                    verified,
+                    unverified,
+                    if skipped > 0 {
+                        format!("{skipped} região(ões) pulada(s)")
+                    } else {
+                        "nenhuma região pulada".to_string()
+                    },
+                ));
                 self.pages.backup.restore_report = Some(report);
             }
-            Msg::Restored(Err(error)) => self.note(false, format!("restauração falhou: {error}")),
+            Msg::Restored(Err(error)) => {
+                self.publish(crate::notice::Notice::file_failed(
+                    crate::notice::Domain::Backup,
+                    format!("restauração falhou: {error}"),
+                ))
+            }
         }
     }
     pub(crate) fn poll(&mut self, ctx: Option<&egui::Context>) {

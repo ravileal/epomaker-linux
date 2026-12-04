@@ -2210,30 +2210,43 @@ impl GuiApp {
     /// session has no 0x07 route.
     pub(crate) fn execute_light_plan(&mut self, plan: LightPlan) {
         if let Err(refusal) = gate_write(self.advanced, plan.dry_run) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Light, &refusal);
             return;
         }
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Light, &refusal);
             return;
         }
         if self.board().is_none() {
-            self.note(false, LightError::NoBoard.to_string());
+            self.publish(crate::notice::Notice::refused(
+                crate::notice::Domain::Light,
+                crate::notice::NoticeCode::NoBoard,
+                LightError::NoBoard.to_string(),
+            ));
             return;
         }
         if plan.dry_run {
             self.pages.light.last_plan = Some(plan.clone());
-            self.note(
-                true,
-                format!("dry-run: plano de iluminação montado ({}); nenhum frame foi enviado", plan.describe()),
-            );
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::Light,
+                0,
+                format!("plano de iluminação montado ({})", plan.describe()),
+            ));
             return;
         }
         match plan.send() {
-            Ok(()) => self.note(false, "SET_LEDPARAM não deveria ter rota nesta GUI"),
+            Ok(()) => self.publish(crate::notice::Notice::refused(
+                crate::notice::Domain::Light,
+                crate::notice::NoticeCode::Unsupported,
+                "SET_LEDPARAM não deveria ter rota nesta GUI",
+            )),
             Err(error) => {
                 self.pages.light.last_plan = Some(plan);
-                self.note(false, error.to_string());
+                self.publish(crate::notice::Notice::refused(
+                    crate::notice::Domain::Light,
+                    crate::notice::NoticeCode::Unsupported,
+                    error.to_string(),
+                ));
             }
         }
     }
@@ -2249,20 +2262,17 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Sled, &refusal);
             return;
         }
         if plan.dry_run {
             let outcome = SledOutcome::simulated(&plan);
             self.pages.light.sled_outcome = Some(outcome.clone());
-            self.note(
-                true,
-                format!(
-                    "dry-run: plano de luz lateral montado ({}); {}",
-                    plan.describe(),
-                    outcome.describe()
-                ),
-            );
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::Sled,
+                0,
+                format!("plano de luz lateral montado ({})", plan.describe()),
+            ));
             return;
         }
         let (tx, rx) = channel();
@@ -2272,7 +2282,10 @@ impl GuiApp {
             let _ = tx.send(Msg::SledSent(result));
         });
         if let Err(error) = self.start("enviando luz lateral (SET_SLEDPARAM 0x08)", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::Sled,
+                error,
+            ));
         }
     }
 
@@ -2287,20 +2300,17 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::PowerSave, &refusal);
             return;
         }
         if plan.dry_run {
             let outcome = PowerSaveOutcome::simulated();
             self.pages.light.power_save_outcome = Some(outcome.clone());
-            self.note(
-                true,
-                format!(
-                    "dry-run: plano de power save montado ({}); {}",
-                    plan.describe(),
-                    outcome.describe()
-                ),
-            );
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::PowerSave,
+                0,
+                format!("plano de power save montado ({})", plan.describe()),
+            ));
             return;
         }
         let (tx, rx) = channel();
@@ -2310,7 +2320,10 @@ impl GuiApp {
             let _ = tx.send(Msg::PowerSaveSent(result));
         });
         if let Err(error) = self.start("enviando power save (SET_KBOPTION 0x06)", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::PowerSave,
+                error,
+            ));
         }
     }
 }

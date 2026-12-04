@@ -683,14 +683,19 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Mouse, &refusal);
             return;
         }
         let accepted = plan.clone().confirm();
         if plan.dry_run {
             let outcome = mouse::execute(&mut writeflow::NullIo, &accepted);
+            let field = plan.field;
             self.pages.mouse.last_mouse = Some((plan, outcome));
-            self.note(true, "dry-run: nenhum frame do mouse foi enviado");
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::Mouse,
+                0,
+                format!("plano de {} montado", mouse_field_name_pt(field)),
+            ));
             return;
         }
         let (tx, rx) = channel();
@@ -701,7 +706,10 @@ impl GuiApp {
             let _ = tx.send(Msg::MouseWritten(result));
         });
         if let Err(error) = self.start("enviando um frame do mouse", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::Mouse,
+                error,
+            ));
         }
     }
     pub(crate) fn mouse_tab(&mut self, ui: &mut egui::Ui) {

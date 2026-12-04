@@ -48,11 +48,19 @@ impl GuiApp {
             return;
         };
         if self.is_demo() {
-            self.note(false, "modo captura real não tem HID para ler o backup");
+            self.publish(crate::notice::Notice::refused(
+                crate::notice::Domain::Backup,
+                crate::notice::NoticeCode::Unsupported,
+                "modo captura real não tem HID para ler o backup",
+            ));
             return;
         }
         let Some(family_key) = board.family_key.and_then(royuan_family) else {
-            self.note(false, "família sem backend de regiões nesta placa");
+            self.publish(crate::notice::Notice::refused(
+                crate::notice::Domain::Backup,
+                crate::notice::NoticeCode::Unsupported,
+                "família sem backend de regiões nesta placa",
+            ));
             return;
         };
         if self.pages.backup.backup_path.trim().is_empty() {
@@ -61,7 +69,7 @@ impl GuiApp {
                 .to_string();
         }
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Backup, &refusal);
             return;
         }
         let out = PathBuf::from(self.pages.backup.backup_path.clone());
@@ -73,12 +81,15 @@ impl GuiApp {
             let _ = tx.send(Msg::BackedUp(result));
         });
         if let Err(error) = self.start("capturando regiões", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::Backup,
+                error,
+            ));
         }
     }
     pub(crate) fn start_preview(&mut self) {
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Backup, &refusal);
             return;
         }
         let path = PathBuf::from(self.pages.backup.restore_path.clone());
@@ -87,7 +98,10 @@ impl GuiApp {
             let _ = tx.send(Msg::Previewed(session::preview_restore(&path)));
         });
         if let Err(error) = self.start("lendo o arquivo de backup", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::file_failed(
+                crate::notice::Domain::Backup,
+                error,
+            ));
         }
     }
     pub(crate) fn start_restore(&mut self, preview: RestorePreview, keymap_only: bool) {
@@ -99,18 +113,22 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Backup, &refusal);
             return;
         }
         let Some(board) = selected else {
             return;
         };
         let Some(family) = board.family_key.and_then(royuan_family) else {
-            self.note(false, "família sem backend de regiões");
+            self.publish(crate::notice::Notice::refused(
+                crate::notice::Domain::Backup,
+                crate::notice::NoticeCode::Unsupported,
+                "família sem backend de regiões",
+            ));
             return;
         };
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Backup, &refusal);
             return;
         }
         let (tx, rx) = channel();
@@ -125,7 +143,10 @@ impl GuiApp {
             let _ = tx.send(Msg::Restored(result));
         });
         if let Err(error) = self.start("replicando o backup", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::file_failed(
+                crate::notice::Domain::Backup,
+                error,
+            ));
         }
     }
     pub(crate) fn backup_tab(&mut self, ui: &mut egui::Ui) {

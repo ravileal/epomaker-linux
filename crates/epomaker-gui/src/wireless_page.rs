@@ -416,14 +416,20 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Wireless, &refusal);
             return;
         }
         let accepted = plan.clone().confirm();
         if plan.dry_run {
             let outcome = execute(&mut writeflow::NullIo, &accepted);
+            let slot = plan.slot;
+            let after = plan.after_label();
             self.pages.settings.wireless.last = Some((plan, outcome));
-            self.note(true, "dry-run: nenhum slot de conexão foi enviado");
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::Wireless,
+                0,
+                format!("plano da tecla {slot} ({after}) montado"),
+            ));
             return;
         }
         let (tx, rx) = channel();
@@ -433,7 +439,10 @@ impl GuiApp {
             let _ = tx.send(Msg::WirelessSent(result));
         });
         if let Err(error) = self.start("enviando um slot de conexão (0x0E)", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::Wireless,
+                error,
+            ));
         }
     }
 

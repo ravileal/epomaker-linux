@@ -43,6 +43,7 @@ pub mod receiver;
 pub mod report_rate;
 pub mod screen_data;
 pub mod sku;
+pub mod snap_key;
 pub mod sync_color;
 pub mod user_gif;
 pub mod userpic;
@@ -70,9 +71,10 @@ pub use keycodes::{
     Category as KeycodeCategory, Keycode, KeycodeError, KEYCODES,
 };
 pub use keymap::{
-    KeySlot, KeymapPage, Layer, LayerKind, MacroMode, Special, SlotMeaning, GEN2_READ_PAGES,
+    KeySlot, KeymapPage, Layer, LayerKind, MacroMode, PlaybackMode, Special, SlotMeaning,
+    GEN2_READ_PAGES,
 };
-pub use led::{LedFlags, LedParam, Rgb, SledParam, Speed};
+pub use led::{LedFlags, LedParam, Rgb, SledParam, Speed, LED_OPTION_MAX};
 pub use led_map::{
     byte_range as led_byte_range, slot_for_label, slot_for_usage, LedSlot, SlotKind,
     HE65_V2_SLOTS, LED_BYTES_PER_KEY, LED_LAYER_BYTES, LED_SLOTS,
@@ -126,6 +128,10 @@ pub use userpic::{
     USERPIC_YC500_BYTES,
 };
 pub use sku::{company_allows_sku, encode_set_sku, SKU_COMPANY};
+pub use snap_key::{
+    BoundKey, KeyGroup, KeyGroupBinding, MagneticSnap, MAGNETISM_MODE_FIRE, MAGNETISM_MODE_SNAP,
+    MAGNETISM_SUB_BOUND_KEY, MAGNETISM_SUB_KEY_MODE, SLOT_TAG_MDS, SLOT_TAG_SNAP,
+};
 pub use wireless::{
     channel_function, channels as wireless_channels, decode_status, encode_channel_switch,
     encode_from_parts as wireless_from_parts, encode_true_8k, pairing_function,

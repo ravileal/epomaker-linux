@@ -1055,12 +1055,16 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::MagneticKeys, &refusal);
             return;
         }
         if plan.dry_run {
             let outcome = MagnetOutcome::simulated(plan.action);
-            self.note(true, outcome.note.clone());
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::MagneticKeys,
+                0,
+                outcome.note.clone(),
+            ));
             self.pages.calibration.last_magnet = Some((plan, outcome));
             return;
         }
@@ -1071,7 +1075,10 @@ impl GuiApp {
             let _ = tx.send(Msg::MagnetSent(result));
         });
         if let Err(error) = self.start("enviando um controle magnético (0x1B/0x1D)", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::MagneticKeys,
+                error,
+            ));
         }
     }
 
@@ -1119,12 +1126,16 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Calibration, &refusal);
             return;
         }
         if plan.dry_run {
             let outcome = CalibrationOutcome::simulated(plan.kind);
-            self.note(true, outcome.note.clone());
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::Calibration,
+                0,
+                outcome.note.clone(),
+            ));
             self.pages.calibration.last = Some((plan, outcome));
             return;
         }
@@ -1144,7 +1155,10 @@ impl GuiApp {
                 .calibration
                 .progress
                 .finish(format!("não iniciou: {error}"));
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::Calibration,
+                error,
+            ));
         }
     }
 

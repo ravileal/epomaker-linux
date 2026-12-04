@@ -30,6 +30,22 @@ pub(crate) enum Refusal {
 }
 
 impl Refusal {
+    /// O código do nosso catálogo para esta recusa. O motivo continua sendo a
+    /// frase medida; o código só o classifica.
+    pub(crate) fn code(&self) -> crate::notice::NoticeCode {
+        use crate::notice::NoticeCode;
+        match self {
+            Refusal::AdvancedOff => NoticeCode::AdvancedOff,
+            Refusal::JobBusy(_) => NoticeCode::Busy,
+            Refusal::NoBoard => NoticeCode::NoBoard,
+            Refusal::MacroNotFromDevice
+            | Refusal::LayerMissing(_)
+            | Refusal::LayerForOtherProfile { .. }
+            | Refusal::LayerNotFromDevice => NoticeCode::Layer,
+            Refusal::SlotOutOfLayer(_) => NoticeCode::InvalidValue,
+        }
+    }
+
     pub(crate) fn message(&self) -> String {
         match self {
             Refusal::AdvancedOff => {

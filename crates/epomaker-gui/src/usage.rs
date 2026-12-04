@@ -450,6 +450,12 @@ pub fn slot_label(slot: KeySlot) -> String {
         KeySlot::Consumer { usage } => UsageCode::Consumer(usage).short(),
         KeySlot::Macro { mode, index } => format!("macro {index} ({mode:?})"),
         KeySlot::Special(special) => format!("{special:?}"),
+        KeySlot::SnapKey { number, keycode } => {
+            format!("SnapKey grupo {number}, tecla {keycode}")
+        }
+        KeySlot::Mds { number, keycode } => {
+            format!("MDS grupo {number}, tecla {keycode}")
+        }
         KeySlot::Raw(bytes) => format!(
             "cru {:02x} {:02x} {:02x} {:02x}",
             bytes[0], bytes[1], bytes[2], bytes[3]

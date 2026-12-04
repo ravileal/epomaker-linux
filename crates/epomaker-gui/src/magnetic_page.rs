@@ -1375,14 +1375,18 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::MagneticKeys, &refusal);
             return;
         }
         let accepted = plan.clone().confirm();
         if plan.dry_run {
             let outcome = execute(&mut writeflow::NullIo, &accepted);
             self.pages.magnetic.last = Some((plan, outcome));
-            self.note(true, "dry-run: nenhuma página magnética foi enviada");
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::MagneticKeys,
+                0,
+                "plano do bloco magnético montado",
+            ));
             return;
         }
         let (tx, rx) = channel();
@@ -1393,7 +1397,10 @@ impl GuiApp {
             let _ = tx.send(Msg::MagneticWritten(result));
         });
         if let Err(error) = self.start("enviando o bloco magnético", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::MagneticKeys,
+                error,
+            ));
         }
     }
 

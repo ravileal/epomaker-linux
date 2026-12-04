@@ -600,13 +600,18 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Remap, &refusal);
             return;
         }
         if plan.dry_run {
             let outcome = execute(&mut writeflow::NullIo, &plan);
-            self.note(true, "dry-run: nenhum frame de remapeamento foi enviado");
+            let button = crate::remap_page::button_name(plan.index as usize);
             self.pages.remap.last = Some((plan, outcome));
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::Remap,
+                0,
+                format!("plano de {button} montado"),
+            ));
             return;
         }
         let (tx, rx) = channel();
@@ -617,7 +622,10 @@ impl GuiApp {
             let _ = tx.send(Msg::RemapWritten(result));
         });
         if let Err(error) = self.start("enviando um SET_BUTTON", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::Remap,
+                error,
+            ));
         }
     }
 

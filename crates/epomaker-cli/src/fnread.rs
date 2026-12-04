@@ -340,6 +340,12 @@ fn describe_slot(slot: &[u8]) -> (KeySlot, String) {
         KeySlot::Consumer { usage } => format!("consumer 0x{usage:04x}"),
         KeySlot::Macro { mode, index } => format!("macro {index} (modo {mode:?})"),
         KeySlot::Special(special) => format!("especial {special:?}"),
+        KeySlot::SnapKey { number, keycode } => {
+            format!("snapkey grupo {number} tecla {}", key_name(keycode))
+        }
+        KeySlot::Mds { number, keycode } => {
+            format!("mds grupo {number} tecla {}", key_name(keycode))
+        }
         KeySlot::Raw(bytes) => format!("cru {}", hex(&bytes)),
     };
     (key, text)

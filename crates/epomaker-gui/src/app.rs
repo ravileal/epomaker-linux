@@ -337,6 +337,10 @@ impl Job {
 
 /// One line per restored region, typed by the outcome. Unverifiable and skipped
 /// regions are not success: they render in the danger colour.
+///
+/// A barra de status recebe agora um aviso único por restauração; esta função
+/// continua sendo o renderizador por região que os testes fixam.
+#[allow(dead_code)]
 pub(crate) fn restore_notes(report: &RestoreReport) -> Vec<(bool, String)> {
     report
         .lines
@@ -369,36 +373,39 @@ pub(crate) fn screen_note_fields(
     sent: usize,
     elapsed_ms: u128,
 ) -> (bool, String) {
+    use crate::notice::{Domain, Notice};
     if simulated {
-        return (
-            true,
-            format!("tela: simulação de {sent} página(s) em {elapsed_ms} ms, nada foi enviado"),
-        );
+        return Notice::simulated(
+            Domain::Screen,
+            sent,
+            format!("simulação de {sent} página(s) em {elapsed_ms} ms"),
+        )
+        .line();
     }
     if canceled {
-        return (
-            false,
-            format!(
-                "tela: envio interrompido depois de {sent} página(s) em {elapsed_ms} ms; \
-                 o que saiu não foi confirmado"
-            ),
-        );
+        return Notice::canceled(Domain::Screen, sent).line();
     }
     match ack {
-        Some(text) if text.contains("confirmada") && !text.contains("não confirmada") => (
-            true,
-            format!("tela: {sent} página(s) em {elapsed_ms} ms · {text}"),
-        ),
-        Some(text) => (
-            false,
-            format!("tela: {sent} página(s) em {elapsed_ms} ms · {text}"),
-        ),
-        None => (
-            false,
-            format!(
-                "tela: {sent} página(s) enviadas em {elapsed_ms} ms, sem confirmação do painel"
-            ),
-        ),
+        Some(text) if text.contains("confirmada") && !text.contains("não confirmada") => {
+            Notice::landed_with(
+                Domain::Screen,
+                sent,
+                format!("{text} em {elapsed_ms} ms"),
+            )
+            .line()
+        }
+        Some(text) => Notice::unconfirmed(
+            Domain::Screen,
+            sent,
+            format!("{text} em {elapsed_ms} ms"),
+        )
+        .line(),
+        None => Notice::unconfirmed(
+            Domain::Screen,
+            sent,
+            format!("o painel não confirmou em {elapsed_ms} ms"),
+        )
+        .line(),
     }
 }
 
@@ -724,6 +731,21 @@ impl GuiApp {
         if self.status.len() > 12 {
             self.status.remove(0);
         }
+    }
+
+    /// Publica exatamente uma linha de status para um plano executado.
+    pub(crate) fn publish(&mut self, notice: crate::notice::Notice) {
+        let (ok, text) = notice.line();
+        self.note(ok, text);
+    }
+
+    /// Publica a recusa de um gate, com o motivo medido e o código do catálogo.
+    pub(crate) fn publish_refusal(
+        &mut self,
+        domain: crate::notice::Domain,
+        refusal: &Refusal,
+    ) {
+        self.publish(crate::notice::Notice::refused_gate(domain, refusal));
     }
     pub(crate) fn board(&self) -> Option<BoardInfo> {
         match self.selection {

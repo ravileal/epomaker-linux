@@ -524,14 +524,19 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Settings, &refusal);
             return;
         }
         let accepted = plan.clone().confirm();
         if plan.dry_run {
             let outcome = settings::execute(&mut writeflow::NullIo, &accepted);
+            let field = plan.knob.field_name();
             self.pages.settings.last_setting = Some((plan, outcome));
-            self.note(true, "dry-run: nenhum frame de ajuste foi enviado");
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::Settings,
+                0,
+                format!("plano de {field} montado"),
+            ));
             return;
         }
         let (tx, rx) = channel();
@@ -542,14 +547,21 @@ impl GuiApp {
             let _ = tx.send(Msg::SettingWritten(result));
         });
         if let Err(error) = self.start("enviando um frame de ajuste", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::Settings,
+                error,
+            ));
         }
     }
 
     /// Execute a profile preset: every changed field, one frame each, in order.
     pub(crate) fn execute_setting_batch(&mut self, plans: Vec<SettingPlan>) {
         if plans.is_empty() {
-            self.note(true, "preset já é o estado atual; nada a escrever");
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::Settings,
+                0,
+                "preset já é o estado atual; nada a escrever",
+            ));
             return;
         }
         let board = self.board();
@@ -561,7 +573,7 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Settings, &refusal);
             return;
         }
         if dry_run {
@@ -575,10 +587,11 @@ impl GuiApp {
                 .collect();
             let frames = results.len();
             self.pages.settings.preset_preview = Some(results);
-            self.note(
-                true,
-                format!("dry-run: plano de {frames} ajuste(s) simulado; nada foi enviado"),
-            );
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::Settings,
+                frames,
+                format!("preset de {frames} ajuste(s) montado"),
+            ));
             return;
         }
         let (tx, rx) = channel();
@@ -596,7 +609,10 @@ impl GuiApp {
             let _ = tx.send(Msg::SettingBatchWritten(Ok(results)));
         });
         if let Err(error) = self.start("enviando um preset (um frame por campo)", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::Settings,
+                error,
+            ));
         }
     }
 
@@ -696,14 +712,18 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Settings, &refusal);
             return;
         }
         let accepted = plan.clone().confirm();
         if plan.dry_run {
             let outcome = crate::mouse_sleep::execute(&mut writeflow::NullIo, &accepted);
             self.pages.settings.last_sleep = Some((outcome, plan));
-            self.note(true, "dry-run: nenhum frame de sleep foi enviado");
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::Settings,
+                0,
+                "plano de suspensão do mouse montado",
+            ));
             return;
         }
         let (tx, rx) = channel();
@@ -711,7 +731,10 @@ impl GuiApp {
             let _ = tx.send(Msg::MouseSleepWritten(session::write_mouse_sleep(&accepted)));
         });
         if let Err(error) = self.start("enviando um frame de sleep do mouse", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::Settings,
+                error,
+            ));
         }
     }
 

@@ -1246,13 +1246,19 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Recoil, &refusal);
             return;
         }
         if plan.dry_run {
             let outcome = crate::recoil_page::execute(&mut writeflow::NullIo, &plan);
+            let pages = plan.pages.len();
+            let gun = crate::recoil_page::gun_label(plan.gun);
             self.pages.recoil.last = Some((plan, outcome));
-            self.note(true, "dry-run: nenhum frame de recuo foi enviado");
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::Recoil,
+                0,
+                format!("plano de {gun} montado ({pages} página(s))"),
+            ));
             return;
         }
         let (tx, rx) = channel();
@@ -1262,7 +1268,10 @@ impl GuiApp {
             let _ = tx.send(Msg::RecoilWritten(result));
         });
         if let Err(error) = self.start("enviando a tabela de recuo", rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::Recoil,
+                error,
+            ));
         }
     }
 }

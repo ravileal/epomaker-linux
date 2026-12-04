@@ -172,6 +172,21 @@ impl LedFlags {
     }
 }
 
+/// The high nibble of `SET_LEDPARAM` byte 4: the vendor's 灯光播放模式 value.
+///
+/// The light page renders a “灯光播放模式” selector (`6bcfaff5.js:1`, char 2644)
+/// whose options are the per-light-type `options` array from the device model
+/// and whose chosen index is written as `option_value`, i.e. `option << 4` of
+/// byte 4 (`1ce4de03.js:1`, char 11672 `setLightSetting`). So the playback mode
+/// **is the option field of `LEDPARAM`** — not a mode byte of its own and not a
+/// separate command. The nibble is `0..=15`; the vendor clamps the picked index
+/// to `option_arr.len() - 1`, a model-data bound the codec cannot see.
+///
+/// The six labels the extractor paired with “light” (`循环 / 固定 / 自动 / 按下 /
+/// 固定间隔 / 按下播放`) are **not** these options: they belong to the macro page
+/// (see [`crate::keymap::PlaybackMode`]).
+pub const LED_OPTION_MAX: u8 = 15;
+
 /// A decoded/encoded backlight state.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LedParam {
@@ -194,6 +209,25 @@ impl LedParam {
             flags,
             rgb,
         }
+    }
+
+    /// Set the 灯光播放模式 / direction nibble, refusing anything above `0x0F`
+    /// instead of letting the shift truncate it into a different value.
+    pub fn set_option(&mut self, option: u8) -> Result<(), Error> {
+        if option > LED_OPTION_MAX {
+            return Err(Error::Range {
+                what: "option nibble",
+                value: option as u16,
+                max: LED_OPTION_MAX as u16,
+            });
+        }
+        self.option = option;
+        Ok(())
+    }
+
+    /// The nibble as read back.
+    pub fn playback_option(self) -> u8 {
+        self.option & LED_OPTION_MAX
     }
 
     /// `SET_LEDPARAM` packet: 9-byte command, checksum at byte 8.
@@ -467,3 +501,52 @@ impl SledParam {
 
 /// How many report bytes a lighting command uses.
 pub const LED_FRAME_USED: usize = 9;
+
+#[cfg(test)]
+mod option_tests {
+    use super::*;
+
+    #[test]
+    fn the_playback_option_is_the_byte_four_high_nibble() {
+        let mut param = LedParam::new(
+            4,
+            Speed::from_host(2).unwrap(),
+            200,
+            0,
+            LedFlags::Fixed,
+            Rgb::WHITE,
+        );
+        param.set_option(3).unwrap();
+        assert_eq!(param.playback_option(), 3);
+        let frame = param.encode_set(Family::Gen2).unwrap();
+        assert_eq!(frame[4], 0x37, "option 3 << 4 | fixed flag 7");
+        assert_eq!(LedParam::decode(Family::Gen2, &frame).unwrap().option, 3);
+    }
+
+    #[test]
+    fn an_option_above_fifteen_is_refused() {
+        let mut param = LedParam::new(
+            4,
+            Speed::from_host(0).unwrap(),
+            10,
+            0,
+            LedFlags::Fixed,
+            Rgb::WHITE,
+        );
+        assert!(param.set_option(16).is_err());
+        assert_eq!(param.playback_option(), 0, "a refused option must not change the field");
+
+        let out_of_range = LedParam::new(
+            4,
+            Speed::from_host(0).unwrap(),
+            10,
+            16,
+            LedFlags::Fixed,
+            Rgb::WHITE,
+        );
+        assert_eq!(
+            out_of_range.encode_set(Family::Gen2).err().unwrap().to_string(),
+            "option nibble 16 out of range (max 15)"
+        );
+    }
+}

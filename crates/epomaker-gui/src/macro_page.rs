@@ -266,7 +266,7 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.publish_refusal(crate::notice::Domain::Macro, &refusal);
             return;
         }
         let slot = plan.slot;
@@ -274,7 +274,11 @@ impl GuiApp {
             let accepted = plan.confirmed();
             let outcome = macros::execute(&mut writeflow::NullIo, &accepted);
             self.pages.macro_page.macro_outcome = Some((slot, outcome));
-            self.note(true, "dry-run: nenhuma página de macro foi enviada");
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::Macro,
+                0,
+                format!("plano do macro {slot} montado"),
+            ));
             return;
         }
         let (tx, rx) = channel();
@@ -286,7 +290,10 @@ impl GuiApp {
             let _ = tx.send(Msg::MacroWritten(result));
         });
         if let Err(error) = self.start(format!("enviando páginas do macro {slot}"), rx) {
-            self.note(false, error);
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::Macro,
+                error,
+            ));
         }
     }
     /// Drop the slot from the local model using `MacroBlock::delete`, which
