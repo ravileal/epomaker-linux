@@ -1,0 +1,438 @@
+#!/usr/bin/env python3
+"""Extrai a camada de serviço/rede do manifesto do fornecedor.
+
+Lê `re/analysis/inventory/services.json` e escreve uma linha JSONL por item:
+cada método gRPC (40), cada endpoint HTTP (21), cada porta (9), cada URL
+externa (17) e cada executável (9) — 96 itens no total. O status de cada item
+sai da tabela de decisão abaixo, apurada contra o nosso código; item sem
+decisão aborta a extração em vez de sumir do registro.
+
+Uso: python3 tools/extract-layer-services.py [--check]
+  --check  não escreve; só compara com o arquivo e falha se divergir.
+
+Saída: re/analysis/coverage/service.jsonl, ordenado por `id`, idempotente.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MANIFEST = ROOT / "re/analysis/inventory/services.json"
+OUT = ROOT / "re/analysis/coverage/service.jsonl"
+
+STATUSES = {"COVERED", "PARTIAL", "MISSING", "OUT_OF_SCOPE"}
+
+# ---------------------------------------------------------------------------
+# Tabela de decisão: (serviço, método) -> (status, ours, reason)
+# `ours` é obrigatório em COVERED/PARTIAL e precisa existir no repositório.
+# ---------------------------------------------------------------------------
+
+DAEMON = "crates/epomaker-daemon/src"
+SERVICE_RS = f"{DAEMON}/service.rs"
+SOCKET_RS = f"{DAEMON}/socket.rs"
+INPUT_RS = f"{DAEMON}/input.rs"
+SCREEN_RS = f"{DAEMON}/screen.rs"
+SYSTEM_RS = f"{DAEMON}/system.rs"
+CAPTURE_RS = "crates/epomaker-music/src/capture.rs"
+ANALYSIS_RS = "crates/epomaker-music/src/analysis.rs"
+STREAM_CMD = "crates/epomaker-cli/src/stream_cmd.rs"
+UNIT = "crates/epomaker-daemon/units/epomakerd.service:1"
+
+OOS = "OUT_OF_SCOPE"
+
+DECISIONS = {
+    # -- iot_manager.IotManager (18) -------------------------------------
+    ("iot_manager", "ControlService"): (OOS, None,
+        "supervisiona os seis .exe do fornecedor; não distribuímos esses binários, "
+        "nosso processo único sobe por systemd"),
+    ("iot_manager", "SetAutostart"): ("COVERED", UNIT,
+        "autostart pela unidade systemd (WantedBy=default.target), em vez do registro do Windows"),
+    ("iot_manager", "GetAutostart"): ("COVERED", UNIT,
+        "estado de autostart vem do systemd (systemctl is-enabled); arquitetura systemd, não registro"),
+    ("iot_manager", "InsertDb"): (OOS, None,
+        "KV sled interno da UI do fornecedor (iot_db); não é estado do dispositivo"),
+    ("iot_manager", "DeleteItemFromDb"): (OOS, None,
+        "KV interno da UI do fornecedor (iot_db); não é estado do dispositivo"),
+    ("iot_manager", "GetItemFromDb"): (OOS, None,
+        "KV interno da UI do fornecedor (iot_db); não é estado do dispositivo"),
+    ("iot_manager", "GetAllKeysFromDb"): (OOS, None,
+        "KV interno da UI do fornecedor (iot_db); não é estado do dispositivo"),
+    ("iot_manager", "GetAllValuesFromDb"): (OOS, None,
+        "KV interno da UI do fornecedor (iot_db); não é estado do dispositivo"),
+    ("iot_manager", "ControlFeature"): (OOS, None,
+        "liga/desliga os serviços do fornecedor (ritmo, tela, sensores, teclado, HID)"),
+    ("iot_manager", "IsRunning"): ("COVERED", f"{SERVICE_RS}:174", None),
+    ("iot_manager", "ControlDeviceLoopCheckStatus"): ("COVERED", f"{SERVICE_RS}:178",
+        "sonda sempre ligada; estado e intervalo aparecem em device.state/monitor"),
+    ("iot_manager", "ControlAllDeviceLoopCheckStatus"): ("COVERED", f"{SERVICE_RS}:178",
+        "idem, sem vid/pid quando há uma placa só"),
+    ("iot_manager", "ControlDeviceLight"): ("COVERED", f"{SERVICE_RS}:190",
+        "lighting.read/lighting.apply, com confirmação"),
+    ("iot_manager", "StartClientMonitoring"): ("COVERED", f"{SOCKET_RS}:249",
+        "watch.subscribe: snapshot + eventos"),
+    ("iot_manager", "GetVersion"): ("COVERED", f"{SERVICE_RS}:175", None),
+    ("iot_manager", "KillProcessOnPort"): (OOS, None,
+        "mata processo por porta TCP no Windows; não temos listener de rede"),
+    ("iot_manager", "AddDeviceFilter"): ("COVERED", f"{SERVICE_RS}:176",
+        "catálogo embutido por VID/PID faz o papel de filtro, fixo"),
+    ("iot_manager", "Shutdown"): (OOS, None,
+        "encerrar é SIGTERM/systemd stop; um RPC que mata o próprio serviço não tem uso local"),
+
+    # -- hid.HidService (11) ---------------------------------------------
+    ("hid", "StartDeviceMonitoring"): ("COVERED", f"{SOCKET_RS}:249",
+        "watch.subscribe: snapshot + eventos"),
+    ("hid", "Write"): (OOS, None,
+        "escrita HID crua sem semântica; nossa escrita é operação tipada com confirmação e gate"),
+    ("hid", "GetFeatureReport"): ("COVERED", f"{SERVICE_RS}:177",
+        "devices.probe por feature report (identify 0x8F)"),
+    ("hid", "SendFeatureReport"): (OOS, None,
+        "frame arbitrário não passa pelo gate de escrita; só operações tipadas"),
+    ("hid", "ListenToReports"): ("COVERED", f"{INPUT_RS}:106",
+        "input.test: janela de relatórios crus, somente leitura"),
+    ("hid", "ListenManyReports"): ("COVERED", f"{INPUT_RS}:106",
+        "input.test lê os nós hidraw do par USB juntos"),
+    ("hid", "LockDevice"): ("COVERED", f"{SERVICE_RS}:1095",
+        "sessão de escrita única; o segundo escritor recebe busy (-32004)"),
+    ("hid", "UnlockDevice"): ("COVERED", f"{SERVICE_RS}:1369",
+        "Drop do WriteGuard libera ao fim do pedido"),
+    ("hid", "GetVersion"): ("COVERED", f"{SERVICE_RS}:175", None),
+    ("hid", "Shutdown"): (OOS, None, "idem IotManager.Shutdown"),
+    ("hid", "KillProcessOnPort"): (OOS, None, "idem: não temos listener TCP"),
+
+    # -- rhythm_analysis.RhythmAnalysisService (4) -----------------------
+    ("rhythm_analysis", "ListAudioDevices"): ("PARTIAL", f"{CAPTURE_RS}:65",
+        "escolhe o sink por nome (--device); não enumera os dispositivos de áudio"),
+    ("rhythm_analysis", "GetConfiguration"): ("COVERED", f"{ANALYSIS_RS}:57",
+        "AnalysisParams::default expõe a geometria FFT em uso"),
+    ("rhythm_analysis", "Configure"): ("PARTIAL", f"{STREAM_CMD}:482",
+        "só --device e --fps; ganho, tilt, contraste, release, min/max dB e attack são constantes"),
+    ("rhythm_analysis", "StreamData"): ("COVERED", f"{CAPTURE_RS}:209",
+        "epomaker music captura o monitor do sink e envia frames 0x59 continuamente"),
+
+    # -- screen.ScreenService (2) ----------------------------------------
+    ("screen", "StreamScreenThumbnails"): ("COVERED", f"{SCREEN_RS}:131",
+        "screen.render reduz a cor média/mosaico; epomaker screen-sync captura e envia"),
+    ("screen", "ListScreens"): ("COVERED", f"{SCREEN_RS}:53",
+        "conectores DRM conectados lidos de /sys/class/drm"),
+
+    # -- systeminfo.SystemInfoService (1) --------------------------------
+    ("systeminfo", "GetSystemInfo"): ("COVERED", f"{SYSTEM_RS}:23",
+        "system.info: CPU, memória, disco, rede e temperatura; frame 0x22 em hex"),
+
+    # -- keyboard.KeyboardService (1) ------------------------------------
+    ("keyboard", "SubscribeKeyEvents"): ("PARTIAL", f"{INPUT_RS}:106",
+        "relatórios HID do teclado EPOMAKER, janela de até 5 s; não é hook global de teclado/mouse"),
+
+    # -- aimsg.AiService (3, remoto) -------------------------------------
+    ("aimsg", "SendMsg"): (OOS, None, "assistente de IA na nuvem (aidshk.qmk.top)"),
+    ("aimsg", "SendMsgV2"): (OOS, None, "assistente de IA na nuvem, com histórico e ferramentas"),
+    ("aimsg", "GenerateKeyboardEffect"): (OOS, None, "geração de efeito por IA na nuvem"),
+}
+
+# Endpoint HTTP -> (status, ours, reason)
+HTTP_DECISIONS = {
+    "/register": (OOS, None, "conta na nuvem: registro"),
+    "/login": (OOS, None, "conta na nuvem: login"),
+    "/get_web_sess": (OOS, None, "conta na nuvem: sessão"),
+    "/logout": (OOS, None, "conta na nuvem: logout"),
+    "/req_find_password_verify_code": (OOS, None, "conta na nuvem: recuperação de senha por e-mail"),
+    "/find_password": (OOS, None, "conta na nuvem: troca de senha por código"),
+    "/change_password": (OOS, None, "conta na nuvem: troca de senha"),
+    "/list": (OOS, None, "comunidade de bit images na nuvem do fornecedor"),
+    "/list_v2": (OOS, None, "comunidade de bit images na nuvem do fornecedor"),
+    "/user_likes": (OOS, None, "comunidade de bit images na nuvem do fornecedor"),
+    "/user_bit_image_list": (OOS, None, "comunidade de bit images na nuvem do fornecedor"),
+    "/search/search_list": (OOS, None, "comunidade de bit images na nuvem do fornecedor"),
+    "/like": (OOS, None, "comunidade de bit images na nuvem do fornecedor"),
+    "/report_bit_image": (OOS, None, "comunidade de bit images na nuvem do fornecedor"),
+    "/delete_bit_image": (OOS, None, "comunidade de bit images na nuvem do fornecedor"),
+    "/add_bit_image_download_count": (OOS, None, "comunidade de bit images na nuvem do fornecedor"),
+    "/get_image_by_md5": (OOS, None, "comunidade: download de imagem por MD5"),
+    "/share_bit_image": (OOS, None, "comunidade: envio de bit image (multipart)"),
+    "/get_app_version": (OOS, None, "versão/publicação na nuvem (OTA)"),
+    "/get_fw_version": (OOS, None, "firmware na nuvem (OTA)"),
+    "/get_iot_version": (OOS, None, "versão do daemon na nuvem (OTA)"),
+}
+
+PORT_DECISIONS = {
+    6015: ("COVERED", f"{SOCKET_RS}:114",
+           "nosso plano de controle é socket Unix (AF_UNIX), sem porta TCP; arquitetura diferente da gRPC-Web"),
+    3838: ("COVERED", f"{SERVICE_RS}:177",
+           "acesso HID no próprio daemon, sem broker TCP"),
+    3839: ("COVERED", f"{CAPTURE_RS}:209",
+           "sem listener TCP; captura de áudio no crate/CLI"),
+    3840: ("COVERED", f"{SCREEN_RS}:53",
+           "sem listener TCP; leitura DRM no daemon"),
+    3850: ("COVERED", f"{SYSTEM_RS}:23",
+           "sem listener TCP; sensores lidos do kernel"),
+    3834: ("PARTIAL", f"{INPUT_RS}:106",
+           "porta do hook global que não existe; input.test lê relatórios HID do teclado em janela limitada"),
+    3814: (OOS, None,
+           "porta do driver legado do fornecedor que o app monitora e mata; não temos driver legado"),
+    3816: (OOS, None,
+           "porta das APIs de conta/comunidade/OTA na nuvem"),
+    4443: (OOS, None,
+           "servidor AI de desenvolvimento (useProductionServer=false)"),
+}
+
+URL_DECISIONS = {
+    "https://api.rongyuan.tech:3814/v1":
+        (OOS, None, "conta na nuvem: registro/login/sessão/senha"),
+    "https://api2.qmk.top:3814/v1":
+        (OOS, None, "conta na nuvem (build web/qmk)"),
+    "https://api2.rongyuan.tech:3816/api/v2":
+        (OOS, None, "comunidade de bit images e versões na nuvem"),
+    "https://api3.rongyuan.tech:3816/api/v2":
+        (OOS, None, "comunidade na nuvem (build Electron/empresa)"),
+    "https://api2.qmk.top:3816/api/v2":
+        (OOS, None, "comunidade na nuvem (build web/qmk)"),
+    "https://api2.rongyuan.tech:3816/download":
+        (OOS, None, "download de firmware/pacote de upgrade (OTA)"),
+    "https://api3.rongyuan.tech:3816/download/bit_image_file":
+        (OOS, None, "download de imagem da comunidade (OTA de conteúdo)"),
+    "https://api2.qmk.top:3816/download/bit_image_file":
+        (OOS, None, "download de imagem da comunidade (build web/qmk)"),
+    "https://aidshk.qmk.top":
+        (OOS, None, "assistente de IA na nuvem (aimsg.AiService)"),
+    "https://news.rongyuan.tech/iot_driver/{platform}/iot_manager_setup_v{ver}.{exe|dmg}":
+        (OOS, None, "download do driver/updater do fornecedor (OTA)"),
+    "https://news.rongyuan.tech/dynamic-rgb/download":
+        (OOS, None, "download do utilitário Dynamic RGB do fornecedor"),
+    "https://iotdriver.qmk.top/":
+        (OOS, None, "link do driver antigo do fornecedor (navegação)"),
+    "https://iotdriver.gearhub.top/":
+        (OOS, None, "link do driver antigo, marca GearHub (navegação)"),
+    "https://update.leigod.com/soft/leigod/channel/LeiGodSetup_ry.exe":
+        (OOS, None, "instalador do acelerador LeiGod, oferta de terceiro"),
+    "https://aka.ms/vs/17/release/vc_redist.{x86|x64}.exe":
+        (OOS, None, "download do VC++ Redistributable, runtime Windows (instalação)"),
+    "http://w2.yiketianqi.com/":
+        (OOS, None, "widget de clima de serviço externo de terceiros"),
+    "http://192.168.6.155:4443":
+        (OOS, None, "servidor AI de desenvolvimento em rede local (useProductionServer=false)"),
+}
+
+# path do manifesto -> (status, ours, reason)
+EXEC_DECISIONS = {
+    "re/vendor/epomaker_win/EPOMAKER_v4_setup_3.2.31_WIN2026109.exe":
+        ("COVERED", "packaging/install.sh:1",
+         "instalação por packaging/install.sh; o NSIS é o instalador do app Windows"),
+    "re/vendor/epomaker_win/app-32.7z::EPOMAKER Driver v4.exe":
+        ("PARTIAL", "crates/epomaker-gui/src/app.rs:360",
+         "janela e páginas existem no GUI egui; sem tray e sem i18n do app"),
+    "re/vendor/epomaker_win/app-32.7z::resources/elevate.exe":
+        ("COVERED", "packaging/70-epomaker.rules:1",
+         "acesso a hidraw por regra udev, sem UAC/elevação"),
+    "re/vendor/app_v4/resources/app/iot_manager/iot_manager_rs.exe":
+        ("COVERED", f"{SOCKET_RS}:114",
+         "nosso daemon único faz o plano de controle; sem supervisor de filhos"),
+    "re/vendor/app_v4/resources/app/iot_manager/common_hid_rs.exe":
+        ("COVERED", f"{SERVICE_RS}:177",
+         "acesso HID no próprio daemon"),
+    "re/vendor/app_v4/resources/app/iot_manager/rhythm_service.exe":
+        ("COVERED", f"{CAPTURE_RS}:209",
+         "captura + FFT no epomaker-music/CLI; sem serviço residente"),
+    "re/vendor/app_v4/resources/app/iot_manager/screen_capture_service.exe":
+        ("COVERED", f"{SCREEN_RS}:53",
+         "screen.list/screen.render no daemon e screen-sync no CLI"),
+    "re/vendor/app_v4/resources/app/iot_manager/system_info_hid_rs.exe":
+        ("COVERED", f"{SYSTEM_RS}:23",
+         "system.info no daemon e oled-panel no CLI"),
+    "re/vendor/app_v4/resources/app/iot_manager/keyboard_monitor_service.exe":
+        ("PARTIAL", f"{INPUT_RS}:106",
+         "hook global rdev não existe; input.test lê relatórios HID em janela limitada"),
+}
+
+
+def slug(name: str) -> str:
+    """CamelCase de método -> slug: GetVersion -> get_version."""
+    text = re.sub(r"(?<!^)(?=[A-Z])", "_", name)
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+
+
+def plain_slug(text: str) -> str:
+    """host/path ou nome de binário -> slug, sem quebrar maiúsculas."""
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+
+
+def url_slug(url: str) -> str:
+    return plain_slug(re.sub(r"^[a-z]+://", "", url))
+
+
+def manifest_line(text: str, token: str) -> str:
+    idx = text.find(token)
+    if idx < 0:
+        raise SystemExit(f"token não encontrado no manifesto: {token}")
+    return f"re/analysis/inventory/services.json:{text.count(chr(10), 0, idx) + 1}"
+
+
+def evidence_source(evidence: str) -> str | None:
+    m = re.search(r"([\w./-]+\.js):(\d+)", evidence)
+    return f"{m.group(1)}:{m.group(2)}" if m else None
+
+
+def build() -> list[dict]:
+    raw = MANIFEST.read_text(encoding="utf-8")
+    data = json.loads(raw)
+    lists = data["lists"]
+
+    # Contagens declaradas têm de bater com as listas antes de extrair.
+    methods = sum(len(s["methods"]) for s in lists["services"])
+    expected = {
+        "executables": (len(lists["executables"]), data["executables"]),
+        "services": (len(lists["services"]), data["services"]),
+        "methods": (methods, data["methods"]),
+        "ports": (len(lists["ports"]), data["ports"]),
+        "external_urls": (len(lists["external_urls"]), data["external_urls"]),
+        "http_endpoints": (len(lists["http_endpoints"]), data["http_endpoints"]),
+    }
+    for key, (got, want) in expected.items():
+        if got != want:
+            raise SystemExit(f"manifesto inconsistente em {key}: {got} != {want}")
+
+    items: list[dict] = []
+    used: set[str] = set()
+
+    def emit(item_id: str, name: str, source: str, status, ours, reason):
+        if item_id in used:
+            raise SystemExit(f"id duplicado: {item_id}")
+        used.add(item_id)
+        if status not in STATUSES:
+            raise SystemExit(f"status inválido em {item_id}: {status}")
+        if status in {"COVERED", "PARTIAL"}:
+            if not ours:
+                raise SystemExit(f"{item_id} {status} sem ours")
+            check_ours(item_id, ours)
+        if status in {"OUT_OF_SCOPE", "PARTIAL"} and not reason:
+            raise SystemExit(f"{item_id} {status} sem reason")
+        items.append({
+            "id": item_id,
+            "layer": "service",
+            "name": name,
+            "source": source,
+            "ours": ours,
+            "status": status,
+            "reason": reason,
+        })
+
+    # -- métodos gRPC ----------------------------------------------------
+    for service in lists["services"]:
+        svc = service["name"].split(".")[0]
+        svc_raw = service["name"]
+        svc_line = manifest_line(raw, f'"name": {json.dumps(svc_raw)}')
+        for method in service["methods"]:
+            key = (svc, method["name"])
+            if key not in DECISIONS:
+                raise SystemExit(f"método sem decisão: {svc}.{method['name']}")
+            status, ours, reason = DECISIONS[key]
+            source = evidence_source(method.get("evidence", "")) or svc_line
+            emit(f"service.{slug(svc)}.{slug(method['name'])}",
+                 method["name"], source, status, ours, reason)
+
+    # -- endpoints HTTP ---------------------------------------------------
+    for endpoint in lists["http_endpoints"]:
+        path = endpoint["call"].split(" ", 1)[1]
+        if path not in HTTP_DECISIONS:
+            raise SystemExit(f"endpoint sem decisão: {path}")
+        status, ours, reason = HTTP_DECISIONS[path]
+        source = evidence_source(endpoint["evidence"]) or manifest_line(
+            raw, f'"call": {json.dumps(endpoint["call"])}')
+        emit(f"service.http.{slug(path)}", endpoint["call"], source, status, ours, reason)
+
+    # -- portas -----------------------------------------------------------
+    for entry in lists["ports"]:
+        port = entry["port"]
+        if port not in PORT_DECISIONS:
+            raise SystemExit(f"porta sem decisão: {port}")
+        status, ours, reason = PORT_DECISIONS[port]
+        emit(f"port.{port}", f"{port} ({entry['who']})",
+             manifest_line(raw, f'"who": {json.dumps(entry["who"])}'),
+             status, ours, reason)
+
+    # -- URLs externas ----------------------------------------------------
+    for entry in lists["external_urls"]:
+        url = entry["url"]
+        if url not in URL_DECISIONS:
+            raise SystemExit(f"URL sem decisão: {url}")
+        status, ours, reason = URL_DECISIONS[url]
+        emit(f"url.{url_slug(url)}", url,
+             manifest_line(raw, f'"url": {json.dumps(url)}'),
+             status, ours, reason)
+
+    # -- executáveis ------------------------------------------------------
+    for entry in lists["executables"]:
+        path = entry["path"]
+        if path not in EXEC_DECISIONS:
+            raise SystemExit(f"executável sem decisão: {path}")
+        status, ours, reason = EXEC_DECISIONS[path]
+        base = path.split("::")[-1].rsplit("/", 1)[-1]
+        emit(f"exec.{plain_slug(base.removesuffix('.exe'))}", path,
+             manifest_line(raw, f'"path": {json.dumps(path)}'),
+             status, ours, reason)
+
+    items.sort(key=lambda row: row["id"])
+    return items
+
+
+def check_ours(item_id: str, ours: str) -> None:
+    path_text, _, line_text = ours.rpartition(":")
+    path = ROOT / path_text
+    if not path.exists():
+        raise SystemExit(f"{item_id}: ours não existe: {path_text}")
+    try:
+        line = int(line_text)
+    except ValueError:
+        raise SystemExit(f"{item_id}: ours sem linha: {ours}")
+    total = sum(1 for _ in path.open(encoding="utf-8", errors="replace"))
+    if line < 1 or line > total:
+        raise SystemExit(f"{item_id}: ours fora do arquivo: {ours} ({total} linhas)")
+
+
+def render(items: list[dict]) -> str:
+    return "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in items)
+
+
+def summary(items: list[dict]) -> None:
+    by_status: dict[str, int] = {}
+    by_type: dict[str, int] = {}
+    for row in items:
+        by_status[row["status"]] = by_status.get(row["status"], 0) + 1
+        kind = row["id"].split(".", 1)[0]
+        by_type[kind] = by_type.get(kind, 0) + 1
+    print(f"itens: {len(items)}")
+    print("por status:", ", ".join(f"{k}={v}" for k, v in sorted(by_status.items())))
+    print("por tipo:  ", ", ".join(f"{k}={v}" for k, v in sorted(by_type.items())))
+    http = sum(1 for r in items if r["id"].startswith("service.http."))
+    grpc = by_type.get("service", 0) - http
+    print(f"service: {grpc} gRPC + {http} HTTP = {grpc + http}")
+    print("amostra:")
+    for row in items[:5]:
+        print(" ", json.dumps(row, ensure_ascii=False))
+
+
+def main() -> int:
+    items = build()
+    expected_total = 40 + 21 + 9 + 17 + 9
+    if len(items) != expected_total:
+        raise SystemExit(f"total {len(items)} != {expected_total}")
+    payload = render(items)
+    check = "--check" in sys.argv[1:]
+    if check:
+        current = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
+        if current != payload:
+            print("service.jsonl divergente do manifesto", file=sys.stderr)
+            return 1
+        print("service.jsonl em dia")
+        return 0
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(payload, encoding="utf-8")
+    summary(items)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,863 @@
+#!/usr/bin/env python3
+"""Extract the vendor i18n text layer into re/analysis/coverage/ui-string.jsonl.
+
+Source: the 19 locale chunks of the official app
+(re/vendor/app_v4/resources/app/dist/js/<hash>.js, listed in
+re/analysis/inventory/ui.json -> i18n.languages). Each chunk is a minified
+`const e={...}` object literal; this script parses that literal (keys may be
+unquoted CJK identifiers, values may be template literals with newlines) so
+every key keeps its real file:line.
+
+One line per canonical i18n key, schema re/analysis/coverage/SCHEMA.md.
+Status is decided by an explicit rule table below; each COVERED/PARTIAL rule
+names a Portuguese string that must exist in our GUI source, and the script
+resolves it to file:line at run time (a missing string is a hard error, never a
+stale line number). Anything matched by no rule is MISSING — never silently
+dropped.
+
+Determinism: the key set is the union of the 19 files, ids are sorted, and the
+file is rewritten only from the source data, so two runs give the same sha256.
+"""
+import hashlib
+import json
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DIST = os.path.join(ROOT, "re/vendor/app_v4/resources/app/dist/js")
+MANIFEST = os.path.join(ROOT, "re/analysis/inventory/ui.json")
+OUT = os.path.join(ROOT, "re/analysis/coverage/ui-string.jsonl")
+GUI = os.path.join(ROOT, "crates/epomaker-gui/src")
+
+EXPECTED_KEYS = 1589
+EXPECTED_ENTRIES = 30184
+
+
+# --------------------------------------------------------------------------
+# JS object-literal reader (only what these chunks use: identifiers, quoted
+# keys, string/template values). Line numbers come from the raw text.
+# --------------------------------------------------------------------------
+_ESC = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0"}
+
+
+def _read_string(text, i):
+    quote = text[i]
+    i += 1
+    out = []
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "\\":
+            i += 1
+            if i >= n:
+                break
+            e = text[i]
+            if e == "u":
+                if text[i + 1] == "{":
+                    end = text.index("}", i)
+                    out.append(chr(int(text[i + 2:end], 16)))
+                    i = end + 1
+                else:
+                    out.append(chr(int(text[i + 1:i + 5], 16)))
+                    i += 5
+                continue
+            if e == "x":
+                out.append(chr(int(text[i + 1:i + 3], 16)))
+                i += 3
+                continue
+            out.append(_ESC.get(e, e))
+            i += 1
+            continue
+        if ch == quote:
+            return "".join(out), i + 1
+        out.append(ch)
+        i += 1
+    raise ValueError("string não terminou (offset %d)" % i)
+
+
+def _skip_ws(text, j):
+    n = len(text)
+    while j < n:
+        c = text[j]
+        if c in " \t\r\n":
+            j += 1
+        elif text.startswith("//", j):
+            nl = text.find("\n", j)
+            j = n if nl < 0 else nl + 1
+        elif text.startswith("/*", j):
+            close = text.find("*/", j + 2)
+            j = n if close < 0 else close + 2
+        else:
+            break
+    return j
+
+
+def read_object(text, start):
+    """Return [(key, value, line)] for the object literal at text[start]=='{'."""
+    if text[start] != "{":
+        raise ValueError("esperava '{' em %d" % start)
+    n = len(text)
+    i = start + 1
+    items = []
+    while True:
+        i = _skip_ws(text, i)
+        if i >= n:
+            raise ValueError("fim do arquivo dentro do objeto")
+        if text[i] == "}":
+            return items
+        line = text.count("\n", 0, i) + 1
+        if text[i] in "\"'":
+            key, i = _read_string(text, i)
+        else:
+            j = i
+            while j < n and (text[j].isalnum() or text[j] in "_$-" or ord(text[j]) > 127):
+                j += 1
+            if j == i:
+                raise ValueError("chave inválida na linha %d" % line)
+            key = text[i:j]
+            i = j
+        i = _skip_ws(text, i)
+        if i >= n or text[i] != ":":
+            raise ValueError("esperava ':' para %r" % key)
+        i = _skip_ws(text, i + 1)
+        if text[i] in "\"'`":
+            value, i = _read_string(text, i)
+        else:
+            raise ValueError("valor não-string para %r na linha %d" % (key, line))
+        items.append((key, value, line))
+        i = _skip_ws(text, i)
+        if i < n and text[i] == ",":
+            i += 1
+            continue
+        if i < n and text[i] == "}":
+            return items
+        raise ValueError("esperava ',' ou '}' na linha %d" % line)
+
+
+def load_locale(path):
+    text = open(path, encoding="utf-8").read()
+    m = re.search(r"\{", text)
+    if not m:
+        raise ValueError("sem objeto literal em %s" % path)
+    items = read_object(text, m.start())
+    table = {}
+    for key, value, line in items:
+        if key in table:
+            raise ValueError("chave duplicada %r em %s:%d" % (key, path, line))
+        table[key] = (value, line)
+    return table
+
+
+# --------------------------------------------------------------------------
+# Our side: a (file, needle) pair is resolved to "file:line" by finding the
+# exact string literal. A needle that no longer exists aborts the run.
+# --------------------------------------------------------------------------
+def ours(file_name, needle):
+    return ("gui", file_name, needle)
+
+
+def ours_line(file_name, needle, cache={}):
+    path = os.path.join(GUI, file_name)
+    if path not in cache:
+        cache[path] = open(path, encoding="utf-8").read().split("\n")
+    for number, line_text in enumerate(cache[path], 1):
+        stripped = line_text.lstrip()
+        if stripped.startswith("//"):
+            continue
+        if needle in line_text and '"' in line_text:
+            return "%s:%d" % (("crates/epomaker-gui/src/" + file_name), number)
+    raise SystemExit(
+        "regra aponta para texto que não existe mais: %r em %s "
+        "(corrija a tabela de regras, não o número da linha)" % (needle, file_name)
+    )
+
+
+# --------------------------------------------------------------------------
+# Rule table. First match wins; `pattern` is searched in "<key>\n<english>".
+# Status vocabulary is exactly the schema's four values.
+# --------------------------------------------------------------------------
+OOS_AI = ("OUT_OF_SCOPE", None,
+          "assistente/geração por IA do app oficial; decisão registrada: IA fora do escopo")
+OOS_ACCOUNT = ("OUT_OF_SCOPE", None,
+               "conta do fornecedor (login/registro): sem nuvem, decisão em about_page.rs")
+OOS_COMMUNITY = ("OUT_OF_SCOPE", None,
+                 "community/galeria do fornecedor: sem nuvem, decisão em about_page.rs")
+OOS_OTA = ("OUT_OF_SCOPE", None,
+           "OTA/bootloader fora do escopo; a decisão está em about_page.rs")
+OOS_CLOUD = ("OUT_OF_SCOPE", None,
+             "sincronização com servidor do fornecedor; nosso app não abre rede por decisão")
+OOS_WIN = ("OUT_OF_SCOPE", None,
+           "integração com o SO Windows (Dynamic Lighting/canvas do sistema), não é HID")
+OOS_PROMO = ("OUT_OF_SCOPE", None,
+             "conteúdo promocional/parceria embutido no app oficial, sem hardware nosso")
+OOS_LEGAL = ("OUT_OF_SCOPE", None,
+             "texto legal do app oficial (termos de uso), não é funcionalidade")
+
+LIGHT_MISSING = ("MISSING", None,
+                 "sem tela de iluminação nesta GUI; a página do keymap declara "
+                 "'sem caminho verificado' para LEDPARAM")
+SWITCH_MISSING = ("MISSING", None,
+                  "catálogo de switch do fornecedor; nossa GUI não tem seletor de switch")
+
+M_TAB = {"MISSING": "MISSING", "PARTIAL": "PARTIAL", "COVERED": "COVERED"}
+
+
+CORRECTIONS = [
+    # (1) calibration / RTStab / presets: numeric editing exists, these flows do not
+    (r"行程校准|校准|Calibration|Calibrat|RT ?Stab|RTStab|增稳|弹窗_RTStab|"
+     r"新手配置|游戏配置|极限配置|舒适模式|灵敏模式|游戏模式|自定义模式|Comfort Mode|Sensitive Mode|"
+     r"Game Mode|Custom Mode|Beginner|Game Configuration|Ultimate Configuration|Office Mode|"
+     r"Gaming Mode|Simulates the trigger|Optimized for gaming|Designed for players|"
+     r"Hunting Shark Competitive", ("MISSING", None,
+                                    "só edição numérica de travel/RT/deadzone; sem calibração, RT Stab nem presets")),
+    (r"弹窗_动态键程|Single key implements 4 functions|动态键程", ("MISSING", None,
+                                                                "DKS não é produzido pelo editor (o codec só decodifica)")),
+    (r"当前按键已设置为高级键|current key is set to an advanced key|当前按键已绑定SnapKey|"
+     r"current key is already bound|请先恢复已绑定的SnapKey|请先恢复按键", ("PARTIAL", ours(
+         "keyboard.rs", "Tecla Dupla"), "o valor especial é decodificado e rotulado; o diálogo de tecla avançada não existe")),
+    (r"恢复出厂设置|恢复出厂提示文本|Restoring factory settings|Restore Factory", ("MISSING", None,
+                                                                                   "sem comando de reset de fábrica nesta GUI")),
+    (r"禁用按键说明文本|禁用鼠标说明文本|Select the key to disable|After selecting the key, click the \"Disable",
+     ("PARTIAL", ours("keyboard.rs", "desabilitada"),
+      "o estado 'desabilitada' aparece na legenda; não há fluxo de desabilitar com instruções")),
+    # (2) light effect names by their Chinese key (unambiguous)
+    (r"^(常亮|呼吸|波浪|随波荡漾|普波涟漪|繁星点点|扩散|川流不息|如影随形|重击叠峰|正弦波|彩景流动|"
+     r"百花争艳|一石二鸟|峰回路转|多彩纵横|漫天飞雪|流星|霓虹无尽|自定义一|自定义二|自定义三|"
+     r"音乐律动1|音乐律动2|光影|灯效|炫彩|自定义色彩|灯光|灯光亮度|灯光速度|灯光播放模式|"
+     r"静态灯效|动态灯效|灯带|音乐律动|省电模式|氛围|星空|极光|星耀|星引力|炫光|闪电)$|"
+     r"^(Steady|Breathing|Starlight|Spread|Stream|Shadow|Tap Wave|Sine Wave|Color Flow|Rainbow|"
+     r"Dual Effect|Spiral|Multicolor|Snowfall|Shooting Star|Neon|Light & Shadow|Shining|"
+     r"Effect name|Light Effect|Light Brightness|Light Speed|Light Play Mode)$|"
+     r"^(Ripple|Ripple Wave|Fireworks|Laser|Kill Two Birds|Double Star|Star Attraction|Shine)$|"
+     r"亮度加|亮度减|(?i:brightness (up|down))|Cycle lighting modes|Light Speed|灯光亮度",
+     ("MISSING", None, "sem tela de iluminação nesta GUI (LEDPARAM declarado 'sem caminho verificado')")),
+    # (3) keycodes that our catalog does NOT spell
+    (r"^(Media Player|Media player|播放器|我的电脑|My Computer|My computer|计算器|Calculator|邮件|Email|Mail|"
+     r"主页|Home|^Stop$|^Search$|^Favorites$|^Refresh$|^Launchpad$|^WWW |WWW Home|WWW Back|WWW Forward|"
+     r"WWW Stop|WWW Refresh|WWW Favorites|Wheel Up|Wheel Down|Wheel Forward|Wheel Backward|Wheel Click|"
+     r"Left Click|Right Click|Scroll up|Scroll down|Left tilt scroll|Right tilt scroll|"
+     r"鼠标滚轮向上|鼠标滚轮向下|鼠标滚轮前进|鼠标滚轮后退|鼠标滚轮点击|滚轮向上|滚轮向下|"
+     r"鼠标前进|鼠标后退|鼠标左键|鼠标右键|鼠标功能|Active App|Refresh page)$", ("MISSING", None,
+                                                                              "sem equivalente no catálogo HID desta GUI (usage.rs)")),
+    (r"Scroll Emulation|滚轮模拟|按键响应|Key response", ("PARTIAL", ours("mouse.rs", "resposta da tecla"),
+                                                           "o campo de resposta existe; 'scroll emulation' não")),
+    (r"^System Key$|^系统按键$", ("PARTIAL", ours("usage.rs", "Print Screen"),
+                                  "o catálogo cobre teclas de sistema HID padrão; sem o conjunto 'System Key' do fornecedor")),
+    (r"^Reset All DPI$|^重置所有DPI$", ("PARTIAL", ours("mouse.rs", "DPI (estágios)"),
+                                        "escrevemos o bloco de DPI inteiro; não há botão 'reset all'")),
+    (r"^Combination key: 1 character max$|组合键最多可选择1个字符", ("PARTIAL", ours(
+        "keyboard.rs", "* Combinação: no máximo 3 caracteres"), "nosso limite é 3 caracteres, não 1")),
+    (r"^Keyboard report rate$|^键盘回报率$", ("PARTIAL", ours("settings_page.rs", "KB option"),
+                                              "o bloco KB option é lido/escrito; sem report rate do teclado")),
+    (r"^Current device VID/PID|当前设备VIDPID", ("PARTIAL", ours("about_page.rs", "USB"),
+                                                 "a página Sobre mostra USB/modelo; sem linha VID/PID dedicada")),
+    # (4) image/animation editor + gallery save
+    (r"保存图片|保存动画|新的图片|新的动画|图片名称|动画名称|^Image Name$|^Animation Name$|"
+     r"^New Image$|^New Animation$|^Save Image$|^Save Animation$|保存静态灯效|保存动态灯效|"
+     r"生成静态灯效|生成动态灯效|No frame data", ("MISSING", None,
+                                                 "não há editor/gerador de imagem ou animação; só importamos PNG/JPEG")),
+    (r"Image saving|Animation saving|图片已存在|没有找到图片|Image already exists|Image not found", OOS_COMMUNITY),
+    (r"^Select Photo$|选择照片|Scroll wheel to adjust image size|滚动滚轮调整图片大小", ("PARTIAL", ours(
+        "screen_page.rs", "Imagem na tela"), "importamos o arquivo; sem canvas para posicionar a foto")),
+    (r"^File Name$|^File Description$|文件名称|文件描述", ("PARTIAL", ours("localsettings_page.rs", "Arquivo selecionado"),
+                                                          "temos nome de arquivo local; sem metadados de publicação")),
+    (r"Please save after editing in the light|light editing page|light editor|灯光编辑页|"
+     r"Please return to the light", ("MISSING", None,
+                                     "sem tela de iluminação nesta GUI (LEDPARAM declarado 'sem caminho verificado')")),
+    (r"^Disabled$|^已禁用$", ("COVERED", ours("keyboard.rs", "desabilitada"), None)),
+
+
+    (r"^Fn KeyMatrix change$|^Fn key matrix$|^Fn Key Swap$", ("MISSING", None,
+                                                              "sem tecla Fn especial no editor; só HID/consumer")),
+    (r"rhythmPlayMode|^Square$|^Circle$|^Tricicle$|^Mountain$|^Spectrum$", OOS_WIN),
+    (r"^LightFireWorks$|^Endless$|^LightTrain$|^LightMusicFollow", ("MISSING", None,
+                                                                   "sem tela de iluminação nesta GUI (LEDPARAM declarado 'sem caminho verificado')")),
+    (r"(?i)red heart|heart at the|crystal[s]? spread|laser|snake animation|pixel aliens|"
+     r"matrix|meteor|aurora|firefl(y|ies)|space invaders|ECG|lightning|neon beams|stardust|"
+     r"concentric rings|fireworks|flames|lavender|glow", ("OUT_OF_SCOPE", None,
+                                                          "amostra/descrição do gerador de efeitos por IA; IA fora do escopo")),
+    (r"Help users generate|marketing copy|blog post|SEO-optimized|summary generation", OOS_AI),
+    (r"^Cannot recognize this GIF", ("PARTIAL", ours("screen_page.rs", "Escolher arquivo…"),
+                                          "aceitamos PNG/JPEG; GIF é recusado, sem mensagem equivalente")),
+    (r"Dynamic Key ?troke|^DKS$|动态键程", ("MISSING", None, "DKS só é decodificado, nunca produzido pelo editor")),
+    (r"全程连续快速触发|Full Travel Continuous|防误触|Anti-Accidental|Rapid Trigger will only reset",
+     ("MISSING", None, "sem RT contínuo nem modo anti-toque nesta GUI")),
+    (r"^Key [12]$|^按键[12]$", ("PARTIAL", ours("keyboard.rs", "duas funções numa tecla"),
+                                "o editor grava um valor por slot; bind de duas teclas não existe")),
+    (r"^Super Mode$|^超频模式$|超频模式说明|wider angle range", ("PARTIAL", ours("mouse.rs", "kill mode (20K FPS)"),
+                                  "'kill mode' existe; o 'super mode' de ângulo é outro campo do fornecedor")),
+    (r"Scroll Displacement|Scroll the wheel to move the icon|Mouse wheel up down forbidden",
+     ("PARTIAL", ours("mousetest_page.rs", "Escutar mouse"),
+      "a roda aparece nos eventos evdev; sem métrica de deslocamento nem trava de configuração")),
+    (r"^Local Configuration$|^本地配置$", ("PARTIAL", ours("localsettings_page.rs", "Exportar cópia"),
+                                           "temos arquivos locais; não há lista de configurações locais nomeadas")),
+]
+
+RULES = CORRECTIONS + [
+    # ---- keycodes whose English name collides with an out-of-scope word ----
+    (r"^Email$|^Mail$|^Switch to Windows$|^Switch to macOS$|^Switch to Android$|^System switch$|"
+     r"^Mission Control \(Mac\)$|^Siri \(Mac\)$|^Launchpad$|^Task View$|^Favorites$|"
+     r"^Power down$|^Check battery$|^Keyboard lock$|^Mic Switch$|^App Ctrl$|^User image$|"
+     r"^LED on/off$|^LED ON/OFF$|^Office / Gaming$|^WASD Change$|^Fn key matrix$|^Fn lock$|"
+     r"^Fn Key Swap$|^Wheel swap$|^Caps swap$|^Caps LED$|^Input language$|^Charge LED|"
+     r"^Sleep toggle$|^Sleep timer$|^Power save|^Win lock$|^WINLOCK$|^KB Lock$|"
+     r"^Reset$|^System power$|^System sleep$|^System wake$|^Profile\+$|^Profile-$|"
+     r"^Profile \+$|^Profile -$|^Profile\+ loop$|^Profile \+ \(cycle\)$|^Profile Loop$|"
+     r"^Report rate|^Effect (Loop|Inc|Dec)|^Brightness( Loop| Inc| Dec)?$|^Speed( Loop| Inc| Dec)?$|"
+     r"^Direction |^Color |^SLED |^2\.4G$|^2\.4G pairing$|^Bluetooth pairing$|^Bluetooth [0-9]$|"
+     r"^Wired$|^Device \(wired|^Main class|^Loop class|^OLED switch$|^OLED wheel$|^DPI\+$|^DPI-$|"
+     r"^Mouse Dpi$|^Light (Type|Effect|effect)|^Set Light|^Toggle Light",
+     ("MISSING", None,
+      "código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor")),
+
+    # ---------------- out of scope: AI ----------------
+    (r"(?im)^ai$|^AI |AI助手|AI工具|AI实用|AI聊天|AI写作|AI图片|AI视频|AI音频|AI灯效|AI Assistant|"
+     r"AI Chat|AI image|AI video|AI audio|AI Writing|ChatGPT|GPT|Bing|ByteDance|AI创作|"
+     r"灵感|构思|创意输入|示例描述|灯效描述|生成灯效|提示词|小恐龙|T[‑-]Rex|"
+     r"内容由AI生成|AI\b|text-to-image|text-to-video|image generation|video generation|"
+     r"music creation|Text-to-speech|voice synthesis|writing assistant|chatbot|smart assistant|"
+     r"SEO|DeepDream|style transfer|AI-driven|AI-generated|AI-based|AI-assisted|AI-powered|"
+     r"总共生成|每帧 ?\d|动画持续|硬性约束|生成要求", OOS_AI),
+    # ---------------- out of scope: marketing ----------------
+    (r"雷神|加速器|免费领取|推荐工具|限时免费|立即体验|立即下载|CDK|口令|领取|跨境|acceleration time|"
+     r"Recommended Tools|Try Now|Download Now|Limited-Time|Redeem|Esports-grade", OOS_PROMO),
+    # ---------------- out of scope: legal ----------------
+    (r"用户协议内容|用户协议|Terms of Use|Agree to User Agreement|同意用户协议|For testing purposes only|"
+     r"new feature test platform|only provides new feature|new feature experience", OOS_LEGAL),
+    # ---------------- out of scope: account/login ----------------
+    (r"登录|登出|注册|密码|验证码|邮箱|账户|个人中心|个人信息|昵称|用户名|用户名称|"
+     r"session|Session|session错误|the user name|the mailbox|user already|user not found|"
+     r"invalid request|request body|request origin|too many|system is busy|"
+     r"Login|Logout|Register|Password|Forgot Password|Recover Password|Verify Email|Verif Code|"
+     r"Username|Email address|Account|Not logged in|Please login|Personal Information|"
+     r"Please enter email|Please enter password|Please enter username|verification failed|"
+     r"两次密码|密码不一致|修改密码|退出登录|请先登录|暂未登录|device ID|"
+     r"characters, including letters|Password length|re-enter the new password|"
+     r"old password is incorrect|logged in", OOS_ACCOUNT),
+    # ---------------- out of scope: community/gallery ----------------
+    (r"社区|分享|点赞|举报|下载量|下载成功|下载失败|我的作品|我的分享|我的点赞|作品|作者|"
+     r"热门|最热|最新|收藏|赞|踩|评论|Community|Share|Downloads|Author|My Likes|My Shares|"
+     r"My Works|Popular|Report(?! rate)|Like|Dislike|download|share|report(?! rate)|rename|Gallery|"
+     r"键方案库|方案已|配置已存在|内容已存在|没有找到图片|图片已存在|下载|已复制|去领取|"
+     r"Pornographic|Politically sensitive|Involves illegal|dislike this content|"
+     r"report reason|specific reason", OOS_COMMUNITY),
+    # ---------------- out of scope: OTA / firmware / IOT bridge ----------------
+    (r"固件|升级|IOT|iot|驱动|救援|Recovery Mode|Firmware|firmware|Upgrade|update|Update|"
+     r"bootloader|DFU|OTA|VC_redist|VCRUNTIME|Install|Next|Finish|error code|Error Code|"
+     r"当前设备暂未加入|设备列表中|跳转至IOT|检查更新|获取设备|安装说明|Download Driver|"
+     r"下载驱动|IOTPrompt|兼容win10|兼容多浏览器|驱动已经|当前驱动|当前IOT|"
+     r"未检测到IOT|插件异常|尝试自动重连|IOT 连接意外断开|请重启驱动", OOS_OTA),
+    # ---------------- out of scope: Windows / OS integration ----------------
+    (r"lightSync|Win11|Dynamic Lighting|Dynamic Light|动态光效|动态RGB|Dynamic RGB|"
+     r"个性化>|Background Lighting|Rongyuan Dynamic|灯光协同|Light Sync|"
+     r"屏幕宽高比|Aspect Ratio|Standard Screen|Academy Flat|Anamorphic|"
+     r"16:9|16:10|4:3|1:1|1\.37:1|1\.85:1|2\.35:1|Rhythm Mode|Screen Mode|"
+     r"Screen Light|rhythmPlayMode|Gain$|Tilt Factor|Contrast Factor|Release Factor|"
+     r"Minimum dB|Maximum dB|Attack Frames|Turn On Switches|Adjust Priority|top of the list|"
+     r"Got it|Don't remind|Do not show for 30 days|Device compatibility|compatibility prompt|"
+     r"^R$|^G$|^B$", OOS_WIN),
+    # ---------------- out of scope: cloud / weather ----------------
+    (r"同步天气|天气|System information|系统信息|system information|Sync Weather|Sync Data|Sync System|"
+     r"云\b|云计算|服务器|Weather|weather|Temperature Unit|Celsius|Fahrenheit|"
+     r"Location Name|location name|Querying|^Sync$", OOS_CLOUD),
+
+    # ---------------- our tabs / top level ----------------
+    (r"^键盘设置$", ("COVERED", ours("app.rs", "Teclado · layout"), None)),
+    (r"^自定义按键$", ("COVERED", ours("keyboard.rs", "Teclas"), None)),
+    (r"^特殊按键$", ("PARTIAL", ours("keyboard.rs", "Nova tecla"),
+                    "o catálogo de keycodes cobre teclas especiais; não há aba 'Special Keys' separada")),
+    (r"^功能$|^Functions$", ("PARTIAL", ours("keyboard.rs", "Funções"),
+                             "a página existe e declara o que falta: atalho por função ainda não há")),
+    (r"^鼠标功能$|Mouse Functions", ("PARTIAL", ours("keyboard.rs", "keycode"),
+                                     "códigos de mouse não entram no editor de slot (só HID/consumer)")),
+    (r"^Fn层设置$|^Fn Layer Settings$", ("COVERED", ours("fn_page.rs", "Ler camada Fn (0x90)"), None)),
+    (r"^屏幕设置$|^Display Settings$", ("COVERED", ours("screen_page.rs", "Tela do dispositivo"), None)),
+    (r"^灯光设置$|^Light Settings$|^Light Effect Settings$|灯效设置", ("MISSING", None,
+     "sem tela de iluminação nesta GUI (LEDPARAM declarado 'sem caminho verificado')")),
+    (r"^磁轴设置$|^Magnetic Switch Settings$", ("COVERED", ours("magnetic_page.rs",
+     "Ponto de acionamento por tecla"), None)),
+    (r"^高级键$|Advanced Key Settings", ("MISSING", None,
+     "nossa aba 'Teclas Avançadas' é inventário de teclas fora do bloco, não DKS/MT/TGL")),
+    (r"^其他设置$|^Other Settings$", ("COVERED", ours("keyboard.rs", "Outras Configurações"), None)),
+    (r"^组合键$|^Combo Keys$|组合键", ("COVERED", ours("keyboard.rs", "* Combinação: no máximo 3 caracteres"), None)),
+    (r"^动态键程$|Dynamic Key Stroke|动态键程说明", ("MISSING", None,
+     "DKS não é escrito por esta GUI: o codec decodifica, o editor não produz")),
+    (r"^板载$|^Profile$|^Profile \d$", ("COVERED", ours("settings_page.rs", "perfil ativo"), None)),
+    (r"^fn板载$|^Fn Profile$|Fn板载", ("COVERED", ours("fn_page.rs", "Ler camada Fn (0x90)"), None)),
+    (r"^轴体设置$|^Switch Settings$|轴体类型|Switch Type", ("MISSING", None,
+     "catálogo de switch do fornecedor; nossa GUI não tem seletor de switch")),
+    (r"^模拟测试$|Simulation Test|^行程测试$|Simulation Settings", ("PARTIAL", ours(
+        "keytest_page.rs", "Teste de teclado"),
+        "nosso teste é a leitura evdev ao vivo; a simulação dentro do editor não existe")),
+    (r"^唤醒设置$|Wakeup Settings", ("PARTIAL", ours("settings_page.rs", "repouso 2.4G"),
+                                     "temos os temporizadores de sleep/wake; sem tela de wakeup dedicada")),
+    (r"^行程设置$|Travel Settings", ("COVERED", ours("magnetic_page.rs",
+     "Ponto de acionamento por tecla"), None)),
+    (r"^添加设备$|Add Device", ("PARTIAL", ours("app.rs", "placa(s) encontrada(s)"),
+                                "a descoberta HID é automática; não há fluxo 'adicionar dispositivo'")),
+    (r"^读取设备配置$|Read Device Configuration", ("COVERED", ours("keyboard.rs", "Ler da placa"), None)),
+    (r"^设备$|^Device$|^设备未连接$|Device is not connected|^Welcome|欢迎", ("PARTIAL", ours(
+        "app.rs", "placa(s) encontrada(s)"),
+        "a barra de status mostra a placa aberta; sem tela de conexão/boas-vindas")),
+    (r"2\.4G|蓝牙|Bluetooth|无线|Wireless|pairing|接收器|Standby|待机|8K|8k", ("MISSING", None,
+     "nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio")),
+    (r"个人作品库|暂无作品|跳转页码|预览$|^Preview$", ("OUT_OF_SCOPE", None,
+     "galeria/works do fornecedor (community)")),
+
+    # ---------------- keymap editor ----------------
+    (r"基本字符|Basic Characters", ("COVERED", ours("keyboard.rs", "Caracteres básicos"), None)),
+    (r"拓展字符|Extended Characters", ("PARTIAL", ours("usage.rs", "Símbolos"),
+                                       "nosso catálogo tem letras/dígitos/símbolos ASCII; sem conjunto estendido")),
+    (r"^按键$|^Key$|^按键\d$|^Key \d$", ("COVERED", ours("keyboard.rs", "Tecla {slot}"), None)),
+    (r"^已选择按键$|Selected Key|^已选择$|^Selected$", ("PARTIAL", ours("keyboard.rs", "Nenhuma tecla selecionada"),
+                                                        "a tecla atual aparece com slot e nome; sem painel 'selected'")),
+    (r"禁用按键|Disable Key|禁用鼠标|Disable Mouse|按键已禁用|this key is disabled|"
+     r"default function has been modified|该按键的默认功能已被修改|Highlighting indicates",
+     ("COVERED", ours("keyboard.rs", "desabilitada"),
+      None)),
+    (r"恢复按键|Reset Key|恢复出厂设置|Restore Factory|Factory Settings", ("MISSING", None,
+     "não há comando de reset de tecla nem de fábrica provado nesta GUI")),
+    (r"清空功能|Clear Function|current_clear_item|Current Clear Item|^清空$|^Clear$",
+     ("MISSING", None, "não há 'limpar função' por tecla; o slot se sobrescreve com outro valor")),
+    (r"SnapKey|SNapKey|^MT$|^TGL$|^DKS$|tipText_|按住_单击|切换开关$|^Toggle Switch$|快速点按|双星|"
+     r"开关（持续）|开关（切换）|^Hold$|^Click$|^Long Press$|^Short Press$|^Rapid Fire$|^Continuous$|"
+     r"^Toggle$|^Press$|^Auto$|^Loop$|^Fixed$|^Fixed Interval$|^Press to Play$|"
+     r"One key implements 2 functions|two playback modes|bind two keys|Bind two selected keys|"
+     r"Current Binding Item|Current Disabled Item|Quick Remap|Adjust Key Time|Select any key to bind|"
+     r"Please select different keys|Please select key|Please select a key",
+     ("PARTIAL", ours("keyboard.rs", "duas funções numa tecla"),
+      "o codec lê o valor especial e o rotula; o editor não o produz (página 'Tecla Dupla' declara)")),
+    (r"^Fn$|fn锁定|Fn Lock|Fn按键无法修改|Fn key cannot be modified|需要保留至少一个带有Fn|"
+     r"harps a", ("MISSING", None, "não há trava/edição de Fn como tecla especial nesta GUI")),
+    (r"按键已修改|Key has been modified|按键已删除|按键已录满|Key is full|Please save the keys|"
+     r"Unsaved modifications|未保存的修改|未保存请同步", ("PARTIAL", ours(
+         "keyboard.rs", "Alterações pendentes"),
+         "mostramos o estado 'alterações pendentes'; sem contador de slots cheios")),
+    (r"^全选$|^Select All$|^拖选$|Drag Select|^取消全选$|^取消选择$|按键选择方式|Key Selection Method|"
+     r"^所有按键$|^All Keys$|^未选择按键$|No Key Selected|^keys$|^个按键$|Gray|^Selected$",
+     ("PARTIAL", ours("keyboard.rs", "Nenhuma tecla selecionada"),
+      "seleção é uma tecla por clique na grade; sem seleção múltipla/arraste")),
+    (r"^确认$|^确定$|^Confirm$|Confirm changes", ("COVERED", ours("keyboard.rs", "Confirmar"), None)),
+    (r"^取消$|^Cancel$", ("COVERED", ours("confirm.rs", "Cancelar"), None)),
+    (r"^继续$|^Continue$", ("MISSING", None, "não há diálogo em etapas que precise de 'continuar'")),
+    (r"^保存$|^Save$|保存配置|Save Configuration|保存方案|保存Fn配置|保存成功|Saved successfully|"
+     r"保存失败|Save failed|保存静态灯效|保存动态灯效|Save Method|Auto Save", ("PARTIAL", ours(
+         "macro_page.rs", "Salvar no slot…"),
+         "salvar existe por área (macro, backup); sem 'salvar' global de esquema")),
+    (r"^删除$|^Delete$|删除成功|Delete Success|删除失败|Delete Failed|删除所有帧|Delete All Frames",
+     ("PARTIAL", ours("macro_page.rs", "Apagar macro…"), "apagar existe para macro/arquivo; sem apagar genérico")),
+    (r"^添加$|^Add$|添加编辑|Add/Edit|^Add Frame$|^Remove Frame$|^Copy Previous Frame$", ("PARTIAL", ours(
+        "screen_page.rs", "Listar quadros"), "adicionar existe como carregar quadro/arquivo, sem 'add' genérico")),
+    (r"^修改$|^Modify$|^编辑$|^Edit$|^撤回$|^Undo$|^恢复$|^Redo$", ("PARTIAL", ours(
+        "keyboard.rs", "Nova tecla"), "editar = escolher outro valor no slot; sem desfazer/refazer de edição")),
+    (r"^重命名$|Rename|^名称$|^Name$|^名称不能为空$|Name cannot be empty|^系统名称$", ("PARTIAL", ours(
+        "localsettings_page.rs", "Arquivo selecionado"),
+        "nomes existem em arquivos locais; não há renomear/validar nome de esquema")),
+    (r"^描述$|^Description$|^作者$|^Author$|^描述长度|Description length", ("OUT_OF_SCOPE", None,
+                                                                        "metadados de publicação na community")),
+    (r"^操作$|^Actions$|^更多$|^More$|^其他$|^Other$", ("MISSING", None,
+     "rótulo de menu do app oficial; nossa sidebar fixa não tem 'mais/outros'")),
+    (r"方案名称|Scheme name|Scheme Name|Configuration Name|Configuration Description|"
+     r"Scheme Description|^New Scheme$|^New Configuration$|^New Fn Config$|^新的方案$|"
+     r"^新的配置$|^新的Fn配置$|^New$|^new$|^Key Scheme$|^方案$|^配置名称$|^配置描述$|"
+     r"please enter the configuration", ("PARTIAL", ours("localsettings_page.rs", "Exportar cópia"),
+                                         "temos arquivos locais de configuração; sem esquemas nomeados/descritos")),
+    (r"^搜索$|^Search$|^WWW Search$|^Refresh$|^Search$", ("MISSING", None, "não há busca na GUI")),
+    (r"刷新|Reload|重试|Retry|页面运行出错|Something went wrong", ("MISSING", None,
+     "não há recarga de página: o app é nativo, não web")),
+    (r"放大|Zoom In|缩小|Zoom Out|缩放|Ctrl \+|Window size|窗口|Current size|当前尺寸|"
+     r"larger display|仍然继续|Still continue", ("MISSING", None,
+                                                "aviso de janela/zoom do app web; o egui redimensiona sem aviso")),
+    (r"^显示$|^Display$|^隐藏$|^Hide$|展开|Expand|收起|Collapse", ("PARTIAL", ours(
+        "fn_page.rs", "grade lado a lado"), "há seções colapsáveis (egui) sem os mesmos controles")),
+    (r"^退出$|^Exit$|^关闭$|^Close$|Confirm close|Temporarily unavailable", ("MISSING", None,
+                                                                            "fechar a janela é do SO; sem diálogo de saída")),
+    (r"^高$|^High$|^低$|^Low$|^中$|^Medium$|^暗$|^Dark$|^亮$|^Bright$|^慢$|^Slow$|^快$|^Fast$",
+     ("PARTIAL", ours("mouse.rs", "ligado"), "há níveis numéricos por campo; sem escala qualitativa alta/baixa")),
+    (r"^无$|^None$|^No data$|暂无数据|没有找到数据|No data found", ("PARTIAL", ours(
+        "rawtest_page.rs", "Nada para mostrar"), "estado vazio existe; rótulo é outro")),
+    (r"^秒$|^seconds$|^分钟$|^minutes$|^毫秒$|^ms$|^page$|^页$|^次$|^Count$|^Time$|^Interval$|"
+     r"^Delay$|^Coordinates$|^Size$|^帧数$|Frame Rate|图片间隔|Image Interval|循环次数|Loop Count|"
+     r"循环时间|Loop Time|^time$|数量", ("PARTIAL", ours("screen_page.rs", "delay por quadro (ms)"),
+                                       "unidades e intervalos existem no envio de tela/animação; sem os mesmos campos")),
+    (r"^Prompt$|^提示$|^注意提示$|^Warning$|^警告$", ("PARTIAL", ours("magnetic_page.rs",
+                                                                    "dry-run ligado"), "avisos existem por tela; sem componente 'prompt' genérico")),
+    (r"^Reason$|^原因$", ("COVERED", ours("magnetic_page.rs", "motivo não informado"), None)),
+    (r"执行完成|Execution Complete|执行成功|Execution successful|执行失败|Execution failed|正在执行|Executing|"
+     r"^Getting|获取中|Invalid parameter|Invalid function|Unknown error|未知错误|无效的参数|错误类型|Error type|"
+     r"不支持的灯效类型", ("PARTIAL", ours("magnetic_page.rs", "não dá para escrever: {error}"),
+                          "erros aparecem como texto do erro real; sem catálogo de códigos/toasts")),
+    (r"写入成功|Write successful|写入失败|Write failed|写入中|Writing, please wait|写入完成|Writing Complete|"
+     r"^Write$|^写入$|写入图片|Write Image|写入动画|Write Animation|Write to Device|^写入设备$|"
+     r"读取成功|Read successfully|写入自定义层|Write to Custom Layer|读取自定义层|Read from Custom Layer",
+     ("PARTIAL", ours("screen_page.rs", "enviado e confirmado"),
+      "a escrita mostra frame e confirmação por read-back; sem os toasts de 'write ok'")),
+    (r"请稍候|Please wait|加载失败|Load Failed|保存失败|Please save after editing", ("PARTIAL", ours(
+        "app.rs", "placa(s) encontrada(s)"), "status de espera/erro existe na barra; sem overlay de carregamento")),
+    (r"^Fixed$|^固定$", ("PARTIAL", ours("keyboard.rs", "duas funções numa tecla"), "modo 'fixed' só é decodificado")),
+    (r"bullet|Bullet|弹药|Ammunition|Gun Switch|枪械|压枪|No gun selected|火力键|Rapid-fire",
+     ("MISSING", None, "recurso de jogo (munição/recuo) do app oficial; não existe nesta GUI")),
+
+    # ---------------- mouse ----------------
+    (r"DPI|dpi", ("COVERED", ours("mouse.rs", "DPI (estágios)"), None)),
+    (r"回报率|Report Rate|report rate|polling", ("COVERED", ours("mouse.rs", "polling rate"), None)),
+    (r"按键响应|Key response|极限模式|Extreme mode|稳定模式|Stable mode", ("COVERED", ours(
+        "mouse.rs", "resposta da tecla"), None)),
+    (r"运动同步|Motion Sync|motion sync|轴同步|Axis Synchronization|^[XY]-axis$", ("COVERED", ours(
+        "mouse.rs", "motion sync"), None)),
+    (r"角度|Angle|angle tune|指针设置|Pointer", ("COVERED", ours("mouse.rs", "angle tune"), None)),
+    (r"火力|Always Fire|always fire|持续点击", ("COVERED", ours("mouse.rs", "always fire"), None)),
+    (r"静默高度|lift.?off|Lift", ("PARTIAL", ours("mouse.rs", "lift-off"),
+                                   "o campo existe; parte dos sensores recusa LOD (declarado no código)")),
+    (r"消抖|Debounce|debounce|防抖", ("COVERED", ours("mouse.rs", "debounce"), None)),
+    (r"滚轮|Wheel|wheel|Scroll", ("COVERED", ours("mouse.rs", "liberação da roda"), None)),
+    (r"直线修正|Straight Correction|移动修正|Move Correction|correção de linha", ("COVERED", ours(
+        "mouse.rs", "correção de linha"), None)),
+    (r"波纹修正|Ripple|ripple", ("COVERED", ours("mouse.rs", "ripple control"), None)),
+    (r"击杀|Kill|kill mode|超频", ("COVERED", ours("mouse.rs", "kill mode (20K FPS)"), None)),
+    (r"LED do receptor|Receiver LED", ("COVERED", ours("mouse.rs", "LED do receptor"), None)),
+    (r"perfil onboard|Onboard|板载配置|perfil", ("COVERED", ours("mouse.rs", "perfil onboard"), None)),
+    (r"鼠标测试|Mouse Testing|在线鼠标测试|Online Mouse|点击统计|Click Statistics|轨迹|Tracking|"
+     r"实时坐标|Live Coordinates|异常检测|Anomaly|滚轮位移|Scroll Displacement|正常双击|异常双击|异常抖动|"
+     r"点击开始|Click to Start|停止测试|Stop Test|快速移动鼠标|Press/Release|^左键$|^Left Button$|"
+     r"^中键$|^Middle Button$|^右键$|^Right Button$|^四号键$|^Button 4$|^五号键$|^Button 5$",
+     ("PARTIAL", ours("mousetest_page.rs", "Escutar mouse"),
+      "temos o teste evdev (movimento/cliques ao vivo); sem estatísticas, trajetória ou detecção de anomalia")),
+    (r"鼠标行程校准|鼠标磁轴|触觉反馈|Haptic|左右键行程|左右键快速|^Strong$|^Rapid Trigger$", ("MISSING", None,
+     "recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos")),
+    (r"鼠标按键|Mouse Button|键盘按键|Keyboard Button", ("PARTIAL", ours("keyboard.rs", "keycode"),
+                                                         "o catálogo de slot cobre teclas de teclado; botões de mouse não entram")),
+    (r"睡眠|Sleep|待机", ("PARTIAL", ours("settings_page.rs", "tempo de suspensão (sleeptime)"),
+                          "sleep do teclado existe em Ajustes; sleep/standby do mouse não")),
+    (r"^鼠标$|^Mouse$", ("COVERED", ours("app.rs", "Mouse"), None)),
+
+    # ---------------- screen / OLED ----------------
+    (r"屏幕|Screen|display|OLED|Display", ("PARTIAL", ours("screen_page.rs", "Tela do dispositivo"),
+                                            "temos imagem, animação, relógio, idioma, brilho e efeito; sem widgets nem editor de desenho")),
+    (r"图片|Image|picture|PNG|JPEG|GIF|^Size$|尺寸", ("COVERED", ours("screen_page.rs", "Escolher arquivo…"), None)),
+    (r"动画|Animation|animat|^帧|Frame Rate|Add Frame|Remove Frame|Copy Previous|Undo|Redo|Brush|Eraser|"
+     r"画笔|橡皮擦|画板|Drawing Board|清空当前帧|删除所有帧|自动补帧|自动生成帧|Save Image|Save Animation|"
+     r"Image Name|Animation Name|New Image|New Animation|静态图层|动态图层|Static Layer|Dynamic Layer",
+     ("PARTIAL", ours("screen_page.rs", "Enviar animação…"),
+      "enviamos quadros PNG/JPEG de um diretório; o editor de desenho/quadros não existe")),
+    (r"循环播放|Loop Playback|^Loop$|播放方式|Playback Method|切换播放|Switch Playback|"
+     r"屏幕播放方式|Screen Playback Mode|Click to Switch", ("PARTIAL", ours(
+         "screen_page.rs", "delay por quadro (ms)"), "a animação sai com delay por quadro; sem modos de reprodução no painel")),
+    (r"清除屏幕|清屏|One-Click Clear|Clear Screen|清除屏幕成功|清除屏幕失败|^Clear successfully|"
+     r"Clear Successfully", ("COVERED", ours("screen_page.rs", "Limpar tela…"), None)),
+    (r"同步屏幕时间|Sync Screen Time|屏幕倒计时|Screen Countdown|倒计时|Countdown", ("PARTIAL", ours(
+        "screen_page.rs", "Enviar relógio…"), "mandamos o relógio do sistema; sem contagem regressiva no painel")),
+    (r"亮度|Brightness", ("COVERED", ours("screen_page.rs", "Enviar brilho…"), None)),
+    (r"^灯光$|^Light$|灯带|Side light|灯效名称|Effect name|静态灯效|Dynamic Light Effect|Static Light Effect|"
+     r"新的灯效|New Light Effect|灯光编辑|Light Edit|Pen Color|Color Picker|取色器|随机颜色|Random Color|"
+     r"音乐律动", ("MISSING", None, "sem tela de iluminação nesta GUI (LEDPARAM declarado 'sem caminho verificado')")),
+
+    # ---------------- light effects ----------------
+    (r"^(Light|sideLight|Led|SetLight|setLight|toggleLight)|灯效|灯带|呼吸|波浪|涟漪|繁星|扩散|川流|如影|"
+     r"重击|正弦|彩景|百花|一石二鸟|峰回路转|多彩|飞雪|流星|霓虹|光影|炫彩|常亮|自定义色彩|图案[1-5]|"
+     r"顺时针|逆时针|向内|向外|Z字形|^回形$|^upright$|^separate$|^intersect$|^Pattern \d$|"
+     r"Music Mode|Breathing|Ripple|Wave|Starlight|Rainbow|Neon|Spectrum|Fireworks|Waterfall|Meteor|"
+     r"Snow|Laser|Train|Snake|Flower|Kaleidoscope|Aurora|Matrix|Firefly|Space invaders|Pixel fireworks|"
+     r"ECG|心跳|心电图|音乐节拍|北极光|彩虹|深海|火焰|银河|冰霜|熔岩|矩阵|太空|萤火虫|双星|像素烟花|"
+     r"^Wave$|^Steady$|^Breathing$|^Custom \d$|^Off$|^Always On$",
+     ("MISSING", None, "sem tela de iluminação nesta GUI (LEDPARAM declarado 'sem caminho verificado')")),
+    (r"灯光开关|Light Switch|Reset Lighting|重置灯效|省电|Power Saving|低功耗|Low Power", ("PARTIAL", ours(
+        "keyboard.rs", "Iluminação (LEDPARAM)"),
+        "o inventário avançado registra a região de LED sem caminho de escrita; sem controle de luz")),
+
+    # ---------------- magnetic switches ----------------
+    (r"行程|travel|Travel|触发点|Trigger point|Trigger Stroke|^RT |RT行程|Rapid Trigger|死区|Dead ?[Zz]one|"
+     r"顶部死区|底部死区|Top Deadzone|Bottom Deadzone|actuation|TRIGGER", ("COVERED", ours(
+         "magnetic_page.rs", "Ponto de acionamento por tecla"), None)),
+    (r"校准|Calibration|Calibrat|开始校准|取消校准|Calibrating", ("MISSING", None,
+     "não há assistente de calibração de curso; só edição numérica de travel/RT/deadzone")),
+    (r"舒适模式|Comfort Mode|灵敏模式|Sensitive Mode|游戏模式|Game Mode|自定义模式|Custom Mode|"
+     r"新手配置|Beginner|游戏配置|Game Configuration|极限配置|Ultimate|办公模式|Office Mode|"
+     r"电竞模式|Gaming Mode|一键|预设|Preset|Hunting Shark|击鲨|^Sensitive$", ("MISSING", None,
+                                                                             "não há presets de sensibilidade (só valores por campo)")),
+    (r"防误触|Anti-Accidental|RT ?Stab|RTStab|增稳", ("MISSING", None,
+                                                     "sem algoritmo RT Stab nem modo anti-toque nesta GUI")),
+
+    # ---------------- settings ----------------
+    (r"切换WASD|Toggle WASD|WASD", ("COVERED", ours("settings_page.rs", "WASD swap"), None)),
+    (r"auto.?OS|自动识别|Auto Detect", ("COVERED", ours("settings_page.rs", "auto-OS"), None)),
+    (r"KB option|键盘回报率|Keyboard report rate|回报率|Report rate", ("PARTIAL", ours(
+        "settings_page.rs", "KB option"),
+        "o bloco KB option é lido/escrito; sem controle de report rate do teclado")),
+    (r"睡眠|Sleep|深睡|sleeptime", ("COVERED", ours("settings_page.rs", "tempo de suspensão (sleeptime)"), None)),
+    (r"参数设置|Parameter Settings|^设置$|^Settings$|高级设置|Advanced Setting|高级选项|Advanced Options|"
+     r"^性能设置$|Performance Setting", ("PARTIAL", ours("app.rs", "Ajustes"),
+                                        "há a aba Ajustes com os blocos reais; sem parâmetros genéricos")),
+    (r"主题|外观|Appearance|^颜色$|^Color$|Theme|浅色|深色", ("PARTIAL", ours("about_page.rs", "tema claro"),
+                                                           "temos um tema (claro, do app oficial); sem seletor de aparência")),
+    (r"语言|Language|中文简体|Chinese Simplified|切换语言", ("PARTIAL", ours("screen_page.rs", "idioma"),
+                                                            "idioma existe para o painel OLED; a UI do app é PT-BR fixa")),
+    (r"开机启动|Start on boot|启动选项|Startup Options|最小化到托盘|Minimize to tray|Tray|托盘|"
+     r"Notification settings|通知设置", ("MISSING", None,
+                                         "não há integração de bandeja/auto-start/notificações nesta GUI")),
+    (r"警告_方案存在未松开的按键|Unreleased keys|未抬起的按键|最后一个按键必须为抬起|"
+     r"没有对应的抬起事件|建议删除该按键的按下事件|Press event|release event", ("PARTIAL", ours(
+         "macro_page.rs", "texto inválido"), "o validador de macro recusa texto inválido; sem checagem de eventos soltos")),
+    (r"^请稍候|Please wait", ("PARTIAL", ours("app.rs", "placa(s) encontrada(s)"), "status na barra; sem overlay")),
+
+    # ---------------- macro ----------------
+    (r"宏|Macro|macro|录制|Record|key recording|开始录制|停止录制|结束录制|录制已停止|Key is full",
+     ("COVERED", ours("macro_page.rs", "Salvar no slot…"), None)),
+
+    # ---------------- key test ----------------
+    (r"按键测试|Key Test|键盘测试|Keyboard Testing|在线键盘测试|Online Keyboard|按下任意键开始测试|"
+     r"Press any key|按键按下|KeyDown|按键抬起|KeyUp|已测试按键|Tested Keys|总操作次数|Total Actions|"
+     r"APM|每分钟操作数|实时事件流|Live Event Stream|^Input Value$|输入值|Current Mode|当前所在模式",
+     ("PARTIAL", ours("rawtest_page.rs", "Eventos crus"),
+      "temos teste evdev ao vivo com eventos crus; sem APM/contadores")),
+    (r"按键音效|sound effects", ("MISSING", None, "não há som na GUI")),
+
+    # ---------------- keycodes that our usage catalog spells ----
+    (r"(?i)^play ?/ ?pause$|播放暂停", ("COVERED", ours("usage.rs", "Play/Pause"), None)),
+    (r"(?i)^volume up$|音量加", ("COVERED", ours("usage.rs", "Volume +"), None)),
+    (r"(?i)^volume down$|音量减", ("COVERED", ours("usage.rs", "Volume -"), None)),
+    (r"(?i)^mute$|^静音$", ("COVERED", ours("usage.rs", "Mudo"), None)),
+    (r"(?i)^next track$|下一曲|^Scan Next Track$", ("COVERED", ours("usage.rs", "Faixa seguinte"), None)),
+    (r"(?i)^previous track$|上一曲|^Scan Previous Track$", ("COVERED", ours("usage.rs", "Faixa anterior"), None)),
+    (r"^Print Screen$|^PageUp$|^PageDown$|^PgUp$|^PgDn$|^Home$|^End$|^Insert$|^Delete$|^Pause$|^Stop$|"
+     r"^WWW Home$|^Mail$|^Email$|^Calculator$|^My Computer$|^My computer$|^Media Select$|"
+     r"^Media Player$|^播放器$|^计算器$|^邮件$|^我的电脑$|^系统按键$|^System Key$|^Media|^媒体|^Calculator",
+     ("COVERED", ours("usage.rs", "Print Screen"), None)),
+    (r"^Esc$|^Esc |^Enter$|^Backspace$|^Tab$|^Space$|^Caps Lock$|^Menu$|^Back$|^Forward$",
+     ("COVERED", ours("usage.rs", "Caps Lock"), None)),
+    (r"^Left$|^Right$|^Up$|^Down$|^向左$|^向右$|^向上$|^向下$|^LShift$|^RShift$|^LCtrl$|^RCtrl$|^LAlt$|^RAlt$|"
+     r"^Shift|^Ctrl|^Alt|^WIN|^WIN_D|^LGui$|^RGui$|^Alt\+Tab$|ALT TAB", ("COVERED", ours("usage.rs", "LCtrl"), None)),
+    (r"^F1$|^F2$|^F3$|^F4$|^F5$|^F6$|^F7$|^F8$|^F9$|^F10$|^F11$|^F12$", ("COVERED", ours("usage.rs", "F1"), None)),
+
+    # ---------------- our own features the vendor also names ----
+    (r"备份|Backup|backup|恢复|Restore|restaurar", ("COVERED", ours("backup_page.rs", "Fazer backup"), None)),
+    (r"导入|Import|导出|Export|本地配置|Local Configuration|^Diretório$|Directory|^Arquivo|^File|"
+     r"File Name|File Description|Select Photo|^路径", ("COVERED", ours("localsettings_page.rs", "Exportar cópia"), None)),
+    (r"^关于$|About|^版本$|^Version$|App Version|Driver Version|APP版本|驱动版本|FPGA|固件版本",
+     ("PARTIAL", ours("about_page.rs", "versão {}"), "a página Sobre mostra versão/stack; sem versões de app/driver")),
+    (r"设置完成之后|Please click the save button|读取设备配置加载|Reading device configuration|"
+     r"初始化|Initializing|连接设备|Connecting device|自动连接|auto connecting|Searching for Devices|"
+     r"设备搜索中|Detected device|欢迎使用", ("PARTIAL", ours("app.rs", "placa(s) encontrada(s)"),
+                                          "a barra mostra descoberta/leitura em andamento; sem overlay de inicialização")),
+    (r"^主页$|^Home$", ("COVERED", ours("app.rs", "Teclado · layout"), None)),
+
+    # ---------------- leftovers: explicit, read one by one ----------------
+    (r"heart|Heart|laser|Laser|lightning|Lightning|ice crystals|star(chase)?|Firefly|Galaxy|"
+     r"Frost|Lava|Meteor|Aurora|Rainbow|Matrix rain|ECG|Cyberpunk|Pixel fireworks|Space invaders|"
+     r"Silicon|Fade|Failed to generate the light effect|failed to generate the light|"
+     r"lighting effect|Start New Conversation|Sending Message|Error sending message|^To$",
+     ("OUT_OF_SCOPE", None,
+      "gerador/amostras de efeito por IA e chat do app oficial; IA fora do escopo")),
+    (r"^(Agree|Submit|Please fill in all information|Copy|Go to|Previous page|Next page)$",
+     ("OUT_OF_SCOPE", None,
+      "fluxo de conta/community do app oficial (formulário, paginação, código de share)")),
+    (r"^(Mode|Select Mode|Select Profile|Switch to Profile \d)$", ("PARTIAL", ours(
+        "settings_page.rs", "perfil ativo"),
+        "o perfil ativo é lido/escrito em Ajustes; sem seletor de perfil de esquema")),
+    (r"^(Modified|已修改)$", ("COVERED", ours("keyboard.rs", "alterada"), None)),
+    (r"^(Test Tool|测试工具)$", ("PARTIAL", ours("rawtest_page.rs", "Eventos crus"),
+                                  "as páginas de teste são as nossas; 'test tool' do fornecedor é outra tela")),
+    (r"Command JSON format error|JSON", ("MISSING", None,
+     "execução de comando JSON do fornecedor; nosso app não expõe essa API")),
+    (r"Microphone operation is not supported|麦克风", ("MISSING", None,
+     "não há tecla de microfone no catálogo HID desta GUI")),
+    (r"Please keep at least one mouse left button|鼠标左键功能", ("MISSING", None,
+     "não há editor de botões de mouse (só campos de sensor)")),
+    (r"Unable to get version|Failed to read device version|设备版本读取异常|获取不到版本", OOS_OTA),
+    (r"^(No frame data to save|Saving\.\.\.|Preview failed|Hide frame rate|All frame rates|"
+     r"Toggle Playback with Assigned Key|Knobs cannot be set|Time synchronization)", ("PARTIAL", ours(
+         "screen_page.rs", "Último envio"),
+         "o envio de tela relata simulado/confirmado; sem 'frame rate oculto', preview ou sincronização de tempo nomeada")),
+    (r"^(Change Key Setting|改键设置)$", ("COVERED", ours("keyboard.rs", "Nova tecla"), None)),
+    (r"Please Select a Key|Please select the key above|请选择按键|请先到上方键盘选择按键后设置",
+     ("COVERED", ours("keyboard.rs", "* Selecione a tecla acima do teclado primeiro"), None)),
+    (r"Please select the function or button to configure|请选择需要设置的功能或按键", ("PARTIAL", ours(
+        "mouse_page.rs", "Ler do mouse"), "o fluxo do mouse é campo a campo; sem seletor função/botão")),
+    (r"After replacing a switch|更换键盘轴体之后|Adjust the time for triggering|"
+     r"Click to toggle continuous|Hold key for continuous|^Release$|^Disabled$|"
+     r"切换开关文本|按住按键则按键持续触发|^抬起$",
+     ("PARTIAL", ours("keyboard.rs", "duas funções numa tecla"),
+      "só a decodificação do valor especial existe; os diálogos de DKS/MT não")),
+    (r"Don't switch|Skip Tutorial|Need help|Open Settings|Go to Windows settings|"
+     r"To ensure this feature|Reset All Layouts|Compatible apps|Adjust Priority|Don't remind",
+     OOS_WIN),
+    (r"Please enter the configuration description|name cannot exceed 20 characters|"
+     r"^Configuration (Name|Description)$", ("PARTIAL", ours("localsettings_page.rs", "Exportar cópia"),
+                                             "salvamos arquivo local; sem formulário nome/descrição com limite")),
+    (r"^(Apply|启用)$", ("PARTIAL", ours("keyboard.rs", "Aplicar o keymap do backup…"),
+                         "aplicar existe para o keymap de um backup; não há 'apply' genérico")),
+    (r"^(50|带|USER|User|QuantumMechanicalKit)$", ("MISSING", None,
+     "rótulo solto do dicionário do fornecedor (tecla 50%, fragmento, cor de usuário, kit) sem tela nossa")),
+
+    (r"(?i)Automated text input|Convert text into natural speech|Deep learning-based|"
+     r"Generate high-quality images|Generate videos|Intelligent video editing|Mainly used for text|"
+     r"Quickly removes image|Top domestic large model|natural speech|text creation|"
+     r"content marketing|video editing|voice synthesis|writing tool|image editing|"
+     r"总共生成|每帧|伴随短暂高亮|节奏有快有慢", OOS_AI),
+    (r"^Left Click$|^Right Click$|鼠标左键$|鼠标右键$|鼠标滚轮|滚轮向上$|滚轮向下$|滚轮前进$|滚轮后退$|"
+     r"鼠标前进$|鼠标后退$|^Wheel (Up|Down|Forward|Backward)$|^Left Click$|^Right Click$|"
+     r"^Forward$|^Back$|^Left Button$|^Right Button$|^Both \(L\+R\)$", ("MISSING", None,
+                                                                       "tecla de mouse no keymap; nosso catálogo de slot só tem HID/consumer (usage.rs)")),
+    (r"^Cycle lighting modes$|^切换灯光模式$|^Custom$|^自定义$|^Color$|^颜色$", ("MISSING", None,
+                                                                             "sem tela de iluminação nesta GUI (LEDPARAM declarado 'sem caminho verificado')")),
+    (r"（Recommended）|\(Recommended\)", OOS_OTA),
+    (r"Successfully loaded to canvas|loaded to canvas|Please save after editing the canvas",
+     ("PARTIAL", ours("screen_page.rs", "Imagem na tela"), "carregamos a imagem para preview, sem canvas de desenho")),
+    (r"When enabled, all settings will be applied|applied immediately", ("PARTIAL", ours(
+        "localsettings_page.rs", "Exportar cópia"), "nada é aplicado sem confirmação; não há 'auto-save' de esquema")),
+    (r"Compatible with multiple platforms|smooth cross-server", OOS_PROMO),
+
+    # ---------------- switch catalog (last: everything else wins) ----------------
+    (r"(?i)(switch|axis|magnetism|shaft|kit)$|^(CuiYu|Outemu|Hejin|Freya|Haimu|Hailan|Xuhua|Qinghua|"
+     r"Thanos|Newcomer|Soldier King|Aquarius|Mercury|Night Blue|Light Green|Blue Jade|Crystal White|"
+     r"Crystal Blue|Magneto.*|Jade MAX|WS Flux|RX120-MX|UFO Purple|POM Magnet King|TTC Magnet King.*|"
+     r"Gute Silent|Heavenly King.*|Star Attraction|Shine|King of Elves|Ice Ultra R2|Magnetic Rice|"
+     r"Magnetic Powder|Magnetic Pole|Silent magnetic|Bottom-out magnetic|Purple Flame|Orange Magnet|"
+     r"Ice Mint|White Jade Magnet|Magnetic Jade.*|Ice Jade( Pro)?|Purple Star|White Star|Double Jade|"
+     r"High-Tech Red|Extreme magnetic pro|Tianqing Pro|Crystal Jade Mag|OWlab Ti|Kailh Pink|"
+     r"Kaihua D30D32|Seawood Silent|Xuhua Ice Shine|Epomaker Duskrise|Interstellar|Kingdom Axis|"
+     r"Magnetic Switch V2|Moonlight|Outemu Silent Peach|Purple Nine Scepter|高特冰玉|天王轴电竞|"
+     r"星际磁轴PRO|Epomaker赤霄磁轴|月光磁轴.*)$", SWITCH_MISSING),
+]
+
+# Any key no rule touched is MISSING with this reason, and counted as
+# "not established by rule" in the report instead of being hidden.
+DEFAULT_REASON = "nenhuma regra casou: rótulo do app oficial sem equivalente localizado nesta GUI"
+
+
+def classify(key, english):
+    haystack = key + "\n" + english
+    for pattern, rule in RULES:
+        if re.search(pattern, haystack, re.M):
+            status, our_ref, reason = rule
+            if our_ref is None:
+                return status, None, reason, True
+            return status, ours_line(our_ref[1], our_ref[2]), reason, True
+    return "MISSING", None, DEFAULT_REASON, False
+
+
+# --------------------------------------------------------------------------
+def slugify(text):
+    text = text.lower()
+    text = re.sub(r"[^a-z0-9]+", "_", text)
+    return text.strip("_")
+
+
+def main():
+    manifest = json.load(open(MANIFEST, encoding="utf-8"))
+    languages = manifest["i18n"]["languages"]
+
+    tables = {}
+    entries = 0
+    for lang, info in sorted(languages.items()):
+        path = os.path.join(DIST, info["file"])
+        tables[lang] = load_locale(path)
+        entries += len(tables[lang])
+        if len(tables[lang]) != info["keys"]:
+            print("AVISO: %s (%s) tem %d chaves, manifesto diz %d"
+                  % (lang, info["file"], len(tables[lang]), info["keys"]), file=sys.stderr)
+
+    canonical = list(tables["cn"].keys())
+    union = []
+    seen = set()
+    for lang in sorted(tables):
+        for key in tables[lang]:
+            if key not in seen:
+                seen.add(key)
+                union.append(key)
+    for key in canonical:  # canonical order first, then extras from other files
+        if key not in seen:
+            raise AssertionError(key)
+
+    if len(union) != EXPECTED_KEYS:
+        print("ATENÇÃO: o conjunto tem %d chaves, não %d. Diferença: %d chave(s) "
+              "existem em outro locale e não no cn, ou o cn mudou."
+              % (len(union), EXPECTED_KEYS, len(union) - EXPECTED_KEYS), file=sys.stderr)
+    if entries != EXPECTED_ENTRIES:
+        print("ATENÇÃO: %d entradas traduzidas no total, esperado %d."
+              % (entries, EXPECTED_ENTRIES), file=sys.stderr)
+
+    cn_file = "re/vendor/app_v4/resources/app/dist/js/" + languages["cn"]["file"]
+    en = tables["en"]
+    zh = tables["cn"]
+
+    rows = []
+    unmatched = []
+    used_ids = {}
+    for key in union:
+        english = en.get(key, ("", 0))[0]
+        chinese = zh.get(key, ("", 0))[0]
+        name = english.strip() or chinese.strip() or key
+        source = ""
+        if key in zh:
+            source = "%s:%d" % (cn_file, zh[key][1])
+        else:
+            for lang in sorted(tables):
+                if key in tables[lang]:
+                    source = "re/vendor/app_v4/resources/app/dist/js/%s:%d" % (
+                        languages[lang]["file"], tables[lang][key][1])
+                    break
+        if not source:
+            raise SystemExit("chave sem arquivo de origem: %r" % key)
+        status, our, reason, matched = classify(key, english)
+
+        base = slugify(english) or slugify(key) or ("k" + hashlib.sha1(key.encode()).hexdigest()[:8])
+        item_id = "string." + base
+        if item_id in used_ids and used_ids[item_id] != key:
+            item_id = "string.%s-%s" % (base, hashlib.sha1(key.encode()).hexdigest()[:6])
+            if item_id in used_ids:
+                raise SystemExit("id repetido: " + item_id)
+        used_ids[item_id] = key
+
+        row = {
+            "id": item_id,
+            "layer": "ui-string",
+            "name": name,
+            "source": source,
+            "ours": our,
+            "status": status,
+            "reason": reason,
+        }
+        rows.append(row)
+        if not matched:
+            unmatched.append(key)
+
+    rows.sort(key=lambda r: r["id"])
+    if len({r["id"] for r in rows}) != len(rows):
+        raise SystemExit("id duplicado no resultado")
+
+    payload = "".join(json.dumps(r, ensure_ascii=False, sort_keys=False) + "\n" for r in rows)
+    with open(OUT, "w", encoding="utf-8") as handle:
+        handle.write(payload)
+
+    # ---------------------------------------------------------------- report
+    by_status = {}
+    for row in rows:
+        by_status[row["status"]] = by_status.get(row["status"], 0) + 1
+
+    print("chaves canônicas: %d (esperado %d) · entradas traduzidas: %d (esperado %d)"
+          % (len(union), EXPECTED_KEYS, entries, EXPECTED_ENTRIES))
+    print("\npor status:")
+    for status in ("COVERED", "PARTIAL", "MISSING", "OUT_OF_SCOPE"):
+        print("  %-12s %5d" % (status, by_status.get(status, 0)))
+
+    print("\npor arquivo de locale (chaves lidas / que o manifesto declara):")
+    for lang, info in sorted(languages.items()):
+        print("  %-3s %-14s %5d / %d" % (lang, info["file"], len(tables[lang]), info["keys"]))
+
+    if unmatched:
+        print("\nsem regra (heurística não apurou): %d" % len(unmatched))
+        for key in unmatched[:20]:
+            print("   - %s" % key)
+
+    print("\nprimeiras 5 linhas:")
+    for line in payload.splitlines()[:5]:
+        print("  " + line)
+
+    print("\nsha256: " + hashlib.sha256(payload.encode("utf-8")).hexdigest())
+    print("linhas: %d" % len(rows))
+
+
+if __name__ == "__main__":
+    main()

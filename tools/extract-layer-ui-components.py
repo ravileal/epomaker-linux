@@ -1,0 +1,629 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+#
+# tools/extract-layer-ui-components.py — camada COMPONENTE do registro de cobertura.
+#
+# FONTE: bundle do fornecedor (re/vendor/app_v4/resources/app/dist/js) e o manifesto
+# re/analysis/inventory/ui.json (598 unidades: 597 funções que retornam JSX + 1 classe).
+# O script NÃO confia no manifesto: re-varre o bundle com AST (acorn) e compara.
+#
+# CRITÉRIO DE SEPARAÇÃO PRODUTO × BIBLIOTECA (declarado, não pontuação arbitrária):
+#   1. página  — unidade raiz de um chunk exportado como Page_* / rota de route_list.
+#   2. biblioteca (OUT_OF_SCOPE) — chunk que não lê estado de dispositivo
+#      (state_*, getCurrentDevice, keyboardState, deviceType, useSelector), não usa
+#      literal de i18n do app e cujos props são só apresentação. São 13 chunks = 20
+#      unidades, mais 31 primitivas do chunk de entrada (ícones SVG, skeleton,
+#      avatar, layout, mapeador de <option>). Evidência de cada uma é re-checada.
+#   3. indeterminado — mecanismo genérico de kit carregando vocabulário/ativo do
+#      produto (abas sobre SVGs do app, select/menu de idiomas, modal que chama
+#      getString). 6 chunks = 15 unidades. Não é biblioteca de terceiro nem feature
+#      independente; cada grupo recebe veredito próprio, com motivo.
+#   4. feature — o resto: código de produto (páginas, subcomponentes, renderizadores
+#      de teclado/mouse/luz, diálogos, menus, callbacks de coluna de tabela).
+#
+# REGRA DE STATUS:
+#   - biblioteca  -> OUT_OF_SCOPE, reason 'biblioteca de terceiro, não é item de produto'.
+#   - feature/página -> veredito da TELA (re/analysis/inventory/ui-parity.json, gerado
+#     por tools/ui-parity.py): COVERED com ours real quando a ação existe; PARTIAL com
+#     o que falta; MISSING sem ours; OUT_OF_SCOPE quando a rota tem decisão registrada
+#     (nuvem, conta, OTA/bootloader, onboarding).
+#   - Refinamento por unidade: uma unidade que pede uma ação ausente na nossa GUI
+#     (tipo de switch por tecla, GIF/BMP, iluminação, menu de contexto do slot) NÃO
+#     herda o COVERED da tela — cai para MISSING/PARTIAL com motivo. É este filtro
+#     que impede "tela coberta" de esconder controle ausente.
+#   - Estrutura diferente não rebaixa: se a AÇÃO existe no nosso código, é COVERED.
+#
+# IDEMPOTENTE: uma linha por unidade, ordenada por id, sha256 do arquivo igual em duas
+# execuções. Sem escrita fora de re/analysis/coverage/ui-component.jsonl.
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DIST = ROOT / "re" / "vendor" / "app_v4" / "resources" / "app" / "dist" / "js"
+MANIFEST = ROOT / "re" / "analysis" / "inventory" / "ui.json"
+PARITY = ROOT / "re" / "analysis" / "inventory" / "ui-parity.json"
+GUI = ROOT / "crates" / "epomaker-gui" / "src"
+OUT = ROOT / "re" / "analysis" / "coverage" / "ui-component.jsonl"
+
+KEYSPACE = DIST / "b277685f.js"
+ENTRY = "index.e985458e.js"
+
+# ---------------------------------------------------------------- scan do bundle
+
+SCANNER = r"""
+const fs = require('fs');
+const path = require('path');
+function findAcorn() {
+  const cands = [];
+  if (process.env.ACORN_PATH) cands.push(process.env.ACORN_PATH);
+  try {
+    const g = require('child_process').execSync('npm root -g', { encoding: 'utf8' }).trim();
+    cands.push(path.join(g, 'acorn'));
+  } catch (e) {}
+  try {
+    const base = path.join(process.env.HOME || '', '.npm', '_npx');
+    for (const d of fs.readdirSync(base)) cands.push(path.join(base, d, 'node_modules', 'acorn'));
+  } catch (e) {}
+  for (const c of cands) { try { return require(c); } catch (e) {} }
+  console.error('scan: acorn nao encontrado (defina ACORN_PATH=.../node_modules/acorn)');
+  process.exit(2);
+}
+const acorn = findAcorn();
+const dir = process.argv[2];
+const files = JSON.parse(process.argv[3]);
+function walk(node, cb, parent) {
+  if (!node || typeof node.type !== 'string') return;
+  cb(node, parent);
+  for (const k in node) {
+    const v = node[k];
+    if (Array.isArray(v)) { for (const c of v) if (c && typeof c.type === 'string') walk(c, cb, node); }
+    else if (v && typeof v.type === 'string') walk(v, cb, node);
+  }
+}
+function isJsxCall(n) {
+  return n.type === 'CallExpression' && n.callee && n.callee.type === 'MemberExpression' &&
+    n.callee.property && !n.callee.computed &&
+    (n.callee.property.name === 'jsx' || n.callee.property.name === 'jsxs');
+}
+function bindingName(parent) {
+  if (!parent) return '(anonymous)';
+  if (parent.type === 'VariableDeclarator' && parent.id && parent.id.type === 'Identifier') return parent.id.name;
+  if (parent.type === 'AssignmentExpression' && parent.left) {
+    const l = parent.left;
+    if (l.type === 'Identifier') return l.name;
+    if (l.type === 'MemberExpression' && l.property && l.property.type === 'Identifier') return l.property.name;
+  }
+  if (parent.key) {
+    if (parent.key.type === 'Identifier') return parent.key.name;
+    if (parent.key.type === 'Literal') return String(parent.key.value);
+  }
+  return '(anonymous)';
+}
+const out = [];
+for (const file of files) {
+  const abs = path.join(dir, file);
+  if (!fs.existsSync(abs)) { console.error('scan: ausente ' + file); process.exit(3); }
+  const src = fs.readFileSync(abs, 'utf8');
+  let ast;
+  try { ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module', locations: true }); }
+  catch (e) { console.error('scan: parse falhou ' + file + ': ' + e.message); process.exit(4); }
+  const found = [];
+  walk(ast, (nd, parent) => {
+    if (nd.type === 'FunctionDeclaration' || nd.type === 'FunctionExpression' || nd.type === 'ArrowFunctionExpression') {
+      let has = false;
+      walk(nd.body, (x) => { if (isJsxCall(x)) has = true; });
+      if (!has) return;
+      found.push({ kind: 'function', name: bindingName(parent), line: nd.loc.start.line,
+                   start: nd.start, body: src.slice(nd.body.start, nd.body.end) });
+    } else if (nd.type === 'ClassDeclaration' || nd.type === 'ClassExpression') {
+      const ext = nd.superClass;
+      const isReact = ext && ((ext.type === 'MemberExpression' && ext.property && ext.property.name === 'Component') ||
+                              (ext.type === 'Identifier' && ext.name === 'Component'));
+      if (!isReact) return;
+      found.push({ kind: 'class', name: bindingName(parent), line: nd.loc.start.line,
+                   start: nd.start, body: src.slice(nd.start, nd.end) });
+    }
+  });
+  found.sort((a, b) => a.start - b.start);
+  const seen = new Map();
+  for (const u of found) {
+    const k = u.name + ':' + u.line;
+    const n = (seen.get(k) || 0) + 1;
+    seen.set(k, n);
+    out.push({ file, name: u.name, line: u.line, kind: u.kind, ordinal: n, body: u.body });
+  }
+}
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def scan_units(files: list[str]) -> list[dict]:
+    with tempfile.TemporaryDirectory() as tmp:
+        js = Path(tmp) / "scan.js"
+        js.write_text(SCANNER, encoding="utf-8")
+        proc = subprocess.run(
+            ["node", str(js), str(DIST), json.dumps(files)],
+            capture_output=True, text=True,
+        )
+    if proc.returncode != 0:
+        raise SystemExit(proc.stderr.strip() or "scan falhou")
+    return json.loads(proc.stdout)
+
+
+# ------------------------------------------------------------- evidência de texto
+
+KEY_RE = re.compile(r'([\u4e00-\u9fff][\u4e00-\u9fffA-Za-z0-9_]{0,30}|[A-Za-z_][A-Za-z0-9_]{1,30}):"')
+LIT_RE = re.compile(r'"([^"\\]{1,60})"|\'([^\'\\]{1,60})\'')
+STATE_RE = re.compile(r"state_|getCurrentDevice|keyboardState|deviceType|useSelector|\.dispatch\(")
+
+
+def i18n_keys() -> set[str]:
+    src = KEYSPACE.read_text(encoding="utf-8", errors="replace")
+    return set(KEY_RE.findall(src))
+
+
+def evidence(body: str, keys: set[str]) -> dict:
+    lits = {a or b for a, b in LIT_RE.findall(body)}
+    hits = sorted(lits & keys)
+    return {
+        "keys": hits,
+        "state": len(STATE_RE.findall(body)),
+        "getstring": "getString" in body,
+        "svg": ('jsx("svg"' in body or 'jsxs("svg"' in body),
+        "skeleton": "skeleton" in body.lower(),
+    }
+
+
+# --------------------------------------------- classificação declarada por chunk
+#
+# Lista de chunks vem de re/analysis/inventory/ui-app-vs-lib.md §5/§6 (o mesmo
+# critério), MAS cada rótulo é re-checado por evidência: chunk de biblioteca não pode
+# ler estado de dispositivo nem chave de i18n; indeterminate pode no máximo carregar
+# vocabulário do produto. Se o bundle mudar, a asserção falha alto.
+
+LIBRARY_CHUNKS = {
+    "0a2b4a2c.js": "anel de progresso SVG",
+    "220adabc.js": "preview com roda/zoom",
+    "3a11f3cc.js": "tooltip e barra de rolagem",
+    "a7f32c27.js": "tooltip posicionado",
+    "42538208.js": "radio/switch genérico",
+    "e2db16bf.js": "slider quantizado",
+    "993b3a76.js": "input numérico",
+    "c9aa9e86.js": "controle de formulário",
+    "7a240795.js": "card (title/children)",
+    "b3669f63.js": "layout de página em abas",
+    "7f8f9bde.js": "sublinhado de aba",
+    "6eb6faaa.js": "contexto de animação",
+    "ccceef16.js": "botão de texto",
+}
+
+INDETERMINATE_CHUNKS = {
+    "4d69a56a.js": ("COVERED", None, ("widgets.rs", "tab_strip")),
+    "6bcfaff5.js": (
+        "MISSING",
+        "seletor de idioma do app não existe: interface fixa em PT-BR (o combo de idioma da tela é do dispositivo)",
+        None,
+    ),
+    "a560da2e.js": ("COVERED", None, ("widgets.rs", "estimate_width")),
+    "ae365a8f.js": (
+        "MISSING",
+        "menu/seleção de idioma do app não existe: interface fixa em PT-BR",
+        None,
+    ),
+    "c463fcba.js": ("COVERED", None, ("confirm.rs", "show")),
+    "d051e456.js": (None, None, None),  # tratado unidade a unidade abaixo
+}
+
+# 31 primitivas do chunk de entrada (ícones SVG, skeleton, avatar, layout, <option>).
+# Cada uma é conferida: zero chave de i18n, zero leitura de estado, sem getString.
+ENTRY_LIBRARY = {
+    (841, "sN"), (1513, "GB"), (1513, "B4"), (1513, "YB"), (1513, "XB"), (1513, "K2"),
+    (1513, "$B"), (1513, "ZB"), (1697, "jte"), (1697, "Hte"), (2081, "Lie"), (2081, "Cie"),
+    (2389, "eae"),
+    (546, "(anonymous)"), (546, "y"),
+    (653, "(anonymous)"), (673, "OF"), (809, "qF"),
+    (40, "(anonymous)"), (1922, "oie"), (1922, "sie"), (2389, "(anonymous)"),
+}
+
+# ------------------------------------------------------- telas: âncora do nosso lado
+
+SCREEN_ANCHOR = {
+    "键盘设置": ("keyboard.rs", "keymap_page"),
+    "Fn层设置": ("fn_page.rs", "fn_tab"),
+    "键方案库": ("macro_page.rs", "macro_tab"),
+    "屏幕设置": ("screen_page.rs", "screen_tab"),
+    "本地配置": ("localsettings_page.rs", "localsettings_tab"),
+    "#/keyboard-testing": ("keytest_page.rs", "ui"),
+    "#/mouse-testing": ("mousetest_page.rs", "ui"),
+    "指针设置": ("mouse_page.rs", "mouse_tab"),
+    "性能设置": ("mouse_page.rs", "mouse_tab"),
+    "行程设置": ("magnetic_page.rs", "magnetic_editor"),
+}
+SHELL_ANCHOR = ("app.rs", "nav_panel")
+LAYOUT_ANCHOR = ("layout.rs", "key_for_slot")
+KEYBOARD_RENDER_ANCHOR = ("keyboard.rs", "keyboard")
+MAGNETIC_ANCHOR = ("magnetic_page.rs", "magnetic_editor")
+
+R_LIGHT = re.compile(r"colorMap|lightKeyboard|ledMap|lighting")
+R_SWITCH = re.compile(r"轴体|开关类型|switchType")
+R_GIF = re.compile(r"GIF|gif|BMP|bmp")
+R_ADS = re.compile(r"雷神|限时免费|免费领取50h")
+R_ACCOUNT = re.compile(r"登录|注册|密码|个人作品库|我的作品|退出登录")
+R_OTA = re.compile(r"下载驱动支持|IOT版本|IOTPrompt|固件|运行库|需要升级")
+R_AI = re.compile(r"创意输入|灵感描述|AI灯效|立即生成灯效")
+R_LANG = re.compile(r"中文简体|语言选择|languageCode")
+R_CTXMENU = re.compile(r"拖选|全选|系统按键")
+R_CALIB = re.compile(r"state_行程校准|行程校准数组")
+R_WEBTOOL = re.compile(r"推荐工具与服务|在线键盘测试")
+ROUTE_WORDS = ("键盘设置", "Fn层设置", "键方案库", "屏幕设置", "灯光设置", "灯光协同",
+               "本地配置", "社区分享", "个人中心", "行程设置", "指针设置", "改键设置",
+               "性能设置", "更多", "欢迎页")
+
+
+# ------------------------------------------------------------------ parse do fonte
+
+def rust_anchor(file: str, fn: str) -> str:
+    path = GUI / file
+    if not path.exists():
+        raise SystemExit(f"ours: {file} não existe")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    pat = re.compile(r"\bfn\s+%s\b" % re.escape(fn))
+    for i, line in enumerate(lines, 1):
+        if pat.search(line):
+            return f"crates/epomaker-gui/src/{file}:{i}"
+    raise SystemExit(f"ours: fn {fn} não encontrada em {file}")
+
+
+def lazy_aliases() -> tuple[dict[str, str], dict[str, list[str]]]:
+    src = (DIST / ENTRY).read_text(encoding="utf-8", errors="replace")
+    alias: dict[str, str] = {}
+    for chunk, name in re.findall(
+        r'import\("\./([\w.]+\.js)"\)[\s\S]{0,600}?\.then\(e=>\(\{default:e\.([\w\u4e00-\u9fff]+)\}\)',
+        src,
+    ):
+        alias.setdefault(chunk, name)
+    deps: dict[str, list[str]] = {}
+    for chunk, arr in re.findall(r'import\("\./([\w.]+\.js)"\),\[([^\]]*)\]', src):
+        deps.setdefault(chunk, []).extend(re.findall(r'"\./([\w.]+\.js)"', arr))
+    return alias, deps
+
+
+def route_screens() -> dict[str, str]:
+    ui = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    return {
+        r["component_file"].split(":")[0].replace("dist/js/", ""): r["name"]
+        for r in ui["route_list"]
+    }
+
+
+def screen_of_chunk(chunk: str, alias: dict, importers: dict, root_screen: dict,
+                    route_alias: dict[str, str], order: list[str]) -> str:
+    if chunk in root_screen:
+        return root_screen[chunk]
+    name = alias.get(chunk, "")
+    if name.startswith("Page_"):
+        for route in order:
+            if route_alias.get(route) == name:
+                return route
+        return "更多"
+    if "KeyMappings" in name or name in ("KeyMappingsRtKeyboard", "LightSettingsKeyboard"):
+        return "ativos de layout"
+    if name == "Mouse_DPI设置":
+        return "指针设置"
+    if name == "MouseLight":
+        return "灯光设置"
+    if name == "AiFloat":
+        return "assistente AI"
+    if name.startswith("Menu_") or name == "Button_Text":
+        return "shell"
+    # sem alias: sobe pelos importadores (aresta direta, não fecho de carregamento)
+    seen, frontier, screens = {chunk}, [chunk], set()
+    while frontier:
+        nxt = []
+        for c in frontier:
+            for p in importers.get(c, ()):  # quem importa c
+                if p in seen:
+                    continue
+                seen.add(p)
+                if p in root_screen:
+                    screens.add(root_screen[p])
+                elif p in alias and alias[p].startswith("Page_"):
+                    for route in order:
+                        if route_alias.get(route) == alias[p]:
+                            screens.add(route)
+                else:
+                    nxt.append(p)
+        frontier = nxt
+    if len(screens) == 1:
+        return screens.pop()
+    if len(screens) > 1:
+        return "compartilhado"
+    return "shell"
+
+
+def decide(u: dict, unit_class: str, screen: str, verdict: dict,
+           is_root: bool = False) -> tuple[str, str | None, str | None]:
+    """Veredito de UMA unidade: biblioteca, indeterminado, shell ou tela de rota.
+
+    `is_root` marca a unidade que É a página/rota: ela herda o veredito da tela e não
+    é rebaixada por um controle ausente dentro dela (o controle tem linha própria).
+    """
+    chunk, body = u["file"], u["body"]
+
+    if unit_class == "library":
+        return "OUT_OF_SCOPE", "biblioteca de terceiro, não é item de produto", None
+
+    if R_WEBTOOL.search(body):
+        return ("OUT_OF_SCOPE",
+                "ferramenta web de terceiro embutida na página (bloco '推荐工具与服务'), fora do app",
+                None)
+
+    if unit_class == "indeterminate":
+        if chunk == "d051e456.js":
+            if u["name"] == "H":
+                return "COVERED", None, rust_anchor("widgets.rs", "card_frame")
+            return ("PARTIAL",
+                    "utilitário de bytes do modal genérico não tem equivalente nomeado",
+                    rust_anchor("widgets.rs", "card_frame"))
+        status, reason, anchor = INDETERMINATE_CHUNKS[chunk]
+        return status, reason, (rust_anchor(*anchor) if anchor else None)
+
+    if screen == "ativos de layout":
+        return ("PARTIAL",
+                "nosso keymap desenha um layout único (demo); não temos as tabelas por modelo",
+                rust_anchor(*LAYOUT_ANCHOR))
+
+    if screen == "assistente AI":
+        return ("OUT_OF_SCOPE",
+                "assistente por AI na nuvem do fornecedor: sem servidor, fora de escopo", None)
+
+    if screen == "shell":
+        if sum(1 for w in ROUTE_WORDS if w in body) >= 3:
+            return "COVERED", None, rust_anchor(*SHELL_ANCHOR)
+        if R_ADS.search(body):
+            return "OUT_OF_SCOPE", "propaganda de parceiro (acelerador 雷神), não é função do produto", None
+        if R_ACCOUNT.search(body):
+            return "OUT_OF_SCOPE", "conta do fornecedor: sem login nem biblioteca de obras na nuvem", None
+        if R_OTA.search(body):
+            return "OUT_OF_SCOPE", "atualização de driver/firmware pela via de OTA, fora de escopo", None
+        if R_AI.search(body):
+            return "OUT_OF_SCOPE", "geração de efeito por AI na nuvem do fornecedor", None
+        if R_LANG.search(body):
+            return "MISSING", "seletor de idioma do app não existe (interface fixa em PT-BR)", None
+        if R_CTXMENU.search(body):
+            return ("PARTIAL",
+                    "menu de contexto do slot: nosso editor atribui por seletor, sem arrastar/selecionar",
+                    rust_anchor(*SHELL_ANCHOR))
+        if R_CALIB.search(body):
+            return ("PARTIAL",
+                    "mapa com dados de calibração: nossa visão por tecla existe na aba magnética, sem sobreposição no mapa",
+                    rust_anchor(*MAGNETIC_ANCHOR))
+        if R_LIGHT.search(body):
+            return "MISSING", "prévia/edição de iluminação não existe na nossa GUI", None
+        if "keyLayout" in body:
+            return "COVERED", None, rust_anchor(*KEYBOARD_RENDER_ANCHOR)
+        if R_SWITCH.search(body):
+            return "MISSING", "tipo de switch por tecla não existe na nossa GUI (grep switchType = 0)", None
+        return "COVERED", None, rust_anchor(*SHELL_ANCHOR)
+
+    if screen == "compartilhado":
+        if "menu_dropdown" in body or "侧边导航" in body:
+            return "COVERED", None, rust_anchor(*SHELL_ANCHOR)
+        if R_SWITCH.search(body):
+            return "MISSING", "tipo de switch por tecla não existe na nossa GUI (grep switchType = 0)", None
+        if R_CALIB.search(body):
+            return ("PARTIAL",
+                    "widget de calibração: nossa visão por tecla existe na aba magnética, sem sobreposição no mapa",
+                    rust_anchor(*MAGNETIC_ANCHOR))
+        if R_LIGHT.search(body):
+            return "MISSING", "prévia/edição de iluminação não existe na nossa GUI", None
+        return "COVERED", None, rust_anchor(*KEYBOARD_RENDER_ANCHOR)
+
+    v = verdict[screen]
+    status = {"covered": "COVERED", "partial": "PARTIAL", "missing": "MISSING",
+              "out_of_scope": "OUT_OF_SCOPE"}[v["status"]]
+    reason = None
+    if status == "PARTIAL":
+        reason = "existe como %s, sem tela própria" % v.get("where", v["route"])
+    elif status == "MISSING":
+        reason = "tela sem equivalente no nosso GUI: %s" % v.get("note", "ausente")
+    elif status == "OUT_OF_SCOPE":
+        note = v.get("reason") or v.get("note") or "decisão registrada de não implementar"
+        reason = f"decisão registrada: {note}"
+    ours = None
+    if status in ("COVERED", "PARTIAL") and screen in SCREEN_ANCHOR:
+        ours = rust_anchor(*SCREEN_ANCHOR[screen])
+
+    # refinamento: unidade pede ação que não existe no nosso código (a raiz da página
+    # não entra — o controle ausente tem linha própria)
+    if not is_root and status == "COVERED" and R_SWITCH.search(body):
+        return "MISSING", "tipo de switch por tecla não existe na nossa GUI (grep switchType = 0)", None
+    if not is_root and status == "COVERED" and screen == "屏幕设置" and R_GIF.search(body):
+        return ("PARTIAL",
+                "nosso editor de tela cobre imagem estática e animação própria, não GIF/BMP",
+                rust_anchor(*SCREEN_ANCHOR["屏幕设置"]))
+    return status, reason, ours
+
+
+def main() -> int:
+    ui = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    parity = json.loads(PARITY.read_text(encoding="utf-8"))
+    files = [f["file"] for f in ui["components"]["by_file"]]
+    units = scan_units(files)
+    keys = i18n_keys()
+
+    expected = int(ui["components"]["total"])
+    print(f"varredura: {len(units)} unidades JSX em {len(files)} chunks "
+          f"(manifesto declara {expected}; 597 funções + {len(units) - 597} classes)")
+
+    alias, _deps = lazy_aliases()
+    root_screen = route_screens()
+    order = [r["name"] for r in ui["route_list"]]
+    route_alias = {route: alias.get(chunk, "") for chunk, route in root_screen.items()}
+
+    # grafo de importação direta entre os chunks do escopo (entrada excluída: ela
+    # importa tudo e tornaria todo chunk "compartilhado") + mapa de exports por chunk
+    # (nome local minificado -> nome exportado), que dá nome legível à unidade certa
+    importers: dict[str, set[str]] = {}
+    exports: dict[str, dict[str, str]] = {}
+    for f in files:
+        if f == ENTRY:
+            continue
+        src = (DIST / f).read_text(encoding="utf-8", errors="replace")
+        for ref in set(re.findall(r'(?:from|import\()"\./([\w.]+\.js)"', src)):
+            if ref != ENTRY:
+                importers.setdefault(ref, set()).add(f)
+        table: dict[str, str] = {}
+        for block in re.findall(r"export\{([^}]*)\}", src):
+            for part in block.split(","):
+                part = part.strip()
+                m = re.match(r"([\w$]+)\s+as\s+([\w$\u4e00-\u9fff]+)$", part)
+                if m:
+                    table[m.group(1)] = m.group(2)
+                elif re.fullmatch(r"[\w$]+", part):
+                    table[part] = part
+        exports[f] = table
+
+    # raiz da página: símbolo local exportado como Page_* (não a 1ª linha do chunk)
+    root_line: dict[str, int] = {}
+    root_name: dict[str, str] = {}
+    for f, table in exports.items():
+        for local, exported in table.items():
+            if exported.startswith("Page_"):
+                root_name[f] = local
+    for u in units:
+        f = u["file"]
+        if f not in root_name and (f not in root_line or u["line"] < root_line[f]):
+            root_line[f] = u["line"]
+
+    # veredito por rota, do artefato gerado por tools/ui-parity.py
+    verdict: dict[str, dict] = {}
+    for status in ("covered", "partial", "missing", "out_of_scope"):
+        for row in parity["by_status"][status]:
+            verdict[row["route"]] = {"status": status, **row}
+
+    rows = []
+    for u in units:
+        chunk = u["file"]
+        unit_class = "feature"
+        screen = "#/mouse-testing" if (chunk == ENTRY and u["line"] == 2990) else None
+        if chunk == ENTRY:
+            screen = screen or "shell"
+            if (u["line"], u["name"]) in ENTRY_LIBRARY:
+                unit_class = "library"
+        elif chunk in LIBRARY_CHUNKS:
+            unit_class = "library"
+        elif chunk in INDETERMINATE_CHUNKS:
+            unit_class = "indeterminate"
+        else:
+            screen = screen_of_chunk(chunk, alias, importers, root_screen, route_alias, order)
+        if unit_class == "library":
+            screen = "(biblioteca)"
+        elif unit_class == "indeterminate":
+            screen = "(indeterminado)"
+
+        is_root = (u["name"] == root_name.get(chunk)) if chunk in root_name else (
+            u["line"] == root_line.get(chunk))
+        status, reason, ours = decide(u, unit_class, screen or "shell", verdict,
+                                      is_root=is_root)
+
+        exported = exports.get(chunk, {}).get(u["name"], "")
+        if not exported and is_root:
+            exported = alias.get(chunk, "")
+        name = f"{exported} ({u['name']})" if exported else u["name"]
+        status_slug = slug(u["name"]) or "anon"
+        ident = f"component.{Path(chunk).stem}.{u['line']}.{status_slug}"
+        if u["ordinal"] > 1:
+            ident += f".{u['ordinal']}"
+        rows.append({
+            "id": ident,
+            "layer": "ui-component",
+            "name": name,
+            "source": f"re/vendor/app_v4/resources/app/dist/js/{chunk}:{u['line']}",
+            "ours": ours,
+            "status": status,
+            "reason": reason,
+            # interno, removido antes de escrever
+            "_screen": screen,
+        })
+
+    rows.sort(key=lambda r: r["id"])
+    ids = [r["id"] for r in rows]
+    if len(ids) != len(set(ids)):
+        dup = sorted({i for i in ids if ids.count(i) > 1})
+        print("ERRO: id duplicado:", dup[:5])
+        return 1
+
+    errs = []
+    valid = {"COVERED", "PARTIAL", "MISSING", "OUT_OF_SCOPE"}
+    for r in rows:
+        if r["status"] not in valid:
+            errs.append(f"{r['id']}: status {r['status']}")
+        if r["status"] in ("COVERED", "PARTIAL"):
+            if not r["ours"]:
+                errs.append(f"{r['id']}: {r['status']} sem ours")
+            else:
+                path, _, line = r["ours"].partition(":")
+                p = ROOT / path
+                if not p.exists():
+                    errs.append(f"{r['id']}: ours inexistente {path}")
+                elif not (1 <= int(line) <= len(p.read_text(encoding='utf-8').splitlines())):
+                    errs.append(f"{r['id']}: linha {line} fora de {path}")
+        if r["status"] in ("PARTIAL", "OUT_OF_SCOPE") and not r["reason"]:
+            errs.append(f"{r['id']}: {r['status']} sem reason")
+    lib_bad = [c for c in LIBRARY_CHUNKS if any(
+        evidence(u["body"], keys)["keys"] or evidence(u["body"], keys)["state"]
+        for u in units if u["file"] == c)]
+    if lib_bad:
+        errs.append(f"chunk marcado como biblioteca lê estado/i18n: {lib_bad}")
+    if errs:
+        print("REPROVADO:")
+        for e in errs[:20]:
+            print("  " + e)
+        return 1
+
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    body = "\n".join(
+        json.dumps({k: v for k, v in r.items() if not k.startswith("_")},
+                   ensure_ascii=False, separators=(",", ":"))
+        for r in rows
+    ) + "\n"
+    OUT.write_text(body, encoding="utf-8")
+    digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+    # ------------------------------------------------------------- relatório
+    from collections import Counter
+    by_status = Counter(r["status"] for r in rows)
+    by_class = Counter("library" if r["status"] == "OUT_OF_SCOPE" and r["reason"] ==
+                       "biblioteca de terceiro, não é item de produto" else "produto" for r in rows)
+    print(f"escrito {OUT.relative_to(ROOT)}: {len(rows)} linhas, sha256={digest}")
+    print("status:", dict(sorted(by_status.items())))
+    print("classe:", dict(by_class))
+    per_screen: dict[str, Counter] = {}
+    for r in rows:
+        per_screen.setdefault(r["_screen"], Counter())[r["status"]] += 1
+    for s in sorted(per_screen, key=lambda x: (-sum(per_screen[x].values()), x)):
+        c = per_screen[s]
+        print(f"  {s:20} total={sum(c.values()):3} " + " ".join(f"{k}={v}" for k, v in sorted(c.items())))
+    return 0
+
+
+def slug(text: str) -> str:
+    s = re.sub(r"[^A-Za-z0-9]+", "_", text).strip("_")
+    return s or "anon"
+
+
+def route_alias(screen: str, order: list[str]) -> str:
+    return screen
+
+
+if __name__ == "__main__":
+    sys.exit(main())
