@@ -614,6 +614,148 @@ REMAP_UNITS: dict[tuple[int, str, int], dict] = {
 }
 
 
+# --------------------------------------------- onda atual: veredito por id
+#
+# Cada unidade abaixo existe no bundle de hoje e o controle que ela pede passou
+# a existir no nosso código: prancheta de pixels da tela (ScreenCanvas/Tool/
+# ClearAllGuard), biblioteca de obras da tela (ScreenArtDoc, rename/delete),
+# biblioteca de efeitos salvos (effectlib), combo de 3 teclas (ComboDraft/
+# combo_picker), DKS de 4 funções (DksDraft/dks_card), travel do mouse
+# magnético (travel_setting), janela de ângulo (angle_window/clamp_angle),
+# diagrama L/R com assistente (mouse_diagram::show/PressWizard), esquema nomeado
+# gravado na placa (apply_named_schema_to_board), menu do slot/selecionar todas
+# (KeyMenu/selection::select_all), zonas do knob (KnobZone/draw_knob_zones) e
+# desfazer/refazer da tela (undo_screen/redo_screen). A âncora é resolvida a
+# cada extração; id que sumir da varredura reprova a extração (main confere).
+OVERRIDES: dict[str, dict] = {}
+
+
+def _cov(ident: str, file: str, needle: str, reason: str, kind: str = "fn") -> None:
+    OVERRIDES[ident] = {"status": "COVERED", "reason": reason, "anchor": (kind, file, needle)}
+
+
+def _part(ident: str, file: str, needle: str, reason: str, kind: str = "fn") -> None:
+    OVERRIDES[ident] = {"status": "PARTIAL", "reason": reason, "anchor": (kind, file, needle)}
+
+
+# --- tela: prancheta de pixels (chunk da página 屏幕设置)
+for _id in ("component.0ef7facd.1.xs", "component.0ef7facd.27.f",
+            "component.0ef7facd.27.g", "component.0ef7facd.28.v",
+            "component.0ef7facd.29.Ii", "component.0ef7facd.29.render.4",
+            "component.0ef7facd.29.x", "component.0ef7facd.29.y"):
+    _cov(_id, "screen_page.rs", "canvas_card",
+         "prancheta de pixels da TELA na resolução que o painel publica: pincel, "
+         "borracha e balde (screen_canvas::Tool), quadros e 'limpar tela' só depois "
+         "de armado (ClearAllGuard); nada vai ao fio sem o Confirmar")
+# --- tela: biblioteca de obras da prancheta
+for _id in ("component.0ef7facd.29.render.2", "component.0ef7facd.30.render"):
+    _cov(_id, "screen_page.rs", "save_canvas_work",
+         "biblioteca de obras da prancheta: grava com nome/descrição validados "
+         "(screen_artlib::validate_name), lista com miniatura, renomeia e apaga "
+         "(ScreenArtDoc/save/rename/delete), create-only com hash")
+# --- mouse: janela de ângulo Standard/Super
+for _id in ("component.15444890.20.We", "component.15444890.20.anonymous"):
+    _cov(_id, "mouse_page.rs", "angle_window_label",
+         "ajuste de ângulo preso à janela do fornecedor: Standard ±45° e Super "
+         "±90° (angle_window/clamp_angle), o valor é grampeado antes de gravar 0x18")
+# --- luz: luz lateral e biblioteca de efeitos (chunk 3790fc64)
+for _id in ("component.3790fc64.1.Je", "component.3790fc64.1.anonymous.2",
+            "component.3790fc64.1.n"):
+    _cov(_id, "light_page.rs", "pub struct SledDraft",
+         "luz lateral (灯带) na sub-aba Light Edit: efeito da tabela da família, "
+         "velocidade, brilho, opção e cor montam SET_SLEDPARAM 0x08 com leitura 0x88",
+         kind="sym")
+for _id in ("component.3790fc64.1.Ve", "component.3790fc64.1.Ye",
+            "component.3790fc64.1.render", "component.3790fc64.1.render.2",
+            "component.3790fc64.1.render.3", "component.3790fc64.1.render.4"):
+    _cov(_id, "light_page.rs", "works_tab",
+         "biblioteca de efeitos salvos (sub-aba My Works): miniatura, renomear e "
+         "apagar em dois passos (effectlib::EffectEntry/rename/delete), gravação "
+         "create-only com hash")
+for _id in ("component.3790fc64.1.e", "component.3790fc64.1.he",
+            "component.3790fc64.1.qe"):
+    _cov(_id, "screen_page.rs", "undo_screen",
+         "barra/editor de quadros: desfazer e refazer por gesto (track_edit/"
+         "undo_screen/redo_screen) e zoom/pan/recentrar do canvas "
+         "(widgets::canvas::CanvasCommand), tudo no rascunho")
+# --- combo de 3 teclas (picker compartilhado e editor)
+for _id in ("component.40295a83.1.Ie", "component.40295a83.1.anonymous",
+            "component.40295a83.1.anonymous.2"):
+    _cov(_id, "combo_editor.rs", "combo_picker",
+         "picker de 单键/组合键: grade do layout com destaque do que já está no "
+         "combo e bloqueio na terceira tecla (ComboDraft/combo_picker, COMBO_LIMIT)")
+for _id in ("component.57ab9305.92.qe", "component.57ab9305.92.anonymous",
+            "component.57ab9305.92.anonymous.2"):
+    _cov(_id, "combo_editor.rs", "combo_picker",
+         "combo de até 3 teclas editável na grade do layout (combo_editor::"
+         "combo_picker, COMBO_LIMIT), com recusa tipada do codec e destaque")
+# --- popup de progresso da calibração
+for _id in ("component.40295a83.1.Ke", "component.40295a83.1.Xe",
+            "component.456e4c87.1.q", "component.456e4c87.1.anonymous"):
+    _cov(_id, "calibration_page.rs", "calibration_progress_ui",
+         "popup de calibração com os estágios 1/2 (varredura ligada) e 2/2 "
+         "(desligando) e barra de tempo (CalibrationProgress)")
+# --- travel do mouse magnético
+for _id in ("component.6c51ee67.4.H", "component.6c51ee67.4.anonymous"):
+    _cov(_id, "magnetic_page.rs", "travel_setting",
+         "editor de travel do mouse magnético: 0,1..=3,3 mm no passo de 0,005 "
+         "(ou o passo que o modelo declara) por lado, com gate de faixa e passo")
+# --- zonas do knob: três funções do registro
+_cov("component.8ed55dcb.2.ke", "keygrid.rs", "draw_knob_zones",
+     "as três zonas do knob do fornecedor existem: girar ←/apertar/girar → "
+     "(KnobZone, HE65_KNOB_ZONES), desenhadas por draw_knob_zones e clicáveis "
+     "para preencher o rascunho com o uso consumer")
+_part("component.8ed55dcb.2.Te", "keyboard.rs", "keyboard",
+      "canvas que percorre a tabela: cada tecla sai com legenda, Fn e estado, e o "
+      "knob tem as três zonas (draw_knob_zones); a cor por tipo de switch e os "
+      "números de travel/RT no cap continuam sem impressão")
+_part("component.8ed55dcb.2.anonymous", "keyboard.rs", "keyboard",
+      "conteúdo por tecla: legenda e estado existem, o knob tem as três zonas "
+      "(KnobZone); a cor por tipo no cap e os números de travel/RT por tecla não "
+      "são impressos")
+# --- diagrama do mouse e assistente de pressionar botão
+for _id in ("component.d6f04cb4.1.A", "component.d6f04cb4.1.B",
+            "component.d6f04cb4.1.E", "component.d6f04cb4.1.L",
+            "component.d6f04cb4.1.S", "component.d6f04cb4.1.b",
+            "component.d6f04cb4.1.m", "component.d6f04cb4.2.F",
+            "component.d6f04cb4.3.anonymous"):
+    _cov(_id, "mouse_diagram.rs", "show",
+         "diagrama L/R do mouse com os botões que o modelo declara e assistente "
+         "de pressionar botão (PressWizard) sobre o evdev somente-leitura; cada "
+         "zona leva ao campo que a edita")
+_cov("component.index.e985458e.1697.pV", "calibration_page.rs", "calibration_progress_ui",
+     "popup de calibração com os estágios 1/2 e 2/2 e barra de tempo "
+     "(CalibrationProgress), aberto pelo diálogo da tela")
+# --- esquema nomeado gravado na placa
+for _id in ("component.db54e144.1.ne", "component.db54e144.1.render.2"):
+    _cov(_id, "settings_page.rs", "apply_named_schema_to_board",
+         "o esquema nomeado pode ser gravado na placa: apply_named_schema_to_board "
+         "monta só os campos que mudaram, com o antes lido, plano e confirmação")
+# --- preview da iluminação: grade de efeitos existe, preview por estado não
+for _id in ("component.edf718cb.1.O", "component.edf718cb.1.anonymous",
+            "component.edf718cb.1.anonymous.2"):
+    _part(_id, "light_page.rs", "grid",
+          "a grade pinta a tecla e a sub-aba Light lista os 20 efeitos do "
+          "fornecedor (VENDOR_EFFECT_GRID/EffectCell); o preview do fornecedor "
+          "ainda sobrepõe camadas por estado (default/hover/current) que nossa "
+          "grade não desenha, e o mapa tecla→LED não existe")
+# --- cartão de efeito salvo e menu do slot/selecionar todas
+_cov("component.index.e985458e.2081.Kie", "light_page.rs", "works_tab",
+     "cartão de efeito salvo com miniatura: a sub-aba My Works lista as obras do "
+     "disco, aplica ao formulário e permite renomear/apagar (effectlib)")
+for _id in ("component.index.e985458e.487.HI",
+            "component.index.e985458e.487.anonymous.2"):
+    _cov(_id, "keyboard.rs", "pub(crate) enum KeyMenu",
+         "menu de contexto do slot no cap (KeyMenu: aplicar, desabilitar, "
+         "restaurar, colar, selecionar todas, limpar seleção) e atalhos de canvas "
+         "(widgets::canvas::CanvasCommand)", kind="sym")
+# --- motivo do seletor de abas do remapeamento: combo deixou de ser texto
+_part("component.57ab9305.112.tt", "remap_page.rs", "remap_tab",
+      "as cinco abas do fornecedor viram a aba Remapeamento mais a aba Recuo; o "
+      "combo agora tem grade de 3 teclas própria, mas a moldura de cinco abas "
+      "continua não existindo")
+
+
 def anchor_status(status: str, reason: str | None, anchor: tuple[str, str, str]):
     """Status com a âncora declarada resolvida (fn ou agulha de símbolo)."""
     kind, file, needle = anchor
@@ -1426,6 +1568,7 @@ def main() -> int:
             verdict[row["route"]] = {"status": status, **row}
 
     rows = []
+    overrides_seen: set[str] = set()
     for u in units:
         chunk = u["file"]
         unit_class = "feature"
@@ -1459,6 +1602,11 @@ def main() -> int:
         ident = f"component.{Path(chunk).stem}.{u['line']}.{status_slug}"
         if u["ordinal"] > 1:
             ident += f".{u['ordinal']}"
+        overridden = OVERRIDES.get(ident)
+        if overridden is not None:
+            overrides_seen.add(ident)
+            status, reason, ours = anchor_status(
+                overridden["status"], overridden["reason"], overridden["anchor"])
         rows.append({
             "id": ident,
             "layer": "ui-component",
@@ -1470,6 +1618,13 @@ def main() -> int:
             # interno, removido antes de escrever
             "_screen": screen,
         })
+
+    orphan_overrides = sorted(set(OVERRIDES) - overrides_seen)
+    if orphan_overrides:
+        print("REPROVADO (veredito por id sem unidade no bundle):")
+        for item in orphan_overrides[:20]:
+            print("  " + item)
+        return 1
 
     rows.sort(key=lambda r: r["id"])
     ids = [r["id"] for r in rows]

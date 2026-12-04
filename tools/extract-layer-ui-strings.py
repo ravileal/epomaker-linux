@@ -466,7 +466,7 @@ EVIDENCE_RULES += [
       "o efeito é editável e enviado no SET_LEDPARAM; o rótulo do fornecedor "
       "aqui é nome de obra gerada, sem par literal")),
     (r"^Light Green$",
-     ("COVERED", ours("light_page.rs", "R, G, B do pacote"),
+     ("COVERED", ours("light_page.rs", "Cor personalizada grava o RGB do pacote"),
       "a cor da luz é escolhida em RGB (SET_LEDPARAM), incluindo o verde")),
     # ------------------------------------------- calibração: presets e RT
     (r"^Comfort Mode$",
@@ -815,7 +815,7 @@ WAVE2_RULES = [
       "estatística por botão: pressões, solturas, menor intervalo e anomalias "
       "(inputstats::MouseStats/ButtonStat)")),
     (r"^Anomaly Detection$|^异常检测说明$",
-     ("COVERED", ours("mousetest_page.rs", "Anomalia = segundo clique do mesmo botão"),
+     ("COVERED", ours_symbol("mousetest_page.rs", "anomalia = segundo clique dentro da janela"),
       "detecção = segundo clique do mesmo botão dentro de 40 ms "
       "(inputstats::DOUBLE_CLICK_WINDOW_MS), com a nota explicando a janela")),
     (r"^Abnormal Double Click$|^异常双击$",
@@ -1257,8 +1257,8 @@ LIGHT_RULES = [
     (r"^LightSnake$", ("COVERED", _light('("川流不息", "Fluxo")'), None)),
     (r"^LightRainDown$", ("COVERED", _light('("漫天飞雪", "Neve")'), None)),
     # cor, seletor de cor e "pen color" da camada por tecla
-    (r"^颜色$", ("COVERED", _light('"R, G, B do pacote; branco viaja como fa fa fa"'), None)),
-    (r"^灯光编辑$", ("COVERED", _light('("Light Edit", "Cor por tecla")'), None)),
+    (r"^颜色$", ("COVERED", ours("light_page.rs", "Cor personalizada grava o RGB do pacote"), None)),
+    (r"^灯光编辑$", ("COVERED", _light('("Light Edit", "Avançado")'), None)),
     (r"^画笔颜色$", ("COVERED", _light('("Pen Color", "Cor por tecla")'), None)),
     (r"^取色器$", ("COVERED", _light('("Color Picker", "Cor por tecla")'), None)),
     (r"^灯效名称$", ("COVERED", _light('("Effect name", "Efeito")'), None)),
@@ -1420,7 +1420,136 @@ CORRECTIONS = [
                                            "temos arquivos locais; não há lista de configurações locais nomeadas")),
 ]
 
-RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_RULES
+# --------------------------------------------------------------------------
+# (0b) Onda atual: controles que entraram desde a última régua. Vem ANTES de
+# todas as tabelas para que um motivo vencido ("não há editor", "sem estatística",
+# "sem desenho") não vença um controle que hoje existe. Cada âncora é resolvida
+# na extração: literal/símbolo que sumir vira MISSING (lost), nunca linha morta.
+CURRENT_RULES = [
+    # ---- luz lateral (SET_SLEDPARAM 0x08 / leitura 0x88)
+    (r"(?i)^(sled[ _]|side light$)", ("COVERED", ours_symbol("light_page.rs", "pub struct SledDraft"),
+                 "cartão de luz lateral da sub-aba Light Edit (SledDraft/SledPlan): "
+                 "efeito da tabela da família, velocidade, brilho, opção e cor montam "
+                 "SET_SLEDPARAM 0x08; GET_SLEDPARAM 0x88 lê o estado")),
+    # ---- mouse magnético: dois lados, RT e háptico
+    (r"(?i)^(both \(l\+r\)|haptic feedback|rapid trigger|read current config|"
+     r"strong|left and right buttons have different)",
+     ("COVERED", ours_symbol("mouse_magnetic.rs", "Side::Both"),
+      "cartão do mouse magnético: travel/RT/háptico por lado, com 'os dois lados' "
+      "(Side::Both) editando L e R juntos; 0x9F lê e 0x42..0x48 escreve por lado")),
+    (r"(?i)^(travel setting & test|after enabling, pressing a key)",
+     ("PARTIAL", ours_symbol("magnetic_page.rs", "travel_setting"),
+      "o editor cobre travel/RT/háptico por lado; o teste de percurso ao vivo "
+      "(simulated displacement test) não existe na tela")),
+    # ---- efeitos salvos em disco (My Works)
+    (r"(?i)^(new light effect|save (static|dynamic) light effect|"
+     r"(dynamic|static) light effect saved successfully|"
+     r"failed to save (static|dynamic) light effect)$",
+     ("COVERED", ours_symbol("effectlib.rs", "pub fn save"),
+      "sub-aba My Works: grava, lista, renomeia e apaga efeitos em disco "
+      "(effectlib::EffectDoc/rename/delete, create-only com hash); a falha de "
+      "gravação é recusada com o motivo, não truncada")),
+    # ---- macro: balanço press/release antes de salvar
+    (r"(?i)^(press event|unreleased keys|the last key must be released|"
+     r"do\(es\) not have corresponding release event|"
+     r"it is recommended to delete the press event of this key|"
+     r"warning! the recorded scheme has unreleased keys)",
+     ("COVERED", ours_symbol("macro_page.rs", "pub fn unreleased_warning"),
+      "o editor de macro mostra 'teclas não soltas' pelo balanço press/release do "
+      "backup e pede confirmação antes de salvar (macro_page::unreleased_warning)")),
+    # ---- seleção múltipla: menu do canvas
+    (r"(?i)^(all keys|select all|cancel all selection|cancel selection)$",
+     ("COVERED", ours_symbol("selection.rs", "pub fn select_all"),
+      "menu do canvas tem 'Selecionar todas' e 'Cancelar seleção' "
+      "(selection::select_all; KeyMenu::SelectAll/ClearSelection)")),
+    # ---- DKS de quatro funções (magnético)
+    (r"(?i)^(one key implements four functions|single key implements 4 functions)",
+     ("COVERED", ours_symbol("dks_editor.rs", "pub struct DksDraft"),
+      "DKS de quatro funções na aba magnética: quatro limiares make/break em "
+      "0,1..=3,3 mm e quatro ações de um byte (dks_editor::DksDraft/dks_card)")),
+    # ---- RT contínuo
+    (r"(?i)^(full travel continuous rapid trigger|this feature prevents accidental triggering|"
+     r"when enabled, rapid trigger will only reset)",
+     ("COVERED", ours_symbol("calibration_page.rs", "MagnetAction::Stream"),
+      "'RT contínuo' é o SET_MAGNETISM_REPOR 0x1B (MagnetAction::Stream), "
+      "ligado/desligado na aba Calibração, e o anti-toque é campo do preset")),
+    # ---- teste de mouse: contadores por botão/anomalia
+    (r"(?i)^(button [45]|left button|middle button|right button|press/release|"
+     r"move the mouse quickly in circles)$",
+     ("COVERED", ours_symbol("inputstats.rs", "pub struct MouseStats"),
+      "contadores do teste de mouse lidos do fluxo evdev (inputstats::MouseStats/"
+      "ButtonStat): pressões, solturas, menor intervalo, anomalia e duplo clique "
+      "normal; a janela é editável (DoubleClickWindow)")),
+    (r"(?i)^abnormal jitter$",
+     ("PARTIAL", ours_symbol("inputstats.rs", "pub struct MouseStats"),
+      "os contadores cobrem pressão/soltura, intervalo, anomalia e duplo clique; "
+      "'jitter' (variação do movimento) não é medido")),
+    # ---- teste de teclado: fluxo cru e contadores
+    (r"(?i)^(current mode|input value|keydown|keyup|live event stream)$",
+     ("COVERED", ours_symbol("rawinput.rs", "pub struct RawEvent"),
+      "a página de teste mostra o evento cru do kernel (código, valor e instante) "
+      "no fluxo ao vivo, com KeyDown/KeyUp e o perfil; os contadores derivam do "
+      "mesmo log (inputstats)")),
+    # ---- tela: prancheta, obras, limpar e cabeçalho
+    (r"(?i)^(clear screen|one-click clear screen|screen clearing (successful|failed))$",
+     ("COVERED", ours("screen_page.rs", "Limpar tela…"),
+      "o botão 'Limpar tela…' manda SimpleCommand::Clear (0xAC) com confirmação e "
+      "Notice do ack; a prancheta tem ClearAllGuard para não limpar sem armar")),
+    (r"(?i)^(screen description|screen name)$",
+     ("COVERED", ours("screen_page.rs", "o que esta prancheta é"),
+      "a obra da prancheta tem nome e descrição validados por "
+      "screen_artlib::validate_name (vazio, limite de 48 e caracteres de controle "
+      "são recusados)")),
+    (r"(?i)^(image saving (successful|failed)|animation saving (successful|failed)|"
+     r"please save after editing the canvas\.?)$",
+     ("COVERED", ours_symbol("screen_artlib.rs", "pub fn save"),
+      "a prancheta grava a obra em disco create-only com hash "
+      "(screen_artlib::ScreenArtDoc::save); gravar depois de editar é o mesmo "
+      "'Salvar obra', e a falha vira mensagem da tela")),
+    (r"(?i)^no frame data to save$",
+     ("PARTIAL", ours_symbol("screen_artlib.rs", "pub struct ScreenCanvas"),
+      "a prancheta nunca fica sem quadro (limpar devolve preto) e a arte nunca "
+      "fica vazia; não há recusa própria de 'sem dados de quadro'")),
+    (r"(?i)^screen$",
+     ("COVERED", ours("screen_page.rs", "Tela do dispositivo"),
+      "aba Tela do dispositivo: imagem/animação, relógio, idioma, brilho, efeito "
+      "e prancheta de pixels na resolução do painel")),
+    (r"(?i)^(can set any screen countdown|screen countdown)$",
+     ("MISSING", None,
+      "contagem regressiva na tela não existe: o painel simples não tem campo de "
+      "countdown nem widget de contagem")),
+    (r"(?i)^print screen$",
+     ("PARTIAL", ours("screen_page.rs", "Tela do dispositivo"),
+      "o teste de tela mostra os comandos simples; não há captura de tela do "
+      "sistema ('Print Screen' do app web)")),
+    (r"(?i)^note: this operation will clear the screen animation",
+     ("PARTIAL", ours_symbol("screen_page.rs", "fn undo_screen"),
+      "o aviso do fornecedor é sobre limpar a tela na placa (0xAC), que não pode "
+      "ser desfeito; o rascunho da prancheta tem desfazer/refazer (undo_screen)")),
+    (r"(?i)^(screen playback mode|click to switch|loop playback|playback method|"
+     r"switch playback|rainbow wave sweeps all keys)",
+     ("PARTIAL", ours_symbol("screen_page.rs", "sem seletor de modo"),
+      "o cabeçalho da imagem leva quadro, total e atraso; não há byte de modo, "
+      "laço ou 'tocar uma vez' — a tela declara a ausência (screen::absent_feature)")),
+    # ---- rótulos de iluminação: efeito real ou amostra do gerador por IA
+    (r"(?i)^music beat$",
+     ("COVERED", ours_codec("effects.rs", "    MusicFollow2,"),
+      "é o efeito Music Follow 2 (id 22 de Effect::ALL), escolhido no seletor da "
+      "aba Iluminação")),
+    (r"(?i)^(cyberpunk neon|dark blue base|deep-sea bioluminescence|frost crystals|"
+     r"galaxy swirl|lava cracks|on dark red|purple, pink, and gold particles|"
+     r"snake effect: red elongated snake|failed to generate (dynamic|static) light effect|"
+     r"the keyboard only supports static lighting)",
+     OOS_AI),
+    (r"(?i)^paste the canvas lighting javascript code first$",
+     OOS_WIN),
+    # ---- editar: o editor de tela tem desfazer; o do keymap não
+    (r"(?i)^(edit|modify)$",
+     ("PARTIAL", ours("keyboard.rs", "Nova tecla"),
+      "editar é escolher outro valor no slot; a tela tem desfazer/refazer do "
+      "rascunho (undo_screen/redo_screen), o keymap não")),
+]
+RULES = (CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_RULES
          + CATALOG_RULES + USAGE_RULES + LIGHT_RULES + CORRECTIONS + KEYCODE_RULES + [
     # ---- keycodes whose English name collides with an out-of-scope word ----
     (r"^Email$|^Mail$|^Switch to Windows$|^Switch to macOS$|^Switch to Android$|^System switch$|"
@@ -1608,7 +1737,7 @@ RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_R
       "o TGL grava a troca de camada nos quatro níveis do fornecedor")),
     (r"^Loop$|^Fixed$|^Fixed Interval$|^Auto$|^Press$|^Press to Play$|"
      r"^循环$|^固定$|^固定间隔$|^自动$|^按下$|^按下播放$",
-     ("COVERED", ours("light_page.rs", "Modo de reprodução da luz (opção 0..=15)"),
+     ("COVERED", ours_symbol("light_page.rs", "pub fn light_playback_options"),
       "seletor 'Modo de reprodução da luz' no cartão de efeito: os 16 nibbles de opção do "
       "SET_LEDPARAM, gravados por set_light_playback_option (16+ recusado); o registro não "
       "exporta o nome do fornecedor, então cada entrada é família+índice, nunca efeito inventado")),
