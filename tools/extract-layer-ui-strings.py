@@ -2179,7 +2179,229 @@ CLOSURE_RULES = [
       "tela hoje recusa e declara a ausência — falta dado do fornecedor, não código")),
 ]
 
-RULES = (CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_RULES
+# --------------------------------------------------------------------------
+# Onda atual: as frases que os módulos novos respondem. Cada item aponta para o
+# símbolo que EXISTE hoje no código; o que ficou é declaração de ausência com a
+# evidência (contagem regressiva sem opcode, atmosfera que não é identidade de
+# efeito, camada Custom que o transporte não devolve, defaultDPI não publicado).
+# --------------------------------------------------------------------------
+WAVE3_RULES = [
+    # ---- presets de sensibilidade: o conjunto do fornecedor agora é o nosso
+    (r"^Comfort Mode$",
+     ("COVERED", ours_codec("magnetism_ctl.rs", "    Comfort,"),
+      "modo Comfort (código 0) de KeyMagnetismMode; o preset Beginner de "
+      "SENSITIVITY_PRESETS é quem o grava")),
+    (r"^Office Mode$",
+     ("COVERED", ours_codec("magnetism_ctl.rs", "    Comfort,"),
+      "'Office Mode' é o rótulo de escritório do mesmo perfil do modo Comfort (código 0): "
+      "o fio só tem quatro modos (0..=3) e o texto do fornecedor descreve 1,5 mm com RT "
+      "desligado — o preset Beginner grava exatamente isso")),
+    (r"^(Game Mode|Gaming Mode)$",
+     ("COVERED", ours_codec("magnetism_ctl.rs", "    Gaming,"),
+      "modo Gaming (código 2) de KeyMagnetismMode; o preset Sensitive (Game Configuration) "
+      "manda esse modo")),
+    (r"^Game Configuration$",
+     ("COVERED", ours("calibration_page.rs", 'name: "Sensitive"'),
+      "o 'Game Configuration' do fornecedor é o preset Sensitive de SENSITIVITY_PRESETS "
+      "(WASD em 0,1 mm com RT, demais 1,5 mm, modo Gaming)")),
+    (r"^(Simulates the trigger sensitivity of a mechanical keyboard|"
+     r"Optimized for gaming|Designed for players who seek the ultimate speed)",
+     ("COVERED", ours_symbol("calibration_page.rs", "pub fn documented_hint"),
+      "as três descrições do fornecedor são o documented_hint de SENSITIVITY_PRESETS "
+      "(Beginner 1,5 mm/RT off, Sensitive WASD 0,1 mm com RT, Ultimate RT 0,04 mm): o "
+      "texto virou consequência do preset, não promessa solta")),
+    (r"(?i)^1\. You can scroll the mouse wheel in the board to zoom",
+     ("COVERED", ours_symbol("screen_page.rs", "pub fn wheel"),
+      "a prancheta: roda amplia/reduz a imagem (±10% por entalhe, proporção mantida, "
+      "presa a 3× o painel — ImagePlacement::wheel), Espaço+arrastar move "
+      "(ImagePlacement::drag) e Ctrl+Z/Ctrl+Y desfazem/refazem por gesto "
+      "(undo_screen/redo_screen); o envio de GIF/imagem continua só no modo com fio")),
+    (r"(?i)^After enabling, pressing a key will show a simulated displacement test",
+     ("COVERED", ours_symbol("mag_live.rs", "pub struct TravelLive"),
+      "o teste de deslocamento simulado da tecla existe ao vivo sobre o evdev somente-leitura "
+      "(mag_live::TravelLive: amostras de press/release por lado, holds, resumo e linha) e a "
+      "resposta da tecla continua no SET_KEY_RESPONSE 0x0C")),
+    (r"(?i)^After replacing a switch, select the corresponding key and assign",
+     ("COVERED", ours_symbol("keyboard.rs", "fn assign_switch"),
+      "o tipo de switch é atribuído POR TECLA (assign_switch/per_key_switch/per_key_switch_name) "
+      "e a grade pinta a faixa de cor do tipo (keygrid::switch_strip) — exatamente o passo que a "
+      "frase pede, depois de trocar o switch")),
+    (r"(?i)^Beginner Configuration$",
+     ("COVERED", ours("calibration_page.rs", 'name: "Beginner"'),
+      "preset Beginner de SENSITIVITY_PRESETS (1,5 mm nos dois cursos, RT desligado, modo "
+      "Comfort de KeyMagnetismMode) — o texto do fornecedor é o nome do preset")),
+    (r"(?i)^Check Window$",
+     ("COVERED", ours_symbol("app.rs", "WindowSizeChoice::CheckWindow"),
+      "o aviso de tamanho virou diálogo bloqueante: 'Check Window' mede e mostra o tamanho real "
+      "(window_size_action/window_size_check) e 'Still continue' grava assim mesmo")),
+    (r"(?i)^Countdown$",
+     ("PARTIAL", ours_symbol("screen_page.rs", "pub const COUNTDOWN_DECLARATION"),
+      "ausência declarada com evidência: o fornecedor oferece contagem regressiva como widget, "
+      "mas nenhum opcode do caminho de tela (0x22/0x25/0x27/0x28/0x29/0x2B/0x2E/0xAC/0xAD) leva "
+      "alvo de contagem (COUNTDOWN_DECLARATION); a aba declara em vez de inventar o byte")),
+    (r"(?i)^Device initialization failed\. Please check if the USB interface",
+     ("COVERED", ours_symbol("discovery.rs", "pub const INIT_FAILURE_ACTION"),
+      "a falha de inicialização vira uma linha acionável com a recuperação "
+      "(discovery::init_failure_line/INIT_FAILURE_ACTION: reconectar cabo/receptor 2.4G e escolher "
+      "o par de novo na mesma lista), sem sair da tela de falha")),
+    (r"(?i)^Extended Characters$",
+     ("COVERED", ours_symbol("usage.rs", "pub const EXTENDED_GROUPS"),
+      "o painel 'Caracteres estendidos' existe como EXTENDED_GROUPS (Navegação, Função, Setas, "
+      "Teclado numérico, Modificadores) sobre o catálogo HID/consumer (usage::extended_options), "
+      "separado da grade básica de letras/dígitos/símbolos")),
+    (r"(?i)^Fully press each left and right button to the bottom",
+     ("COVERED", ours_symbol("mag_live.rs", "pub struct BottomWizard"),
+      "o assistente existe: mag_live::BottomWizard/WizardStep percorre esquerdo→direito, exige "
+      "segurar até o ponto acender (dot_lit/WIZARD_MIN_HOLD_MS), aceita repetição e não deixa "
+      "pular botão; o resultado da calibração 0x40/0x41 vem da leitura")),
+    (r"(?i)^Hunting Shark Competitive Mode$",
+     ("COVERED", ours_symbol("mouse_guide.rs", "pub const MAX_PERFORMANCE_HELP"),
+      "击鲨竞技模式 é o toggle de desempenho máximo: Field::True8k grava o SET_24G_TRUE_8K (0x0D) "
+      "via max_performance_edit, com recusa declarada em link com fio (o 8K real é do 2.4 GHz)")),
+    (r"(?i)^Keyboard Button$",
+     ("COVERED", ours_symbol("remap_page.rs", "pub fn function_for_keycode"),
+      "'Keyboard Button' é o keycode do catálogo virando função de botão: function_for_keycode "
+      "cobre HID/combo/consumer/mouse/sistema e keycode_buttons percorre as 191 entradas; o teste "
+      "exige encode() == bytes do keycode")),
+    (r"(?i)^Knobs cannot be set to .*Press to Play.* type schemes$",
+     ("COVERED", ours_symbol("keyscheme.rs", "pub fn assign_rule"),
+      "a regra é uma só função: assign_rule recusa PlaybackMode::PRESS (touch_repeat) para "
+      "SchemeTarget::Knob antes de montar o slot — o knob não tem slot de keymap, então não há "
+      "frame que grave um esquema nele")),
+    (r"(?i)^Mouse wheel up down forbidden to set",
+     ("COVERED", ours_symbol("keyscheme.rs", "pub fn assign_rule"),
+      "a mesma regra para SchemeTarget::WheelUp/WheelDown: assign_rule recusa o modo touch_repeat "
+      "antes de montar o slot 0x09, nas duas direções da roda")),
+    (r"(?i)^New Fn Config$",
+     ("COVERED", ours_symbol("fn_page.rs", "pub struct FnSchemeStore"),
+      "a configuração Fn nomeada existe: FnScheme (nome + imagem de uma camada com FN_IMAGE_BYTES) "
+      "e FnSchemeStore (create/rename/remove/save em disco, create-only), listada e editável na "
+      "aba Fn")),
+    (r"(?i)^Note: This configuration cannot adjust the trigger settings$",
+     ("COVERED", ours_symbol("calibration_page.rs", "pub const TRIGGER_LOCK_NOTICE"),
+      "o aviso é TRIGGER_LOCK_NOTICE: o preset não grava travel/RT por tecla e a tela diz que os "
+      "valores documentados são referência — o texto do fornecedor virou consequência escrita")),
+    (r"(?i)^Please keep at least one mouse left button function",
+     ("COVERED", ours_symbol("remap_page.rs", "pub const LEFT_LOCK_MESSAGE"),
+      "a trava existe: check_left_button_lock recusa a troca que deixaria o mapa sem nenhum botão "
+      "esquerdo (LEFT_LOCK_MESSAGE, bundle.pretty.js:4871) e libera depois de vincular outro botão "
+      "ao esquerdo")),
+    (r"(?i)^Please select the function or button to configure$",
+     ("COVERED", ours_symbol("remap_page.rs", "pub const PICK_HINT"),
+      "as duas entradas do fornecedor existem: PickMode (botão→função ou função→botão) leva ao "
+      "mesmo rascunho/Confirmar, com a linha 'selecione a função ou o botão a configurar' "
+      "(PICK_HINT) e buttons_using para achar quem já usa a função")),
+    (r"(?i)^Please switch to custom mode first$",
+     ("COVERED", ours_symbol("calibration_page.rs", "Mudar para Custom"),
+      "a edição por tecla exige o modo Custom e a tela oferece 'Mudar para Custom…' "
+      "(custom_mode_gate; 0x1D no yc500, declarado impossível no gen2); sem Custom o ajuste fino "
+      "fica travado com o motivo")),
+    (r"(?i)^Preview failed$",
+     ("COVERED", ours_symbol("screen_page.rs", "pub fn preview_failed_line"),
+      "a falha de prévia tem linha própria com o motivo real do decoder e o aviso de que nada foi "
+      "enviado (preview_failed_line), separada do erro de envio")),
+    (r"(?i)^Read from Custom Layer$",
+     ("PARTIAL", ours_symbol("keyboard.rs", "pub const CUSTOM_LAYER_DECLARATION"),
+      "ausência declarada com evidência: o transporte devolve só o bloco do keymap (0x80, 128 "
+      "slots de 4 bytes); não há comando de camada Custom devolvendo outro mapa "
+      "(CUSTOM_LAYER_DECLARATION), e a leitura é a mesma do keymap")),
+    (r"(?i)^Read successfully$",
+     ("PARTIAL", ours_symbol("keyboard.rs", "pub const CUSTOM_LAYER_DECLARATION"),
+      "o resultado da leitura da camada Custom é a mesma do keymap (CUSTOM_LAYER_DECLARATION): o "
+      "transporte só tem o bloco 0x80; a linha de sucesso não promete uma camada que não voltou")),
+    (r"(?i)^Reset All DPI$",
+     ("PARTIAL", ours_symbol("dpi_editor.rs", "pub fn reset_dpi"),
+      "o reset existe e grava o bloco quando o registro publica os padrões (reset_dpi/DpiReset); "
+      "defaultDPI não é publicado (DPI_DEFAULT_NOT_PUBLISHED, declarado em "
+      "mouse_guide::POINTER_DEFAULTS_UNPUBLISHED), então a tela declara a ausência em vez de "
+      "inventar estágios")),
+    (r"(?i)^Save Fn Configuration$",
+     ("COVERED", ours_symbol("fn_page.rs", "pub fn save"),
+      "o esquema Fn nomeado é gravado em disco (FnSchemeStore::save, create/rename/remove) e vai à "
+      "placa pelo fluxo da aba Fn, com o plano e o Confirmar de sempre")),
+    (r"(?i)^Save Method: Auto Save$",
+     ("COVERED", ours_symbol("local_save.rs", "pub enum SaveMethod"),
+      "as duas opções do fornecedor existem: SaveMethod::Auto grava o esquema a cada mudança "
+      "(SchemaStore::autosave) e Manual guarda até o botão salvar (autosaves())")),
+    (r"(?i)^save scheme failed$",
+     ("COVERED", ours_symbol("local_save.rs", "pub fn save_failed_line"),
+      "a falha de gravação aparece em toast com o erro (save_failed_line + Toasts, TTL de 4 s), "
+      "além do status do cartão — não fica só no campo")),
+    (r"(?i)^Saved successfully\. You can view it in local configurations$",
+     ("COVERED", ours_symbol("local_save.rs", "pub fn saved_line"),
+      "o salvamento confirma em toast (saved_line + Toasts) e a lista de esquemas locais mostra o "
+      "que foi salvo, com nome único (unique_name)")),
+    (r"(?i)^Scroll wheel to adjust image size$",
+     ("COVERED", ours_symbol("screen_page.rs", "pub fn wheel"),
+      "a roda ajusta o tamanho da imagem mantendo a proporção (ImagePlacement::wheel: ±10% por "
+      "entalhe, presa entre IMAGE_MIN_SIDE e 3× o painel)")),
+    (r"(?i)^seconds$",
+     ("COVERED", ours_symbol("device.rs", "pub struct SleepBounds"),
+      "o sleep é editado em SEGUNDOS com a faixa do modelo (SleepBounds min/max/default_seconds lidos "
+      "de sleepTimers; SleepEditor::for_model), e o protocolo converte para o byte do 0x06/0x07")),
+    (r"(?i)^Sensitive$",
+     ("COVERED", ours("calibration_page.rs", 'name: "Sensitive"'),
+      "preset Sensitive de SENSITIVITY_PRESETS (WASD em 0,1 mm com RT, demais teclas 1,5 mm, modo "
+      "Gaming de KeyMagnetismMode)")),
+    (r"(?i)^Silent Height$",
+     ("COVERED", ours_symbol("mouse_guide.rs", "pub fn lod_choices"),
+      "o LOD vem da tabela do sensor (lod_choices/LodChoice::Levels: índice e mm publicados) e o "
+      "sensor que não declara lift-off diz isso (lod_line), em vez de inventar altura")),
+    (r"(?i)^Size$",
+     ("COVERED", ours_symbol("screen_page.rs", "pub fn set_size"),
+      "tamanho e posição da imagem são editáveis no canvas livre (ImagePlacement::set_size/drag, "
+      "presos ao painel para ao menos um pixel ficar visível) e render() monta o quadro do painel")),
+    (r"(?i)^Still continue$",
+     ("COVERED", ours_symbol("app.rs", "WindowSizeChoice::StillContinue"),
+      "o botão existe no mesmo diálogo bloqueante: 'Still continue' segue com o tamanho atual "
+      "(window_size_action) depois de 'Check Window' medir a janela")),
+    (r"(?i)^Successfully loaded to canvas\.$",
+     ("COVERED", ours_symbol("screen_page.rs", "pub struct ImagePlacement"),
+      "a imagem carregada entra no canvas da prancheta com posição e tamanho próprios "
+      "(image_placement/ImagePlacement::fit/render) e a linha de status diz o tamanho em pixels")),
+    (r"(?i)^The current scheme is unsaved\. Please sync or cancel",
+     ("COVERED", ours_symbol("local_save.rs", "pub const UNSAVED_PROMPT"),
+      "o prompt existe: UNSAVED_PROMPT + resolve_unsaved(dirty, choice) devolve Sync/Cancel/"
+      "Discard antes de editar a tecla, em vez de descartar em silêncio")),
+    (r"(?i)^The device is asleep, please wake it up first$",
+     ("COVERED", ours_symbol("discovery.rs", "pub fn asleep_prompt"),
+      "o aviso é derivado de evidência: asleep_prompt/SleepEvidence só chama a placa de dormindo "
+      "quando todas as páginas voltaram como eco, a placa já respondeu e o timer de sleep venceu; "
+      "o texto pede tecla/movimento para acordar")),
+    (r"(?i)^The height at which the mouse cursor completely loses response",
+     ("COVERED", ours_symbol("mouse_guide.rs", "pub fn lod_choices"),
+      "o campo LOD existe e as alturas vêm da tabela do sensor (lod_choices); quando o sensor não "
+      "publica lift-off a célula declara a ausência (lod_line) — nenhum milímetro inventado")),
+    (r"(?i)^Travel Setting & Test$",
+     ("COVERED", ours_symbol("keyboard.rs", "EditorTab::Travel"),
+      "a aba 行程 (EditorTab::Travel) edita o travel com o motor de campos já provado e rotula o "
+      "que falta; o teste ao vivo é mag_live::TravelLive (deslocamento simulado por tecla)")),
+    (r"(?i)^Ultimate Configuration$",
+     ("COVERED", ours("calibration_page.rs", 'name: "Ultimate"'),
+      "preset Ultimate de SENSITIVITY_PRESETS (WASD em 0,1 mm, RT em 0,04 mm, modo Sensitive de "
+      "KeyMagnetismMode) — o nome do fornecedor é o do preset")),
+    (r"(?i)^Ultimate Lighting Atmosphere$",
+     ("PARTIAL", ours_symbol("light_page.rs", "pub fn atmosphere_effect"),
+      "ausência declarada com evidência: atmosphere_effect procura 'atmos' nas 26 identidades de "
+      "Effect::ALL e devolve None — '极致光效氛围' é texto de marketing, não um modo de "
+      "SET_LEDPARAM; a tela imprime a declaração em vez de inventar o byte")),
+    (r"(?i)^Wakeup Settings$",
+     ("COVERED", ours_symbol("wakeup_page.rs", "pub fn window"),
+      "a tela de wakeup existe (wakeup_page::window/WakeupView): mostra os temporizadores do "
+      "registro (timers_line), a instrução para acordar (wake_instruction) e o tempo quieto "
+      "(quiet_line), com o sleep escrito em segundos")),
+    (r"(?i)^When enabled, all settings will be applied immediately",
+     ("COVERED", ours_symbol("local_save.rs", "pub enum ApplyMode"),
+      "ApplyMode::Immediate envia assim que o plano valida — atrás de dry-run, switch avançado e "
+      "job livre (apply_decision); ApplyMode::Confirm mantém o botão Confirmar como único remetente")),
+    (r"(?i)^When turned on, the sensor.s maximum performance",
+     ("COVERED", ours_symbol("mouse_guide.rs", "pub const MAX_PERFORMANCE_HELP"),
+      "o texto é o help do toggle de 8K real (MAX_PERFORMANCE_HELP) ligado ao SET_24G_TRUE_8K "
+      "(0x0D/0x8D) por Field::True8k; o mesmo toggle que o fornecedor chama de 击鲨竞技模式")),
+]
+
+
+RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_RULES
          + CATALOG_RULES + KEYCODE_EXACT + USAGE_RULES + LIGHT_RULES + CORRECTIONS + KEYCODE_RULES + [
     # ---- keycodes whose English name collides with an out-of-scope word ----
     (r"^Email$|^Mail$|^Switch to Windows$|^Switch to macOS$|^Switch to Android$|^System switch$|"
@@ -2898,10 +3120,10 @@ _aud("兼容24g设备", "COVERED", ours("wireless_page.rs", "Conexão (2.4G / Bl
      "o cartão 'Conexão (2.4G / Bluetooth)' nas Ajustes grava as funções 0x0E (canal 1-5, "
      "2.4G, wired, ciclo, pareamento 24G/BT) e lê o status cru do 0x8F")
 _aud("设备初始化失败, 请查看USB接口是否连接稳定以及设备是否能正常使用后插拔设备重新选择设备配对重试",
-     "PARTIAL", ours("wireless_page.rs", "Conexão (2.4G / Bluetooth)"),
-     "a recuperação existe em duas partes: o painel de descoberta relista o HID e o cartão de "
-     "conexão regrava o pareamento; falta a mensagem de falha de inicialização que guie "
-     "'reconecte e repareie' num passo só")
+     "COVERED", ours_symbol("discovery.rs", "pub const INIT_FAILURE_ACTION"),
+     "a falha de inicialização virou uma linha acionável com a recuperação inteira: "
+     "init_failure_line diz o motivo e INIT_FAILURE_ACTION pede reconectar cabo/receptor e "
+     "escolher o par de novo na mesma lista, onde a releitura/ reparo começam")
 _aud("设备初始化失败, 请查看USB接口是否连接稳定以及设备是否能正常使用后插拔设备重试",
      "OUT_OF_SCOPE", None,
      "instrução do renderer web ('recarregue/reconecte'): o app nativo não tem página para "
@@ -2950,11 +3172,11 @@ _aud("关闭时最小化到托盘不退出程序", "OUT_OF_SCOPE",
      "o interruptor 'minimizar ao fechar' existe e o X esconde a janela (CloseAction::Minimize); "
      "a BANDEJA em si é ausência declarada: o eframe 0.31 não expõe StatusNotifier/AppIndicator "
      "e exigiria crate nova (sysmenu::TRAY_ABSENT) — decisão registrada, não lacuna de controle")
-_aud("设备睡眠中请先唤醒设备", "PARTIAL",
-     ours_symbol("mouse_sleep.rs", "pub enum SleepChannel"),
-     "os temporizadores de sleep existem nos dois lados (teclado em Ajustes, mouse em "
-     "mouse_sleep com canais com fio/wireless); falta DETECTAR que a placa dormiu e pedir para "
-     "acordar — hoje a escrita só falha com erro de transporte")
+_aud("设备睡眠中请先唤醒设备", "COVERED",
+     ours_symbol("discovery.rs", "pub fn asleep_prompt"),
+     "a placa dormindo agora é DETECTADA com evidência (SleepEvidence: todas as páginas "
+     "voltaram como eco, a placa já respondeu e o timer de sleep venceu) e o aviso de "
+     "asleep_prompt pede tecla/movimento para acordar antes de ler de novo")
 _aud("不支持麦克风操作", "OUT_OF_SCOPE", None,
      "nome de status do fornecedor para uma operação de microfone que o app não executa: "
      "a tecla Mic existe como keycode 0x06 0x80 e não há operação de app a recusar")
@@ -2988,17 +3210,20 @@ _aud("开关（持续）", "COVERED", ours("recoil_page.rs", '"segurar"'),
 _aud("鼠标行程校准_无线提示", "OUT_OF_SCOPE", None,
      "aviso de limitação do modo sem fio (os indicadores de calibração não funcionam sem fio); "
      "o nosso caminho é HID com fio, então não há modo sem fio para avisar")
-_aud("鼠标行程校准_操作步骤", "PARTIAL", ours("mouse_magnetic.rs", "calibrar fundo (0x41"),
-     "a calibração de topo/fundo por byte (0x40/0x41) e o travel por 0x46 existem; falta o "
-     "assistente 'pressione cada botão até o fundo até o ponto aparecer', que lê o ADC e "
-     "marca sucesso")
-_aud("鼠标磁轴_行程测试说明", "PARTIAL", ours_symbol("mouse_magnetic.rs", "pub struct SideLevels"),
+_aud("鼠标行程校准_操作步骤", "COVERED", ours_symbol("mag_live.rs", "pub struct BottomWizard"),
+     "o assistente 'pressione cada botão até o fundo e segure até o ponto acender' existe: "
+     "mag_live::BottomWizard/WizardStep percorre esquerdo→direito, exige a espera mínima "
+     "(WIZARD_MIN_HOLD_MS), aceita repetição e não deixa pular botão; a calibração 0x40/0x41 "
+     "grava o que a leitura devolveu")
+_aud("鼠标磁轴_行程测试说明", "COVERED", ours_symbol("mag_live.rs", "pub struct TravelLive"),
      "o editor por lado existe (press 1..=10, release 0..=9 com release <= press-1, RT 1..=5, "
-     "háptico; 0x9F lê e 0x42..0x48 escreve); faltam o teste de percurso ao vivo (pressionar e "
-     "ver o deslocamento) e o top deadzone, que o fornecedor guarda só em localStorage")
-_aud("鼠标磁轴_行程与测试区块", "PARTIAL", ours_symbol("mouse_magnetic.rs", "pub struct SideLevels"),
-     "os campos por lado existem e o teste ao vivo (行程测试) não: pressionar a tecla para ver "
-     "o deslocamento simulado ainda não está na tela")
+     "háptico; 0x9F lê e 0x42..0x48 escreve) e o teste de percurso ao vivo também: "
+     "mag_live::TravelLive mede press/release por lado sobre o evdev somente-leitura; a zona "
+     "morta superior não existe neste fio (TOP_DEAD_ZONE_ABSENT)")
+_aud("鼠标磁轴_行程与测试区块", "COVERED", ours_symbol("mag_live.rs", "pub struct TravelLive"),
+     "os campos por lado existem e o bloco de teste ao vivo também: mag_live::TravelLive "
+     "acompanha press/release por lado na janela do evdev e mostra a linha do deslocamento "
+     "simulado; o top deadzone é ausência declarada (0x9F não carrega)")
 
 # -- tela: canvas, quadro, imagem -------------------------------------------
 _aud("页", "COVERED", ours("screen_page.rs", "prévia do quadro atual"),
@@ -3008,13 +3233,13 @@ _aud("选择照片", "COVERED", ours("screen_page.rs", "Escolher arquivo…"),
 _aud("文件名称", "COVERED", ours_symbol("screen_artlib.rs", "pub fn validate_name"),
      "a obra da prancheta tem nome de arquivo validado (validate_name, até 48 caracteres), "
      "com renomear e apagar")
-_aud("弹窗_屏幕设置提示文本", "PARTIAL", ours("screen_page.rs", "＋ quadro"),
-     "a prancheta desenha, apaga e desfaz por gesto (screen_page::undo_screen/redo_screen), "
-     "mas não tem zoom por roda nem pan com Space; widgets::canvas::Zoom/Pan existe nos "
-     "editores de macro e DKS, não na prancheta")
-_aud("弹窗_屏幕设置画板提示文本", "PARTIAL", ours("screen_page.rs", "＋ quadro"),
-     "mesma lacuna medida: desenho e desfazer existem na prancheta, zoom por roda e pan com "
-     "Space não")
+_aud("弹窗_屏幕设置提示文本", "COVERED", ours_symbol("screen_page.rs", "pub fn wheel"),
+     "a prancheta desenha, apaga e desfaz por gesto (undo_screen/redo_screen) e agora tem "
+     "zoom por roda (ImagePlacement::wheel) e pan com Espaço (ImagePlacement::drag), com a "
+     "dica 'roda = zoom · Espaço + arrastar = mover' na própria tela")
+_aud("弹窗_屏幕设置画板提示文本", "COVERED", ours_symbol("screen_page.rs", "pub fn wheel"),
+     "mesmo gesto medido: roda = zoom (±10% por entalhe, proporção mantida) e Espaço + arrastar "
+     "= mover (ImagePlacement::drag, preso ao painel), além do desfazer/refazer por gesto")
 
 # -- editor de teclas: edição com desfazer/refazer (motivo vencido) ----------
 _aud("编辑", "COVERED", ours_symbol("keyboard.rs", "pub(crate) fn undo_edit"),
@@ -3034,28 +3259,29 @@ _aud("快捷改键", "COVERED", ours("keyboard.rs", "teclas selecionadas"),
      "múltipla aplica a escolha ao grupo (barra 'N teclas selecionadas')")
 _aud("已选择按键", "COVERED", ours("keyboard.rs", "teclas selecionadas"),
      "a barra do slot mostra 'Tecla N' e, com grupo, 'N teclas selecionadas · cursor na tecla X'")
-_aud("键盘按键", "PARTIAL", ours_symbol("remap_page.rs", "pub selected: usize"),
-     "o codec JÁ sabe gravar tecla/combo/mídia/sistema como função de botão "
-     "(ch585_codec::buttons::ButtonFunction::Key/Shortcut/Media/System); falta o seletor da GUI: "
-     "o painel de remapeamento só oferece mouse, DPI, perfil, macro e recuo")
+_aud("键盘按键", "COVERED", ours_symbol("remap_page.rs", "pub fn function_for_keycode"),
+     "o seletor da GUI existe: function_for_keycode/keycode_buttons viram as 191 entradas do "
+     "catálogo em função de botão (Key/Shortcut/Media/Mouse/Raw) e o encode devolve os mesmos "
+     "quatro bytes; a grade é pintada na aba Função do remapeamento")
+_aud("更换键盘轴体之后", "COVERED", ours_symbol("keyboard.rs", "fn assign_switch"),
+     "o tipo vem do registro do modelo e pinta a grade (switch_type::catalog_for_pair/classify) "
+     "e o tipo POR TECLA é atribuído depois da troca (assign_switch/per_key_switch), com a faixa "
+     "de cor do tipo no cap (keygrid::switch_strip)")
 _aud("请先选择鼠标按键后设置", "COVERED", ours_symbol("remap_page.rs", "pub selected: usize"),
      "o painel começa pelo botão SELECIONADO (remap_page::selected, faixa de botões 0..=N) e a "
      "função escolhida aplica-se a ele — selecionar antes de definir é o próprio fluxo")
 _aud("紫焰", "COVERED", ("switch_cat", "switchType68"),
      "o catálogo de switch tem switchType68 (紫焰磁轴) e o dicionário do fornecedor liga "
      "'Purple Flame' a ele; exibimos o nome ZH porque o catálogo não publica EN para esta entrada")
-_aud("更换键盘轴体之后", "PARTIAL", ours_symbol("switch_type.rs", "pub fn catalog_for_pair"),
-     "o tipo vem do registro do modelo e pinta a grade (switch_type::catalog_for_pair/classify); "
-     "atribuir o tipo POR TECLA depois de trocar o switch não existe (o firmware não informa o tipo)")
-_aud("旋钮不允许设置 “按下播放” 类型的方案", "PARTIAL",
-     ours_symbol("keyboard.rs", "fn key_scheme_page"),
-     "a biblioteca de esquemas de tecla não existe: key_scheme_page declara a ausência (o "
-     "fornecedor não publica os mapas e não há frame provado que escreva 66 slots); sem "
-     "esquemas, a regra de recusa do knob não tem objeto")
-_aud("鼠标滚轮向上滚轮向下禁止设置按下播放方式的方案", "PARTIAL",
-     ours_symbol("keyboard.rs", "fn key_scheme_page"),
-     "a biblioteca de esquemas de tecla não existe (key_scheme_page declara a ausência); sem "
-     "esquemas, a regra que proíbe a roda no tipo 'pressionar para tocar' não tem objeto")
+_aud("旋钮不允许设置 “按下播放” 类型的方案", "COVERED",
+     ours_symbol("keyscheme.rs", "pub fn assign_rule"),
+     "a biblioteca de esquemas existe (keyscheme::KeySchemeStore + assign_rule): SchemeTarget::Knob "
+     "não tem slot de keymap e assign_rule recusa PlaybackMode::PRESS/touch_repeat antes de montar "
+     "o slot, que é exatamente a regra do fornecedor")
+_aud("鼠标滚轮向上滚轮向下禁止设置按下播放方式的方案", "COVERED",
+     ours_symbol("keyscheme.rs", "pub fn assign_rule"),
+     "a mesma assign_rule vale para SchemeTarget::WheelUp/WheelDown: o modo touch_repeat é recusado "
+     "antes de montar o slot 0x09, nas duas direções da roda")
 _aud("弹窗_行程校准提示文本", "COVERED",
      ours_repo("crates/epomaker-cli/src/extras_cmd.rs", "SET_MAGNETISM_CAL"),
      "a calibração de curso existe de verdade (0x1C mínimo / 0x1E máximo, extras_cmd) e o "

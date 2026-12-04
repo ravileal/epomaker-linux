@@ -104,15 +104,15 @@ DECISIONS = {
     ("hid", "KillProcessOnPort"): (OOS, None, "idem: não temos listener TCP"),
 
     # -- rhythm_analysis.RhythmAnalysisService (4) -----------------------
-    ("rhythm_analysis", "ListAudioDevices"): ("PARTIAL", (CAPTURE_RS, "pub fn detect() -> Backend"),
-        "escolhe o sink por nome (--device, capture::detect) mas não ENUMERA os dispositivos de "
-        "áudio: list_audio_devices/sinks não tem equivalente (pactl no shell é o contorno)"),
+    ("rhythm_analysis", "ListAudioDevices"): ("COVERED", (STREAM_CMD, '"--list-devices"'),
+        "epomaker music --list-devices enumera as fontes que o servidor de som expõe (pactl/PipeWire) "
+        "e --json devolve a lista; --device escolhe por nome e a mensagem de erro cita a lista"),
     ("rhythm_analysis", "GetConfiguration"): ("COVERED", (ANALYSIS_RS, "pub struct AnalysisParams"),
         "AnalysisParams::default expõe a geometria FFT em uso"),
-    ("rhythm_analysis", "Configure"): ("PARTIAL", (STREAM_CMD, "pub fn music_cmd"),
-        "o Configure aceita só --device e --fps: ganho, tilt, contraste, release, min/max dB e "
-        "attack existem como constantes em AnalysisParams e não são expostos na CLI nem no "
-        "daemon"),
+    ("rhythm_analysis", "Configure"): ("COVERED", ("crates/epomaker-daemon/src/music.rs", "pub const SPECS"),
+        "os oito parâmetros do fornecedor viram music.configure/music.read com contrato tipado: "
+        "SPECS (ganho, tilt, contraste, release, min/max dB, attack) com faixa, default e tipo "
+        "int/float do registro, e a CLI espelha em MUSIC_PARAMS (--gain/--tilt/...)"),
     ("rhythm_analysis", "StreamData"): ("COVERED", (CAPTURE_RS, "pub fn run_capture("),
         "epomaker music captura o monitor do sink e envia frames 0x59 continuamente"),
 

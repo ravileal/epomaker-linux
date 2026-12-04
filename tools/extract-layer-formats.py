@@ -103,9 +103,11 @@ FORMAT_VERDICT = {
         "pacote de atualização do próprio app e contêiner de firmware multi-parte (OTA + DFU); não descompactamos",
     ),
     ".png": (
-        "PARTIAL",
-        ("crates/epomaker-gui/src/screen.rs", "pub fn load_image"),
-        "lemos PNG (decoder da GUI e do CLI); não exportamos PNG, só o fixture de teste escreve um",
+        "COVERED",
+        ("crates/epomaker-gui/src/screen_canvas.rs", "pub fn export_png"),
+        "lemos PNG (decoder da GUI e do CLI) e agora exportamos: ScreenCanvas::export_png grava o "
+        "quadro selecionado e export_frames_png numera todos os quadros da animação, create-only "
+        "com segundo gesto para sobrescrever",
     ),
     ".gif": (
         "COVERED",
@@ -177,8 +179,11 @@ PERSIST_VERDICT = {
     ),
     "P02": (
         "PARTIAL",
-        ("crates/epomaker-backup/src/model.rs", "pub struct MacroSlot"),
-        "macros ficam como blob hexadecimal opaco no backup; não há objeto {name,delay,loopTime,type,event[]} em chave local",
+        ("crates/epomaker-gui/src/macro_read.rs", "pub struct ReadableMacro"),
+        "o blob do macro agora é LEGÍVEL (ReadableMacro: repeat, passos com atraso e atraso total, "
+        "decodificado pelo mesmo codec do editor), mas não vira o objeto do fornecedor em chave "
+        "local: o nome não existe no blob (o fornecedor o guarda em ALL_MACROS, fora do fio) e a "
+        "gravação continua no .epbak selado — falta o índice nome→slot do lado local, não o decode",
     ),
     "P03": (
         "PARTIAL",
@@ -373,9 +378,11 @@ SERIALVALID_VERDICT = {
         "modelo; o 'advanced dpi' já parte do teto do registro (50..52000)",
     ),
     "V09": (
-        "PARTIAL",
-        ("crates/epomaker-cli/src/settings_cmd.rs", "fn parse_sleep"),
-        "aceitamos u16 minutos sem faixa min/max do modelo; a conversão segundos→minutos existe no protocolo",
+        "COVERED",
+        ("crates/epomaker-gui/src/device.rs", "pub struct SleepBounds"),
+        "a faixa vem do modelo: SleepBounds (min/max/default em segundos, lidos de sleepTimers) e "
+        "SleepEditor::for_model grampeia o valor antes de gravar 0x06/0x07; o modelo que não "
+        "publica a faixa cai no 0..=65535 do fornecedor, declarado na tela",
     ),
     "V10": (
         "COVERED",
@@ -398,9 +405,10 @@ SERIALVALID_VERDICT = {
         "só os blobs da nuvem chegam comprimidos sem tag; nosso contêiner é texto com magic e hash",
     ),
     "V16": (
-        "PARTIAL",
-        ("crates/epomaker-gui/src/localstore.rs", "create_new(true)"),
-        "o export recusa sobrescrever (create_new) em vez de sufixar o nome com (n+1)",
+        "COVERED",
+        ("crates/epomaker-gui/src/local_save.rs", "pub fn unique_name"),
+        "nome em colisão recebe sufixo (n+1) por unique_name, usado ao salvar e ao exportar o "
+        "esquema; a cópia em disco continua create-only (localstore), então nada é sobrescrito",
     ),
 }
 

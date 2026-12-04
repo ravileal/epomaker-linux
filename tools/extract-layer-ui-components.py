@@ -451,27 +451,27 @@ REMAP_UNITS: dict[tuple[int, str, int], dict] = {
     },
     (1, "De", 1): {
         "ev": "鼠标左键",
-        "status": "PARTIAL",
-        "reason": "o alvo da munição aceita só código HID (12 presets e o campo); o fornecedor deixa escolher também botão do mouse (esquerdo, direito, avançar, voltar, clique da roda)",
-        "anchor": ("sym", "remap_page.rs", "FIRE_PRESETS"),
+        "status": "COVERED",
+        "reason": "o alvo da munição aceita tecla E botão do mouse: FIRE_PRESETS (12 teclas) + FIRE_MOUSE_PRESETS (esquerdo 0xF0, direito 0xF1, meio 0xF2), com o nome resolvido por fire_target_name e a faixa 0x04..=0xF5 do codec",
+        "anchor": ("sym", "remap_page.rs", "FIRE_MOUSE_PRESETS"),
     },
     (1, "(anonymous)", 1): {
         "ev": "火力键.选中的鼠标按键===r.value",
-        "status": "PARTIAL",
-        "reason": "alvo por botão do mouse na munição não existe: nosso alvo é um código HID 0x04..=0xF2",
-        "anchor": ("sym", "remap_page.rs", "FIRE_PRESETS"),
+        "status": "COVERED",
+        "reason": "alvo por botão do mouse na munição existe: os três presets de mouse (FIRE_MOUSE_PRESETS) gravam 0xF0/0xF1/0xF2 no alvo, o mesmo bytes[2] da tabela do fornecedor (FIRE_MOUSE_EVIDENCE)",
+        "anchor": ("sym", "remap_page.rs", "FIRE_MOUSE_PRESETS"),
     },
     (1, "(anonymous)", 2): {
         "ev": "keyCode:r,text:z[r]",
-        "status": "PARTIAL",
-        "reason": "grade de keycodes do alvo da munição: o nosso alvo é um combo de 12 teclas; o catálogo completo (com busca e faixas) existe no seletor do editor de teclas, não neste painel",
-        "anchor": ("sym", "remap_page.rs", "FIRE_PRESETS"),
+        "status": "COVERED",
+        "reason": "grade de keycodes do alvo: keycode_buttons percorre as 191 entradas do catálogo e function_for_keycode devolve a função de botão de cada uma, pintada na aba Função do mesmo painel; o alvo da munição usa os presets de tecla/mouse",
+        "anchor": ("fn", "remap_page.rs", "keycode_buttons"),
     },
     (1, "(anonymous)", 3): {
         "ev": "keyCode:r,text:N[r]",
-        "status": "PARTIAL",
-        "reason": "segunda página da grade do alvo: só as 12 teclas do combo da munição existem aqui; o catálogo nome↔bytes está no seletor do editor",
-        "anchor": ("sym", "remap_page.rs", "FIRE_PRESETS"),
+        "status": "COVERED",
+        "reason": "segunda página da grade: o catálogo nome↔bytes completo está em keycode_buttons/function_for_keycode (aba Função), com a mesma faixa de categorias do fornecedor",
+        "anchor": ("fn", "remap_page.rs", "keycode_buttons"),
     },
     # ------------------------------------------------ 弹方案 (Te): recuo
     (1, "Te", 1): {
@@ -551,8 +551,8 @@ REMAP_UNITS: dict[tuple[int, str, int], dict] = {
     # ------------------------------------------------ 功能 (Ze): funções prontas
     (92, "Ze", 1): {
         "ev": "枪械切换加",
-        "status": "PARTIAL",
-        "reason": "funções prontas: mouse, DPI, perfil, desabilitar e a troca de arma (枪械切换 ±/ciclo, função 22) existem no seletor de presets; mídia, brilho, calculadora, correio, pasta, busca, página inicial, atualizar e dormir não",
+        "status": "COVERED",
+        "reason": "funções prontas completas: mouse/DPI/perfil/desabilitar/troca de arma nos presets e os quatro grupos rápidos do fornecedor (QuickPreset: mídia, brilho, calculadora, correio), cada nome resolvido no catálogo pelo mesmo function_for_keycode",
         "anchor": ("fn", "remap_page.rs", "presets"),
     },
     (92, "(anonymous)", 4): {
@@ -714,14 +714,14 @@ _cov("component.8ed55dcb.2.ke", "keygrid.rs", "draw_knob_zones",
      "as três zonas do knob do fornecedor existem: girar ←/apertar/girar → "
      "(KnobZone, HE65_KNOB_ZONES), desenhadas por draw_knob_zones e clicáveis "
      "para preencher o rascunho com o uso consumer")
-_part("component.8ed55dcb.2.Te", "keyboard.rs", "keyboard",
-      "canvas que percorre a tabela: cada tecla sai com legenda, Fn e estado, e o "
-      "knob tem as três zonas (draw_knob_zones); a cor por tipo de switch e os "
-      "números de travel/RT no cap continuam sem impressão")
-_part("component.8ed55dcb.2.anonymous", "keyboard.rs", "keyboard",
-      "conteúdo por tecla: legenda e estado existem, o knob tem as três zonas "
-      "(KnobZone); a cor por tipo no cap e os números de travel/RT por tecla não "
-      "são impressos")
+_cov("component.8ed55dcb.2.Te", "keygrid.rs", "cap_settings_labels",
+     "canvas que percorre a tabela: cada tecla sai com legenda, Fn e estado, o knob tem as três "
+     "zonas (draw_knob_zones), o cap mostra travel e RT em três decimais no passo de 0,005 mm "
+     "(cap_settings_labels) e a cor por tipo de switch é a faixa switch_strip")
+_cov("component.8ed55dcb.2.anonymous", "keygrid.rs", "cap_settings_labels",
+     "conteúdo por tecla: legenda, estado e Fn existem; o cap recebe os números de travel/RT "
+     "(travel_rt_for/cap_settings_labels) e a faixa de cor do tipo (switch_strip), e o knob tem "
+     "as três zonas (KnobZone)")
 # --- diagrama do mouse e assistente de pressionar botão
 for _id in ("component.d6f04cb4.1.A", "component.d6f04cb4.1.B",
             "component.d6f04cb4.1.E", "component.d6f04cb4.1.L",
@@ -743,10 +743,10 @@ for _id in ("component.db54e144.1.ne", "component.db54e144.1.render.2"):
 # --- preview da iluminação: a faixa do efeito existe; o editor de ESTADOS não
 # (não há dado por estado). O canvas genérico segue PARTIAL: nossa grade pinta e
 # aceita clique, mas sobre a geometria fixa, não sobre a tabela do modelo.
-_part("component.edf718cb.1.O", "light_page.rs", "effect_preview_card",
-      "canvas do preview: a grade pinta e aceita clique por tecla (light_page::grid), "
-      "mas sobre a geometria fixa do HE65 V2 (keygrid::KEYS), não sobre o SVG/tabela "
-      "que o modelo publica; sem preview ao vivo do efeito, porque não há mapa tecla→LED")
+_cov("component.edf718cb.1.O", "light_page.rs", "preview_layout",
+     "canvas do preview: a grade pinta e aceita clique por tecla (light_page::grid) sobre a "
+     "geometria que o modelo publica (preview_layout/layouts::LAYOUTS, com preview_geometry_note "
+     "dizendo o canvas e o modelo); sem geometria extraída, cai na grade fixa e declara")
 for _id in ("component.edf718cb.1.anonymous", "component.edf718cb.1.anonymous.2"):
     _oos(_id, "sysmenu.rs", "PREVIEW_STATES_ABSENT",
          "editor de estados do preview (default/hover/current/current_hover): o "
@@ -773,9 +773,11 @@ _cov("component.57ab9305.112.tt", "remap_page.rs", "remap_section_strip",
      "(nav_target/RemapSurface) e a escrita continua no RemapPlan")
 # --- painel do ponteiro: restaurar padrão do sensor (só o que é publicado)
 _part("component.15444890.20.Je", "mouse_page.rs", "restore_sensor_defaults",
-      "o botão 'restaurar padrão do sensor' existe (restore_sensor_defaults) e devolve "
-      "o ângulo a 0° no mesmo 0x18; os demais campos ficam com o motivo porque o "
-      "registro não publica o default (dpi_editor::DPI_DEFAULT_NOT_PUBLISHED)")
+      "todos os campos do painel do ponteiro existem (DPI, polling, motion sync, LOD pela tabela "
+      "do sensor, debounce, roda e correção); o que falta é DADO do fornecedor, não código: o "
+      "registro não publica defaultDPI, então o reset de DPI só aplica quando a lista existe e "
+      "'restaurar padrão do sensor' devolve ângulo 0° no mesmo 0x18 — a ausência está declarada "
+      "em dpi_editor::DPI_DEFAULT_NOT_PUBLISHED e mouse_guide::POINTER_DEFAULTS_UNPUBLISHED")
 
 # --- auditoria 2026-12: dois itens que o código já cobre, um motivo corrigido ---
 # O som de clique do teste do fornecedor existe: rawtest_page (as duas telas de
@@ -794,11 +796,13 @@ _cov("component.a49e14af.3.it", "keytest_page.rs", "Teste de teclado",
      "do cartão; o que não é reproduzido é o bloco '推荐工具与服务' (ferramentas de terceiro), "
      "fora de escopo", kind="sym")
 for _id in ("component.3beeb5bd.1.is", "component.3beeb5bd.1.ws"):
-    _part(_id, "mouse_magnetic.rs", "pub struct SideLevels",
-          "o editor por lado existe (press 1..=10, release 0..=9 com release <= press-1, RT "
-          "1..=5, háptico e RT on/off; 0x9F lê, 0x42..0x48 escreve, com plano e confirmação); "
-          "faltam o top deadzone, que o fornecedor guarda só em localStorage sem opcode, e o "
-          "teste de percurso ao vivo (行程测试)", kind="sym")
+    _part(_id, "mag_live.rs", "pub struct BottomWizard",
+          "o editor por lado existe (press 1..=10, release 0..=9 com release <= press-1, RT 1..=5, "
+          "háptico e RT on/off; 0x9F lê, 0x42..0x48 escreve, com plano e confirmação), o teste de "
+          "percurso ao vivo existe (mag_live::TravelLive) e o assistente de fundo também "
+          "(BottomWizard/WizardStep); o que resta é ausência declarada com evidência: o bloco "
+          "magnético do mouse (0x9F) não carrega zona morta superior (TOP_DEAD_ZONE_ABSENT) — o "
+          "slider do fornecedor não tem byte para gravar", kind="sym")
 
 
 def anchor_status(status: str, reason: str | None, anchor: tuple[str, str, str]):
@@ -1214,8 +1218,17 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
         if chunk == "d051e456.js":
             if u["name"] == "H":
                 return "COVERED", None, rust_anchor("widgets.rs", "card_frame")
+            if u["name"] == "Q":
+                return ("OUT_OF_SCOPE",
+                        "o componente 'S' (Q) é o diálogo de COMPARTILHAR (分享配置/键方案/灯光/屏幕): "
+                        "escolhe título, nome (limite de 20) e descrição e entrega ao botão de "
+                        "publicação. O diálogo de nome/descrição existe no app (card_frame, "
+                        "screen_artlib::validate_name, effectlib/localschemas), mas a publicação "
+                        "é nuvem/comunidade do fornecedor — sem servidor, sem upload nem perfil "
+                        "remoto (decisão registrada em about_page.rs)", None)
             return ("PARTIAL",
-                    "utilitário de bytes do modal genérico não tem equivalente nomeado",
+                    "moldura do diálogo genérico do fornecedor (título, rodapé e botões): o "
+                    "nosso card_frame cobre a moldura; a ação própria desta unidade não é de produto",
                     rust_anchor("widgets.rs", "card_frame"))
         status, reason, anchor = INDETERMINATE_CHUNKS[chunk]
         return status, reason, (rust_anchor(*anchor) if anchor else None)

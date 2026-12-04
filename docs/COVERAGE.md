@@ -8,24 +8,24 @@ Documento gerado por `tools/merge-coverage.py` a partir dos oito JSONL de `re/an
 
 | status | itens |
 |---|---:|
-| COVERED | 2656 |
-| PARTIAL | 321 |
-| MISSING | 11 |
-| OUT_OF_SCOPE | 1012 |
+| COVERED | 2710 |
+| PARTIAL | 268 |
+| MISSING | 9 |
+| OUT_OF_SCOPE | 1013 |
 
-Lacuna real (**MISSING + PARTIAL**): **332** itens (11 MISSING + 321 PARTIAL), **11.1%** do total sem os OUT_OF_SCOPE (332/2988).
+Lacuna real (**MISSING + PARTIAL**): **277** itens (9 MISSING + 268 PARTIAL), **9.3%** do total sem os OUT_OF_SCOPE (277/2987).
 
 ## Por arquivo (8 camadas)
 
 | arquivo | JSONL | total | COVERED | PARTIAL | MISSING | OUT_OF_SCOPE |
 |---|---|---:|---:|---:|---:|---:|
-| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 862 | 41 | 2 | 684 |
-| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 371 | 12 | 0 | 216 |
-| service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 33 | 2 | 0 | 61 |
-| format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 30 | 9 | 0 | 24 |
+| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 900 | 5 | 0 | 684 |
+| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 379 | 3 | 0 | 217 |
+| service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 35 | 0 | 0 | 61 |
+| format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 33 | 6 | 0 | 24 |
 | field | [field.jsonl](../re/analysis/coverage/field.jsonl) | 66 | 50 | 14 | 0 | 2 |
 | wire | [wire.jsonl](../re/analysis/coverage/wire.jsonl) | 285 | 17 | 240 | 9 | 19 |
-| route | [route.jsonl](../re/analysis/coverage/route.jsonl) | 19 | 10 | 3 | 0 | 6 |
+| route | [route.jsonl](../re/analysis/coverage/route.jsonl) | 19 | 13 | 0 | 0 | 6 |
 | model | [model.jsonl](../re/analysis/coverage/model.jsonl) | 1283 | 1283 | 0 | 0 | 0 |
 
 ## Por camada declarada na linha
@@ -34,27 +34,20 @@ Lacuna real (**MISSING + PARTIAL**): **332** itens (11 MISSING + 321 PARTIAL), *
 |---|---:|---:|---:|---:|---:|
 | default | 10 | 10 | 0 | 0 | 0 |
 | field | 34 | 20 | 14 | 0 | 0 |
-| format | 15 | 6 | 1 | 0 | 8 |
+| format | 15 | 7 | 0 | 0 | 8 |
 | iede | 9 | 1 | 0 | 0 | 8 |
 | interaction | 15 | 13 | 0 | 0 | 2 |
 | model | 1283 | 1283 | 0 | 0 | 0 |
 | persist | 13 | 5 | 4 | 0 | 4 |
-| route | 19 | 10 | 3 | 0 | 6 |
-| serialvalid | 16 | 8 | 4 | 0 | 4 |
-| service | 96 | 33 | 2 | 0 | 61 |
-| ui-component | 599 | 371 | 12 | 0 | 216 |
-| ui-string | 1589 | 862 | 41 | 2 | 684 |
+| route | 19 | 13 | 0 | 0 | 6 |
+| serialvalid | 16 | 10 | 2 | 0 | 4 |
+| service | 96 | 35 | 0 | 0 | 61 |
+| ui-component | 599 | 379 | 3 | 0 | 217 |
+| ui-string | 1589 | 900 | 5 | 0 | 684 |
 | validation | 17 | 17 | 0 | 0 | 0 |
 | wire | 285 | 17 | 240 | 9 | 19 |
 
 ## MISSING, por área e por quê
-
-### ui-string
-
-**chunk `b277685f.js`** — 2 itens
-
-- `string.sensitive` (Sensitive) — preset 'Sensitive' do fornecedor: nossos três presets são Comfort/Game/Office (SENSITIVITY_PRESETS) e o modo Sensitive do codec é o do preset Office — não há entrada com esse nome
-- `string.ultimate_lighting_atmosphere` (Ultimate Lighting Atmosphere) — efeito de atmosfera do fornecedor sem par entre as 26 identidades do codec (royuan_codec::effects::Effect); a aba não inventa modo
 
 ### wire
 

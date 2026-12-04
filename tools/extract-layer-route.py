@@ -33,6 +33,7 @@ OUT = ROOT / "re/analysis/coverage/route.jsonl"
 APP_RS = ROOT / "crates/epomaker-gui/src/app.rs"
 KEYBOARD_RS = ROOT / "crates/epomaker-gui/src/keyboard.rs"
 MOUSE_RS = ROOT / "crates/epomaker-gui/src/mouse.rs"
+GUI = ROOT / "crates/epomaker-gui/src"
 BUNDLE_REL = "re/vendor/app_v4/resources/app/dist/js"
 
 SLUG = {
@@ -84,6 +85,31 @@ STATUS = {
     "partial": "PARTIAL",
     "missing": "MISSING",
     "out_of_scope": "OUT_OF_SCOPE",
+}
+
+# Rotas que o medidor ainda marca "parcial" porque não há aba separada, mas que
+# o código resolveu: o alvo por símbolo mora em outro arquivo da GUI. A rota
+# existe e nomeia o cartão real, então vira COVERED com a âncora viva.
+ROUTE_CLOSED = {
+    "指针设置": (
+        ("mouse_guide.rs", "RouteTarget"),
+        "a rota do fornecedor abre a MESMA tela do mouse: route_target resolve "
+        "'pointer'/指针设置 para Tab::Mouse + MouseCard::Pointer e a tela nomeia o cartão "
+        "real (DPI, polling, motion sync, LOD, debounce, roda e correção) — não existe aba "
+        "separada, por desenho",
+    ),
+    "性能设置": (
+        ("mouse_guide.rs", "MouseCard::Performance"),
+        "route_target resolve 'performance'/性能设置 para Tab::Mouse + MouseCard::Performance, "
+        "que abre o Painel de desempenho (resposta da tecla, ângulo, tiro contínuo, roda, kill "
+        "mode e perfil onboard) na mesma tela; a rota não pede aba própria",
+    ),
+    "行程设置": (
+        ("keyboard.rs", "EditorTab::Travel"),
+        "a rota 行程设置 abre a aba 行程 (EditorTab::Travel) do editor de teclas, com o motor "
+        "de campos já provado e o rótulo do que falta; o teste ao vivo do percurso é "
+        "mag_live::TravelLive — a rota existe dentro da tela de teclado, como no fornecedor",
+    ),
 }
 
 
@@ -151,6 +177,17 @@ def build() -> list[dict]:
         if name in ROUTE_DECISIONS:
             status, decision_ours, reason = ROUTE_DECISIONS[name]
             ours = decision_ours
+
+        if name in ROUTE_CLOSED:
+            file_name, symbol = ROUTE_CLOSED[name][0]
+            closed_reason = ROUTE_CLOSED[name][1]
+            ours, note = symbol_line(GUI / file_name, symbol)
+            if ours is None:
+                status, reason = "MISSING", note
+            else:
+                status, reason = "COVERED", closed_reason
+                if note:
+                    reason = f"{reason}; {note}"
 
         rows.append(
             {
