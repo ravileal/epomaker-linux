@@ -118,6 +118,8 @@ pub(crate) struct SettingsView {
     /// Blocks the last read refused; their write stays locked.
     pub(crate) refused: Vec<settings::SettingKind>,
     pub(crate) unsupported: Vec<String>,
+    /// Filtro da tabela de parâmetros genéricos (vazio = todos).
+    pub(crate) field_filter: String,
 }
 
 /// The value a settings snapshot holds for one block.
@@ -164,6 +166,7 @@ impl SettingsView {
             source: Source::Device,
             refused: Vec::new(),
             unsupported: Vec::new(),
+            field_filter: String::new(),
         }
     }
 
@@ -175,11 +178,27 @@ impl SettingsView {
             source: Source::Capture,
             refused: Vec::new(),
             unsupported: Vec::new(),
+            field_filter: String::new(),
         }
     }
 
     pub(crate) fn before(&self, knob: &SettingKnob) -> Option<SettingValue> {
         setting_snapshot_value(&self.loaded, knob.kind())
+    }
+
+    /// The draft as a named schema: **every** field the model reads and writes.
+    ///
+    /// This is what the global save stores — nothing is left out because the
+    /// per-area card did not expose it (sleep and KB option in particular).
+    pub(crate) fn schema_draft(&self) -> crate::localschemas::SchemaDraft {
+        crate::localschemas::SchemaDraft {
+            profile: self.draft.profile,
+            debounce: self.draft.debounce,
+            sleep: self.draft.sleep.clone(),
+            auto_os: self.draft.auto_os,
+            kboption: self.draft.kboption.clone(),
+            report_rate: self.draft.rate.map(|rate| rate.index()),
+        }
     }
 
     pub(crate) fn read_any(&self) -> bool {
@@ -212,6 +231,90 @@ pub(crate) fn setting_write_allowed(
     base_enabled: bool,
 ) -> bool {
     base_enabled && view.before(knob).is_some() && !view.refused.contains(&knob.kind())
+}
+
+/// A representative knob for one kind: only to ask the codec for the family's
+/// GET/SET opcodes, never to build a write.
+fn sample_knob(kind: settings::SettingKind) -> SettingKnob {
+    use settings::SettingKind;
+    match kind {
+        SettingKind::Profile => SettingKnob::Profile(0),
+        SettingKind::Debounce => SettingKnob::Debounce(8),
+        SettingKind::Sleep => SettingKnob::SleepTime(SleepTime::vendor_default()),
+        SettingKind::AutoOs => SettingKnob::AutoOs(true),
+        SettingKind::KbOption => SettingKnob::KbOption(settings::default_kboption()),
+        SettingKind::ReportRate => {
+            SettingKnob::ReportRate(royuan_codec::read::ReportRate::Hz1000)
+        }
+    }
+}
+
+/// One row of the generic parameter table: a field the model **already** reads
+/// and writes, its unit/range and the codec's frame names.
+///
+/// The six rows are exactly [`settings::SettingKind`]; the table cannot grow a
+/// field the model does not have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SettingFieldSpec {
+    pub(crate) kind: settings::SettingKind,
+    pub(crate) field: &'static str,
+    pub(crate) range: &'static str,
+    pub(crate) note: &'static str,
+}
+
+/// Every field the Settings model carries, in the order the tab shows them.
+pub(crate) const SETTING_FIELDS: [SettingFieldSpec; 6] = [
+    SettingFieldSpec {
+        kind: settings::SettingKind::Profile,
+        field: "perfil ativo",
+        range: "0..=7 (exibido 1..=8)",
+        note: "perfil do keymap",
+    },
+    SettingFieldSpec {
+        kind: settings::SettingKind::Debounce,
+        field: "debounce",
+        range: "1..=255 ms",
+        note: "tempo de debounce",
+    },
+    SettingFieldSpec {
+        kind: settings::SettingKind::Sleep,
+        field: "sleeptime",
+        range: "quatro temporizadores em min",
+        note: "BT/2.4G, normal e repouso",
+    },
+    SettingFieldSpec {
+        kind: settings::SettingKind::AutoOs,
+        field: "auto-OS",
+        range: "ligado/desligado",
+        note: "troca de SO automática",
+    },
+    SettingFieldSpec {
+        kind: settings::SettingKind::KbOption,
+        field: "KB option",
+        range: "OS · Fn 0..=3 · anti · RT · WASD",
+        note: "bloco de opções",
+    },
+    SettingFieldSpec {
+        kind: settings::SettingKind::ReportRate,
+        field: "report rate",
+        range: "índices 0..=6 (Hz da família)",
+        note: "gen2 apenas",
+    },
+];
+
+/// The fields whose name, range or note contain `filter`, case-insensitively.
+/// An empty filter returns every field, never none.
+pub(crate) fn setting_fields(filter: &str) -> Vec<&'static SettingFieldSpec> {
+    let needle = filter.trim().to_lowercase();
+    SETTING_FIELDS
+        .iter()
+        .filter(|spec| {
+            needle.is_empty()
+                || spec.field.to_lowercase().contains(&needle)
+                || spec.range.to_lowercase().contains(&needle)
+                || spec.note.to_lowercase().contains(&needle)
+        })
+        .collect()
 }
 
 /// A settings row's name plus the value it had when read, on one line.
@@ -1653,6 +1756,105 @@ impl GuiApp {
                     .color(p.warn),
             );
         }
+
+        // -------------------------- parâmetros genéricos (campos do modelo)
+        widgets::card(
+            ui,
+            &theme,
+            "Parâmetros genéricos",
+            Some("campos que o modelo lê e escreve · filtro por nome, faixa ou nota"),
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("filtrar")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut view.field_filter)
+                            .hint_text("ex.: debounce, ms, perfil")
+                            .desired_width(220.0),
+                    );
+                    ui.label(
+                        RichText::new(format!(
+                            "{} de {} campo(s)",
+                            setting_fields(&view.field_filter).len(),
+                            SETTING_FIELDS.len()
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                    );
+                });
+                ui.add_space(theme.spacing.xs);
+                let rows = setting_fields(&view.field_filter);
+                if rows.is_empty() {
+                    ui.label(
+                        RichText::new(
+                            "nenhum campo corresponde ao filtro; a tabela só mostra os campos \
+                             que o modelo já lê e escreve — nenhum é inventado",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                    );
+                    return;
+                }
+                egui::Grid::new("settings-parametros")
+                    .num_columns(5)
+                    .striped(true)
+                    .spacing([14.0, 6.0])
+                    .show(ui, |ui| {
+                        for header in ["campo", "faixa/unidade", "GET", "SET", "estado"] {
+                            ui.label(RichText::new(header).small().strong());
+                        }
+                        ui.end_row();
+                        for spec in rows {
+                            let knob = sample_knob(spec.kind);
+                            let code = |opcode: Option<u8>| {
+                                opcode
+                                    .map(|op| format!("0x{op:02X}"))
+                                    .unwrap_or_else(|| "—".to_string())
+                            };
+                            ui.label(RichText::new(spec.field).size(theme.type_scale.small));
+                            ui.label(
+                                RichText::new(spec.range)
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_muted),
+                            );
+                            ui.label(
+                                RichText::new(code(knob.get_opcode(family)))
+                                    .monospace()
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_muted),
+                            );
+                            ui.label(
+                                RichText::new(code(knob.set_opcode(family)))
+                                    .monospace()
+                                    .size(theme.type_scale.micro)
+                                    .color(p.info),
+                            );
+                            let read =
+                                setting_snapshot_value(&view.loaded, spec.kind).is_some();
+                            ui.label(
+                                RichText::new(if read { "lido" } else { "não lido" })
+                                    .size(theme.type_scale.micro)
+                                    .color(if read { p.text } else { p.warn }),
+                            );
+                            ui.end_row();
+                        }
+                    });
+                ui.label(
+                    RichText::new(
+                        "os seis campos são exatamente os do modelo (perfil, debounce, sleep, \
+                         auto-OS, KB option e report rate); um GET/SET ausente na família aparece \
+                         como —, nunca como um opcode inventado",
+                    )
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+                );
+            },
+        );
+        ui.add_space(6.0);
+
         setting_outcome_ui(ui, &theme, self.pages.settings.last_setting.as_ref());
 
         self.pages.settings.settings_view = Some(view);

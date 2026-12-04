@@ -464,6 +464,108 @@ pub fn delay_from_fps(fps: f32) -> Result<u8, String> {
 /// The largest delay byte the animation header carries.
 const MAX_DELAY_BYTE: u8 = 255;
 
+/// One byte of the image/animation header, exactly as the codec builds it:
+/// `[cmd, frame, frame_count, delay, page LE16, len, ck]`.
+///
+/// The tab prints this table, so the absence of a mode or a loop byte is a
+/// measured fact on screen instead of prose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeaderField {
+    /// Byte offset inside the 64-byte report.
+    pub index: usize,
+    /// Field name in the header's order.
+    pub name: &'static str,
+    /// What the byte carries.
+    pub meaning: &'static str,
+}
+
+/// The seven fields the `0x25`/`0x29` header carries. Seven, not nine: there
+/// is no mode byte and no loop byte (`sonix-codec/src/screen.rs`,
+/// [`decode_image_chunk`]).
+pub const IMAGE_HEADER: [HeaderField; 7] = [
+    HeaderField {
+        index: 0,
+        name: "cmd",
+        meaning: "0x25 (RGB565) ou 0x29 (RGB888)",
+    },
+    HeaderField {
+        index: 1,
+        name: "quadro",
+        meaning: "índice do quadro, a partir de 0",
+    },
+    HeaderField {
+        index: 2,
+        name: "total",
+        meaning: "quantidade de quadros do conjunto",
+    },
+    HeaderField {
+        index: 3,
+        name: "atraso",
+        meaning: "delay por quadro em ms; 0 numa imagem estática",
+    },
+    HeaderField {
+        index: 4,
+        name: "página LE16",
+        meaning: "índice da página dentro do quadro (bytes 4 e 5)",
+    },
+    HeaderField {
+        index: 6,
+        name: "len",
+        meaning: "bytes de pixel nesta página (1..=56)",
+    },
+    HeaderField {
+        index: 7,
+        name: "ck",
+        meaning: "sum_complement dos bytes 0..=6",
+    },
+];
+
+/// Whether the image header can carry a playback mode or a loop flag.
+///
+/// It cannot: the answer is a constant so the tab and the test read the same
+/// fact instead of one of them trusting prose.
+pub const fn header_has_mode_byte() -> bool {
+    false
+}
+
+/// Timing of a whole frame set. The delay is stored per frame; the set's rate
+/// and the length of one cycle are derived from it, never invented.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetTiming {
+    /// Frames in the set.
+    pub frames: usize,
+    /// Delay byte every frame carries.
+    pub delay_ms: u8,
+}
+
+impl SetTiming {
+    /// Derived rate of the set: `1000 / delay`, `0.0` for a static image.
+    pub fn fps(&self) -> f32 {
+        fps_from_delay(self.delay_ms)
+    }
+
+    /// One full cycle through the set, in milliseconds.
+    pub fn duration_ms(&self) -> u64 {
+        self.frames as u64 * u64::from(self.delay_ms)
+    }
+
+    /// The one line the animation card prints under the delay field.
+    pub fn line(&self) -> String {
+        format!(
+            "{} quadro(s) · {} ms por quadro · {:.1} fps · {} ms por ciclo",
+            self.frames,
+            self.delay_ms,
+            self.fps(),
+            self.duration_ms()
+        )
+    }
+}
+
+/// Build the set timing from the two values the header really carries.
+pub fn set_timing(frames: usize, delay_ms: u8) -> SetTiming {
+    SetTiming { frames, delay_ms }
+}
+
 /// Published geometries, exactly the codec presets. 320×172 appears twice;
 /// the keyboard preset (50 frames) wins, like the CLI does.
 pub const PANELS: [ScreenPanel; 4] = [
@@ -2039,6 +2141,45 @@ mod tests {
         }
         let error = delay_from_fps(2_000.0).unwrap_err();
         assert!(error.contains("nada foi alterado"), "{error}");
+    }
+
+    /// The header table is the seven fields the codec really writes, and both
+    /// the mode and the loop byte are measurably absent.
+    #[test]
+    fn o_cabecalho_da_imagem_tem_sete_bytes_sem_modo_nem_laco() {
+        assert_eq!(IMAGE_HEADER.len(), 7);
+        let names: Vec<&str> = IMAGE_HEADER.iter().map(|field| field.name).collect();
+        assert_eq!(
+            names,
+            ["cmd", "quadro", "total", "atraso", "página LE16", "len", "ck"]
+        );
+        assert_eq!(IMAGE_HEADER[3].index, 3, "o atraso é o byte 3");
+        assert!(IMAGE_HEADER.iter().all(|field| field.index <= 7));
+        assert!(!header_has_mode_byte());
+        assert!(
+            !names
+                .iter()
+                .any(|name| name.contains("modo") || name.contains("laço")),
+            "a tabela não inventa coluna de modo/laço"
+        );
+    }
+
+    /// The set timing is derived from the two header values: delay per frame
+    /// and the frame count. No loop count is invented on the line.
+    #[test]
+    fn o_tempo_do_conjunto_vem_do_atraso_e_da_contagem() {
+        let timing = set_timing(10, 40);
+        assert_eq!(timing.fps(), 25.0);
+        assert_eq!(timing.duration_ms(), 400);
+        let line = timing.line();
+        assert!(line.contains("10 quadro"), "{line}");
+        assert!(line.contains("25.0 fps"), "{line}");
+        assert!(line.contains("400 ms por ciclo"), "{line}");
+
+        // Um quadro só, imagem estática: 0 no fio, nenhuma taxa inventada.
+        let still = set_timing(1, 0);
+        assert_eq!(still.fps(), 0.0);
+        assert_eq!(still.duration_ms(), 0);
     }
 
     /// The features with no opcode are declared, with the measured reason, and

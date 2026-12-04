@@ -83,6 +83,11 @@ impl Layer {
     pub fn at(&self, index: usize) -> Option<[u8; 3]> {
         self.cells.get(index).copied().flatten()
     }
+
+    /// Quantas posições esta camada pintou (as demais são transparentes).
+    pub fn filled(&self) -> usize {
+        self.cells.iter().filter(|cell| cell.is_some()).count()
+    }
 }
 
 /// Um quadro: camadas empilhadas, mais o atraso de exibição.
@@ -149,6 +154,28 @@ impl PerKeyFrame {
     pub fn layer_color(&self, layer: usize, slot: u8) -> Option<Option<[u8; 3]>> {
         let index = Self::cell_of(slot)?;
         self.layers.get(layer).and_then(|layer| layer.cells.get(index).copied())
+    }
+
+    /// Total de slots que a grade mede (o denominador do contador).
+    pub fn slot_total(&self) -> usize {
+        KEYS.len()
+    }
+
+    /// Slots cheios de uma camada: `Some(cheios)` quando a camada existe.
+    /// Transparência não conta como slot cheio.
+    pub fn filled_in_layer(&self, layer: usize) -> Option<usize> {
+        self.layers.get(layer).map(Layer::filled)
+    }
+
+    /// `"camada 2 · 12 de 66 slots"` — o contador que o editor mostra ao lado
+    /// da camada selecionada, montado só com os dados já carregados.
+    pub fn slot_counter_line(&self, layer: usize) -> Option<String> {
+        let filled = self.filled_in_layer(layer)?;
+        Some(format!(
+            "camada {} · {filled} de {} slots",
+            layer + 1,
+            self.slot_total()
+        ))
     }
 }
 
@@ -673,6 +700,37 @@ mod tests {
         assert_eq!(plan.kind, screen::ScreenKind::Image);
         assert_eq!(plan.packets[0][3], 0, "quadro único = imagem estática");
         assert_eq!(plan.frames, 1);
+    }
+
+    /// O contador de slots vem só do que está carregado: a camada cheia conta
+    /// as posições pintadas, a vazia zera, e o denominador é a grade medida.
+    #[test]
+    fn the_slot_counter_counts_painted_positions_per_layer() {
+        let mut art = PerKeyArt::new();
+        assert_eq!(art.current().slot_total(), KEYS.len());
+        assert_eq!(
+            art.current().filled_in_layer(0),
+            Some(0),
+            "quadro apagado não tem slot cheio"
+        );
+        assert!(art.paint(1, [255, 0, 0]));
+        assert!(art.paint(2, [0, 255, 0]));
+        assert_eq!(art.current().filled_in_layer(0), Some(2));
+        let line = art.current().slot_counter_line(0).expect("camada 0");
+        assert_eq!(line, format!("camada 1 · 2 de {} slots", KEYS.len()));
+
+        // Uma segunda camada começa vazia; pintar nela não muda a contagem da
+        // primeira.
+        let second = art.add_layer().expect("camada");
+        assert_eq!(art.current().filled_in_layer(second), Some(0));
+        assert_eq!(art.current().filled_in_layer(0), Some(2));
+        assert!(art.current().filled_in_layer(9).is_none(), "camada inexistente");
+        assert!(art.current().slot_counter_line(9).is_none());
+
+        // Apagar devolve o slot à transparência e o contador cai.
+        art.select_layer(0);
+        art.erase(1);
+        assert_eq!(art.current().filled_in_layer(0), Some(1));
     }
 
     #[test]

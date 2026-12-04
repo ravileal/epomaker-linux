@@ -1243,6 +1243,69 @@ impl GuiApp {
                     ui.selectable_value(&mut form.format, PixelFormat::Rgb565, "RGB565");
                     ui.selectable_value(&mut form.format, PixelFormat::Rgb888, "RGB888");
                 });
+                // ---------------------------------- taxa e lacunas do laço
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("taxa do conjunto (fps)")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    let (min, max) = screen::fps_range();
+                    let mut fps = screen::fps_from_delay(form.delay_ms);
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut fps)
+                                .range(min..=max)
+                                .speed(0.5)
+                                .suffix(" fps"),
+                        )
+                        .changed()
+                    {
+                        match screen::delay_from_fps(fps) {
+                            Ok(ms) => {
+                                form.delay_ms = ms;
+                                form.error = None;
+                            }
+                            Err(error) => form.error = Some(error),
+                        }
+                    }
+                    ui.label(
+                        RichText::new(format!(
+                            "derivada do atraso; o byte cobre {min:.1}..={max:.0} fps"
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                    );
+                });
+                let frames_in_set = form
+                    .gif
+                    .as_ref()
+                    .map(|gif| gif.frames.len())
+                    .unwrap_or(form.files.len());
+                if frames_in_set > 0 {
+                    ui.label(
+                        RichText::new(screen::set_timing(frames_in_set, form.delay_ms).line())
+                            .size(theme.type_scale.small)
+                            .color(p.info),
+                    );
+                }
+                ui.label(
+                    RichText::new(
+                        "contagem de loop · ausente: o cabeçalho não tem byte de laço; o \
+                         firmware repete a lista recebida e a contagem de quadros é o único \
+                         controle",
+                    )
+                    .size(theme.type_scale.micro)
+                    .color(p.warn),
+                );
+                ui.label(
+                    RichText::new(
+                        "modo de laço · ausente: nenhuma família tem opcode 'tocar uma vez' ou \
+                         'parar'; não há seletor sem byte para enviar",
+                    )
+                    .size(theme.type_scale.micro)
+                    .color(p.warn),
+                );
                 if let Some(error) = &form.error {
                     ui.label(
                         RichText::new(error)
@@ -1352,6 +1415,51 @@ impl GuiApp {
             "Reprodução e taxa de quadros",
             Some("o que o cabeçalho da imagem carrega · o que ele não carrega"),
             |ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "cabeçalho de {} bytes do 0x25/0x29 — o que cada byte leva:",
+                        screen::IMAGE_HEADER.len()
+                    ))
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                egui::Grid::new("tela-cabecalho")
+                    .num_columns(3)
+                    .striped(true)
+                    .spacing([12.0, 4.0])
+                    .show(ui, |ui| {
+                        ui.label(RichText::new("byte").small().strong());
+                        ui.label(RichText::new("campo").small().strong());
+                        ui.label(RichText::new("o que leva").small().strong());
+                        ui.end_row();
+                        for field in screen::IMAGE_HEADER {
+                            ui.label(
+                                RichText::new(format!("[{}]", field.index))
+                                    .monospace()
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_muted),
+                            );
+                            ui.label(RichText::new(field.name).size(theme.type_scale.small));
+                            ui.label(
+                                RichText::new(field.meaning)
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_muted),
+                            );
+                            ui.end_row();
+                        }
+                    });
+                if !screen::header_has_mode_byte() {
+                    ui.label(
+                        RichText::new(
+                            "modo e laço: o cabeçalho não tem byte para nenhum dos dois — o \
+                             formato leva os quadros e o atraso, e só; não há campo de modo de \
+                             reprodução nem flag de laço para preencher",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                    );
+                }
+                ui.add_space(theme.spacing.sm);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
                         RichText::new("modo de reprodução")
@@ -2968,6 +3076,36 @@ impl GuiApp {
                     }
                     if ui.button("Limpar camada").clicked() {
                         self.pages.screen.perkey.clear_layer();
+                    }
+                });
+                // Contador de slots cheios/vazios por camada: só os dados já
+                // carregados, sem varrer nada novo.
+                ui.horizontal_wrapped(|ui| {
+                    let frame = self.pages.screen.perkey.selected();
+                    let layer_count = self.pages.screen.perkey.layers().len();
+                    let active = self.pages.screen.perkey.active_layer();
+                    if let Some(line) = self.pages.screen.perkey.frames()[frame]
+                        .slot_counter_line(active)
+                    {
+                        ui.label(
+                            RichText::new(line)
+                                .size(theme.type_scale.micro)
+                                .color(p.text_muted),
+                        );
+                    }
+                    let per_layer: Vec<String> = (0..layer_count)
+                        .filter_map(|index| {
+                            let filled = self.pages.screen.perkey.frames()[frame]
+                                .filled_in_layer(index)?;
+                            Some(format!("{}/{}", filled, self.pages.screen.perkey.frames()[frame].slot_total()))
+                        })
+                        .collect();
+                    if layer_count > 1 {
+                        ui.label(
+                            RichText::new(format!("por camada: {}", per_layer.join(" · ")))
+                                .size(theme.type_scale.micro)
+                                .color(p.text_faint),
+                        );
                     }
                 });
                 ui.add_space(theme.spacing.xs);

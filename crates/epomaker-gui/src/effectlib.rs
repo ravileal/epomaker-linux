@@ -23,6 +23,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use royuan_codec::effects::Effect;
+use royuan_codec::Family;
 use serde_json::{json, Map, Value};
 
 use crate::artlib::{hash_text, slug};
@@ -79,6 +80,25 @@ impl EffectEntry {
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
             .unwrap_or_else(|| self.path.display().to_string())
+    }
+
+    /// The literal pairing a saved work's name does not carry: the vendor's
+    /// English label, the codec key and the wire id in `family`.
+    ///
+    /// `"Wave · LightWave · id 3 (Gen2)"`. A bare `id N` never appears alone,
+    /// and without a family the id is omitted instead of guessed — the identity
+    /// is resolved again when the work is applied.
+    pub fn identity_label(&self, family: Option<Family>) -> String {
+        match family {
+            Some(family) => format!(
+                "{} · {} · id {} ({})",
+                self.effect.en(),
+                self.effect.key(),
+                self.effect.id(family),
+                family.name()
+            ),
+            None => format!("{} · {}", self.effect.en(), self.effect.key()),
+        }
     }
 }
 
@@ -376,6 +396,33 @@ mod tests {
             [0x12, 0x34, 0x56],
             true,
         )
+    }
+
+    /// A work's generated name never replaces the literal pair: the label
+    /// carries the vendor's English name, the codec key and the wire id, and
+    /// no family means no invented id.
+    #[test]
+    fn a_saved_work_labels_the_pair_and_never_a_bare_id() {
+        let entry = EffectEntry {
+            path: PathBuf::from("obra.json"),
+            name: "Obra 3".to_string(),
+            note: String::new(),
+            effect: Effect::Wave,
+            speed: 2,
+            brightness: 4,
+            option: 1,
+            rgb: [0x12, 0x34, 0x56],
+            random_color: true,
+            hash: 7,
+            bytes: 10,
+        };
+        let gen2 = entry.identity_label(Some(Family::Gen2));
+        assert_eq!(gen2, "Wave · LightWave · id 4 (gen2)");
+        assert!(gen2.starts_with("Wave · LightWave"), "nome do fornecedor e do codec antes do id");
+        // Sem família, a identidade continua; o id não é adivinhado.
+        let unknown = entry.identity_label(None);
+        assert_eq!(unknown, "Wave · LightWave");
+        assert!(!unknown.contains("id "));
     }
 
     #[test]

@@ -1715,6 +1715,33 @@ impl eframe::App for GuiApp {
         self.nav_panel(ctx);
 
         let theme = self.theme;
+        // Vendor-sense advisory: below 1280×720 the layout scrolls; the banner
+        // says so and disables nothing.
+        if let Some(warning) = window_warning(ctx.screen_rect().size()) {
+            let p = theme.palette;
+            egui::TopBottomPanel::top("janela-pequena")
+                .frame(
+                    egui::Frame::new()
+                        .fill(p.surface)
+                        .stroke(Stroke::new(1.0_f32, p.border))
+                        .inner_margin(egui::Margin {
+                            left: 16,
+                            right: 16,
+                            top: 4,
+                            bottom: 4,
+                        }),
+                )
+                .show(ctx, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        widgets::pill(ui, &theme, "janela pequena", PillTone::Info);
+                        ui.label(
+                            RichText::new(&warning)
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                    });
+                });
+        }
         // One borderless line at the very foot of the content area — the old
         // 44 px status bar is gone, the text just lives here.
         let footer_frame = egui::Frame::new()
@@ -1797,6 +1824,29 @@ pub(crate) fn sim(on: bool) -> &'static str {
     } else {
         "não"
     }
+}
+
+/// Smallest window the vendor app draws without a warning: below 1280×720 it
+/// tells the operator that some panels are cut or scroll.
+pub const MIN_WINDOW: (f32, f32) = (1280.0, 720.0);
+
+/// The banner line for a window below [`MIN_WINDOW`], or `None` when the
+/// window is large enough.
+///
+/// It is an *advisory*, matching the vendor's: the text says the operation
+/// continues, and nothing in the window is disabled by it.
+pub fn window_warning(size: egui::Vec2) -> Option<String> {
+    if size.x >= MIN_WINDOW.0 && size.y >= MIN_WINDOW.1 {
+        return None;
+    }
+    Some(format!(
+        "Janela menor que {}×{} (agora {}×{}). Como no app do fornecedor, alguns painéis \
+         aparecem cortados ou com rolagem; isto é só um aviso — nada é bloqueado.",
+        MIN_WINDOW.0 as u32,
+        MIN_WINDOW.1 as u32,
+        size.x.max(0.0) as u32,
+        size.y.max(0.0) as u32
+    ))
 }
 
 pub(crate) fn plan_frame(plan: &WritePlan) -> String {

@@ -367,6 +367,17 @@ impl SchemaStore {
         self.schemas.iter_mut().find(|schema| schema.id == id)
     }
 
+    /// Whether the schema already holds a draft that differs from `draft`.
+    ///
+    /// The global save reads this before writing: a schema whose six fields
+    /// are already the draft needs one gesture; one with other values needs
+    /// the explicit second click, so nothing is overwritten silently.
+    pub fn holds_other_draft(&self, id: u32, draft: &SchemaDraft) -> bool {
+        self.schema(id)
+            .map(|schema| schema.draft != *draft)
+            .unwrap_or(false)
+    }
+
     /// Replace a schema's draft and mark the library dirty.
     pub fn set_draft(&mut self, id: u32, draft: SchemaDraft) -> Result<(), String> {
         let schema = self

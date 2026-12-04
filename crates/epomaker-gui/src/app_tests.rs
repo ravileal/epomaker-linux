@@ -76,6 +76,23 @@ mod tests {
         assert_eq!(plan_frame(&plan), "perfil 1 · tecla 12");
     }
 
+    /// The small-window banner is the vendor's minimum: 1280×720 is fine, one
+    /// pixel under on either side raises the advisory, and the text never says
+    /// the operation is blocked.
+    #[test]
+    fn a_small_window_raises_the_vendor_advisory_without_blocking() {
+        assert!(window_warning(egui::vec2(1280.0, 720.0)).is_none());
+        assert!(window_warning(egui::vec2(1920.0, 1080.0)).is_none());
+
+        for size in [egui::vec2(1279.0, 720.0), egui::vec2(1280.0, 719.0), egui::vec2(900.0, 600.0)] {
+            let line = window_warning(size).expect("abaixo do mínimo");
+            assert!(line.contains("1280×720"), "{line}");
+            assert!(line.contains("nada é bloqueado"), "{line}");
+            assert!(line.contains("aviso"), "{line}");
+        }
+        assert_eq!(MIN_WINDOW, (1280.0, 720.0));
+    }
+
     /// Every unverified screen stays behind the switch; the verified one does
     /// not need it.
     #[test]
@@ -636,6 +653,41 @@ mod tests {
         ));
     }
 
+    /// A tabela de parâmetros só tem os seis campos do modelo, e o filtro
+    /// reduz por nome, faixa ou nota, sem inventar linha nenhuma.
+    #[test]
+    fn the_generic_parameter_table_lists_only_model_fields_and_filters() {
+        use crate::settings_page::{setting_fields, SETTING_FIELDS};
+        assert_eq!(SETTING_FIELDS.len(), 6);
+        let kinds: Vec<crate::settings::SettingKind> =
+            SETTING_FIELDS.iter().map(|spec| spec.kind).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                crate::settings::SettingKind::Profile,
+                crate::settings::SettingKind::Debounce,
+                crate::settings::SettingKind::Sleep,
+                crate::settings::SettingKind::AutoOs,
+                crate::settings::SettingKind::KbOption,
+                crate::settings::SettingKind::ReportRate,
+            ],
+            "as seis linhas são os seis campos que o modelo lê e escreve"
+        );
+
+        assert_eq!(setting_fields("").len(), 6, "filtro vazio mostra todos");
+        assert_eq!(setting_fields("   ").len(), 6);
+        let debounce = setting_fields("DEBOUNCE");
+        assert_eq!(debounce.len(), 1);
+        assert_eq!(debounce[0].kind, crate::settings::SettingKind::Debounce);
+        assert_eq!(setting_fields("ms")[0].kind, crate::settings::SettingKind::Debounce);
+        assert_eq!(
+            setting_fields("gen2")[0].kind,
+            crate::settings::SettingKind::ReportRate,
+            "a nota também filtra"
+        );
+        assert!(setting_fields("campo que não existe").is_empty());
+    }
+
     #[test]
     fn a_refused_field_keeps_dash_while_a_read_one_shows_its_value() {
         let mut app = GuiApp::for_test();
@@ -663,6 +715,22 @@ mod tests {
         assert_eq!(view.source, Source::Capture);
         assert!(view.read_any());
         assert_ne!(mouse_before_text(&view, Field::Dpi), "—");
+    }
+
+    /// O rascunho do "salvar esquema completo" leva as seis áreas, inclusive
+    /// sleep e KB option, que os cartões por área não editam.
+    #[test]
+    fn the_complete_schema_draft_carries_all_six_settings_areas() {
+        let view = SettingsView::fixture();
+        let draft = view.schema_draft();
+        assert_eq!(draft.profile, view.draft.profile);
+        assert_eq!(draft.debounce, view.draft.debounce);
+        assert_eq!(draft.sleep, view.draft.sleep);
+        assert_eq!(draft.auto_os, view.draft.auto_os);
+        assert_eq!(draft.kboption, view.draft.kboption);
+        assert_eq!(draft.report_rate, view.draft.rate.map(|rate| rate.index()));
+        assert_eq!(draft.sleep.time_bt, 120, "sleep vai junto");
+        assert_eq!(draft.report_rate, Some(3), "report rate vai junto");
     }
 
     #[test]
@@ -1012,6 +1080,67 @@ mod tests {
             Some([0x10, 0x20, 0x30])
         );
         assert_eq!(app.pages.screen.art_name, "Teste App");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A parada de animação, o cabeçalho e o contador de slots pintam juntos,
+    /// sem backend e sem HID, com a lacuna de laço declarada na própria seção.
+    #[test]
+    fn the_animation_timing_and_the_slot_counter_paint_on_the_screen_tab() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::ScreenDemo);
+        app.tab = Tab::Screen;
+        app.advanced = true;
+        app.pages.screen.perkey.paint(1, [0x10, 0x20, 0x30]);
+        let layer = app.pages.screen.perkey.add_layer().expect("camada");
+        app.pages.screen.perkey.paint(2, [0x40, 0x50, 0x60]);
+        assert_eq!(
+            app.pages.screen.perkey.frames()[0].filled_in_layer(layer),
+            Some(1)
+        );
+        paint(&mut app, |app, ui| app.screen_tab(ui));
+        // O estado sobrevive ao frame: nenhum contador zerou o desenho.
+        assert_eq!(
+            app.pages.screen.perkey.frames()[0].filled_in_layer(0),
+            Some(1)
+        );
+        assert!(crate::screen::set_timing(4, 40).line().contains("25.0 fps"));
+    }
+
+    /// A tabela de parâmetros e o cartão de esquema completo pintam com o
+    /// estado da página (sem tocar no arquivo real do usuário).
+    #[test]
+    fn the_generic_parameters_and_the_global_save_paint() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Settings;
+        app.advanced = true;
+        app.ensure_settings_view();
+        paint(&mut app, |app, ui| app.settings_tab(ui));
+        assert!(app
+            .pages
+            .settings
+            .settings_view
+            .as_ref()
+            .map(|view| view.read_any())
+            .unwrap_or(false));
+
+        let dir = std::env::temp_dir().join(format!(
+            "epomaker-gui-global-paint-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        app.tab = Tab::LocalSettings;
+        app.pages.localsettings.schemas =
+            crate::localschemas::SchemaStore::empty(dir.join("schemas.json"));
+        app.pages.localsettings.schemas_loaded = true;
+        let id = app.pages.localsettings.schemas.create("Pintura").unwrap();
+        app.pages.localsettings.select_schema(id);
+        paint(&mut app, |app, ui| app.localsettings_tab(ui));
+        // O primeiro clique arma, o segundo grava: o cartão existe e o estado
+        // da página continua consistente depois do frame.
+        assert!(app.pages.localsettings.global_arm.is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 

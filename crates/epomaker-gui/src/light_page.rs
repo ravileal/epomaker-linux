@@ -358,6 +358,19 @@ pub struct EffectOption {
     pub pt: &'static str,
 }
 
+impl EffectOption {
+    /// The literal pair the PT label alone does not carry: the vendor's
+    /// English name, the codec key and the wire id. Never a bare `id N`.
+    pub fn pair_label(&self) -> String {
+        format!(
+            "{} · {} · id {}",
+            self.effect.en(),
+            self.effect.key(),
+            self.id
+        )
+    }
+}
+
 /// PT-BR label for one codec variant. A new variant in the codec is a compile
 /// error here, so the screen can never silently drop an effect.
 pub fn effect_pt(effect: CodecEffect) -> &'static str {
@@ -2037,13 +2050,24 @@ impl LightPage {
                 ui.add_enabled_ui(enabled, |ui| {
                     egui::ComboBox::from_id_salt("luz-efeito")
                         .width(320.0)
-                        .selected_text(effect_label(field_family, self.draft.effect))
+                        .selected_text(match CodecEffect::from_id(
+                            field_family,
+                            self.draft.effect,
+                        ) {
+                            Ok(effect) => format!(
+                                "{} · {} · id {}",
+                                effect_pt(effect),
+                                effect.key(),
+                                self.draft.effect
+                            ),
+                            Err(_) => effect_label(field_family, self.draft.effect),
+                        })
                         .show_ui(ui, |ui| {
                             for option in effect_options(field_family) {
                                 if ui
                                     .selectable_label(
                                         self.draft.effect == option.id,
-                                        format!("{:02} · {}", option.id, option.pt),
+                                        format!("{} · {}", option.pt, option.pair_label()),
                                     )
                                     .clicked()
                                 {
@@ -2530,7 +2554,7 @@ impl LightPage {
                     ui.label(
                         RichText::new(format!(
                             "{} · velocidade {}/4 · brilho {}/4 ({}) · {} · hash {:016x}",
-                            entry.effect.en(),
+                            entry.identity_label(family),
                             entry.speed,
                             entry.brightness,
                             brightness_name(entry.brightness),
@@ -3669,6 +3693,17 @@ mod tests {
                     option.pt
                 );
                 assert_eq!(effect_label(family, option.id), option.pt);
+                // O par literal vai junto do rótulo PT: fornecedor + codec + id.
+                let pair = option.pair_label();
+                assert_eq!(
+                    pair,
+                    format!("{} · {} · id {}", option.effect.en(), option.effect.key(), option.id)
+                );
+                assert!(pair.contains("id "), "{pair}");
+                assert!(
+                    !pair.starts_with("id "),
+                    "o id nunca aparece sozinho: {pair}"
+                );
             }
             assert_eq!(labels.len(), EFFECT_COUNT as usize);
         }

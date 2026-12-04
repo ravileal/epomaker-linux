@@ -34,6 +34,9 @@ pub(crate) struct LocalSettingsPage {
     pub(crate) schema_name: String,
     pub(crate) schema_description: String,
     pub(crate) schema_status: Option<(bool, String)>,
+    /// The schema the "salvar esquema completo" button is armed for: the first
+    /// click arms, the second writes. `None` = nothing armed.
+    pub(crate) global_arm: Option<u32>,
     /// The schema file has been read once (a missing file is an empty library).
     pub(crate) schemas_loaded: bool,
 }
@@ -58,6 +61,7 @@ impl Default for LocalSettingsPage {
             schema_name: String::new(),
             schema_description: String::new(),
             schema_status: None,
+            global_arm: None,
             schemas_loaded: false,
         }
     }
@@ -556,6 +560,209 @@ impl LocalSettingsPage {
         }
         None
     }
+
+    /// One line with the six areas the complete save stores, so the operator
+    /// sees exactly what leaves the per-area cards behind.
+    pub(crate) fn schema_draft_line(&self, draft: &crate::localschemas::SchemaDraft) -> String {
+        format!(
+            "perfil {} · debounce {} ms · sleep BT {}/2.4G {}/repouso BT {}/repouso 2.4G {} min · \
+             auto-OS {} · KB option {:?} · report rate {}",
+            draft.profile + 1,
+            draft.debounce,
+            draft.sleep.time_bt,
+            draft.sleep.time_24,
+            draft.sleep.deep_bt,
+            draft.sleep.deep_24,
+            if draft.auto_os { "ligado" } else { "desligado" },
+            draft.kboption.system,
+            draft
+                .report_rate
+                .map(|index| index.to_string())
+                .unwrap_or_else(|| "—".to_string()),
+        )
+    }
+
+    /// The one button that saves the **complete** schema — all six areas the
+    /// model reads and writes — into the same [`SchemaStore`].
+    ///
+    /// It takes two gestures: the first arms, the second writes. A schema that
+    /// already holds another draft says so before arming, so nothing is
+    /// overwritten without the explicit second click. Returns `true` when the
+    /// file was actually rewritten.
+    pub(crate) fn global_save_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        draft: Option<&crate::localschemas::SchemaDraft>,
+        read_ready: bool,
+    ) -> bool {
+        let p = theme.palette;
+        self.ensure_schemas_loaded();
+        let mut wrote = false;
+        widgets::card(
+            ui,
+            theme,
+            "Salvar esquema completo",
+            Some("as seis áreas do modelo no mesmo SchemaStore · confirmação em dois gestos"),
+            |ui| {
+                let Some(draft) = draft else {
+                    ui.label(
+                        RichText::new(
+                            "sem rascunho de ajustes: abra a aba Ajustes e leia os campos antes \
+                             de salvar o esquema completo",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                    );
+                    return;
+                };
+                if !read_ready {
+                    ui.label(
+                        RichText::new(
+                            "nada lido da placa: o esquema completo só grava valores que vieram \
+                             de uma leitura; use \"Ler ajustes\" antes",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                    );
+                    return;
+                }
+                let Some(id) = self.schema_selected else {
+                    ui.label(
+                        RichText::new(
+                            "crie ou selecione um esquema nomeado acima: o esquema completo é \
+                             gravado no mesmo arquivo da biblioteca",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                    );
+                    return;
+                };
+                let Some(schema_name) = self.schemas.schema(id).map(|schema| schema.name.clone())
+                else {
+                    ui.label(
+                        RichText::new("o esquema selecionado não existe mais; selecione outro")
+                            .size(theme.type_scale.small)
+                            .color(p.warn),
+                    );
+                    return;
+                };
+                let others = self.schemas.holds_other_draft(id, draft);
+                ui.label(
+                    RichText::new(self.schema_draft_line(draft))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                );
+                if others {
+                    ui.label(
+                        RichText::new(format!(
+                            "\"{schema_name}\" já tem outro rascunho: o segundo gesto o substitui",
+                        ))
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                    );
+                } else {
+                    ui.label(
+                        RichText::new(format!(
+                            "\"{schema_name}\" já tem exatamente este rascunho: o segundo gesto \
+                             regrava o arquivo",
+                        ))
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                    );
+                }
+                let armed = self.global_arm == Some(id);
+                let label = if armed {
+                    "Confirmar: gravar o esquema completo (2/2)…".to_string()
+                } else if others {
+                    "Salvar esquema completo… (1/2, substitui o rascunho atual)".to_string()
+                } else {
+                    "Salvar esquema completo… (1/2)".to_string()
+                };
+                if ui
+                    .button(label)
+                    .on_hover_text(
+                        "grava perfil, debounce, sleep, auto-OS, KB option e report rate no \
+                         mesmo esquema nomeado; nada é enviado à placa",
+                    )
+                    .clicked()
+                {
+                    wrote = self.global_save_step(id, draft);
+                }
+                if let Some((ok, text)) = &self.schema_status {
+                    ui.add_space(theme.spacing.xs);
+                    ui.label(
+                        RichText::new(text)
+                            .size(theme.type_scale.micro)
+                            .color(if *ok { p.text_muted } else { p.danger }),
+                    );
+                }
+            },
+        );
+        wrote
+    }
+
+    /// One gesture of the two-step global save: the first call arms the
+    /// selected schema and returns `false`; the second writes the complete
+    /// draft and returns `true` only when the file changed.
+    ///
+    /// Extracted from the card so the guard is testable without a Ui: nothing
+    /// is written on the arming click.
+    pub(crate) fn global_save_step(
+        &mut self,
+        id: u32,
+        draft: &crate::localschemas::SchemaDraft,
+    ) -> bool {
+        let Some(schema_name) = self.schemas.schema(id).map(|schema| schema.name.clone()) else {
+            self.global_arm = None;
+            self.schema_status = Some((
+                false,
+                "o esquema selecionado não existe mais; selecione outro".to_string(),
+            ));
+            return false;
+        };
+        if self.global_arm != Some(id) {
+            self.global_arm = Some(id);
+            self.schema_status = Some((
+                true,
+                format!(
+                    "primeiro gesto: clique de novo para gravar as seis áreas em \"{schema_name}\""
+                ),
+            ));
+            return false;
+        }
+        self.global_arm = None;
+        match self.schemas.set_draft(id, draft.clone()) {
+            Ok(()) => match self.schemas.autosave() {
+                Ok(changed) => {
+                    self.schema_status = Some(if changed {
+                        (
+                            true,
+                            format!(
+                                "esquema completo gravado em \"{schema_name}\": seis áreas no \
+                                 mesmo arquivo"
+                            ),
+                        )
+                    } else {
+                        (
+                            true,
+                            "o esquema já tinha exatamente este rascunho; nada mudou no arquivo"
+                                .to_string(),
+                        )
+                    });
+                    changed
+                }
+                Err(error) => {
+                    self.schema_status = Some((false, error));
+                    false
+                }
+            },
+            Err(error) => {
+                self.schema_status = Some((false, error));
+                false
+            }
+        }
+    }
 }
 
 impl GuiApp {
@@ -568,6 +775,22 @@ impl GuiApp {
         let advanced = self.advanced;
         let job_busy = self.job.is_some();
         let mut do_import = false;
+        // O rascunho completo vem dos Ajustes; o botão global só grava o que
+        // veio de uma leitura (a fixture de demo conta como fonte declarada).
+        self.ensure_settings_view();
+        let settings_draft = self
+            .pages
+            .settings
+            .settings_view
+            .as_ref()
+            .map(|view| view.schema_draft());
+        let settings_ready = self
+            .pages
+            .settings
+            .settings_view
+            .as_ref()
+            .map(|view| view.read_any())
+            .unwrap_or(false);
         let schema_write: Option<(String, crate::localschemas::SchemaDraft)>;
         {
         let page = &mut self.pages.localsettings;
@@ -825,6 +1048,9 @@ impl GuiApp {
         schema_write = page.schemas_card(ui, &theme);
 
         ui.add_space(theme.spacing.md);
+        page.global_save_card(ui, &theme, settings_draft.as_ref(), settings_ready);
+
+        ui.add_space(theme.spacing.md);
         if let Some((ok, text)) = &page.last {
             ui.label(
                 RichText::new(text)
@@ -936,6 +1162,58 @@ mod tests {
         assert!(page.files.is_empty());
         assert!(page.selected.is_none());
         assert!(!page.overwrite, "sobrescrever nunca vem ligado");
+    }
+
+    /// O salvar global exige dois gestos: o primeiro arma e não toca no disco;
+    /// o segundo grava as seis áreas no mesmo SchemaStore.
+    #[test]
+    fn the_global_save_needs_two_gestures_and_writes_every_area() {
+        let dir = scratch("global-save");
+        let path = dir.join("schemas.json");
+        let mut page = LocalSettingsPage::default();
+        page.schemas = crate::localschemas::SchemaStore::empty(path.clone());
+        page.schemas_loaded = true;
+        let id = page.schemas.create("Completo").expect("cria");
+        page.select_schema(id);
+
+        let mut draft = crate::localschemas::SchemaDraft::default();
+        draft.profile = 3;
+        draft.debounce = 21;
+        draft.sleep.time_bt = 15;
+        draft.auto_os = false;
+        draft.kboption.wasd_swap = true;
+        draft.report_rate = Some(2);
+
+        // Primeiro gesto: arma, status pede o segundo, arquivo intacto.
+        assert!(!page.global_save_step(id, &draft));
+        assert_eq!(page.global_arm, Some(id));
+        assert!(!path.exists(), "o primeiro gesto não toca no disco");
+        assert_ne!(page.schemas.schema(id).unwrap().draft, draft);
+        assert!(page
+            .schema_status
+            .as_ref()
+            .map(|(_, text)| text.contains("clique de novo"))
+            .unwrap_or(false));
+
+        // Segundo gesto: grava o esquema completo no mesmo arquivo.
+        assert!(page.global_save_step(id, &draft));
+        assert_eq!(page.global_arm, None);
+        assert!(path.exists());
+        let loaded = crate::localschemas::SchemaStore::load(path.clone()).unwrap();
+        let stored = &loaded.schema(id).unwrap().draft;
+        assert_eq!(*stored, draft);
+        assert_eq!(stored.profile, 3);
+        assert_eq!(stored.debounce, 21);
+        assert_eq!(stored.sleep.time_bt, 15, "sleep vai junto");
+        assert!(stored.kboption.wasd_swap, "KB option vai junto");
+        assert_eq!(stored.report_rate, Some(2), "report rate vai junto");
+
+        // O rótulo de uma linha mostra as seis áreas.
+        let line = page.schema_draft_line(&draft);
+        for token in ["perfil", "debounce", "sleep", "auto-OS", "KB option", "report rate"] {
+            assert!(line.contains(token), "{line}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
