@@ -546,6 +546,122 @@ SWITCH_MISSING = ("MISSING", None,
 
 M_TAB = {"MISSING": "MISSING", "PARTIAL": "PARTIAL", "COVERED": "COVERED"}
 
+# --------------------------------------------------------------------------
+# (6b) rótulos do dicionário do fornecedor sem switchType publicado.
+#
+# O enum `Fk` do driver (index.e985458e.js:40) publica exatamente 136 nomes de
+# switchType, cada um com um id numérico; o campo `switch_types` de um registro
+# de modelo carrega esses ids, nunca um nome livre. Um rótulo do dicionário que
+# não é membro desse enum não tem switchType nem campo a que se ligar — ligar
+# um id "parecido" seria inventar o par.
+#
+# A ausência é conferida a cada execução, não afirmada: se o nome entrar no
+# enum (o fornecedor publicar o switchType), a regra não se aplica e o item
+# volta a ser avaliado pelas tabelas normais. Um nome que seja a MESMA etiqueta
+# sem o sufixo genérico (`紫焰` x `紫焰磁轴`) tem par real: fica ABERTO com o
+# par nomeado, porque a decisão de ligá-lo não é desta tabela.
+VENDOR_DRIVER = os.path.join(
+    ROOT, "re/vendor/app_v4/resources/app/dist/js/index.e985458e.js")
+VENDOR_DRIVER_LINE = 40
+SWITCH_TYPE_BLOCK = "var Fk="
+_SWITCH_ENUM_CACHE = []
+
+
+def _switch_enum():
+    """{nome: id} dos 136 switchTypes, lido do enum `Fk` agora (ou None)."""
+    if _SWITCH_ENUM_CACHE:
+        return _SWITCH_ENUM_CACHE[0]
+    try:
+        text = open(VENDOR_DRIVER, encoding="utf-8", errors="replace").read()
+    except OSError:
+        return None
+    lines = text.split("\n")
+    if len(lines) < VENDOR_DRIVER_LINE:
+        return None
+    line = lines[VENDOR_DRIVER_LINE - 1]
+    start = line.find(SWITCH_TYPE_BLOCK)
+    if start < 0:
+        return None
+    end = line.find("(Fk||{})", start)
+    if end < 0:
+        return None
+    members = re.findall(r'e\[e\.([^=\]]+)=(\d+)\]="([^"]*)"', line[start:end])
+    enum = {name: int(value) for name, value, _text in members}
+    _SWITCH_ENUM_CACHE.append(enum)
+    return enum
+
+
+def _switch_core(name):
+    """Nome sem o sufixo genérico (轴/磁轴/开关/switch/axis/magnetic)."""
+    return re.sub(r"(磁轴|开关|轴|switch|axis|magnetic)$", "", name.strip(), flags=re.I)
+
+
+# As 16 chaves do dicionário que nomeiam switch/axis sem switchType publicado.
+UNPUBLISHED_SWITCH_KEYS = {
+    "全POM万磁王轴", "触底磁轴", "璃晶磁轴", "翠玉", "Epomaker赤霄磁轴", "海木",
+    "星际磁轴PRO", "万磁Gaming", "水星磁轴", "Mi轴", "水蜜桃静音轴", "POM万磁王",
+    "紫焰", "紫星轴", "静音磁轴", "TTC兵王磁轴Pro",
+}
+# Os 4 rótulos soltos: não nomeiam switch nem campo (tecla 50%, fragmento,
+# cor de usuário, kit).
+LOOSE_DICT_KEYS = {"50", "带", "USER", "QuantumMechanicalKit"}
+
+
+def _unpublished_switch(key, source):
+    """(status, reason) para os 20 rótulos, ou None se o par existir.
+
+    `source` é o arquivo:linha do dicionário onde o nome vive (calculado no
+    main). Devolver None mantém o item nas tabelas normais — nenhum rótulo é
+    marcado por engano.
+    """
+    enum = _switch_enum()
+    if not enum or len(enum) != 136:
+        return None
+    if key in enum:  # o fornecedor publicou o switchType: não é este caso
+        return None
+    if key in LOOSE_DICT_KEYS:
+        what = {
+            "50": "chave numérica cujo valor é o fragmento ` 50 ` (rótulo de tecla 50%)",
+            "带": "chave cujo valor em inglês é vazio (fragmento de string)",
+            "USER": "chave da cor de usuário (valor `用户`/`User`)",
+            "QuantumMechanicalKit": "nome de kit (valor `Quantum Mechanical Kit`)",
+        }[key]
+        return ("OUT_OF_SCOPE",
+                "rótulo solto do dicionário do fornecedor (%s): %s; não é membro dos "
+                "%d switchTypes do driver (enum Fk, index.e985458e.js:%d) nem campo do "
+                "registro de device (switch_types só carrega id de 0 a 157), e nenhum "
+                "SET/GET o nomeia — não há switchType nem campo a ligar"
+                % (source, what, len(enum), VENDOR_DRIVER_LINE))
+    if key not in UNPUBLISHED_SWITCH_KEYS:
+        return None
+    core = _switch_core(key)
+    pair = sorted(
+        (name, value) for name, value in enum.items() if _switch_core(name) == core
+    )
+    if pair:
+        name, value = pair[0]
+        return ("MISSING",
+                "rótulo do dicionário do fornecedor (%s) tem par real no catálogo "
+                "(switchType%d, %s, switch_catalog.rs); a chave só omite o sufixo "
+                "genérico e a regra não liga por aproximação — fica aberto para "
+                "decisão explícita" % (source, value, name))
+    near = sorted(
+        (name, value) for name, value in enum.items() if key in name or name in key
+    )
+    near_text = ""
+    if near:
+        name, value = near[0]
+        near_text = (
+            "o membro mais próximo é %s (id %d), que nomeia outro produto; " % (name, value)
+        )
+    return ("OUT_OF_SCOPE",
+            "nome de switch do dicionário do fornecedor (%s) sem switchType publicado: "
+            "não é membro dos %d switchTypes do driver (enum Fk, "
+            "index.e985458e.js:%d), %snenhum registro de modelo publica switch_types "
+            "com este nome e nenhum SET/GET o nomeia — não existe switchType nem campo "
+            "correspondente a ligar"
+            % (source, len(enum), VENDOR_DRIVER_LINE, near_text))
+
 # Recuo por arma (弹方案): a aba Recuo (recoil_page.rs) edita os 16 slots e
 # monta as páginas 0x09/0x89; o que continua fora é o keycode Gun Switch do
 # fornecedor, que não existe na tabela de 126 do codec.
@@ -1677,7 +1793,77 @@ CURRENT_RULES = [
       "editar é escolher outro valor no slot; a tela tem desfazer/refazer do "
       "rascunho (undo_screen/redo_screen), o keymap não")),
 ]
-RULES = (CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_RULES
+# --------------------------------------------------------------------------
+# (7) regras por símbolo da onda nova: descoberta (fases/overlay/estado vazio),
+# nota de pareamento, escala de brilho/velocidade, bloqueio do power save, som
+# de clique e simulação do teste cru. Vêm ANTES de todas as tabelas: cada uma
+# cita o símbolo que existe hoje, e o veredito velho da tela ("sem overlay",
+# "sem som", "a simulação não existe") não pode vencer o controle que já existe.
+SYMBOL_RULES = [
+    # ---- descoberta: fases, overlay e estado vazio
+    (r"^Device is not connected$",
+     ("COVERED", ours_symbol("discovery.rs", "pub const EMPTY"),
+      "o painel de descoberta tem estado vazio próprio (discovery::DiscoveryPhase/"
+      "EmptyState::EMPTY e empty_card: 'Nenhum dispositivo compatível no HID' com o "
+      "que fazer); a fase DiscoveryPhase::Failed mostra o motivo da enumeração "
+      "recusada e o overlay_text/covers_list cobre a lista")),
+    (r"^Connecting device, please wait$",
+     ("COVERED", ours_symbol("discovery.rs", "Conectando…"),
+      "DiscoveryPhase::Scanning cobre a lista com o overlay 'Conectando…' "
+      "(overlay_text/covers_list) enquanto a enumeração do HID roda")),
+    (r"^Detected device, auto connecting, please wait",
+     ("PARTIAL", ours_symbol("discovery.rs", "Conectando…"),
+      "o overlay de enumeração existe (DiscoveryPhase::Scanning, 'Conectando…'), mas "
+      "nada conecta sozinho: a varredura só lê interfaces e ler/gravar vira job na "
+      "barra")),
+    # ---- pareamento: tom do link e nota do cartão
+    (r"^2\.4G device is not connected$|^Bluetooth device is not connected$|"
+     r"^The selected receiver has not detected.*|"
+     r"^The selected Bluetooth device has not detected.*",
+     ("COVERED", ours_symbol("wireless_page.rs", "pub fn pairing_note"),
+      "wireless_page::pairing_note monta a nota do cartão a partir do slot lido: "
+      "LinkTone::Missing diz que o receptor 2.4G/Bluetooth não detectou o pareado e o "
+      "detalhe mostra os bytes esperados; o byte do 0x8F continua cru, nunca vira "
+      "'pareado'")),
+    # ---- escala qualitativa de brilho e velocidade
+    (r"^(Dark|Bright)$",
+     ("COVERED", ours_symbol("qualitative.rs", "pub fn brightness_scale"),
+      "brilho é o campo 0..=4 da aba Iluminação e qualitative::brightness_scale "
+      "oferece Baixa/Média/Alta apontando para 0/2/4, com o nível numérico ao lado")),
+    (r"^(Slow|Fast)$",
+     ("COVERED", ours_symbol("qualitative.rs", "pub fn speed_scale"),
+      "velocidade é o mesmo campo 0..=4 e qualitative::speed_scale oferece "
+      "Baixa/Média/Alta apontando para 0/2/4, com o nível numérico ao lado")),
+    # ---- power save bloqueia a edição de luz
+    (r"^Power Saving Mode$",
+     ("COVERED", ours_symbol("light_page.rs", "pub fn power_save_lock"),
+      "o power save é lido (0x85 no gen2) e escrito no yc500 (0x06, PowerSavePlan); "
+      "quando a leitura diz ligado, power_save_lock bloqueia a escrita de luz")),
+    (r"^Power saving mode does not allow setting light effects$",
+     ("COVERED", ours_symbol("light_page.rs", "POWER_SAVE_EDIT_LOCK"),
+      "o bloqueio é o literal POWER_SAVE_EDIT_LOCK, aplicado por power_save_lock em "
+      "todos os caminhos de escrita de luz (opções, efeito, cor por tecla)")),
+    # ---- som de clique do teste
+    (r"^(Turn on sound effects|Turn off sound effects)$",
+     ("COVERED", ours_symbol("clicksound.rs", "pub fn controls"),
+      "a página de teste tem o switch 'som de clique' (rawtest_page::sound → "
+      "clicksound::ClickSound/controls): ClickSound::probe escolhe Player "
+      "(canberra-gtk-play ou paplay/pw-play com SYSTEM_BELL), o beep é limitado por "
+      "MIN_GAP_MS e a ausência de player vira ABSENT; a escolha persiste em "
+      "prefs_path()")),
+    # ---- simulação do teste cru
+    (r"^(Simulation Settings|Simulation Test)$",
+     ("COVERED", ours_symbol("rawtest_page.rs", "pub simulate"),
+      "o teste de teclado/mouse tem o modo 'simulação' (rawtest_page::simulate) que "
+      "injeta linhas de simulation::SimStep/script/inject/presses, marcadas como "
+      "sintéticas na coluna Origem (rawinput::RawEvent.synthetic)")),
+    (r"^Stop Test$",
+     ("COVERED", ours_symbol("rawtest_page.rs", "\"Parar\""),
+      "o cartão do teste tem 'Parar' (para de escutar) e 'Limpar' (zera o log); o "
+      "mesmo painel serve teclado e mouse")),
+]
+
+RULES = (SYMBOL_RULES + CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_RULES
          + CATALOG_RULES + USAGE_RULES + LIGHT_RULES + CORRECTIONS + KEYCODE_RULES + [
     # ---- keycodes whose English name collides with an out-of-scope word ----
     (r"^Email$|^Mail$|^Switch to Windows$|^Switch to macOS$|^Switch to Android$|^System switch$|"
@@ -2261,13 +2447,17 @@ KEY_DECISIONS = {
 }
 
 
-def classify(key, english):
+def classify(key, english, source):
     """(status, ours, reason, matched, lost).
 
     `lost` marca a regra que casou a chave mas cujo literal desapareceu do nosso
     fonte: o item fica MISSING (nunca uma linha morta) e a chave vai para a lista
     de sondas mortas do relatório.
     """
+    unpublished = _unpublished_switch(key, source)
+    if unpublished is not None:
+        status, reason = unpublished
+        return status, None, reason, True, False
     haystack = key + "\n" + english
     if key in KEY_DECISIONS:
         status, _our_ref, reason = KEY_DECISIONS[key]
@@ -2365,7 +2555,7 @@ def main():
                     break
         if not source:
             raise SystemExit("chave sem arquivo de origem: %r" % key)
-        status, our, reason, matched, lost = classify(key, english)
+        status, our, reason, matched, lost = classify(key, english, source)
 
         base = slugify(english) or slugify(key) or ("k" + hashlib.sha1(key.encode()).hexdigest()[:8])
         item_id = "string." + base
