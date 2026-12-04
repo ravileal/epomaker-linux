@@ -8,12 +8,12 @@ Documento gerado por `tools/merge-coverage.py` a partir dos oito JSONL de `re/an
 
 | status | itens |
 |---|---:|
-| COVERED | 1770 |
-| PARTIAL | 791 |
-| MISSING | 602 |
+| COVERED | 1852 |
+| PARTIAL | 721 |
+| MISSING | 590 |
 | OUT_OF_SCOPE | 837 |
 
-Lacuna real (**MISSING + PARTIAL**): **1393** itens (602 MISSING + 791 PARTIAL), **44.0%** do total sem os OUT_OF_SCOPE (1393/3163).
+Lacuna real (**MISSING + PARTIAL**): **1311** itens (590 MISSING + 721 PARTIAL), **41.5%** do total sem os OUT_OF_SCOPE (1311/3163).
 
 ## Por arquivo (8 camadas)
 
@@ -23,10 +23,10 @@ Lacuna real (**MISSING + PARTIAL**): **1393** itens (602 MISSING + 791 PARTIAL),
 | ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 277 | 88 | 63 | 171 |
 | service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 33 | 6 | 0 | 57 |
 | format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 26 | 14 | 1 | 22 |
-| field | [field.jsonl](../re/analysis/coverage/field.jsonl) | 66 | 31 | 22 | 13 | 0 |
+| field | [field.jsonl](../re/analysis/coverage/field.jsonl) | 66 | 42 | 23 | 1 | 0 |
 | wire | [wire.jsonl](../re/analysis/coverage/wire.jsonl) | 285 | 17 | 240 | 9 | 19 |
 | route | [route.jsonl](../re/analysis/coverage/route.jsonl) | 19 | 10 | 3 | 1 | 5 |
-| model | [model.jsonl](../re/analysis/coverage/model.jsonl) | 1283 | 1212 | 71 | 0 | 0 |
+| model | [model.jsonl](../re/analysis/coverage/model.jsonl) | 1283 | 1283 | 0 | 0 | 0 |
 
 ## Por camada declarada na linha
 
@@ -36,8 +36,8 @@ Lacuna real (**MISSING + PARTIAL**): **1393** itens (602 MISSING + 791 PARTIAL),
 | field | 34 | 20 | 14 | 0 | 0 |
 | format | 15 | 5 | 3 | 1 | 6 |
 | iede | 9 | 0 | 1 | 0 | 8 |
-| interaction | 15 | 1 | 2 | 12 | 0 |
-| model | 1283 | 1212 | 71 | 0 | 0 |
+| interaction | 15 | 12 | 3 | 0 | 0 |
+| model | 1283 | 1283 | 0 | 0 | 0 |
 | persist | 13 | 5 | 4 | 0 | 4 |
 | route | 19 | 10 | 3 | 1 | 5 |
 | serialvalid | 16 | 6 | 6 | 0 | 4 |
@@ -55,23 +55,6 @@ Lacuna real (**MISSING + PARTIAL**): **1393** itens (602 MISSING + 791 PARTIAL),
 
 - `format.mp3` (.mp3) — som de clique do teclado virtual; não embarcamos áudio nem tocamos som
 
-### interaction
-
-**interações de tela (`ui.json`)** — 12 itens
-
-- `interaction.arrow_increment_numeric` (setas ↑/↓ incrementam input numérico) — nenhum handler de seta; o campo numérico muda por arrasto ou texto
-- `interaction.canvas_context_menu` (botão direito suprimido no canvas) — não há canvas de edição para suprimir o botão direito
-- `interaction.color_picker` (color picker (saturação/matiz/swatch)) — cor só por paleta fixa de 8 cores (DPI); sem seletor de matiz, saturação ou swatch livre
-- `interaction.drag_dks_point` (arrastar o ponto azul (DKS/动态键程) entre estágios) — não existe editor de DKS; a página magnética edita travel, lift, RT e zona morta por valor, nunca um ponto arrastável entre estágios
-- `interaction.freehand_draw` (desenho à mão livre (mousedown/move/up)) — não há canvas de desenho; a tela recebe imagem PNG/JPEG pronta
-- `interaction.macro_key_recorder` (gravador de macro captura keydown/keyup/mousedown/mouseup globais) — macro é escrito como linha de texto; não há gravador de keydown/keyup/mousedown/mouseup
-- `interaction.pagination_input` (paginação com input de página + elipses) — a lista de macros é uma grade única; não há paginação com input de página nem elipses
-- `interaction.space_drag_pan` (segurar Space + arrastar = pan do canvas) — o canvas não se move: não há pan nem atalho de Space
-- `interaction.touch_drag_color_slider` (arrastar sliders do color picker por toque) — sem color picker, não há slider de cor para arrastar por toque
-- `interaction.undo_redo_shortcut` (Ctrl+Z / Ctrl+Y desfazer/refazer) — nenhum Ctrl+Z/Ctrl+Y; a edição só tem descarte antes de confirmar
-- `interaction.wheel_canvas_zoom` (roda do mouse = zoom do canvas (escala 1..5)) — o keymap é desenhado em escala fixa; não há zoom de canvas
-- `interaction.wheel_numeric_field` (roda do mouse altera valor de campo numérico) — a roda não altera campo numérico; nenhum handler de scroll
-
 ### route
 
 **灯光协同** — 1 item
@@ -83,16 +66,16 @@ Lacuna real (**MISSING + PARTIAL**): **1393** itens (602 MISSING + 791 PARTIAL),
 **chunk `3790fc64.js`** — 11 itens
 
 - `component.3790fc64.1.Je` (Je) — luz lateral (灯带) do fornecedor: a aba Iluminação é só o LEDPARAM do teclado
-- `component.3790fc64.1.Ve` (Ve) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta a cor por tecla direto na grade, sem quadros
-- `component.3790fc64.1.Ye` (Ye) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta a cor por tecla direto na grade, sem quadros
+- `component.3790fc64.1.Ve` (Ve) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
+- `component.3790fc64.1.Ye` (Ye) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
 - `component.3790fc64.1.anonymous.2` ((anonymous)) — luz lateral (灯带) do fornecedor: a aba Iluminação é só o LEDPARAM do teclado
-- `component.3790fc64.1.e` ($e) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta a cor por tecla direto na grade, sem quadros
-- `component.3790fc64.1.he` (he) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta a cor por tecla direto na grade, sem quadros
+- `component.3790fc64.1.e` ($e) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
+- `component.3790fc64.1.he` (he) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
 - `component.3790fc64.1.n` (n) — luz lateral (灯带) do fornecedor: a aba Iluminação é só o LEDPARAM do teclado
-- `component.3790fc64.1.qe` (qe) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta a cor por tecla direto na grade, sem quadros
-- `component.3790fc64.1.render` (render) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta a cor por tecla direto na grade, sem quadros
-- `component.3790fc64.1.render.2` (render) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta a cor por tecla direto na grade, sem quadros
-- `component.3790fc64.1.render.4` (render) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta a cor por tecla direto na grade, sem quadros
+- `component.3790fc64.1.qe` (qe) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
+- `component.3790fc64.1.render` (render) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
+- `component.3790fc64.1.render.2` (render) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
+- `component.3790fc64.1.render.4` (render) — editor de imagem/animação por tecla (quadros, obras salvas) não existe; a aba pinta traço livre por tecla no canvas, sem quadros nem biblioteca de obras
 
 **chunk `4790de3e.js`** — 32 itens
 

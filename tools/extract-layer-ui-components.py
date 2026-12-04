@@ -489,7 +489,8 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
         if R_LIGHT_FRAME.search(body):
             return ("MISSING",
                     "editor de imagem/animação por tecla (quadros, obras salvas) não existe; "
-                    "a aba pinta a cor por tecla direto na grade, sem quadros", None)
+                    "a aba pinta traço livre por tecla no canvas, sem quadros "
+                    "nem biblioteca de obras", None)
         return anchored("COVERED", "formulário de efeito/velocidade/brilho/cor e presets do SET_LEDPARAM",
                         *SCREEN_ANCHOR["灯光设置"])
 

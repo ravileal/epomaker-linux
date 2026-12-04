@@ -545,47 +545,51 @@ INTERACTIONS: dict[int, dict] = {
     ),
     2: dict(
         slug="drag_dks_point",
-        status="MISSING",
-        ours=None,
-        reason="não existe editor de DKS; a página magnética edita travel, lift, "
-        "RT e zona morta por valor, nunca um ponto arrastável entre estágios",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/magnetic_page.rs", "canvas::dks_strip("),
+        reason="faixa de DKS com ponto arrastável: o ponteiro vira estágio com snap "
+        "no passo do fio e press/release ordenados",
     ),
     3: dict(
         slug="wheel_canvas_zoom",
-        status="MISSING",
-        ours=None,
-        reason="o keymap é desenhado em escala fixa; não há zoom de canvas",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/keyboard.rs", "canvas_zoom.wheel(wheel)"),
+        reason="a roda sobre a placa anda o zoom em cinco degraus (escala 1..5), "
+        "igual ao controle do fornecedor",
     ),
     4: dict(
         slug="space_drag_pan",
-        status="MISSING",
-        ours=None,
-        reason="o canvas não se move: não há pan nem atalho de Space",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/keyboard.rs", ".drag(space_held"),
+        reason="Space segurado transforma o arrasto em pan do canvas; sem Space o "
+        "arrasto continua clique na tecla",
     ),
     5: dict(
         slug="freehand_draw",
-        status="MISSING",
-        ours=None,
-        reason="não há canvas de desenho; a tela recebe imagem PNG/JPEG pronta",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/light_page.rs", "self.ink.begin("),
+        reason="traço à mão livre começa no botão pressionado e pinta toda tecla que "
+        "o ponteiro cruza",
     ),
     6: dict(
         slug="color_picker",
-        status="MISSING",
-        ours=None,
-        reason="cor só por paleta fixa de 8 cores (DPI); sem seletor de matiz, "
-        "saturação ou swatch livre",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/widgets/canvas/picker.rs", "pub fn color_picker(ui"),
+        reason="seletor próprio de matiz/saturação com rampa de matiz e swatch na aba "
+        "Iluminação",
     ),
     7: dict(
         slug="undo_redo_shortcut",
-        status="MISSING",
-        ours=None,
-        reason="nenhum Ctrl+Z/Ctrl+Y; a edição só tem descarte antes de confirmar",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/keyboard.rs", "consume_key(egui::Modifiers::CTRL, egui::Key::Z)"),
+        reason="Ctrl+Z e Ctrl+Y (e Ctrl+Shift+Z) andam a pilha de 32 edições antes de "
+        "qualquer campo de texto consumir a tecla",
     ),
     8: dict(
         slug="arrow_increment_numeric",
-        status="MISSING",
-        ours=None,
-        reason="nenhum handler de seta; o campo numérico muda por arrasto ou texto",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/widgets/canvas/numeric.rs", "pub fn arrow(&mut self"),
+        reason="↑/↓ somam um passo ao campo numérico; Shift dá dez passos",
     ),
     9: dict(
         slug="enter_escape_inline_edit",
@@ -596,35 +600,34 @@ INTERACTIONS: dict[int, dict] = {
     ),
     10: dict(
         slug="wheel_numeric_field",
-        status="MISSING",
-        ours=None,
-        reason="a roda não altera campo numérico; nenhum handler de scroll",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/widgets/canvas/numeric.rs", "pub fn wheel(&mut self, delta_y"),
+        reason="a roda sobre a caixa soma um passo (Shift dez) sem roubar o foco",
     ),
     11: dict(
         slug="macro_key_recorder",
-        status="MISSING",
-        ours=None,
-        reason="macro é escrito como linha de texto; não há gravador de "
-        "keydown/keyup/mousedown/mouseup",
+        status="PARTIAL",
+        ours=("crates/epomaker-gui/src/macro_page.rs", "canvas::recorder::capture"),
+        reason="captura in-app; hook global exigiria privilégio de sistema",
     ),
     12: dict(
         slug="canvas_context_menu",
-        status="MISSING",
-        ours=None,
-        reason="não há canvas de edição para suprimir o botão direito",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/keyboard.rs", "canvas::suppress_context_menu(ui.ctx())"),
+        reason="o botão direito sobre a placa é consumido antes de qualquer widget abrir menu",
     ),
     13: dict(
         slug="touch_drag_color_slider",
-        status="MISSING",
-        ours=None,
-        reason="sem color picker, não há slider de cor para arrastar por toque",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/widgets/canvas/picker.rs", "pub fn slider(&mut self"),
+        reason="arrastar o ponteiro na área e na barra de valor atualiza matiz, "
+        "saturação e brilho",
     ),
     14: dict(
         slug="pagination_input",
-        status="MISSING",
-        ours=None,
-        reason="a lista de macros é uma grade única; não há paginação com "
-        "input de página nem elipses",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/widgets/canvas/pager.rs", "pub fn typed(&mut self"),
+        reason="paginação com input de página limitado a 1..N, elipses e anterior/próxima",
     ),
     15: dict(
         slug="language_dropdown",
@@ -633,7 +636,6 @@ INTERACTIONS: dict[int, dict] = {
         reason="só o idioma do painel OLED tem dropdown; a interface é PT-BR fixa",
     ),
 }
-
 
 def source_of(evidence: str) -> str:
     """Primeiro `arquivo.js:linha` da evidencia, com o caminho do repositorio."""

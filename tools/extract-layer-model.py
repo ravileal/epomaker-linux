@@ -5,9 +5,11 @@
 A row in our registry is data, not support: it says the vendor published the
 model, not that the CLI can drive the board. So the per-model status is:
 
-    registered + family with a codec of ours + USB pair resolved -> COVERED
-    registered, family has no codec of ours                       -> PARTIAL
-    absent from our registry                                      -> MISSING
+    registered + family with a codec of ours + resolution path -> COVERED
+    registered, family has no codec of ours                    -> PARTIAL
+    registered, family not named by our mapping                -> PARTIAL
+    registered, codec but no resolution path                   -> PARTIAL
+    absent from our registry                                   -> MISSING
 
 The family is never typed by hand here. It comes from our own mapping,
 `crates/unknown-mapping/data/mapping.json` (`resolution.family`, keyed by
@@ -24,18 +26,23 @@ a family counts only when
     driven; and
   * the codec crate implementing it exists under `crates/`.
 
-That pair of checks is what makes `pan1080` (pan1080/pan1076 mice and one
-dongle) PARTIAL: the vendor names the family, but our `Family` enum has no
-`Pan1080` variant — `epomaker backup 3151 4026` refuses with "nenhuma família
-reversível no catálogo". The mapping also shows that many models whose *name*
-says pan1086/ry6602/ry6609/ry5088 actually carry `royuan.fea.v1` (gen2) or
-`royuan.fea.v1b` (yc500) in `protoFamily`; those are COVERED because the
-protocol family, not the silicon in the label, is what the codec speaks.
+"Resolution path" is the CLI's own, in either of its two shapes:
 
-"USB pair resolved" is the same condition the CLI needs to open a board: the
-registry row answers with a wired `(vendorId, productId)` and a `productNum`
-(the id the board returns in the `0x8F` reply), and the model id is that
-`productNum`.
+  * **USB pair** — the wired pair (or the 2.4G id that lands on it) answers
+    every candidate in the same family, which is what `Registry::resolve` does
+    without an id; or
+  * **`--device-id`** — the exact `(vendorId, productId, productNum)` row
+    exists and carries the model's family. `epomaker pan1080 VID PID
+    --device-id N` uses this for the models whose pair is shared with another
+    family (ch585/yc500), where the pair alone cannot pick the row.
+
+A model only stays PARTIAL when neither path exists, not merely because its
+pair is ambiguous. With `pan1080-codec` in the tree the Pan1080 family now
+qualifies (its `Family::Pan1080` variant exists): 71 catalogue rows, 45
+resolved by the pair and 26 by `--device-id`. Models whose *name* says
+pan1086/ry6602/ry6609/ry5088 but whose `protoFamily` is `royuan.fea.v1`
+(gen2) or `royuan.fea.v1b` (yc500) were already COVERED — the protocol
+family, not the silicon in the label, is what the codec speaks.
 
 `source` is the vendor bundle line the model came from; `ours` is the physical
 line of `productNum` in our inventory (last occurrence, since the 59 legacy
@@ -82,6 +89,7 @@ FAMILY_VARIANT = {
     "yc500": "royuanyc500",
     "gen2": "royuangen2",
     "ch585": "royuanch585",
+    "pan1080": "pan1080",
     "qmk": "qmkvia",
     "ruilianwei": "ruilianwei",
     "oem-sdk": "oemsdk",
@@ -89,18 +97,43 @@ FAMILY_VARIANT = {
     "huafenda": "huafenda",
 }
 
-# Family key -> codec crate that implements it. `pan1080` has no crate of its
-# own (the `ch585-codec` module of the same name is not selectable through the
-# registry), so it is absent on purpose.
+# Family key -> codec crate that implements it.
 CODEC_CRATE = {
     "gen2": "royuan-codec",
     "yc500": "royuan-codec",
     "ch585": "ch585-codec",
+    "pan1080": "pan1080-codec",
     "qmk": "via-codec",
     "ruilianwei": "ruilianwei-codec",
     "oem-sdk": "oemsdk-codec",
     "sonix": "sonix-codec",
 }
+
+# The tables below mirror `Family::classify_record` / `Device::family` in
+# `crates/epomaker-registry/src/lib.rs`, because "resolvable" has to mean what
+# the CLI means when it walks the registry. A config class or device id from
+# the gen2 opcode table wins over the prose description; the factory-chain
+# hint only fills a record the description leaves as unknown.
+GEN2_CONFIG_CLASSES = ("ZE", "Ry5088_MLCY_EPOMAKERHE65Pro")
+GEN2_DEVICE_IDS = (2959, 3417)
+DESCRIPTION_FAMILIES = (
+    ("QMK", "qmkvia"),
+    ("VIA", "qmkvia"),
+    ("华奋达", "huafenda"),
+    ("睿联威", "ruilianwei"),
+    ("CH585", "ch585"),
+    ("YC500 V2", "gen2"),
+    ("YC500 磁轴 V2", "gen2"),
+    ("容园 v2", "ch585"),
+    ("真 v2", "ch585"),
+    ("容园 v1", "yc500"),
+    ("容园", "yc500"),
+    ("SDK", "oem-sdk"),
+    ("YXT", "oem-sdk"),
+)
+# `unknown_family_overrides` in the registry only maps these six keys; a
+# `pan1080` hint never exists there (Pan1080 comes from `protoFamily`).
+HINT_FAMILIES = {"yc500", "gen2", "ch585", "qmk", "ruilianwei", "oem-sdk"}
 
 
 def registry_families() -> set[str]:
@@ -165,22 +198,68 @@ def family_for(row: dict, by_identity: dict[tuple, str]) -> str | None:
     return None
 
 
-def pair_resolved(row: dict, device_id: int) -> bool:
-    """The model answers a wired USB pair and its own `productNum`."""
+def device_family(row: dict, by_identity: dict[tuple, str]) -> str | None:
+    """Family the registry's own classifier gives this inventory row."""
+    config_class = (row.get("configClass") or "").lower()
+    if any(config_class == known.lower() for known in GEN2_CONFIG_CLASSES):
+        return "gen2"
+    if row.get("productNum") in GEN2_DEVICE_IDS:
+        return "gen2"
+    description = row.get("description") or ""
+    for needle, family in DESCRIPTION_FAMILIES:
+        if needle in description:
+            return family
+    if row.get("vendorId") == 0x0C45:
+        return "sonix"
+    proto = (row.get("protoFamily") or "").strip().lower()
+    if proto.startswith("pan1080.mouse"):
+        return "pan1080"
+    identity = (row.get("vendorId"), row.get("productId"), row.get("name"))
+    hint = by_identity.get(identity)
+    return hint if hint in HINT_FAMILIES else None
+
+
+def usb_pair_families(
+    row: dict, devices: list[dict], by_identity: dict[tuple, str]
+) -> set[str | None]:
+    """Families answering this row's USB pair, wired or through a receiver."""
+    vendor_id, product_id = row.get("vendorId"), row.get("productId")
+    if vendor_id is None or product_id is None:
+        return set()
+    return {
+        device_family(device, by_identity)
+        for device in devices
+        if (device.get("vendorId") == vendor_id and device.get("productId") == product_id)
+        or (
+            device.get("wirelessVid") == vendor_id
+            and device.get("wirelessPid") == product_id
+        )
+    }
+
+
+def pair_resolved(
+    row: dict, family: str, devices: list[dict], by_identity: dict[tuple, str]
+) -> bool:
+    """The pair alone lands on this family — `Registry::resolve` with no id."""
+    return usb_pair_families(row, devices, by_identity) == {family}
+
+
+def device_id_resolved(row: dict, family: str, by_identity: dict[tuple, str]) -> bool:
+    """The exact `(vid, pid, productNum)` row exists and is this family."""
     return (
         row.get("vendorId") is not None
         and row.get("productId") is not None
         and row.get("productNum") is not None
-        and int(row["productNum"]) == device_id
+        and device_family(row, by_identity) == family
     )
 
 
 def build() -> list[dict]:
     models = json.loads(MODELS.read_text(encoding="utf-8"))["vendor_models"]
-    inventory = json.loads(INVENTORY.read_text(encoding="utf-8"))
+    devices = json.loads(INVENTORY.read_text(encoding="utf-8"))
     by_id: dict[int, dict] = {}
     vendor_by_id: dict[int, dict] = {}
-    for row in inventory:
+    for row in devices:
         device_id = row.get("productNum")
         if device_id is None:
             continue
@@ -207,14 +286,19 @@ def build() -> list[dict]:
             if family is None:
                 status = "PARTIAL"
                 reason = "registrado, família não resolvida no mapeamento"
-            elif not pair_resolved(row, device_id):
-                status = "PARTIAL"
-                reason = "registrado, sem par USB resolvido"
             elif family not in supported:
                 status = "PARTIAL"
                 reason = f"registrado, sem codec para a família {family}"
-            else:
+            elif pair_resolved(row, family, devices, by_identity) or device_id_resolved(
+                row, family, by_identity
+            ):
                 status = "COVERED"
+            else:
+                status = "PARTIAL"
+                reason = (
+                    "registrado, sem par USB resolvido e sem productNum "
+                    "utilizável por --device-id"
+                )
 
         source = model.get("src") or f"{model.get('line', 1)}"
         source = str(source).split("@")[0]

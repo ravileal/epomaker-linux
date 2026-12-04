@@ -2,3 +2,4 @@
 /re/vendor/
 /re/analysis/
 *.pcap
+__pycache__/
