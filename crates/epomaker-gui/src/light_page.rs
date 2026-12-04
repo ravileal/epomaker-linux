@@ -202,6 +202,61 @@ pub fn effect_preview_note() -> &'static str {
      geometria das teclas"
 }
 
+/// The vendor's “Ultimate Lighting Atmosphere” has no peer among the 26 codec
+/// identities, and the screen must not invent one.
+///
+/// The sentence lives in the bundle as a marketing card
+/// (`5789724e.js`, `极致光效氛围`), not in the `Effect` table: every mode the
+/// wire accepts is a `Light*` key in
+/// [`royuan_codec::effects::Effect::ALL`](royuan_codec::effects::Effect), and
+/// none of them is an atmosphere/ambient mode. This function is the single
+/// place the absence is declared, so a future codec addition can change it
+/// without a UI edit.
+pub fn atmosphere_effect() -> Option<royuan_codec::effects::Effect> {
+    royuan_codec::effects::Effect::ALL
+        .iter()
+        .copied()
+        .find(|effect| effect.key().to_ascii_lowercase().contains("atmos"))
+}
+
+/// The note the lighting page shows for the atmosphere card.
+pub fn atmosphere_note() -> String {
+    match atmosphere_effect() {
+        Some(effect) => format!(
+            "efeito de atmosfera mapeado em {} ({:?})",
+            effect.key(),
+            effect.id(Family::Gen2)
+        ),
+        None => "“Ultimate Lighting Atmosphere” (极致光效氛围) é texto de marketing do \
+                 fornecedor, não uma identidade de efeito: as 26 do codec são todas \
+                 Light* e nenhuma é atmosfera — a tela não inventa o modo"
+            .to_string(),
+    }
+}
+
+/// The layout the per-key preview draws: the model geometry the keyboard page
+/// selected, or `None` when that index is not an extracted table (then the
+/// HE65 fixed grid stays, with a note).
+pub fn preview_layout(index: usize) -> Option<&'static crate::layouts::Layout> {
+    crate::layouts::LAYOUTS.get(index)
+}
+
+/// What the preview says about its geometry.
+pub fn preview_geometry_note(layout: Option<&crate::layouts::Layout>) -> String {
+    match layout {
+        Some(layout) => format!(
+            "prévia sobre a geometria do modelo: {} ({} teclas, canvas {}×{})",
+            layout.model,
+            layout.keys.len(),
+            layout.width as u32,
+            layout.height as u32
+        ),
+        None => "sem geometria extraída para este índice: a grade fixa do HE65 V2 \
+                 (66 teclas) continua, com esta nota"
+            .to_string(),
+    }
+}
+
 /// A grade do fornecedor, na ordem em que o app oficial desenha os 20 botões
 /// (`shots/02-lighting.png`, aba Light Settings › Light), 5 colunas × 4 linhas.
 ///
@@ -1724,6 +1779,9 @@ pub(crate) struct LightPage {
     pub(crate) work_note: String,
     pub(crate) work_rename: Option<(std::path::PathBuf, String)>,
     pub(crate) work_delete: Option<std::path::PathBuf>,
+    /// Index of the extracted model geometry the per-key preview draws. The
+    /// keyboard page owns the same index; `show_light` copies it here.
+    pub(crate) geometry: usize,
 }
 
 impl Default for LightPage {
@@ -1756,6 +1814,7 @@ impl Default for LightPage {
             work_note: String::new(),
             work_rename: None,
             work_delete: None,
+            geometry: crate::keyboard::default_layout_index(),
         }
     }
 }
@@ -2873,6 +2932,16 @@ impl LightPage {
                 });
                 ui.add_space(6.0);
                 self.grid(ui, theme);
+                ui.label(
+                    RichText::new(preview_geometry_note(preview_layout(self.geometry)))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                );
+                ui.label(
+                    RichText::new(atmosphere_note())
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                );
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     let lock = power_save_lock(self.power_save.as_ref());
@@ -3175,10 +3244,100 @@ impl LightPage {
         self.tab = LightTab::Light;
     }
 
+    /// The per-key preview over an extracted model table. Caps that the keymap
+    /// does not address are drawn dim and own no click, instead of borrowing a
+    /// slot from the HE65 grid.
+    fn grid_model(
+        &mut self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        layout: &'static crate::layouts::Layout,
+        width: f32,
+    ) {
+        let p = theme.palette;
+        let metrics = Metrics::for_canvas(width, layout.width);
+        let pad = theme.spacing.md;
+        let (plate, _) = ui.allocate_exact_size(
+            Vec2::new(
+                width + pad * 2.0,
+                metrics.canvas_height(layout.height) + pad * 2.0,
+            ),
+            Sense::click(),
+        );
+        let painter = ui.painter_at(plate);
+        painter.rect_filled(plate, theme.radius.lg(), p.surface_sunken);
+        painter.rect_stroke(
+            plate,
+            theme.radius.lg(),
+            Stroke::new(1.0_f32, p.border),
+            StrokeKind::Inside,
+        );
+        let origin = plate.min + Vec2::splat(pad);
+        let additive = ui.input(|input| input.modifiers.shift);
+        for cap in layout.keys {
+            let rect = metrics.cap_rect(origin, cap);
+            let Some(slot) = keygrid::slot_for_name(cap.name) else {
+                painter.rect_filled(rect, theme.radius.sm(), p.key_bg);
+                painter.rect_stroke(
+                    rect,
+                    theme.radius.sm(),
+                    Stroke::new(1.0_f32, p.border),
+                    StrokeKind::Inside,
+                );
+                painter.text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    cap.legend,
+                    metrics.small_legend(),
+                    p.text_faint,
+                );
+                continue;
+            };
+            let response = ui.interact(rect, ui.id().with(("luz-tecla", slot)), Sense::click());
+            let (rgb, painted) = self.draft.colour_of(slot);
+            let selected = self.draft.selected.contains(&slot);
+            let alpha = if painted { 255 } else { 90 };
+            let fill = Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], alpha);
+            painter.rect_filled(rect, theme.radius.sm(), fill);
+            let stroke = if selected {
+                Stroke::new(2.0_f32, p.text)
+            } else if response.hovered() {
+                Stroke::new(1.0_f32, p.accent_hover)
+            } else {
+                Stroke::new(1.0_f32, p.key_border_idle)
+            };
+            painter.rect_stroke(rect, theme.radius.sm(), stroke, StrokeKind::Inside);
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                cap.legend,
+                metrics.small_legend(),
+                ink_for(rgb, painted),
+            );
+            if response.clicked() {
+                self.draft.pick_key(slot, additive);
+            }
+            response.on_hover_text(format!(
+                "{}\nslot {} · {}",
+                cap.name,
+                slot,
+                if painted { "cor própria" } else { "cor global (prévia)" }
+            ));
+        }
+    }
+
     /// The per-key grid: the vendor geometry, painted with the draft colours.
     fn grid(&mut self, ui: &mut egui::Ui, theme: &Theme) {
-        let p = theme.palette;
         let width = ui.available_width().min(980.0).max(360.0);
+        // A model with its own extracted table draws that table, not the HE65
+        // fixed grid. The default table keeps the freehand path below.
+        let layout = preview_layout(self.geometry)
+            .filter(|_| self.geometry != crate::keyboard::default_layout_index());
+        if let Some(layout) = layout {
+            self.grid_model(ui, theme, layout, width);
+            return;
+        }
+        let p = theme.palette;
         let metrics = Metrics::for_width(width);
         let pad = theme.spacing.md;
         let (plate, _) = ui.allocate_exact_size(
@@ -3499,6 +3658,7 @@ impl GuiApp {
         let theme = self.theme;
         let board = self.board();
         let app_dry = self.dry_run || self.is_demo();
+        self.pages.light.geometry = self.pages.keyboard.layout;
         let request = {
             let page = &mut self.pages.light;
             page.body(ui, &theme, board.as_ref(), app_dry)
@@ -4874,5 +5034,34 @@ mod tests {
             EffectDirection::Next.label(),
             EffectDirection::Previous.label()
         );
+    }
+
+    #[test]
+    fn atmosphere_has_no_peer_among_the_26_and_the_note_says_why() {
+        assert!(
+            atmosphere_effect().is_none(),
+            "nenhuma das 26 identidades do codec é atmosfera"
+        );
+        let note = atmosphere_note();
+        assert!(note.contains("texto de marketing"));
+        assert!(note.contains("26"));
+        assert!(note.contains("não inventa"));
+
+        // Evidence: the sentence is a marketing card, not an Effect key.
+        let all: Vec<&str> = CodecEffect::ALL.iter().map(|effect| effect.key()).collect();
+        assert_eq!(all.len(), 26);
+        assert!(!all.iter().any(|key| key.to_ascii_lowercase().contains("atmos")));
+    }
+
+    #[test]
+    fn the_preview_uses_the_model_geometry_when_one_exists() {
+        let layout = preview_layout(0).expect("tabela extraída");
+        let note = preview_geometry_note(Some(layout));
+        assert!(note.contains(&layout.model));
+        assert!(note.contains(&layout.keys.len().to_string()));
+
+        let missing = preview_geometry_note(preview_layout(usize::MAX));
+        assert!(missing.contains("grade fixa do HE65 V2"));
+        assert!(missing.contains("nota"));
     }
 }

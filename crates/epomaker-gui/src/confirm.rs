@@ -113,6 +113,43 @@ impl<T> Confirmed<T> {
     }
 }
 
+/// One line for any byte payload in the generic modal: the exact length and a
+/// bounded hex preview. The first and last byte are always visible, so a long
+/// 512-byte Fn image still says what it starts and ends with instead of
+/// flooding the dialog.
+pub fn bytes_summary(bytes: &[u8]) -> String {
+    const HEAD: usize = 8;
+    const TAIL: usize = 4;
+    if bytes.is_empty() {
+        return "0 byte(s)".to_string();
+    }
+    let hex = |slice: &[u8]| {
+        slice
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    if bytes.len() <= HEAD + TAIL {
+        return format!("{} byte(s) · {}", bytes.len(), hex(bytes));
+    }
+    let omitted = bytes.len() - HEAD - TAIL;
+    format!(
+        "{} byte(s) · {} … (+{omitted} byte(s)) … {}",
+        bytes.len(),
+        hex(&bytes[..HEAD]),
+        hex(&bytes[bytes.len() - TAIL..])
+    )
+}
+
+impl ConfirmView {
+    /// A two-column row whose value is a byte payload through
+    /// [`bytes_summary`] — the generic modal's byte utility.
+    pub fn bytes_row(self, key: impl Into<String>, bytes: &[u8]) -> Self {
+        self.row(key, bytes_summary(bytes))
+    }
+}
+
 /// The primary button label. A dry-run plan must never offer "Enviar".
 pub fn confirm_send_label(dry_run: bool) -> &'static str {
     if dry_run {
@@ -206,5 +243,31 @@ pub fn show(app: &mut GuiApp, ctx: &egui::Context) {
     if let Some(action) = action {
         app.confirm = None;
         app.apply_confirm(action);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bytes_summary_states_the_exact_length_and_both_ends() {
+        assert_eq!(bytes_summary(&[]), "0 byte(s)");
+        assert_eq!(bytes_summary(&[0x0a, 0x01, 0x00, 0x00]), "4 byte(s) · 0a 01 00 00");
+
+        let mut image = vec![0u8; 512];
+        image[0] = 0xaa;
+        image[511] = 0xbb;
+        let line = bytes_summary(&image);
+        assert!(line.starts_with("512 byte(s)"), "{line}");
+        assert!(line.contains("aa 00 00"), "{line}");
+        assert!(line.contains("+500 byte(s)"), "{line}");
+        assert!(line.ends_with("00 00 00 bb"), "{line}");
+    }
+
+    #[test]
+    fn the_generic_modal_has_a_byte_row() {
+        let view = ConfirmView::new("esquema Fn", "Salvar").bytes_row("imagem", &[1, 2, 3]);
+        assert_eq!(view.rows, vec![("imagem".to_string(), "3 byte(s) · 01 02 03".to_string())]);
     }
 }

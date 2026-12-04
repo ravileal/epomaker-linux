@@ -9,20 +9,58 @@ use crate::switch_catalog;
 use crate::switch_type::{self, SwitchCatalog, SwitchKind};
 use crate::widgets::canvas;
 use royuan_codec::keycodes::Category;
+use std::collections::BTreeMap;
+
+/// The one sentence the custom-layer read has to say: the transport returns a
+/// single keymap block, not a second custom layer. The vendor's
+/// `Read from Custom Layer` names the same 128-slot block this page already
+/// reads; declaring that is the honest way to close the item.
+pub const CUSTOM_LAYER_DECLARATION: &str =
+    "o transporte devolve só o bloco do keymap (0x80, 128 slots de 4 bytes); não há \
+     comando separado de camada Custom devolvendo outro mapa — esta leitura é a mesma \
+     do keymap e o resultado é a grade abaixo";
+
+/// What the custom-layer button did in this session.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct CustomLayerRead {
+    pub(crate) attempted: bool,
+    pub(crate) source: Option<Source>,
+    pub(crate) reason: Option<String>,
+}
+
+impl CustomLayerRead {
+    /// A read is only a success when a layer is on screen and it came from the
+    /// device; the embedded capture is not a board answer.
+    pub(crate) fn line(&self) -> String {
+        match (&self.source, &self.reason) {
+            (_, Some(reason)) => format!("{CUSTOM_LAYER_DECLARATION}; falhou: {reason}"),
+            (Some(Source::Device), None) => CUSTOM_LAYER_DECLARATION.to_string(),
+            (Some(Source::Capture), None) => {
+                format!("{CUSTOM_LAYER_DECLARATION}; nesta sessão a grade veio da captura embutida")
+            }
+            (None, None) if self.attempted => {
+                format!("{CUSTOM_LAYER_DECLARATION}; nenhuma página voltou")
+            }
+            (None, None) => CUSTOM_LAYER_DECLARATION.to_string(),
+        }
+    }
+}
 
 /// The four tabs under the keyboard, in the vendor app's order and wording.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum EditorTab {
     Custom,
     Magnetic,
+    Travel,
     Advanced,
     Other,
 }
 
 impl EditorTab {
-    pub(crate) const ALL: [EditorTab; 4] = [
+    pub(crate) const ALL: [EditorTab; 5] = [
         EditorTab::Custom,
         EditorTab::Magnetic,
+        EditorTab::Travel,
         EditorTab::Advanced,
         EditorTab::Other,
     ];
@@ -31,6 +69,7 @@ impl EditorTab {
         match self {
             EditorTab::Custom => "Teclas",
             EditorTab::Magnetic => "Chaves Magnéticas",
+            EditorTab::Travel => "行程 (Travel)",
             EditorTab::Advanced => "Teclas Avançadas",
             EditorTab::Other => "Outras Configurações",
         }
@@ -619,6 +658,31 @@ pub(crate) struct KeyboardPage {
     pub(crate) switch_tint: bool,
     /// Tipo escolhido pelo operador entre os que o registro declara.
     pub(crate) switch_choice: Option<SwitchKind>,
+    /// Tipo atribuído **por tecla** depois de trocar o switch. O firmware não
+    /// guarda esse campo (nenhuma leitura devolve tipo por tecla): fica local,
+    /// junto do rascunho, e a tela diz isso.
+    pub(crate) per_key_switch: BTreeMap<u8, SwitchKind>,
+    /// Nome do switch do registro que o operador escolheu para a tecla, para a
+    /// legenda não perder o nome real (`磁玉`, …).
+    pub(crate) per_key_switch_name: BTreeMap<u8, String>,
+    /// Números de travel/RT no cap, da última leitura magnética.
+    pub(crate) show_cap_numbers: bool,
+    /// O que a leitura chamada "da camada Custom" realmente devolveu.
+    pub(crate) custom_layer: CustomLayerRead,
+    /// Biblioteca de esquemas nomeados de teclado/tecla.
+    pub(crate) schemes: crate::keyscheme::KeySchemeStore,
+    /// Se o arquivo da biblioteca já foi carregado nesta sessão.
+    pub(crate) schemes_loaded: bool,
+    /// Nome do próximo esquema a criar.
+    pub(crate) scheme_name: String,
+    /// Modo de reprodução do esquema novo.
+    pub(crate) scheme_playback: royuan_codec::keymap::PlaybackMode,
+    /// Slot de macro do esquema novo.
+    pub(crate) scheme_macro: u8,
+    /// Alvo da atribuição do esquema (tecla/knob/roda).
+    pub(crate) scheme_target: crate::keyscheme::SchemeTarget,
+    /// Recusa da biblioteca (duplicado, nome vazio, regra do fornecedor).
+    pub(crate) scheme_error: Option<String>,
     /// Cache do catálogo do par USB: `Registry::embedded` reparseia o JSON.
     pub(crate) switch_catalog: Option<((u16, u16), Option<SwitchCatalog>)>,
     /// Busca no catálogo do fornecedor (por nome, código ou fabricante).
@@ -687,6 +751,19 @@ impl Default for KeyboardPage {
             sample_loaded: false,
             switch_tint: true,
             switch_choice: None,
+            per_key_switch: BTreeMap::new(),
+            per_key_switch_name: BTreeMap::new(),
+            show_cap_numbers: true,
+            custom_layer: CustomLayerRead::default(),
+            schemes: crate::keyscheme::KeySchemeStore::empty(
+                crate::keyscheme::KeySchemeStore::default_path(),
+            ),
+            schemes_loaded: false,
+            scheme_name: String::new(),
+            scheme_playback: royuan_codec::keymap::PlaybackMode::LOOP,
+            scheme_macro: 0,
+            scheme_target: crate::keyscheme::SchemeTarget::Key(0),
+            scheme_error: None,
             switch_catalog: None,
             switch_search: String::new(),
             canvas_zoom: canvas::Zoom::default(),
@@ -720,6 +797,52 @@ impl KeyboardPage {
             self.layout = index;
             self.canvas_pan.reset();
         }
+    }
+
+    /// Assign a declared switch type to one key. Local by design: no codec
+    /// call exists for a per-key type, so the map never leaves the draft.
+    pub(crate) fn assign_switch(&mut self, slot: u8, kind: SwitchKind, name: Option<String>) {
+        self.per_key_switch.insert(slot, kind);
+        match name {
+            Some(name) => {
+                self.per_key_switch_name.insert(slot, name);
+            }
+            None => {
+                self.per_key_switch_name.remove(&slot);
+            }
+        }
+    }
+
+    pub(crate) fn clear_switch(&mut self, slot: u8) {
+        self.per_key_switch.remove(&slot);
+        self.per_key_switch_name.remove(&slot);
+    }
+
+    /// The kind a cap paints: the per-key assignment wins over the global one,
+    /// and an unknown kind never paints.
+    pub(crate) fn switch_for_slot(&self, slot: u8, global: Option<SwitchKind>) -> Option<SwitchKind> {
+        self.per_key_switch.get(&slot).copied().or(global)
+    }
+
+    /// Travel and RT for one cap, straight from a magnetic reading. The
+    /// magnetic block uses the same 128-slot order as the keymap, so the slot
+    /// is the index and no table is invented.
+    pub(crate) fn travel_rt_for(
+        &self,
+        reading: Option<&crate::magnetic_page::MagneticReading>,
+        slot: u8,
+    ) -> (Option<f32>, Option<f32>) {
+        if !self.show_cap_numbers {
+            return (None, None);
+        }
+        let Some(reading) = reading else {
+            return (None, None);
+        };
+        use royuan_codec::magnetic::MagneticField;
+        (
+            reading.value(slot as u16, MagneticField::Travel),
+            reading.value(slot as u16, MagneticField::RtPress),
+        )
     }
 
     /// The state an undo step restores.
@@ -822,6 +945,9 @@ impl GuiApp {
             return;
         };
         if self.is_demo() {
+            if self.pages.keyboard.custom_layer.attempted {
+                self.pages.keyboard.custom_layer.source = Some(Source::Capture);
+            }
             self.enter_demo();
             return;
         }
@@ -1045,6 +1171,40 @@ impl GuiApp {
                         let _ = page.ui(ui, self);
                         self.pages.magnetic = page;
                     }
+                    EditorTab::Travel => {
+                        // 行程设置 is its own home page in the vendor app. The
+                        // editor is the same proven magnetic field engine, with
+                        // the field pinned to the actuation travel; the full
+                        // selector stays in Chaves Magnéticas.
+                        ui.label(
+                            RichText::new("行程设置 · Travel")
+                                .font(FontId::new(
+                                    theme.type_scale.heading,
+                                    FontFamily::Name(theme.fonts.strong.into()),
+                                ))
+                                .color(p.text),
+                        );
+                        ui.label(
+                            RichText::new(
+                                "aba dedicada ao acionamento: o campo fica fixo em \
+                                 travel (passo de 0,005 mm, teto 3,3 mm); lift, RT e \
+                                 as zonas mortas continuam em Chaves Magnéticas",
+                            )
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                        );
+                        ui.add_space(6.0);
+                        if self.is_demo() && self.pages.magnetic.reading.is_none() {
+                            self.pages
+                                .magnetic
+                                .load_fixture(royuan_codec::magnetic::MagneticModel::HE65_V2);
+                        }
+                        self.pages.magnetic.field =
+                            Some(royuan_codec::magnetic::MagneticField::Travel);
+                        let mut page = std::mem::take(&mut self.pages.magnetic);
+                        let _ = page.ui(ui, self);
+                        self.pages.magnetic = page;
+                    }
                     EditorTab::Advanced => self.advanced_editor(ui),
                     EditorTab::Other => self.other_editor(ui),
                 }
@@ -1167,27 +1327,201 @@ impl GuiApp {
             .color(p.text_muted),
         );
     }
-    /// Key Scheme: the vendor library of ready-made layouts. This build has
-    /// the measured layout only, so the page lists what it would need.
+    /// Key Scheme: the named scheme library, with the two supplier assignment
+    /// rules. A scheme is a saved macro-playback preset; the only write is the
+    /// proven single `0x09` slot, so a scheme is applied to one target at a
+    /// time instead of overwriting a whole layout.
     pub(crate) fn key_scheme_page(&mut self, ui: &mut egui::Ui) {
-        self.honest_page(
-            ui,
-            "Esquema de Teclas",
-            "layouts prontos do fabricante (QWERTY, Colemak, Dvorak…) trocados de uma vez.",
-            &[
-                (
-                    "biblioteca de layouts",
-                    "o catálogo do fabricante não traz os mapas; só o Common67_beat65 foi medido.",
-                ),
-                (
-                    "aplicar em bloco",
-                    "não há frame provado que escreva 66 slots numa passada.",
-                ),
-                (
-                    "pré-visualização",
-                    "sem os mapas, uma prévia seria invenção — a grade real está em Teclas.",
-                ),
-            ],
+        let theme = self.theme;
+        let p = theme.palette;
+        if !self.pages.keyboard.schemes_loaded {
+            self.pages.keyboard.schemes_loaded = true;
+            match crate::keyscheme::KeySchemeStore::load(
+                crate::keyscheme::KeySchemeStore::default_path(),
+            ) {
+                Ok(store) => self.pages.keyboard.schemes = store,
+                Err(error) => self.pages.keyboard.scheme_error = Some(error),
+            }
+        }
+        ui.label(
+            RichText::new("Biblioteca de esquemas")
+                .font(FontId::new(
+                    theme.type_scale.heading,
+                    FontFamily::Name(theme.fonts.strong.into()),
+                ))
+                .color(p.text),
+        );
+        ui.label(
+            RichText::new(
+                "um esquema é um preset nomeado de reprodução de macro (nome + modo + slot); \
+                 aplicar grava o slot 0x09 provado, uma tecla por vez — não existe frame que \
+                 troque os 66 slots numa passada",
+            )
+            .size(theme.type_scale.small)
+            .color(p.text_muted),
+        );
+        ui.label(
+            RichText::new(
+                "os mapas prontos QWERTY/Colemak do fornecedor não vêm no bundle: esta \
+                 biblioteca não inventa mapas — guarda presets nomeados de reprodução",
+            )
+            .size(theme.type_scale.micro)
+            .color(p.text_faint),
+        );
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("nome").small().color(p.text_muted));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.pages.keyboard.scheme_name)
+                    .desired_width(160.0)
+                    .hint_text("até 20 caracteres"),
+            );
+            let current = match self.pages.keyboard.scheme_playback.wire() {
+                0 => "Loop",
+                1 => "Auto",
+                _ => "Press (touch_repeat)",
+            };
+            egui::ComboBox::from_id_salt("esquema-playback")
+                .selected_text(RichText::new(current).small())
+                .width(150.0)
+                .show_ui(ui, |ui| {
+                    for mode in [
+                        royuan_codec::keymap::PlaybackMode::LOOP,
+                        royuan_codec::keymap::PlaybackMode::AUTO,
+                        royuan_codec::keymap::PlaybackMode::PRESS,
+                    ] {
+                        let label = match mode.wire() {
+                            0 => "Loop (循环)",
+                            1 => "Auto (自动)",
+                            _ => "Press / touch_repeat (按下)",
+                        };
+                        ui.selectable_value(&mut self.pages.keyboard.scheme_playback, mode, label);
+                    }
+                });
+            ui.label(RichText::new("macro").small().color(p.text_muted));
+            ui.add(
+                egui::DragValue::new(&mut self.pages.keyboard.scheme_macro)
+                    .range(0..=31)
+                    .speed(1),
+            );
+            if ui.button("Novo esquema").clicked() {
+                match self.pages.keyboard.schemes.create(
+                    &self.pages.keyboard.scheme_name,
+                    self.pages.keyboard.scheme_playback,
+                    self.pages.keyboard.scheme_macro,
+                ) {
+                    Ok(_) => {
+                        self.pages.keyboard.scheme_error = None;
+                        self.pages.keyboard.scheme_name.clear();
+                    }
+                    Err(error) => self.pages.keyboard.scheme_error = Some(error),
+                }
+            }
+            if ui.button("Salvar biblioteca").clicked() {
+                match self.pages.keyboard.schemes.save() {
+                    Ok(()) => {
+                        self.pages.keyboard.scheme_error = None;
+                        self.note(true, "biblioteca de esquemas salva em disco");
+                    }
+                    Err(error) => self.pages.keyboard.scheme_error = Some(error),
+                }
+            }
+        });
+        if let Some(error) = &self.pages.keyboard.scheme_error {
+            ui.label(RichText::new(error).small().color(p.danger));
+        }
+        ui.add_space(4.0);
+
+        // Assignment target + the two rules.
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("atribuir a").small().color(p.text_muted));
+            let selected = self.pages.keyboard.selected_slot.unwrap_or(0);
+            let target = self.pages.keyboard.scheme_target;
+            for candidate in [
+                crate::keyscheme::SchemeTarget::Key(selected),
+                crate::keyscheme::SchemeTarget::Knob,
+                crate::keyscheme::SchemeTarget::WheelUp,
+                crate::keyscheme::SchemeTarget::WheelDown,
+            ] {
+                let label = match candidate {
+                    crate::keyscheme::SchemeTarget::Key(_) => {
+                        format!("tecla {selected}")
+                    }
+                    other => other.label(),
+                };
+                if ui
+                    .selectable_label(target == candidate, RichText::new(label).small())
+                    .clicked()
+                {
+                    self.pages.keyboard.scheme_target = candidate;
+                }
+            }
+        });
+        ui.add_space(4.0);
+
+        let schemes = self.pages.keyboard.schemes.schemes().to_vec();
+        if schemes.is_empty() {
+            ui.label(
+                RichText::new("nenhum esquema salvo ainda; crie um acima")
+                    .small()
+                    .color(p.text_muted),
+            );
+        }
+        for (index, scheme) in schemes.iter().enumerate() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!("{} · {}", scheme.name, scheme.playback.label()))
+                        .small()
+                        .color(p.text),
+                );
+                ui.label(
+                    RichText::new(format!("macro {}", scheme.macro_index))
+                        .small()
+                        .monospace()
+                        .color(p.text_muted),
+                );
+                if ui.small_button("aplicar").clicked() {
+                    let target = self.pages.keyboard.scheme_target;
+                    match crate::keyscheme::assign_rule(target, scheme.playback) {
+                        Err(error) => self.pages.keyboard.scheme_error = Some(error),
+                        Ok(()) => match (target, scheme.slot()) {
+                            (crate::keyscheme::SchemeTarget::Key(slot), Ok(bytes)) => {
+                                self.pages.keyboard.choice = UsageCode::Advanced(bytes);
+                                self.pages.keyboard.selected_slot = Some(slot);
+                                self.pages.keyboard.scheme_error = None;
+                                self.note(
+                                    true,
+                                    format!(
+                                        "esquema \"{}\" no rascunho da tecla {slot} \
+                                         (0x09 confirmado no Confirmar)",
+                                        scheme.name
+                                    ),
+                                );
+                            }
+                            (_, Err(error)) => self.pages.keyboard.scheme_error = Some(error),
+                            _ => {
+                                self.pages.keyboard.scheme_error = Some(
+                                    "knob e roda não têm slot 0x09 nesta placa: o esquema \
+                                     não vira frame"
+                                        .to_string(),
+                                );
+                            }
+                        },
+                    }
+                }
+                if ui.small_button("apagar").clicked() {
+                    self.pages.keyboard.schemes.remove(index);
+                }
+            });
+        }
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new(
+                "regras do fornecedor: o knob recusa “Press to Play” e a roda recusa \
+                 “touch_repeat” — as duas são o mesmo byte 2 e são barradas antes do frame",
+            )
+            .size(theme.type_scale.micro)
+            .color(p.text_faint),
         );
     }
     /// Functions: the vendor's list of special actions (media, macro, layer).
@@ -2230,6 +2564,61 @@ impl GuiApp {
                     ui.end_row();
                 }
             });
+        ui.add_space(10.0);
+        // ------------------------------------------- extended characters
+        // The vendor's second panel (`拓展字符` / Extended Characters,
+        // ff33264d.js): navigation, modifiers, arrows, F1–F24 and the numpad.
+        // It is the same catalog, grouped, not a list of invented characters.
+        egui::CollapsingHeader::new(
+            RichText::new("Caracteres estendidos")
+                .font(FontId::new(
+                    theme.type_scale.heading,
+                    FontFamily::Name(theme.fonts.strong.into()),
+                ))
+                .color(p.text),
+        )
+        .id_salt("caracteres-estendidos")
+        .default_open(false)
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(
+                    "navegação, modificadores, setas, F1–F24 e teclado numérico — o \
+                     conjunto 拓展字符 do fornecedor",
+                )
+                .size(theme.type_scale.small)
+                .color(p.text_muted),
+            );
+            ui.add_space(6.0);
+            let columns = grid_columns(ui.available_width());
+            egui::Grid::new("grade-caracteres-estendidos")
+                .num_columns(columns)
+                .spacing(Vec2::new(4.0, 4.0))
+                .show(ui, |ui| {
+                    let mut column = 0;
+                    for group in usage::EXTENDED_GROUPS {
+                        for option in usage::extended_options().filter(|o| o.group == group) {
+                            if widgets::keycap(
+                                ui,
+                                &theme,
+                                option.label,
+                                self.pages.keyboard.choice == option.code,
+                            )
+                            .clicked()
+                            {
+                                self.pages.keyboard.choice = option.code;
+                            }
+                            column += 1;
+                            if column == columns {
+                                ui.end_row();
+                                column = 0;
+                            }
+                        }
+                    }
+                    if column != 0 {
+                        ui.end_row();
+                    }
+                });
+        });
     }
     /// The advanced inventory: the keys the 65 % block does not draw and the
     /// matrix slots that have no cap, where they used to live beside the
@@ -2442,6 +2831,7 @@ impl GuiApp {
         let theme = self.theme;
         let mut want_read = false;
         let mut want_capture = false;
+        let mut want_custom = false;
         // Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z) walk the pending edit. They are
         // consumed before any TextEdit can take them, so the keycode field does
         // not undo its own characters.
@@ -2510,6 +2900,27 @@ impl GuiApp {
                             want_read = true;
                         }
                         ui.add_space(4.0);
+                        // The vendor's `Read from Custom Layer` is the same
+                        // keymap read; this button declares that instead of
+                        // pretending a second map exists.
+                        if widgets::primary_button_enabled(
+                            ui,
+                            &theme,
+                            read_button_enabled(self.is_demo(), self.job.is_some()),
+                            "Ler da camada Custom",
+                            "a leitura da camada Custom é a mesma do keymap: o transporte \
+                             não devolve outro bloco",
+                        )
+                        .clicked()
+                        {
+                            want_custom = true;
+                        }
+                        ui.label(
+                            RichText::new(self.pages.keyboard.custom_layer.line())
+                                .size(theme.type_scale.micro)
+                                .color(theme.palette.text_faint),
+                        );
+                        ui.add_space(4.0);
                         if ui
                             .add(
                                 egui::Button::new(
@@ -2532,6 +2943,14 @@ impl GuiApp {
             });
 
         if want_read {
+            self.read_layer();
+        }
+        if want_custom {
+            self.pages.keyboard.custom_layer = CustomLayerRead {
+                attempted: true,
+                source: None,
+                reason: None,
+            };
             self.read_layer();
         }
         if want_capture {
@@ -2648,6 +3067,65 @@ impl GuiApp {
             }
         }
         self.switch_catalog_browser(ui, &theme);
+        ui.add_space(4.0);
+        widgets::switch(
+            ui,
+            &theme,
+            &mut self.pages.keyboard.show_cap_numbers,
+            "travel/RT no cap",
+        )
+        .on_hover_text(
+            "mostra no cap o travel de acionamento e o ponto de RT da última leitura \
+             magnética; sem leitura, nenhum número aparece",
+        );
+        if let Some(slot) = self.pages.keyboard.selected_slot {
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(format!("tipo da tecla {slot}"))
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted)
+                    .strong(),
+            );
+            let assigned = self.pages.keyboard.per_key_switch.get(&slot).copied();
+            let names: Vec<String> = self
+                .switch_catalog()
+                .map(|catalog| catalog.types.clone())
+                .unwrap_or_default();
+            let mut pick: Option<(SwitchKind, Option<String>)> = None;
+            let mut seen: Vec<SwitchKind> = Vec::new();
+            for name in names {
+                let kind = switch_type::classify(&name);
+                if !kind.known() || seen.contains(&kind) {
+                    continue;
+                }
+                seen.push(kind);
+                if switch_type::legend_chip(ui, &theme, kind, assigned == Some(kind)) {
+                    pick = Some((kind, Some(name.clone())));
+                }
+                ui.add_space(1.0);
+            }
+            if let Some((kind, name)) = pick {
+                self.pages.keyboard.assign_switch(slot, kind, name);
+            }
+            if assigned.is_some() && ui.small_button("limpar tipo da tecla").clicked() {
+                self.pages.keyboard.clear_switch(slot);
+            }
+            let label = match self.pages.keyboard.per_key_switch_name.get(&slot) {
+                Some(name) => {
+                    let kind = switch_type::classify(name);
+                    switch_type::legend_label_for(Some(name), kind)
+                }
+                None => "nenhum tipo atribuído a esta tecla".to_string(),
+            };
+            ui.label(
+                RichText::new(format!(
+                    "{label} — atribuição local: o firmware não devolve tipo por tecla, \
+                     então nada disto é gravado"
+                ))
+                .size(theme.type_scale.micro)
+                .color(p.text_faint),
+            );
+        }
         ui.add_space(4.0);
     }
 
@@ -2852,6 +3330,9 @@ impl GuiApp {
         };
         let width = ui.available_width().min(width_cap).max(360.0);
         let switch = self.active_switch_kind();
+        // Travel/RT numbers come from the magnetic reading, cloned once so the
+        // loop can borrow the page mutably for clicks.
+        let magnetic = self.pages.magnetic.reading.clone();
         let knob_zones = self
             .board()
             .map(|board| knob_zones_for_pair(board.vendor_id, board.product_id))
@@ -2937,6 +3418,8 @@ impl GuiApp {
                     look: KeyLook::Rest,
                     dim: true,
                     switch,
+                    travel: None,
+                    rt: None,
                 };
                 keygrid::draw_key(&painter, &theme, &metrics, key_rect, &visual);
                 continue;
@@ -2983,13 +3466,17 @@ impl GuiApp {
             } else {
                 KeyLook::Rest
             };
+            let (travel_mm, rt_mm) = self.pages.keyboard.travel_rt_for(magnetic.as_ref(), slot);
+            let (travel, rt) = keygrid::cap_settings_labels(travel_mm, rt_mm);
             let visual = KeyVisual {
                 label: &label,
                 sub: Some(slot.to_string()),
                 fn_label: overlay,
                 look,
                 dim: false,
-                switch,
+                switch: self.pages.keyboard.switch_for_slot(slot, switch),
+                travel,
+                rt,
             };
             keygrid::draw_key(&painter, &theme, &metrics, key_rect, &visual);
             if let Some(response) = &response {

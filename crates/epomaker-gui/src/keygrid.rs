@@ -534,6 +534,22 @@ pub struct KeyVisual<'a> {
     /// Tipo de switch do registro do modelo, quando há um escolhido. `None`
     /// deixa a tecla neutra — nunca se inventa um tipo por tecla.
     pub switch: Option<SwitchKind>,
+    /// Travel do acionamento em mm, quando uma leitura magnética existe. O
+    /// número é da placa, não uma estimativa de desenho.
+    pub travel: Option<String>,
+    /// RT (ponto de disparo rápido) em mm, da mesma leitura.
+    pub rt: Option<String>,
+}
+
+/// The two small numbers a cap shows when a magnetic reading exists: travel at
+/// the bottom-left, RT at the top-right. Both use the wire's 0.005 mm step, so
+/// three decimals are shown without rounding a real value.
+pub fn cap_settings_labels(
+    travel_mm: Option<f32>,
+    rt_mm: Option<f32>,
+) -> (Option<String>, Option<String>) {
+    let fmt = |value: f32| format!("{value:.3}");
+    (travel_mm.map(fmt), rt_mm.map(fmt))
 }
 
 /// A faixa de cor do tipo de switch, dentro da tecla. `None` quando a tecla
@@ -587,7 +603,16 @@ pub fn draw_key(painter: &Painter, theme: &Theme, metrics: &Metrics, rect: Rect,
         Stroke::new(1.0_f32, bevel),
     );
 
-    // Switch-type tint: one thin strip along the inside of the bottom edge, so
+    // Switch type: a low-alpha wash over the whole cap (readable at a glance)
+    // plus the thin strip below, so the colour survives the cap's state colour.
+    if let Some(kind) = visual.switch.filter(|kind| kind.known()) {
+        painter.rect_filled(
+            rect.shrink(1.5),
+            radius,
+            kind.color().gamma_multiply(0.18),
+        );
+    }
+    // Switch-type strip: one thin line along the inside of the bottom edge, so
     // the colour is readable without fighting the cap states or the legends.
     if let Some((strip, color)) = switch_strip(rect, visual.switch) {
         painter.rect_filled(strip, CornerRadius::same(1), color);
@@ -658,6 +683,33 @@ pub fn draw_key(painter: &Painter, theme: &Theme, metrics: &Metrics, rect: Rect,
             sub,
             metrics.small_legend(),
             sub_color,
+        );
+    }
+
+    // Travel and RT straight from the magnetic reading: bottom-left and
+    // top-right, in the same small font as the slot id. The cap does not
+    // invent a value when no reading exists — the caller passes `None`.
+    if let Some(travel) = &visual.travel {
+        let bottom = if visual.switch.map(|kind| kind.known()).unwrap_or(false) {
+            rect.bottom() - 10.0
+        } else {
+            rect.bottom() - 2.0
+        };
+        painter.text(
+            egui::pos2(rect.left() + 3.0, bottom),
+            Align2::LEFT_BOTTOM,
+            format!("T {travel}"),
+            metrics.small_legend(),
+            p.accent_text,
+        );
+    }
+    if let Some(rt) = &visual.rt {
+        painter.text(
+            egui::pos2(rect.right() - 3.0, rect.top() + 3.0),
+            Align2::RIGHT_TOP,
+            format!("RT {rt}"),
+            metrics.small_legend(),
+            p.ok,
         );
     }
 }
@@ -1199,5 +1251,17 @@ mod tests {
             assert!(crate::layouts::find(layout.model).is_some());
         }
         assert!(crate::layouts::find("Keyboard_99_inexistente").is_none());
+    }
+
+    #[test]
+    fn the_cap_shows_travel_and_rt_with_the_wire_step() {
+        let (travel, rt) = cap_settings_labels(Some(1.2), Some(0.04));
+        assert_eq!(travel.as_deref(), Some("1.200"));
+        assert_eq!(rt.as_deref(), Some("0.040"));
+        let (none_travel, none_rt) = cap_settings_labels(None, None);
+        assert!(none_travel.is_none());
+        assert!(none_rt.is_none());
+        let (step, _) = cap_settings_labels(Some(2.005), None);
+        assert_eq!(step.as_deref(), Some("2.005"), "0,005 mm não é arredondado");
     }
 }

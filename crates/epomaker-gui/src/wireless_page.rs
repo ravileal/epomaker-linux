@@ -575,6 +575,15 @@ impl GuiApp {
                     .color(p.text_muted),
                 );
                 ui.add_space(4.0);
+                ui.label(
+                    RichText::new(format!(
+                        "se a inicialização falhar: {}",
+                        crate::discovery::INIT_FAILURE_ACTION
+                    ))
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+                );
+                ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("função").small().color(p.text_muted));
                     let current = panel.function().label();

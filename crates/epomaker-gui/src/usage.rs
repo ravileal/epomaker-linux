@@ -556,6 +556,25 @@ pub fn slot_label(slot: KeySlot) -> String {
     }
 }
 
+/// The groups the vendor's **Extended Characters** panel shows
+/// (`ff33264d.js`: Escape/Tab/Backspace/Enter/Space, the modifiers, arrows,
+/// navigation, F1–F12 and the numpad). The basic character grid keeps letters,
+/// digits and symbols; this set is the second panel, not a longer ASCII list.
+pub const EXTENDED_GROUPS: [&str; 5] = [
+    "Navegação",
+    "Função",
+    "Setas",
+    "Teclado numérico",
+    "Modificadores",
+];
+
+/// Catalog entries of the extended panel, in catalog order.
+pub fn extended_options() -> impl Iterator<Item = &'static UsageOption> {
+    CATALOG
+        .iter()
+        .filter(|option| EXTENDED_GROUPS.contains(&option.group))
+}
+
 /// The groups in catalog order, for the picker.
 pub fn groups() -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();
@@ -802,5 +821,21 @@ mod tests {
             UsageCode::from_slot(KeySlot::Raw([0x0A, 0x19, 0x00, 0x00])),
             None
         );
+    }
+
+    #[test]
+    fn the_extended_character_set_is_the_vendors_second_panel() {
+        let options: Vec<&UsageOption> = extended_options().collect();
+        assert!(options.len() > 60, "{} entradas", options.len());
+        for wanted in ["Esc", "Backspace", "F1", "F12", "Direita", "Teclado 1", "LCtrl"] {
+            assert!(
+                options.iter().any(|option| option.label == wanted),
+                "{wanted} falta no conjunto estendido"
+            );
+        }
+        // Nenhuma letra, dígito ou símbolo: esses ficam nos caracteres básicos.
+        assert!(!options.iter().any(|option| option.group == "Letras"));
+        assert!(!options.iter().any(|option| option.group == "Símbolos"));
+        assert_eq!(extended_options().count(), options.len());
     }
 }

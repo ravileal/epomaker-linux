@@ -101,6 +101,66 @@ pub fn rows(boards: &[BoardInfo]) -> Vec<DiscoveryRow> {
         .collect()
 }
 
+/// The vendor's recovery sentence for a device whose initialization failed.
+///
+/// The original asks for four things in one paragraph (check the USB link,
+/// unplug, reconnect, and pick the pairing again). The panel turns it into one
+/// actionable line so the operator does not have to leave the failure screen:
+/// reconnect the cable/receiver and pick the pair again in the same list.
+pub const INIT_FAILURE_ACTION: &str =
+    "desconecte e reconecte o cabo (ou o receptor 2.4G) e escolha o par de novo na \
+     lista — a releitura e o reparo começam nesta mesma tela";
+
+/// One line for an initialization failure, with the reason and the recovery.
+pub fn init_failure_line(reason: &str) -> String {
+    format!(
+        "a inicialização do dispositivo falhou: {reason}; verifique a interface USB, \
+         {INIT_FAILURE_ACTION}"
+    )
+}
+
+/// What the last read observed and how long the board had been quiet.
+///
+/// Sleep is never guessed from one empty page: the probe only calls a board
+/// asleep when **every** page came back as an echo (the transport answered
+/// nothing), the board had answered before, and the quiet period already
+/// passed the sleep timer configured for the link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SleepEvidence {
+    /// Pages the read asked for.
+    pub pages: u8,
+    /// Pages that carried board data.
+    pub answered_pages: u8,
+    /// Pages that came back as the request echoed.
+    pub echoed_pages: u8,
+    /// Seconds since the last page this session actually read; `None` when no
+    /// board answered yet (then sleep cannot be distinguished from a board
+    /// that never worked).
+    pub since_last_answer_s: Option<u64>,
+    /// Sleep timeout the link is configured with, in seconds.
+    pub sleep_timeout_s: u64,
+}
+
+/// The wake prompt, or `None` when the evidence does not prove sleep.
+pub fn asleep_prompt(evidence: SleepEvidence) -> Option<String> {
+    if evidence.pages == 0
+        || evidence.answered_pages != 0
+        || evidence.echoed_pages != evidence.pages
+    {
+        return None;
+    }
+    let quiet = evidence.since_last_answer_s?;
+    if quiet < evidence.sleep_timeout_s {
+        return None;
+    }
+    Some(format!(
+        "a placa parece dormindo: as {} páginas voltaram como eco e a última resposta \
+         foi há {quiet} s (limite {}) — pressione uma tecla ou mova o mouse para \
+         acordá-la e leia de novo",
+        evidence.pages, evidence.sleep_timeout_s
+    ))
+}
+
 /// The one-line summary above the list.
 pub fn summary(boards: &[BoardInfo]) -> String {
     if boards.is_empty() {
@@ -199,7 +259,7 @@ impl DiscoveryPhase {
             )),
             Self::Failed { reason } => Some((
                 "A enumeração falhou".to_string(),
-                format!("{reason} — corrija o acesso ao HID e clique em \"Procurar de novo\""),
+                init_failure_line(reason),
             )),
             _ => None,
         }
@@ -636,5 +696,62 @@ mod tests {
             .unwrap_or("");
         assert!(!source.contains("Transport::open"));
         assert!(!source.contains("send("));
+    }
+
+    #[test]
+    fn init_failure_line_reconnects_and_repairs_on_the_same_screen() {
+        let line = init_failure_line("USB caiu");
+        assert!(line.contains("USB caiu"));
+        assert!(line.contains("reconecte"));
+        assert!(line.contains("escolha o par de novo"));
+        assert!(line.contains("mesma tela"));
+        assert_eq!(line.matches("desconecte").count(), 1, "um passo só");
+    }
+
+    #[test]
+    fn sleep_needs_all_pages_echoed_and_the_timer_elapsed() {
+        let asleep = SleepEvidence {
+            pages: 8,
+            answered_pages: 0,
+            echoed_pages: 8,
+            since_last_answer_s: Some(900),
+            sleep_timeout_s: 600,
+        };
+        let prompt = asleep_prompt(asleep).expect("dormindo");
+        assert!(prompt.contains("pressione uma tecla"));
+        assert!(prompt.contains("900 s"));
+
+        assert!(
+            asleep_prompt(SleepEvidence {
+                since_last_answer_s: Some(120),
+                ..asleep
+            })
+            .is_none(),
+            "antes do timer não é sono"
+        );
+        assert!(
+            asleep_prompt(SleepEvidence {
+                answered_pages: 1,
+                ..asleep
+            })
+            .is_none(),
+            "uma página respondida basta"
+        );
+        assert!(
+            asleep_prompt(SleepEvidence {
+                echoed_pages: 7,
+                ..asleep
+            })
+            .is_none(),
+            "eco parcial não prova sono"
+        );
+        assert!(
+            asleep_prompt(SleepEvidence {
+                since_last_answer_s: None,
+                ..asleep
+            })
+            .is_none(),
+            "sem resposta anterior não há sono"
+        );
     }
 }

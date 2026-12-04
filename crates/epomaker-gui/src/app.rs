@@ -7,6 +7,7 @@ use eframe::egui;
 use egui::*;
 use epomaker_ops::{RegionRestore, RestoreReport};
 use royuan_codec::keymap::KeySlot;
+use royuan_codec::read::SleepTime;
 use royuan_codec::Os;
 
 use crate::backup_page::restore_header_pill;
@@ -528,20 +529,34 @@ pub struct GuiApp {
     /// O último aviso de falha, desenhado no painel curto do topo. É o mesmo
     /// texto da linha de status; fecha no botão ou quando outro evento chega.
     pub(crate) error_overlay: Option<String>,
+    /// O diálogo bloqueante de janela pequena foi respondido com "Still
+    /// continue". Antes disso ele cobre a tela e nada atrás recebe clique.
+    pub(crate) window_size_ack: bool,
+    /// Resultado do último "Check Window" que ainda não cabia.
+    pub(crate) window_size_check: Option<String>,
+    /// Tela de wakeup dedicada está aberta.
+    pub(crate) wakeup_open: bool,
+    /// Última página que a placa realmente respondeu, para o probe de sono.
+    pub(crate) last_board_answer: Option<std::time::Instant>,
+    /// Pedido de wake produzido pelo probe (a placa parece dormindo).
+    pub(crate) sleep_prompt: Option<String>,
 }
 
 impl GuiApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let theme = Theme::official();
         theme.install(&cc.egui_ctx);
-        let boards = match device::scan() {
-            Ok(boards) => boards,
+        let (boards, scan_error) = match device::scan() {
+            Ok(boards) => (boards, None),
             Err(error) => {
                 eprintln!("descoberta HID falhou: {error}");
-                Vec::new()
+                (Vec::new(), Some(error))
             }
         };
         let mut app = Self::new_inner(theme, boards);
+        if let Some(error) = scan_error {
+            app.discovery_phase = crate::discovery::DiscoveryPhase::Failed { reason: error };
+        }
         // A janela real lê os switches do `prefs.json` e sonda `notify-send`;
         // os testes ficam com o `inert()` de `new_inner` e nunca tocam o HOME.
         app.system = SystemMenu::load();
@@ -577,6 +592,11 @@ impl GuiApp {
             system: SystemMenu::inert(),
             factory_reset_open: false,
             error_overlay: None,
+            window_size_ack: false,
+            window_size_check: None,
+            wakeup_open: false,
+            last_board_answer: None,
+            sleep_prompt: None,
         };
         if app.boards.is_empty() || std::env::var_os("EPOMAKER_GUI_DEMO").is_some() {
             app.enter_demo();
@@ -2141,6 +2161,161 @@ impl GuiApp {
     }
 }
 
+impl GuiApp {
+    /// Apply one of the two blocking-dialog choices at the current size.
+    pub(crate) fn window_size_action(&mut self, choice: WindowSizeChoice, size: egui::Vec2) {
+        match choice {
+            WindowSizeChoice::CheckWindow => match window_size_check(size) {
+                Ok(()) => {
+                    self.window_size_ack = true;
+                    self.window_size_check = None;
+                    self.note(true, "janela agora cabe em 1280×720; aviso encerrado");
+                }
+                Err(message) => self.window_size_check = Some(message),
+            },
+            WindowSizeChoice::StillContinue => {
+                self.window_size_ack = true;
+                self.window_size_check = None;
+                self.note(
+                    true,
+                    "janela pequena aceita: os painéis rolam, nada fica bloqueado",
+                );
+            }
+        }
+    }
+
+    /// Record that the board answered a page; the sleep probe measures quiet
+    /// time from here.
+    pub(crate) fn note_board_answer(&mut self) {
+        self.last_board_answer = Some(std::time::Instant::now());
+        self.sleep_prompt = None;
+    }
+
+    /// Sleep timer from the Settings draft, in seconds. The wire stores
+    /// seconds; `0` means "never", which cannot wake a board.
+    pub(crate) fn sleep_timeout_seconds(&self) -> u64 {
+        let sleep = self
+            .pages
+            .settings
+            .settings_view
+            .as_ref()
+            .map(|view| view.draft.sleep.clone());
+        match sleep {
+            Some(sleep) if sleep.time_24 > 0 => u64::from(sleep.time_24),
+            Some(sleep) if sleep.time_bt > 0 => u64::from(sleep.time_bt),
+            _ => 600,
+        }
+    }
+
+    /// Feed one failed Fn read to the sleep probe. Only all-echo reads with a
+    /// past timer become a wake prompt; everything else keeps the old reason.
+    pub(crate) fn probe_sleep(&mut self, pages: u8, echoed_pages: u8, answered_pages: u8) {
+        let since = self
+            .last_board_answer
+            .map(|instant| instant.elapsed().as_secs());
+        let prompt = crate::discovery::asleep_prompt(crate::discovery::SleepEvidence {
+            pages,
+            answered_pages,
+            echoed_pages,
+            since_last_answer_s: since,
+            sleep_timeout_s: self.sleep_timeout_seconds(),
+        });
+        if let Some(prompt) = prompt {
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::Keymap,
+                prompt.clone(),
+            ));
+            self.sleep_prompt = Some(prompt);
+        }
+    }
+
+    /// The blocking window-size dialog. It is drawn before the rest of the UI
+    /// would accept input and offers exactly the two vendor exits.
+    pub(crate) fn window_size_dialog(&mut self, ctx: &egui::Context) {
+        let size = ctx.screen_rect().size();
+        if size.x >= MIN_WINDOW.0 && size.y >= MIN_WINDOW.1 {
+            return;
+        }
+        if self.window_size_ack {
+            return;
+        }
+        let theme = self.theme;
+        let p = theme.palette;
+        let mut choice = None;
+        let response = egui::Modal::new(egui::Id::new("janela-pequena-dialogo")).show(ctx, |ui| {
+            ui.set_width(520.0);
+            ui.label(
+                RichText::new("A janela está pequena")
+                    .size(theme.type_scale.heading)
+                    .color(p.text),
+            );
+            ui.label(
+                RichText::new(format!(
+                    "O tamanho atual é {}×{}; abaixo de {}×{} alguns painéis ficam \
+                     cortados ou rolam. Ajuste a janela e confira, ou continue mesmo assim.",
+                    size.x.max(0.0) as u32,
+                    size.y.max(0.0) as u32,
+                    MIN_WINDOW.0 as u32,
+                    MIN_WINDOW.1 as u32
+                ))
+                .size(theme.type_scale.small)
+                .color(p.text_muted),
+            );
+            if let Some(message) = &self.window_size_check {
+                ui.label(RichText::new(message).small().color(p.danger));
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if widgets::primary_button(ui, &theme, WindowSizeChoice::CheckWindow.label())
+                    .clicked()
+                {
+                    choice = Some(WindowSizeChoice::CheckWindow);
+                }
+                if ui.button(WindowSizeChoice::StillContinue.label()).clicked() {
+                    choice = Some(WindowSizeChoice::StillContinue);
+                }
+            });
+        });
+        // Clicking the backdrop is not a silent dismissal: the vendor dialog
+        // has only its two exits, so it stays until one is chosen.
+        let _ = response;
+        if let Some(choice) = choice {
+            self.window_size_action(choice, size);
+        }
+    }
+
+    /// The dedicated Wakeup window, fed from the Settings sleep timers and the
+    /// sleep probe.
+    pub(crate) fn wakeup_window(&mut self, ctx: &egui::Context) {
+        if self.pages.fn_page.wakeup_requested {
+            self.pages.fn_page.wakeup_requested = false;
+            self.wakeup_open = true;
+        }
+        if !self.wakeup_open {
+            return;
+        }
+        let sleep = self
+            .pages
+            .settings
+            .settings_view
+            .as_ref()
+            .map(|view| view.draft.sleep.clone())
+            .unwrap_or_else(SleepTime::vendor_default);
+        let mut view = crate::wakeup_page::WakeupView::new(
+            sleep,
+            self.board().map(|board| board.model.clone()),
+        );
+        view.since_last_answer_s = self
+            .last_board_answer
+            .map(|instant| instant.elapsed().as_secs());
+        view.asleep_prompt = self.sleep_prompt.clone();
+        let theme = self.theme;
+        let mut open = self.wakeup_open;
+        crate::wakeup_page::window(ctx, &theme, &mut open, &view);
+        self.wakeup_open = open;
+    }
+}
+
 impl eframe::App for GuiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.ctx = Some(ctx.clone());
@@ -2161,38 +2336,14 @@ impl eframe::App for GuiApp {
             }
         }
         self.poll(Some(ctx));
+        // The blocking size dialog is drawn before any page: its foreground
+        // layer owns the pointer for the frame, so nothing behind it is clicked.
+        self.window_size_dialog(ctx);
         self.pause_inactive_raw_tests();
         self.nav_panel(ctx);
         self.more_menu(ctx);
 
         let theme = self.theme;
-        // Vendor-sense advisory: below 1280×720 the layout scrolls; the banner
-        // says so and disables nothing.
-        if let Some(warning) = window_warning(ctx.screen_rect().size()) {
-            let p = theme.palette;
-            egui::TopBottomPanel::top("janela-pequena")
-                .frame(
-                    egui::Frame::new()
-                        .fill(p.surface)
-                        .stroke(Stroke::new(1.0_f32, p.border))
-                        .inner_margin(egui::Margin {
-                            left: 16,
-                            right: 16,
-                            top: 4,
-                            bottom: 4,
-                        }),
-                )
-                .show(ctx, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        widgets::pill(ui, &theme, "janela pequena", PillTone::Info);
-                        ui.label(
-                            RichText::new(&warning)
-                                .size(theme.type_scale.small)
-                                .color(p.text_muted),
-                        );
-                    });
-                });
-        }
         // One borderless line at the very foot of the content area — the old
         // 44 px status bar is gone, the text just lives here.
         let footer_frame = egui::Frame::new()
@@ -2268,6 +2419,7 @@ impl eframe::App for GuiApp {
         self.factory_reset_dialog(ctx);
         self.wait_overlay(ctx);
         self.error_panel(ctx);
+        self.wakeup_window(ctx);
         if self.exit_confirmed {
             // The dialog said "discard and exit": let the close request through.
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -2292,6 +2444,41 @@ pub(crate) fn sim(on: bool) -> &'static str {
 /// Smallest window the vendor app draws without a warning: below 1280×720 it
 /// tells the operator that some panels are cut or scroll.
 pub const MIN_WINDOW: (f32, f32) = (1280.0, 720.0);
+
+/// The two exits of the blocking window-size dialog, in the vendor's words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowSizeChoice {
+    /// Re-measure now; still small keeps the dialog, large enough closes it.
+    CheckWindow,
+    /// Accept the small window and continue with the advisory.
+    StillContinue,
+}
+
+impl WindowSizeChoice {
+    pub fn label(self) -> &'static str {
+        match self {
+            WindowSizeChoice::CheckWindow => "Check Window",
+            WindowSizeChoice::StillContinue => "Still continue",
+        }
+    }
+}
+
+/// Re-measure for `Check Window`: `Ok(())` when the window now fits, `Err` with
+/// the current size when it does not.
+pub fn window_size_check(size: egui::Vec2) -> Result<(), String> {
+    if size.x >= MIN_WINDOW.0 && size.y >= MIN_WINDOW.1 {
+        Ok(())
+    } else {
+        Err(format!(
+            "ainda menor que {}×{}: agora {}×{}; aumente a janela e clique em Check \
+             Window de novo",
+            MIN_WINDOW.0 as u32,
+            MIN_WINDOW.1 as u32,
+            size.x.max(0.0) as u32,
+            size.y.max(0.0) as u32
+        ))
+    }
+}
 
 /// The banner line for a window below [`MIN_WINDOW`], or `None` when the
 /// window is large enough.

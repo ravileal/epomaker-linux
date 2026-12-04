@@ -221,13 +221,14 @@ mod tests {
     }
 
     #[test]
-    fn the_editor_has_four_tabs_and_four_sub_rows_in_the_vendor_order() {
+    fn the_editor_has_five_tabs_and_four_sub_rows_in_the_vendor_order() {
         let tabs: Vec<&str> = EditorTab::ALL.iter().map(|tab| tab.label()).collect();
         assert_eq!(
             tabs,
             [
                 "Teclas",
                 "Chaves Magnéticas",
+                "行程 (Travel)",
                 "Teclas Avançadas",
                 "Outras Configurações",
             ]
@@ -2213,5 +2214,113 @@ mod tests {
         app.pages.screen.show_frame_rate = true;
         paint(&mut app, |app, ui| app.screen_tab(ui));
         assert!(crate::screen_page::rate_line(40).contains("25.0 fps"));
+    }
+
+    #[test]
+    fn the_window_size_dialog_has_the_two_vendor_exits() {
+        let mut app = GuiApp::for_test();
+        let small = Vec2::new(1000.0, 600.0);
+        assert!(window_warning(small).is_some());
+        assert!(window_size_check(small).is_err());
+        app.window_size_action(WindowSizeChoice::CheckWindow, small);
+        assert!(!app.window_size_ack, "Check Window com a janela pequena não fecha");
+        assert!(app.window_size_check.as_deref().unwrap().contains("Check Window"));
+
+        app.window_size_action(WindowSizeChoice::CheckWindow, Vec2::new(1366.0, 768.0));
+        assert!(app.window_size_ack, "depois de aumentar, Check Window fecha");
+        assert!(app.window_size_check.is_none());
+
+        let mut app = GuiApp::for_test();
+        app.window_size_action(WindowSizeChoice::StillContinue, small);
+        assert!(app.window_size_ack, "Still continue aceita e fecha");
+        assert_eq!(WindowSizeChoice::CheckWindow.label(), "Check Window");
+        assert_eq!(WindowSizeChoice::StillContinue.label(), "Still continue");
+    }
+
+    #[test]
+    fn the_custom_layer_read_declares_it_is_the_keymap_block() {
+        let mut read = crate::keyboard::CustomLayerRead::default();
+        assert!(read.line().contains("só o bloco do keymap"));
+        assert!(read.line().contains("128 slots"));
+        read.attempted = true;
+        read.source = Some(Source::Device);
+        let line = read.line();
+        assert!(!line.contains("falhou"));
+        assert!(line.contains("camada Custom"));
+        read.source = None;
+        read.reason = Some("HID fechou".to_string());
+        assert!(read.line().contains("HID fechou"));
+    }
+
+    #[test]
+    fn a_switch_type_can_be_assigned_to_one_key_without_touching_the_board() {
+        let mut page = crate::keyboard::KeyboardPage::default();
+        page.assign_switch(7, crate::switch_type::SwitchKind::Magnetic, Some("磁玉".to_string()));
+        assert_eq!(
+            page.switch_for_slot(7, Some(crate::switch_type::SwitchKind::Mechanical)),
+            Some(crate::switch_type::SwitchKind::Magnetic)
+        );
+        assert_eq!(
+            page.switch_for_slot(13, Some(crate::switch_type::SwitchKind::Mechanical)),
+            Some(crate::switch_type::SwitchKind::Mechanical)
+        );
+        assert_eq!(page.per_key_switch_name.get(&7).map(String::as_str), Some("磁玉"));
+        page.clear_switch(7);
+        assert_eq!(page.switch_for_slot(7, None), None);
+    }
+
+    #[test]
+    fn the_cap_reads_travel_and_rt_from_the_magnetic_reading() {
+        let mut page = crate::keyboard::KeyboardPage::default();
+        let reading = crate::magnetic_page::MagneticReading::fixture(
+            royuan_codec::magnetic::MagneticModel::HE65_V2,
+        );
+        let (travel, rt) = page.travel_rt_for(Some(&reading), 7);
+        assert!(travel.is_some());
+        assert!(rt.is_some());
+        page.show_cap_numbers = false;
+        assert_eq!(page.travel_rt_for(Some(&reading), 7), (None, None));
+        assert_eq!(page.travel_rt_for(None, 7), (None, None));
+    }
+
+    #[test]
+    fn the_travel_tab_and_the_scheme_library_paint_without_a_backend() {
+        let mut app = GuiApp::for_test();
+        app.pages
+            .magnetic
+            .load_fixture(royuan_codec::magnetic::MagneticModel::HE65_V2);
+        app.pages.keyboard.editor_tab = EditorTab::Travel;
+        paint(&mut app, |app, ui| app.editor_tabs(ui));
+        assert_eq!(
+            app.pages.magnetic.field,
+            Some(royuan_codec::magnetic::MagneticField::Travel),
+            "a aba fixa o campo em travel"
+        );
+
+        app.pages.keyboard.editor_tab = EditorTab::Custom;
+        app.pages.keyboard.custom_sub = CustomSub::KeyScheme;
+        paint(&mut app, |app, ui| app.editor_tabs(ui));
+        assert!(app.pages.keyboard.schemes_loaded);
+    }
+
+    #[test]
+    fn the_fn_scheme_card_and_the_window_dialog_paint_without_a_backend() {
+        let mut app = GuiApp::for_test();
+        app.advanced = true;
+        app.pages.fn_page.fn_layer = Some(crate::fn_page::FnLayerView {
+            image: vec![0u8; crate::fn_page::FN_IMAGE_BYTES],
+            echoed_pages: 0,
+            pages: 8,
+            profile: 0,
+            os: Os::Win,
+            fixture: true,
+        });
+        paint(&mut app, |app, ui| app.fn_tab(ui));
+        assert!(app.pages.fn_page.schemes_loaded, "a biblioteca Fn carrega ao abrir");
+
+        paint(&mut app, |app, ui| {
+            let ctx = ui.ctx().clone();
+            app.window_size_dialog(&ctx);
+        });
     }
 }

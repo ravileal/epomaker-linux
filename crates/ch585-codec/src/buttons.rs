@@ -139,6 +139,58 @@
 //! nem `rN`/`eN` descrevem fica em [`ButtonFunction::Raw`], byte a byte: a
 //! leitura do mapa nunca "adivinha" nem perde o que estava gravado.
 //!
+//! ## O alvo da tecla de tiro: teclado e mouse, até a roda
+//!
+//! A tecla de tiro guarda o alvo no byte 1 do corpo
+//! (`$k.fireKey`, `re/vendor/bundle.pretty.js:74125`), e o campo que a tela
+//! usa para montar a lista de alvos é `targetKeyTypes`: em todos os modelos
+//! de mouse do bundle ele é `[H.NORMAL, H.EXTENDED, H.MOUSE]`
+//! (`:72580`, `:72867`, `:73131`, `:73386`, `:73644`, `:81951`, `:148119`).
+//! O seletor filtra a tabela de teclas por esses tipos e lê `tableCode`
+//! (`:149578-149585`); ao escolher, grava `bytes[2]` da entrada escolhida no
+//! alvo (`:149601-149604`).
+//!
+//! As entradas `H.MOUSE` da tabela são exatamente sete, com
+//! `bytes = [1, 0, 240..245, arg]` (`:40051-40089`):
+//!
+//! | tecla | bytes | alvo |
+//! |---|---|---|
+//! | Mouse Left | `01 00 F0 00` | `F0` |
+//! | Mouse Right | `01 00 F1 00` | `F1` |
+//! | Mouse Middle | `01 00 F2 00` | `F2` |
+//! | Mouse Back | `01 00 F3 00` | `F3` |
+//! | Mouse Forward | `01 00 F4 00` | `F4` |
+//! | Mouse Scroll Up | `01 00 F5 01` | `F5` |
+//! | Mouse Scroll Down | `01 00 F5 FF` | `F5` |
+//!
+//! Ou seja: **voltar, avançar e roda são alvos oferecidos pela própria tela**
+//! (`F3`, `F4`, `F5`) — o topo da faixa é `0xF5`, e não `0xF2`. O `0xF6` não
+//! aparece em `H.MOUSE` nenhum do bundle (`Mouse Scroll Left`/`Right` só
+//! existem na enumeração de códigos de `:28087`, fora da tabela de alvos).
+//!
+//! A volta confirma os três: `decodeAction` devolve `target: e[1]` sem faixa
+//! nenhuma (`:75431-75436`), e a tela rotula o alvo procurando a entrada cujo
+//! `bytes[2]` bate (`:149586-149590`) — logo `0B F3 ..` é lido como
+//! `Mouse Back`, não como valor inválido.
+//!
+//! O único ponto que diz o contrário é o guarda de escrita da família `NA`,
+//! `if (r < 4 || r > 242) throw` (`:75538`, repetido em `:74403`): ele é
+//! **mais estreito que o seletor que alimenta** (a própria tela oferece `F3`
+//! e depois vê o erro) e não existe na família antiga, que grava
+//! `value: [11, s, 间隔, 次数]` com `s = Fn[选中的鼠标按键][2]`
+//! (`re/analysis/js/index.beauty.js:89753-89766`), onde
+//! `Fn[Back] = [1,0,243,0]`, `Fn[Forward] = [1,0,244,0]` e
+//! `Fn[SCROLLUP] = [1,0,245,1]` (`:10522-10549`). O fio é o mesmo
+//! `[11, alvo, intervalo, repetições]`; o que a família nova recusa por
+//! engano, a antiga grava.
+//!
+//! Por isso este codec aceita [`FIRE_TARGET_MIN`]`..=`[`FIRE_TARGET_MAX`]
+//! (`0x04..=0xF5`) em [`parse_function`], e segue recusando fora disso com
+//! [`RemapError::FireKeyOutOfRange`]. Nota de leitura: no botão de mouse a
+//! direção da roda mora no byte 3 (`01 00 F5 01` sobe, `01 00 F5 FF` desce),
+//! mas na tecla de tiro o byte 3 é a contagem de repetições — um alvo `F5`
+//! não carrega a direção, e os bytes são preservados como o usuário os deu.
+//!
 //! ## SET_ALL_BUTTONS: o bloco inteiro são 16 frames
 //!
 //! Nesta classe (`NA`, `:75290`) `setAllButtons` **não** monta um frame
@@ -160,6 +212,17 @@ pub const KEYCODE_LEN: usize = 4;
 
 /// Bytes do bloco inteiro: `jA = kA * AA = 64` — `:75262`.
 pub const BLOCK_LEN: usize = KEY_COUNT * KEYCODE_LEN;
+
+/// Menor alvo aceito pela tecla de tiro: `0x04` (`re/vendor/bundle.pretty.js:75538`).
+pub const FIRE_TARGET_MIN: u8 = 0x04;
+
+/// Maior alvo aceito pela tecla de tiro: `0xF5` — a roda.
+///
+/// O seletor da tela monta os alvos de `targetKeyTypes: [NORMAL, EXTENDED,
+/// MOUSE]` (`:72580`) e as entradas de mouse vão de `F0` a `F5`
+/// (`Mouse Back` = `F3`, `Mouse Forward` = `F4`, roda = `F5`,
+/// `:40069-40089`). `F6` não é alvo em nenhum modelo.
+pub const FIRE_TARGET_MAX: u8 = 0xF5;
 
 /// Códigos de ação do primeiro byte (`Zk`, `re/vendor/bundle.pretty.js:74096-74105`).
 ///
@@ -559,8 +622,13 @@ pub enum RemapError {
     /// Modo de macro 0..=2 (`Qk`, `:74106-74110`).
     #[error("modo de macro {0} fora de 0..=2 (repeat, always, release)")]
     MacroModeOutOfRange(u8),
-    /// Alvo da tecla de tiro 0x04..=0xF2 (`:75538`).
-    #[error("alvo da tecla de tiro {0} fora de 0x04..=0xF2")]
+    /// Alvo da tecla de tiro 0x04..=0xF5.
+    ///
+    /// O topo é a roda: `targetKeyTypes` inclui `H.MOUSE` e a tabela oferece
+    /// `F3` (Mouse Back), `F4` (Mouse Forward) e `F5` (roda)
+    /// (`re/vendor/bundle.pretty.js:40069-40089`). O guarda `> 242` de
+    /// `setFireKey` (`:75538`) é mais estreito que o próprio seletor.
+    #[error("alvo da tecla de tiro {0} fora de 0x04..=0xF5 (voltar/avançar/roda são 0xF3..=0xF5)")]
     FireKeyOutOfRange(u32),
     /// A arma do recuo é 0..=15 (`maxGun = 16`,
     /// `re/analysis/js/index.beauty.js:101347`).
@@ -645,7 +713,8 @@ pub enum ButtonFunction {
     },
     /// 火力键 — `0B alvo intervalo repetições` (`:75541`, `$k.fireKey`).
     FireKey {
-        /// Código alvo, 0x04..=0xF2.
+        /// Código alvo, 0x04..=0xF5 — teclas 0x04..=0xEF, botões de mouse
+        /// 0xF0..=0xF2, voltar/avançar/roda 0xF3..=0xF5.
         target: u8,
         /// Intervalo em ms, 1..=255.
         delay_ms: u8,
@@ -1042,7 +1111,7 @@ pub fn parse_function(text: &str) -> Result<ButtonFunction, RemapError> {
             })?;
             let mut parts = tail.split(':');
             let target = number(parts.next(), "fire alvo")?;
-            if !(4..=242).contains(&target) {
+            if !(u32::from(FIRE_TARGET_MIN)..=u32::from(FIRE_TARGET_MAX)).contains(&target) {
                 return Err(RemapError::FireKeyOutOfRange(target));
             }
             let delay = match parts.next() {
@@ -1357,6 +1426,60 @@ mod remap_tests {
             RemapError::MacroModeOutOfRange(9)
         );
         assert!(parse_function("shortcut:").is_err());
+    }
+
+    /// O alvo da munição vai de `0x04` até a roda (`0xF5`): a tela oferece
+    /// voltar/avançar/roda porque `targetKeyTypes` inclui `H.MOUSE`, cujas
+    /// entradas são `F3`/`F4`/`F5` (`re/vendor/bundle.pretty.js:40069-40089`),
+    /// e o seletor grava `bytes[2]` no alvo (`:149601-149604`). O `0xF2`
+    /// anterior era o guarda de `setFireKey` (`:75538`), mais estreito que o
+    /// seletor que ele alimenta.
+    #[test]
+    fn o_alvo_da_tecla_de_tiro_vai_ate_a_roda_e_para_antes_do_f6() {
+        for (text, target, bytes) in [
+            ("fire:0xF2:50:3", 0xF2u8, [0x0B, 0xF2, 50, 3]),
+            ("fire:0xF3:50:3", 0xF3, [0x0B, 0xF3, 50, 3]),
+            ("fire:0xF4:50:3", 0xF4, [0x0B, 0xF4, 50, 3]),
+            ("fire:245:50:3", 0xF5, [0x0B, 0xF5, 50, 3]),
+        ] {
+            let function = parse_function(text).expect(text);
+            let expected = ButtonFunction::FireKey {
+                target,
+                delay_ms: 50,
+                repeat: 3,
+            };
+            assert_eq!(function, expected, "{text}");
+            assert_eq!(function.encode(), bytes, "{text}");
+            // Ida e volta: os quatro bytes voltam à mesma função.
+            assert_eq!(ButtonFunction::decode(&bytes), expected, "{text}");
+        }
+
+        // `F6` não é alvo em modelo nenhum do bundle: erro tipado, não vizinho.
+        let high = parse_function("fire:0xF6").expect_err("0xF6 fora da faixa");
+        assert_eq!(high, RemapError::FireKeyOutOfRange(0xF6));
+        assert_eq!(
+            high.to_string(),
+            "alvo da tecla de tiro 246 fora de 0x04..=0xF5 (voltar/avançar/roda são 0xF3..=0xF5)"
+        );
+        // O piso continua `0x04`.
+        assert_eq!(
+            parse_function("fire:0x03").unwrap_err(),
+            RemapError::FireKeyOutOfRange(0x03)
+        );
+
+        // A faixa vem das constantes públicas, não de número solto no parser.
+        assert_eq!((FIRE_TARGET_MIN, FIRE_TARGET_MAX), (0x04, 0xF5));
+    }
+
+    /// A roda como alvo vira `SET_BUTTON` com os bytes exatos, sem reescrever o
+    /// byte 3 — que na tecla de tiro é repetição, não a direção da roda.
+    #[test]
+    fn a_roda_como_alvo_vira_frame_sem_trocar_bytes() {
+        let fire = parse_function("fire:0xF5:20:10").expect("alvo da roda");
+        let frame = set_button(1, 7, &fire).expect("frame");
+        assert_eq!(frame.opcode(), Opcode::SetButton.wire());
+        assert_eq!(&frame.report()[..2], &[0x00, 0x07]);
+        assert_eq!(&frame.report()[8..12], &[0x0B, 0xF5, 20, 10]);
     }
 
     /// O vínculo botão→recuo do vendor: tipo 22, método 4/6/7, arma no byte 2

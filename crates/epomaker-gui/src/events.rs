@@ -36,12 +36,23 @@ impl GuiApp {
                 self.profile = profile;
                 self.pages.keyboard.layer = Some(LayerView::from_bytes(Source::Device, profile, &bytes));
                 self.pages.keyboard.selected_slot = None;
+                if self.pages.keyboard.custom_layer.attempted {
+                    self.pages.keyboard.custom_layer.source = Some(Source::Device);
+                    self.pages.keyboard.custom_layer.reason = None;
+                }
+                self.note_board_answer();
                 self.note(
                     true,
                     format!("perfil {} lido da placa (512 bytes)", profile + 1),
                 );
             }
-            Msg::Layer(Err(error)) => self.note(false, format!("leitura falhou: {error}")),
+            Msg::Layer(Err(error)) => {
+                if self.pages.keyboard.custom_layer.attempted {
+                    self.pages.keyboard.custom_layer.source = None;
+                    self.pages.keyboard.custom_layer.reason = Some(error.clone());
+                }
+                self.note(false, format!("leitura falhou: {error}"))
+            }
             Msg::Written(Ok((outcome, plan))) => {
                 if outcome.verdict == Verdict::Landed {
                     if let Some(layer) = self.pages.keyboard.layer.as_mut() {
@@ -206,6 +217,7 @@ impl GuiApp {
             }
             Msg::Fn(Ok(result)) => {
                 if result.answered {
+                    self.note_board_answer();
                     self.pages.fn_page.fn_layer = Some(FnLayerView {
                         image: result.image,
                         echoed_pages: result.echoed_pages,
@@ -227,6 +239,7 @@ impl GuiApp {
                 } else {
                     self.pages.fn_page.fn_layer = None;
                     self.pages.fn_page.fn_reason = result.reason.clone();
+                    self.probe_sleep(result.pages, result.echoed_pages, 0);
                     self.note(
                         false,
                         result

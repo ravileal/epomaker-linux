@@ -3,6 +3,234 @@
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Bytes in one Fn image (8 pages × 64).
+pub const FN_IMAGE_BYTES: usize = royuan_codec::keymap::LAYER_BYTES;
+
+/// A named Fn configuration saved on this machine.
+///
+/// The image is stored as hex so the JSON stays readable and a length error is
+/// caught on load, not on apply. A fixture image is never saved: it is not a
+/// board read, and the dialog says so.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FnScheme {
+    pub name: String,
+    pub profile: u8,
+    pub os: Os,
+    pub image: Vec<u8>,
+}
+
+impl FnScheme {
+    fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "name": self.name,
+            "profile": self.profile,
+            "os": match self.os {
+                Os::Win => "win",
+                Os::Mac => "mac",
+                _ => "win",
+            },
+            "image": hex(&self.image),
+        })
+    }
+
+    fn from_json(value: &serde_json::Value) -> Result<Self, String> {
+        let name = value
+            .get("name")
+            .and_then(|slot| slot.as_str())
+            .ok_or_else(|| "esquema Fn: nome ausente".to_string())?;
+        if let Some(error) = crate::localschemas::name_error(name) {
+            return Err(format!("esquema Fn: {error}"));
+        }
+        let profile = value
+            .get("profile")
+            .and_then(|slot| slot.as_u64())
+            .and_then(|number| u8::try_from(number).ok())
+            .ok_or_else(|| "esquema Fn: perfil ausente".to_string())?;
+        let os = match value.get("os").and_then(|slot| slot.as_str()) {
+            Some("win") => Os::Win,
+            Some("mac") => Os::Mac,
+            _ => return Err("esquema Fn: SO fora de win/mac".to_string()),
+        };
+        let text = value
+            .get("image")
+            .and_then(|slot| slot.as_str())
+            .ok_or_else(|| "esquema Fn: imagem ausente".to_string())?;
+        let image = unhex(text)?;
+        if image.len() != FN_IMAGE_BYTES {
+            return Err(format!(
+                "esquema Fn: imagem com {} bytes; uma camada tem {FN_IMAGE_BYTES}",
+                image.len()
+            ));
+        }
+        Ok(Self {
+            name: name.to_string(),
+            profile,
+            os,
+            image,
+        })
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn unhex(text: &str) -> Result<Vec<u8>, String> {
+    if text.len() % 2 != 0 {
+        return Err("esquema Fn: hex com número ímpar de dígitos".to_string());
+    }
+    let mut out = Vec::with_capacity(text.len() / 2);
+    let chars: Vec<char> = text.chars().collect();
+    for pair in chars.chunks(2) {
+        let text: String = pair.iter().collect();
+        out.push(
+            u8::from_str_radix(&text, 16)
+                .map_err(|_| format!("esquema Fn: hex inválido em \"{text}\""))?,
+        );
+    }
+    Ok(out)
+}
+
+/// The on-disk Fn scheme library.
+#[derive(Clone, Debug)]
+pub struct FnSchemeStore {
+    path: PathBuf,
+    schemes: Vec<FnScheme>,
+    dirty: bool,
+}
+
+impl Default for FnSchemeStore {
+    fn default() -> Self {
+        Self::empty(Self::default_path())
+    }
+}
+
+impl FnSchemeStore {
+    pub fn empty(path: impl Into<PathBuf>) -> Self {
+        Self {
+            path: path.into(),
+            schemes: Vec::new(),
+            dirty: false,
+        }
+    }
+
+    pub fn load(path: impl Into<PathBuf>) -> Result<Self, String> {
+        let path = path.into();
+        if !path.is_file() {
+            return Ok(Self::empty(path));
+        }
+        let text = fs::read_to_string(&path)
+            .map_err(|error| format!("esquemas Fn: {} não abriu: {error}", path.display()))?;
+        let value: serde_json::Value = serde_json::from_str(&text)
+            .map_err(|error| format!("esquemas Fn: {} não é JSON: {error}", path.display()))?;
+        let entries = value
+            .as_array()
+            .ok_or_else(|| "esquemas Fn: a raiz precisa ser uma lista".to_string())?;
+        let mut schemes = Vec::with_capacity(entries.len());
+        for entry in entries {
+            schemes.push(FnScheme::from_json(entry)?);
+        }
+        Ok(Self {
+            path,
+            schemes,
+            dirty: false,
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn schemes(&self) -> &[FnScheme] {
+        &self.schemes
+    }
+
+    pub fn is_dirty(&self) -> bool {
+        self.dirty
+    }
+
+    /// Save a named configuration from a real read. A fixture is refused: it
+    /// is a sample, not this board's layer.
+    pub(crate) fn save_read(
+        &mut self,
+        name: &str,
+        view: &FnLayerView,
+    ) -> Result<usize, String> {
+        if view.fixture {
+            return Err(
+                "a imagem na tela é um fixture local; salvar como configuração da placa \
+                 exigiria uma leitura 0x90 desta sessão"
+                    .to_string(),
+            );
+        }
+        if let Some(error) = crate::localschemas::name_error(name) {
+            return Err(error);
+        }
+        if view.image.len() != FN_IMAGE_BYTES {
+            return Err(format!(
+                "esquema Fn: imagem com {} bytes; uma camada tem {FN_IMAGE_BYTES}",
+                view.image.len()
+            ));
+        }
+        if let Some(existing) = self.schemes.iter_mut().find(|scheme| scheme.name == name) {
+            existing.profile = view.profile;
+            existing.os = view.os;
+            existing.image = view.image.clone();
+            self.dirty = true;
+            return Ok(self
+                .schemes
+                .iter()
+                .position(|scheme| scheme.name == name)
+                .unwrap_or(0));
+        }
+        self.schemes.push(FnScheme {
+            name: name.to_string(),
+            profile: view.profile,
+            os: view.os,
+            image: view.image.clone(),
+        });
+        self.dirty = true;
+        Ok(self.schemes.len() - 1)
+    }
+
+    pub fn remove(&mut self, index: usize) -> bool {
+        if index >= self.schemes.len() {
+            return false;
+        }
+        self.schemes.remove(index);
+        self.dirty = true;
+        true
+    }
+
+    pub fn save(&mut self) -> Result<(), String> {
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("esquemas Fn: {} não criou: {error}", parent.display()))?;
+        }
+        let list: Vec<serde_json::Value> = self.schemes.iter().map(FnScheme::to_json).collect();
+        let text = serde_json::to_string_pretty(&list)
+            .map_err(|error| format!("esquemas Fn: JSON falhou: {error}"))?;
+        let tmp = self.path.with_extension("json.tmp");
+        fs::write(&tmp, text)
+            .map_err(|error| format!("esquemas Fn: {} não gravou: {error}", tmp.display()))?;
+        fs::rename(&tmp, &self.path).map_err(|error| {
+            format!(
+                "esquemas Fn: {} não substituiu {}: {error}",
+                tmp.display(),
+                self.path.display()
+            )
+        })?;
+        self.dirty = false;
+        Ok(())
+    }
+
+    pub fn default_path() -> PathBuf {
+        crate::session::backup_dir().join("fn-schemes.json")
+    }
+}
 
 /// A Fn layer read in this session.
 #[derive(Clone, Debug)]
@@ -20,6 +248,18 @@ pub(crate) struct FnPage {
     pub(crate) fn_layer: Option<FnLayerView>,
     pub(crate) fn_reason: Option<String>,
     pub(crate) fn_attempted: bool,
+    /// Named Fn configurations saved on this machine.
+    pub(crate) schemes: FnSchemeStore,
+    pub(crate) schemes_loaded: bool,
+    /// Name typed for the next saved configuration.
+    pub(crate) scheme_name: String,
+    /// Typed refusal from the store (fixture, duplicate, length).
+    pub(crate) scheme_error: Option<String>,
+    /// The last saved/loaded scheme line, for the card.
+    pub(crate) scheme_notice: Option<String>,
+    /// Dedicated Wakeup window is open (state lives on the shell, mirrored
+    /// here so the Fn page can offer the button).
+    pub(crate) wakeup_requested: bool,
 }
 
 impl Default for FnPage {
@@ -28,6 +268,12 @@ impl Default for FnPage {
             fn_layer: None,
             fn_reason: None,
             fn_attempted: false,
+            schemes: FnSchemeStore::default(),
+            schemes_loaded: false,
+            scheme_name: String::new(),
+            scheme_error: None,
+            scheme_notice: None,
+            wakeup_requested: false,
         }
     }
 }
@@ -179,6 +425,104 @@ impl GuiApp {
             self.read_fn();
         }
 
+        if !self.pages.fn_page.schemes_loaded {
+            self.pages.fn_page.schemes_loaded = true;
+            match FnSchemeStore::load(FnSchemeStore::default_path()) {
+                Ok(store) => self.pages.fn_page.schemes = store,
+                Err(error) => self.pages.fn_page.scheme_error = Some(error),
+            }
+        }
+        ui.add_space(theme.spacing.sm);
+        ui.label(
+            RichText::new("Esquemas Fn nomeados")
+                .size(theme.type_scale.button)
+                .color(p.text)
+                .strong(),
+        );
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("nome").small().color(p.text_muted));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.pages.fn_page.scheme_name)
+                    .desired_width(180.0)
+                    .hint_text("até 20 caracteres"),
+            );
+            if ui.button("Novo e salvar esquema Fn").clicked() {
+                match self.pages.fn_page.fn_layer.clone() {
+                    Some(view) => {
+                        match self
+                            .pages
+                            .fn_page
+                            .schemes
+                            .save_read(&self.pages.fn_page.scheme_name, &view)
+                        {
+                            Ok(_) => match self.pages.fn_page.schemes.save() {
+                                Ok(()) => {
+                                    self.pages.fn_page.scheme_error = None;
+                                    self.pages.fn_page.scheme_notice = Some(format!(
+                                        "\"{}\" salvo em {}",
+                                        self.pages.fn_page.scheme_name,
+                                        self.pages.fn_page.schemes.path().display()
+                                    ));
+                                }
+                                Err(error) => {
+                                    self.pages.fn_page.scheme_error = Some(error.to_string())
+                                }
+                            },
+                            Err(error) => {
+                                self.pages.fn_page.scheme_error = Some(error.to_string())
+                            }
+                        }
+                    }
+                    None => {
+                        self.pages.fn_page.scheme_error = Some(
+                            "nenhuma leitura 0x90 nesta sessão: um esquema Fn nomeado só \
+                             nasce de uma camada lida"
+                                .to_string(),
+                        )
+                    }
+                }
+            }
+        });
+        if let Some(error) = &self.pages.fn_page.scheme_error {
+            ui.label(RichText::new(error).small().color(p.danger));
+        }
+        if let Some(note) = &self.pages.fn_page.scheme_notice {
+            ui.label(RichText::new(note).small().color(p.ok));
+        }
+        let schemes = self.pages.fn_page.schemes.schemes().to_vec();
+        for (index, scheme) in schemes.iter().enumerate() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "{} · perfil {} · {:?} · {}",
+                        scheme.name,
+                        scheme.profile + 1,
+                        scheme.os,
+                        crate::confirm::bytes_summary(&scheme.image)
+                    ))
+                    .small()
+                    .color(p.text),
+                );
+                if ui.small_button("apagar").clicked() {
+                    self.pages.fn_page.schemes.remove(index);
+                }
+            });
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Abrir tela de Wakeup").clicked() {
+                self.pages.fn_page.wakeup_requested = true;
+            }
+            ui.label(
+                RichText::new(
+                    "os temporizadores de sono e o gesto físico de acordar ficam numa \
+                     tela dedicada",
+                )
+                .size(theme.type_scale.micro)
+                .color(p.text_faint),
+            );
+        });
+        ui.add_space(theme.spacing.sm);
+
         if self.pages.fn_page.fn_layer.is_none() {
             if self.is_demo() {
                 ui.label(
@@ -307,5 +651,72 @@ impl FnPage {
         app.fn_tab(ui);
         std::mem::swap(&mut app.pages.fn_page, self);
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn view(fixture: bool) -> FnLayerView {
+        FnLayerView {
+            image: vec![0u8; FN_IMAGE_BYTES],
+            echoed_pages: 0,
+            pages: 8,
+            profile: 2,
+            os: Os::Mac,
+            fixture,
+        }
+    }
+
+    fn temp(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "epomaker-fnscheme-{name}-{}.json",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn a_named_fn_scheme_saves_and_reloads_the_512_byte_read() {
+        let path = temp("roundtrip");
+        let _ = fs::remove_file(&path);
+        let mut store = FnSchemeStore::empty(path.clone());
+        assert!(store.save_read("Jogo", &view(false)).is_ok());
+        assert_eq!(store.schemes()[0].profile, 2);
+        assert_eq!(store.schemes()[0].image.len(), FN_IMAGE_BYTES);
+        store.save().unwrap();
+
+        let loaded = FnSchemeStore::load(path.clone()).unwrap();
+        assert_eq!(loaded.schemes()[0].name, "Jogo");
+        assert_eq!(loaded.schemes()[0].os, Os::Mac);
+        assert_eq!(loaded.schemes()[0].image, vec![0u8; FN_IMAGE_BYTES]);
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_fixture_is_refused_as_a_named_board_configuration() {
+        let mut store = FnSchemeStore::empty(temp("fixture"));
+        let error = store.save_read("Amostra", &view(true)).unwrap_err();
+        assert!(error.contains("fixture local"), "{error}");
+        assert!(store.schemes().is_empty());
+    }
+
+    #[test]
+    fn saving_the_same_name_updates_instead_of_duplicating() {
+        let mut store = FnSchemeStore::empty(temp("update"));
+        store.save_read("Perfil", &view(false)).unwrap();
+        let mut second = view(false);
+        second.profile = 5;
+        store.save_read("Perfil", &second).unwrap();
+        assert_eq!(store.schemes().len(), 1);
+        assert_eq!(store.schemes()[0].profile, 5);
+    }
+
+    #[test]
+    fn a_broken_fn_library_is_an_error_not_an_empty_list() {
+        let path = temp("broken");
+        fs::write(&path, "[] nope").unwrap();
+        assert!(FnSchemeStore::load(path.clone()).is_err());
+        let _ = fs::remove_file(path);
     }
 }
