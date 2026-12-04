@@ -368,6 +368,102 @@ pub fn format_label(format: PixelFormat) -> &'static str {
     }
 }
 
+/// A screen feature the vendor app has a label for but the codec has no
+/// command for.
+///
+/// These are the honest absences: the Tela tab shows the name and the measured
+/// reason instead of a control that would have nothing to send. The list is
+/// what the tab renders, so the absence is testable rather than prose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AbsentFeature {
+    /// The vendor's label, the one the i18n layer measures.
+    pub vendor_label: &'static str,
+    /// Portuguese line the tab shows.
+    pub reason: &'static str,
+}
+
+/// Features the screen path does **not** have a command for.
+///
+/// * play mode and loop: the `0x25`/`0x29` header carries `frame`, `frame
+///   count` and `delay` only; the vendor's "播放方式" is a client-side label
+///   (`index.beauty.js:82290`) and the animation loops on the firmware. There
+///   is no SET/GET opcode for a mode or a loop flag in either family's table.
+/// * countdown: the vendor's `倒计时` is a **keycode** (`10 24 00 00`,
+///   `index.beauty.js:10464`), not a screen command; no screen opcode starts a
+///   timer.
+pub const ABSENT_FEATURES: [AbsentFeature; 3] = [
+    AbsentFeature {
+        vendor_label: "屏幕播放方式 (Screen Playback Mode)",
+        reason: "ausente: o cabeçalho da imagem só carrega quadro, total de quadros e atraso; \
+                 nenhuma família tem opcode de modo de reprodução, então a aba explica o ciclo \
+                 do firmware em vez de mostrar um seletor sem byte para enviar",
+    },
+    AbsentFeature {
+        vendor_label: "循环播放 (Loop)",
+        reason: "ausente: nenhum opcode liga ou desliga o laço; o comando da imagem carrega só \
+                 os quadros e o atraso, então não há como pedir 'tocar uma vez' nem 'parar' — \
+                 a contagem de quadros é o único controle",
+    },
+    AbsentFeature {
+        vendor_label: "倒计时 (Countdown)",
+        reason: "ausente: o '倒计时' do fornecedor é um keycode de tecla (10 24 00 00), não um \
+                 comando de tela; não existe opcode de contagem regressiva no mapa",
+    },
+];
+
+/// The absence record for a vendor label, if the label is one of the measured
+/// gaps. Used by the tab and by the refusal test.
+pub fn absent_feature(vendor_label: &str) -> Option<&'static AbsentFeature> {
+    ABSENT_FEATURES
+        .iter()
+        .find(|feature| feature.vendor_label.contains(vendor_label))
+}
+
+/// Frame rate the delay byte implies: `1000 / delay_ms`. `0` means a static
+/// image on the wire, so it has no rate (`0.0`).
+///
+/// The codec has no fps field — the delay *is* the frame rate — so this
+/// conversion is the only honest way to show a rate, and it is labelled as
+/// derived in the tab.
+pub fn fps_from_delay(delay_ms: u8) -> f32 {
+    if delay_ms == 0 {
+        0.0
+    } else {
+        1_000.0 / f32::from(delay_ms)
+    }
+}
+
+/// Smallest/largest rate the delay byte can express: `1000/255` ≈ 3.9 fps to
+/// `1000/1` = 1000 fps.
+pub fn fps_range() -> (f32, f32) {
+    (fps_from_delay(MAX_DELAY_BYTE), fps_from_delay(1))
+}
+
+/// The delay byte that best matches an fps value, refusing what the byte
+/// cannot express. The byte is `1..=255`; a rate outside [`fps_range`] is an
+/// error, never a clamp that would silently send a different animation.
+pub fn delay_from_fps(fps: f32) -> Result<u8, String> {
+    if !fps.is_finite() || fps <= 0.0 {
+        return Err(format!(
+            "{fps} fps não é uma taxa de quadros; use {:.1}..={:.0}",
+            fps_range().0,
+            fps_range().1
+        ));
+    }
+    let (min, max) = fps_range();
+    if fps < min - 0.05 || fps > max + 0.05 {
+        return Err(format!(
+            "{fps:.1} fps fora da faixa do byte de atraso ({min:.1}..={max:.0} fps); \
+             nada foi alterado"
+        ));
+    }
+    let delay = (1_000.0 / fps).round().clamp(1.0, f32::from(MAX_DELAY_BYTE)) as u8;
+    Ok(delay)
+}
+
+/// The largest delay byte the animation header carries.
+const MAX_DELAY_BYTE: u8 = 255;
+
 /// Published geometries, exactly the codec presets. 320×172 appears twice;
 /// the keyboard preset (50 frames) wins, like the CLI does.
 pub const PANELS: [ScreenPanel; 4] = [
@@ -1891,7 +1987,75 @@ mod tests {
         );
     }
 
-    /// A real JPEG (not a crafted header) still decodes with the limits set:
+    /// Time sync is the `0x28` frame with the local wall clock; the packet
+    /// round-trips through the codec's decoder.
+    #[test]
+    fn a_sincronizacao_de_tempo_e_o_frame_0x28_com_a_hora_local() {
+        let plan = plan_for_simple(
+            0x3151,
+            0x5002,
+            "RT85",
+            ScreenPanel::KEYBOARD_320X172,
+            PixelFormat::Rgb565,
+            SimpleCommand::Clock,
+            true,
+        )
+        .expect("relógio");
+        assert_eq!(plan.packets[0][0], 0x28, "SET_OLEDCLOCK");
+        assert_eq!(plan.total_pages, 1);
+        let clock = sonix_codec::screen::decode_clock_packet(&plan.packets[0])
+            .expect("o frame decodifica");
+        assert!(clock.year >= 2024, "ano {}", clock.year);
+        assert!((1..=12).contains(&clock.month));
+        assert!((1..=31).contains(&clock.day));
+        assert!(clock.hour <= 23 && clock.minute <= 59 && clock.second <= 59);
+        let now = local_clock().expect("hora local");
+        if (now.year, now.month, now.day) == (clock.year, clock.month, clock.day) {
+            let seconds = |c: &sonix_codec::feature_settings::Clock| {
+                i32::from(c.hour) * 3_600 + i32::from(c.minute) * 60 + i32::from(c.second)
+            };
+            // A leitura e o plano podem cruzar um segundo; dois é tolerância.
+            assert!((seconds(&now) - seconds(&clock)).abs() <= 2);
+        }
+    }
+
+    /// The rate is derived from the delay byte, and the byte cannot express a
+    /// rate outside 3.9..=1000 fps: that is refused, never clamped.
+    #[test]
+    fn a_taxa_de_quadros_vem_do_atraso_e_recusa_fora_de_faixa() {
+        assert_eq!(fps_from_delay(40), 25.0);
+        assert_eq!(fps_from_delay(1), 1_000.0);
+        assert!((fps_from_delay(255) - 3.921_568_7).abs() < 1e-4);
+        assert_eq!(fps_from_delay(0), 0.0, "0 no fio é imagem estática");
+
+        assert_eq!(delay_from_fps(25.0), Ok(40));
+        assert_eq!(delay_from_fps(1000.0), Ok(1));
+        assert_eq!(delay_from_fps(3.9), Ok(255));
+
+        // Fora da faixa: recusa com o motivo, sem inventar um atraso.
+        for fps in [0.0, -1.0, f32::NAN, f32::INFINITY, 2.0, 2_000.0] {
+            let error = delay_from_fps(fps).expect_err("fora de faixa");
+            assert!(error.contains("fps"), "{error}");
+        }
+        let error = delay_from_fps(2_000.0).unwrap_err();
+        assert!(error.contains("nada foi alterado"), "{error}");
+    }
+
+    /// The features with no opcode are declared, with the measured reason, and
+    /// a countdown request is refused instead of opening a screen.
+    #[test]
+    fn o_que_nao_tem_comando_e_declarado_com_o_motivo() {
+        let mode = absent_feature("屏幕播放方式").expect("modo de reprodução");
+        assert!(mode.reason.contains("opcode"));
+        let looping = absent_feature("循环播放").expect("loop");
+        assert!(looping.reason.contains("laço"));
+        let countdown = absent_feature("倒计时").expect("contagem regressiva");
+        assert!(countdown.reason.contains("keycode"), "{}", countdown.reason);
+        assert!(countdown.reason.contains("10 24 00 00"));
+        assert!(absent_feature("亮度").is_none(), "o que existe não é ausência");
+        assert_eq!(ABSENT_FEATURES.len(), 3);
+    }
+
     /// `max_image_width/height` must not turn a legitimate 320×172 frame into
     /// a refusal.
     #[test]

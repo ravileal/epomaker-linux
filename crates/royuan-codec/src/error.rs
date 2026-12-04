@@ -55,6 +55,19 @@ pub enum Error {
     #[error("slot index {0} is out of range")]
     Slot(u8),
 
+    #[error("LED effect id {id} is outside the {family} mode table ({allowed})")]
+    EffectOutOfRange {
+        id: u8,
+        family: &'static str,
+        allowed: &'static str,
+    },
+
+    #[error("side-light effect {effect} has no id on the {family} side-light table")]
+    EffectUnavailable {
+        effect: &'static str,
+        family: &'static str,
+    },
+
     #[error("LED layout: {0}")]
     Layout(String),
 

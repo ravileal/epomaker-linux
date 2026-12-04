@@ -26,7 +26,7 @@ use royuan_codec::{Family, Os};
 
 use crate::frame::{self, Outcome, SlotIo, WritePlan};
 use crate::macros::{self, ConfirmedMacro, MacroIo, MacroOutcome, MacroRow};
-use crate::calibration_page::{CalibrationOutcome, CalibrationPlan};
+use crate::calibration_page::{CalibrationOutcome, CalibrationPlan, MagnetOutcome, MagnetPlan};
 use crate::magnetic_page::{self, ConfirmedMagnetic, MagneticIo, MagneticReading};
 use crate::mouse::{
     ConfirmedMouse, MouseIo, MouseOutcome, MouseSnapshot,
@@ -1063,6 +1063,72 @@ pub fn send_calibration(plan: &CalibrationPlan) -> Result<CalibrationOutcome, St
         sent += 1;
     }
     Ok(CalibrationOutcome::sent(sent))
+}
+
+/// Envia um controle do bloco magnético: o modo `0x1D` (yc500, com `0x9D`
+/// antes e depois) ou o stream `0x1B` (sem leitura de volta em nenhuma família).
+///
+/// O modo só é afirmado gravado quando a segunda leitura do `0x9D` devolve o
+/// mesmo código; o stream diz explicitamente que não há confirmação.
+pub fn send_magnet(plan: &MagnetPlan) -> Result<MagnetOutcome, String> {
+    use crate::calibration_page::{mode_query_frame, MagnetAction};
+    if plan.dry_run {
+        return Ok(MagnetOutcome::simulated(plan.action));
+    }
+    let transport = Transport::open(plan.vendor_id, plan.product_id)
+        .map_err(|error| error.to_string())?;
+    let _ = transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    let read_mode = |transport: &Transport| -> Result<royuan_codec::magnetism_ctl::KeyMagnetismMode, String> {
+        let query = mode_query_frame(plan.family)?;
+        let reply = transport
+            .exchange_raw(query, 30)
+            .map_err(|error| format!("0x9D: {error}"))?;
+        royuan_codec::magnetism_ctl::decode_key_mode(plan.family, &reply)
+            .map_err(|error| format!("0x9D: {error}"))
+    };
+    let before = match plan.action {
+        MagnetAction::Mode(_) => Some(read_mode(&transport)?),
+        MagnetAction::Stream(_) => None,
+    };
+    transport
+        .send(&plan.frame)
+        .map_err(|error| format!("0x{:02X}: {error}", plan.opcode()))?;
+    std::thread::sleep(Duration::from_millis(100));
+    match plan.action {
+        MagnetAction::Stream(enabled) => Ok(MagnetOutcome {
+            sent: 1,
+            simulated: false,
+            read_back: None,
+            note: format!(
+                "SET_MAGNETISM_REPOR 0x1B = {} enviado; sem leitura de volta: 0x9B não existe \
+                 na tabela desta família, então o estado anterior não é afirmado",
+                u8::from(enabled)
+            ),
+        }),
+        MagnetAction::Mode(mode) => {
+            let after = read_mode(&transport)?;
+            let note = if after == mode {
+                format!(
+                    "modo {} gravado e confirmado pelo 0x9D (antes: {})",
+                    mode.name(),
+                    before.map(|value| value.name()).unwrap_or("—")
+                )
+            } else {
+                format!(
+                    "pedido {}, a placa respondeu {} no 0x9D — a escrita NÃO confere",
+                    mode.name(),
+                    after.name()
+                )
+            };
+            Ok(MagnetOutcome {
+                sent: 1,
+                simulated: false,
+                read_back: Some(after),
+                note,
+            })
+        }
+    }
 }
 
 #[cfg(test)]

@@ -129,8 +129,7 @@ impl Yc500KbOption {
 pub fn encode_set(family: Family, option: &Yc500KbOption) -> Result<Report, Error> {
     if family != Family::Yc500 {
         return Err(Error::Refused(
-            "gen2 SET_KBOPTION is 0x09 with five decoded fields; this bitfield is the yc500 0x06 shape"
-                .to_string(),
+            "gen2 SET_KBOPTION is 0x09 with five decoded fields; this bitfield is the yc500 0x06 shape (power save on gen2 is only the GET_LEDONOFF 0x85 read)".to_string(),
         ));
     }
     let fields = [
@@ -150,6 +149,41 @@ pub fn encode_get(family: Family, channel: u8) -> Result<Report, Error> {
         ));
     }
     build(family.options_get(), &[channel], Framing::Classic)
+}
+
+/// gen2's power-save / LED-on-off read: `GET_LEDONOFF 0x85`
+/// (`1ce4de03.js`, `getKbPowerSaveMode`; byte 1 is `1` when saving).
+pub const GEN2_LED_ON_OFF: u8 = 0x85;
+
+/// The gen2 read frame for power-save state.
+pub fn gen2_power_save_request() -> Report {
+    crate::frame::seal(
+        crate::frame::frame_with(GEN2_LED_ON_OFF, &[]),
+        crate::frame::ChecksumSlot::Byte7,
+    )
+}
+
+/// Decode the gen2 `0x85` reply: byte 1 `== 1` means power save is on.
+pub fn decode_gen2_power_save(reply: &[u8]) -> Result<bool, Error> {
+    crate::frame::expect(reply, GEN2_LED_ON_OFF)?;
+    Ok(reply[1] == 1)
+}
+
+/// Build the `SET_KBOPTION` frame that flips **only** the power-save byte,
+/// keeping every other bit of `base` untouched.
+///
+/// Power save has no opcode of its own: the vendor writes it as `i[4]` of the
+/// yc500 `0x06` block (`a44a7b2b.js`, `setOldKBOption`). gen2 only exposes the
+/// read (`0x85`) — its `setKbPowerSaveMode` is `async t => !1` in the vendor
+/// class — so the write is refused there instead of sent with the wrong shape.
+pub fn encode_power_save(
+    family: Family,
+    base: &Yc500KbOption,
+    enabled: bool,
+) -> Result<Report, Error> {
+    let mut next = *base;
+    next.power_save = enabled;
+    encode_set(family, &next)
 }
 
 /// `0x86` reply: bitfield at byte 2, matrix at 3, power-save at 4.

@@ -189,6 +189,8 @@ pub(crate) enum ConfirmAction {
     Light(crate::light_page::LightPlan),
     /// The magnetic calibration sweep (`0x1C`/`0x1E`).
     Calibration(CalibrationPlan),
+    /// Um controle do bloco magnético (`0x1B` stream / `0x1D` modo).
+    Magnet(crate::calibration_page::MagnetPlan),
     /// One mouse button (`SET_BUTTON`), through the shared write engine.
     Remap(RemapPlan),
     /// A recoil table and, when bound, the button that fires it.
@@ -233,6 +235,10 @@ pub(crate) enum Msg {
     MagneticWritten(Result<(MagneticOutcome, MagneticPlan), String>),
     CalibrationRead(Result<crate::magnetic_page::MagneticReading, String>),
     CalibrationSent(Result<(CalibrationOutcome, CalibrationPlan), String>),
+    /// `GET_KBOPTION 0x89` lido pelo cartão de sensibilidade.
+    CalibrationSettings(Result<SettingsSnapshot, String>),
+    /// Um controle magnético (`0x1B`/`0x1D`) enviado.
+    MagnetSent(Result<(crate::calibration_page::MagnetOutcome, crate::calibration_page::MagnetPlan), String>),
     RemapRead(Result<[ch585_codec::buttons::ButtonFunction; crate::remap_page::BUTTONS], String>),
     RemapWritten(Result<(RemapOutcome, RemapPlan), String>),
     /// A `0x89` read of one gun's recoil table.
@@ -1433,6 +1439,7 @@ impl GuiApp {
             ConfirmAction::Magnetic(plan) => self.execute_magnetic_write(plan),
             ConfirmAction::Light(plan) => self.execute_light_plan(plan),
             ConfirmAction::Calibration(plan) => self.execute_calibration_plan(plan),
+            ConfirmAction::Magnet(plan) => self.execute_magnet_plan(plan),
             ConfirmAction::Remap(plan) => self.execute_remap_write(plan),
             ConfirmAction::Recoil(plan) => self.execute_recoil_write(plan),
             ConfirmAction::DeleteMacro { slot } => match self.forget_macro(slot) {

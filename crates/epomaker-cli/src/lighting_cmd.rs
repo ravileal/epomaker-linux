@@ -20,7 +20,7 @@ use epomaker_hid::packet;
 use royuan_codec::{
     led::mode_name,
     opcodes::Family,
-    LedFlags, LedParam, Rgb, Speed,
+    Effect, LedFlags, LedParam, Rgb, Speed,
 };
 
 use crate::profile_cmd::{
@@ -40,7 +40,9 @@ Sem --set: GET_LEDPARAM (0x87), um frame, e imprime modo, velocidade, brilho e
 cor — na HE65 V2 medido isso devolve 04 02 04 08 ff ff ff.
 
 Com --set: SET_LEDPARAM (0x07), um frame só. Campos:
-    mode=N       0..=25 (0 desligado, 1 estático, 4 onda, 8 sombra de tecla …)
+    mode=N       0..=25 no gen2; 0..=24 ou 66 no yc500 (0 desligado, 4 onda,
+                 8 sombra de tecla, 20 Music Follow 3, 66 cor de utilizador …)
+                 um id fora da tabela da família é recusado antes do frame
     speed=N      0..=4 na escala de host; a wire inverte (gen2 4-N, yc500 5-N)
     brightness=N 0..=255
     r=H g=H b=H  hex; ffffff viaja como fafafa e volta branco
@@ -86,10 +88,20 @@ impl Lighting {
     }
 
     pub fn frame(&self, family: Family) -> Result<[u8; 64], CfgError> {
+        // Typed table check: the mode byte is per family, so 66 is yc500-only
+        // and 25 is gen2-only. The refusal happens before a frame exists.
         self.to_param()
-            .encode_set(family)
+            .encode_set_checked(family)
             .map_err(|error| CfgError::Usage(error.to_string()))
     }
+}
+
+/// O rótulo do modo pelo nome do fornecedor; 66 só existe no yc500, 25 no gen2.
+fn effect_label(mode: u8) -> &'static str {
+    Effect::from_id(Family::Yc500, mode)
+        .or_else(|_| Effect::from_id(Family::Gen2, mode))
+        .map(|effect| effect.en())
+        .unwrap_or_else(|_| mode_name(mode).unwrap_or("desconhecido"))
 }
 
 /// Um `LedParam` em português, com o branco dito por extenso.
@@ -98,7 +110,7 @@ pub fn describe(param: &LedParam) -> String {
     format!(
         "modo {} ({}), velocidade {}/4, brilho {}, cor {}{}, flags {}",
         param.mode,
-        mode_name(param.mode).unwrap_or("desconhecido"),
+        effect_label(param.mode),
         param.speed.host(),
         param.brightness,
         colour,
@@ -165,7 +177,7 @@ fn parse_set(text: &str) -> Result<Lighting, CfgError> {
             ))
         })?;
         match key.trim().to_ascii_lowercase().as_str() {
-            "mode" => mode = Some(decimal(value, 25, "mode")? as u8),
+            "mode" => mode = Some(decimal(value, 255, "mode")? as u8),
             "speed" => {
                 let host = decimal(value, 4, "speed")? as u8;
                 speed = Some(Speed::from_host(host).map_err(|error| {

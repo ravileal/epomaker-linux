@@ -912,6 +912,126 @@ mod tests {
     }
 
     #[test]
+    fn the_screen_playback_layers_and_library_paint_and_save_create_only() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::ScreenDemo);
+        app.tab = Tab::Screen;
+        app.advanced = true;
+        // A taxa é derivada do atraso: 25 fps vira 40 ms no quadro atual.
+        assert_eq!(crate::screen::delay_from_fps(25.0), Ok(40));
+        app.pages.screen.perkey.set_delay(0, 20).expect("atraso");
+        // Duas camadas e a borracha: o cartão inteiro precisa pintar.
+        app.pages.screen.perkey.paint(1, [0x10, 0x20, 0x30]);
+        app.pages.screen.perkey.add_layer().expect("camada");
+        app.pages.screen.perkey.paint(1, [0x40, 0x50, 0x60]);
+        app.pages.screen.tool = crate::perkey::Tool::Eraser;
+        app.pages.screen.perkey.erase(1);
+        paint(&mut app, |app, ui| app.screen_tab(ui));
+        assert_eq!(
+            app.pages.screen.perkey.current().color(1),
+            Some([0x10, 0x20, 0x30]),
+            "a borracha revelou a camada de baixo"
+        );
+
+        // Biblioteca em pasta própria do teste (sem tocar no HOME real).
+        let dir = std::env::temp_dir().join(format!(
+            "epomaker-gui-app-works-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        app.pages.screen.works_dir = Some(dir.clone());
+        app.pages.screen.art_name = "Teste App".to_string();
+        app.pages.screen.art_description = "gravada pelo teste".to_string();
+        app.save_screen_work();
+        assert_eq!(app.pages.screen.works.len(), 1, "{:?}", app.pages.screen.works_error);
+        let path = dir.join("teste-app.json");
+        assert!(path.exists(), "arquivo da obra");
+        let doc = crate::artlib::load(&path).expect("hash confere");
+        assert_eq!(doc.snapshot, app.pages.screen.perkey.snapshot());
+
+        // Create-only: salvar de novo recusa e não toca no arquivo.
+        let before = std::fs::read_to_string(&path).unwrap();
+        app.save_screen_work();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("já existe"))
+            .unwrap_or(false));
+
+        // Mudar a arte e abrir a obra devolve o que estava no disco.
+        app.pages.screen.perkey.clear_frame();
+        assert_eq!(app.pages.screen.perkey.current().color(1), Some([0, 0, 0]));
+        app.open_screen_work(&path);
+        assert_eq!(
+            app.pages.screen.perkey.current().color(1),
+            Some([0x10, 0x20, 0x30])
+        );
+        assert_eq!(app.pages.screen.art_name, "Teste App");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_calibration_presets_and_assistant_paint_and_refuse_without_a_read() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Calibration;
+        app.advanced = true;
+        paint(&mut app, |app, ui| app.calibration_tab(ui));
+        assert_eq!(app.pages.calibration.assistant.phase, crate::calibration_page::AssistantPhase::Idle);
+        // Gen2 sem o bloco lido: o preset recusa em vez de montar o frame com
+        // sistema/Fn/WASD inventados.
+        app.pages.calibration.kboption = None;
+        app.apply_sensitivity_preset(crate::calibration_page::SENSITIVITY_PRESETS[0]);
+        assert!(app.confirm.is_none());
+        assert!(app
+            .status
+            .last()
+            .map(|(ok, text)| !ok && text.contains("leia o RT"))
+            .unwrap_or(false));
+
+        // Em modo fixture a leitura preenche o bloco; o preset então abre o
+        // diálogo dry-run do ajuste.
+        app.read_calibration_settings();
+        assert!(app.pages.calibration.kboption.is_some());
+        app.apply_sensitivity_preset(crate::calibration_page::SENSITIVITY_PRESETS[0]);
+        let confirmed = app.confirm.take().expect("diálogo do preset");
+        match confirmed.plan() {
+            ConfirmAction::Setting(plan) => {
+                assert!(plan.dry_run);
+                assert_eq!(plan.frame[0], 0x09);
+                // Comfort sobre o bloco neutro: anti ligado, RT 50/25 = 2.
+                assert_eq!(plan.frame[3], 1, "anti-toque ligado");
+                assert_eq!(plan.frame[4], 2, "RT 50 ms / 25");
+            }
+            other => panic!("diálogo errado: {other:?}"),
+        }
+
+        // RT contínuo tem frame próprio (0x1B) e nenhuma leitura de volta.
+        app.open_confirm_for_magnet(crate::calibration_page::MagnetAction::Stream(true));
+        match app.confirm.take().expect("diálogo do stream").plan() {
+            ConfirmAction::Magnet(plan) => {
+                assert!(plan.dry_run);
+                assert_eq!(plan.opcode(), 0x1B);
+                assert_eq!(plan.frame[1], 1);
+            }
+            other => panic!("diálogo errado: {other:?}"),
+        }
+
+        // O assistente começa e para na primeira fase sem abrir HID.
+        app.pages.calibration.assistant.start();
+        paint(&mut app, |app, ui| app.calibration_tab(ui));
+        assert_eq!(
+            app.pages.calibration.assistant.phase,
+            crate::calibration_page::AssistantPhase::Release
+        );
+    }
+
+    #[test]
     fn the_gamer_fire_panel_paints_on_the_mouse_page() {
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::MouseDemo);

@@ -17,7 +17,314 @@
 use crate::prelude::*;
 use crate::magnetic_page::MagneticReading;
 use royuan_codec::magnetic::{MagneticField, MmRange};
-use royuan_codec::magnetism_ctl;
+use royuan_codec::read::{Framing, KbOption};
+use royuan_codec::{magnetism_ctl, Family};
+use royuan_codec::magnetism_ctl::KeyMagnetismMode;
+
+/// Um ajuste de sensibilidade fixo, documentado aqui em vez de escondido na
+/// tela.
+///
+/// O codec transporta três coisas distintas, e o preset usa só o que cada
+/// família entende:
+///
+/// * `mode` — `SET_KEY_MAGNETISM_MODE 0x1D`, só yc500 (`a44a7b2b.js@27044`:
+///   `comfort|sensitive|gaming|custom`);
+/// * `rt_stab_ms` — byte 4 do `SET_KBOPTION 0x09`, só gen2, múltiplo de 25 e
+///   no máximo 125 ms (`base_1ce4de03.pretty.js:1230-1233`);
+/// * `anti_mistouch` — byte 3 do mesmo bloco, só gen2.
+///
+/// `travel_mm`/`lift_mm`/`rt_mm` são a **referência** que a tabela por tecla
+/// deve mostrar depois do preset; nenhum comando de preset grava esses três
+/// valores por tecla, e a tela diz isso. Os números são escolha desta bancada,
+/// não valores publicados pelo fornecedor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SensitivityPreset {
+    pub name: &'static str,
+    pub mode: KeyMagnetismMode,
+    pub rt_stab_ms: u8,
+    pub anti_mistouch: bool,
+    pub travel_mm: f32,
+    pub lift_mm: f32,
+    pub rt_mm: f32,
+}
+
+/// Maior RT stab que o byte 4 do `SET_KBOPTION` aceita (5 × 25 ms).
+pub const MAX_RT_STAB_MS: u8 = 125;
+
+/// Os três presets. `rt_stab_ms` é múltiplo de 25 e cabe em `0..=125`, o que o
+/// [`royuan_codec::config::encode_set_kboption`] exige; `mode` é um dos quatro
+/// nomes do vendor.
+pub const SENSITIVITY_PRESETS: [SensitivityPreset; 3] = [
+    SensitivityPreset {
+        name: "Comfort",
+        mode: KeyMagnetismMode::Comfort,
+        rt_stab_ms: 50,
+        anti_mistouch: true,
+        travel_mm: 2.0,
+        lift_mm: 0.4,
+        rt_mm: 0.5,
+    },
+    SensitivityPreset {
+        name: "Game",
+        mode: KeyMagnetismMode::Gaming,
+        rt_stab_ms: 0,
+        anti_mistouch: false,
+        travel_mm: 1.2,
+        lift_mm: 0.2,
+        rt_mm: 0.1,
+    },
+    SensitivityPreset {
+        name: "Office",
+        mode: KeyMagnetismMode::Sensitive,
+        rt_stab_ms: 75,
+        anti_mistouch: true,
+        travel_mm: 1.8,
+        lift_mm: 0.5,
+        rt_mm: 0.6,
+    },
+];
+
+impl SensitivityPreset {
+    pub const ALL: [SensitivityPreset; 3] = SENSITIVITY_PRESETS;
+
+    pub fn label(self) -> &'static str {
+        self.name
+    }
+
+    /// Aplica o preset sobre um bloco lido, preservando os campos que o preset
+    /// não governa (sistema, Fn, WASD): o `SET_KBOPTION` grava os cinco bytes
+    /// de uma vez, então mandar o resto zerado apagaria a configuração.
+    pub fn kboption(self, base: &KbOption) -> KbOption {
+        KbOption {
+            anti_mistouch: self.anti_mistouch,
+            rt_stab: self.rt_stab_ms,
+            ..base.clone()
+        }
+    }
+
+    /// Uma linha para a tela: os valores fixos e a origem de cada um.
+    pub fn summary(self) -> String {
+        format!(
+            "{} · modo vendor {} · RT stab {} ms · anti-toque {} · referência travel {:.1} / lift {:.1} / RT {:.1} mm",
+            self.name,
+            self.mode.name(),
+            self.rt_stab_ms,
+            if self.anti_mistouch { "ligado" } else { "desligado" },
+            self.travel_mm,
+            self.lift_mm,
+            self.rt_mm
+        )
+    }
+}
+
+/// Um controle do bloco magnético que não é a varredura de curso.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MagnetAction {
+    /// `SET_KEY_MAGNETISM_MODE 0x1D` (yc500).
+    Mode(KeyMagnetismMode),
+    /// `SET_MAGNETISM_REPOR 0x1B` — o fluxo de curso ao vivo ("RT contínuo").
+    Stream(bool),
+}
+
+impl MagnetAction {
+    pub fn label(self) -> String {
+        match self {
+            MagnetAction::Mode(mode) => format!("modo de sensibilidade: {}", mode.name()),
+            MagnetAction::Stream(true) => "RT contínuo: ligado".to_string(),
+            MagnetAction::Stream(false) => "RT contínuo: desligado".to_string(),
+        }
+    }
+}
+
+/// Um controle magnético pronto para o diálogo. O frame já está rendido pelo
+/// codec; `dry_run` decide se `send` abre o dispositivo.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MagnetPlan {
+    pub vendor_id: u16,
+    pub product_id: u16,
+    pub model: String,
+    pub family: Family,
+    pub action: MagnetAction,
+    pub frame: [u8; 64],
+    pub dry_run: bool,
+}
+
+impl MagnetPlan {
+    pub fn build(
+        board: &BoardInfo,
+        action: MagnetAction,
+        dry_run: bool,
+    ) -> Result<MagnetPlan, String> {
+        let family = calibration_family(board.family_key)?;
+        let report = match action {
+            MagnetAction::Mode(mode) => magnetism_ctl::encode_key_mode(family, mode),
+            MagnetAction::Stream(on) => magnetism_ctl::encode_report_stream(family, on),
+        }
+        .map_err(|error| format!("codec: {error}"))?;
+        Ok(MagnetPlan {
+            vendor_id: board.vendor_id,
+            product_id: board.product_id,
+            model: board.model.clone(),
+            family,
+            action,
+            frame: report,
+            dry_run,
+        })
+    }
+
+    pub fn opcode(&self) -> u8 {
+        self.frame[0]
+    }
+
+    pub fn frame_hex(&self) -> String {
+        frame::hex(&self.frame)
+    }
+}
+
+/// O que um controle magnético devolveu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MagnetOutcome {
+    pub sent: usize,
+    pub simulated: bool,
+    /// `0x9D` lido depois do modo; `None` quando o comando não tem leitura.
+    pub read_back: Option<KeyMagnetismMode>,
+    pub note: String,
+}
+
+impl MagnetOutcome {
+    pub fn simulated(action: MagnetAction) -> Self {
+        Self {
+            sent: 0,
+            simulated: true,
+            read_back: None,
+            note: format!(
+                "dry-run: nada foi enviado; o frame de {} (0x{:02X}) é o que sairia",
+                action.label(),
+                match action {
+                    MagnetAction::Mode(_) => 0x1D,
+                    MagnetAction::Stream(_) => 0x1B,
+                }
+            ),
+        }
+    }
+}
+
+/// O `GET` do modo de sensibilidade (`0x9D`), só yc500.
+pub fn mode_query_frame(family: Family) -> Result<[u8; 64], String> {
+    let opcode = family
+        .key_magnetism_mode_get()
+        .ok_or_else(|| "gen2 não tem GET_KEY_MAGNETISM_MODE 0x9D".to_string())?;
+    royuan_codec::read::build(opcode, &[], Framing::Classic).map_err(|error| error.to_string())
+}
+
+/// Fase do assistente de calibração por tecla.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AssistantPhase {
+    Idle,
+    /// "Solte todas as teclas" antes da varredura mínima.
+    Release,
+    /// Pressionando cada tecla, uma por vez.
+    Pressing,
+    /// Todas confirmadas: falta a varredura máxima.
+    MaxSweep,
+    Done,
+}
+
+impl AssistantPhase {
+    pub fn label(self) -> &'static str {
+        match self {
+            AssistantPhase::Idle => "parado",
+            AssistantPhase::Release => "1/3 · solte todas as teclas",
+            AssistantPhase::Pressing => "2/3 · pressione cada tecla",
+            AssistantPhase::MaxSweep => "3/3 · varredura máxima",
+            AssistantPhase::Done => "concluído",
+        }
+    }
+}
+
+/// Assistente que ordena as teclas para o operador durante a varredura.
+///
+/// O firmware só tem `0x1C`/`0x1E`: uma varredura do bloco inteiro, sem
+/// comando por tecla. O assistente não finge medir tecla por tecla — ele
+/// ordena a sequência, guarda o que o operador confirmou e diz, em cada passo,
+/// que a confirmação é do operador e não da placa.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PressAssistant {
+    pub phase: AssistantPhase,
+    pub cursor: usize,
+    pub keys: Vec<u16>,
+}
+
+impl PressAssistant {
+    pub fn new(keys: Vec<u16>) -> Self {
+        Self {
+            phase: AssistantPhase::Idle,
+            cursor: 0,
+            keys,
+        }
+    }
+
+    /// A ordem medida do bloco: uma entrada por tecla desenhada.
+    pub fn for_layout() -> Self {
+        Self::new((0..crate::layout::HE65_KEYS.len() as u16).collect())
+    }
+
+    pub fn start(&mut self) {
+        self.phase = AssistantPhase::Release;
+        self.cursor = 0;
+    }
+
+    pub fn reset(&mut self) {
+        self.phase = AssistantPhase::Idle;
+        self.cursor = 0;
+    }
+
+    /// A varredura mínima saiu: começa a sequência de teclas.
+    pub fn min_sent(&mut self) -> bool {
+        if self.phase != AssistantPhase::Release {
+            return false;
+        }
+        self.phase = AssistantPhase::Pressing;
+        true
+    }
+
+    pub fn current_key(&self) -> Option<u16> {
+        if self.phase != AssistantPhase::Pressing {
+            return None;
+        }
+        self.keys.get(self.cursor).copied()
+    }
+
+    pub fn current_name(&self) -> Option<String> {
+        self.current_key().map(crate::magnetic_page::key_name)
+    }
+
+    /// O operador confirma a tecla atual; a última leva à varredura máxima.
+    pub fn confirm(&mut self) -> bool {
+        if self.phase != AssistantPhase::Pressing {
+            return false;
+        }
+        self.cursor += 1;
+        if self.cursor >= self.keys.len() {
+            self.phase = AssistantPhase::MaxSweep;
+        }
+        true
+    }
+
+    /// A varredura máxima saiu: o assistente termina.
+    pub fn max_sent(&mut self) -> bool {
+        if self.phase != AssistantPhase::MaxSweep {
+            return false;
+        }
+        self.phase = AssistantPhase::Done;
+        true
+    }
+
+    pub fn progress(&self) -> (usize, usize) {
+        (self.cursor.min(self.keys.len()), self.keys.len())
+    }
+}
+
 
 /// As duas varreduras que o firmware expõe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -312,6 +619,39 @@ pub(crate) fn confirm_view_calibration(plan: &CalibrationPlan) -> ConfirmView {
     view
 }
 
+/// O diálogo de um controle magnético (modo `0x1D` ou stream `0x1B`).
+pub(crate) fn confirm_view_magnet(plan: &MagnetPlan) -> ConfirmView {
+    let readback = matches!(plan.action, MagnetAction::Mode(_));
+    let mut view = ConfirmView::new(
+        format!("{} — {}", plan.model, plan.action.label()),
+        if plan.dry_run {
+            confirm_send_label(true).to_string()
+        } else {
+            "Enviar frame".to_string()
+        },
+    )
+    .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
+    .row("família", plan.family.name())
+    .row("comando", format!("0x{:02X}", plan.opcode()))
+    .frame_caption("frame exato (64 bytes, feature report):")
+    .frame(plan.frame_hex())
+    .hint(if readback {
+        "GET 0x9D antes · um SET 0x1D · 100 ms · GET 0x9D de novo e comparação"
+    } else {
+        "um SET 0x1B · 100 ms; o stream não tem leitura de volta (0x9B não existe na tabela)"
+    })
+    .dry_run(plan.dry_run)
+    .dry_run_note("dry-run ligado: este frame NÃO será enviado")
+    .warning(
+        "Não verificado em hardware: os bytes vêm do codec do fornecedor, não de uma captura \
+         nesta bancada. O modo de sensibilidade muda o curso de todas as teclas de uma vez.",
+    );
+    if plan.family == Family::Gen2 && matches!(plan.action, MagnetAction::Mode(_)) {
+        view = view.note("gen2 não tem 0x1D: use o preset pelo bloco KBOPTION (RT stab/anti-toque).");
+    }
+    view
+}
+
 /// Quanto o vendor espera entre ligar e desligar a varredura (`~2 s`).
 pub const SWEEP_MS: f64 = 2_000.0;
 
@@ -418,6 +758,18 @@ pub(crate) struct CalibrationPage {
     pub last: Option<(CalibrationPlan, CalibrationOutcome)>,
     /// Popup do ciclo em andamento.
     pub progress: CalibrationProgress,
+    /// Bloco KBOPTION lido (gen2): de onde o RT stab/anti-toque parte.
+    pub kboption: Option<KbOption>,
+    /// Valor de RT stab em edição; múltiplo de 25 e no máximo 125.
+    pub rt_stab: u8,
+    pub anti_touch: bool,
+    /// Preset escolhido no cartão de sensibilidade.
+    pub preset: SensitivityPreset,
+    /// Último controle magnético (modo/stream) confirmado.
+    pub last_magnet: Option<(MagnetPlan, MagnetOutcome)>,
+    /// Assistente de pressionar tecla por tecla.
+    pub assistant: PressAssistant,
+    pub control_error: Option<String>,
 }
 
 impl Default for CalibrationPage {
@@ -428,6 +780,13 @@ impl Default for CalibrationPage {
             kind: CalibrationKind::Min,
             last: None,
             progress: CalibrationProgress::default(),
+            kboption: None,
+            rt_stab: 50,
+            anti_touch: false,
+            preset: SENSITIVITY_PRESETS[0],
+            last_magnet: None,
+            assistant: PressAssistant::for_layout(),
+            control_error: None,
         }
     }
 }
@@ -497,6 +856,221 @@ impl GuiApp {
         });
         if let Err(error) = self.start("lendo o curso por tecla (0xE5, quatro páginas por campo)", rx)
         {
+            self.note(false, error);
+        }
+    }
+
+    /// Escreve o bloco KBOPTION com o RT stab/anti-toque escolhidos, mantendo
+    /// os outros campos exatamente como foram lidos.
+    pub(crate) fn apply_rt_stab(&mut self, rt_stab: u8, anti_touch: bool) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        let Some(family) = board.family_key.and_then(royuan_family) else {
+            self.note(false, "esta placa não fala gen2/yc500; RT stab fica fora");
+            return;
+        };
+        if family != Family::Gen2 {
+            let text = "RT stab/anti-toque são bytes do SET_KBOPTION 0x09, que só o gen2 \
+                        define; no yc500 use o preset de sensibilidade (0x1D)"
+                .to_string();
+            self.pages.calibration.control_error = Some(text.clone());
+            self.note(false, text);
+            return;
+        }
+        if rt_stab > 125 || rt_stab % 25 != 0 {
+            let text = format!("RT stab {rt_stab} ms: o byte aceita múltiplos de 25 até 125");
+            self.pages.calibration.control_error = Some(text.clone());
+            self.note(false, text);
+            return;
+        }
+        let Some(base) = self.pages.calibration.kboption.clone() else {
+            let text = "leia o RT stab/anti-toque antes de escrever: sem o antes, o bloco \
+                        inteiro seria montado com campos inventados"
+                .to_string();
+            self.pages.calibration.control_error = Some(text.clone());
+            self.note(false, text);
+            return;
+        };
+        let mut after = base.clone();
+        after.rt_stab = rt_stab;
+        after.anti_mistouch = anti_touch;
+        let knob = crate::settings::SettingKnob::KbOption(after);
+        match crate::settings::SettingPlan::prepare(
+            board.vendor_id,
+            board.product_id,
+            board.model.clone(),
+            family,
+            knob,
+            Some(crate::settings::SettingValue::KbOption(base)),
+            self.dry_run || self.is_demo(),
+        ) {
+            Ok(plan) => {
+                self.pages.calibration.control_error = None;
+                self.confirm = Some(Confirmed::new(
+                    ConfirmAction::Setting(plan.clone()),
+                    confirm_view_setting(&plan),
+                ));
+            }
+            Err(error) => {
+                self.pages.calibration.control_error = Some(error.clone());
+                self.note(false, error);
+            }
+        }
+    }
+
+    /// `Ler RT stab / anti-toque` — o `GET_KBOPTION 0x89` (gen2) que o cartão de
+    /// sensibilidade usa como base. Sem essa leitura a escrita do bloco fica
+    /// travada: mandar o bloco com o resto zerado apagaria sistema/Fn/WASD.
+    pub(crate) fn read_calibration_settings(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        let Some(family) = board.family_key.and_then(royuan_family) else {
+            self.note(false, "esta placa não fala gen2/yc500; não há bloco KBOPTION para ler");
+            return;
+        };
+        if self.is_demo() {
+            let option = crate::settings::default_kboption();
+            self.pages.calibration.rt_stab = option.rt_stab;
+            self.pages.calibration.anti_touch = option.anti_mistouch;
+            self.pages.calibration.kboption = Some(option);
+            self.pages.calibration.control_error = None;
+            self.note(
+                true,
+                "RT stab/anti-toque: exemplo local (KBOPTION neutro), nenhum HID aberto; \
+                 toda escrita continua dry-run",
+            );
+            return;
+        }
+        if let Err(refusal) = gate_idle(self.job.as_ref()) {
+            self.note(false, refusal.message());
+            return;
+        }
+        let (tx, rx) = channel();
+        let (vid, pid) = (board.vendor_id, board.product_id);
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::CalibrationSettings(session::read_settings(vid, pid, family)));
+        });
+        if let Err(error) = self.start("lendo o bloco KBOPTION (0x89)", rx) {
+            self.note(false, error);
+        }
+    }
+
+    /// Aplica o preset escolhido: no yc500 manda o modo `0x1D`; no gen2 manda
+    /// o `SET_KBOPTION 0x09` com RT stab e anti-toque, preservando os campos
+    /// que o preset não governa. Sem o bloco lido, o gen2 recusa.
+    pub(crate) fn apply_sensitivity_preset(&mut self, preset: SensitivityPreset) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        let Some(family) = board.family_key.and_then(royuan_family) else {
+            self.note(false, "esta placa não fala gen2/yc500; sensibilidade fica fora");
+            return;
+        };
+        let dry_run = self.dry_run || self.is_demo();
+        if family == Family::Yc500 {
+            match MagnetPlan::build(&board, MagnetAction::Mode(preset.mode), dry_run) {
+                Ok(plan) => {
+                    self.pages.calibration.preset = preset;
+                    self.pages.calibration.control_error = None;
+                    self.confirm = Some(Confirmed::new(
+                        ConfirmAction::Magnet(plan.clone()),
+                        confirm_view_magnet(&plan),
+                    ));
+                }
+                Err(error) => {
+                    self.pages.calibration.control_error = Some(error.clone());
+                    self.note(false, error);
+                }
+            }
+            return;
+        }
+        // gen2: o modo 0x1D não existe; o preset vira o bloco KBOPTION.
+        let Some(base) = self.pages.calibration.kboption.clone() else {
+            let text = "preset no gen2 escreve o bloco KBOPTION: leia o RT stab/anti-toque \
+                        antes (sem o antes, a escrita apagaria sistema/Fn/WASD)"
+                .to_string();
+            self.pages.calibration.control_error = Some(text.clone());
+            self.note(false, text);
+            return;
+        };
+        let knob = crate::settings::SettingKnob::KbOption(preset.kboption(&base));
+        match crate::settings::SettingPlan::prepare(
+            board.vendor_id,
+            board.product_id,
+            board.model.clone(),
+            family,
+            knob,
+            Some(crate::settings::SettingValue::KbOption(base)),
+            dry_run,
+        ) {
+            Ok(plan) => {
+                self.pages.calibration.preset = preset;
+                self.pages.calibration.control_error = None;
+                self.confirm = Some(Confirmed::new(
+                    ConfirmAction::Setting(plan.clone()),
+                    confirm_view_setting(&plan),
+                ));
+            }
+            Err(error) => {
+                self.pages.calibration.control_error = Some(error.clone());
+                self.note(false, error);
+            }
+        }
+    }
+
+    /// Abre o diálogo de um controle magnético solto (RT contínuo).
+    pub(crate) fn open_confirm_for_magnet(&mut self, action: MagnetAction) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        let dry_run = self.dry_run || self.is_demo();
+        match MagnetPlan::build(&board, action, dry_run) {
+            Ok(plan) => {
+                self.pages.calibration.control_error = None;
+                self.confirm = Some(Confirmed::new(
+                    ConfirmAction::Magnet(plan.clone()),
+                    confirm_view_magnet(&plan),
+                ));
+            }
+            Err(error) => {
+                self.pages.calibration.control_error = Some(error.clone());
+                self.note(false, error);
+            }
+        }
+    }
+
+    /// O único lugar onde um controle magnético confirmado vira trabalho.
+    pub(crate) fn execute_magnet_plan(&mut self, plan: MagnetPlan) {
+        let board = self.board();
+        if let Err(refusal) = gates::can_send(
+            board.as_ref(),
+            gates::PlanKind::Calibration,
+            plan.dry_run,
+            self.advanced,
+            self.job.as_ref(),
+        ) {
+            self.note(false, refusal.message());
+            return;
+        }
+        if plan.dry_run {
+            let outcome = MagnetOutcome::simulated(plan.action);
+            self.note(true, outcome.note.clone());
+            self.pages.calibration.last_magnet = Some((plan, outcome));
+            return;
+        }
+        let (tx, rx) = channel();
+        let for_thread = plan.clone();
+        std::thread::spawn(move || {
+            let result = session::send_magnet(&for_thread).map(|outcome| (outcome, for_thread));
+            let _ = tx.send(Msg::MagnetSent(result));
+        });
+        if let Err(error) = self.start("enviando um controle magnético (0x1B/0x1D)", rx) {
             self.note(false, error);
         }
     }
@@ -733,6 +1307,383 @@ impl GuiApp {
             ui.label(RichText::new(error).small().color(p.danger));
         }
         ui.add_space(8.0);
+
+        // ------------------------------------------ presets de sensibilidade
+        let mut preset_action: Option<SensitivityPreset> = None;
+        let mut rt_action: Option<(u8, bool)> = None;
+        let mut magnet_action: Option<MagnetAction> = None;
+        let mut read_rt = false;
+        let mut assistant_sweep: Option<CalibrationKind> = None;
+        let mut assistant_step: Option<u8> = None; // 0 start, 1 min sent, 2 confirm, 3 max sent, 4 reset
+        widgets::card(
+            ui,
+            &theme,
+            "Sensibilidade: Comfort · Game · Office",
+            Some("valores fixos deste módulo · modo 0x1D (yc500) · RT/anti 0x09 (gen2)"),
+            |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for preset in SensitivityPreset::ALL {
+                        let selected = self.pages.calibration.preset == preset;
+                        if ui
+                            .selectable_label(selected, RichText::new(preset.label()).small())
+                            .clicked()
+                        {
+                            self.pages.calibration.preset = preset;
+                        }
+                    }
+                    if widgets::primary_button_enabled(
+                        ui,
+                        &theme,
+                        self.job.is_none(),
+                        "Aplicar preset…",
+                        "espere o trabalho atual terminar",
+                    )
+                    .clicked()
+                    {
+                        preset_action = Some(self.pages.calibration.preset);
+                    }
+                    if ui
+                        .add_enabled(self.job.is_none(), egui::Button::new("Ler RT / anti-toque"))
+                        .on_hover_text("GET_KBOPTION 0x89: o 'antes' que o preset do gen2 preserva")
+                        .clicked()
+                    {
+                        read_rt = true;
+                    }
+                });
+                ui.label(
+                    RichText::new(self.pages.calibration.preset.summary())
+                        .size(theme.type_scale.small)
+                        .color(p.text),
+                );
+                ui.label(
+                    RichText::new(
+                        "O preset grava o que o codec transporta: no yc500, o modo de \
+                         sensibilidade (0x1D); no gen2, os bytes de RT stab e anti-toque do \
+                         SET_KBOPTION 0x09. O fornecedor não tem modo 'office': o Office usa o \
+                         sensitive do 0x1D, o Game usa gaming e o Comfort usa comfort — o \
+                         mapeamento é declarado aqui, não inventado na tela. Travel/lift/RT são \
+                         a referência que a tabela por tecla deve atingir — nenhum comando de \
+                         preset grava esses três por tecla, e a tela não finge que grava. Os \
+                         números são fixos deste módulo, não valores publicados pelo fornecedor.",
+                    )
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                if let Some(kb) = &self.pages.calibration.kboption {
+                    ui.label(
+                        RichText::new(format!(
+                            "bloco lido: sistema {:?} · Fn {} · anti-toque {} · RT stab {} ms · \
+                             WASD swap {}",
+                            kb.system, kb.fn_index, kb.anti_mistouch, kb.rt_stab, kb.wasd_swap
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                    );
+                } else {
+                    ui.label(
+                        RichText::new(
+                            "sem o bloco KBOPTION lido: no gen2 a escrita fica travada, porque \
+                             o frame reescreve os cinco campos de uma vez.",
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.warn),
+                    );
+                }
+            },
+        );
+        ui.add_space(theme.spacing.xl);
+
+        // ------------------------------- RT stab · anti-toque · RT contínuo
+        widgets::card(
+            ui,
+            &theme,
+            "RT stab · anti-toque · RT contínuo",
+            Some("0x09 byte 4 (25 ms) e byte 3 · 0x1B liga/desliga o fluxo de curso"),
+            |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("RT stab (ms)")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    let mut rt = self.pages.calibration.rt_stab.min(125);
+                    let response = ui.add(
+                        egui::Slider::new(&mut rt, 0..=125)
+                            .step_by(25.0)
+                            .suffix(" ms"),
+                    );
+                    if response.changed() {
+                        self.pages.calibration.rt_stab = rt;
+                    }
+                    if ui
+                        .checkbox(&mut self.pages.calibration.anti_touch, "anti-toque")
+                        .on_hover_text("byte 3 do SET_KBOPTION: ignora toque leve acidental")
+                        .changed()
+                    {
+                        // O valor em tela acompanha o clique; a escrita é o botão.
+                    }
+                    if widgets::primary_button_enabled(
+                        ui,
+                        &theme,
+                        self.job.is_none(),
+                        "Enviar RT/anti…",
+                        "espere o trabalho atual terminar",
+                    )
+                    .on_hover_text(
+                        "SET_KBOPTION 0x09 com o RT stab e o anti-toque escolhidos; os outros \
+                         três campos vêm do bloco lido",
+                    )
+                    .clicked()
+                    {
+                        rt_action = Some((
+                            self.pages.calibration.rt_stab,
+                            self.pages.calibration.anti_touch,
+                        ));
+                    }
+                });
+                ui.label(
+                    RichText::new(
+                        "RT stab existe só no gen2 (0x09); no yc500 o caminho é o preset 0x1D. \
+                         O byte aceita 0, 25, 50, 75, 100 ou 125 ms — qualquer outro valor é \
+                         recusado antes de montar o frame.",
+                    )
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("RT contínuo")
+                            .size(theme.type_scale.small)
+                            .color(p.text),
+                    );
+                    if ui
+                        .add_enabled(
+                            self.job.is_none(),
+                            egui::Button::new("Ligar fluxo contínuo…"),
+                        )
+                        .on_hover_text("SET_MAGNETISM_REPOR 0x1B com 1: a placa passa a reportar o curso ao vivo")
+                        .clicked()
+                    {
+                        magnet_action = Some(MagnetAction::Stream(true));
+                    }
+                    if ui
+                        .add_enabled(
+                            self.job.is_none(),
+                            egui::Button::new("Desligar fluxo contínuo…"),
+                        )
+                        .on_hover_text("SET_MAGNETISM_REPOR 0x1B com 0")
+                        .clicked()
+                    {
+                        magnet_action = Some(MagnetAction::Stream(false));
+                    }
+                });
+                ui.label(
+                    RichText::new(
+                        "O stream 0x1B não tem leitura de volta: 0x9B não existe na tabela de \
+                         nenhuma família, então o botão manda o estado pedido e não afirma qual \
+                         era o anterior.",
+                    )
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
+                );
+            },
+        );
+        ui.add_space(theme.spacing.xl);
+
+        // ------------------------------------------ assistente por tecla
+        widgets::card(
+            ui,
+            &theme,
+            "Assistente de calibração por tecla",
+            Some("ordem das 66 teclas medidas · varredura 0x1C/0x1E do bloco"),
+            |ui| {
+                let phase = self.pages.calibration.assistant.phase;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(phase.label())
+                            .size(theme.type_scale.small)
+                            .strong()
+                            .color(p.text),
+                    );
+                    let (done, total) = self.pages.calibration.assistant.progress();
+                    if total > 0 && phase == AssistantPhase::Pressing {
+                        ui.add(
+                            egui::ProgressBar::new(done as f32 / total as f32)
+                                .desired_width(160.0)
+                                .text(format!("{done}/{total}")),
+                        );
+                    }
+                });
+                match phase {
+                    AssistantPhase::Idle => {
+                        if widgets::primary_button_enabled(
+                            ui,
+                            &theme,
+                            self.job.is_none(),
+                            "Iniciar assistente",
+                            "espere o trabalho atual terminar",
+                        )
+                        .clicked()
+                        {
+                            assistant_step = Some(0);
+                        }
+                    }
+                    AssistantPhase::Release => {
+                        ui.label(
+                            RichText::new(
+                                "Solte todas as teclas. A varredura mínima (0x1C) mede o curso \
+                                 de repouso do bloco inteiro — o firmware não tem comando por \
+                                 tecla.",
+                            )
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                        );
+                        if widgets::primary_button_enabled(
+                            ui,
+                            &theme,
+                            self.job.is_none() && !self.is_demo(),
+                            "Enviar varredura mínima…",
+                            if self.is_demo() {
+                                "modo fixture: a calibração real fica travada"
+                            } else {
+                                "espere o trabalho atual terminar"
+                            },
+                        )
+                        .clicked()
+                        {
+                            assistant_sweep = Some(CalibrationKind::Min);
+                        }
+                        if ui
+                            .add_enabled(
+                                self.is_demo() && self.job.is_none(),
+                                egui::Button::new("Marcar mínima enviada"),
+                            )
+                            .on_hover_text("modo fixture: avança a ordem sem HID")
+                            .clicked()
+                        {
+                            assistant_step = Some(1);
+                        }
+                    }
+                    AssistantPhase::Pressing => {
+                        let current = self
+                            .pages
+                            .calibration
+                            .assistant
+                            .current_name()
+                            .unwrap_or_else(|| "—".to_string());
+                        ui.label(
+                            RichText::new(format!(
+                                "Pressione até o fim, uma por vez: próxima tecla · {current}"
+                            ))
+                            .size(theme.type_scale.body)
+                            .color(p.accent_text),
+                        );
+                        if ui
+                            .add_enabled(self.job.is_none(), egui::Button::new("Pressionei esta tecla"))
+                            .clicked()
+                        {
+                            assistant_step = Some(2);
+                        }
+                    }
+                    AssistantPhase::MaxSweep => {
+                        ui.label(
+                            RichText::new(
+                                "Todas as teclas confirmadas por você. Agora a varredura máxima \
+                                 (0x1E), com as teclas soltas — é ela que fixa o fim de curso.",
+                            )
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                        );
+                        if widgets::primary_button_enabled(
+                            ui,
+                            &theme,
+                            self.job.is_none() && !self.is_demo(),
+                            "Enviar varredura máxima…",
+                            if self.is_demo() {
+                                "modo fixture: a calibração real fica travada"
+                            } else {
+                                "espere o trabalho atual terminar"
+                            },
+                        )
+                        .clicked()
+                        {
+                            assistant_sweep = Some(CalibrationKind::Max);
+                        }
+                        if ui
+                            .add_enabled(
+                                self.is_demo() && self.job.is_none(),
+                                egui::Button::new("Marcar máxima enviada"),
+                            )
+                            .on_hover_text("modo fixture: avança a ordem sem HID")
+                            .clicked()
+                        {
+                            assistant_step = Some(3);
+                        }
+                    }
+                    AssistantPhase::Done => {
+                        ui.label(
+                            RichText::new(
+                                "Assistente concluído. A placa não confirmou tecla por tecla: o \
+                                 que existe é a varredura do bloco; confira o curso na tabela \
+                                 depois de reler.",
+                            )
+                            .size(theme.type_scale.small)
+                            .color(p.text),
+                        );
+                        if ui.button("Recomeçar").clicked() {
+                            assistant_step = Some(4);
+                        }
+                    }
+                }
+                ui.label(
+                    RichText::new(
+                        "O assistente ordena as teclas e guarda o que você confirmou; ele não \
+                         mede cada tecla — 0x1C/0x1E são varreduras do bloco inteiro.",
+                    )
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
+                );
+            },
+        );
+        if let Some(error) = &self.pages.calibration.control_error {
+            ui.add_space(4.0);
+            ui.label(RichText::new(error).size(theme.type_scale.small).color(p.danger));
+        }
+        if read_rt {
+            self.read_calibration_settings();
+        }
+        if let Some(preset) = preset_action {
+            self.apply_sensitivity_preset(preset);
+        }
+        if let Some((rt, anti)) = rt_action {
+            self.apply_rt_stab(rt, anti);
+        }
+        if let Some(action) = magnet_action {
+            self.open_confirm_for_magnet(action);
+        }
+        if let Some(kind) = assistant_sweep {
+            self.open_confirm_for_calibration(kind);
+        }
+        if let Some(step) = assistant_step {
+            match step {
+                0 => {
+                    self.pages.calibration.assistant.start();
+                    self.pages.calibration.control_error = None;
+                }
+                1 => {
+                    self.pages.calibration.assistant.min_sent();
+                }
+                2 => {
+                    self.pages.calibration.assistant.confirm();
+                }
+                3 => {
+                    self.pages.calibration.assistant.max_sent();
+                }
+                _ => self.pages.calibration.assistant.reset(),
+            }
+        }
+        ui.add_space(theme.spacing.xl);
 
         let Some(reading) = self.pages.calibration.reading.clone() else {
             ui.label(
@@ -1085,5 +2036,167 @@ mod tests {
         assert!(!sent.simulated);
         assert_eq!(sent.sent, 2);
         assert!(sent.note.contains("não devolve confirmação"));
+    }
+
+    // ------------------------------------------- presets, RT e RT contínuo
+
+    #[test]
+    fn os_presets_aplicam_os_valores_fixos_documentados() {
+        let comfort = SensitivityPreset::ALL[0];
+        assert_eq!(comfort.label(), "Comfort");
+        assert_eq!(comfort.mode, KeyMagnetismMode::Comfort);
+        assert_eq!(comfort.rt_stab_ms, 50);
+        assert!(comfort.anti_mistouch);
+        assert_eq!((comfort.travel_mm, comfort.lift_mm, comfort.rt_mm), (2.0, 0.4, 0.5));
+
+        let game = SensitivityPreset::ALL[1];
+        assert_eq!(game.label(), "Game");
+        assert_eq!(game.mode, KeyMagnetismMode::Gaming);
+        assert_eq!(game.rt_stab_ms, 0);
+        assert!(!game.anti_mistouch);
+        assert_eq!((game.travel_mm, game.lift_mm, game.rt_mm), (1.2, 0.2, 0.1));
+
+        let office = SensitivityPreset::ALL[2];
+        assert_eq!(office.label(), "Office");
+        assert_eq!(office.mode, KeyMagnetismMode::Sensitive);
+        assert_eq!(office.rt_stab_ms, 75);
+        assert!(office.anti_mistouch);
+        assert_eq!((office.travel_mm, office.lift_mm, office.rt_mm), (1.8, 0.5, 0.6));
+        assert!(
+            office.summary().contains("modo vendor sensitive"),
+            "Office é declarado como o modo sensitive do vendor"
+        );
+
+        // O byte do RT stab só aceita múltiplos de 25 até 125.
+        for preset in SensitivityPreset::ALL {
+            assert_eq!(preset.rt_stab_ms % 25, 0, "{}", preset.label());
+            assert!(preset.rt_stab_ms <= MAX_RT_STAB_MS, "{}", preset.label());
+            assert!(preset.summary().contains("RT stab"));
+            // A referência por tecla é declarada, não gravada.
+            assert!(preset.summary().contains("referência travel"));
+        }
+    }
+
+    #[test]
+    fn o_preset_do_gen2_vira_o_frame_kboption_e_preserva_o_resto() {
+        let base = KbOption {
+            system: royuan_codec::Os::Mac,
+            fn_index: 2,
+            anti_mistouch: false,
+            rt_stab: 0,
+            wasd_swap: true,
+        };
+        let knob = crate::settings::SettingKnob::KbOption(
+            SensitivityPreset::ALL[0].kboption(&base),
+        );
+        let plan = crate::settings::SettingPlan::prepare(
+            0x3151,
+            0x5030,
+            "HE65 V2",
+            Family::Gen2,
+            knob,
+            Some(crate::settings::SettingValue::KbOption(base.clone())),
+            true,
+        )
+        .expect("frame do preset");
+        assert_eq!(plan.frame[0], 0x09, "SET_KBOPTION");
+        // sistema Mac=1, Fn 2, anti 1, RT 50/25 = 2, WASD 1.
+        assert_eq!(&plan.frame[1..6], &[1, 2, 1, 2, 1]);
+
+        // O preset não inventa campos: só os dois bytes que governa mudam.
+        let mut after = base.clone();
+        after.rt_stab = SensitivityPreset::ALL[2].rt_stab_ms;
+        after.anti_mistouch = SensitivityPreset::ALL[2].anti_mistouch;
+        assert_eq!(SensitivityPreset::ALL[2].kboption(&base), after);
+
+        // RT fora do passo não vira frame.
+        let mut bad = base.clone();
+        bad.rt_stab = 30;
+        let error = crate::settings::SettingPlan::prepare(
+            0x3151,
+            0x5030,
+            "HE65 V2",
+            Family::Gen2,
+            crate::settings::SettingKnob::KbOption(bad),
+            None,
+            true,
+        )
+        .expect_err("30 ms não é múltiplo de 25");
+        assert!(!error.is_empty());
+    }
+
+    #[test]
+    fn o_modo_0x1d_so_existe_no_yc500_e_o_stream_0x1b_nas_duas() {
+        let gen2 = crate::app::demo_board();
+        let mut yc500 = gen2.clone();
+        yc500.family_key = Some("yc500");
+
+        let error = MagnetPlan::build(&gen2, MagnetAction::Mode(KeyMagnetismMode::Gaming), true)
+            .expect_err("gen2 não tem 0x1D");
+        assert!(error.contains("0x1D") || error.contains("SET_KEY_MAGNETISM_MODE"), "{error}");
+
+        let mode = MagnetPlan::build(&yc500, MagnetAction::Mode(KeyMagnetismMode::Comfort), true)
+            .expect("modo yc500");
+        assert_eq!(mode.opcode(), 0x1D);
+        assert_eq!(mode.frame[1], KeyMagnetismMode::Comfort.code());
+        assert_eq!(mode.frame[1], 0);
+
+        let on = MagnetPlan::build(&gen2, MagnetAction::Stream(true), true).expect("stream gen2");
+        assert_eq!(on.opcode(), 0x1B);
+        assert_eq!(on.frame[1], 1);
+        let off = MagnetPlan::build(&yc500, MagnetAction::Stream(false), true).expect("stream yc500");
+        assert_eq!(off.opcode(), 0x1B);
+        assert_eq!(off.frame[1], 0);
+
+        // O diálogo mostra o frame exato e o aviso; dry-run não promete envio.
+        let view = confirm_view_magnet(&mode);
+        assert!(view.dry_run);
+        assert_eq!(view.frames.len(), 1);
+        assert!(view.warning.unwrap_or_default().contains("Não verificado"));
+
+        let simulated = MagnetOutcome::simulated(on.action);
+        assert!(simulated.simulated);
+        assert_eq!(simulated.sent, 0);
+        assert!(simulated.note.contains("0x1B"));
+    }
+
+    #[test]
+    fn o_assistente_percorre_as_fases_sem_afirmar_medicao_por_tecla() {
+        let mut assistant = PressAssistant::new(vec![3, 4, 5]);
+        assert_eq!(assistant.phase, AssistantPhase::Idle);
+        assert_eq!(assistant.current_key(), None);
+        assert!(!assistant.confirm(), "parado não confirma tecla");
+
+        assistant.start();
+        assert_eq!(assistant.phase, AssistantPhase::Release);
+        assert!(assistant.min_sent());
+        assert_eq!(assistant.phase, AssistantPhase::Pressing);
+        assert!(!assistant.min_sent(), "a mínima só passa uma vez");
+
+        assert_eq!(assistant.current_key(), Some(3));
+        assert!(assistant.current_name().is_some());
+        assert_eq!(assistant.progress(), (0, 3));
+        assert!(assistant.confirm());
+        assert_eq!(assistant.progress(), (1, 3));
+        assert_eq!(assistant.current_key(), Some(4));
+        assert!(assistant.confirm());
+        assert!(assistant.confirm(), "a última tecla fecha a sequência");
+        assert_eq!(assistant.phase, AssistantPhase::MaxSweep);
+        assert_eq!(assistant.current_key(), None);
+        assert_eq!(assistant.progress(), (3, 3));
+        assert!(assistant.max_sent());
+        assert_eq!(assistant.phase, AssistantPhase::Done);
+
+        assistant.reset();
+        assert_eq!(assistant.phase, AssistantPhase::Idle);
+        assert_eq!(assistant.progress(), (0, 3));
+
+        // A fase terminal é dita em texto; a tela usa o label.
+        assert_eq!(AssistantPhase::Done.label(), "concluído");
+        assert!(AssistantPhase::MaxSweep.label().contains("varredura máxima"));
+        assert_eq!(
+            PressAssistant::for_layout().keys.len(),
+            crate::layout::HE65_KEYS.len()
+        );
     }
 }

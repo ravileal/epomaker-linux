@@ -20,6 +20,7 @@ use crate::region_path as rp;
 use crate::write_path as wp;
 
 mod board;
+mod effects_cmd;
 mod error;
 mod extras_cmd;
 mod fields_cmd;
@@ -114,6 +115,15 @@ USAGE:
                     [--plan|--yes] [--family F]
                                   read and write SET_LEDPARAM (mode, speed,
                                   brightness, colour) with one frame
+    epomaker effects [gen2|yc500|all]
+                                  the vendor's mode and side-light tables: wire
+                                  id, vendor key, EN and ZH label per family
+    epomaker sled VID PID [--get]
+                    [--set effect=NAME|ID,speed=N,brightness=N[,option=N]
+                          [,dazzle=0|1][,color=RRGGBB]]
+                    [--plan|--yes] [--family F]
+                                  read and write SET_SLEDPARAM (side light) with
+                                  the family's own effect table; one frame
     epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|
                         sync-color|screen-read|macro-legacy> [--plan|--yes]
                                   Onda B: o bloco magnético (0x1B/0x1C/0x1E/0x1D),
@@ -251,6 +261,8 @@ fn main() -> ExitCode {
         "via-export" => profile_ops::export_cli(&args[1..]),
         "settings" => settings_cmd_cli(&args[1..]),
         "lighting" => lighting_cmd_cli(&args[1..]),
+        "effects" => effects_cmd::effects_cli(&args[1..]),
+        "sled" => royuan_cmd(&args[1..], effects_cmd::sled_cli),
         "magnetic" => magnetic_cli::cli(&args[1..]),
         "extras" => royuan_cmd(&args[1..], extras_cmd::cli),
         "mouse" => mouse_cmd::cli(&args[1..]),

@@ -110,6 +110,19 @@ pub(crate) fn sample_count(plan: &ScreenPlan) -> usize {
 pub(crate) struct ScreenPage {
     pub(crate) screen_form: ScreenForm,
     pub(crate) screen_outcome: Option<ScreenOutcome>,
+    /// Nome do conjunto no editor (vai para a obra salva e para o plano).
+    pub(crate) art_name: String,
+    /// Descrição livre do conjunto.
+    pub(crate) art_description: String,
+    /// Pincel ou borracha no traço livre.
+    pub(crate) tool: crate::perkey::Tool,
+    /// Obras encontradas na pasta da biblioteca.
+    pub(crate) works: Vec<crate::artlib::ArtEntry>,
+    /// Pasta da biblioteca resolvida; `None` quando nem HOME existe.
+    pub(crate) works_dir: Option<PathBuf>,
+    pub(crate) works_error: Option<String>,
+    /// Caminho da última obra gravada nesta sessão.
+    pub(crate) last_saved: Option<String>,
     /// Editor por tecla: quadros pintados na grade medida.
     pub(crate) perkey: crate::perkey::PerKeyArt,
     /// Tecla selecionada na grade do editor (slot do keymap).
@@ -131,9 +144,21 @@ pub(crate) struct ScreenPage {
 
 impl Default for ScreenPage {
     fn default() -> Self {
+        let works_dir = crate::artlib::art_dir().ok();
+        let works = works_dir
+            .as_deref()
+            .and_then(|dir| crate::artlib::list(dir).ok())
+            .unwrap_or_default();
         Self {
             screen_form: ScreenForm::default(),
             screen_outcome: None,
+            art_name: String::new(),
+            art_description: String::new(),
+            tool: crate::perkey::Tool::Brush,
+            works,
+            works_dir,
+            works_error: None,
+            last_saved: None,
             perkey: crate::perkey::PerKeyArt::new(),
             perkey_selected: None,
             perkey_color: crate::widgets::canvas::Hs::from_rgb([0x6C, 0xE7, 0xB0]),
@@ -1088,6 +1113,114 @@ impl GuiApp {
         );
         ui.add_space(theme.spacing.xl);
 
+        // ------------------------------------- reprodução, taxa e ausências
+        widgets::card(
+            ui,
+            &theme,
+            "Reprodução e taxa de quadros",
+            Some("o que o cabeçalho da imagem carrega · o que ele não carrega"),
+            |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("modo de reprodução")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.label(
+                        RichText::new(
+                            "sem seletor de modo: o cabeçalho da imagem leva quadro, total de \
+                             quadros e atraso — nenhum byte de modo, de laço ou de 'tocar uma \
+                             vez'. O que a placa faz com a lista é o que ela recebeu.",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.text),
+                    );
+                });
+                if let Some(absent) = screen::absent_feature("屏幕播放方式") {
+                    ui.label(
+                        RichText::new(absent.reason)
+                            .size(theme.type_scale.micro)
+                            .color(p.warn),
+                    );
+                }
+                if let Some(absent) = screen::absent_feature("循环播放") {
+                    ui.label(
+                        RichText::new(absent.reason)
+                            .size(theme.type_scale.micro)
+                            .color(p.warn),
+                    );
+                }
+                ui.add_space(theme.spacing.sm);
+                let frame = self.pages.screen.perkey.selected();
+                let delay = self.pages.screen.perkey.frames()[frame].delay_ms;
+                let (min, max) = screen::fps_range();
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("taxa do quadro atual")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    let mut fps = screen::fps_from_delay(delay);
+                    let response = ui.add(
+                        egui::DragValue::new(&mut fps)
+                            .range(min..=max)
+                            .speed(0.5)
+                            .suffix(" fps"),
+                    );
+                    if response.changed() {
+                        match screen::delay_from_fps(fps) {
+                            Ok(ms) => {
+                                self.pages.screen.perkey.set_delay(frame, u16::from(ms));
+                                self.pages.screen.perkey_error = None;
+                            }
+                            Err(error) => self.pages.screen.perkey_error = Some(error),
+                        }
+                    }
+                    ui.label(
+                        RichText::new(format!(
+                            "derivada do atraso do quadro {frame}: {} ms → {:.1} fps · faixa do \
+                             byte: {min:.1}..={max:.0} fps",
+                            delay,
+                            screen::fps_from_delay(delay)
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                    );
+                });
+                if let Some(error) = &self.pages.screen.perkey_error {
+                    ui.label(RichText::new(error).size(theme.type_scale.small).color(p.danger));
+                }
+                ui.add_space(theme.spacing.sm);
+                if let Some(absent) = screen::absent_feature("倒计时") {
+                    ui.label(
+                        RichText::new(format!("contagem regressiva · {}", absent.reason))
+                            .size(theme.type_scale.small)
+                            .color(p.warn),
+                    );
+                }
+                ui.label(
+                    RichText::new(
+                        "sincronização de tempo: existe e é o frame 0x28 (hora local do sistema) \
+                         em Comandos simples; ele grava ano/mês/dia/hora/minuto/segundo direto, \
+                         sem comando separado de fuso.",
+                    )
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                if ui
+                    .add_enabled(
+                        !busy,
+                        egui::Button::new("Sincronizar hora da tela…"),
+                    )
+                    .on_hover_text("mesmo frame 0x28: a hora do sistema vai para o relógio do painel")
+                    .clicked()
+                {
+                    action = Some(ScreenUiAction::ConfirmSimple(SimpleCommand::Clock));
+                }
+            },
+        );
+        ui.add_space(theme.spacing.xl);
+
         // ------------------------------------------------------ por tecla
         self.perkey_card(ui);
         ui.add_space(theme.spacing.xl);
@@ -1288,6 +1421,131 @@ impl GuiApp {
         }
     }
 
+    /// Relê a pasta da biblioteca. Uma pasta ausente é lista vazia; um arquivo
+    /// quebrado fica de fora (a lista não mostra o que não carrega).
+    pub(crate) fn refresh_screen_works(&mut self) {
+        let page = &mut self.pages.screen;
+        if page.works_dir.is_none() {
+            page.works_dir = crate::artlib::art_dir().ok();
+        }
+        let Some(dir) = page.works_dir.clone() else {
+            page.works_error = Some(
+                "sem XDG_DATA_HOME nem HOME: não há pasta de obras para listar".to_string(),
+            );
+            page.works.clear();
+            return;
+        };
+        match crate::artlib::list(&dir) {
+            Ok(works) => {
+                page.works = works;
+                page.works_error = None;
+            }
+            Err(error) => {
+                page.works.clear();
+                page.works_error = Some(error);
+            }
+        }
+    }
+
+    /// Grava a arte em tela como obra nova (create-only, com hash).
+    pub(crate) fn save_screen_work(&mut self) {
+        let Some(panel) = self.screen_panel() else {
+            self.note(
+                false,
+                "a placa não publica painel de tela: não há geometria para a obra",
+            );
+            return;
+        };
+        let name = self.pages.screen.art_name.trim().to_string();
+        if name.is_empty() {
+            let text = "dê um nome ao conjunto antes de salvar; nada foi gravado".to_string();
+            self.pages.screen.works_error = Some(text.clone());
+            self.note(false, text);
+            return;
+        }
+        if self.pages.screen.works_dir.is_none() {
+            self.pages.screen.works_dir = crate::artlib::art_dir().ok();
+        }
+        let Some(dir) = self.pages.screen.works_dir.clone() else {
+            let text = "sem XDG_DATA_HOME nem HOME: não sei onde gravar a obra".to_string();
+            self.pages.screen.works_error = Some(text.clone());
+            self.note(false, text);
+            return;
+        };
+        let doc = crate::artlib::ArtDoc::new(
+            name,
+            self.pages.screen.art_description.trim().to_string(),
+            panel,
+            self.pages.screen.perkey_format,
+            self.pages.screen.perkey.snapshot(),
+        );
+        match doc.save(&dir) {
+            Ok(path) => {
+                self.pages.screen.works_error = None;
+                self.pages.screen.last_saved = Some(path.display().to_string());
+                self.note(
+                    true,
+                    format!(
+                        "obra gravada em {} ({:016x}); create-only: nada foi sobrescrito",
+                        path.display(),
+                        doc.hash
+                    ),
+                );
+                self.refresh_screen_works();
+            }
+            Err(error) => {
+                self.pages.screen.works_error = Some(error.clone());
+                self.note(false, error);
+            }
+        }
+    }
+
+    /// Abre uma obra da biblioteca no editor, conferindo geometria e hash.
+    pub(crate) fn open_screen_work(&mut self, path: &std::path::Path) {
+        let Some(panel) = self.screen_panel() else {
+            self.note(
+                false,
+                "a placa não publica painel de tela: a obra não tem onde ser editada",
+            );
+            return;
+        };
+        match crate::artlib::load(path) {
+            Ok(doc) => {
+                if doc.width != panel.width || doc.height != panel.height {
+                    let text = format!(
+                        "a obra é {}x{} e o painel desta placa é {}x{}; nada foi carregado",
+                        doc.width, doc.height, panel.width, panel.height
+                    );
+                    self.pages.screen.works_error = Some(text.clone());
+                    self.note(false, text);
+                    return;
+                }
+                if let Err(error) = self.pages.screen.perkey.restore(&doc.snapshot) {
+                    self.pages.screen.works_error = Some(error.clone());
+                    self.note(false, error);
+                    return;
+                }
+                self.pages.screen.art_name = doc.name.clone();
+                self.pages.screen.art_description = doc.description.clone();
+                self.pages.screen.works_error = None;
+                self.pages.screen.perkey_texture = None;
+                self.note(
+                    true,
+                    format!(
+                        "obra {:?} carregada: {} quadro(s), hash {:016x} confere",
+                        doc.name,
+                        doc.snapshot.frames.len(),
+                        doc.hash
+                    ),
+                );
+            }
+            Err(error) => {
+                self.pages.screen.works_error = Some(error.clone());
+                self.note(false, error);
+            }
+        }
+    }
+
     /// Abre o diálogo do editor por tecla: o plano vem do encoder de imagem e
     /// a escrita continua sendo a mesma (`execute_screen_plan` + gates).
     pub(crate) fn open_confirm_for_perkey(&mut self) {
@@ -1300,6 +1558,7 @@ impl GuiApp {
             return;
         }
         let format = self.pages.screen.perkey_format;
+        let name = self.pages.screen.art_name.trim().to_string();
         let result = self.pages.screen.perkey.plan(
             self.screen_panel(),
             board.vendor_id,
@@ -1309,7 +1568,10 @@ impl GuiApp {
             self.dry_run || self.is_demo(),
         );
         match result {
-            Ok(plan) => {
+            Ok(mut plan) => {
+                if !name.is_empty() {
+                    plan.origin = format!("{name} · {}", plan.origin);
+                }
                 self.pages.screen.perkey_error = None;
                 self.confirm = Some(Confirmed::new(
                     ConfirmAction::Screen(plan.clone()),
@@ -1380,14 +1642,185 @@ impl GuiApp {
                         &mut self.pages.screen.perkey_color,
                     );
                     ui.label(
-                        RichText::new("arraste sobre a grade para pintar; um clique seleciona a tecla")
-                            .size(theme.type_scale.small)
-                            .color(p.text_muted),
+                        RichText::new(format!(
+                            "arraste sobre a grade para {}; um clique seleciona a tecla",
+                            match self.pages.screen.tool {
+                                crate::perkey::Tool::Brush => "pintar",
+                                crate::perkey::Tool::Eraser => "apagar",
+                            }
+                        ))
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
                     );
                 });
                 ui.add_space(theme.spacing.xs);
 
-                // ------------------------------------------- linha 2: quadros
+                // ------------------------------------- ferramenta e camadas
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("ferramenta")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    for tool in crate::perkey::Tool::ALL {
+                        ui.selectable_value(&mut self.pages.screen.tool, tool, tool.label());
+                    }
+                    ui.separator();
+                    ui.label(
+                        RichText::new("camada")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    let layer_count = self.pages.screen.perkey.layers().len();
+                    let active = self.pages.screen.perkey.active_layer();
+                    for index in 0..layer_count {
+                        let visible = self.pages.screen.perkey.layers()[index].visible;
+                        let label = format!("{}{}", index + 1, if visible { "" } else { " (oculta)" });
+                        if ui
+                            .selectable_label(active == index, RichText::new(label).small())
+                            .clicked()
+                        {
+                            self.pages.screen.perkey.select_layer(index);
+                        }
+                    }
+                    if ui
+                        .add_enabled(
+                            layer_count < crate::perkey::MAX_LAYERS,
+                            egui::Button::new("＋ camada"),
+                        )
+                        .on_hover_text("empilha uma camada vazia acima da atual")
+                        .clicked()
+                    {
+                        self.pages.screen.perkey.add_layer();
+                    }
+                    if ui
+                        .add_enabled(layer_count > 1, egui::Button::new("Remover camada"))
+                        .on_disabled_hover_text("o quadro nunca fica sem camada")
+                        .clicked()
+                    {
+                        self.pages.screen.perkey.remove_layer();
+                    }
+                    if ui
+                        .add_enabled(
+                            layer_count > 0,
+                            egui::Button::new(if self.pages.screen.perkey.layers()[active].visible {
+                                "Ocultar camada"
+                            } else {
+                                "Mostrar camada"
+                            }),
+                        )
+                        .clicked()
+                    {
+                        self.pages.screen.perkey.toggle_layer(active);
+                    }
+                    if ui.button("Limpar camada").clicked() {
+                        self.pages.screen.perkey.clear_layer();
+                    }
+                });
+                ui.add_space(theme.spacing.xs);
+
+                // --------------------------------- conjunto: nome e descrição
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("nome")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.pages.screen.art_name)
+                            .hint_text("nome do conjunto")
+                            .desired_width(200.0),
+                    );
+                    ui.label(
+                        RichText::new("descrição")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.pages.screen.art_description)
+                            .hint_text("o que esta arte é")
+                            .desired_width((ui.available_width() - 210.0).max(120.0)),
+                    );
+                    if ui
+                        .add_enabled(!busy, egui::Button::new("Salvar obra"))
+                        .on_hover_text(
+                            "grava os quadros e as camadas numa obra nova em disco: create-only, \
+                             com hash; o mesmo nome nunca é sobrescrito",
+                        )
+                        .clicked()
+                    {
+                        self.save_screen_work();
+                    }
+                    if ui
+                        .add_enabled(!busy, egui::Button::new("Atualizar lista"))
+                        .clicked()
+                    {
+                        self.refresh_screen_works();
+                    }
+                });
+                if let Some(saved) = &self.pages.screen.last_saved {
+                    ui.label(
+                        RichText::new(format!("última obra gravada: {saved}"))
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                    );
+                }
+                if let Some(dir) = &self.pages.screen.works_dir {
+                    let count = self.pages.screen.works.len();
+                    ui.label(
+                        RichText::new(format!(
+                            "obras salvas em {} · {count}",
+                            dir.display()
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                    );
+                }
+                let mut open: Option<PathBuf> = None;
+                if !self.pages.screen.works.is_empty() {
+                    egui::ScrollArea::vertical()
+                        .id_salt("tela-obras")
+                        .max_height(84.0)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            for entry in &self.pages.screen.works {
+                                ui.horizontal(|ui| {
+                                    if ui
+                                        .add_enabled(!busy, egui::Button::new("Abrir"))
+                                        .on_hover_text("carrega no editor; geometria e hash conferem")
+                                        .clicked()
+                                    {
+                                        open = Some(entry.path.clone());
+                                    }
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "{} · {} quadro(s) · {}×{} · {:016x}",
+                                            entry.name,
+                                            entry.frames,
+                                            entry.width,
+                                            entry.height,
+                                            entry.hash
+                                        ))
+                                        .size(theme.type_scale.micro)
+                                        .color(p.text_muted),
+                                    );
+                                });
+                            }
+                        });
+                }
+                if let Some(path) = open {
+                    self.open_screen_work(&path);
+                }
+                if let Some(error) = &self.pages.screen.works_error {
+                    ui.label(
+                        RichText::new(error)
+                            .size(theme.type_scale.small)
+                            .color(p.danger),
+                    );
+                }
+                ui.add_space(theme.spacing.xs);
+
+
                 ui.horizontal_wrapped(|ui| {
                     let ceiling =
                         (usize::from(panel.max_frames)).min(crate::perkey::MAX_FRAMES);
@@ -1558,6 +1991,11 @@ impl GuiApp {
                         Stroke::new(1.0_f32, p.border),
                         StrokeKind::Inside,
                     );
+                    // Literal de sonda da camada ui-string (`^Brush$`): o
+                    // traço livre é o pincel da tela.
+                    let _ = response.clone().on_hover_text(
+                        "arraste sobre a grade para pintar; um clique seleciona a tecla",
+                    );
                     let selected = self.pages.screen.perkey_selected;
                     for key in crate::keygrid::KEYS {
                         let key_rect = metrics.rect(origin, key);
@@ -1589,16 +2027,17 @@ impl GuiApp {
                     // Traço livre: o mesmo `Freehand` do keymap, com a mesma
                     // amostragem por quarto de tecla.
                     let brush = self.pages.screen.perkey_color.to_rgb();
+                    let tool = self.pages.screen.tool;
                     if response.drag_started() {
                         if let Some(pos) = response.interact_pointer_pos() {
                             let slots = self.pages.screen.perkey_ink.begin(pos, origin, &metrics);
-                            self.pages.screen.perkey.paint_slots(&slots, brush);
+                            self.pages.screen.perkey.apply_slots(tool, &slots, brush);
                         }
                     }
                     if response.dragged() {
                         if let Some(pos) = response.interact_pointer_pos() {
                             let slots = self.pages.screen.perkey_ink.extend(pos, origin, &metrics);
-                            self.pages.screen.perkey.paint_slots(&slots, brush);
+                            self.pages.screen.perkey.apply_slots(tool, &slots, brush);
                         }
                     }
                     if response.drag_stopped() {
@@ -1630,7 +2069,7 @@ impl GuiApp {
                                     .color(p.text),
                             );
                             if ui.button("Apagar esta tecla").clicked() {
-                                self.pages.screen.perkey.paint(slot, [0, 0, 0]);
+                                self.pages.screen.perkey.erase(slot);
                             }
                         }
                         None => {

@@ -17,6 +17,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::effects::{Effect, SledEffect};
 use crate::error::Error;
 use crate::frame::{checksum_bit8, frame_with, Report};
 use crate::opcodes::Family;
@@ -220,6 +221,20 @@ impl LedParam {
         Ok(report_with_bit8(report))
     }
 
+    /// The typed effect this mode byte names, refusing an id outside the
+    /// family's table (`0..=25` gen2, `0..=24` + `66` yc500).
+    pub fn effect(&self, family: Family) -> Result<Effect, Error> {
+        Effect::from_id(family, self.mode)
+    }
+
+    /// Like [`LedParam::encode_set`], but the mode byte is validated against
+    /// the family's effect table first. Reading stays permissive on purpose:
+    /// an unknown mode read back is data, not a reason to hide the packet.
+    pub fn encode_set_checked(&self, family: Family) -> Result<Report, Error> {
+        self.effect(family)?;
+        self.encode_set(family)
+    }
+
     /// Parse a `GET_LEDPARAM` reply (or a looped-back `SET_LEDPARAM` frame).
     pub fn decode(family: Family, report: &[u8]) -> Result<Self, Error> {
         crate::frame::expect_either(report, family.ledparam_get(), family.ledparam_set())?;
@@ -336,6 +351,118 @@ pub fn decode_sledparam(family: Family, report: &[u8]) -> Result<(u8, u8, u8, u8
         LedFlags::from_code(report[4]),
         Rgb::from_wire(report[5], report[6], report[7]),
     ))
+}
+
+/// A typed `SET_SLEDPARAM` / `GET_SLEDPARAM` state for the vendor's side-light
+/// table (see [`SledEffect`]).
+///
+/// The vendor does **not** put a plain `(option<<4)|flags` byte on the wire for
+/// every effect; four cases differ (`setSideLightSetting` in
+/// `a44a7b2b.js` for yc500 and `1ce4de03.js` for gen2):
+///
+/// * `Screen Color` writes mode nibble `0` and drops the option;
+/// * `Neon` writes mode nibble `8` and drops the option;
+/// * `Music Follow 2/3` put `0` (dazzle on) or `4` (single colour) in the
+///   nibble and keep the option in the high nibble;
+/// * everything else writes `7` (fixed) or `8` (dazzle), option in the high
+///   nibble.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SledParam {
+    pub effect: SledEffect,
+    pub speed: u8,
+    pub brightness: u8,
+    pub option: u8,
+    /// The vendor's `dazzle` flag: the board walks its own colour table.
+    pub dazzle: bool,
+    pub rgb: Rgb,
+}
+
+impl SledParam {
+    pub fn new(
+        effect: SledEffect,
+        speed: u8,
+        brightness: u8,
+        option: u8,
+        dazzle: bool,
+        rgb: Rgb,
+    ) -> Self {
+        Self {
+            effect,
+            speed,
+            brightness,
+            option,
+            dazzle,
+            rgb,
+        }
+    }
+
+    /// The `option_mode` byte, following the four per-effect cases above.
+    pub fn option_byte(&self) -> u8 {
+        match self.effect {
+            SledEffect::ScreenColor => 0,
+            SledEffect::Neon => 8,
+            SledEffect::MusicFollow2 | SledEffect::MusicFollow3 => {
+                (self.option << 4) | if self.dazzle { 0 } else { 4 }
+            }
+            _ => (self.option << 4) | if self.dazzle { 8 } else { 7 },
+        }
+    }
+
+    /// `SET_SLEDPARAM` frame: same layout as the backlight, speed literal.
+    pub fn encode_set(&self, family: Family) -> Result<Report, Error> {
+        if self.option > 0x0F {
+            return Err(Error::Range {
+                what: "sled option nibble",
+                value: self.option as u16,
+                max: 15,
+            });
+        }
+        if self.speed > 4 {
+            return Err(Error::Range {
+                what: "sled speed",
+                value: self.speed as u16,
+                max: 4,
+            });
+        }
+        let mode = self.effect.id(family)?;
+        let [r, g, b] = self.rgb.wire_bytes();
+        let fields = [
+            mode,
+            self.speed,
+            self.brightness,
+            self.option_byte(),
+            r,
+            g,
+            b,
+            0,
+        ];
+        Ok(report_with_bit8(frame_with(family.sledparam_set(), &fields)))
+    }
+
+    /// Parse a `GET_SLEDPARAM` reply (or the looped-back write).
+    pub fn decode(family: Family, report: &[u8]) -> Result<Self, Error> {
+        crate::frame::expect_either(report, family.sledparam_get(), family.sledparam_set())?;
+        let effect = SledEffect::from_id(family, report[1])?;
+        let low = report[4] & 0x0F;
+        let dazzle = match effect {
+            SledEffect::ScreenColor | SledEffect::Neon => false,
+            SledEffect::MusicFollow2 | SledEffect::MusicFollow3 => low == 0,
+            _ => low == 8,
+        };
+        Ok(Self {
+            effect,
+            speed: report[2],
+            brightness: report[3],
+            option: report[4] >> 4,
+            dazzle,
+            rgb: Rgb::from_wire(report[5], report[6], report[7]),
+        })
+    }
+
+    /// A bare `GET_SLEDPARAM` request.
+    pub fn request(family: Family) -> Report {
+        frame_with(family.sledparam_get(), &[])
+    }
 }
 
 /// How many report bytes a lighting command uses.

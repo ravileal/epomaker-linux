@@ -32,21 +32,80 @@ pub const DEFAULT_DELAY_MS: u8 = 40;
 /// Tetos de memória do editor: o painel medido aceita 50 quadros; 64 dá
 /// margem sem deixar a prévia alocar sem limite.
 pub const MAX_FRAMES: usize = 64;
+/// Camadas por quadro: o mesmo número que o preset do painel publica
+/// (`ScreenPanel::layers == 5`).
+pub const MAX_LAYERS: usize = 5;
 
-/// Um quadro: uma cor RGB por tecla da grade, mais o atraso de exibição.
+/// O que o traço livre faz por baixo do cursor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tool {
+    /// Pinta a cor escolhida na camada ativa.
+    #[default]
+    Brush,
+    /// Torna o pixel transparente na camada ativa (a camada de baixo aparece).
+    Eraser,
+}
+
+impl Tool {
+    pub const ALL: [Tool; 2] = [Tool::Brush, Tool::Eraser];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Tool::Brush => "Pincel",
+            Tool::Eraser => "Borracha",
+        }
+    }
+}
+
+/// Uma camada do quadro: uma cor (ou nada) por tecla, e a visibilidade.
+///
+/// `None` é transparência, não preto: a composição deixa a camada de baixo
+/// aparecer. É o que torna a borracha útil — ela apaga o pixel da camada ativa
+/// em vez de pintar por cima das outras.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Layer {
+    /// Uma cor por tecla, na ordem de [`KEYS`].
+    pub cells: Vec<Option<[u8; 3]>>,
+    /// Camada oculta não entra na composição (mas continua guardada).
+    pub visible: bool,
+}
+
+impl Layer {
+    /// Camada vazia e visível.
+    pub fn empty() -> Self {
+        Self {
+            cells: vec![None; KEYS.len()],
+            visible: true,
+        }
+    }
+
+    /// Cor de uma posição da grade, se esta camada pintou alguma.
+    pub fn at(&self, index: usize) -> Option<[u8; 3]> {
+        self.cells.get(index).copied().flatten()
+    }
+}
+
+/// Um quadro: camadas empilhadas, mais o atraso de exibição.
+///
+/// A ordem é a mesma do painel: a camada 0 é o fundo, a última fica por cima.
+/// A tela do fornecedor admite até cinco camadas (o preset do painel publica
+/// `layers: 5`); [`MAX_LAYERS`] repete esse teto.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PerKeyFrame {
-    /// Uma cor por tecla, na ordem de [`KEYS`]. `[0, 0, 0]` é apagado.
-    pub cells: Vec<[u8; 3]>,
+    /// Camadas, de baixo para cima. Nunca vazia.
+    pub layers: Vec<Layer>,
+    /// Camada que recebe o pincel e a borracha.
+    pub active: usize,
     /// Atraso em ms, sempre `1..=255`.
     pub delay_ms: u8,
 }
 
 impl PerKeyFrame {
-    /// Quadro apagado com o atraso padrão.
+    /// Quadro apagado (uma camada vazia) com o atraso padrão.
     pub fn blank() -> Self {
         Self {
-            cells: vec![[0, 0, 0]; KEYS.len()],
+            layers: vec![Layer::empty()],
+            active: 0,
             delay_ms: DEFAULT_DELAY_MS,
         }
     }
@@ -56,9 +115,40 @@ impl PerKeyFrame {
         KEYS.iter().position(|key| key.slot == slot)
     }
 
-    /// Cor de um slot, quando ele está na grade.
+    /// Composição das camadas visíveis, de baixo para cima. O primeiro pixel
+    /// pintado de cima vence; o que ninguém pintou fica preto (o fundo do
+    /// painel).
+    pub fn cells(&self) -> Vec<[u8; 3]> {
+        let mut out = vec![[0u8, 0, 0]; KEYS.len()];
+        for layer in self.layers.iter().filter(|layer| layer.visible) {
+            for (index, cell) in layer.cells.iter().enumerate() {
+                if let Some(color) = cell {
+                    out[index] = *color;
+                }
+            }
+        }
+        out
+    }
+
+    /// Cor final de um slot na composição, de baixo para cima. Sem alocar: a
+    /// grade pinta 66 teclas por quadro e `cells()` monta um vetor completo.
     pub fn color(&self, slot: u8) -> Option<[u8; 3]> {
-        Self::cell_of(slot).and_then(|index| self.cells.get(index).copied())
+        let index = Self::cell_of(slot)?;
+        let mut out = [0u8, 0, 0];
+        for layer in self.layers.iter().filter(|layer| layer.visible) {
+            if let Some(color) = layer.cells.get(index).copied().flatten() {
+                out = color;
+            }
+        }
+        Some(out)
+    }
+
+    /// Cor que uma camada específica guarda num slot — `Some(None)` quando a
+    /// camada existe e está transparente ali, `None` quando o slot ou a camada
+    /// não existem.
+    pub fn layer_color(&self, layer: usize, slot: u8) -> Option<Option<[u8; 3]>> {
+        let index = Self::cell_of(slot)?;
+        self.layers.get(layer).and_then(|layer| layer.cells.get(index).copied())
     }
 }
 
@@ -179,33 +269,121 @@ impl PerKeyArt {
         Some(applied)
     }
 
-    /// Pinta uma tecla pelo slot do keymap. `false` quando o slot não está na
-    /// grade medida (nada é inventado para slot fora do desenho).
-    pub fn paint(&mut self, slot: u8, color: [u8; 3]) -> bool {
-        match PerKeyFrame::cell_of(slot) {
-            Some(index) => {
-                self.frames[self.current].cells[index] = color;
+    /// Camadas do quadro em edição, de baixo para cima.
+    pub fn layers(&self) -> &[Layer] {
+        &self.frames[self.current].layers
+    }
+
+    /// Camada que o pincel e a borracha alcançam.
+    pub fn active_layer(&self) -> usize {
+        self.frames[self.current].active
+    }
+
+    /// Seleciona uma camada; índice fora da faixa é preso ao último.
+    pub fn select_layer(&mut self, index: usize) {
+        let frame = &mut self.frames[self.current];
+        frame.active = index.min(frame.layers.len() - 1);
+    }
+
+    /// Empilha uma camada vazia acima da ativa e a seleciona. `None` no teto
+    /// de [`MAX_LAYERS`] — o mesmo teto que o painel publica.
+    pub fn add_layer(&mut self) -> Option<usize> {
+        let frame = &mut self.frames[self.current];
+        if frame.layers.len() >= MAX_LAYERS {
+            return None;
+        }
+        let at = frame.active + 1;
+        frame.layers.insert(at, Layer::empty());
+        frame.active = at;
+        Some(at)
+    }
+
+    /// Remove a camada ativa. A última camada não sai: o quadro sempre tem uma
+    /// superfície para pintar. Devolve `true` quando removeu.
+    pub fn remove_layer(&mut self) -> bool {
+        let frame = &mut self.frames[self.current];
+        if frame.layers.len() <= 1 {
+            return false;
+        }
+        frame.layers.remove(frame.active);
+        if frame.active >= frame.layers.len() {
+            frame.active = frame.layers.len() - 1;
+        }
+        true
+    }
+
+    /// Liga/desliga a visibilidade de uma camada. `false` para índice que não
+    /// existe.
+    pub fn toggle_layer(&mut self, index: usize) -> bool {
+        match self.frames[self.current].layers.get_mut(index) {
+            Some(layer) => {
+                layer.visible = !layer.visible;
                 true
             }
             None => false,
         }
     }
 
-    /// Pinta vários slots de uma vez (o traço livre entrega uma lista).
-    pub fn paint_slots(&mut self, slots: &[u8], color: [u8; 3]) -> usize {
+    /// Pinta uma tecla pelo slot do keymap na camada ativa. `false` quando o
+    /// slot não está na grade medida (nada é inventado para slot fora do
+    /// desenho).
+    pub fn paint(&mut self, slot: u8, color: [u8; 3]) -> bool {
+        match PerKeyFrame::cell_of(slot) {
+            Some(index) => {
+                let frame = &mut self.frames[self.current];
+                frame.layers[frame.active].cells[index] = Some(color);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Apaga um slot da camada ativa (borracha): o pixel volta a ser
+    /// transparente e a camada de baixo aparece. `false` para slot fora da
+    /// grade.
+    pub fn erase(&mut self, slot: u8) -> bool {
+        match PerKeyFrame::cell_of(slot) {
+            Some(index) => {
+                let frame = &mut self.frames[self.current];
+                frame.layers[frame.active].cells[index] = None;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Aplica a ferramenta a vários slots de uma vez (o traço livre entrega
+    /// uma lista). Devolve quantos slots estavam na grade.
+    pub fn apply_slots(&mut self, tool: Tool, slots: &[u8], color: [u8; 3]) -> usize {
         slots
             .iter()
-            .filter(|slot| self.paint(**slot, color))
+            .filter(|slot| match tool {
+                Tool::Brush => self.paint(**slot, color),
+                Tool::Eraser => self.erase(**slot),
+            })
             .count()
     }
 
-    /// Apaga o quadro atual, mantendo o atraso.
+    /// Pinta vários slots de uma vez na camada ativa.
+    pub fn paint_slots(&mut self, slots: &[u8], color: [u8; 3]) -> usize {
+        self.apply_slots(Tool::Brush, slots, color)
+    }
+
+    /// Apaga a camada ativa, mantendo o atraso e as outras camadas.
+    pub fn clear_layer(&mut self) {
+        let frame = &mut self.frames[self.current];
+        frame.layers[frame.active] = Layer::empty();
+    }
+
+    /// Apaga todas as camadas do quadro atual, mantendo o atraso e a camada
+    /// ativa (uma camada vazia sobra).
     pub fn clear_frame(&mut self) {
-        let delay = self.frames[self.current].delay_ms;
-        self.frames[self.current] = PerKeyFrame {
-            cells: vec![[0, 0, 0]; KEYS.len()],
-            delay_ms: delay,
-        };
+        let frame = &mut self.frames[self.current];
+        let delay = frame.delay_ms;
+        let active = frame.active;
+        frame.layers = vec![Layer::empty()];
+        frame.active = active.min(frame.layers.len() - 1);
+        frame.delay_ms = delay;
     }
 
     /// Rasteriza um quadro na geometria do painel, em RGB de 3 bytes.
@@ -221,7 +399,7 @@ impl PerKeyArt {
         let scale = (panel.width as f32 / SVG_WIDTH).min(panel.height as f32 / SVG_HEIGHT);
         let offset_x = (panel.width as f32 - SVG_WIDTH * scale) * 0.5;
         let offset_y = (panel.height as f32 - SVG_HEIGHT * scale) * 0.5;
-        for (cell, key) in frame.cells.iter().zip(KEYS.iter()) {
+        for (cell, key) in frame.cells().iter().zip(KEYS.iter()) {
             fill_key(&mut rgb, width, height, key, *cell, scale, offset_x, offset_y);
         }
         Some(rgb)
@@ -253,13 +431,101 @@ impl PerKeyArt {
         };
         for frame in &self.frames {
             eat(frame.delay_ms);
-            for cell in &frame.cells {
-                eat(cell[0]);
-                eat(cell[1]);
-                eat(cell[2]);
+            for layer in &frame.layers {
+                eat(u8::from(layer.visible));
+                for cell in &layer.cells {
+                    match cell {
+                        None => eat(0),
+                        Some([r, g, b]) => {
+                            eat(1);
+                            eat(*r);
+                            eat(*g);
+                            eat(*b);
+                        }
+                    }
+                }
             }
         }
         hash
+    }
+
+    /// Retrato neutro da arte, para a biblioteca em disco: sem `egui`, sem
+    /// HID, só os quadros e as camadas.
+    pub fn snapshot(&self) -> ArtSnapshot {
+        ArtSnapshot {
+            frames: self
+                .frames
+                .iter()
+                .map(|frame| FrameSnapshot {
+                    layers: frame
+                        .layers
+                        .iter()
+                        .map(|layer| LayerSnapshot {
+                            cells: layer.cells.clone(),
+                            visible: layer.visible,
+                        })
+                        .collect(),
+                    active: frame.active,
+                    delay_ms: frame.delay_ms,
+                })
+                .collect(),
+        }
+    }
+
+    /// Reconstrói a arte de um retrato, validando o contrato antes de trocar
+    /// qualquer quadro: contagem de teclas, atraso `1..=255`, camadas
+    /// `1..=MAX_LAYERS` e quadro `1..=MAX_FRAMES`. Um retrato inválido não
+    /// deixa a arte pela metade.
+    pub fn restore(&mut self, snapshot: &ArtSnapshot) -> Result<(), String> {
+        if snapshot.frames.is_empty() {
+            return Err("obra sem quadro nenhum: nada foi carregado".to_string());
+        }
+        if snapshot.frames.len() > MAX_FRAMES {
+            return Err(format!(
+                "{} quadros: o editor guarda no máximo {MAX_FRAMES}; nada foi carregado",
+                snapshot.frames.len()
+            ));
+        }
+        let mut frames = Vec::with_capacity(snapshot.frames.len());
+        for (index, frame) in snapshot.frames.iter().enumerate() {
+            if frame.delay_ms < MIN_DELAY_MS || frame.delay_ms > MAX_DELAY_MS {
+                return Err(format!(
+                    "quadro {index}: atraso {} ms fora de {MIN_DELAY_MS}..={MAX_DELAY_MS}; \
+                     nada foi carregado",
+                    frame.delay_ms
+                ));
+            }
+            if frame.layers.is_empty() || frame.layers.len() > MAX_LAYERS {
+                return Err(format!(
+                    "quadro {index}: {} camada(s), o editor aceita 1..={MAX_LAYERS}; \
+                     nada foi carregado",
+                    frame.layers.len()
+                ));
+            }
+            let mut layers = Vec::with_capacity(frame.layers.len());
+            for (layer_index, layer) in frame.layers.iter().enumerate() {
+                if layer.cells.len() != KEYS.len() {
+                    return Err(format!(
+                        "quadro {index} camada {layer_index}: {} células, a grade tem {}; \
+                         nada foi carregado",
+                        layer.cells.len(),
+                        KEYS.len()
+                    ));
+                }
+                layers.push(Layer {
+                    cells: layer.cells.clone(),
+                    visible: layer.visible,
+                });
+            }
+            frames.push(PerKeyFrame {
+                active: frame.active.min(layers.len() - 1),
+                layers,
+                delay_ms: frame.delay_ms,
+            });
+        }
+        self.frames = frames;
+        self.current = 0;
+        Ok(())
     }
 
     /// Quadro visível em `elapsed_ms` desde o começo da prévia, respeitando o
@@ -319,6 +585,27 @@ impl PerKeyArt {
             dry_run,
         )
     }
+}
+
+/// Uma camada num retrato: as células e a visibilidade, sem nada de `egui`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LayerSnapshot {
+    pub cells: Vec<Option<[u8; 3]>>,
+    pub visible: bool,
+}
+
+/// Um quadro num retrato.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameSnapshot {
+    pub layers: Vec<LayerSnapshot>,
+    pub active: usize,
+    pub delay_ms: u8,
+}
+
+/// A arte inteira num retrato serializável.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArtSnapshot {
+    pub frames: Vec<FrameSnapshot>,
 }
 
 /// Preenche o retângulo de uma tecla no bitmap RGB, em coordenadas do painel.
@@ -533,5 +820,130 @@ mod tests {
         assert_eq!(plan.packets[per_frame][1], 1);
         assert_eq!(plan.packets[per_frame][3], 125, "atraso por quadro no fio");
         assert!(plan.dry_run);
+    }
+
+    // ------------------------------------------------------- pincel, borracha, camadas
+
+    #[test]
+    fn the_brush_paints_and_the_eraser_reveals_the_layer_below() {
+        let mut art = PerKeyArt::new();
+        let slot = KEYS[0].slot;
+        // Camada de fundo vermelha.
+        assert!(art.paint(slot, [255, 0, 0]));
+        assert_eq!(art.current().color(slot), Some([255, 0, 0]));
+        // Segunda camada por cima, azul.
+        assert_eq!(art.add_layer(), Some(1));
+        assert_eq!(art.active_layer(), 1);
+        assert!(art.paint(slot, [0, 0, 255]));
+        assert_eq!(art.current().color(slot), Some([0, 0, 255]), "o topo vence");
+        // A borracha apaga só a camada ativa: o vermelho de baixo reaparece.
+        assert!(art.erase(slot));
+        assert_eq!(art.current().color(slot), Some([255, 0, 0]));
+        assert_eq!(
+            art.current().layer_color(1, slot),
+            Some(None),
+            "a camada de cima ficou transparente, não preta"
+        );
+        // A ferramenta aplica o traço inteiro de uma vez. Na camada ativa (topo)
+        // o pixel já foi apagado; a borracha de novo não alcança a de baixo.
+        let slots = [slot, KEYS[1].slot];
+        assert_eq!(art.apply_slots(Tool::Eraser, &slots, [9, 9, 9]), 2);
+        assert_eq!(art.current().color(slot), Some([255, 0, 0]), "o fundo continua");
+        // Apagar o fundo também deixa o pixel preto (nada pintado embaixo).
+        art.select_layer(0);
+        assert!(art.erase(slot));
+        assert_eq!(art.current().color(slot), Some([0, 0, 0]));
+    }
+
+    #[test]
+    fn a_hidden_layer_leaves_the_composition_but_stays_in_the_frame() {
+        let mut art = PerKeyArt::new();
+        let slot = KEYS[0].slot;
+        assert!(art.paint(slot, [10, 20, 30]));
+        assert!(art.toggle_layer(0));
+        assert_eq!(art.layers()[0].visible, false);
+        assert_eq!(art.current().color(slot), Some([0, 0, 0]), "oculta não compõe");
+        let rgb = art.render(0, panel()).expect("quadro");
+        assert_eq!(rgb.len(), 320 * 172 * 3);
+        assert!(rgb.chunks_exact(3).all(|pixel| pixel == [0, 0, 0]));
+        // Voltar a mostrar devolve o desenho, sem repintar.
+        assert!(art.toggle_layer(0));
+        assert_eq!(art.current().color(slot), Some([10, 20, 30]));
+        assert!(!art.toggle_layer(9), "camada inexistente não muda nada");
+    }
+
+    #[test]
+    fn layers_stop_at_the_panel_ceiling_and_the_last_one_never_leaves() {
+        let mut art = PerKeyArt::new();
+        while art.layers().len() < MAX_LAYERS {
+            assert!(art.add_layer().is_some());
+        }
+        assert_eq!(art.layers().len(), MAX_LAYERS);
+        assert!(art.add_layer().is_none(), "teto de camadas do painel");
+        assert_eq!(art.active_layer(), MAX_LAYERS - 1);
+        while art.layers().len() > 1 {
+            assert!(art.remove_layer());
+        }
+        assert!(!art.remove_layer(), "o quadro nunca fica sem camada");
+        assert_eq!(art.layers().len(), 1);
+        assert_eq!(art.active_layer(), 0);
+    }
+
+    #[test]
+    fn clearing_a_layer_keeps_the_others_and_clearing_the_frame_keeps_the_delay() {
+        let mut art = PerKeyArt::new();
+        let slot = KEYS[0].slot;
+        art.paint(slot, [1, 2, 3]);
+        art.add_layer().expect("camada");
+        art.paint(slot, [4, 5, 6]);
+        art.set_delay(0, 77).expect("atraso");
+        art.clear_layer();
+        assert_eq!(art.current().color(slot), Some([1, 2, 3]), "só o topo saiu");
+        art.select_layer(0);
+        art.clear_layer();
+        assert_eq!(art.current().color(slot), Some([0, 0, 0]));
+        art.paint(slot, [7, 8, 9]);
+        art.clear_frame();
+        assert_eq!(art.current().color(slot), Some([0, 0, 0]));
+        assert_eq!(art.layers().len(), 1);
+        assert_eq!(art.frames()[0].delay_ms, 77, "limpar não muda o atraso");
+    }
+
+    #[test]
+    fn a_snapshot_restores_the_frames_and_refuses_an_invalid_one() {
+        let mut art = art_with_frames(&[30, 90]);
+        art.select(0);
+        let slot = KEYS[2].slot;
+        art.paint(slot, [12, 34, 56]);
+        art.add_layer().expect("camada");
+        art.paint(slot, [200, 100, 50]);
+        art.toggle_layer(0); // fundo oculto
+        let snapshot = art.snapshot();
+        assert_eq!(snapshot.frames.len(), 2);
+        assert_eq!(snapshot.frames[0].layers.len(), 2);
+        assert!(!snapshot.frames[0].layers[0].visible);
+
+        let mut other = PerKeyArt::new();
+        other.restore(&snapshot).expect("retrato válido");
+        assert_eq!(other.snapshot(), snapshot);
+        assert_eq!(other.current().color(slot), Some([200, 100, 50]));
+        assert_eq!(other.frames()[1].delay_ms, 90);
+
+        // Atraso 0 não entra: no fio ele significa imagem estática.
+        let mut bad = snapshot.clone();
+        bad.frames[0].delay_ms = 0;
+        let error = other.restore(&bad).expect_err("atraso 0 é recusado");
+        assert!(error.contains("fora de"), "{error}");
+        assert_eq!(other.snapshot(), snapshot, "recusa não troca a arte");
+
+        // Célula a menos: o retrato não bate com a grade medida.
+        let mut bad = snapshot.clone();
+        bad.frames[0].layers[0].cells.pop();
+        let error = other.restore(&bad).expect_err("célula a menos");
+        assert!(error.contains("células"), "{error}");
+
+        let mut empty = snapshot.clone();
+        empty.frames.clear();
+        assert!(other.restore(&empty).is_err());
     }
 }

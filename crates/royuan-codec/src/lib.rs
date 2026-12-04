@@ -22,6 +22,7 @@
 
 pub mod blocklist;
 pub mod config;
+pub mod effects;
 pub mod error;
 pub mod fn_layer;
 pub mod frame;
@@ -55,6 +56,9 @@ pub use config::{
     encode_set_sleeptime, Revision,
 };
 pub use error::Error;
+pub use effects::{
+    mode_range as effect_mode_range, sled_range, Effect, SledEffect, USER_COLOR_YC500,
+};
 pub use fn_layer::{
     encode_fn_page, fn_read_frames, join_fn_pages, FnLayer, FnPage, FN_BYTES, FN_PAGES,
 };
@@ -67,7 +71,7 @@ pub use keycodes::{
 pub use keymap::{
     KeySlot, KeymapPage, Layer, LayerKind, MacroMode, Special, SlotMeaning, GEN2_READ_PAGES,
 };
-pub use led::{LedFlags, LedParam, Rgb, Speed};
+pub use led::{LedFlags, LedParam, Rgb, SledParam, Speed};
 pub use led_map::{
     byte_range as led_byte_range, slot_for_label, slot_for_usage, LedSlot, SlotKind,
     HE65_V2_SLOTS, LED_BYTES_PER_KEY, LED_LAYER_BYTES, LED_SLOTS,
@@ -77,7 +81,10 @@ pub use macro_blob::{
     macro_page_is_terminal, macro_read_frames, Macro, MacroPage, MacroRead, MacroStep,
     MACRO_READ_PAGES,
 };
-pub use kboption::{Yc500KbOption};
+pub use kboption::{
+    decode_gen2_power_save, encode_power_save, gen2_power_save_request, Yc500KbOption,
+    GEN2_LED_ON_OFF,
+};
 pub use magnetic::{
     counts_to_mm, decode_page, is_on_step, mm_to_counts, MagneticBlock, MagneticError,
     MagneticField, MagneticKey, MagneticModel, MmRange, Precision, HE65_V2_BLOCK_BYTES,

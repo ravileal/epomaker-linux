@@ -7,6 +7,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 use crate::fn_page::FnLayerView;
+use crate::calibration_page::{CalibrationKind, MAX_RT_STAB_MS};
 use crate::keyboard::{LayerView, WriteReport};
 use crate::mouse_page::{mouse_field_name_pt, set_snapshot_value};
 use crate::screen_page::ScreenPreview;
@@ -346,6 +347,15 @@ impl GuiApp {
                         ),
                     );
                 }
+                // O assistente só avança quando a varredura daquela fase saiu.
+                match kind {
+                    CalibrationKind::Min => {
+                        self.pages.calibration.assistant.min_sent();
+                    }
+                    CalibrationKind::Max => {
+                        self.pages.calibration.assistant.max_sent();
+                    }
+                }
                 let note = outcome.note.clone();
                 self.pages.calibration.last = Some((plan, outcome));
                 self.pages.calibration.progress.finish(note);
@@ -356,6 +366,80 @@ impl GuiApp {
                     .progress
                     .finish(format!("falhou: {error}"));
                 self.note(false, format!("calibração falhou: {error}"));
+            }
+            Msg::CalibrationSettings(Ok(snapshot)) => {
+                match snapshot.kboption.clone() {
+                    Some(option) => {
+                        self.pages.calibration.rt_stab = option.rt_stab.min(MAX_RT_STAB_MS);
+                        self.pages.calibration.anti_touch = option.anti_mistouch;
+                        self.pages.calibration.kboption = Some(option);
+                        self.pages.calibration.control_error = None;
+                        self.note(
+                            true,
+                            "bloco KBOPTION lido (0x89): RT stab e anti-toque agora têm um \
+                             'antes' para comparar",
+                        );
+                    }
+                    None => {
+                        self.pages.calibration.kboption = None;
+                        let text = snapshot
+                            .unsupported
+                            .first()
+                            .cloned()
+                            .unwrap_or_else(|| "0x89 não devolveu o bloco KBOPTION".to_string());
+                        self.pages.calibration.control_error = Some(text.clone());
+                        self.note(false, text);
+                    }
+                }
+            }
+            Msg::CalibrationSettings(Err(error)) => {
+                self.pages.calibration.kboption = None;
+                self.pages.calibration.control_error = Some(error.clone());
+                self.note(false, format!("leitura do KBOPTION falhou: {error}"));
+            }
+            Msg::MagnetSent(Ok((outcome, plan))) => {
+                let simulated = outcome.simulated;
+                let note = outcome.note.clone();
+                // Verde só quando é dry-run ou quando a leitura de volta
+                // confirma o que foi pedido; um modo divergente é falha.
+                let confirmed = match (&plan.action, outcome.read_back) {
+                    (crate::calibration_page::MagnetAction::Mode(wanted), Some(got)) => {
+                        *wanted == got
+                    }
+                    _ => true,
+                };
+                self.note(simulated || confirmed, note.clone());
+                if let Some(mode) = outcome.read_back {
+                    if confirmed {
+                        self.note(
+                            true,
+                            format!(
+                                "leitura de volta pelo 0x9D confirma o modo {}",
+                                mode.name()
+                            ),
+                        );
+                    } else {
+                        self.note(
+                            false,
+                            format!(
+                                "leitura de volta pelo 0x9D devolveu {} — a escrita não confere",
+                                mode.name()
+                            ),
+                        );
+                    }
+                }
+                if !simulated && outcome.read_back.is_none() {
+                    self.note(
+                        true,
+                        "frame enviado; o stream 0x1B não tem leitura de volta nesta família"
+                            .to_string(),
+                    );
+                }
+                self.pages.calibration.last_magnet = Some((plan, outcome));
+            }
+            Msg::MagnetSent(Err(error)) => {
+                self.pages.calibration.control_error = Some(error.clone());
+                self.note(false, format!("controle magnético falhou: {error}"));
             }
             Msg::RemapRead(Ok(map)) => {
                 self.pages.remap.load(map);

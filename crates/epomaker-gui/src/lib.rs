@@ -20,6 +20,7 @@
 pub mod about_page;
 pub mod advanced_form;
 pub mod app;
+pub mod artlib;
 pub mod backup_page;
 pub mod calibration_page;
 pub mod click_assist;
