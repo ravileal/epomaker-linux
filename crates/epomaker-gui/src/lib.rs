@@ -18,6 +18,7 @@
 //! * [`app`] — the egui window.
 
 pub mod about_page;
+pub mod advanced_form;
 pub mod app;
 pub mod backup_page;
 pub mod calibration_page;

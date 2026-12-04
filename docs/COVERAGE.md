@@ -8,19 +8,19 @@ Documento gerado por `tools/merge-coverage.py` a partir dos oito JSONL de `re/an
 
 | status | itens |
 |---|---:|
-| COVERED | 1900 |
-| PARTIAL | 686 |
-| MISSING | 524 |
+| COVERED | 1915 |
+| PARTIAL | 682 |
+| MISSING | 513 |
 | OUT_OF_SCOPE | 890 |
 
-Lacuna real (**MISSING + PARTIAL**): **1210** itens (524 MISSING + 686 PARTIAL), **38.9%** do total sem os OUT_OF_SCOPE (1210/3110).
+Lacuna real (**MISSING + PARTIAL**): **1195** itens (513 MISSING + 682 PARTIAL), **38.4%** do total sem os OUT_OF_SCOPE (1195/3110).
 
 ## Por arquivo (8 camadas)
 
 | arquivo | JSONL | total | COVERED | PARTIAL | MISSING | OUT_OF_SCOPE |
 |---|---|---:|---:|---:|---:|---:|
-| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 201 | 317 | 499 | 572 |
-| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 288 | 83 | 13 | 215 |
+| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 223 | 306 | 488 | 572 |
+| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 281 | 90 | 13 | 215 |
 | service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 33 | 6 | 0 | 57 |
 | format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 26 | 14 | 1 | 22 |
 | field | [field.jsonl](../re/analysis/coverage/field.jsonl) | 66 | 42 | 23 | 1 | 0 |
@@ -42,8 +42,8 @@ Lacuna real (**MISSING + PARTIAL**): **1210** itens (524 MISSING + 686 PARTIAL),
 | route | 19 | 10 | 3 | 1 | 5 |
 | serialvalid | 16 | 6 | 6 | 0 | 4 |
 | service | 96 | 33 | 6 | 0 | 57 |
-| ui-component | 599 | 288 | 83 | 13 | 215 |
-| ui-string | 1589 | 201 | 317 | 499 | 572 |
+| ui-component | 599 | 281 | 90 | 13 | 215 |
+| ui-string | 1589 | 223 | 306 | 488 | 572 |
 | validation | 17 | 10 | 6 | 1 | 0 |
 | wire | 285 | 17 | 240 | 9 | 19 |
 
@@ -87,7 +87,7 @@ Lacuna real (**MISSING + PARTIAL**): **1210** itens (524 MISSING + 686 PARTIAL),
 
 ### ui-string
 
-**chunk `b277685f.js`** — 499 itens
+**chunk `b277685f.js`** — 488 itens
 
 - `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode-893453` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
@@ -101,7 +101,6 @@ Lacuna real (**MISSING + PARTIAL**): **1210** itens (524 MISSING + 686 PARTIAL),
 - `string.50` (50) — rótulo solto do dicionário do fornecedor (tecla 50%, fragmento, cor de usuário, kit) sem tela nossa
 - `string.8_0_magnetic_crystal_switch` (8.0 Magnetic Crystal Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.actions` (Actions) — rótulo de menu do app oficial; nossa sidebar fixa não tem 'mais/outros'
-- `string.advanced_key_settings` (Advanced Key Settings) — nossa aba 'Teclas Avançadas' é inventário de teclas fora do bloco, não DKS/MT/TGL
 - `string.after_enabling_pressing_a_key_will_show_a_simulated_displacement_test_for_the_left_shaft_core_and_it_will_also_affect_key_response_speed` (After enabling, pressing a key will show a simulated displacement test for the left shaft core, and it will also affect key response speed.) — recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos
 - `string.after_enabling_the_device_s_lights_screen_and_light_strip_will_automatically_turn_off_and_become_unusable_this_feature_may_reduce_the_device_s_performance_please_proceed_with_caution_if_you_confirm_please_click_the_confirm_button` (After enabling, the device's lights, screen, and light strip will automatically turn off and become unusable. This feature may reduce the device's performance. Please proceed with caution. If you confirm, please click the confirm button.) — a aba Iluminação não tem modo de economia de energia nem bloqueio de edição nesse modo
 - `string.all_pom_magnet_king_axis` (All POM Magnet King Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
@@ -145,7 +144,6 @@ Lacuna real (**MISSING + PARTIAL**): **1210** itens (524 MISSING + 686 PARTIAL),
 - `string.brightness_down-5da234` (Brightness down) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.brightness_up` (Brightness Up) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.brightness_up-acd18b` (Brightness up) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.bullets` (Bullets:) — recurso de jogo (munição/recuo) do app oficial; não existe nesta GUI
 - `string.button_calibration_count_indicators_are_not_supported_in_wireless_mode` (Button calibration count indicators are not supported in wireless mode.) — a calibração do fornecedor aqui é a do mouse (L/R magnético, pressionar até o fim); nossa tela calibra o teclado por varredura 0x1C/0x1E
 - `string.calculator` (Calculator) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.calculator-16b6e0` (Calculator) — sem equivalente no catálogo HID desta GUI (usage.rs)
@@ -190,15 +188,11 @@ Lacuna real (**MISSING + PARTIAL**): **1210** itens (524 MISSING + 686 PARTIAL),
 - `string.designed_for_players_who_seek_the_ultimate_speed_wasd_keys_set_to_0_1mm_trigger_travel_and_rt_set_to_the_most_sensitive_0_04mm_providing_lightning_fast_response_speed` (Designed for players who seek the ultimate speed. WASD keys set to 0.1mm trigger travel, and RT set to the most sensitive 0.04mm, providing lightning-fast response speed.) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.device_initialization_failed_please_check_if_the_usb_interface_is_stable_and_if_the_device_can_be_used_normally_then_unplug_and_reconnect_the_device_and_reselect_the_device_pairing` (Device initialization failed. Please check if the USB interface is stable and if the device can be used normally. Then unplug and reconnect the device, and reselect the device pairing.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.device_wired_bt_2_4g` (Device (wired / BT / 2.4G)) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.dks` (DKS) — DKS só é decodificado, nunca produzido pelo editor
 - `string.double_jade` (Double Jade) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.double_star` (Double Star) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
 - `string.dpi` (DPI+) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.dpi-9ea3be` (DPI-) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.dual_effect` (Dual Effect) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.dynamic_key_stroke` (Dynamic Key Stroke) — DKS não é produzido pelo editor (o codec só decodifica)
-- `string.dynamic_keytroke_dks` (Dynamic Keytroke (DKS)) — DKS só é decodificado, nunca produzido pelo editor
-- `string.dynamic_keytroke_dks-f60c4f` (Dynamic Keytroke (DKS)) — DKS não é produzido pelo editor (o codec só decodifica)
 - `string.dynamic_light_effect_saved_successfully` (Dynamic light effect saved successfully) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
 - `string.eight_treasures_axis` (Eight Treasures Axis) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.electromagnetic_switch` (Electromagnetic Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
@@ -221,8 +215,6 @@ Lacuna real (**MISSING + PARTIAL**): **1210** itens (524 MISSING + 686 PARTIAL),
 - `string.fn_key_cannot_be_modified` (Fn key cannot be modified) — não há trava/edição de Fn como tecla especial nesta GUI
 - `string.fn_key_matrix` (Fn key matrix) — sem tecla Fn especial no editor; só HID/consumer
 - `string.fn_key_swap` (Fn key swap) — sem tecla Fn especial no editor; só HID/consumer
-- `string.fn_lock` (Fn Lock) — não há trava/edição de Fn como tecla especial nesta GUI
-- `string.fn_lock-dcde1b` (Fn lock) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.forward` (Forward) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.forward-6e2580` (Forward) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.freya` (Freya) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
@@ -370,7 +362,7 @@ Lacuna real (**MISSING + PARTIAL**): **1210** itens (524 MISSING + 686 PARTIAL),
 - `string.oled_wheel` (OLED wheel) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.omega_magnetism` (Omega Magnetism) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.on_dark_red_bright_orange_cracks_spread_and_fade_randomly_like_cooling_lava` (On dark red, bright orange cracks spread and fade randomly like cooling lava.) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.one_key_implements_four_functions_which_can_bind_1_to_4_functions_according_to_different_pressing_and_releasing_levels_click_the_button_to_achieve_single_trigger_drag_across_multiple_buttons_to_achieve_continuous_trigger_customizable_start_point_and_fully_released_trigger_point` (One key implements four functions, which can bind 1 to 4 functions according to different pressing and releasing levels. * Click the button to achieve single trigger, drag across multiple buttons to achieve continuous trigger; customizable start point and fully released trigger point.) — DKS não é produzido pelo editor (o codec só decodifica)
+- `string.one_key_implements_four_functions_which_can_bind_1_to_4_functions_according_to_different_pressing_and_releasing_levels_click_the_button_to_achieve_single_trigger_drag_across_multiple_buttons_to_achieve_continuous_trigger_customizable_start_point_and_fully_released_trigger_point` (One key implements four functions, which can bind 1 to 4 functions according to different pressing and releasing levels. * Click the button to achieve single trigger, drag across multiple buttons to achieve continuous trigger; customizable start point and fully released trigger point.) — DKS de quatro níveis por curso (uma função por faixa de acionamento) não é produzido: a seção Teclas avançadas grava DKS de um alvo com janela
 - `string.optimized_for_gaming_wasd_keys_set_to_0_1mm_trigger_travel_and_rt_while_other_keys_maintain_1_5mm_travel_get_an_edge_in_games` (Optimized for gaming, WASD keys set to 0.1mm trigger travel and RT, while other keys maintain 1.5mm travel. Get an edge in games.) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
 - `string.orange_magnet` (Orange Magnet) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.other` (Other) — rótulo de menu do app oficial; nossa sidebar fixa não tem 'mais/outros'
@@ -430,8 +422,6 @@ Lacuna real (**MISSING + PARTIAL**): **1210** itens (524 MISSING + 686 PARTIAL),
 - `string.report_rate-1c6712` (Report rate -) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.report_rate-360682` (Report rate +) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.report_rate_cycle` (Report rate + (cycle)) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.reset` (Reset) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
-- `string.reset-44c57a` (Reset) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.reset_lighting` (Reset Lighting) — não há reset de iluminação; os presets só copiam valores para o formulário
 - `string.restore_factory_settings` (Restore Factory Settings) — sem comando de reset de fábrica nesta GUI
 - `string.restoring_factory_settings_please_do_not_touch_the_device` (Restoring factory settings, please do not touch the device) — sem comando de reset de fábrica nesta GUI
@@ -453,7 +443,6 @@ Lacuna real (**MISSING + PARTIAL**): **1210** itens (524 MISSING + 686 PARTIAL),
 - `string.save_static_light_effect` (Save Static Light Effect) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
 - `string.scroll_down` (Scroll down) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.scroll_up` (Scroll up) — sem equivalente no catálogo HID desta GUI (usage.rs)
-- `string.search` (Search) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.search-2d5558` (Search) — sem equivalente no catálogo HID desta GUI (usage.rs)
 - `string.seawood_silent` (Seawood Silent) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.sensitive` (Sensitive) — não há presets de sensibilidade (só valores por campo)
@@ -473,7 +462,7 @@ Lacuna real (**MISSING + PARTIAL**): **1210** itens (524 MISSING + 686 PARTIAL),
 - `string.silent_switch` (Silent Switch) — nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o registro do par declara (switchTypes), não o catálogo inteiro
 - `string.similarly_press_each_key_lightly_to_the_bottom_and_hold_for_at_least_4_seconds_1_second_in_wired_mode_when_the_key_turns_green_its_calibration_is_complete_repeat_for_the_other_keys_the_number_of_keys_calibrated_will_not_be_displayed_in_wireless_mode_do_not_unplug_the_cable_during_calibration` (Similarly, press each key lightly to the bottom and hold for at least 4 seconds (1 second in wired mode). When the key turns green, its calibration is complete. Repeat for the other keys. The number of keys calibrated will not be displayed in wireless mode. Do not unplug the cable during calibration.) — nosso método é a varredura 0x1C/0x1E, não o assistente de pressionar tecla por tecla
 - `string.simulates_the_trigger_sensitivity_of_a_mechanical_keyboard_for_office_work_and_various_types_of_games_the_default_trigger_travel_is_1_5mm_and_the_fast_trigger_rt_is_disabled` (Simulates the trigger sensitivity of a mechanical keyboard for office work and various types of games. The default trigger travel is 1.5mm, and the fast trigger (RT) is disabled.) — sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)
-- `string.single_key_implements_4_functions_you_can_bind_1_4_functions_according_to_4_different_pressing_degrees_click_the_key_to_bind_dynamic_key_travel_by_setting_the_desired_key_according_to_different_trigger_travels_1_click_pattern_to_achieve_single_trigger_2_drag_the_blue_dot_to_the_next_pattern_to_achieve_continuous_key_trigger_until_released_at_next_travel_3_drag_the_blue_dot_across_multiple_patterns_to_achieve_continuous_key_trigger_if_you_want_to_repeat_an_action_just_return_to_the_original_key_travel_position_to_continue_no_need_to_complete_the_entire_key_travel_setting` (Single key implements 4 functions: You can bind 1-4 functions according to 4 different pressing degrees. Click the key to bind dynamic key travel by setting the desired key according to different trigger travels. 1.Click pattern to achieve single trigger; 2.Drag the blue dot to the next pattern to achieve continuous key trigger until released at next travel; 3.Drag the blue dot across multiple patterns to achieve continuous key trigger. If you want to repeat an action, just return to the original key travel position to continue, no need to complete the entire key travel setting.) — DKS não é produzido pelo editor (o codec só decodifica)
+- `string.single_key_implements_4_functions_you_can_bind_1_4_functions_according_to_4_different_pressing_degrees_click_the_key_to_bind_dynamic_key_travel_by_setting_the_desired_key_according_to_different_trigger_travels_1_click_pattern_to_achieve_single_trigger_2_drag_the_blue_dot_to_the_next_pattern_to_achieve_continuous_key_trigger_until_released_at_next_travel_3_drag_the_blue_dot_across_multiple_patterns_to_achieve_continuous_key_trigger_if_you_want_to_repeat_an_action_just_return_to_the_original_key_travel_position_to_continue_no_need_to_complete_the_entire_key_travel_setting` (Single key implements 4 functions: You can bind 1-4 functions according to 4 different pressing degrees. Click the key to bind dynamic key travel by setting the desired key according to different trigger travels. 1.Click pattern to achieve single trigger; 2.Drag the blue dot to the next pattern to achieve continuous key trigger until released at next travel; 3.Drag the blue dot across multiple patterns to achieve continuous key trigger. If you want to repeat an action, just return to the original key travel position to continue, no need to complete the entire key travel setting.) — DKS de quatro níveis por curso (uma função por faixa de acionamento) não é produzido: a seção Teclas avançadas grava DKS de um alvo com janela
 - `string.siri_mac` (Siri (Mac)) — código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor
 - `string.sled_brightness` (SLED brightness) — SLED (luz lateral por tecla) não existe nesta GUI
 - `string.sled_color` (SLED color) — SLED (luz lateral por tecla) não existe nesta GUI

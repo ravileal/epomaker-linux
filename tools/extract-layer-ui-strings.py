@@ -266,12 +266,9 @@ SWITCH_MISSING = ("MISSING", None,
 
 M_TAB = {"MISSING": "MISSING", "PARTIAL": "PARTIAL", "COVERED": "COVERED"}
 
-# Recuo por arma (弹方案): o codec monta as páginas 0x09/0x89, mas não tem
-# tabela arma→página nem vínculo botão→recuo; a GUI declara a lacuna em
-# click_assist.rs::recoil_gap_reason e não inventa a tela.
-RECOIL_GAP = ("弹方案 (recuo por arma): ch585_codec::mouse_basic monta as páginas 0x09/0x89 "
-              "de 56 B, mas não há tabela arma→página nem vínculo botão→recuo "
-              "(click_assist.rs::recoil_gap_reason); a munição FireKey 0x0B existe")
+# Recuo por arma (弹方案): a aba Recuo (recoil_page.rs) edita os 16 slots e
+# monta as páginas 0x09/0x89; o que continua fora é o keycode Gun Switch do
+# fornecedor, que não existe na tabela de 126 do codec.
 
 
 # --------------------------------------------------------------------------
@@ -377,26 +374,76 @@ WAVE_RULES = [
       "(macro_page.rs)")),
 
     # ---------------------------------------- munição/recuo do mouse
-    # (remap_page.rs::fire_key/FireDraft)
+    # (remap_page.rs::fire_key/FireDraft e a aba Recuo: recoil_page.rs)
     (r"^Rapid-fire key$", ("COVERED", ours("remap_page.rs", "Munição e recuo (jogo)"),
                            "FireKey 0x0B com tecla alvo, intervalo e repetições, plano e "
                            "confirmação")),
     (r"^\*Fire Key: Continuously clicks based on the set interval and loop count\.$",
      ("COVERED", ours("remap_page.rs", "\"repetições\""),
       "o texto descreve o campo: intervalo (ms) e repetições são o FireKey do plano")),
-    (r"^Bullets:$|^Bullet$",
-     ("COVERED", ours("remap_page.rs", "\"repetições\""),
-      "as repetições do FireKey (0 a 255) são a contagem de disparos; o esquema de recuo "
-      "por arma segue aberto (click_assist.rs::recoil_gap_reason)")),
-    (r"^No gun selected$|^Gun Switch( Plus| Minus| \(Loop\))?$|枪械切换",
-     ("PARTIAL", ours("remap_page.rs", "Munição e recuo (jogo)"), RECOIL_GAP)),
-    (r"^Ammunition plan$|^弹方案$|弹方案",
-     ("PARTIAL", ours("remap_page.rs", "Munição e recuo (jogo)"), RECOIL_GAP)),
-    (r"^Sensitive: Press the bound key to trigger the ammo scheme",
-     ("PARTIAL", ours("remap_page.rs", "Munição e recuo (jogo)"),
-      RECOIL_GAP + "; os modos Sensitive/Switch (Hold)/Switch (Toggle) não existem")),
     (r"^Loop Count$", ("COVERED", ours("remap_page.rs", "\"repetições\""),
                        "as repetições do FireKey (0 a 255) são a contagem de disparos")),
+    # A aba Recuo é o esquema de munição de verdade: 16 slots de arma, cada tiro
+    # uma tripla atraso/x/y, plano 0x09 e leitura 0x89 (recoil_page.rs).
+    (r"^Ammunition plan$|^弹方案$|弹方案",
+     ("COVERED", ours("recoil_page.rs", "Cada tiro é uma tripla"),
+      "aba Recuo: 16 slots de arma (枪械1..16) e cada tiro é uma tripla atraso/x/y; "
+      "RecoilDraft monta o plano 0x09 e a confirmação decide o envio")),
+    (r"^Bullets:\s*$|^Bullet$",
+     ("COVERED", ours("recoil_page.rs", "tiros · {} ms"),
+      "a lista mostra N de 74 tiros por arma; '+ tiro' acrescenta um "
+      "(RecoilDraft::push_default)")),
+    (r"^No gun selected$|^Gun Switch( Plus| Minus| \(Loop\))?$|枪械切换",
+     ("PARTIAL", ours("recoil_page.rs", "sem vínculo"),
+      "a aba Recuo vincula a arma ao botão (função 22) e mostra 'sem vínculo' quando não há "
+      "botão; os keycodes Gun Switch +/-/Loop não existem na tabela de 126 do codec")),
+    (r"^Sensitive: Press the bound key to trigger the ammo scheme",
+     ("COVERED", ours("recoil_page.rs", "RichText::new(\"Método\")"),
+      "o seletor de método da aba Recuo tem os três modos do fornecedor: sensível, "
+      "segurar (hold) e alternar (toggle)")),
+
+    # ---------------------------------------- teclas avançadas
+    # (keyboard.rs::slot_editor, seção "Teclas avançadas"; advanced_form.rs)
+    (r"^DKS$|^Dynamic Key ?(?:[Ss])?troke(?: ?\(DKS\))?$",
+     ("COVERED", ours("advanced_form.rs", "DKS (toque + retenção)"),
+      "a seção Teclas avançadas monta DKS [0B camada alvo ms/10] com camada 0-3, alvo de "
+      "1 byte e janela de 10-1000 ms; a prévia mostra os 4 bytes e o frame e a gravação "
+      "passa pelo rascunho/confirmação")),
+    (r"^MT$",
+     ("COVERED", ours("advanced_form.rs", "MT (hold/tap)"),
+      "MT [0C camada alvo ms/10], hold/tap com os mesmos campos do DKS")),
+    (r"^TGL$",
+     ("COVERED", ours("advanced_form.rs", "TGL (troca de camada)"),
+      "TGL [08 00 04 camada] troca para a camada 0-3")),
+    (r"^Fn ?[Ll]ock$",
+     ("COVERED", ours("advanced_form.rs", "=> \"Fn Lock\","),
+      "Fn Lock grava [0A 0D 00 00]")),
+    (r"^System Key$|^系统按键$",
+     ("COVERED", ours("advanced_form.rs", "=> \"System Key\","),
+      "System Key aceita System Power/Sleep/Wake (código 0x81-0x83) e recusa o resto")),
+    (r"^Reset Key$|^Reset$",
+     ("COVERED", ours("advanced_form.rs", "=> \"Restore Key\","),
+      "Restore Key grava o keycode Reset [0A 02 00 00], o mesmo que o botão Reset Key do "
+      "fornecedor escreve (documentado em keycodes.rs)")),
+    (r"^Advanced Key Settings$|^高级键$",
+     ("COVERED", ours("keyboard.rs", "Teclas avançadas (DKS, MT, TGL"),
+      "a seção Teclas avançadas do editor cobre os sete tipos parametrizados do fornecedor")),
+    (r"^Adjust the time for triggering",
+     ("COVERED", ours("keyboard.rs", "tempo (10-1000 ms, passo 10)"),
+      "o campo de tempo é a janela do hold em DKS/MT: 10-1000 ms em passos de 10")),
+    (r"^One key implements 2 functions",
+     ("COVERED", ours("advanced_form.rs", "MT (hold/tap)"),
+      "MT liga duas funções numa tecla: o toque dispara o alvo e a retenção age na camada")),
+    (r"^Click to toggle continuous triggering|^Hold key for continuous triggering",
+     ("COVERED", ours("advanced_form.rs", "TGL (troca de camada)"),
+      "TGL é a tecla de alternância contínua: [08 00 04 camada]")),
+
+    # ---------------------------------------- seletor de keycodes
+    # (keyboard.rs::slot_editor, seção "Keycodes de firmware")
+    (r"^搜索$", ("PARTIAL", ours(
+        "keyboard.rs", "hint_text(\"volume, bluetooth, fn, 鼠标左键\")"),
+        "a busca existe no seletor de keycodes de firmware (nome, apelido e categoria), "
+        "não na GUI inteira")),
 
     # ---------------------------------------- popup de calibração
     # (calibration_page.rs::CalibrationProgress/calibration_progress_ui)
@@ -543,7 +590,8 @@ CORRECTIONS = [
      r"Hunting Shark Competitive", ("MISSING", None,
                                     "sem RT Stab nem presets de sensibilidade nesta GUI (só valores por campo)")),
     (r"弹窗_动态键程|Single key implements 4 functions|动态键程", ("MISSING", None,
-                                                                "DKS não é produzido pelo editor (o codec só decodifica)")),
+                                                                "DKS de quatro níveis por curso (uma função por faixa de acionamento) "
+                                                                "não é produzido: a seção Teclas avançadas grava DKS de um alvo com janela")),
     (r"当前按键已设置为高级键|current key is set to an advanced key|当前按键已绑定SnapKey|"
      r"current key is already bound|请先恢复已绑定的SnapKey|请先恢复按键", ("PARTIAL", ours(
          "keyboard.rs", "Tecla Dupla"), "o valor especial é decodificado e rotulado; o diálogo de tecla avançada não existe")),
@@ -612,7 +660,9 @@ CORRECTIONS = [
     (r"Help users generate|marketing copy|blog post|SEO-optimized|summary generation", OOS_AI),
     (r"^Cannot recognize this GIF", ("PARTIAL", ours("screen_page.rs", "Escolher arquivo…"),
                                           "aceitamos PNG/JPEG; GIF é recusado, sem mensagem equivalente")),
-    (r"Dynamic Key ?troke|^DKS$|动态键程", ("MISSING", None, "DKS só é decodificado, nunca produzido pelo editor")),
+    (r"Dynamic Key ?troke|^DKS$|动态键程", ("MISSING", None,
+                                          "DKS de quatro níveis (magnético) não é produzido; a seção Teclas avançadas "
+                                          "grava DKS de um alvo com janela de tempo")),
     (r"全程连续快速触发|Full Travel Continuous|防误触|Anti-Accidental|Rapid Trigger will only reset",
      ("MISSING", None, "sem RT contínuo nem modo anti-toque nesta GUI")),
     (r"^Key [12]$|^按键[12]$", ("PARTIAL", ours("keyboard.rs", "duas funções numa tecla"),
@@ -697,8 +747,10 @@ RULES = DECISION_RULES + WAVE_RULES + LIGHT_RULES + CORRECTIONS + [
     # ---------------- our tabs / top level ----------------
     (r"^键盘设置$", ("COVERED", ours("app.rs", "Teclado · layout"), None)),
     (r"^自定义按键$", ("COVERED", ours("keyboard.rs", "Teclas"), None)),
-    (r"^特殊按键$", ("PARTIAL", ours("keyboard.rs", "Nova tecla"),
-                    "o catálogo de keycodes cobre teclas especiais; não há aba 'Special Keys' separada")),
+    (r"^特殊按键$", ("PARTIAL", ours("keyboard.rs", "Keycodes de firmware ({} entradas do fornecedor)"),
+                    "o seletor lista as 126 entradas do codec em 5 categorias (HID, sistema, "
+                    "consumer, mouse, firmware); não há aba 'Special Keys' separada porque a escolha "
+                    "é por categoria dentro do editor")),
     (r"^功能$|^Functions$", ("PARTIAL", ours("keyboard.rs", "Funções"),
                              "a página existe e declara o que falta: atalho por função ainda não há")),
     (r"^鼠标功能$|Mouse Functions", ("PARTIAL", ours("keyboard.rs", "keycode"),
@@ -709,12 +761,13 @@ RULES = DECISION_RULES + WAVE_RULES + LIGHT_RULES + CORRECTIONS + [
      "rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)")),
     (r"^磁轴设置$|^Magnetic Switch Settings$", ("COVERED", ours("magnetic_page.rs",
      "Ponto de acionamento por tecla"), None)),
-    (r"^高级键$|Advanced Key Settings", ("MISSING", None,
-     "nossa aba 'Teclas Avançadas' é inventário de teclas fora do bloco, não DKS/MT/TGL")),
+    (r"^高级键$|Advanced Key Settings", ("COVERED", ours("keyboard.rs", "Teclas avançadas (DKS, MT, TGL"),
+                                                 "a seção Teclas avançadas cobre os sete tipos parametrizados: DKS, MT, "
+                                                 "TGL, Fn Lock, Restore Key, System Key e Extended")),
     (r"^其他设置$|^Other Settings$", ("COVERED", ours("keyboard.rs", "Outras Configurações"), None)),
     (r"^组合键$|^Combo Keys$|组合键", ("COVERED", ours("keyboard.rs", "* Combinação: no máximo 3 caracteres"), None)),
-    (r"^动态键程$|Dynamic Key Stroke|动态键程说明", ("MISSING", None,
-     "DKS não é escrito por esta GUI: o codec decodifica, o editor não produz")),
+    (r"^动态键程$|Dynamic Key Stroke|动态键程说明", ("COVERED", ours("advanced_form.rs", "DKS (toque + retenção)"),
+                                                     "a seção Teclas avançadas grava DKS [0B camada alvo ms/10]")),
     (r"^板载$|^Profile$|^Profile \d$", ("COVERED", ours("settings_page.rs", "perfil ativo"), None)),
     (r"^fn板载$|^Fn Profile$|Fn板载", ("COVERED", ours("fn_page.rs", "Ler camada Fn (0x90)"), None)),
     (r"^轴体设置$|^Switch Settings$|轴体类型|Switch Type", ("COVERED", ours(
@@ -800,7 +853,6 @@ RULES = DECISION_RULES + WAVE_RULES + LIGHT_RULES + CORRECTIONS + [
      r"^新的配置$|^新的Fn配置$|^New$|^new$|^Key Scheme$|^方案$|^配置名称$|^配置描述$|"
      r"please enter the configuration", ("PARTIAL", ours("localsettings_page.rs", "Exportar cópia"),
                                          "temos arquivos locais de configuração; sem esquemas nomeados/descritos")),
-    (r"^搜索$|^Search$|^WWW Search$|^Refresh$|^Search$", ("MISSING", None, "não há busca na GUI")),
     (r"刷新|Reload|重试|Retry|页面运行出错|Something went wrong", ("MISSING", None,
      "não há recarga de página: o app é nativo, não web")),
     (r"放大|Zoom In|缩小|Zoom Out|缩放|Ctrl \+|Window size|窗口|Current size|当前尺寸|"

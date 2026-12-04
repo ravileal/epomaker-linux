@@ -33,6 +33,10 @@
 #     (tipo de switch por tecla, GIF/BMP, iluminação, menu de contexto do slot) NÃO
 #     herda o COVERED da tela — cai para MISSING/PARTIAL com motivo. É este filtro
 #     que impede "tela coberta" de esconder controle ausente.
+#   - O editor de remapeamento (改键设置) e o seletor de keycodes não herdam o
+#     veredito da tela: cada unidade tem veredito declarado em REMAP_UNITS /
+#     KEYCODE_UNITS, com agulha de evidência no corpo e âncora resolvida no nosso
+#     código a cada extração.
 #   - Estrutura diferente não rebaixa: se a AÇÃO existe no nosso código, é COVERED.
 #
 # IDEMPOTENTE: uma linha por unidade, ordenada por id, sha256 do arquivo igual em duas
@@ -302,8 +306,10 @@ R_SCREEN_BOARD = re.compile(r"橡皮|画笔|drawingBoard")
 R_WEATHER = re.compile(r"请输入地区名称|天气查询失败")
 R_FIRE = re.compile(r"子弹数|子弹|火力|循环次数|按下播放")
 # onda "clique L/R e macro por botão": 组合键 (Shortcut) e 火力键 (FireKey)
-# passaram a ser funções emitidas pelo remapeamento; só o que pede o esquema
-# por arma (压枪/枪械/灵敏) continua parcial.
+# passaram a ser funções emitidas pelo remapeamento. O esquema por arma
+# (弹方案) deixou de ser lacuna: tem aba própria (aba Recuo) e as unidades do
+# chunk do remapeamento são medidas uma a uma em REMAP_UNITS; este regex só
+# alcança unidade de outro chunk que peça o controle dentro do remapeamento.
 R_RECOIL = re.compile(r"压枪|枪械|灵敏|子弹数|未选择枪械")
 # painéis que a aba Mouse ganhou: 指针设置 e 性能设置 deixaram de ser "sem tela
 # própria". A unidade só herda o painel quando NÃO pede um controle que ele não
@@ -314,6 +320,261 @@ R_MOUSE_WIRELESS = re.compile(r"极限8k|稳定8k|蓝牙待机|倒计时|无线"
 ROUTE_WORDS = ("键盘设置", "Fn层设置", "键方案库", "屏幕设置", "灯光设置", "灯光协同",
                "本地配置", "社区分享", "个人中心", "行程设置", "指针设置", "改键设置",
                "性能设置", "更多", "欢迎页")
+
+# --------------------------------------- editor de remapeamento: unidade a unidade
+#
+# 改键设置 (chunk 57ab9305.js, export `Mouse_改键设置`) é uma página com cinco abas:
+# 组合键 (qe) · 键方案 (Je) · 弹方案 (Te) · 功能 (Ze) · 其他 (Ee). Cada unidade é
+# medida pelo que ela PEDE, com três dados declarados:
+#
+#   ev     — agulha que tem de existir no corpo da unidade. Se o bundle mudar e a
+#            unidade sumir/for outra, a extração reprova (main confere a tabela
+#            contra a varredura) em vez de herdar o veredito da vizinha.
+#   anchor — (fn|sym, arquivo, símbolo) do NOSSO lado, resolvido a cada execução:
+#            a linha publicada é a do código de hoje, nunca uma digitada.
+#   reason — o que o fornecedor tem e nós não (PARTIAL) ou como a ação existe.
+#
+# As três frentes desta medição: 弹方案 → recoil_page.rs (aba Recuo: 16 armas,
+# métodos 4/6/7, 74 tiros, páginas 0x09/0x89, função 22); 键方案 → macro por
+# botão (click_assist::macro_bind, editor na aba Macro); seletor de keycodes →
+# keycode_picker.rs (catálogo completo no editor de teclas) e, onde a grade do
+# fornecedor serve ao alvo da munição/do combo, PARTIAL com o que falta.
+REMAP_CHUNK = "57ab9305.js"
+REMAP_UNITS: dict[tuple[int, str, int], dict] = {
+    # ------------------------------------------------ moldura da página
+    (1, "ie", 1): {
+        "ev": "children:t.children",
+        "status": "COVERED",
+        "reason": "moldura de duas colunas: tabela de botões à esquerda, painel do botão escolhido à direita",
+        "anchor": ("fn", "remap_page.rs", "remap_tab"),
+    },
+    # ------------------------------------------------ 其他 (Ee): munição
+    (1, "Ee", 1): {
+        "ev": "火力键.选中的按键",
+        "status": "COVERED",
+        "reason": "munição (火力键): intervalo, repetições e tecla alvo, com função 0x0B, plano e confirmação",
+        "anchor": ("fn", "remap_page.rs", "fire_key"),
+    },
+    (1, "De", 1): {
+        "ev": "鼠标左键",
+        "status": "PARTIAL",
+        "reason": "o alvo da munição aceita só código HID (12 presets e o campo); o fornecedor deixa escolher também botão do mouse (esquerdo, direito, avançar, voltar, clique da roda)",
+        "anchor": ("sym", "remap_page.rs", "FIRE_PRESETS"),
+    },
+    (1, "(anonymous)", 1): {
+        "ev": "火力键.选中的鼠标按键===r.value",
+        "status": "PARTIAL",
+        "reason": "alvo por botão do mouse na munição não existe: nosso alvo é um código HID 0x04..=0xF2",
+        "anchor": ("sym", "remap_page.rs", "FIRE_PRESETS"),
+    },
+    (1, "(anonymous)", 2): {
+        "ev": "keyCode:r,text:z[r]",
+        "status": "PARTIAL",
+        "reason": "grade de keycodes do alvo da munição: o nosso alvo é um combo de 12 teclas; o catálogo completo (com busca e faixas) existe no seletor do editor de teclas, não neste painel",
+        "anchor": ("sym", "remap_page.rs", "FIRE_PRESETS"),
+    },
+    (1, "(anonymous)", 3): {
+        "ev": "keyCode:r,text:N[r]",
+        "status": "PARTIAL",
+        "reason": "segunda página da grade do alvo: só as 12 teclas do combo da munição existem aqui; o catálogo nome↔bytes está no seletor do editor",
+        "anchor": ("sym", "remap_page.rs", "FIRE_PRESETS"),
+    },
+    # ------------------------------------------------ 弹方案 (Te): recuo
+    (1, "Te", 1): {
+        "ev": "枪械信息",
+        "status": "COVERED",
+        "reason": "aba Recuo: 16 armas (枪械1..16), métodos 4/6/7, até 74 tiros (limite da leitura de 0x89), grade atraso/x/y com curva, páginas 0x09/0x89 e função 22 com releitura",
+        "anchor": ("fn", "recoil_page.rs", "show_recoil"),
+    },
+    (4, "(anonymous)", 1): {
+        "ev": "gunName:t.方案",
+        "status": "COVERED",
+        "reason": "seletor das 16 armas: escolher a arma carrega a tabela dela e a leitura só vale para a arma que voltou da placa",
+        "anchor": ("fn", "recoil_page.rs", "show_recoil"),
+    },
+    (4, "(anonymous)", 2): {
+        "ev": "min:1,max:255",
+        "status": "COVERED",
+        "reason": "linha de tiro: atraso 1..=255 ms e x/y em -127..=127, com arrastar para reordenar e remover",
+        "anchor": ("sym", "recoil_page.rs", "recoil-tiros"),
+    },
+    (4, "te", 1): {
+        "ev": "t.text||t.img?.text",
+        "status": "COVERED",
+        "reason": "cartão de arma com imagem e rótulo: a escolha da arma existe no seletor das 16; a arte do fuzil não é reproduzida",
+        "anchor": ("fn", "recoil_page.rs", "gun_label"),
+    },
+    (39, "He", 1): {
+        "ev": "gunName",
+        "status": "COVERED",
+        "reason": "cartão da arma com menu de edição: selecionar a arma carrega a tabela, e a edição é a grade de tiros sempre visível",
+        "anchor": ("fn", "recoil_page.rs", "show_recoil"),
+    },
+    (39, "Ne", 1): {
+        "ev": "t.range.min",
+        "status": "COVERED",
+        "reason": "campo numérico com faixa presa: atraso 1..=255 e x/y -127..=127 na grade de tiros, sem valor fora da faixa",
+        "anchor": ("sym", "recoil_page.rs", ".range(1..=255)"),
+    },
+    (92, "Ve", 1): {
+        "ev": "onCancel",
+        "status": "COVERED",
+        "reason": "diálogo de confirmação com cancelar/confirmar antes de qualquer escrita",
+        "anchor": ("fn", "recoil_page.rs", "confirm_view_recoil"),
+    },
+    # ------------------------------------------------ 组合键 (qe)
+    (92, "qe", 1): {
+        "ev": "组合键列表_全局",
+        "status": "PARTIAL",
+        "reason": "combo de até 3 teclas: o frame sai por texto no campo de função (shortcut:b1,b2,b3); não há seletor de 3 teclas com grade, nem destaque do que já está no combo",
+        "anchor": ("sym", "remap_page.rs", "shortcut:0xE0,0x04"),
+    },
+    (92, "(anonymous)", 1): {
+        "ev": "keyCode:c,text:z[c]",
+        "status": "PARTIAL",
+        "reason": "tecla do combo: o catálogo resolve nome→bytes, mas o combo não tem grade de escolha nem limite de 3 visual",
+        "anchor": ("fn", "keycode_picker.rs", "pick_name"),
+    },
+    (92, "(anonymous)", 2): {
+        "ev": "keyCode:c,text:N[c]",
+        "status": "PARTIAL",
+        "reason": "segunda página da grade do combo: o catálogo de bytes existe no editor de teclas, o combo entra como texto",
+        "anchor": ("fn", "keycode_picker.rs", "pick_bytes"),
+    },
+    # ------------------------------------------------ 键方案 (Je): macro por botão
+    (92, "Je", 1): {
+        "ev": "currentSelectedMacro_键盘设置_宏设置",
+        "status": "COVERED",
+        "reason": "macro por botão: frame 09 modo id, id limitado ao bloco de macros e modo 0..=2; o editor da macro (passos, atraso, repetição) fica na aba Macro",
+        "anchor": ("fn", "click_assist.rs", "macro_bind"),
+    },
+    (92, "(anonymous)", 3): {
+        "ev": "d.name",
+        "status": "COVERED",
+        "reason": "item da lista de macros (nome e seleção): nosso editor lista as macros da sessão na aba Macro",
+        "anchor": ("fn", "macro_page.rs", "macro_tab"),
+    },
+    # ------------------------------------------------ 功能 (Ze): funções prontas
+    (92, "Ze", 1): {
+        "ev": "枪械切换加",
+        "status": "PARTIAL",
+        "reason": "funções prontas: mouse, DPI, perfil e desabilitar existem nos presets; mídia, brilho, calculadora, correio, pasta, busca, página inicial, atualizar, dormir e as teclas 枪械切换 não",
+        "anchor": ("fn", "remap_page.rs", "presets"),
+    },
+    (92, "(anonymous)", 4): {
+        "ev": "枪械切换循环",
+        "status": "PARTIAL",
+        "reason": "枪械切换加/减/循环 não existe como função de botão; trocar de arma é pelo seletor da aba Recuo, não por tecla",
+        "anchor": ("fn", "recoil_page.rs", "show_recoil"),
+    },
+    (92, "(anonymous)", 5): {
+        "ev": "改键_选中的特殊按键===u",
+        "status": "COVERED",
+        "reason": "grade de funções: os presets de função cobrem mouse, DPI e perfil por botão",
+        "anchor": ("fn", "remap_page.rs", "presets"),
+    },
+    (92, "(anonymous)", 6): {
+        "ev": "page:ee.键盘设置页",
+        "status": "COVERED",
+        "reason": "botão do mouse como função de outro botão (esquerdo, direito, meio, voltar, avançar, roda) nos presets",
+        "anchor": ("fn", "remap_page.rs", "presets"),
+    },
+    # ------------------------------------------------ abas e página
+    (112, "tt", 1): {
+        "ev": "弹方案",
+        "status": "PARTIAL",
+        "reason": "as cinco abas (组合键/键方案/弹方案/功能/其他) viram um painel único na aba Remapeamento mais a aba Recuo; 组合键 só por texto",
+        "anchor": ("fn", "remap_page.rs", "remap_tab"),
+    },
+    (112, "(anonymous)", 1): {
+        "ev": "l.enabled&&!c",
+        "status": "COVERED",
+        "reason": "botão de aba: as abas do fornecedor existem como abas do app (Remapeamento e Recuo)",
+        "anchor": ("fn", "app.rs", "nav_panel"),
+    },
+    (120, "st", 1): {
+        "ev": "mouselayout",
+        "status": "COVERED",
+        "reason": "escolha do botão: nossa tabela lista os 16 botões com a função de cada um; o desenho do mouse com zonas clicáveis não é reproduzido",
+        "anchor": ("fn", "remap_page.rs", "remap_tab"),
+    },
+    (120, "(anonymous)", 1): {
+        "ev": "disableBk",
+        "status": "COVERED",
+        "reason": "zona clicável do desenho: a escolha do botão é a linha da tabela dos 16",
+        "anchor": ("fn", "remap_page.rs", "remap_tab"),
+    },
+    (120, "bt", 1): {
+        "ev": "state_鼠标改键",
+        "status": "COVERED",
+        "reason": "página de remapeamento: tabela dos 16 botões com função e frame SET_BUTTON, macro por botão e clique L/R; a tabela de recuo por arma fica na aba Recuo",
+        "anchor": ("fn", "remap_page.rs", "remap_tab"),
+    },
+    (120, "ot", 1): {
+        "ev": "KB改键设置",
+        "status": "COVERED",
+        "reason": "seletor de perfil onboard: o perfil vem do painel do mouse e é o mesmo que a escrita usa",
+        "anchor": ("sym", "mouse_page.rs", "onboard_profile"),
+    },
+    (120, "(anonymous)", 2): {
+        "ev": "板载",
+        "status": "COVERED",
+        "reason": "item do seletor de perfil: o perfil onboard é escolhido no painel do mouse",
+        "anchor": ("sym", "mouse_page.rs", "onboard_profile"),
+    },
+}
+
+
+def anchor_status(status: str, reason: str | None, anchor: tuple[str, str, str]):
+    """Status com a âncora declarada resolvida (fn ou agulha de símbolo)."""
+    kind, file, needle = anchor
+    cite = rust_anchor(file, needle) if kind == "fn" else symbol_anchor(file, needle)
+    if cite is None:
+        return "MISSING", f"símbolo sumiu: {needle!r} não existe mais em {file}", None
+    return status, reason, cite
+
+
+# ----------------------------------- seletores de keycode do editor de teclas
+#
+# O editor do fornecedor escolhe a tecla de um slot em duas grades: a do editor
+# (Page_键盘设置页, df3ca5f3.js) e a do picker compartilhado de 单键/组合键
+# (40295a83.js). Do nosso lado o equivalente é o seletor de keycodes da aba
+# Teclado — keycode_picker.rs: o catálogo do firmware com faixas e busca, que
+# grava a tecla no slot como `UsageCode::Keycode`. O combo de até 3 teclas não
+# é editável aqui: o codec só decodifica um `Combo` de 2 para exibir, e a
+# montagem por texto (`shortcut:`) existe no remapeamento, não no editor.
+KEYCODE_UNITS: dict[tuple[str, int, str, int], dict] = {
+    ("df3ca5f3.js", 4, "Tt", 1): {
+        "ev": "multilingualKeyCodeCellText",
+        "status": "COVERED",
+        "reason": "grade de keycodes do editor: o catálogo inteiro do firmware (todas as entradas, com faixa por categoria) no seletor da nossa tecla, desabilitada até escolher o slot",
+        "anchor": ("fn", "keycode_picker.rs", "search"),
+    },
+    ("df3ca5f3.js", 4, "(anonymous)", 5): {
+        "ev": "keyCode:c,text:u.all[c]",
+        "status": "COVERED",
+        "reason": "célula de keycode: clicar na entrada grava os 4 bytes da tabela no slot selecionado (UsageCode::Keycode)",
+        "anchor": ("fn", "keycode_picker.rs", "pick_name"),
+    },
+    ("40295a83.js", 1, "Ie", 1): {
+        "ev": "组合键最多可选择3个字符",
+        "status": "PARTIAL",
+        "reason": "picker de 单键/组合键: o nosso editor escolhe uma tecla do catálogo e grava no slot; o combo de até 3 teclas não é editável (o codec só decodifica Combo de 2 para exibir)",
+        "anchor": ("fn", "keycode_picker.rs", "search"),
+    },
+    ("40295a83.js", 1, "(anonymous)", 1): {
+        "ev": "text:o.basic[d]",
+        "status": "PARTIAL",
+        "reason": "célula do picker de combo (teclas básicas): a tecla do catálogo existe, o combo não é editável",
+        "anchor": ("fn", "keycode_picker.rs", "pick_name"),
+    },
+    ("40295a83.js", 1, "(anonymous)", 2): {
+        "ev": "text:o.extended[d]",
+        "status": "PARTIAL",
+        "reason": "célula do picker de combo (teclas estendidas): a tecla do catálogo existe, o combo não é editável",
+        "anchor": ("fn", "keycode_picker.rs", "pick_bytes"),
+    },
+}
 
 
 # ------------------------------------------------------------------ parse do fonte
@@ -439,6 +700,9 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
     é rebaixada por um controle ausente dentro dela (o controle tem linha própria).
     """
     chunk, body = u["file"], u["body"]
+
+    if (entry := KEYCODE_UNITS.get((chunk, u["line"], u["name"], u["ordinal"]))) is not None:
+        return anchor_status(entry["status"], entry["reason"], entry["anchor"])
 
     if chunk in DECISION_CHUNKS:
         return "OUT_OF_SCOPE", DECISION_CHUNKS[chunk], None
@@ -580,18 +844,22 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
                         *SCREEN_ANCHOR["灯光设置"])
 
     if screen == "改键设置":
+        # editor de remapeamento: cada unidade é medida pela tabela declarada
+        # (evidência no corpo + âncora no nosso código). 弹方案 tem aba própria
+        # (Recuo), 键方案 é o macro por botão e o seletor de keycodes está no
+        # editor de teclas; o que a unidade pede e não existe fica PARTIAL.
+        if chunk == REMAP_CHUNK:
+            entry = REMAP_UNITS[(u["line"], u["name"], u["ordinal"])]
+            return anchor_status(entry["status"], entry["reason"], entry["anchor"])
         # munição (FireKey 0x0B), clique L/R (click_bind) e macro por botão
-        # (macro_bind) existem com plano e confirmação; recuo por arma (弹方案)
-        # não — o codec guarda as páginas 0x09/0x89 sem tabela arma→página nem
-        # vínculo botão→recuo (click_assist.rs::recoil_gap_reason). A unidade que
-        # pede o esquema por arma não herda o COVERED da tela.
+        # (macro_bind) existem com plano e confirmação; unidade de outro chunk
+        # que peça o recuo dentro do remapeamento não herda o COVERED da tela.
         if R_RECOIL.search(body):
             return anchored("PARTIAL",
-                            "弹方案 (recuo por arma): ch585_codec::mouse_basic monta as páginas "
-                            "0x09/0x89 de 56 B, mas não há tabela arma→página nem vínculo "
-                            "botão→recuo (click_assist.rs::recoil_gap_reason); a munição FireKey "
-                            "0x0B existe com plano e confirmação",
-                            "remap_page.rs", "fire_key")
+                            "recuo por arma (弹方案) tem tela própria na aba Recuo "
+                            "(16 armas, métodos 4/6/7, 74 tiros, função 22); este "
+                            "controle pede a tabela dentro do remapeamento, que não a tem",
+                            "recoil_page.rs", "show_recoil")
         if R_FIRE.search(body):
             return anchored("COVERED",
                             "munição do mouse: FireKey 0x0B com alvo, intervalo e repetições, "
@@ -709,6 +977,39 @@ def main() -> int:
     expected = int(ui["components"]["total"])
     print(f"varredura: {len(units)} unidades JSX em {len(files)} chunks "
           f"(manifesto declara {expected}; 597 funções + {len(units) - 597} classes)")
+
+    # As tabelas declaradas têm de casar com a varredura: unidade nova na fonte,
+    # veredito órfão ou agulha que sumiu do corpo reprovam a extração — é o que
+    # impede uma unidade de herdar o veredito da vizinha.
+    remap_errors: list[str] = []
+    bykey = {(u["file"], u["line"], u["name"], u["ordinal"]): u for u in units}
+    remap_seen: set[tuple[int, str, int]] = set()
+    for u in units:
+        if u["file"] != REMAP_CHUNK:
+            continue
+        key = (u["line"], u["name"], u["ordinal"])
+        remap_seen.add(key)
+        entry = REMAP_UNITS.get(key)
+        if entry is None:
+            remap_errors.append(
+                f"unidade sem veredito: {REMAP_CHUNK}:{u['line']} {u['name']}#{u['ordinal']}")
+        elif entry["ev"] not in u["body"]:
+            remap_errors.append(
+                f"evidência sumiu: {REMAP_CHUNK}:{u['line']} {u['name']}#{u['ordinal']} "
+                f"não contém {entry['ev']!r}")
+    for key in sorted(set(REMAP_UNITS) - remap_seen):
+        remap_errors.append(f"veredito órfão (unidade não existe mais): {key}")
+    for key, entry in KEYCODE_UNITS.items():
+        unit = bykey.get(key)
+        if unit is None:
+            remap_errors.append(f"veredito órfão de keycode: {key}")
+        elif entry["ev"] not in unit["body"]:
+            remap_errors.append(f"evidência sumiu: {key} não contém {entry['ev']!r}")
+    if remap_errors:
+        print("REPROVADO (tabela do remapeamento):")
+        for e in remap_errors[:20]:
+            print("  " + e)
+        return 1
 
     alias, _deps = lazy_aliases()
     root_screen = route_screens()

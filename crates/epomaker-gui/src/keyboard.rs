@@ -3,6 +3,7 @@
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use crate::advanced_form::{AdvancedForm, AdvancedKind};
 use crate::keycode_picker;
 use crate::switch_type::{self, SwitchCatalog, SwitchKind};
 use crate::widgets::canvas;
@@ -345,6 +346,9 @@ pub(crate) struct KeyboardPage {
     pub(crate) skip_history: bool,
     /// Slot copiado pelo menu do slot (a área de transferência da edição).
     pub(crate) slot_clipboard: Option<u8>,
+    /// Formulário das teclas avançadas (DKS, MT, TGL, Fn Lock, Restore Key,
+    /// System Key, Extended): campos, recusa e prévia.
+    pub(crate) advanced: AdvancedForm,
 }
 
 /// What an undo step restores: the pending edit, not a write.
@@ -383,6 +387,7 @@ impl Default for KeyboardPage {
             history: canvas::History::default(),
             skip_history: false,
             slot_clipboard: None,
+            advanced: AdvancedForm::default(),
         }
     }
 }
@@ -1278,6 +1283,141 @@ impl GuiApp {
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
+            });
+        }
+        ui.add_space(10.0);
+
+        // ------------------------------------------- teclas avançadas
+        {
+            let profile = self.profile;
+            let frame_slot = slot.unwrap_or(0);
+            let kb = &mut self.pages.keyboard;
+            egui::CollapsingHeader::new(
+                RichText::new("Teclas avançadas (DKS, MT, TGL, Fn Lock, Restore Key, System Key, Extended)")
+                    .size(theme.type_scale.body),
+            )
+            .id_salt("teclas-avancadas")
+            .default_open(false)
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new(
+                        "teclas parametrizadas do firmware: camada 0-3, alvo de 1 byte do \
+                         catálogo e janela de tempo. A prévia mostra os 4 bytes e o frame; \
+                         escolher aqui só troca o rascunho, como qualquer keycode.",
+                    )
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                let kind = kb.advanced.kind;
+                ui.horizontal_wrapped(|ui| {
+                    for option in AdvancedKind::ALL {
+                        ui.selectable_value(&mut kb.advanced.kind, option, option.label());
+                    }
+                });
+                let hint = kb.advanced.kind.target_hint();
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if kind.needs_layer() {
+                        ui.label(
+                            RichText::new("camada (0-3)")
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                        ui.add(
+                            egui::DragValue::new(&mut kb.advanced.layer)
+                                .range(0..=3)
+                                .speed(1),
+                        );
+                    }
+                    if kind.needs_target() {
+                        ui.label(
+                            RichText::new("alvo (keycode do catálogo)")
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                        ui.add(
+                            egui::TextEdit::singleline(&mut kb.advanced.target)
+                                .hint_text(hint)
+                                .desired_width(180.0),
+                        );
+                    }
+                    if kind.needs_time() {
+                        ui.label(
+                            RichText::new("tempo (10-1000 ms, passo 10)")
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                        ui.add(
+                            egui::DragValue::new(&mut kb.advanced.time_ms)
+                                .range(10..=1000)
+                                .speed(10),
+                        );
+                    }
+                });
+                match kb.advanced.bytes() {
+                    Ok(bytes) => {
+                        ui.label(
+                            RichText::new(format!(
+                                "4 bytes  {:02x} {:02x} {:02x} {:02x}",
+                                bytes[0], bytes[1], bytes[2], bytes[3]
+                            ))
+                            .monospace()
+                            .size(theme.type_scale.small)
+                            .color(p.text),
+                        );
+                        ui.label(
+                            RichText::new(format!(
+                                "frame  {}",
+                                frame::hex(&frame::slot_frame(profile, frame_slot, bytes, true))
+                            ))
+                            .monospace()
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                        );
+                        if slot.is_none() {
+                            ui.label(
+                                RichText::new(
+                                    "nenhuma tecla selecionada: a prévia usa a tecla 0, mas \
+                                     nada entra no rascunho até escolher uma",
+                                )
+                                .size(theme.type_scale.small)
+                                .color(p.warn),
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        ui.label(
+                            RichText::new(error.to_string())
+                                .size(theme.type_scale.small)
+                                .color(p.danger),
+                        );
+                    }
+                }
+                ui.horizontal(|ui| {
+                    let can_use = slot.is_some();
+                    if ui
+                        .add_enabled(
+                            can_use,
+                            egui::Button::new(RichText::new("Usar tecla avançada").size(
+                                theme.type_scale.button,
+                            )),
+                        )
+                        .on_hover_text("põe os 4 bytes no rascunho da tecla selecionada; o Confirmar decide o envio")
+                        .clicked()
+                    {
+                        if let Ok(bytes) = kb.advanced.accept() {
+                            kb.choice = UsageCode::Advanced(bytes);
+                            kb.keycode_error = None;
+                        }
+                    }
+                    if let Some(error) = &kb.advanced.error {
+                        ui.label(
+                            RichText::new(error)
+                                .size(theme.type_scale.small)
+                                .color(p.danger),
+                        );
+                    }
+                });
             });
         }
         ui.add_space(10.0);

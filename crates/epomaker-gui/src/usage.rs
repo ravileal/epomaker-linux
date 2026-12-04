@@ -24,6 +24,9 @@ pub enum UsageCode {
     /// One of the 126 named firmware keycodes: the four bytes are the table's,
     /// byte for byte (`[0x0A, 0x01, 0x00, 0x00]` = Fn).
     Keycode(&'static Keycode),
+    /// A parameterised advanced key (DKS, MT, TGL, System Key, Extended) that
+    /// the "Teclas avançadas" form already validated: the four bytes, exactly.
+    Advanced([u8; 4]),
 }
 
 impl UsageCode {
@@ -34,6 +37,7 @@ impl UsageCode {
             UsageCode::Hid(usage) => KeySlot::Hid { usage },
             UsageCode::Consumer(usage) => KeySlot::Consumer { usage },
             UsageCode::Keycode(keycode) => KeySlot::Raw(keycode.bytes),
+            UsageCode::Advanced(bytes) => KeySlot::Raw(bytes),
         }
     }
 
@@ -52,6 +56,7 @@ impl UsageCode {
                 .map(str::to_string)
                 .unwrap_or_else(|| format!("cons {usage:#06x}")),
             UsageCode::Keycode(keycode) => keycode.name.to_string(),
+            UsageCode::Advanced(bytes) => crate::advanced_form::short_label(bytes),
         }
     }
 
@@ -65,6 +70,7 @@ impl UsageCode {
                 "{} (código {:02x} {:02x} {:02x} {:02x})",
                 keycode.name, keycode.bytes[0], keycode.bytes[1], keycode.bytes[2], keycode.bytes[3]
             ),
+            UsageCode::Advanced(bytes) => crate::advanced_form::full_label(bytes),
         }
     }
 
@@ -77,7 +83,15 @@ impl UsageCode {
             KeySlot::Consumer { usage } => Some(UsageCode::Consumer(usage)),
             // O decode genérico chama `0A 01 00 00` de `Special(Fn)`; o editor
             // usa o nome da tabela, que é o que o operador escolheu no seletor.
-            KeySlot::Raw(bytes) => keycodes::by_bytes(bytes).map(UsageCode::Keycode),
+            KeySlot::Raw(bytes) => keycodes::by_bytes(bytes)
+                .map(UsageCode::Keycode)
+                .or_else(|| {
+                    // DKS/MT/TGL não estão na tabela de 126 nomes: quem os
+                    // reconhece é o layout de tecla avançada do codec.
+                    keycodes::AdvancedKey::decode(bytes)
+                        .ok()
+                        .map(|_| UsageCode::Advanced(bytes))
+                }),
             other => keycodes::by_bytes(other.encode()).map(UsageCode::Keycode),
         }
     }
@@ -288,6 +302,18 @@ mod tests {
     fn transparent_is_all_zero() {
         assert_eq!(UsageCode::Transparent.bytes(), [0, 0, 0, 0]);
         assert_eq!(usage_label(), "transparente");
+    }
+
+    #[test]
+    fn an_advanced_key_keeps_its_four_bytes_through_the_draft() {
+        let bytes = [0x0B, 0x02, 0x04, 20];
+        let code = UsageCode::Advanced(bytes);
+        assert_eq!(code.bytes(), bytes);
+        assert_eq!(code.to_slot(), KeySlot::Raw(bytes));
+        assert_eq!(code.short(), "DKS camada 2, alvo 0x04, 200 ms");
+        assert!(code.full().contains("0b 02 04 14"), "{}", code.full());
+        // O valor volta da placa para o mesmo rascunho, sem virar "cru".
+        assert_eq!(UsageCode::from_slot(KeySlot::decode(bytes)), Some(code));
     }
 
     fn usage_label() -> String {
