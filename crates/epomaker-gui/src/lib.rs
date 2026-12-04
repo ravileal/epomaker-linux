@@ -37,6 +37,8 @@ pub mod keygrid;
 pub mod keyboard;
 pub mod keycode_picker;
 pub mod layout;
+pub mod layout_builtin;
+pub mod layouts;
 pub mod light_page;
 pub mod localstore;
 pub mod localschemas;

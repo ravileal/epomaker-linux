@@ -16,7 +16,10 @@
 //! * the side-light card builds a [`SledParam`] frame from the family's
 //!   [`SledEffect`] table and sends it through `SET_SLEDPARAM 0x08` on the one
 //!   worker slot, with dry-run and confirmation; `GET_SLEDPARAM 0x88` reads it
-//!   back for comparison;
+//!   back for comparison. It carries colour (the same seven-swatch LEDPARAM
+//!   palette), brightness (bounded by the model's `sled.brightnessLevels`, see
+//!   [`sled_limits`]) and the option nibble, whose four codec special cases are
+//!   spelled out by [`sled_option_note`];
 //! * power save is a write only on yc500 (`SET_KBOPTION 0x06`, byte 4, every
 //!   other bit from a prior `0x86` read) and a read only on gen2
 //!   (`GET_LEDONOFF 0x85`) — the gen2 switch is drawn disabled instead of
@@ -291,6 +294,14 @@ pub enum LightError {
         family: &'static str,
         allowed: &'static str,
     },
+    /// The side-light brightness is outside the span the model's device config
+    /// declares for that register.
+    SledBrightnessOutOfRange {
+        value: u8,
+        min: u8,
+        max: u8,
+        model: String,
+    },
     /// gen2 exposes power save only as the `0x85` read.
     PowerSaveReadOnly { family: &'static str, opcode: u8 },
     /// The yc500 `0x06` block must be read before a power-save write can keep
@@ -346,6 +357,16 @@ impl std::fmt::Display for LightError {
                 f,
                 "luz lateral id {id} não existe na tabela do {family} (ids {allowed}); nenhum \
                  id foi inventado"
+            ),
+            LightError::SledBrightnessOutOfRange {
+                value,
+                min,
+                max,
+                model,
+            } => write!(
+                f,
+                "brilho da luz lateral {value} fora da faixa do registro desta placa \
+                 ({model}: {min}..={max}); nada foi montado"
             ),
             LightError::PowerSaveReadOnly { family, opcode } => write!(
                 f,
@@ -677,6 +698,162 @@ impl LightPlan {
     }
 }
 
+/// The brightness span the vendor's device config declares for a model's side
+/// light register (`sled.brightnessLevels` in the Windows bundle). A pair the
+/// vendor does not constrain keeps the whole byte; a pair that does constrain
+/// it refuses anything outside the declared span instead of clamping.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SledLimits {
+    pub min: u8,
+    pub max: u8,
+    /// Whether the span comes from the vendor's table (not the byte default).
+    pub declared: bool,
+}
+
+impl SledLimits {
+    pub const FULL: SledLimits = SledLimits {
+        min: 0,
+        max: u8::MAX,
+        declared: false,
+    };
+
+    /// Whether `value` is inside the register span this model declares.
+    pub fn accepts(&self, value: u8) -> bool {
+        value >= self.min && value <= self.max
+    }
+}
+
+/// The seven `SET_LEDPARAM` preset colours (`flags` nibble `0..=6`), in the
+/// codec's own order. Both the backlight and the side-light card draw exactly
+/// this palette, so the two can never drift apart.
+pub fn palette() -> [(u8, Rgb); 7] {
+    let mut out = [(0u8, Rgb::WHITE); 7];
+    for (slot, index) in out.iter_mut().zip(0u8..=6) {
+        if let Some(rgb) = royuan_codec::led::preset_colour(index) {
+            *slot = (index, rgb);
+        }
+    }
+    out
+}
+
+/// Draw the `SET_LEDPARAM` preset palette and write the picked colour into
+/// `rgb`. The side-light card and the backlight card call this same function,
+/// so "a mesma paleta do LEDPARAM" is literal, not a copy.
+pub fn colour_swatches(ui: &mut egui::Ui, theme: &Theme, rgb: &mut [u8; 3]) -> bool {
+    let mut picked = false;
+    ui.horizontal(|ui| {
+        for (index, colour) in palette() {
+            let value = [colour.r, colour.g, colour.b];
+            let selected = *rgb == value;
+            let button = egui::Button::new("")
+                .fill(Color32::from_rgb(colour.r, colour.g, colour.b))
+                .min_size(Vec2::splat(18.0))
+                .stroke(Stroke::new(
+                    if selected { 2.0_f32 } else { 1.0_f32 },
+                    if selected {
+                        theme.palette.text
+                    } else {
+                        theme.palette.border
+                    },
+                ));
+            if ui
+                .add(button)
+                .on_hover_text(format!("cor {index} da paleta do LEDPARAM (flags {index})"))
+                .clicked()
+            {
+                *rgb = value;
+                picked = true;
+            }
+        }
+    });
+    picked
+}
+
+/// The per-model `sled.brightnessLevels` the vendor bundle declares, keyed by
+/// USB pair. Empty entries are not listed: a missing pair means "the register
+/// is the whole byte", never a guessed maximum.
+pub const SLED_BRIGHTNESS_RANGES: &[(u16, u16, u8, u8)] = &[
+    (0x36b0, 0x304a, 0, 160),
+    (0x36b0, 0x306a, 0, 180),
+    (0x36b0, 0x3075, 0, 70),
+    (0x36b0, 0x3081, 0, 160),
+    (0x36b0, 0x30aa, 0, 200),
+    (0x36b0, 0x3101, 0, 60),
+    (0x5343, 0x0080, 0, 255),
+];
+
+/// The brightness span the model's side-light register declares.
+pub fn sled_limits(board: Option<&BoardInfo>) -> SledLimits {
+    let Some(board) = board else {
+        return SledLimits::FULL;
+    };
+    SLED_BRIGHTNESS_RANGES
+        .iter()
+        .find(|(vendor, product, _, _)| {
+            *vendor == board.vendor_id && *product == board.product_id
+        })
+        .map(|(_, _, min, max)| SledLimits {
+            min: *min,
+            max: *max,
+            declared: true,
+        })
+        .unwrap_or(SledLimits::FULL)
+}
+
+/// Side-light speed after one `SLED Speed +` / `SLED Speed -` step. It clamps
+/// to the host 0..=4 scale; it never wraps into the opposite end.
+pub fn sled_step_speed(speed: u8, up: bool) -> u8 {
+    if up {
+        (speed + 1).min(SPEED_MAX)
+    } else {
+        speed.saturating_sub(1)
+    }
+}
+
+/// Option nibble after one `SLED Option +` / `SLED Option -` step.
+pub fn sled_step_option(option: u8, up: bool) -> u8 {
+    if up {
+        (option + 1).min(OPTION_MAX)
+    } else {
+        option.saturating_sub(1)
+    }
+}
+
+/// Colour after one `SLED Color +` / `SLED Color -` step: it walks the same
+/// seven-swatch palette the card shows, wrapping at both ends. A colour that is
+/// not one of the seven starts at the first (or last) entry instead of snapping
+/// to an arbitrary neighbour.
+pub fn sled_step_colour(rgb: [u8; 3], up: bool) -> [u8; 3] {
+    let colours = palette();
+    let index = colours
+        .iter()
+        .position(|(_, colour)| [colour.r, colour.g, colour.b] == rgb);
+    let next = match (index, up) {
+        (Some(index), true) => (index + 1) % colours.len(),
+        (Some(index), false) => (index + colours.len() - 1) % colours.len(),
+        (None, true) => 0,
+        (None, false) => colours.len() - 1,
+    };
+    let (_, colour) = colours[next];
+    [colour.r, colour.g, colour.b]
+}
+
+/// What `SledParam::option_byte` does with the option nibble for this effect.
+/// The four special cases are the codec's, not this screen's: the sentence only
+/// explains them so the field is not mistaken for a no-op.
+pub fn sled_option_note(effect: SledEffect) -> &'static str {
+    match effect {
+        SledEffect::ScreenColor => {
+            "Screen Color zera o nibble no codec: a opção não chega ao frame"
+        }
+        SledEffect::Neon => "Néon grava 8 no nibble no codec: a opção não chega ao frame",
+        SledEffect::MusicFollow2 | SledEffect::MusicFollow3 => {
+            "Segue música 2/3 põem a opção no nibble alto; dazzle escolhe 0 ou 4"
+        }
+        _ => "Opção no nibble alto (0–15); dazzle escolhe 8 (tabela própria) ou 7 (cor fixa)",
+    }
+}
+
 /// One side-light write (`SET_SLEDPARAM 0x08`), before it becomes a frame.
 ///
 /// The effect is the codec's [`SledEffect`]; the id it becomes is resolved per
@@ -811,6 +988,15 @@ impl SledPlan {
         dry_run: bool,
     ) -> Result<Self, LightError> {
         let (vendor_id, product_id, model, family) = LightPlan::context(board)?;
+        let limits = sled_limits(board);
+        if !limits.accepts(draft.brightness) {
+            return Err(LightError::SledBrightnessOutOfRange {
+                value: draft.brightness,
+                min: limits.min,
+                max: limits.max,
+                model: model.clone(),
+            });
+        }
         draft.effect_id(family)?;
         let param = draft.param();
         let frame = param.encode_set(family).map_err(|error| match error {
@@ -1081,6 +1267,10 @@ impl LightPage {
         };
 
         let family = board.family_key.and_then(royuan_family);
+        let sled_range = sled_limits(Some(board));
+        if !sled_range.accepts(self.sled.brightness) {
+            self.sled.brightness = self.sled.brightness.clamp(sled_range.min, sled_range.max);
+        }
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new(format!("placa {} · {}", board.usb(), board.model))
@@ -1206,6 +1396,7 @@ impl LightPage {
                     widgets::pill(ui, theme, "branco", PillTone::Info);
                 }
             });
+            colour_swatches(ui, theme, &mut self.draft.rgb);
             widgets::switch(ui, theme, &mut self.draft.random_color, "Cor aleatória (flag 8)");
             ui.label(
                 RichText::new(
@@ -1254,8 +1445,29 @@ impl LightPage {
                         .text("Velocidade (literal, sem inversão)"),
                 );
                 ui.add(
-                    egui::Slider::new(&mut self.sled.brightness, 0..=BRIGHTNESS_MAX)
-                        .text("Brilho (0–255)"),
+                    egui::Slider::new(
+                        &mut self.sled.brightness,
+                        sled_range.min..=sled_range.max,
+                    )
+                    .text(format!(
+                        "Brilho ({}–{})",
+                        sled_range.min, sled_range.max
+                    )),
+                );
+                ui.label(
+                    RichText::new(if sled_range.declared {
+                        format!(
+                            "brilho é o byte do registro; esta placa declara a faixa {}..={} \
+                             (sled.brightnessLevels); fora dela o plano é recusado",
+                            sled_range.min, sled_range.max
+                        )
+                    } else {
+                        "brilho é o byte do registro; o fornecedor não restringe esta placa, \
+                         então a faixa é 0–255"
+                            .to_string()
+                    })
+                    .small()
+                    .color(p.text_muted),
                 );
                 ui.horizontal(|ui| {
                     let mut field = canvas::NumberField::new(
@@ -1272,6 +1484,35 @@ impl LightPage {
                     if canvas::color_picker(ui, theme, "cor-sled", &mut hs).changed() {
                         self.sled_hs = hs;
                         self.sled.rgb = hs.to_rgb();
+                    }
+                });
+                colour_swatches(ui, theme, &mut self.sled.rgb);
+                ui.label(
+                    RichText::new(sled_option_note(self.sled.effect))
+                        .small()
+                        .color(p.text_muted),
+                );
+                // The vendor's macro actions `SLED Speed ±`, `SLED Color ±` and
+                // `SLED Option ±` as buttons; the brightness loop is the slider
+                // above. Every step stays inside the same ranges the plan checks.
+                ui.horizontal_wrapped(|ui| {
+                    if ui.small_button("− velocidade").clicked() {
+                        self.sled.speed = sled_step_speed(self.sled.speed, false);
+                    }
+                    if ui.small_button("+ velocidade").clicked() {
+                        self.sled.speed = sled_step_speed(self.sled.speed, true);
+                    }
+                    if ui.small_button("− cor").clicked() {
+                        self.sled.rgb = sled_step_colour(self.sled.rgb, false);
+                    }
+                    if ui.small_button("+ cor").clicked() {
+                        self.sled.rgb = sled_step_colour(self.sled.rgb, true);
+                    }
+                    if ui.small_button("− opção").clicked() {
+                        self.sled.option = sled_step_option(self.sled.option, false);
+                    }
+                    if ui.small_button("+ opção").clicked() {
+                        self.sled.option = sled_step_option(self.sled.option, true);
                     }
                 });
                 widgets::switch(ui, theme, &mut self.sled.dazzle, "dazzle (tabela própria de cor)");
@@ -2563,6 +2804,117 @@ mod tests {
         assert!(!outcome.sent);
         assert_eq!(outcome.verdict, LightVerdict::Simulated);
         assert!(confirm_view_sled(&plan).primary.contains("Simular"));
+    }
+
+    #[test]
+    fn sled_cor_brilho_e_opcao_entram_no_plano() {
+        let mut draft = sled_draft(SledEffect::Breathing);
+        draft.brightness = 7;
+        draft.option = 9;
+        draft.dazzle = false;
+        draft.rgb = [0x12, 0x34, 0x56];
+        let plan = SledPlan::prepare(Some(&demo_board()), &draft, None, true).expect("plano");
+        // [op, modo, velocidade, brilho, (opção<<4)|flags, R, G, B, ck8]
+        assert_eq!(&plan.frame[..8], &[0x08, 2, 2, 7, 0x97, 0x12, 0x34, 0x56]);
+        assert_eq!(plan.param.rgb, Rgb::new(0x12, 0x34, 0x56));
+        assert_eq!(plan.param.brightness, 7);
+        assert_eq!(plan.param.option, 9);
+    }
+
+    #[test]
+    fn sled_brilho_fora_da_faixa_do_registro_e_recusado() {
+        fn narrow_board() -> crate::device::BoardInfo {
+            let mut board = demo_board();
+            board.vendor_id = 0x36b0;
+            board.product_id = 0x3075;
+            board.model = "placa 0x36b0:0x3075 (faixa do registro 0..=70)".to_string();
+            board
+        }
+        let board = narrow_board();
+        let limits = sled_limits(Some(&board));
+        assert_eq!((limits.min, limits.max, limits.declared), (0, 70, true));
+        assert!(limits.accepts(0) && limits.accepts(70));
+        assert!(!limits.accepts(71));
+
+        let mut draft = sled_draft(SledEffect::Breathing);
+        draft.brightness = 70;
+        assert!(SledPlan::prepare(Some(&board), &draft, None, true).is_ok());
+        draft.brightness = 71;
+        assert!(matches!(
+            SledPlan::prepare(Some(&board), &draft, None, true),
+            Err(LightError::SledBrightnessOutOfRange {
+                value: 71,
+                min: 0,
+                max: 70,
+                ..
+            })
+        ));
+        // A pair the vendor does not constrain keeps the whole byte.
+        let full = sled_limits(Some(&demo_board()));
+        assert!(!full.declared && full.max == u8::MAX);
+    }
+
+    #[test]
+    fn sled_paleta_e_a_mesma_do_ledparam() {
+        for (index, rgb) in palette() {
+            assert_eq!(
+                Some(rgb),
+                royuan_codec::led::preset_colour(index),
+                "cor {index} da paleta divergiu do codec"
+            );
+        }
+        assert_eq!(palette().len(), 7);
+    }
+
+    #[test]
+    fn sled_opcao_segue_os_casos_especiais_do_encode_set() {
+        let mut screen = sled_draft(SledEffect::ScreenColor);
+        screen.option = 5;
+        screen.dazzle = true;
+        let plan =
+            SledPlan::prepare(Some(&yc500_board()), &screen, None, true).expect("yc500 tem 21");
+        assert_eq!(plan.param.option_byte(), 0, "Screen Color zera o nibble");
+        assert!(sled_option_note(SledEffect::ScreenColor).contains("zera"));
+
+        let mut neon = sled_draft(SledEffect::Neon);
+        neon.option = 5;
+        let plan = SledPlan::prepare(Some(&yc500_board()), &neon, None, true).expect("néon");
+        assert_eq!(plan.param.option_byte(), 8, "Néon grava 8");
+        assert!(sled_option_note(SledEffect::Neon).contains("8"));
+
+        let mut music = sled_draft(SledEffect::MusicFollow2);
+        music.option = 3;
+        music.dazzle = false;
+        let plan =
+            SledPlan::prepare(Some(&demo_board()), &music, None, true).expect("gen2 tem 6");
+        assert_eq!(plan.param.option_byte(), 0x34, "opção alta, dazzle off = 4");
+        music.dazzle = true;
+        let plan =
+            SledPlan::prepare(Some(&demo_board()), &music, None, true).expect("gen2 tem 6");
+        assert_eq!(plan.param.option_byte(), 0x30, "opção alta, dazzle on = 0");
+
+        let mut fixed = sled_draft(SledEffect::Breathing);
+        fixed.option = 2;
+        fixed.dazzle = false;
+        let plan = SledPlan::prepare(Some(&demo_board()), &fixed, None, true).expect("plano");
+        assert_eq!(plan.param.option_byte(), 0x27, "cor fixa = 7");
+        fixed.dazzle = true;
+        let plan = SledPlan::prepare(Some(&demo_board()), &fixed, None, true).expect("plano");
+        assert_eq!(plan.param.option_byte(), 0x28, "dazzle = 8");
+    }
+
+    #[test]
+    fn sled_pares_mais_e_menos_ficam_na_faixa_e_percorrem_a_paleta() {
+        assert_eq!(sled_step_speed(0, false), 0, "não passa de 0");
+        assert_eq!(sled_step_speed(4, true), 4, "não passa de 4");
+        assert_eq!(sled_step_speed(2, true), 3);
+        assert_eq!(sled_step_option(0, false), 0);
+        assert_eq!(sled_step_option(15, true), 15, "não passa do nibble");
+        assert_eq!(sled_step_option(2, true), 3);
+        let first = [0xFF, 0x00, 0x00];
+        assert_eq!(sled_step_colour(first, true), [0xFF, 0x7F, 0x00]);
+        assert_eq!(sled_step_colour(first, false), [0xFF, 0x00, 0xFF], "volta do início");
+        assert_eq!(sled_step_colour([0x01, 0x02, 0x03], true), first);
     }
 
     // ------------------------------------------------------------- power save

@@ -540,10 +540,9 @@ LIGHT_MISSING = ("MISSING", None,
                  "rótulo de iluminação sem par no catálogo da aba Iluminação "
                  "(EFFECTS/COVERAGE_TEXT de light_page.rs)")
 SWITCH_MISSING = ("MISSING", None,
-                  "nome de switch da biblioteca do fornecedor que não é uma das 20 entradas "
-                  "de switchTypes do catálogo (switch_catalog.rs::SWITCHES); o navegador do "
-                  "catálogo e a busca só nomeiam essas 20, e o registro do par só declara as "
-                  "que a placa publica")
+                  "nome de switch da biblioteca do fornecedor sem entrada nas 136 "
+                  "switchTypes do fornecedor (switch_catalog.rs::SWITCHES, 146 "
+                  "entradas); não há nome/chave para citar como par")
 
 M_TAB = {"MISSING": "MISSING", "PARTIAL": "PARTIAL", "COVERED": "COVERED"}
 
@@ -1021,34 +1020,196 @@ WIRELESS_RULES = [
 
 
 # --------------------------------------------------------------------------
-# (5) catálogo de switch: o navegador da aba Teclado lista as 20 entradas de
-# `switchTypes` (`switch_catalog::SWITCHES`), com busca por nome/código/
-# fabricante e grupos por fabricante. Um rótulo da biblioteca do fornecedor só é
-# COVERED quando o nome dele É uma dessas 20 entradas; a lista é lida do fonte
-# nesta execução, então acrescentar entrada ao catálogo move a régua sozinho.
-def _catalog_switch_rules():
+# (5) catálogo de switch: o navegador da aba Teclado lista TODAS as entradas de
+# `switch_catalog::SWITCHES` (as 20 de `shaftTypes` + os 126 membros da
+# biblioteca de switchType do fornecedor), com busca por nome/código/fabricante
+# e grupos por fabricante. Cada entrada é lida do fonte nesta execução — nome
+# inglês, nome chinês e linha do literal — e o rótulo correspondente do app
+# oficial vira COVERED citando essa linha. Acrescentar entrada ao catálogo move
+# a régua sozinho; nenhuma lista de nomes é duplicada à mão aqui.
+
+def _split_call_args(body):
+    """Divide os argumentos de `shaft(...)`/`library(...)` no nível zero."""
+    out, depth, cur = [], 0, ""
+    for ch in body:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        if ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    if cur.strip():
+        out.append(cur.strip())
+    return out
+
+
+def _switch_entries():
+    """[(key, name_en, name_cn, line)] lido de switch_catalog.rs agora."""
     path = os.path.join(GUI, "switch_catalog.rs")
     try:
         text = open(path, encoding="utf-8").read()
     except OSError:
         return []
-    names = []
-    for name in re.findall(r'name_en: "([^"]+)"', text):
-        if name not in names:
-            names.append(name)
-    rules = []
-    for name in names:
-        rules.append((
-            r"^%s( Switch)?$" % re.escape(name),
-            ("COVERED", ("switch", name),
-             "entrada do catálogo de switchTypes do fornecedor exibida no navegador "
-             "de switch (switch_catalog::SWITCHES, %d entradas, com busca e grupos "
-             "por fabricante)" % len(names)),
-        ))
+    entries = []
+    for match in re.finditer(r"(?ms)^    (shaft|library)\((.*?)^    \),", text):
+        args = _split_call_args(match.group(2))
+        if len(args) < 3:
+            continue
+        key = re.search(r'"([^"]*)"', args[0])
+        name_en = re.search(r'"([^"]*)"', args[1])
+        name_cn = re.search(r'"([^"]*)"', args[2])
+        if not key or not name_en:
+            continue
+        line = text[: match.start()].count("\n") + 2
+        entries.append((key.group(1), name_en.group(1),
+                        name_cn.group(1) if name_cn else None, line))
+    return entries
+
+
+def _flex_pattern(name):
+    """Regex de linha inteira com separadores flexíveis (espaço, _, -, /, ., …).
+
+    Tokens alfanuméricos/CJK são separados por qualquer pontuação; a pontuação
+    final (`Profile-`, `Profile+`) e os parênteses de `Mission Control (Mac)`
+    continuam exigidos. O `轴` chinês é opcional dos dois lados: a biblioteca
+    publica `精灵王轴` e o dicionário do app usa `精灵王` para a mesma entrada.
+    """
+    tokens = re.findall(r"[\u4e00-\u9fff]+|[A-Z]+(?![a-z])|[A-Z][a-z]+|[a-z]+|[0-9]+|.", name.strip())
+    parts = []
+    for token in tokens:
+        if token.isspace():
+            continue
+        if re.fullmatch(r"[\u4e00-\u9fff]+|[A-Z]+|[A-Z][a-z]+|[a-z]+|[0-9]+", token):
+            parts.append(re.escape(token).replace("轴", "轴?"))
+        else:
+            parts.append(re.escape(token))
+    if not parts:
+        return None
+    return r"^%s$" % r"[ \t_'\-/()&.]*".join(parts)
+
+
+def _catalog_switch_rules():
+    entries = _switch_entries()
+    total = len(entries)
+    rules, seen = [], set()
+    for key, name_en, name_cn, _line in entries:
+        for name in (name_en, name_cn):
+            if not name:
+                continue
+            pattern = _flex_pattern(name)
+            if not pattern or pattern in seen:
+                continue
+            seen.add(pattern)
+            rules.append((
+                "(?i)" + pattern,
+                ("COVERED", ("switch_cat", key, name_en),
+                 "entrada do catálogo de switch do fornecedor (%s; chave %s) no "
+                 "navegador da aba Teclado (switch_catalog::SWITCHES, %d entradas, "
+                 "com busca por nome/chave/fabricante)" % (name_en, key, total)),
+            ))
     return rules
 
 
 CATALOG_RULES = _catalog_switch_rules()
+
+
+# --------------------------------------------------------------------------
+# (6) keycodes do editor: `usage.rs` publica o bloco HID/consumer (mouse,
+# navegador, aplicativos, mídia) e `royuan-codec/src/keycodes.rs` publica a
+# tabela do firmware. Um rótulo de tecla do fornecedor que tem entrada nomeada
+# ali deixa de ser MISSING: a regra resolve o literal na linha real e cita o
+# arquivo correspondente. Os nomes/aliases são lidos do fonte nesta execução.
+def _usage_rules():
+    """Rótulos do dicionário do fornecedor → opção nomeada em usage.rs."""
+    pairs = [
+        ("Back", "Browser Back"), ("Forward", "Browser Forward"),
+        ("Favorites", "Browser Favorites"), ("Refresh", "Browser Refresh"),
+        ("Search", "Browser Search"), ("Home", "Browser Home"),
+        ("Email", "Mail"), ("Mail", "Mail"),
+        ("Media Player", "Media Select"), ("My Computer", "My Computer"),
+        ("Calculator", "Calculator"), ("Launchpad", "Launchpad"),
+        ("Stop", "Stop"),
+    ]
+    rules = []
+    for vendor, label in pairs:
+        rules.append((r"(?i)^%s$" % re.escape(vendor),
+                      ("COVERED", ("usage_cat", label),
+                       "tecla do catálogo HID/consumer do editor (usage.rs, opção "
+                       "\"%s\")" % label)))
+    return rules
+
+
+def _usage_mouse_rules():
+    """Rótulos de roda/botão do mouse → entrada de keycodes.rs (Category::Mouse)."""
+    pairs = [
+        ("Wheel Up", "Mouse Scroll Up"), ("Wheel Down", "Mouse Scroll Down"),
+        ("Wheel Forward", "Mouse Forward"), ("Wheel Backward", "Mouse Back"),
+        ("Wheel Click", "Mouse Middle"),
+        ("Left tilt scroll", "L-Tilt Scroll"),
+        ("Right tilt scroll", "R-Tilt Scroll"),
+        ("Scroll up", "Scroll Up"), ("Scroll down", "Scroll Down"),
+    ]
+    rules = []
+    for vendor, canonical in pairs:
+        rules.append((r"(?i)^%s$" % re.escape(vendor),
+                      ("COVERED", ("keycode_cat", canonical),
+                       "tecla de mouse do fornecedor com entrada nomeada na tabela "
+                       "de keycodes do editor (keycodes.rs::KEYCODES, \"%s\")" % canonical)))
+    return rules
+
+
+def _keycode_entries():
+    """[(name, [aliases], category, line)] da tabela KEYCODES de keycodes.rs."""
+    path = os.path.join(CODEC, "keycodes.rs")
+    try:
+        lines = open(path, encoding="utf-8").read().split("\n")
+    except OSError:
+        return []
+    entries = []
+    for number, line in enumerate(lines, 1):
+        match = re.search(r'Keycode \{ name: "([^"]*)", aliases: &\[([^\]]*)\]', line)
+        if not match:
+            continue
+        aliases = re.findall(r'"([^"]*)"', match.group(2))
+        category = re.search(r"category: Category::(\w+)", line)
+        entries.append((match.group(1), aliases,
+                        category.group(1) if category else "", number))
+    return entries
+
+
+# Apelidos de uma palavra que o dicionário do fornecedor também usa para outra
+# coisa (aba/plataforma/campo): não viram regra de keycode para não roubar um
+# PARTIAL/OUT_OF_SCOPE mais específico.
+_KEYCODE_AMBIGUOUS = {"Windows", "Mac", "Android", "Next track", "Color",
+                      "Direction", "Brightness"}
+
+
+def _keycode_rules():
+    rules, seen = [], set()
+    for name, aliases, category, _line in _keycode_entries():
+        if category == "Hid" and name != "Mission Control (Mac)":
+            continue
+        for label in [name] + aliases:
+            if label in _KEYCODE_AMBIGUOUS:
+                continue
+            pattern = _flex_pattern(label)
+            if not pattern or pattern in seen:
+                continue
+            seen.add(pattern)
+            rules.append((
+                "(?i)" + pattern,
+                ("COVERED", ("keycode_cat", name),
+                 "código de firmware com entrada nomeada na tabela de 183 keycodes "
+                 "do fornecedor (keycodes.rs::KEYCODES, \"%s\")" % name),
+            ))
+    return rules
+
+
+USAGE_RULES = _usage_rules() + _usage_mouse_rules()
+KEYCODE_RULES = _keycode_rules()
 
 
 # --------------------------------------------------------------------------
@@ -1252,7 +1413,7 @@ CORRECTIONS = [
 ]
 
 RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_RULES
-         + CATALOG_RULES + LIGHT_RULES + CORRECTIONS + [
+         + CATALOG_RULES + USAGE_RULES + LIGHT_RULES + CORRECTIONS + KEYCODE_RULES + [
     # ---- keycodes whose English name collides with an out-of-scope word ----
     (r"^Email$|^Mail$|^Switch to Windows$|^Switch to macOS$|^Switch to Android$|^System switch$|"
      r"^Mission Control \(Mac\)$|^Siri \(Mac\)$|^Launchpad$|^Task View$|^Favorites$|"
@@ -1267,7 +1428,8 @@ RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_R
      r"^Wired$|^Device \(wired|^Main class|^Loop class|^OLED switch$|^OLED wheel$|^DPI\+$|^DPI-$|"
      r"^Mouse Dpi$|^Light (Type|Effect|effect)|^Set Light|^Toggle Light",
      ("MISSING", None,
-      "código de firmware do fornecedor; nosso editor escreve só HID/consumer (usage.rs) e não fabrica esse valor")),
+      "código de tecla/firmware do fornecedor sem entrada nomeada na tabela de 183 "
+      "keycodes (keycodes.rs::KEYCODES) nem no catálogo HID/consumer (usage.rs)")),
 
     # ---------------- out of scope: AI ----------------
     (r"(?im)^ai$|^AI |AI助手|AI工具|AI实用|AI聊天|AI写作|AI图片|AI视频|AI音频|AI灯效|AI Assistant|"
@@ -1723,6 +1885,12 @@ def classify(key, english):
                 cite, note = symbol_line(our_ref[1], our_ref[2])
             elif our_ref[0] == "switch":
                 cite, note = ours_line("switch_catalog.rs", 'name_en: "%s"' % our_ref[1])
+            elif our_ref[0] == "switch_cat":
+                cite, note = ours_line("switch_catalog.rs", '"%s"' % our_ref[1])
+            elif our_ref[0] == "usage_cat":
+                cite, note = ours_line("usage.rs", '"%s", 0x' % our_ref[1])
+            elif our_ref[0] == "keycode_cat":
+                cite, note = codec_line("keycodes.rs", 'name: "%s"' % our_ref[1])
             elif our_ref[0] == "codec":
                 cite, note = codec_line(our_ref[1], our_ref[2])
             elif our_ref[0] == "codec_enum":

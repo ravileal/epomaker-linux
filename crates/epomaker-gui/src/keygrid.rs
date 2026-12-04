@@ -1,5 +1,13 @@
 //! The keymap grid, drawn with the vendor's own key geometry.
 //!
+//! The vendor app draws one SVG per model. [`crate::layouts`] carries the 17
+//! tables extracted from those SVGs; the keymap screen picks one and paints
+//! exactly its caps, so a model that was not extracted is never listed and a
+//! key the table does not draw gets no invented position.
+//!
+//! The HE65 V2 below is the default table (`Keyboard_67_beat65`), verified
+//! against a real capture; its measured constants stay here for that board.
+//!
 //! The vendor app draws this board from one SVG per model, named
 //! `Keyboard_67_beat65` for the HE65 V2 (device `ry5088_MLCY_EPOMAKERHE65Pro`,
 //! `keyLayout: "Common67_beat65"` in the vendor bundle). The SVG lives at
@@ -258,6 +266,15 @@ pub fn key_for_slot(slot: u8) -> Option<&'static GridKey> {
     KEYS.iter().find(|key| key.slot == slot)
 }
 
+/// Keymap slot for a vendor key name, if the HE65 table draws it. A cap from
+/// another model that the HE65 keymap does not address has no slot and must be
+/// shown as read-only instead of being mapped by guesswork.
+pub fn slot_for_name(name: &str) -> Option<u8> {
+    KEYS.iter()
+        .find(|key| key.name == name)
+        .map(|key| key.slot)
+}
+
 /// Right edge of the main block of a row, in SVG pixels: the navigational
 /// column and the arrow cluster start at 695 and are not part of it.
 pub fn main_right(row: u8) -> f32 {
@@ -341,6 +358,32 @@ impl Metrics {
 
     /// Bounding square of the knob, measured from the top-left of the canvas.
     pub fn knob_rect(&self, origin: Pos2, knob: &Knob) -> Rect {
+        let center = origin + Vec2::new(knob.cx * self.scale, knob.cy * self.scale);
+        Rect::from_center_size(center, Vec2::splat(knob.diameter() * self.scale))
+    }
+
+    /// Pixel metrics for any extracted layout: `canvas_w` is the vendor SVG
+    /// width of that layout, so a table with a wider canvas simply scales by a
+    /// smaller factor instead of being cropped.
+    pub fn for_canvas(width: f32, canvas_w: f32) -> Metrics {
+        Metrics {
+            scale: (width / canvas_w.max(1.0)).max(0.25),
+        }
+    }
+
+    /// Height of a layout canvas in points.
+    pub fn canvas_height(&self, canvas_h: f32) -> f32 {
+        canvas_h * self.scale
+    }
+
+    /// Rect of one cap from an extracted layout.
+    pub fn cap_rect(&self, origin: Pos2, cap: &crate::layouts::Cap) -> Rect {
+        let min = origin + Vec2::new(cap.x * self.scale, cap.y * self.scale);
+        Rect::from_min_size(min, Vec2::new(cap.w * self.scale, cap.h * self.scale))
+    }
+
+    /// Bounding square of one knob from an extracted layout.
+    pub fn layout_knob_rect(&self, origin: Pos2, knob: &crate::layouts::Knob) -> Rect {
         let center = origin + Vec2::new(knob.cx * self.scale, knob.cy * self.scale);
         Rect::from_center_size(center, Vec2::splat(knob.diameter() * self.scale))
     }
@@ -893,5 +936,72 @@ mod tests {
         assert!(strip.height() >= 5.0, "faixa visível no cap de 40 px");
         let optical = switch_strip(rect, Some(SwitchKind::Optical)).expect("faixa");
         assert_ne!(optical.1, color, "tipos diferentes, cores diferentes");
+    }
+
+    // ------------------------------------------------- extracted layout tables
+    #[test]
+    fn a_layout_without_knob_draws_no_knob() {
+        let roy = crate::layouts::find("Keyboard_68_ROYALAXE").expect("tabela");
+        assert!(roy.knobs.is_empty());
+        let metrics = Metrics::for_canvas(roy.width, roy.width);
+        let origin = egui::pos2(0.0, 0.0);
+        let knob_rects: Vec<Rect> = roy
+            .knobs
+            .iter()
+            .map(|knob| metrics.layout_knob_rect(origin, knob))
+            .collect();
+        assert!(knob_rects.is_empty(), "nada de knob num layout sem knob");
+        // The three-knob macropad is the counter-example: three squares.
+        let pad = crate::layouts::find("Keyboard_29_MMDKM29C_Knob").expect("tabela");
+        let knobs: Vec<Rect> = pad
+            .knobs
+            .iter()
+            .map(|knob| metrics.layout_knob_rect(origin, knob))
+            .collect();
+        assert_eq!(knobs.len(), 3);
+        assert!(knobs.iter().all(|rect| rect.width() > 0.0));
+    }
+
+    #[test]
+    fn every_extracted_cap_stays_inside_its_own_canvas() {
+        // The vendor's own tables are exact; four of them start a cap at -0.85
+        // because its 2 px stroke is inset, so the half-stroke may sit at most
+        // 1 px outside the canvas. Nothing more than that is accepted.
+        for layout in crate::layouts::LAYOUTS {
+            let metrics = Metrics::for_canvas(layout.width, layout.width);
+            let origin = egui::pos2(0.0, 0.0);
+            for cap in layout.keys {
+                let rect = metrics.cap_rect(origin, cap);
+                assert!(
+                    rect.left() >= -1.0
+                        && rect.top() >= -1.0
+                        && rect.right() <= layout.width + 1.0
+                        && rect.bottom() <= layout.height + 1.0,
+                    "{}: {} fora do canvas",
+                    layout.model,
+                    cap.name
+                );
+            }
+            for knob in layout.knobs {
+                let rect = metrics.layout_knob_rect(origin, knob);
+                assert!(
+                    rect.left() >= -1.0 && rect.right() <= layout.width + 1.0,
+                    "{}: knob fora do canvas",
+                    layout.model
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_selector_lists_only_extracted_tables() {
+        for layout in crate::layouts::LAYOUTS {
+            assert!(!layout.model.is_empty());
+            assert!(layout.component.ends_with("KeyMappings_RT"), "{}", layout.model);
+            assert!(!layout.key_layout.is_empty());
+            assert!(layout.key_count() > 0);
+            assert!(crate::layouts::find(layout.model).is_some());
+        }
+        assert!(crate::layouts::find("Keyboard_99_inexistente").is_none());
     }
 }

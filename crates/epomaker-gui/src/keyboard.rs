@@ -315,6 +315,15 @@ pub(crate) fn apply_slot_action(
     }
 }
 
+/// Index of the HE65 V2 layout (`Common67_beat65`) in the extracted tables.
+pub(crate) fn default_layout_index() -> usize {
+    crate::layouts::LAYOUTS
+        .iter()
+        .position(|layout| layout.model == "Keyboard_67_beat65")
+        .unwrap_or(0)
+}
+
+
 pub(crate) struct KeyboardPage {
     pub(crate) editor_tab: EditorTab,
     pub(crate) custom_sub: CustomSub,
@@ -344,6 +353,8 @@ pub(crate) struct KeyboardPage {
     pub(crate) canvas_zoom: canvas::Zoom,
     /// Deslocamento do canvas (Space + arrastar).
     pub(crate) canvas_pan: canvas::Pan,
+    /// Índice da tabela de layout extraída que o canvas desenha.
+    pub(crate) layout: usize,
     /// Pilha de desfazer/refazer da edição pendente, limitada.
     pub(crate) history: canvas::History<KeyEdit>,
     /// Um passo de desfazer/refazer aplicado neste quadro não volta à pilha.
@@ -389,6 +400,7 @@ impl Default for KeyboardPage {
             switch_search: String::new(),
             canvas_zoom: canvas::Zoom::default(),
             canvas_pan: canvas::Pan::default(),
+            layout: default_layout_index(),
             history: canvas::History::default(),
             skip_history: false,
             slot_clipboard: None,
@@ -398,6 +410,21 @@ impl Default for KeyboardPage {
 }
 
 impl KeyboardPage {
+    /// Index of the default layout in [`crate::layouts::LAYOUTS`].
+    pub(crate) fn layout(&self) -> &'static crate::layouts::Layout {
+        crate::layouts::LAYOUTS
+            .get(self.layout)
+            .unwrap_or_else(|| crate::layouts::default_layout())
+    }
+
+    /// Select one extracted table by index; out-of-range keeps the default.
+    pub(crate) fn set_layout(&mut self, index: usize) {
+        if index < crate::layouts::LAYOUTS.len() {
+            self.layout = index;
+            self.canvas_pan.reset();
+        }
+    }
+
     /// The state an undo step restores.
     pub(crate) fn edit_state(&self) -> KeyEdit {
         KeyEdit {
@@ -2065,8 +2092,12 @@ impl GuiApp {
         let width = ui.available_width().min(width_cap).max(360.0);
         let switch = self.active_switch_kind();
         let pad = theme.spacing.md;
-        let base = Metrics::for_width(width);
-        let plate_size = Vec2::new(width + pad * 2.0, base.height() + pad * 2.0);
+        let layout = self.pages.keyboard.layout();
+        let base = Metrics::for_canvas(width, layout.width);
+        let plate_size = Vec2::new(
+            width + pad * 2.0,
+            base.canvas_height(layout.height) + pad * 2.0,
+        );
         let (plate, plate_response) =
             ui.allocate_exact_size(plate_size, Sense::click_and_drag());
 
@@ -2092,10 +2123,10 @@ impl GuiApp {
             canvas::suppress_context_menu(ui.ctx());
         }
         let zoom = self.pages.keyboard.canvas_zoom;
-        let metrics = Metrics::for_width(width * zoom.scale());
+        let metrics = Metrics::for_canvas(width * zoom.scale(), layout.width);
         let view = canvas::Viewport::new(
             plate,
-            Vec2::new(keygrid::SVG_WIDTH, keygrid::SVG_HEIGHT),
+            Vec2::new(layout.width, layout.height),
             zoom,
             &mut self.pages.keyboard.canvas_pan,
         );
@@ -2116,8 +2147,23 @@ impl GuiApp {
             .is_demo()
             .then_some(())
             .filter(|_| layer.source == Source::Capture);
-        for key in keygrid::KEYS {
-            let key_rect = metrics.rect(origin, key);
+        for cap in layout.keys {
+            let key_rect = metrics.cap_rect(origin, cap);
+            // A cap from a table the HE65 keymap does not address: the vendor
+            // geometry is drawn, but there is no slot to edit and no position
+            // is invented for it.
+            let Some(slot) = keygrid::slot_for_name(cap.name) else {
+                let visual = KeyVisual {
+                    label: cap.legend,
+                    sub: None,
+                    fn_label: None,
+                    look: KeyLook::Rest,
+                    dim: true,
+                    switch,
+                };
+                keygrid::draw_key(&painter, &theme, &metrics, key_rect, &visual);
+                continue;
+            };
             // A key clipped by the zoom keeps no hit area: the plate owns the
             // pointer there, otherwise a half-visible cap would steal a pan.
             let response = if space_held || !view.key_visible(key_rect) {
@@ -2125,24 +2171,24 @@ impl GuiApp {
             } else {
                 Some(ui.interact(
                     key_rect,
-                    ui.id().with(("tecla", key.slot)),
+                    ui.id().with(("tecla", slot)),
                     Sense::click(),
                 ))
             };
             let hovered = response.as_ref().map(egui::Response::hovered).unwrap_or(false);
-            let value = layer.slots[key.slot as usize];
+            let value = layer.slots[slot as usize];
             let changed = match showcase {
-                Some(()) => DEMO_CHANGED.contains(&key.slot),
-                None => layer.original[key.slot as usize] != value,
+                Some(()) => DEMO_CHANGED.contains(&slot),
+                None => layer.original[slot as usize] != value,
             };
             let disabled = match showcase {
-                Some(()) => DEMO_DISABLED.contains(&key.slot),
+                Some(()) => DEMO_DISABLED.contains(&slot),
                 None => matches!(value, KeySlot::None),
             };
-            let selected = self.pages.keyboard.selected_slot == Some(key.slot);
+            let selected = self.pages.keyboard.selected_slot == Some(slot);
             let label = usage::slot_label(value);
             let fn_text = fn_slots
-                .and_then(|slots| slots.get(key.slot as usize).copied())
+                .and_then(|slots| slots.get(slot as usize).copied())
                 .map(fnpage::func_label);
             let overlay = fn_text
                 .as_deref()
@@ -2162,7 +2208,7 @@ impl GuiApp {
             };
             let visual = KeyVisual {
                 label: &label,
-                sub: Some(key.slot.to_string()),
+                sub: Some(slot.to_string()),
                 fn_label: overlay,
                 look,
                 dim: false,
@@ -2171,10 +2217,15 @@ impl GuiApp {
             keygrid::draw_key(&painter, &theme, &metrics, key_rect, &visual);
             if let Some(response) = &response {
                 if response.clicked() {
-                    clicked = Some(key.slot);
+                    clicked = Some(slot);
                 }
                 if response.hovered() {
-                    let mut text = format!("tecla {} · {}\n{}", key.slot, key.name, label);
+                    let mut text = format!("tecla {} · {}", slot, cap.name);
+                    if cap.legend != label {
+                        text.push_str(&format!(" ({})", cap.legend));
+                    }
+                    text.push('\n');
+                    text.push_str(&label);
                     if let Some(fn_text) = &fn_text {
                         text.push_str(&format!("\nFn: {fn_text}"));
                     }
@@ -2188,33 +2239,38 @@ impl GuiApp {
                 }
             }
         }
-        // The 67th element of the SVG: the rotary knob. It has no keymap slot,
-        // so it never joins `clicked`/`selected_slot` — a click only explains
-        // that the control belongs to the firmware.
-        let knob = keygrid::knob();
-        let knob_rect = metrics.knob_rect(origin, &knob);
-        let knob_response = if view.key_visible(knob_rect) && !space_held {
-            Some(ui.interact(knob_rect, ui.id().with("knob"), Sense::click()))
-        } else {
-            None
-        };
-        keygrid::draw_knob(
-            &painter,
-            &theme,
-            &metrics,
-            knob_rect,
-            knob_response.as_ref().map(egui::Response::hovered).unwrap_or(false),
-        );
-        if let Some(response) = &knob_response {
-            if response.clicked() {
-                self.note(
-                    true,
-                    "o knob é controle do firmware: não tem slot de keymap e não entra na seleção de tecla",
-                );
+        // The rotary controls of the selected table: hardware, not keys, so a
+        // click only explains that the control belongs to the firmware. A
+        // layout with no knob draws none.
+        for (index, knob) in layout.knobs.iter().enumerate() {
+            let knob_rect = metrics.layout_knob_rect(origin, knob);
+            let knob_response = if view.key_visible(knob_rect) && !space_held {
+                Some(ui.interact(
+                    knob_rect,
+                    ui.id().with(("knob", index)),
+                    Sense::click(),
+                ))
+            } else {
+                None
+            };
+            keygrid::draw_knob(
+                &painter,
+                &theme,
+                &metrics,
+                knob_rect,
+                knob_response.as_ref().map(egui::Response::hovered).unwrap_or(false),
+            );
+            if let Some(response) = &knob_response {
+                if response.clicked() {
+                    self.note(
+                        true,
+                        "o knob é controle do firmware: não tem slot de keymap e não entra na seleção de tecla",
+                    );
+                }
+                response
+                    .clone()
+                    .on_hover_text("Knob · controle do firmware, fora do keymap (sem slot)");
             }
-            response
-                .clone()
-                .on_hover_text("Knob · controle do firmware, fora do keymap (sem slot)");
         }
         if let Some(slot) = clicked {
             self.select_slot(slot);
@@ -2229,7 +2285,28 @@ impl GuiApp {
         let mut undo = false;
         let mut redo = false;
         let mut recentre = false;
+        let mut pick_layout = None;
         ui.horizontal_wrapped(|ui| {
+            egui::ComboBox::from_id_salt("layout-modelo")
+                .width(340.0)
+                .selected_text(self.pages.keyboard.layout().label())
+                .show_ui(ui, |ui| {
+                    for (index, layout) in crate::layouts::LAYOUTS.iter().enumerate() {
+                        if ui
+                            .selectable_label(self.pages.keyboard.layout == index, layout.label())
+                            .clicked()
+                        {
+                            pick_layout = Some(index);
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(
+                    "tabela de teclas do fornecedor (posição, tamanho e knob do SVG do modelo); \
+                     os slots editáveis continuam sendo os da placa lida — tecla sem slot no \
+                     keymap não é editável",
+                );
+            ui.add_space(8.0);
             canvas::zoom_bar(ui, theme, &mut self.pages.keyboard.canvas_zoom);
             ui.add_space(8.0);
             undo = ui
@@ -2255,6 +2332,9 @@ impl GuiApp {
         }
         if recentre {
             self.pages.keyboard.canvas_pan.reset();
+        }
+        if let Some(index) = pick_layout {
+            self.pages.keyboard.set_layout(index);
         }
     }
     pub(crate) fn media_cluster(&mut self, ui: &mut egui::Ui) {

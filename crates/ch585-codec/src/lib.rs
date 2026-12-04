@@ -97,7 +97,10 @@ pub use frame::{
     RESERVED_HEADER,
 };
 pub use info::{DeviceInfo, BOOTLOADER_MAGIC};
-pub use magnetic::{AxisCalibration, Side, Sides};
+pub use magnetic::{
+    AxisCalibration, HapticLevel, MagneticParams, PressTravelLevel, ReleaseTravelLevel, RtLevel,
+    Side, SideMagnetic, Sides,
+};
 pub use mouse_basic::AllParams0;
 pub use opcodes::Opcode;
 pub use pan1080::{MouseOption0, OptionFlags, PanDpiSlot};

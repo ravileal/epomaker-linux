@@ -164,6 +164,20 @@ pub enum Error {
         max: i32,
     },
 
+    /// Curso de liberação no mesmo nível ou acima do de pressionamento.
+    ///
+    /// A página do mouse magnético exige `release <= press - 1`
+    /// (`K=(e,s)=>Math.max(0,Math.min(9,Math.min(e,s-1)))`, `3beeb5bd.js`).
+    #[error(
+        "释放行程档位 {release} não fica abaixo da 按下行程档位 {press} (máximo release = press-1)"
+    )]
+    MagneticTravelPair {
+        /// 按下行程档位 enviado.
+        press: u8,
+        /// 释放行程档位 enviado.
+        release: u8,
+    },
+
     /// Erro devolvido pela implementação de [`crate::Transport`].
     #[error("transporte: {0}")]
     Transport(String),

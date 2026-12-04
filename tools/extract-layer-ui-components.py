@@ -632,7 +632,8 @@ WAVE_UNITS: dict[tuple[str, int, str, int], dict] = {
         "reason": "tipo de switch por tecla: a faixa sai de switchTypes do registro "
                   "(switch_type::catalog_for_pair/classify, keygrid::switch_strip) e o "
                   "catálogo do fornecedor tem navegador próprio (switch_catalog::SWITCHES, "
-                  "20 entradas com busca e grupos de fabricante)",
+                  "146 entradas: as 20 de shaftTypes e a biblioteca de 136 nomes, com "
+                  "busca e grupos de fabricante)",
         "anchor": ("fn", "switch_type.rs", "catalog_for_pair"),
     },
     # ------------------------------------------------ esquemas locais (db54e144)
