@@ -1328,16 +1328,17 @@ CORRECTIONS = [
     (r"弹窗_动态键程|Single key implements 4 functions|动态键程", ("MISSING", None,
                                                                 "DKS de quatro níveis por curso (uma função por faixa de acionamento) "
                                                                 "não é produzido: a seção Teclas avançadas grava DKS de um alvo com janela")),
-    (r"当前按键已设置为高级键|current key is set to an advanced key", ("PARTIAL", ours(
-        "snapkey_page.rs", "Restore key first: a tecla {index} ainda está no grupo {group} {number}"),
-      "Restore Key existe (AdvancedKey::RestoreKey) e o cartão SnapKey o prepara para membros "
-      "de grupo; não há guarda que impeça editar travel/curso sobre uma tecla DKS/MT/TGL")),
+    (r"当前按键已设置为高级键|current key is set to an advanced key", ("COVERED", ours_symbol(
+        "keyguard.rs", "pub fn guard("),
+      "a guarda lê a camada carregada e recusa editar o curso de uma tecla DKS/MT/TGL/SnapKey/"
+      "MDS, nomeando a função; o botão 'Restaurar a tecla' grava o valor do fornecedor "
+      "[0x0A 0x02 0x00 0x00] no rascunho (keyguard::guard/RESTORE_LABEL/restore_slot)")),
     (r"当前按键已绑定SnapKey|current key is already bound|请先恢复已绑定的SnapKey|请先恢复按键",
      ("COVERED", ours("snapkey_page.rs", "Restaure-a antes de montar outro grupo"),
       "o cartão SnapKey/MDS marca a tecla que já está num grupo ('já é do grupo …: restaure "
       "antes') e oferece Preparar Restore Key, que põe [0a 02 00 00] no rascunho da tecla")),
     (r"恢复出厂设置|恢复出厂提示文本|Restoring factory settings|Restore Factory", ("MISSING", None,
-                                                                                   "sem comando de reset de fábrica nesta GUI")),
+                                                                                   "a guarda restaura só a tecla (Restore Key, [0x0A 0x02]); reset de fábrica do mapa/iluminação inteiro não existe nesta GUI")),
     (r"禁用按键说明文本|禁用鼠标说明文本|Select the key to disable|After selecting the key, click the \"Disable",
      ("PARTIAL", ours("keyboard.rs", "desabilitada"),
       "o estado 'desabilitada' aparece na legenda; não há fluxo de desabilitar com instruções")),
@@ -1380,7 +1381,9 @@ CORRECTIONS = [
                                                  "com confirmação, sem salvar/nomear uma obra nem listar as salvas")),
     (r"Image saving|Animation saving|图片已存在|没有找到图片|Image already exists|Image not found", OOS_COMMUNITY),
     (r"^Select Photo$|选择照片|Scroll wheel to adjust image size|滚动滚轮调整图片大小", ("PARTIAL", ours(
-        "screen_page.rs", "Imagem na tela"), "importamos o arquivo; sem canvas para posicionar a foto")),
+        "screen_page.rs", "Importar para a prancheta"),
+      "a foto entra por 'Escolher arquivo…' na tela e 'Importar para a prancheta' lê PNG/BMP/GIF "
+      "no rascunho por tecla; continua sem canvas para posicionar ou redimensionar a foto")),
     (r"^File Name$|^File Description$|文件名称|文件描述", ("PARTIAL", ours("localsettings_page.rs", "Arquivo selecionado"),
                                                           "temos nome de arquivo local; sem metadados de publicação")),
     (r"Please save after editing in the light|light editing page|light editor|灯光编辑页|"
@@ -1525,12 +1528,13 @@ RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_R
                                      "temos os temporizadores de sleep/wake; sem tela de wakeup dedicada")),
     (r"^行程设置$|Travel Settings", ("COVERED", ours("magnetic_page.rs",
      "Ponto de acionamento por tecla"), None)),
-    (r"^添加设备$|Add Device", ("PARTIAL", ours("app.rs", "placa(s) encontrada(s)"),
-                                "a descoberta HID é automática; não há fluxo 'adicionar dispositivo'")),
+    (r"^添加设备$|Add Device", ("PARTIAL", ours_symbol("discovery.rs", "pub fn panel"),
+                                "o painel de descoberta lista os pares compatíveis do HID, cada linha com 'Selecionar'; não há um fluxo separado de 'adicionar dispositivo'")),
     (r"^读取设备配置$|Read Device Configuration", ("COVERED", ours("keyboard.rs", "Ler da placa"), None)),
-    (r"^设备$|^Device$|^设备未连接$|Device is not connected|^Welcome|欢迎", ("PARTIAL", ours(
-        "app.rs", "placa(s) encontrada(s)"),
-        "a barra de status mostra a placa aberta; sem tela de conexão/boas-vindas")),
+    (r"^设备$|^Device$|^设备未连接$|Device is not connected|^Welcome|欢迎", ("PARTIAL", ours_symbol(
+        "discovery.rs", "pub fn summary"),
+        "o painel de descoberta mostra 'N dispositivo(s) compatível(is) encontrados no HID' e o "
+        "estado vazio 'nenhum dispositivo compatível encontrado'; não há tela de conexão/boas-vindas")),
     (r"2\.4G|蓝牙|Bluetooth|无线|Wireless|pairing|接收器|Standby|待机|8K|8k", ("MISSING", None,
      "nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio")),
     (r"个人作品库|暂无作品|跳转页码|预览$|^Preview$", ("OUT_OF_SCOPE", None,
@@ -1541,8 +1545,13 @@ RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_R
     (r"拓展字符|Extended Characters", ("PARTIAL", ours("usage.rs", "Símbolos"),
                                        "nosso catálogo tem letras/dígitos/símbolos ASCII; sem conjunto estendido")),
     (r"^按键$|^Key$|^按键\d$|^Key \d$", ("COVERED", ours("keyboard.rs", "Tecla {slot}"), None)),
-    (r"^已选择按键$|Selected Key|^已选择$|^Selected$", ("PARTIAL", ours("keyboard.rs", "Nenhuma tecla selecionada"),
-                                                        "a tecla atual aparece com slot e nome; sem painel 'selected'")),
+    (r"^已选择按键$|Selected Key", ("PARTIAL", ours(
+        "keyboard.rs", "Nenhuma tecla selecionada"),
+        "a tecla do cursor aparece com slot e nome e, com grupo, a barra mostra 'N teclas "
+        "selecionadas · cursor na tecla X'; não há painel 'selected' separado")),
+    (r"^已选择$|^Selected$", ("COVERED", ours("keyboard.rs", "\"selecionada\""),
+        "a legenda marca 'selecionada' e a barra mostra 'N teclas selecionadas · cursor na "
+        "tecla X'; o conjunto inteiro é pintado com a cor de seleção")),
     (r"禁用按键|Disable Key|禁用鼠标|Disable Mouse|按键已禁用|this key is disabled|"
      r"default function has been modified|该按键的默认功能已被修改|Highlighting indicates",
      ("COVERED", ours("keyboard.rs", "desabilitada"),
@@ -1557,8 +1566,9 @@ RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_R
     # keymap, 0x65 no magnético). O que continua fora é a aba 'Quick Remap' com esse
     # nome e o modo 'Switch (Hold)' do TGL, que não tem forma de fio no codec.
     (r"快捷改键|Quick Remap", ("PARTIAL", ours("keyboard.rs", "Teclas avançadas (DKS, MT, TGL"),
-      "não há aba 'Quick Remap' com esse nome: o rebind é por slot na aba Teclado e o grupo "
-      "de duas teclas mora no cartão SnapKey/MDS de Teclas avançadas")),
+      "não há aba 'Quick Remap' com esse nome: o rebind é por slot na aba Teclado (e a seleção "
+      "múltipla aplica a escolha ao grupo no rascunho), e o grupo de duas teclas mora no cartão "
+      "SnapKey/MDS de Teclas avançadas")),
     (r"请选择不同的按键|Please select different keys", ("COVERED", ours(
         "snapkey_page.rs", "um grupo precisa de duas teclas diferentes"),
       "duas posições iguais são recusadas antes do frame (SnapKeyError::SameKey) e o motivo "
@@ -1611,10 +1621,21 @@ RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_R
      r"Unsaved modifications|未保存的修改|未保存请同步", ("PARTIAL", ours(
          "keyboard.rs", "Alterações pendentes"),
          "mostramos o estado 'alterações pendentes'; sem contador de slots cheios")),
-    (r"^全选$|^Select All$|^拖选$|Drag Select|^取消全选$|^取消选择$|按键选择方式|Key Selection Method|"
-     r"^所有按键$|^All Keys$|^未选择按键$|No Key Selected|^keys$|^个按键$|Gray|^Selected$",
-     ("PARTIAL", ours("keyboard.rs", "Nenhuma tecla selecionada"),
-      "seleção é uma tecla por clique na grade; sem seleção múltipla/arraste")),
+    # Seleção múltipla/arraste: o conjunto vive em selection.rs; a grade só
+    # aplica a escolha ao grupo no rascunho, nada aqui escreve na placa.
+    (r"^拖选$|Drag Select|^按键选择方式$|Key Selection Method", ("COVERED", ours_symbol(
+        "selection.rs", "pub fn keys_in_rect"),
+      "arrastar um retângulo seleciona toda tecla que ele toca (keys_in_rect) e Shift+clique "
+      "alterna uma tecla; 'Aplicar às N selecionadas' grava a escolha no rascunho do grupo "
+      "(keyboard.rs::select_rect/apply_choice_to_selection)")),
+    (r"^未选择按键$|No Key Selected|^个按键$|^keys$", ("COVERED", ours(
+        "keyboard.rs", "teclas selecionadas  ·"),
+      "a barra mostra '{N} teclas selecionadas · cursor na tecla X' com o grupo e "
+      "'Nenhuma tecla selecionada' quando o conjunto está vazio")),
+    (r"^所有按键$|^All Keys$|^全选$|^Select All$|^取消全选$|Cancel All Selection|^取消选择$|Cancel Selection",
+     ("PARTIAL", ours("keyboard.rs", "Aplicar às"),
+      "não há item 'All Keys'/'selecionar todas' nem 'cancelar seleção': o conjunto cresce por "
+      "Shift+clique ou retângulo, um clique simples substitui e a troca de perfil limpa")),
     (r"^确认$|^确定$|^Confirm$|Confirm changes", ("COVERED", ours("keyboard.rs", "Confirmar"), None)),
     (r"^取消$|^Cancel$", ("COVERED", ours("confirm.rs", "Cancelar"), None)),
     (r"^继续$|^Continue$", ("MISSING", None, "não há diálogo em etapas que precise de 'continuar'")),
@@ -1625,7 +1646,9 @@ RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_R
     (r"^删除$|^Delete$|删除成功|Delete Success|删除失败|Delete Failed|删除所有帧|Delete All Frames",
      ("PARTIAL", ours("macro_page.rs", "Apagar macro…"), "apagar existe para macro/arquivo; sem apagar genérico")),
     (r"^添加$|^Add$|添加编辑|Add/Edit|^Add Frame$|^Remove Frame$|^Copy Previous Frame$", ("PARTIAL", ours(
-        "screen_page.rs", "Listar quadros"), "adicionar existe como carregar quadro/arquivo, sem 'add' genérico")),
+        "screen_page.rs", "Importar para a prancheta"),
+        "adicionar existe como '＋ quadro' e 'Importar para a prancheta' (PNG/BMP/GIF no "
+        "rascunho por tecla); sem 'add' genérico")),
     (r"^修改$|^Modify$|^编辑$|^Edit$|^撤回$|^Undo$|^恢复$|^Redo$", ("PARTIAL", ours(
         "keyboard.rs", "Nova tecla"), "editar = escolher outro valor no slot; sem desfazer/refazer de edição")),
     (r"^重命名$|Rename|^名称$|^Name$|^名称不能为空$|Name cannot be empty|^系统名称$", ("PARTIAL", ours(
@@ -1651,8 +1674,16 @@ RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_R
         "(CollapsingHeader) da grade Fn")),
     (r"^退出$|^Exit$|^关闭$|^Close$|Confirm close|Temporarily unavailable", ("MISSING", None,
                                                                             "fechar a janela é do SO; sem diálogo de saída")),
-    (r"^高$|^High$|^低$|^Low$|^中$|^Medium$|^暗$|^Dark$|^亮$|^Bright$|^慢$|^Slow$|^快$|^Fast$",
-     ("PARTIAL", ours("mouse.rs", "ligado"), "há níveis numéricos por campo; sem escala qualitativa alta/baixa")),
+    # Escala qualitativa: os três degraus são atalhos para o MESMO valor numérico
+    # do controle ao lado (qualitative.rs); brilho/velocidade seguem numéricos.
+    (r"^高$|^High$|^低$|^Low$|^中$|^Medium$", ("COVERED", ours_symbol(
+        "qualitative.rs", "pub enum Level"),
+      "Baixa/Média/Alta marcam o ponto de perfil, debounce, report rate, RT e háptico, sempre "
+      "com o número ao lado; NOTE diz que é atalho para o mesmo valor, não tabela do fornecedor")),
+    (r"^暗$|^Dark$|^亮$|^Bright$|^慢$|^Slow$|^快$|^Fast$", ("PARTIAL", ours_symbol(
+        "light_page.rs", "pub enum LightField"),
+      "brilho e velocidade continuam campos numéricos da aba Iluminação (LightField); a escala "
+      "Baixa/Média/Alta cobre perfil, debounce, report rate, RT e háptico, não esses dois")),
     (r"^无$|^None$", ("COVERED", ours(
         "light_page.rs", "Nenhuma"),
         "a opção 'nenhuma' existe como botão 'Nenhuma' que limpa a cor por tecla na aba Iluminação")),
@@ -1688,8 +1719,8 @@ RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_R
       "Notice::refused/io_failed/diverged com o NoticeCode quando não; a área vem de Domain")),
     (r"读取成功|Read successfully|读取自定义层|Read from Custom Layer", ("PARTIAL", ours(
         "keyboard.rs", "Ler da placa"),
-      "não há leitura da camada custom da tela nem toast de leitura: o único read é 'Ler da "
-      "placa' do keymap, que mostra o resultado na grade em vez de confirmar com uma mensagem")),
+      "a camada custom do painel não é lida: 'Ler da placa' é só o keymap, que mostra o "
+      "resultado na grade; o import da aba Tela pinta o rascunho por tecla, não faz leitura")),
     (r"请稍候|Please wait|加载失败|Load Failed|保存失败|Please save after editing", ("PARTIAL", ours(
         "app.rs", "placa(s) encontrada(s)"), "status de espera/erro existe na barra; sem overlay de carregamento")),
     (r"^Fixed$|^固定$", ("PARTIAL", ours("keyboard.rs", "duas funções numa tecla"), "modo 'fixed' só é decodificado")),
@@ -1737,7 +1768,8 @@ RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_R
      r"画笔|橡皮擦|画板|Drawing Board|清空当前帧|删除所有帧|自动补帧|自动生成帧|Save Image|Save Animation|"
      r"Image Name|Animation Name|New Image|New Animation|静态图层|动态图层|Static Layer|Dynamic Layer",
      ("PARTIAL", ours("screen_page.rs", "Enviar animação…"),
-      "a tela envia quadros PNG/JPEG/GIF de arquivo; a prancha de desenho da tela (pincel, "
+      "a tela envia quadros PNG/JPEG/GIF de arquivo e a prancheta por tecla importa PNG/BMP/GIF "
+      "para o rascunho (prancheta_import::load/apply); a prancha de desenho da TELA (pincel, "
       "borracha, quadros pintados) não existe")),
     (r"循环播放|Loop Playback|^Loop$|播放方式|Playback Method|切换播放|Switch Playback|"
      r"屏幕播放方式|Screen Playback Mode|Click to Switch", ("PARTIAL", ours(
@@ -1834,10 +1866,13 @@ RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_R
      r"File Name|File Description|Select Photo|^路径", ("COVERED", ours("localsettings_page.rs", "Exportar cópia"), None)),
     (r"^关于$|About|^版本$|^Version$|App Version|Driver Version|APP版本|驱动版本|FPGA|固件版本",
      ("PARTIAL", ours("about_page.rs", "versão {}"), "a página Sobre mostra versão/stack; sem versões de app/driver")),
+    (r"Searching for Devices|设备搜索中", ("COVERED", ours("app.rs", "procurando placas HID"),
+      "a busca é um Job na barra ('procurando placas HID') e termina no painel de descoberta, "
+      "que conta os pares compatíveis (discovery::summary); nenhum transporte é aberto")),
     (r"设置完成之后|Please click the save button|读取设备配置加载|Reading device configuration|"
-     r"初始化|Initializing|连接设备|Connecting device|自动连接|auto connecting|Searching for Devices|"
-     r"设备搜索中|Detected device|欢迎使用", ("PARTIAL", ours("app.rs", "placa(s) encontrada(s)"),
-                                          "a barra mostra descoberta/leitura em andamento; sem overlay de inicialização")),
+     r"初始化|Initializing|连接设备|Connecting device|自动连接|auto connecting|"
+     r"Detected device|欢迎使用", ("PARTIAL", ours_symbol("discovery.rs", "pub fn panel"),
+                                          "o painel de descoberta só enumera o HID; a leitura e a escrita viram Job na barra, sem overlay de conexão/inicialização (nada conecta sozinho)")),
     (r"^主页$|^Home$", ("COVERED", ours("app.rs", "Teclado · layout"), None)),
 
     # ---------------- leftovers: explicit, read one by one ----------------

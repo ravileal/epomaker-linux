@@ -1055,7 +1055,9 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
             return "OUT_OF_SCOPE", LANG_DECISION, None
         if R_CTXMENU.search(body):
             return anchored("PARTIAL",
-                            "menu de contexto do slot: nosso editor atribui por seletor, sem arrastar/selecionar",
+                            "menu de contexto do slot: a grade seleciona por clique, Shift+clique "
+                            "e retângulo (selection::Selection/keys_in_rect) e o menu ⋮ aplica a "
+                            "ação ao grupo; não há menu flutuante no canvas nem 'selecionar todas'",
                             *SHELL_ANCHOR)
         if R_CALIB.search(body):
             if "磁轴按键校准数组" in body and "显示行程校准弹窗" not in body:
@@ -1275,9 +1277,10 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
                     "os quadros vêm de arquivo/GIF e vão direto para a confirmação", None)
         if R_SCREEN_BOARD.search(body):
             return anchored("PARTIAL",
-                            "a tela carrega quadros de arquivo/GIF; a prancha de desenho (pincel, "
-                            "borracha e quadros pintados) não existe — a única superfície de "
-                            "pintura é a grade de LEDs do editor por tecla",
+                            "a tela carrega quadros de arquivo/GIF e a prancheta por tecla importa "
+                            "PNG/BMP/GIF para o rascunho (prancheta_import); a prancha de desenho "
+                            "da TELA (pincel, borracha e quadros pintados) não existe — a única "
+                            "superfície de pintura é a grade de LEDs do editor por tecla",
                             "screen_page.rs", "perkey_card")
         if R_GIF.search(body):
             return anchored("COVERED",

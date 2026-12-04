@@ -8,18 +8,18 @@ Documento gerado por `tools/merge-coverage.py` a partir dos oito JSONL de `re/an
 
 | status | itens |
 |---|---:|
-| COVERED | 2341 |
-| PARTIAL | 560 |
+| COVERED | 2352 |
+| PARTIAL | 549 |
 | MISSING | 158 |
 | OUT_OF_SCOPE | 941 |
 
-Lacuna real (**MISSING + PARTIAL**): **718** itens (158 MISSING + 560 PARTIAL), **23.5%** do total sem os OUT_OF_SCOPE (718/3059).
+Lacuna real (**MISSING + PARTIAL**): **707** itens (158 MISSING + 549 PARTIAL), **23.1%** do total sem os OUT_OF_SCOPE (707/3059).
 
 ## Por arquivo (8 camadas)
 
 | arquivo | JSONL | total | COVERED | PARTIAL | MISSING | OUT_OF_SCOPE |
 |---|---|---:|---:|---:|---:|---:|
-| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 615 | 218 | 132 | 624 |
+| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 626 | 207 | 132 | 624 |
 | ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 315 | 56 | 14 | 214 |
 | service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 33 | 6 | 0 | 57 |
 | format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 26 | 14 | 1 | 22 |
@@ -43,7 +43,7 @@ Lacuna real (**MISSING + PARTIAL**): **718** itens (158 MISSING + 560 PARTIAL), 
 | serialvalid | 16 | 6 | 6 | 0 | 4 |
 | service | 96 | 33 | 6 | 0 | 57 |
 | ui-component | 599 | 315 | 56 | 14 | 214 |
-| ui-string | 1589 | 615 | 218 | 132 | 624 |
+| ui-string | 1589 | 626 | 207 | 132 | 624 |
 | validation | 17 | 10 | 6 | 1 | 0 |
 | wire | 285 | 17 | 240 | 9 | 19 |
 
@@ -175,8 +175,8 @@ Lacuna real (**MISSING + PARTIAL**): **718** itens (158 MISSING + 560 PARTIAL), 
 - `string.read_current_config` (Read Current Config) — recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos
 - `string.reload` (Reload) — não há recarga de página: o app é nativo, não web
 - `string.reset_lighting` (Reset Lighting) — não há reset de iluminação; os presets só copiam valores para o formulário
-- `string.restore_factory_settings` (Restore Factory Settings) — sem comando de reset de fábrica nesta GUI
-- `string.restoring_factory_settings_please_do_not_touch_the_device` (Restoring factory settings, please do not touch the device) — sem comando de reset de fábrica nesta GUI
+- `string.restore_factory_settings` (Restore Factory Settings) — a guarda restaura só a tecla (Restore Key, [0x0A 0x02]); reset de fábrica do mapa/iluminação inteiro não existe nesta GUI
+- `string.restoring_factory_settings_please_do_not_touch_the_device` (Restoring factory settings, please do not touch the device) — a guarda restaura só a tecla (Restore Key, [0x0A 0x02]); reset de fábrica do mapa/iluminação inteiro não existe nesta GUI
 - `string.retry` (Retry) — não há recarga de página: o app é nativo, não web
 - `string.save_dynamic_light_effect` (Save Dynamic Light Effect) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
 - `string.save_static_light_effect` (Save Static Light Effect) — não há editor de efeito salvo: a aba monta um SET_LEDPARAM a partir do formulário, sem biblioteca de efeitos
