@@ -348,6 +348,8 @@ pub(crate) struct SettingsPage {
     pub(crate) family_guess: Option<((u16, u16), profile_presets::FamilyGuess)>,
     /// Cached `polling_hz` range for the selected pair.
     pub(crate) rates_cache: Option<((u16, u16), Vec<royuan_codec::read::ReportRate>)>,
+    /// O painel de conexão (função 0x0E) dentro da aba.
+    pub(crate) wireless: crate::wireless_page::WirelessPanel,
 }
 
 impl Default for SettingsPage {
@@ -363,6 +365,7 @@ impl Default for SettingsPage {
             preset_preview: None,
             family_guess: None,
             rates_cache: None,
+            wireless: crate::wireless_page::WirelessPanel::default(),
         }
     }
 }
@@ -930,6 +933,10 @@ impl GuiApp {
                 .small()
                 .color(p.warn),
             );
+            ui.add_space(6.0);
+            // A conexão continua visível: as leituras são GETs e a escrita diz
+            // por que está travada.
+            self.wireless_card(ui, &board, family);
             return;
         }
 
@@ -1422,6 +1429,8 @@ impl GuiApp {
         }
 
         ui.add_space(6.0);
+        self.wireless_card(ui, &board, family);
+
         if view.source == Source::Capture {
             ui.label(
                 RichText::new(

@@ -81,10 +81,14 @@ impl GuiApp {
                     let landed = outcome.verdict == Verdict::Landed;
                     if landed {
                         self.upsert_macro_row(slot);
+                        // O conjunto é o "scheme" global do fornecedor: o slot
+                        // conferido entra nele, não é um arquivo por macro.
+                        let slots = self.pages.macro_page.macro_rows.len();
                         self.note(
                             true,
                             format!(
-                                "macro {slot} confirmado por leitura ({} bytes comparados)",
+                                "{} ({} bytes comparados)",
+                                crate::macro_page::scheme_saved(slot, slots),
                                 outcome.compared
                             ),
                         );
@@ -639,6 +643,68 @@ impl GuiApp {
             }
             Msg::RemapWritten(Err(error)) => {
                 self.note(false, format!("escrita do botão falhou: {error}"));
+            }
+            Msg::WirelessSlot(Ok((profile, slot, bytes))) => {
+                let panel = &mut self.pages.settings.wireless;
+                panel.before = Some((profile, slot, bytes));
+                let label = royuan_codec::wireless::ConnectionFunction::decode(bytes)
+                    .map(|function| function.label())
+                    .unwrap_or_else(|| format!("outra função ({})", frame::hex(&bytes)));
+                self.note(
+                    true,
+                    format!(
+                        "perfil {} tecla {slot} lida: {label} · bytes {}",
+                        profile + 1,
+                        frame::hex(&bytes)
+                    ),
+                );
+            }
+            Msg::WirelessSlot(Err(error)) => {
+                self.note(false, format!("leitura do slot falhou: {error}"));
+            }
+            Msg::WirelessStatus(Ok(code)) => {
+                self.pages.settings.wireless.status = Some(Ok(code));
+                let label = royuan_codec::wireless::ConnectionStatus { code }
+                    .label()
+                    .unwrap_or("sem nome no fornecedor");
+                self.note(
+                    true,
+                    format!("status 0x8F lido: byte de conexão {code} ({label})"),
+                );
+            }
+            Msg::WirelessStatus(Err(error)) => {
+                self.pages.settings.wireless.status = Some(Err(error.clone()));
+                self.note(false, format!("status 0x8F falhou: {error}"));
+            }
+            Msg::WirelessSent(Ok((outcome, plan))) => {
+                match &outcome.verdict {
+                    Verdict::Landed => self.note(
+                        true,
+                        format!(
+                            "tecla {}: leitura de volta confere, a função {} está no slot",
+                            plan.slot,
+                            plan.after_label()
+                        ),
+                    ),
+                    Verdict::Mismatch(mismatch) => self.note(
+                        false,
+                        format!(
+                            "tecla {}: a leitura de volta não confere — esperado {}, lido {}",
+                            plan.slot,
+                            frame::hex(&mismatch.expected),
+                            frame::hex(&mismatch.got)
+                        ),
+                    ),
+                    Verdict::Failed(error) => {
+                        self.note(false, format!("tecla {}: {error}", plan.slot))
+                    }
+                    Verdict::Simulated => self.note(true, "dry-run: nada foi enviado"),
+                    Verdict::Canceled => self.note(true, "cancelado; nada confirmado"),
+                }
+                self.pages.settings.wireless.last = Some((plan, outcome));
+            }
+            Msg::WirelessSent(Err(error)) => {
+                self.note(false, format!("escrita do slot de conexão falhou: {error}"));
             }
             Msg::RecoilRead(Ok((gun, bullets))) => {
                 match self.pages.recoil.apply_read(gun, bullets) {

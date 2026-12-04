@@ -577,7 +577,109 @@ KEYCODE_UNITS: dict[tuple[str, int, str, int], dict] = {
 }
 
 
-# ------------------------------------------------------------------ parse do fonte
+# ----------------------------------------- contadores, ajustes e esquemas locais
+# Unidades das páginas que a onda "contadores de teste / catálogo de switch /
+# ajustes / esquemas nomeados" entregou. Cada veredito é medido pelo que a
+# unidade PEDE (agulha `ev` no corpo) e aponta para o símbolo nosso de hoje
+# (fn|sym), resolvido a cada extração. O que a unidade pede e não existe NÃO
+# herda o COVERED da tela.
+WAVE_UNITS: dict[tuple[str, int, str, int], dict] = {
+    # ------------------------------------------------ teste de teclado (a49e14af)
+    # A página do fornecedor mistura três coisas: o teste em si (keydown, APM,
+    # ação por tecla), o som de clique (Audio) e um bloco de ferramentas web
+    # ('推荐工具与服务'). O nosso teste evdev cobre as duas primeiras colunas de
+    # dados; o som e o quiosque de links ficam declarados como ausentes.
+    ("a49e14af.js", 3, "it", 1): {
+        "ev": "actionTimes",
+        "status": "PARTIAL",
+        "reason": "página de teste de teclado: eventos crus e os contadores (APM, total "
+                  "de ações, teclas testadas, perfil, último valor) existem no teste "
+                  "evdev; o som de clique e o bloco '推荐工具与服务' (ferramentas web de "
+                  "terceiro embutidas) não são reproduzidos",
+        "anchor": ("fn", "keytest_page.rs", "counters"),
+    },
+    # ------------------------------------------------ teste de mouse (index:2990)
+    ("index.e985458e.js", 2990, "(anonymous)", 1): {
+        "ev": "abnormalDoubleClick",
+        "status": "COVERED",
+        "reason": "cartão de botão do teste: pressões, solturas, menor intervalo, "
+                  "estado pressionado e anomalia de duplo clique, todos derivados do "
+                  "fluxo evdev (inputstats::ButtonStat)",
+        "anchor": ("fn", "mousetest_page.rs", "clicks"),
+    },
+    ("index.e985458e.js", 2990, "at", 1): {
+        "ev": "按键音效",
+        "status": "MISSING",
+        "reason": "som de clique do teste (liga/desliga efeito sonoro): nossa página de "
+                  "teste é silenciosa — não abre áudio nem tem o botão de som",
+        "anchor": None,
+    },
+    # ------------------------------------------------ ajustes (df3ca5f3 其他设置)
+    # Ht = painel '其他设置': debounce, keyboard report rate, baixo consumo e os
+    # quatro temporizadores de sleep (2.4G/BT, fechar luz e sleep profundo).
+    ("df3ca5f3.js", 6, "Ht", 1): {
+        "ev": "isSupportReportRate",
+        "status": "COVERED",
+        "reason": "aba Ajustes: debounce, report rate do teclado (faixa do registro, "
+                  "0x03/0x83) e os quatro temporizadores de sleep (0x11); o toggle de "
+                  "baixo consumo é o power save da aba Iluminação (leitura 0x85 no gen2, "
+                  "escrita 0x06 no yc500)",
+        "anchor": ("fn", "settings_page.rs", "settings_tab"),
+    },
+    ("df3ca5f3.js", 4, "vt", 1): {
+        "ev": "supportedSwitchTypes",
+        "status": "COVERED",
+        "reason": "tipo de switch por tecla: a faixa sai de switchTypes do registro "
+                  "(switch_type::catalog_for_pair/classify, keygrid::switch_strip) e o "
+                  "catálogo do fornecedor tem navegador próprio (switch_catalog::SWITCHES, "
+                  "20 entradas com busca e grupos de fabricante)",
+        "anchor": ("fn", "switch_type.rs", "catalog_for_pair"),
+    },
+    # ------------------------------------------------ esquemas locais (db54e144)
+    # A página '本地配置' lista os esquemas salvos: renomear, descrever, apagar,
+    # gravar na placa. O nosso cartão 'Esquemas nomeados' cobre a lista e o
+    # rascunho local com autosave; a gravação na placa continua na aba Ajustes.
+    ("db54e144.js", 1, "ne", 1): {
+        "ev": "allConfigsInDb",
+        "status": "PARTIAL",
+        "reason": "lista de esquemas nomeados (SchemaStore): cria, seleciona, renomeia "
+                  "até 20 caracteres, descreve e apaga com autosave; o esquema é rascunho "
+                  "local e não tem a ação 'gravar na placa' que o ícone do fornecedor tem",
+        "anchor": ("fn", "localsettings_page.rs", "schemas_card"),
+    },
+    ("db54e144.js", 1, "render", 1): {
+        "ev": "state_localConfigPage",
+        "status": "COVERED",
+        "reason": "renomear no lugar: o campo 'nome' do esquema grava ao sair do campo, "
+                  "limitado a NAME_LIMIT (localschemas::name_error/truncate_name)",
+        "anchor": ("fn", "localsettings_page.rs", "schemas_card"),
+    },
+    ("db54e144.js", 1, "render", 2): {
+        "ev": "handleWriteConfig",
+        "status": "PARTIAL",
+        "reason": "gravar o esquema na placa: a escrita por campo existe na aba Ajustes "
+                  "(um frame por knob, com confirmação e dry-run) e na importação de "
+                  "arquivo; não há botão que aplique o esquema nomeado de uma vez",
+        "anchor": ("fn", "settings_page.rs", "execute_setting_batch"),
+    },
+    ("db54e144.js", 1, "render", 3): {
+        "ev": "CONFIG_NEW_BUFFER",
+        "status": "COVERED",
+        "reason": "apagar esquema: o botão 'remover' da linha apaga e autosalva "
+                  "(SchemaStore::remove + autosave_schemas)",
+        "anchor": ("fn", "localsettings_page.rs", "schemas_card"),
+    },
+    ("db54e144.js", 1, "render", 4): {
+        "ev": "isOpen",
+        "status": "COVERED",
+        "reason": "menu de ações do item: as ações são botões da própria linha "
+                  "(selecionar e remover), sem menu flutuante",
+        "anchor": ("fn", "localsettings_page.rs", "schemas_card"),
+    },
+}
+
+
+# ---------------------------------------------------------------------- parse do fonte
 
 def rust_anchor(file: str, fn: str) -> str | None:
     """Linha do símbolo `fn <nome>` em `file`, calculada a cada extração."""
@@ -702,6 +804,18 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
     chunk, body = u["file"], u["body"]
 
     if (entry := KEYCODE_UNITS.get((chunk, u["line"], u["name"], u["ordinal"]))) is not None:
+        return anchor_status(entry["status"], entry["reason"], entry["anchor"])
+
+    if (entry := WAVE_UNITS.get((chunk, u["line"], u["name"], u["ordinal"]))) is not None:
+        # A agulha `ev` prende o veredito à unidade certa: se o bundle mudar e
+        # esta linha/nome passar a ser outra função, a linha cai para MISSING em
+        # vez de carregar um veredito alheio.
+        if entry["ev"] not in body:
+            return ("MISSING",
+                    f"a unidade não contém mais {entry['ev']!r}: o bundle mudou de forma",
+                    None)
+        if entry["anchor"] is None:
+            return entry["status"], entry["reason"], None
         return anchor_status(entry["status"], entry["reason"], entry["anchor"])
 
     if chunk in DECISION_CHUNKS:
@@ -1003,6 +1117,12 @@ def main() -> int:
         unit = bykey.get(key)
         if unit is None:
             remap_errors.append(f"veredito órfão de keycode: {key}")
+        elif entry["ev"] not in unit["body"]:
+            remap_errors.append(f"evidência sumiu: {key} não contém {entry['ev']!r}")
+    for key, entry in WAVE_UNITS.items():
+        unit = bykey.get(key)
+        if unit is None:
+            remap_errors.append(f"veredito órfão da onda: {key}")
         elif entry["ev"] not in unit["body"]:
             remap_errors.append(f"evidência sumiu: {key} não contém {entry['ev']!r}")
     if remap_errors:

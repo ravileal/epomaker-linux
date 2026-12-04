@@ -1946,6 +1946,13 @@ impl GuiApp {
         if want_plan {
             self.open_confirm_for_magnetic();
         }
+        let status_line = self
+            .pages
+            .magnetic
+            .last
+            .as_ref()
+            .and_then(|(_, outcome)| crate::magnetic_status::line_for_verdict(&outcome.verdict));
+        crate::magnetic_status::card(ui, &theme, status_line);
         magnetic_outcome_ui(ui, &theme, self.pages.magnetic.last.as_ref());
     }
 

@@ -203,6 +203,8 @@ pub(crate) enum ConfirmAction {
     Remap(RemapPlan),
     /// A recoil table and, when bound, the button that fires it.
     Recoil(RecoilPlan),
+    /// One connection slot (`0x0E`) — link or pairing, a normal slot write.
+    Wireless(crate::wireless_page::WirelessPlan),
     DeleteMacro {
         slot: u8,
     },
@@ -264,6 +266,13 @@ pub(crate) enum Msg {
     MagnetSent(Result<(crate::calibration_page::MagnetOutcome, crate::calibration_page::MagnetPlan), String>),
     RemapRead(Result<[ch585_codec::buttons::ButtonFunction; crate::remap_page::BUTTONS], String>),
     RemapWritten(Result<(RemapOutcome, RemapPlan), String>),
+    /// Um slot do keymap lido para o painel de conexão (`0x8A`/`0x89`):
+    /// `(perfil, tecla, bytes)`.
+    WirelessSlot(Result<(u8, u8, [u8; 4]), String>),
+    /// O byte de conexão do `0x8F`, cru.
+    WirelessStatus(Result<u8, String>),
+    /// Um slot write da função `0x0E` e a releitura.
+    WirelessSent(Result<(Outcome, crate::wireless_page::WirelessPlan), String>),
     /// A `0x89` read of one gun's recoil table.
     RecoilRead(Result<(u8, Vec<ch585_codec::recoil::Bullet>), String>),
     RecoilWritten(Result<(RecoilOutcome, RecoilPlan), String>),
@@ -1472,9 +1481,10 @@ impl GuiApp {
             ConfirmAction::Magnet(plan) => self.execute_magnet_plan(plan),
             ConfirmAction::Remap(plan) => self.execute_remap_write(plan),
             ConfirmAction::Recoil(plan) => self.execute_recoil_write(plan),
+            ConfirmAction::Wireless(plan) => self.wireless_execute(plan),
             ConfirmAction::DeleteMacro { slot } => match self.forget_macro(slot) {
                 Ok(text) => self.note(true, text),
-                Err(error) => self.note(false, error),
+                Err(error) => self.note(false, crate::macro_page::delete_failure(slot, &error)),
             },
             ConfirmAction::Restore {
                 preview,
@@ -1935,6 +1945,12 @@ pub(crate) fn confirm_view_macro(plan: &MacroWritePlan) -> ConfirmView {
         );
     for (page, hex) in plan.frame_hexes().iter().enumerate() {
         view = view.frame(format!("página {page}: {hex}"));
+    }
+    // O fornecedor pede confirmação quando o esquema tem teclas não soltas
+    // ("Warning! The recorded scheme has unreleased keys"); o balanço é o
+    // mesmo que o backup já exige, aplicado aos bytes deste slot.
+    if let Some(warning) = crate::macro_page::balance_warning(&plan.bytes) {
+        view = view.note(warning);
     }
     view
 }

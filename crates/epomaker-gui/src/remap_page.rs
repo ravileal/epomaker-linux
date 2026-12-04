@@ -38,9 +38,27 @@ pub fn presets() -> Vec<ButtonFunction> {
         ButtonFunction::ProfileCycle,
         ButtonFunction::ProfileUp,
         ButtonFunction::ProfileDown,
+        // 枪械切换 (Gun Switch) — `16 01|02|03 00 00`, presente no
+        // ch585-codec (`ButtonFunction::GunSwitch`).
+        ButtonFunction::GunSwitch {
+            step: ch585_codec::buttons::GunStep::Plus,
+        },
+        ButtonFunction::GunSwitch {
+            step: ch585_codec::buttons::GunStep::Minus,
+        },
+        ButtonFunction::GunSwitch {
+            step: ch585_codec::buttons::GunStep::Cycle,
+        },
         ButtonFunction::Disabled,
     ]
 }
+
+/// O microfone **não existe** no `ch585-codec`: nem o keymapper do bundle
+/// (`rN`/`eN`) nem a tabela de funções publicam um código de microfone. A tela
+/// declara a ausência; não monta um byte "parecido".
+pub const MICROPHONE_ABSENT: &str =
+    "Microfone: ausente — o ch585-codec não modela função de microfone (nenhum código em \
+     rN/eN nem na tabela do fornecedor), então este app não oferece o controle.";
 
 /// Nome do botão pela posição, sem inventar a função que ele tem.
 pub fn button_name(index: usize) -> String {
@@ -802,6 +820,11 @@ impl GuiApp {
                 }
             }
         });
+        ui.label(
+            RichText::new(MICROPHONE_ABSENT)
+                .size(theme.type_scale.micro)
+                .color(p.warn),
+        );
         let Some(selected) = self.pages.remap.drafts.map(|drafts| drafts[current]) else {
             return;
         };
@@ -1359,5 +1382,33 @@ mod tests {
         fixture.fixture();
         assert_eq!(fixture.source, Source::Capture);
         assert_eq!(fixture.map.expect("mapa de exemplo")[0], ButtonFunction::Left);
+    }
+
+    #[test]
+    fn the_gun_switch_presets_use_the_ch585_bytes_and_the_microphone_is_absent() {
+        let gun: Vec<ButtonFunction> = presets()
+            .into_iter()
+            .filter(|function| matches!(function, ButtonFunction::GunSwitch { .. }))
+            .collect();
+        assert_eq!(gun.len(), 3, "as três direções do Gun Switch");
+        for (function, step) in gun.iter().zip([
+            ch585_codec::buttons::GunStep::Plus,
+            ch585_codec::buttons::GunStep::Minus,
+            ch585_codec::buttons::GunStep::Cycle,
+        ]) {
+            assert_eq!(*function, ButtonFunction::GunSwitch { step });
+            assert_eq!(
+                function.encode(),
+                [0x16, step.code(), 0x00, 0x00],
+                "枪械切换 usa o grupo 22"
+            );
+        }
+        assert!(MICROPHONE_ABSENT.contains("ausente"));
+        assert!(
+            !presets()
+                .iter()
+                .any(|function| function.label().to_lowercase().contains("microfone")),
+            "o microfone não pode aparecer como preset se o codec não o tem"
+        );
     }
 }

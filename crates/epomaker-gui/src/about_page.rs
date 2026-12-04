@@ -3,11 +3,11 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
-/// The two absences the About page states as decisions, not as pending work.
+/// The three absences the About page states as decisions, not as pending work.
 ///
 /// A test reads this table, so the reasons cannot quietly disappear from the
 /// screen.
-pub(crate) const OUT_OF_SCOPE: [(&str, &str); 2] = [
+pub(crate) const OUT_OF_SCOPE: [(&str, &str); 3] = [
     (
         "Conta e galeria",
         "não existe nuvem: o app oficial guarda perfis e imagens numa conta do fornecedor; aqui \
@@ -18,6 +18,12 @@ pub(crate) const OUT_OF_SCOPE: [(&str, &str); 2] = [
         "seria entrar no bootloader da placa (0x7F, 0xF8, 0x30 e 0xBA de OTA); um erro nesse \
          caminho deixa a placa sem firmware — risco de brick. Não oferecemos esse modo, nem \
          escondido atrás do switch avançado.",
+    ),
+    (
+        "Aparência clara/escura",
+        "não há seletor de tema: o app oficial tem só o tema claro (DESIGN.md §9 diz que não \
+         existe tema escuro), e esta janela implementa exatamente essa paleta. Um seletor aqui \
+         seria um botão que não muda nada, então ele não aparece.",
     ),
 ];
 
@@ -102,7 +108,7 @@ impl GuiApp {
             ui,
             &theme,
             "Fora de escopo (por decisão)",
-            Some("duas ausências que não são esquecimento"),
+            Some("três ausências que não são esquecimento"),
             |ui| {
                 for (name, reason) in OUT_OF_SCOPE {
                     ui.horizontal(|ui| {

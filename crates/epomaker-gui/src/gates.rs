@@ -158,6 +158,8 @@ pub(crate) enum PlanKind<'a> {
     Sled,
     /// The yc500 power-save byte (`SET_KBOPTION 0x06`, byte 4).
     PowerSave,
+    /// Uma função de conexão `0x0E` gravada num slot (link ou pareamento).
+    Wireless,
 }
 
 impl PlanKind<'_> {
@@ -200,7 +202,8 @@ pub(crate) fn can_send(
         | PlanKind::Remap
         | PlanKind::Recoil
         | PlanKind::Sled
-        | PlanKind::PowerSave => Ok(()),
+        | PlanKind::PowerSave
+        | PlanKind::Wireless => Ok(()),
     }
 }
 

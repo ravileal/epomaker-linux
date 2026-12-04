@@ -124,12 +124,15 @@ mod tests {
     }
 
     #[test]
-    fn the_about_page_declares_the_two_absences_by_scope() {
+    fn the_about_page_declares_the_three_absences_by_scope() {
         let names: Vec<&str> = crate::about_page::OUT_OF_SCOPE
             .iter()
             .map(|(name, _)| *name)
             .collect();
-        assert_eq!(names, ["Conta e galeria", "Modo de recuperação"]);
+        assert_eq!(
+            names,
+            ["Conta e galeria", "Modo de recuperação", "Aparência clara/escura"]
+        );
         let reasons: Vec<&str> = crate::about_page::OUT_OF_SCOPE
             .iter()
             .map(|(_, reason)| *reason)
@@ -141,6 +144,10 @@ mod tests {
         assert!(
             reasons[1].contains("bootloader") && reasons[1].contains("brick"),
             "recuperação é recusada por ser bootloader com risco de brick"
+        );
+        assert!(
+            reasons[2].contains("não há seletor de tema") && reasons[2].contains("tema escuro"),
+            "aparência é recusada por não existir tema escuro no app oficial"
         );
         let sources = sources();
         for name in names {

@@ -36,6 +36,74 @@ pub(crate) struct MacroPage {
     pub(crate) recorder: canvas::Recorder,
 }
 
+// ---------------------------------------------------------------------------
+// Textos do fornecedor, traduzidos para o que este app realmente faz
+// ---------------------------------------------------------------------------
+
+/// `Delete Success`: o slot saiu da lista local. O fornecedor não tem comando
+/// de apagar macro, então a mensagem diz o que aconteceu de fato.
+pub fn delete_success(slot: u8, frames: usize) -> String {
+    if frames == 0 {
+        format!(
+            "macro {slot} apagado da lista (o fornecedor não tem comando de apagar: \
+             o slot continua na placa até ser sobrescrito)"
+        )
+    } else {
+        format!("macro {slot} apagado da lista; {frames} frame(s) de limpeza enviados")
+    }
+}
+
+/// `Delete Failed`: nada foi removido da lista, com a causa.
+pub fn delete_failure(slot: u8, error: &str) -> String {
+    format!("não foi possível apagar o macro {slot}: {error}")
+}
+
+/// `Warning! The recorded scheme has unreleased keys` — o balanço press/release
+/// já validado no backup (`epomaker_backup::macro_balance`), agora na tela.
+pub fn unreleased_warning(kind: &epomaker_backup::macro_balance::MacroBalanceKind) -> String {
+    format!("tecla sem release: {kind}. Salvar assim deixa a tecla presa no host.")
+}
+
+/// `Press event` / `Release event` / delay, o rótulo de cada passo do macro.
+pub fn event_label(event: &royuan_codec::macro_edit::MacroEvent) -> String {
+    use royuan_codec::macro_edit::MacroEvent;
+    match event {
+        MacroEvent::Key {
+            usage,
+            mods,
+            down,
+            delay_ms,
+        } => {
+            let name = royuan_codec::macro_edit::key_name(*usage);
+            let verb = if *down { "pressionar" } else { "soltar" };
+            let mut text = format!("{verb} {name}");
+            if *mods != 0 {
+                text.push_str(&format!(" (mods 0x{mods:02x})"));
+            }
+            if *delay_ms != 0 {
+                text.push_str(&format!(" · esperar {delay_ms} ms"));
+            }
+            text
+        }
+        MacroEvent::Delay { ms } => format!("esperar {ms} ms"),
+    }
+}
+
+/// O conjunto de macros é o "scheme" do fornecedor: uma gravação conferida
+/// salva o esquema global, com este slot dentro dele.
+pub fn scheme_saved(slot: u8, slots: usize) -> String {
+    format!(
+        "esquema de macros salvo: slot {slot} conferido por releitura ({slots} slot(s) na lista)"
+    )
+}
+
+/// The press/release balance of a slot, as the backup already validates it.
+pub fn balance_warning(bytes: &[u8]) -> Option<String> {
+    epomaker_backup::macro_balance::check_blob(bytes)
+        .err()
+        .map(|kind| unreleased_warning(&kind))
+}
+
 impl Default for MacroPage {
     fn default() -> Self {
         Self {
@@ -243,14 +311,7 @@ impl GuiApp {
         if self.pages.macro_page.macro_editor.as_ref().map(|editor| editor.slot) == Some(slot as usize) {
             self.pages.macro_page.macro_editor = None;
         }
-        Ok(if frames.is_empty() {
-            format!(
-                "slot {slot} saiu da lista e nenhum frame foi enviado: o fornecedor não tem \
-                 comando de apagar macro, o slot continua na placa até ser sobrescrito"
-            )
-        } else {
-            format!("slot {slot}: {} frame(s) enviados", frames.len())
-        })
+        Ok(delete_success(slot, frames.len()))
     }
     /// Keep the list in step with a slot that just landed.
     pub(crate) fn upsert_macro_row(&mut self, slot: u8) {
@@ -610,6 +671,33 @@ impl GuiApp {
                     .small()
                     .color(p.text_muted),
                 );
+                // O balanço press/release que o backup já exige, na tela: o
+                // fornecedor chama isto de "Unreleased keys" e pede confirmação
+                // antes de salvar.
+                if let Ok(bytes) = draft.macro_.encode_slot() {
+                    if let Some(warning) = balance_warning(&bytes) {
+                        ui.label(
+                            RichText::new(format!("teclas não soltas — {warning}"))
+                                .small()
+                                .color(p.warn),
+                        );
+                    }
+                }
+                // Rótulo de cada passo (o "Press event" do fornecedor), na
+                // ordem em que vai para o fio.
+                let events: Vec<String> = draft.macro_.events.iter().map(event_label).collect();
+                if !events.is_empty() {
+                    let shown = events.len().min(8);
+                    let mut line = events[..shown].join(" · ");
+                    if events.len() > shown {
+                        line.push_str(&format!(" · (+{} evento(s))", events.len() - shown));
+                    }
+                    ui.label(
+                        RichText::new(format!("eventos: {line}"))
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                    );
+                }
                 egui::CollapsingHeader::new(format!(
                     "frames de página ({} · header [0x0B, slot, page, 56, last, 0, 0, ck])",
                     draft.frames.len()
@@ -784,5 +872,72 @@ impl MacroPage {
         app.macro_tab(ui);
         std::mem::swap(&mut app.pages.macro_page, self);
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use royuan_codec::macro_edit::MacroEvent;
+
+    /// `press(A)` sem `release`: o balanço do backup tem de acusar.
+    fn press_only_slot() -> [u8; 256] {
+        let mut mac = Macro::new("Fixa", 1);
+        mac.events.push(MacroEvent::press(0x04));
+        mac.events.push(MacroEvent::delay(40));
+        mac.encode_slot().expect("slot cabe")
+    }
+
+    /// `press(A) release(A)`: par fechado.
+    fn balanced_slot() -> [u8; 256] {
+        let mut mac = Macro::new("Ok", 1);
+        mac.events.push(MacroEvent::press(0x04));
+        mac.events.push(MacroEvent::release(0x04));
+        mac.encode_slot().expect("slot cabe")
+    }
+
+    #[test]
+    fn delete_success_names_the_list_and_the_missing_vendor_command() {
+        let message = delete_success(3, 0);
+        assert!(message.contains("macro 3"), "{message}");
+        assert!(message.contains("apagado da lista"), "{message}");
+        assert!(message.contains("não tem comando de apagar"), "{message}");
+        let sent = delete_success(3, 4);
+        assert!(sent.contains("4 frame(s)"), "{sent}");
+    }
+
+    #[test]
+    fn delete_failure_keeps_the_slot_and_the_cause() {
+        let message = delete_failure(9, "slot não está na lista");
+        assert!(message.contains("não foi possível apagar o macro 9"), "{message}");
+        assert!(message.contains("slot não está na lista"), "{message}");
+    }
+
+    #[test]
+    fn an_unreleased_press_is_flagged_before_saving() {
+        let warning = balance_warning(&press_only_slot()).expect("press sem release");
+        assert!(warning.contains("sem release"), "{warning}");
+        assert!(
+            balance_warning(&balanced_slot()).is_none(),
+            "press+release não gera aviso"
+        );
+    }
+
+    #[test]
+    fn the_press_and_release_events_have_a_pt_br_label() {
+        let press = event_label(&MacroEvent::press(0x04));
+        assert!(press.starts_with("pressionar"), "{press}");
+        let release = event_label(&MacroEvent::release(0x04));
+        assert!(release.starts_with("soltar"), "{release}");
+        let delay = event_label(&MacroEvent::delay(30));
+        assert_eq!(delay, "esperar 30 ms");
+    }
+
+    #[test]
+    fn a_saved_slot_reports_the_global_scheme() {
+        let message = scheme_saved(2, 5);
+        assert!(message.contains("esquema de macros salvo"), "{message}");
+        assert!(message.contains("slot 2"), "{message}");
+        assert!(message.contains("5 slot(s)"), "{message}");
     }
 }

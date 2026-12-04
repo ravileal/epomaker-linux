@@ -540,8 +540,10 @@ LIGHT_MISSING = ("MISSING", None,
                  "rótulo de iluminação sem par no catálogo da aba Iluminação "
                  "(EFFECTS/COVERAGE_TEXT de light_page.rs)")
 SWITCH_MISSING = ("MISSING", None,
-                  "nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o "
-                  "registro do par declara (switchTypes), não o catálogo inteiro")
+                  "nome de switch da biblioteca do fornecedor que não é uma das 20 entradas "
+                  "de switchTypes do catálogo (switch_catalog.rs::SWITCHES); o navegador do "
+                  "catálogo e a busca só nomeiam essas 20, e o registro do par só declara as "
+                  "que a placa publica")
 
 M_TAB = {"MISSING": "MISSING", "PARTIAL": "PARTIAL", "COVERED": "COVERED"}
 
@@ -558,14 +560,17 @@ M_TAB = {"MISSING": "MISSING", "PARTIAL": "PARTIAL", "COVERED": "COVERED"}
 # / remap_page.rs / keyboard.rs / calibration_page.rs, resolvido a cada
 # execução — literal que sumir vira MISSING pelo `classify`.
 WAVE_RULES = [
-    # correção do item que estava COVERED por engano: "Auto Detect" é a opção
-    # languageCode "auto" do seletor de idioma do app, não o interruptor de
-    # auto-OS do dispositivo. Não existe detecção de idioma nesta GUI.
+    # correção do item que estava MISSING por uma premissa errada: o "Auto Detect"
+    # do fornecedor não é o languageCode "auto" (seletor de idioma) nem um
+    # interruptor de auto-OS — a chave é órfã no bundle e o bloco de i18n dela é o
+    # da página magnética. O que temos é detecção automática de FAMÍLIA pelo par
+    # USB no catálogo (profile_presets::auto_detect_family), mostrada em Ajustes
+    # como "auto-detectada no catálogo"; ela não detecta tipo de switch nem travel.
     (r"^自动识别$|^Auto Detect$",
-     ("MISSING", None,
-      "o 'Auto Detect' do fornecedor é a opção languageCode \"auto\" do seletor de idioma do "
-      "app; nossa interface é PT-BR fixa e não detecta idioma — o 'auto-OS' das Ajustes é o "
-      "自动识别操作系统 do dispositivo, outro controle")),
+     ("PARTIAL", ours_symbol("profile_presets.rs", "pub fn auto_detect_family"),
+      "a detecção automática é de família/protocolo pelo par USB no catálogo "
+      "(VID:PID -> gen2/yc500/ch585), exibida em Ajustes como \"auto-detectada no "
+      "catálogo\"; não há detecção automática do tipo de switch, do travel nem do SO")),
 
     # ---------------------------------------- editor de imagem por tecla
     # (screen_page.rs::perkey_card, perkey.rs::PerKeyArt)
@@ -754,6 +759,296 @@ WAVE_RULES = [
      ("COVERED", ours("keyboard.rs", "Desabilitar a tecla"),
       "selecionar a tecla e escolher 'Desabilitar a tecla' no menu ⋮ é o mesmo fluxo")),
 ]
+
+
+# --------------------------------------------------------------------------
+# (3) onda "contadores de teste, catálogo de switch, ajustes de sleep/report
+# rate e esquemas locais". Vem ANTES das tabelas genéricas (teste/sleep/salvar):
+# cada agulha é um literal real de keytest_page.rs, mousetest_page.rs,
+# inputstats.rs, settings_page.rs, mouse_sleep.rs, localsettings_page.rs,
+# localschemas.rs ou profile_presets.rs, resolvido a cada execução — literal
+# que sumir vira MISSING pelo `classify`, nunca uma citação morta.
+WAVE2_RULES = [
+    # ---------------------------------------- teste de teclado (evdev + contadores)
+    (r"^Key Test$|^按键测试$",
+     ("COVERED", ours("keytest_page.rs", "Teste de teclado"),
+      "página de teste de teclado: eventos crus da placa (posição física, código "
+      "evdev, ação, perfil, instante) lidos O_RDONLY, sem plano nem escrita")),
+    (r"^Keyboard Testing$|^键盘测试$",
+     ("COVERED", ours("keytest_page.rs", "Teste de teclado"),
+      "mesma página de teste de teclado, com aba própria (Tab::KeyTest, grupo "
+      "Dispositivo) e o contador de APM/teclas testadas")),
+    (r"^Online Keyboard Test$|^在线键盘测试$",
+     ("COVERED", ours("keytest_page.rs", "Teste de teclado"),
+      "o 'online' do fornecedor é o iframe de ferramenta web; o nosso lê o nó "
+      "evdev da placa (O_RDONLY) — mesma função de usuário, sem terceiro")),
+    (r"^Tested Keys$|^已测试按键$",
+     ("COVERED", ours("keytest_page.rs", "Tested Keys · teclas testadas"),
+      "contador de teclas testadas com o nome de cada tecla vista na sessão "
+      "(inputstats::KeyStats::tested/tested_count)")),
+    (r"^APM$",
+     ("COVERED", ours("keytest_page.rs", "APM (últimos 60 s)"),
+      "APM = presses na janela de 60 s que termina agora "
+      "(inputstats::APM_WINDOW_MS) sobre o mesmo fluxo do teste")),
+    (r"^Press any key to start testing$|^按下任意键开始测试$",
+     ("COVERED", ours("rawinput.rs", "Pressione e solte uma tecla na placa"),
+      "o estado vazio pede a tecla na placa em vez de inventar evento")),
+    (r"^Total Actions$|^总操作数$",
+     ("COVERED", ours("keytest_page.rs", "Total Actions · total de ações"),
+      "total de ações conta as pressões e solturas do fluxo evdev "
+      "(inputstats::KeyStats::actions)")),
+    (r"^Test Tool$|^测试工具$",
+     ("COVERED", ours("keytest_page.rs", "Teste de teclado"),
+      "as duas ferramentas de teste existem como abas do grupo Dispositivo: "
+      "teste de teclado (evdev) e teste de mouse (evdev)")),
+
+    # ---------------------------------------- teste de mouse (contadores)
+    (r"^Mouse Testing$|^鼠标测试$",
+     ("COVERED", ours("mousetest_page.rs", "Teste de mouse"),
+      "página de teste de mouse: eixo/botão, código evdev, valor e instante, "
+      "com a grade de cliques e o rastreio")),
+    (r"^Online Mouse Testing$|^在线鼠标测试$",
+     ("COVERED", ours("mousetest_page.rs", "Teste de mouse"),
+      "o teste online do fornecedor é DOM/iframe; o nosso lê o nó evdev do "
+      "mouse (O_RDONLY), mesma função de usuário")),
+    (r"^Click Statistics$|^点击统计$",
+     ("COVERED", ours("mousetest_page.rs", "cliques · {} pressão(ões) no total"),
+      "estatística por botão: pressões, solturas, menor intervalo e anomalias "
+      "(inputstats::MouseStats/ButtonStat)")),
+    (r"^Anomaly Detection$|^异常检测说明$",
+     ("COVERED", ours("mousetest_page.rs", "Anomalia = segundo clique do mesmo botão"),
+      "detecção = segundo clique do mesmo botão dentro de 40 ms "
+      "(inputstats::DOUBLE_CLICK_WINDOW_MS), com a nota explicando a janela")),
+    (r"^Abnormal Double Click$|^异常双击$",
+     ("COVERED", ours("mousetest_page.rs", "Abnormal Double Click · nenhuma anomalia"),
+      "a anomalia é contada e listada com o intervalo do segundo clique "
+      "(inputstats::ClickAnomaly)")),
+    (r"^Normal Double Click$|^正常双击$",
+     ("PARTIAL", ours("mousetest_page.rs", "Abnormal Double Click · {} anomalia(s)"),
+      "contamos só o duplo clique anômalo (dentro de 40 ms); não há contador "
+      "do duplo clique normal nem controle da janela")),
+    (r"^Live Coordinates$|^实时坐标$|^Coordinates$|^坐标$",
+     ("PARTIAL", ours("mousetest_page.rs", "x {} · y {} · {} evento(s) de eixo"),
+      "mostramos x/y relativos desde o primeiro evento, a distância e os "
+      "eventos de eixo; não é a posição absoluta do cursor na tela")),
+    (r"^Tracking & Performance$|^轨迹追踪 & 性能检测$",
+     ("COVERED", ours("mousetest_page.rs", "rastreio"),
+      "rastreio: x/y, eventos de eixo, distância acumulada e roda "
+      "(inputstats::MouseStats)")),
+    (r"^Click to Start$|^点击开始$",
+     ("PARTIAL", ours("mousetest_page.rs", "Escutar mouse"),
+      "o teste começa ao escutar o nó ('Escutar mouse'); não há botão "
+      "iniciar separado do fluxo")),
+    (r"^Stop Test$|^停止测试$",
+     ("PARTIAL", ours("mousetest_page.rs", "Zerar contadores"),
+      "parar é deixar de escutar e 'Zerar contadores' limpa a sessão; não há "
+      "botão 'parar' próprio")),
+
+    # ---------------------------------------- ajustes: sleep e report rate
+    (r"^Sleep Settings$|^睡眠设置$",
+     ("COVERED", ours("settings_page.rs", "Temporizadores de sleep"),
+      "cartão 'Temporizadores de sleep' em Ajustes: lê, edita em minutos "
+      "(convertidos para segundos) e escreve com confirmação")),
+    (r"^Sleep time$|^睡眠时间$",
+     ("COVERED", ours("settings_page.rs", "tempo de suspensão (sleeptime)"),
+      "tempo de suspensão do teclado (0x11 SET_SLEEPTIME) com BT/2.4G e "
+      "repouso BT/2.4G; o sleep do mouse é outro cartão (mouse_sleep.rs)")),
+    (r"^2\.4G Turn off backlight time$|2\.4G 关闭背光时间|_24g关闭背光时间",
+     ("COVERED", ours("settings_page.rs", "tempo de suspensão (sleeptime)"),
+      "o campo '2.4G' de minutes_to_seconds é o tempo até dormir no 2.4G "
+      "(0x11 SET_SLEEPTIME)")),
+    (r"^Bluetooth Turn off backlight time$|蓝牙关闭背光时间",
+     ("COVERED", ours("settings_page.rs", "tempo de suspensão (sleeptime)"),
+      "o campo 'BT' de minutes_to_seconds é o tempo até dormir no Bluetooth "
+      "(0x11 SET_SLEEPTIME)")),
+    (r"^2\.4G Turn off backlight$|蓝牙关闭背光$",
+     ("COVERED", ours("settings_page.rs", "tempo de suspensão (sleeptime)"),
+      "desligar a luz no repouso é o mesmo temporizador 0x11 que a tela edita")),
+    (r"^2\.4G Deep sleep time$|_24g深度睡眠时间|^2\.4G 深度睡眠时间$",
+     ("COVERED", ours("mouse_sleep.rs", "sleep 2.4G"),
+      "o sleep profundo do 2.4G é o timer 0x06/0x86 do mouse (mouse_sleep.rs, "
+      "minutos->segundos, 0 = nunca dormir)")),
+    (r"^Bluetooth Deep sleep$|^蓝牙深度睡眠$",
+     ("COVERED", ours("mouse_sleep.rs", "sleep Bluetooth"),
+      "o sleep do Bluetooth é o canal 0x07/0x87 (SleepChannel::Bluetooth)")),
+    (r"^Bluetooth Deep sleep time$|^蓝牙深度睡眠时间$",
+     ("COVERED", ours("mouse_sleep.rs", "sleep Bluetooth"),
+      "timer do canal Bluetooth: minutos na tela, segundos no fio, 0 = nunca "
+      "dormir (mouse_sleep::minutes_to_seconds)")),
+    (r"^2\.4G Standby Time$|^待机时间$",
+     ("COVERED", ours("mouse_sleep.rs", "sleep 2.4G"),
+      "standby do 2.4G é o timer que o GET 0x86 devolve e o SET 0x06 grava")),
+    (r"^Bluetooth Standby Time$|^蓝牙待机时间$",
+     ("COVERED", ours("mouse_sleep.rs", "sleep Bluetooth"),
+      "standby do Bluetooth é o timer que o GET 0x87 devolve e o SET 0x07 grava")),
+    (r"^\*Set to 0 to not enter standby$|^设置为0则不进入待机$",
+     ("COVERED", ours("mouse_sleep.rs", "\"0 s (desligado)\""),
+      "0 é o sentinela 'nunca dormir' (label_seconds) e o plano recusa fora de "
+      "0..=SLEEP_MAX_SECONDS")),
+    (r"^After the mouse is idle for a certain period of time.*",
+     ("COVERED", ours("mouse_sleep.rs", "sleep 2.4G"),
+      "o texto descreve o temporizador de inatividade; o plano do mouse_sleep "
+      "grava segundos e 0 desliga a entrada no repouso")),
+    (r"^Keyboard report rate$|^键盘回报率$",
+     ("COVERED", ours("settings_page.rs", "report rate do teclado (Keyboard report rate)"),
+      "linha de report rate do teclado: faixa vinda do registro "
+      "(settings::rates_for_pair) e escrita por SettingKnob::ReportRate em "
+      "0x03/0x83 (só gen2; o yc500 mostra a recusa)")),
+    (r"^Mouse Report Rate$|^鼠标回报率$|^Report Rate$|^回报率$",
+     ("COVERED", ours("mouse.rs", "polling rate"),
+      "report rate do mouse é o polling rate do painel do sensor; a faixa do "
+      "teclado vem de settings::rates_for_pair (0x03/0x83)")),
+
+    # ---------------------------------------- esquemas locais nomeados
+    (r"^Local Configuration$|^本地配置$",
+     ("COVERED", ours("localsettings_page.rs", "Esquemas nomeados"),
+      "cartão 'Esquemas nomeados': lista, cria, renomeia, descreve e apaga "
+      "esquema local, com autosave (SchemaStore)")),
+    (r"^Key Scheme$|^键方案$",
+     ("COVERED", ours("localsettings_page.rs", "Novo esquema"),
+      "esquema nomeado local (nome + descrição + rascunho) em vez da nuvem")),
+    (r"^Scheme Name$|^方案名称$|^Configuration Name$|^配置名称$",
+     ("COVERED", ours("localsettings_page.rs", "RichText::new(\"nome\")"),
+      "campo 'nome' do esquema, limitado a NAME_LIMIT caracteres")),
+    (r"^Scheme Description$|^方案描述$|^Configuration Description$|^配置描述$",
+     ("COVERED", ours("localsettings_page.rs", "RichText::new(\"descrição\")"),
+      "campo 'descrição' do esquema, gravado por set_description")),
+    (r"^Please enter the configuration description$|^请输入配置描述$",
+     ("COVERED", ours("localsettings_page.rs", "para que serve este esquema"),
+      "o placeholder do campo de descrição é o convite a preenchê-la")),
+    (r"^Scheme name can contain up to 20 characters|方案名称最多20个字符",
+     ("COVERED", ours("localschemas.rs", "o limite é {NAME_LIMIT}"),
+      "name_error recusa acima de 20 caracteres e o campo usa char_limit "
+      "(NAME_LIMIT = 20)")),
+    (r"^Scheme name cannot be empty|方案名称不能为空",
+     ("COVERED", ours("localschemas.rs", "o nome não pode ficar vazio"),
+      "name_error recusa nome vazio antes de gravar")),
+    (r"^New Scheme$|^新建方案$|^新的方案$|^New Configuration$|^新的配置$",
+     ("COVERED", ours("localsettings_page.rs", "Novo esquema"),
+      "o botão 'Novo esquema' cria com nome provisório, seleciona e autosalva")),
+    (r"^Save Configuration$|^保存配置$|^Save Scheme$|^保存方案$",
+     ("PARTIAL", ours("localsettings_page.rs", "salvo automaticamente"),
+      "não há botão 'salvar': o esquema é gravado por autosave a cada mudança "
+      "(autosave_schemas); o estado aparece como 'salvo automaticamente'")),
+    (r"^save scheme failed$|^保存方案失败$",
+     ("PARTIAL", ours("localsettings_page.rs", "salvo automaticamente"),
+      "a falha de gravação aparece no status do cartão, sem toast de erro")),
+    (r"^Saved successfully\. You can view it in local configuration.*",
+     ("PARTIAL", ours("localsettings_page.rs", "Esquemas nomeados"),
+      "a lista de esquemas do cartão mostra o que foi salvo; não há toast de "
+      "confirmação")),
+]
+
+
+# --------------------------------------------------------------------------
+# (4) wireless: o levantamento do `royuan_codec::wireless` mostra que escolher
+# link/parear/trocar de canal NÃO é comando próprio — é função de tecla da
+# tabela 0x0E (`wireless::table`), e `SET_CONNECTION_CHANNEL`/`SET_24G_TRUE_8K`
+# são recusados pelo codec. Depois do levantamento, these keys are UI text with
+# no protocol byte of their own. A regra é de SÍMBOLO: se a GUI passar a expor a
+# tabela (wireless_page no lib.rs), os mesmos textos viram COVERED; enquanto
+# não, ficam OUT_OF_SCOPE com o motivo do levantamento — nunca MISSING, porque
+# não falta byte nenhum para implementar.
+def _wireless_wired():
+    """A página só conta como ligada quando o módulo é declarado E alguém o usa."""
+    lib = os.path.join(GUI, "lib.rs")
+    page = os.path.join(GUI, "wireless_page.rs")
+    try:
+        declared = "mod wireless_page" in open(lib, encoding="utf-8").read()
+        body = open(page, encoding="utf-8").read() if os.path.exists(page) else ""
+    except OSError:
+        return False
+    if not declared or "royuan_codec::wireless" not in body:
+        return False
+    for name in os.listdir(GUI):
+        if not name.endswith(".rs") or name == "wireless_page.rs":
+            continue
+        try:
+            text = open(os.path.join(GUI, name), encoding="utf-8").read()
+        except OSError:
+            continue
+        if "wireless_page::" in text:
+            return True
+    return False
+
+
+WIRELESS_OS = (
+    "OUT_OF_SCOPE", None,
+    "levantamento do royuan_codec::wireless: parear e trocar de canal não é comando "
+    "próprio (é a função de tecla da tabela 0x0E, `wireless::table`), "
+    "`SET_CONNECTION_CHANNEL` e `SET_24G_TRUE_8K` são recusados pelo codec, o estado de "
+    "transporte é o byte cru do GET 0x8F e os avisos de OTA são decisão registrada — a "
+    "chave é texto de UI sem byte de protocolo para implementar"
+)
+WIRELESS_8K = (
+    "OUT_OF_SCOPE", None,
+    "8K sem fio não tem byte: o levantamento do royuan_codec::wireless mostra que "
+    "`SET_24G_TRUE_8K` não existe no gen2/yc500 e é recusado pelo codec — o texto é "
+    "opção de UI do fornecedor, não uma lacuna de protocolo (o cartão de conexão "
+    "mostra a recusa do codec em vez de inventar o comando)"
+)
+WIRELESS_COVERED = (
+    "COVERED", ours_symbol("wireless_page.rs", "Conexão (2.4G / Bluetooth)"),
+    "cartão de conexão: escolhe a função 0x0E (wireless::table) e monta o slot write do "
+    "link; o estado de transporte é o byte do GET 0x8F, mostrado cru"
+)
+WIRELESS_STATE = (
+    "PARTIAL", ours_symbol("wireless_page.rs", "Conexão (2.4G / Bluetooth)"),
+    "o cartão mostra o status do 0x8F e o slot do link, mas não tem mensagem própria "
+    "de 'receptor não detectou o pareado'"
+)
+_WIRED = _wireless_wired()
+_WIRELESS = WIRELESS_COVERED if _WIRED else WIRELESS_OS
+_WIRELESS_STATE = WIRELESS_STATE if _WIRED else WIRELESS_OS
+
+WIRELESS_RULES = [
+    # aviso de pareamento ausente: com o cartão no ar é PARTIAL (status cru, sem a
+    # mensagem); sem ele, o motivo é o levantamento do codec.
+    (r"^2\.4G device is not connected$|^Bluetooth device is not connected$|"
+     r"^The selected receiver has not detected.*|"
+     r"^The selected Bluetooth device has not detected.*",
+     _WIRELESS_STATE),
+    # ação de tecla 0x0E: escolher link/parear/canal e os estados de transporte
+    (r"^2\.4G$|^Wired$|^Device \(wired.*|^2\.4G pairing$|^Bluetooth pairing$|"
+     r"^Bluetooth [0-9]$|^2\.4G 配对$|^蓝牙配对$",
+     _WIRELESS),
+    (r"8K|8k", WIRELESS_8K),
+    (r"You are currently in wireless mode|Reading device configuration, please wait\. "
+     r"Wireless|Reading device configuration will synchronize|"
+     r"To ensure the effective use of the keyboard, please.*wireless",
+     _WIRELESS),
+]
+
+
+# --------------------------------------------------------------------------
+# (5) catálogo de switch: o navegador da aba Teclado lista as 20 entradas de
+# `switchTypes` (`switch_catalog::SWITCHES`), com busca por nome/código/
+# fabricante e grupos por fabricante. Um rótulo da biblioteca do fornecedor só é
+# COVERED quando o nome dele É uma dessas 20 entradas; a lista é lida do fonte
+# nesta execução, então acrescentar entrada ao catálogo move a régua sozinho.
+def _catalog_switch_rules():
+    path = os.path.join(GUI, "switch_catalog.rs")
+    try:
+        text = open(path, encoding="utf-8").read()
+    except OSError:
+        return []
+    names = []
+    for name in re.findall(r'name_en: "([^"]+)"', text):
+        if name not in names:
+            names.append(name)
+    rules = []
+    for name in names:
+        rules.append((
+            r"^%s( Switch)?$" % re.escape(name),
+            ("COVERED", ("switch", name),
+             "entrada do catálogo de switchTypes do fornecedor exibida no navegador "
+             "de switch (switch_catalog::SWITCHES, %d entradas, com busca e grupos "
+             "por fabricante)" % len(names)),
+        ))
+    return rules
+
+
+CATALOG_RULES = _catalog_switch_rules()
 
 
 # --------------------------------------------------------------------------
@@ -956,7 +1251,8 @@ CORRECTIONS = [
                                            "temos arquivos locais; não há lista de configurações locais nomeadas")),
 ]
 
-RULES = EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + LIGHT_RULES + CORRECTIONS + [
+RULES = (EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_RULES
+         + CATALOG_RULES + LIGHT_RULES + CORRECTIONS + [
     # ---- keycodes whose English name collides with an out-of-scope word ----
     (r"^Email$|^Mail$|^Switch to Windows$|^Switch to macOS$|^Switch to Android$|^System switch$|"
      r"^Mission Control \(Mac\)$|^Siri \(Mac\)$|^Launchpad$|^Task View$|^Favorites$|"
@@ -1000,7 +1296,7 @@ RULES = EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + LIGHT_RULES + CORRECTIONS
     # ---------------- out of scope: community/gallery ----------------
     (r"社区|分享|点赞|举报|下载量|下载成功|下载失败|我的作品|我的分享|我的点赞|作品|作者|"
      r"热门|最热|最新|收藏|赞|踩|评论|Community|Share|Downloads|Author|My Likes|My Shares|"
-     r"My Works|Popular|Report(?! rate)|Like|Dislike|download|share|report(?! rate)|rename|Gallery|"
+     r"My Works|Popular|Report(?! [Rr]ate)|Like|Dislike|download|share|report(?! [Rr]ate)|rename|Gallery|"
      r"键方案库|方案已|配置已存在|内容已存在|没有找到图片|图片已存在|下载|已复制|去领取|"
      r"Pornographic|Politically sensitive|Involves illegal|dislike this content|"
      r"report reason|specific reason", OOS_COMMUNITY),
@@ -1403,7 +1699,7 @@ RULES = EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + LIGHT_RULES + CORRECTIONS
      r"Kaihua D30D32|Seawood Silent|Xuhua Ice Shine|Epomaker Duskrise|Interstellar|Kingdom Axis|"
      r"Magnetic Switch V2|Moonlight|Outemu Silent Peach|Purple Nine Scepter|高特冰玉|天王轴电竞|"
      r"星际磁轴PRO|Epomaker赤霄磁轴|月光磁轴.*)$", SWITCH_MISSING),
-]
+])
 
 # Any key no rule touched is MISSING with this reason, and counted as
 # "not established by rule" in the report instead of being hidden.
@@ -1425,6 +1721,8 @@ def classify(key, english):
                 return status, None, reason, True, False
             if our_ref[0] == "sym":
                 cite, note = symbol_line(our_ref[1], our_ref[2])
+            elif our_ref[0] == "switch":
+                cite, note = ours_line("switch_catalog.rs", 'name_en: "%s"' % our_ref[1])
             elif our_ref[0] == "codec":
                 cite, note = codec_line(our_ref[1], our_ref[2])
             elif our_ref[0] == "codec_enum":

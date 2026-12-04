@@ -38,6 +38,7 @@ use crate::mouse_sleep::{
 };
 use crate::remap_page::{self, RemapIo, RemapOutcome, RemapPlan, BUTTONS};
 use crate::recoil_page::{self, RecoilIo, RecoilOutcome, RecoilPlan};
+use crate::wireless_page::{self, ConfirmedWireless, WirelessPlan};
 use crate::writeflow::NullIo;
 use crate::settings::{
     ConfirmedSetting, SettingIo, SettingOutcome, SettingsSnapshot,
@@ -132,6 +133,101 @@ pub fn write_slot(plan: &WritePlan) -> Result<Outcome, String> {
     // No read before the write — that burst is what stalls the endpoint.
     std::thread::sleep(Duration::from_millis(10));
     Ok(frame::perform(&mut io, plan))
+}
+
+// ---------------------------------------------------------------------------
+// Conexão (0x0E): um slot write e o status do 0x8F
+// ---------------------------------------------------------------------------
+
+/// Read one 4-byte keymap slot through the family's `GET_KEYMATRIX`
+/// (`0x8A` gen2, `0x89` yc500), one page per call.
+pub fn read_keymap_slot(
+    vendor_id: u16,
+    product_id: u16,
+    family: Family,
+    profile: u8,
+    slot: u8,
+) -> Result<[u8; 4], String> {
+    let transport = Transport::open(vendor_id, product_id).map_err(|error| error.to_string())?;
+    let _ = transport.get(op::IDENTIFY, &[]);
+    read_keymap_slot_on(&transport, family, profile, slot)
+}
+
+fn read_keymap_slot_on(
+    transport: &Transport,
+    family: Family,
+    profile: u8,
+    slot: u8,
+) -> Result<[u8; 4], String> {
+    let page = slot / 16;
+    let request = wireless_page::page_frame(family, profile, page)?;
+    let reply = transport
+        .exchange_raw(request, 25)
+        .map_err(|error| format!("0x{:02x}: {error}", request[0]))?;
+    if reply == request {
+        return Err(format!(
+            "0x{:02x} voltou como eco: esta placa não devolveu a página do keymap",
+            request[0]
+        ));
+    }
+    let offset = (slot as usize % 16) * 4;
+    let mut out = [0u8; 4];
+    out.copy_from_slice(&reply[offset..offset + 4]);
+    Ok(out)
+}
+
+/// `0x8F` GET_DEVICE_INFO: the connection byte, raw (no invented label).
+pub fn read_wireless_status(vendor_id: u16, product_id: u16) -> Result<u8, String> {
+    let transport = Transport::open(vendor_id, product_id).map_err(|error| error.to_string())?;
+    let _ = transport.get(op::IDENTIFY, &[]);
+    let request = royuan_codec::wireless::status_request();
+    let reply = transport
+        .exchange_raw(request, 25)
+        .map_err(|error| format!("0x8F: {error}"))?;
+    if reply == request {
+        return Err(
+            "0x8F voltou como o próprio pedido (eco): a placa não devolveu o status".to_string(),
+        );
+    }
+    royuan_codec::wireless::decode_status(&reply)
+        .map(|status| status.mode_code())
+        .map_err(|error| format!("0x8F: {error}"))
+}
+
+/// Live channel for one connection slot: same cadence as a normal slot write,
+/// but the read-back is the family's own `GET_KEYMATRIX`.
+struct HidWirelessIo {
+    transport: Transport,
+    family: Family,
+}
+
+impl frame::SlotIo for HidWirelessIo {
+    fn send(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+        self.transport.send(frame).map_err(|error| error.to_string())?;
+        std::thread::sleep(Duration::from_millis(100));
+        Ok(())
+    }
+
+    fn read_back(&mut self, profile: u8, slot: u8) -> Result<[u8; 4], String> {
+        read_keymap_slot_on(&self.transport, self.family, profile, slot)
+    }
+}
+
+/// One connection write: one frame, one slot read, one comparison.
+pub fn write_wireless(accepted: &ConfirmedWireless) -> Result<Outcome, String> {
+    let plan: &WirelessPlan = accepted.plan();
+    if plan.dry_run {
+        return Ok(wireless_page::execute(&mut NullIo, accepted));
+    }
+    let transport =
+        Transport::open(plan.vendor_id, plan.product_id).map_err(|error| error.to_string())?;
+    let _ = transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    let mut io = HidWirelessIo {
+        transport,
+        family: plan.family,
+    };
+    Ok(wireless_page::execute(&mut io, accepted))
 }
 
 // ---------------------------------------------------------------------------

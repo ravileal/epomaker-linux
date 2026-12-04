@@ -44,6 +44,7 @@ pub mod localsettings_page;
 pub mod macro_page;
 pub mod macros;
 pub mod magnetic_page;
+pub mod magnetic_status;
 pub mod mousetest_page;
 pub mod mouse;
 pub mod mouse_page;
@@ -65,6 +66,7 @@ pub mod switch_type;
 pub mod theme;
 pub mod usage;
 pub mod widgets;
+pub mod wireless_page;
 pub mod writeflow;
 
 pub use app::GuiApp;
