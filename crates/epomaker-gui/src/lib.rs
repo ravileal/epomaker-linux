@@ -41,6 +41,7 @@ pub mod magnetic_page;
 pub mod mousetest_page;
 pub mod mouse;
 pub mod mouse_page;
+pub mod perkey;
 pub mod prelude;
 pub mod rawinput;
 pub mod rawtest_page;

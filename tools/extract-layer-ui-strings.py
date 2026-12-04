@@ -204,12 +204,35 @@ OOS_PROMO = ("OUT_OF_SCOPE", None,
 OOS_LEGAL = ("OUT_OF_SCOPE", None,
              "texto legal do app oficial (termos de uso), não é funcionalidade")
 
+# Decisões de produto registradas (valem para componentes e textos, na mesma
+# redação): LightSync e o seletor de idioma do app não são lacunas.
+OOS_LIGHTSYNC = ("OUT_OF_SCOPE", None,
+                 "LightSync (灯光协同) sincroniza a luz entre dois dispositivos — exige um "
+                 "segundo teclado/mouse no mesmo PC (hardware de terceiro); "
+                 "decisão registrada: fora do escopo")
+OOS_APP_LANGUAGE = ("OUT_OF_SCOPE", None,
+                    "decisão registrada: interface única em PT-BR — o seletor de idioma do "
+                    "app não é item de produto (o idioma da tela é do dispositivo)")
+
+DECISION_RULES = [
+    (r"^lightSync_|灯光协同|光影模式|律动模式|设备预览|多端协同|打破品牌壁垒|"
+     r"Brand barriers|Light Sync|Light sync mode|multi-device coordination",
+     OOS_LIGHTSYNC),
+    (r"^切换语言$|^语言切换$|^切换语言成功$|^切换语言失败$|^Switch Language$|"
+     r"^Language switched successfully$|^Chinese Simplified$|^中文简体$|"
+     r"^自动识别$|^Auto Detect$",
+     OOS_APP_LANGUAGE),
+    (r"Multi-language chat generation|Conversational generation tool powered by NLP",
+     OOS_AI),
+]
+
+
 LIGHT_MISSING = ("MISSING", None,
                  "rótulo de iluminação sem par no catálogo da aba Iluminação "
                  "(EFFECTS/COVERAGE_TEXT de light_page.rs)")
 SWITCH_MISSING = ("MISSING", None,
-                  "nome de switch do catálogo do fornecedor; nossa legenda classifica por tipo "
-                  "(switchTypes do registro), não lista os modelos")
+                  "nome de switch do catálogo do fornecedor; nossa legenda lê os modelos que o "
+                  "registro do par declara (switchTypes), não o catálogo inteiro")
 
 M_TAB = {"MISSING": "MISSING", "PARTIAL": "PARTIAL", "COVERED": "COVERED"}
 
@@ -409,7 +432,7 @@ CORRECTIONS = [
                                            "temos arquivos locais; não há lista de configurações locais nomeadas")),
 ]
 
-RULES = LIGHT_RULES + CORRECTIONS + [
+RULES = DECISION_RULES + LIGHT_RULES + CORRECTIONS + [
     # ---- keycodes whose English name collides with an out-of-scope word ----
     (r"^Email$|^Mail$|^Switch to Windows$|^Switch to macOS$|^Switch to Android$|^System switch$|"
      r"^Mission Control \(Mac\)$|^Siri \(Mac\)$|^Launchpad$|^Task View$|^Favorites$|"
@@ -502,7 +525,9 @@ RULES = LIGHT_RULES + CORRECTIONS + [
     (r"^fn板载$|^Fn Profile$|Fn板载", ("COVERED", ours("fn_page.rs", "Ler camada Fn (0x90)"), None)),
     (r"^轴体设置$|^Switch Settings$|轴体类型|Switch Type", ("COVERED", ours(
         "keyboard.rs", "Tipo de switch"),
-        "a legenda lê os switchTypes do registro do modelo, pinta a faixa na tecla e classifica por tipo; sem seletor de tipo por tecla")),
+        "o seletor de tipo existe: a legenda lê os switchTypes do registro do modelo, pinta a "
+        "faixa por tipo e o operador escolhe quando o registro declara mais de um (switch_type.rs); "
+        "o firmware não informa tipo por tecla")),
     (r"^模拟测试$|Simulation Test|^行程测试$|Simulation Settings", ("PARTIAL", ours(
         "keytest_page.rs", "Teste de teclado"),
         "nosso teste é a leitura evdev ao vivo; a simulação dentro do editor não existe")),
@@ -585,14 +610,20 @@ RULES = LIGHT_RULES + CORRECTIONS + [
     (r"放大|Zoom In|缩小|Zoom Out|缩放|Ctrl \+|Window size|窗口|Current size|当前尺寸|"
      r"larger display|仍然继续|Still continue", ("MISSING", None,
                                                 "aviso de janela/zoom do app web; o egui redimensiona sem aviso")),
-    (r"^显示$|^Display$|^隐藏$|^Hide$|展开|Expand|收起|Collapse", ("PARTIAL", ours(
-        "fn_page.rs", "grade lado a lado"), "há seções colapsáveis (egui) sem os mesmos controles")),
+    (r"^显示$|^Display$|^隐藏$|^Hide$|展开|Expand|收起|Collapse", ("COVERED", ours(
+        "fn_page.rs", "grade lado a lado"),
+        "mostrar/ocultar e expandir/recolher uma seção existem como seção colapsável "
+        "(CollapsingHeader) da grade Fn")),
     (r"^退出$|^Exit$|^关闭$|^Close$|Confirm close|Temporarily unavailable", ("MISSING", None,
                                                                             "fechar a janela é do SO; sem diálogo de saída")),
     (r"^高$|^High$|^低$|^Low$|^中$|^Medium$|^暗$|^Dark$|^亮$|^Bright$|^慢$|^Slow$|^快$|^Fast$",
      ("PARTIAL", ours("mouse.rs", "ligado"), "há níveis numéricos por campo; sem escala qualitativa alta/baixa")),
-    (r"^无$|^None$|^No data$|暂无数据|没有找到数据|No data found", ("PARTIAL", ours(
-        "rawtest_page.rs", "Nada para mostrar"), "estado vazio existe; rótulo é outro")),
+    (r"^无$|^None$", ("COVERED", ours(
+        "light_page.rs", "Nenhuma"),
+        "a opção 'nenhuma' existe como botão 'Nenhuma' que limpa a cor por tecla na aba Iluminação")),
+    (r"^No data$|暂无数据|没有找到数据|No data found", ("COVERED", ours(
+        "rawtest_page.rs", "Nada para mostrar ainda"),
+        "lista/painel vazio é o mesmo widget com outro rótulo ('Nada para mostrar ainda')")),
     (r"^秒$|^seconds$|^分钟$|^minutes$|^毫秒$|^ms$|^page$|^页$|^次$|^Count$|^Time$|^Interval$|"
      r"^Delay$|^Coordinates$|^Size$|^帧数$|Frame Rate|图片间隔|Image Interval|循环次数|Loop Count|"
      r"循环时间|Loop Time|^time$|数量", ("PARTIAL", ours("screen_page.rs", "delay por quadro (ms)"),
@@ -767,9 +798,12 @@ RULES = LIGHT_RULES + CORRECTIONS + [
     (r"^(Agree|Submit|Please fill in all information|Copy|Go to|Previous page|Next page)$",
      ("OUT_OF_SCOPE", None,
       "fluxo de conta/community do app oficial (formulário, paginação, código de share)")),
-    (r"^(Mode|Select Mode|Select Profile|Switch to Profile \d)$", ("PARTIAL", ours(
+    (r"^(Mode|Select Mode|Select Profile)$", ("COVERED", ours(
         "settings_page.rs", "perfil ativo"),
-        "o perfil ativo é lido/escrito em Ajustes; sem seletor de perfil de esquema")),
+        "o perfil do dispositivo é escolhido no campo numérico 'perfil ativo' (1–8) em Ajustes")),
+    (r"^Switch to Profile \d$", ("PARTIAL", ours(
+        "settings_page.rs", "perfil ativo"),
+        "o perfil é escolhido em Ajustes; o editor não emite a tecla de troca de perfil no keymap")),
     (r"^(Modified|已修改)$", ("COVERED", ours("keyboard.rs", "alterada"), None)),
     (r"^(Test Tool|测试工具)$", ("PARTIAL", ours("rawtest_page.rs", "Eventos crus"),
                                   "as páginas de teste são as nossas; 'test tool' do fornecedor é outra tela")),
@@ -790,7 +824,11 @@ RULES = LIGHT_RULES + CORRECTIONS + [
      ("COVERED", ours("keyboard.rs", "* Selecione a tecla acima do teclado primeiro"), None)),
     (r"Please select the function or button to configure|请选择需要设置的功能或按键", ("PARTIAL", ours(
         "mouse_page.rs", "Ler do mouse"), "o fluxo do mouse é campo a campo; sem seletor função/botão")),
-    (r"After replacing a switch|更换键盘轴体之后|Adjust the time for triggering|"
+    (r"After replacing a switch|更换键盘轴体之后",
+     ("PARTIAL", ours("keyboard.rs", "Tipo de switch"),
+      "o tipo é escolhido na legenda a partir dos modelos que o registro declara; atribuir "
+      "tipo por tecla não existe, porque o firmware não informa o tipo de cada uma")),
+    (r"Adjust the time for triggering|"
      r"Click to toggle continuous|Hold key for continuous|^Release$|^Disabled$|"
      r"切换开关文本|按住按键则按键持续触发|^抬起$",
      ("PARTIAL", ours("keyboard.rs", "duas funções numa tecla"),

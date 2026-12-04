@@ -714,6 +714,26 @@ mod tests {
         assert!((clamped - 0.995).abs() < 1e-6);
     }
 
+    #[test]
+    fn the_same_stage_widget_covers_the_dead_zone_from_zero() {
+        use royuan_codec::magnetic::{MmRange, Precision};
+        // O mesmo mapeamento do travel serve à zona morta: 0.0 no extremo
+        // esquerdo, 1.0 no direito, preso ao passo do fio (0.005 mm).
+        let track = Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 10.0));
+        let p = Precision::Mm0_005;
+        let left = stage_from_pointer(pos2(0.0, 5.0), track, MmRange::DEAD_ZONE, p);
+        let right = stage_from_pointer(pos2(100.0, 5.0), track, MmRange::DEAD_ZONE, p);
+        let quarter = stage_from_pointer(pos2(25.0, 5.0), track, MmRange::DEAD_ZONE, p);
+        assert!((left - 0.0).abs() < 1e-6, "a zona morta começa em zero");
+        assert!((right - 1.0).abs() < 1e-6);
+        assert!((quarter - 0.25).abs() < 1e-3, "veio {quarter}");
+        assert!(royuan_codec::magnetic::is_on_step(quarter, p.mm_per_count()));
+        assert!(
+            (stage_from_pointer(pos2(-9.0, 5.0), track, MmRange::DEAD_ZONE, p) - 0.0).abs()
+                < 1e-6
+        );
+    }
+
     // ------------------------------------------------------------ draw pass
     /// Every widget in this module has to survive a frame with no window: a
     /// backend is not needed to catch a panic in the painting code, and a click

@@ -41,8 +41,21 @@ pub(crate) struct ScreenAnimationForm {
     pub(crate) delay_ms: u8,
     pub(crate) format: PixelFormat,
     pub(crate) files: Vec<PathBuf>,
+    /// Quadros vindos de um único `.gif` (ou de um BMP/PNG): o arquivo carrega
+    /// todos os quadros e o atraso de cada um, então não há lista de arquivos.
+    pub(crate) gif: Option<GifFrames>,
     pub(crate) geometry: Option<(u32, u32)>,
     pub(crate) error: Option<String>,
+}
+
+/// Os quadros já decodificados de um arquivo de animação.
+#[derive(Clone)]
+pub(crate) struct GifFrames {
+    pub(crate) path: String,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    /// RGB de cada quadro, com o atraso em ms já preso a `1..=255`.
+    pub(crate) frames: Vec<(Vec<u8>, u8)>,
 }
 
 
@@ -53,6 +66,7 @@ impl Default for ScreenAnimationForm {
             delay_ms: 40,
             format: PixelFormat::Rgb565,
             files: Vec::new(),
+            gif: None,
             geometry: None,
             error: None,
         }
@@ -96,6 +110,23 @@ pub(crate) fn sample_count(plan: &ScreenPlan) -> usize {
 pub(crate) struct ScreenPage {
     pub(crate) screen_form: ScreenForm,
     pub(crate) screen_outcome: Option<ScreenOutcome>,
+    /// Editor por tecla: quadros pintados na grade medida.
+    pub(crate) perkey: crate::perkey::PerKeyArt,
+    /// Tecla selecionada na grade do editor (slot do keymap).
+    pub(crate) perkey_selected: Option<u8>,
+    /// Cor com que o traço livre pinta.
+    pub(crate) perkey_color: crate::widgets::canvas::Hs,
+    /// Traço livre em andamento (o mesmo widget do keymap).
+    pub(crate) perkey_ink: crate::widgets::canvas::Freehand,
+    /// Começo da prévia animada, em segundos do `egui`; `None` = parada.
+    pub(crate) perkey_start: Option<f64>,
+    /// Quadro mostrado agora, já resolvido pelo atraso de cada um.
+    pub(crate) perkey_preview: usize,
+    /// Textura do quadro em prévia, com a impressão digital do conteúdo que a
+    /// gerou (pintar invalida, não só trocar de quadro).
+    pub(crate) perkey_texture: Option<(u64, egui::TextureHandle)>,
+    pub(crate) perkey_format: PixelFormat,
+    pub(crate) perkey_error: Option<String>,
 }
 
 impl Default for ScreenPage {
@@ -103,6 +134,15 @@ impl Default for ScreenPage {
         Self {
             screen_form: ScreenForm::default(),
             screen_outcome: None,
+            perkey: crate::perkey::PerKeyArt::new(),
+            perkey_selected: None,
+            perkey_color: crate::widgets::canvas::Hs::from_rgb([0x6C, 0xE7, 0xB0]),
+            perkey_ink: crate::widgets::canvas::Freehand::default(),
+            perkey_start: None,
+            perkey_preview: 0,
+            perkey_texture: None,
+            perkey_format: PixelFormat::Rgb565,
+            perkey_error: None,
         }
     }
 }
@@ -150,6 +190,28 @@ impl GuiApp {
             return;
         };
         let form = &self.pages.screen.screen_form.animation;
+        if let Some(gif) = form.gif.clone() {
+            if screen::panel_for(gif.width, gif.height).is_err() {
+                return;
+            }
+            if let Ok(plan) = screen::plan_for_frames(
+                board.vendor_id,
+                board.product_id,
+                &board.model,
+                gif.width,
+                gif.height,
+                &gif.frames,
+                form.format,
+                gif.path.clone(),
+                self.dry_run || self.is_demo(),
+            ) {
+                self.confirm = Some(Confirmed::new(
+                    ConfirmAction::Screen(plan.clone()),
+                    confirm_view_screen(&plan),
+                ));
+            }
+            return;
+        }
         if form.files.is_empty() {
             return;
         }
@@ -203,11 +265,19 @@ impl GuiApp {
     pub(crate) fn reload_screen_animation(&mut self) {
         let form = &mut self.pages.screen.screen_form.animation;
         form.files.clear();
+        form.gif = None;
         form.geometry = None;
         form.error = None;
         let dir = form.dir.trim().to_string();
         if dir.is_empty() {
-            form.error = Some("escolha um diretório com PNG/JPEG numerados".to_string());
+            form.error = Some("escolha um diretório com PNG/JPEG numerados ou um .gif".to_string());
+            return;
+        }
+        // Um arquivo é uma animação inteira quando é GIF (todos os quadros e o
+        // atraso de cada um vêm do arquivo); os demais formatos rendem um
+        // quadro só. Um diretório continua sendo a lista numerada.
+        if std::path::Path::new(&dir).is_file() {
+            self.load_animation_file(&dir);
             return;
         }
         let files = match screen::animation_files(std::path::Path::new(&dir)) {
@@ -250,6 +320,46 @@ impl GuiApp {
         form.files = files;
         form.geometry = geometry;
     }
+    /// Carrega um arquivo de animação: GIF rende todos os quadros com o
+    /// atraso do arquivo; PNG/JPEG/BMP rendem um quadro de 100 ms para que o
+    /// mesmo botão de envio funcione.
+    pub(crate) fn load_animation_file(&mut self, path: &str) {
+        let form = &mut self.pages.screen.screen_form.animation;
+        form.error = None;
+        // Uma recusa não pode deixar os quadros do arquivo anterior em tela:
+        // o que está listado tem de ser o que o caminho atual rende.
+        form.gif = None;
+        form.geometry = None;
+        form.files.clear();
+        let result = if screen::is_gif(std::path::Path::new(path)) {
+            screen::decode_gif_frames(std::path::Path::new(path))
+        } else {
+            screen::load_image(std::path::Path::new(path)).map(|loaded| {
+                (
+                    loaded.width,
+                    loaded.height,
+                    vec![(loaded.rgb, 100u8)],
+                )
+            })
+        };
+        match result {
+            Ok((width, height, frames)) => {
+                if let Err(error) = screen::panel_for(width, height) {
+                    form.error = Some(format!("{path}: {error}"));
+                    return;
+                }
+                form.geometry = Some((width, height));
+                form.gif = Some(GifFrames {
+                    path: path.to_string(),
+                    width,
+                    height,
+                    frames,
+                });
+            }
+            Err(error) => form.error = Some(error),
+        }
+    }
+
     /// Build the preview texture once; egui keeps it between frames.
     pub(crate) fn ensure_screen_texture(&mut self, ctx: &egui::Context) {
         let Some(preview) = self.pages.screen.screen_form.image.preview.as_mut() else {
@@ -358,8 +468,45 @@ impl GuiApp {
             return;
         }
         let form = &self.pages.screen.screen_form.animation;
-        if form.files.is_empty() {
-            self.note(false, "liste um diretório de quadros antes de enviar");
+        if form.files.is_empty() && form.gif.is_none() {
+            self.note(false, "liste um diretório de quadros (ou um .gif) antes de enviar");
+            return;
+        }
+        if let Some(gif) = form.gif.clone() {
+            if let Some(declared) = self.screen_panel() {
+                if u32::from(declared.width) != gif.width
+                    || u32::from(declared.height) != gif.height
+                {
+                    self.note(
+                        false,
+                        format!(
+                            "a placa declara {}x{}; o arquivo é {}x{}; nada foi enviado",
+                            declared.width, declared.height, gif.width, gif.height
+                        ),
+                    );
+                    return;
+                }
+            }
+            let format = form.format;
+            match screen::plan_for_frames(
+                board.vendor_id,
+                board.product_id,
+                &board.model,
+                gif.width,
+                gif.height,
+                &gif.frames,
+                format,
+                gif.path.clone(),
+                self.dry_run || self.is_demo(),
+            ) {
+                Ok(plan) => {
+                    self.confirm = Some(Confirmed::new(
+                        ConfirmAction::Screen(plan.clone()),
+                        confirm_view_screen(&plan),
+                    ));
+                }
+                Err(error) => self.note(false, error),
+            }
             return;
         }
         if let (Some(declared), Some((width, height))) = (self.screen_panel(), form.geometry) {
@@ -775,7 +922,7 @@ impl GuiApp {
             ui,
             &theme,
             "Animação",
-            Some("diretório de quadros, ordem natural dos nomes"),
+            Some("diretório de quadros ou um .gif; atraso por quadro em ms"),
             |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
@@ -792,6 +939,13 @@ impl GuiApp {
                         .clicked()
                     {
                         action = Some(ScreenUiAction::PickAnimation);
+                    }
+                    if ui
+                        .add_enabled(!busy, egui::Button::new("Escolher .gif/imagem…"))
+                        .on_hover_text("um arquivo: o GIF traz todos os quadros; PNG/JPEG/BMP trazem um")
+                        .clicked()
+                    {
+                        action = Some(ScreenUiAction::PickAnimationFile);
                     }
                 });
                 ui.horizontal(|ui| {
@@ -823,6 +977,36 @@ impl GuiApp {
                             .size(theme.type_scale.small)
                             .color(p.danger),
                     );
+                }
+                if let Some(gif) = &form.gif {
+                    ui.label(
+                        RichText::new(format!(
+                            "{} quadros de {} · {}×{} · atraso do arquivo ({}..{} ms)",
+                            gif.frames.len(),
+                            gif.path,
+                            gif.width,
+                            gif.height,
+                            gif.frames.iter().map(|(_, delay)| *delay).min().unwrap_or(0),
+                            gif.frames.iter().map(|(_, delay)| *delay).max().unwrap_or(0),
+                        ))
+                        .size(theme.type_scale.small)
+                        .color(p.text),
+                    );
+                    if let Ok(panel) = screen::panel_for(gif.width, gif.height) {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} páginas no total · formato {}",
+                                screen::pages_for(panel, form.format) * gif.frames.len(),
+                                if form.format == PixelFormat::Rgb565 {
+                                    "rgb565"
+                                } else {
+                                    "rgb888"
+                                }
+                            ))
+                            .size(theme.type_scale.small)
+                            .color(p.info),
+                        );
+                    }
                 }
                 if !form.files.is_empty() {
                     let count = form.files.len();
@@ -865,6 +1049,8 @@ impl GuiApp {
                             );
                         }
                     }
+                }
+                if !form.files.is_empty() || form.gif.is_some() {
                     if ui
                         .add_enabled(!busy, egui::Button::new("Enviar animação…"))
                         .clicked()
@@ -874,6 +1060,10 @@ impl GuiApp {
                 }
             },
         );
+        ui.add_space(theme.spacing.xl);
+
+        // ------------------------------------------------------ por tecla
+        self.perkey_card(ui);
         ui.add_space(theme.spacing.xl);
 
         // ------------------------------------------------ comandos simples
@@ -1038,11 +1228,405 @@ impl GuiApp {
                     self.reload_screen_animation();
                 }
             }
+            Some(ScreenUiAction::PickAnimationFile) => {
+                let form = &mut self.pages.screen.screen_form.animation;
+                let picked = apply_pick(&mut form.dir, &mut form.error, native_pick(false));
+                if picked {
+                    self.reload_screen_animation();
+                }
+            }
             Some(ScreenUiAction::LoadAnimation) => self.reload_screen_animation(),
             Some(ScreenUiAction::ConfirmImage) => self.open_confirm_for_screen_image(),
             Some(ScreenUiAction::ConfirmAnimation) => self.open_confirm_for_screen_animation(),
             Some(ScreenUiAction::ConfirmSimple(command)) => self.open_confirm_for_simple(command),
             None => {}
+        }
+    }
+
+    /// Abre o diálogo do editor por tecla: o plano vem do encoder de imagem e
+    /// a escrita continua sendo a mesma (`execute_screen_plan` + gates).
+    pub(crate) fn open_confirm_for_perkey(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if !self.advanced {
+            self.note(false, "a aba Tela está atrás do switch \"avançado\"");
+            return;
+        }
+        let format = self.pages.screen.perkey_format;
+        let result = self.pages.screen.perkey.plan(
+            self.screen_panel(),
+            board.vendor_id,
+            board.product_id,
+            &board.model,
+            format,
+            self.dry_run || self.is_demo(),
+        );
+        match result {
+            Ok(plan) => {
+                self.pages.screen.perkey_error = None;
+                self.confirm = Some(Confirmed::new(
+                    ConfirmAction::Screen(plan.clone()),
+                    confirm_view_screen(&plan),
+                ));
+            }
+            Err(error) => {
+                self.pages.screen.perkey_error = Some(error.clone());
+                self.note(false, error);
+            }
+        }
+    }
+
+    /// O cartão do editor por tecla: quadro, cor, prévia animada, a grade de
+    /// LEDs com o traço livre do canvas e o botão que abre o diálogo.
+    pub(crate) fn perkey_card(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let panel = self.screen_panel();
+        let busy = self.job.is_some();
+        let mut want_confirm = false;
+        widgets::card(
+            ui,
+            &theme,
+            "Imagem por tecla",
+            Some("grade de LEDs medida (HE65 V2) · quadros com atraso de 1 a 255 ms"),
+            |ui| {
+                let Some(panel) = panel else {
+                    ui.label(
+                        RichText::new(
+                            "A placa detectada não publica um painel de tela: o editor fica \
+                             vazio em vez de inventar uma geometria para o desenho.",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                    );
+                    return;
+                };
+                ui.label(
+                    RichText::new(format!(
+                        "painel {}×{} · {} quadro(s) · cada quadro vira uma página de 56 B \
+                         por linha do encoder de imagem",
+                        panel.width,
+                        panel.height,
+                        self.pages.screen.perkey.len()
+                    ))
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                if self.pages.screen.perkey.len() == 1 {
+                    ui.label(
+                        RichText::new(
+                            "um quadro só é enviado como imagem estática: o atraso só passa a \
+                             valer quando existe um segundo quadro",
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.info),
+                    );
+                }
+                ui.add_space(theme.spacing.sm);
+
+                // ------------------------------------------------ linha 1: cor
+                ui.horizontal_wrapped(|ui| {
+                    let _ = crate::widgets::canvas::color_picker(
+                        ui,
+                        &theme,
+                        "perkey-cor",
+                        &mut self.pages.screen.perkey_color,
+                    );
+                    ui.label(
+                        RichText::new("arraste sobre a grade para pintar; um clique seleciona a tecla")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                });
+                ui.add_space(theme.spacing.xs);
+
+                // ------------------------------------------- linha 2: quadros
+                ui.horizontal_wrapped(|ui| {
+                    let ceiling =
+                        (usize::from(panel.max_frames)).min(crate::perkey::MAX_FRAMES);
+                    let can_add = self.pages.screen.perkey.len() < ceiling;
+                    if ui
+                        .add_enabled(can_add, egui::Button::new("＋ quadro"))
+                        .on_hover_text("novo quadro apagado depois do atual")
+                        .on_disabled_hover_text(format!(
+                            "o painel aceita {} quadro(s)", panel.max_frames
+                        ))
+                        .clicked()
+                    {
+                        if self.pages.screen.perkey.add_frame().is_none() {
+                            self.pages.screen.perkey_error =
+                                Some(format!("teto de {ceiling} quadros do painel"));
+                        }
+                    }
+                    if ui
+                        .add_enabled(can_add, egui::Button::new("Duplicar"))
+                        .on_hover_text("copia o quadro atual para o lado")
+                        .on_disabled_hover_text(format!(
+                            "o painel aceita {} quadro(s)", panel.max_frames
+                        ))
+                        .clicked()
+                    {
+                        if self.pages.screen.perkey.duplicate_frame().is_none() {
+                            self.pages.screen.perkey_error =
+                                Some(format!("teto de {ceiling} quadros do painel"));
+                        }
+                    }
+                    let can_remove = self.pages.screen.perkey.len() > 1;
+                    if ui
+                        .add_enabled(can_remove, egui::Button::new("Remover"))
+                        .on_disabled_hover_text("o único quadro da arte não sai")
+                        .clicked()
+                    {
+                        self.pages.screen.perkey.remove_frame();
+                    }
+                    let selected = self.pages.screen.perkey.selected();
+                    if ui
+                        .add_enabled(selected > 0, egui::Button::new("←"))
+                        .on_hover_text("move este quadro uma posição para trás")
+                        .clicked()
+                    {
+                        self.pages.screen.perkey.move_frame(selected, selected - 1);
+                    }
+                    if ui
+                        .add_enabled(
+                            selected + 1 < self.pages.screen.perkey.len(),
+                            egui::Button::new("→"),
+                        )
+                        .on_hover_text("move este quadro uma posição para frente")
+                        .clicked()
+                    {
+                        self.pages.screen.perkey.move_frame(selected, selected + 1);
+                    }
+                    if ui.button("Limpar quadro").clicked() {
+                        self.pages.screen.perkey.clear_frame();
+                    }
+                    ui.separator();
+                    ui.label(
+                        RichText::new("atraso")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    let index = self.pages.screen.perkey.selected();
+                    let mut delay =
+                        u16::from(self.pages.screen.perkey.frames()[index].delay_ms);
+                    let response = ui.add(
+                        egui::DragValue::new(&mut delay)
+                            .range(u16::from(crate::perkey::MIN_DELAY_MS)..=u16::from(crate::perkey::MAX_DELAY_MS))
+                            .speed(1.0)
+                            .suffix(" ms"),
+                    );
+                    if response.changed() {
+                        self.pages.screen.perkey.set_delay(index, delay);
+                    }
+                });
+                ui.add_space(theme.spacing.xs);
+
+                // ------------------------------------------- linha 3: quadros
+                let mut pick: Option<usize> = None;
+                ui.horizontal_wrapped(|ui| {
+                    for index in 0..self.pages.screen.perkey.len() {
+                        let label = format!("{}", index + 1);
+                        let selected = self.pages.screen.perkey.selected() == index;
+                        if ui.selectable_label(selected, RichText::new(label).small()).clicked() {
+                            pick = Some(index);
+                        }
+                    }
+                });
+                if let Some(index) = pick {
+                    self.pages.screen.perkey.select(index);
+                }
+
+                ui.add_space(theme.spacing.sm);
+                ui.horizontal_top(|ui| {
+                    // --------------------------------------- prévia animada
+                    ui.vertical(|ui| {
+                        let now = ui.input(|input| input.time);
+                        let start = *self.pages.screen.perkey_start.get_or_insert(now);
+                        let elapsed = ((now - start).max(0.0) * 1000.0) as u64;
+                        let index = self.pages.screen.perkey.preview_index(elapsed);
+                        self.pages.screen.perkey_preview = index;
+                        let fingerprint = self.pages.screen.perkey.fingerprint()
+                            ^ (index as u64).rotate_left(32);
+                        if self
+                            .pages
+                            .screen
+                            .perkey_texture
+                            .as_ref()
+                            .map(|(cached, _)| *cached)
+                            != Some(fingerprint)
+                        {
+                            if let Some(rgb) = self.pages.screen.perkey.render(index, panel) {
+                                let image = egui::ColorImage::from_rgb(
+                                    [usize::from(panel.width), usize::from(panel.height)],
+                                    &rgb,
+                                );
+                                let texture = ui.ctx().load_texture(
+                                    format!("perkey-preview-{fingerprint:016x}"),
+                                    image,
+                                    egui::TextureOptions::NEAREST,
+                                );
+                                self.pages.screen.perkey_texture =
+                                    Some((fingerprint, texture));
+                            }
+                        }
+                        if let Some((_, texture)) = &self.pages.screen.perkey_texture {
+                            let size = texture.size_vec2();
+                            let scale = (220.0 / size.y).min(1.0);
+                            ui.add(
+                                egui::Image::new(egui::load::SizedTexture::new(
+                                    texture.id(),
+                                    size,
+                                ))
+                                .fit_to_exact_size(size * scale)
+                                .corner_radius(theme.radius.sm()),
+                            );
+                        }
+                        ui.label(
+                            RichText::new(format!(
+                                "prévia · quadro {} de {}",
+                                index + 1,
+                                self.pages.screen.perkey.len()
+                            ))
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                        );
+                    });
+
+                    // ------------------------------------------ a grade de LEDs
+                    let grid_w = (ui.available_width() * 0.75).clamp(320.0, 680.0);
+                    let metrics = Metrics::for_width(grid_w);
+                    let size = Vec2::new(grid_w, metrics.height());
+                    let (plate, response) =
+                        ui.allocate_exact_size(size, Sense::click_and_drag());
+                    let origin = plate.min;
+                    ui.painter().rect_filled(
+                        plate,
+                        theme.radius.md(),
+                        Color32::from_rgb(8, 10, 12),
+                    );
+                    let rect = response.rect;
+                    ui.painter().rect_stroke(
+                        rect,
+                        theme.radius.md(),
+                        Stroke::new(1.0_f32, p.border),
+                        StrokeKind::Inside,
+                    );
+                    let selected = self.pages.screen.perkey_selected;
+                    for key in crate::keygrid::KEYS {
+                        let key_rect = metrics.rect(origin, key);
+                        if !rect.intersects(key_rect) {
+                            continue;
+                        }
+                        let color = self.pages.screen.perkey.current().color(key.slot);
+                        if let Some([r, g, b]) = color {
+                            if [r, g, b] != [0, 0, 0] {
+                                ui.painter().rect_filled(
+                                    key_rect.shrink(1.0),
+                                    CornerRadius::same(2),
+                                    Color32::from_rgb(r, g, b),
+                                );
+                            }
+                        }
+                        let stroke = if selected == Some(key.slot) {
+                            Stroke::new(2.0_f32, p.text)
+                        } else {
+                            Stroke::new(1.0_f32, Color32::from_rgb(46, 52, 58))
+                        };
+                        ui.painter().rect_stroke(
+                            key_rect.shrink(1.0),
+                            CornerRadius::same(2),
+                            stroke,
+                            StrokeKind::Inside,
+                        );
+                    }
+                    // Traço livre: o mesmo `Freehand` do keymap, com a mesma
+                    // amostragem por quarto de tecla.
+                    let brush = self.pages.screen.perkey_color.to_rgb();
+                    if response.drag_started() {
+                        if let Some(pos) = response.interact_pointer_pos() {
+                            let slots = self.pages.screen.perkey_ink.begin(pos, origin, &metrics);
+                            self.pages.screen.perkey.paint_slots(&slots, brush);
+                        }
+                    }
+                    if response.dragged() {
+                        if let Some(pos) = response.interact_pointer_pos() {
+                            let slots = self.pages.screen.perkey_ink.extend(pos, origin, &metrics);
+                            self.pages.screen.perkey.paint_slots(&slots, brush);
+                        }
+                    }
+                    if response.drag_stopped() {
+                        self.pages.screen.perkey_ink.end();
+                    }
+                    if response.clicked() {
+                        if let Some(pos) = response.interact_pointer_pos() {
+                            let hit = crate::keygrid::KEYS.iter().find(|key| {
+                                metrics.rect(origin, key).contains(pos)
+                            });
+                            self.pages.screen.perkey_selected = hit.map(|key| key.slot);
+                        }
+                    }
+                });
+
+                ui.add_space(theme.spacing.sm);
+                ui.horizontal_wrapped(|ui| {
+                    let selected = self.pages.screen.perkey_selected;
+                    match selected {
+                        Some(slot) => {
+                            let name = crate::keygrid::KEYS
+                                .iter()
+                                .find(|key| key.slot == slot)
+                                .map(|key| key.name)
+                                .unwrap_or("?");
+                            ui.label(
+                                RichText::new(format!("tecla {slot} · {name}"))
+                                    .size(theme.type_scale.small)
+                                    .color(p.text),
+                            );
+                            if ui.button("Apagar esta tecla").clicked() {
+                                self.pages.screen.perkey.paint(slot, [0, 0, 0]);
+                            }
+                        }
+                        None => {
+                            ui.label(
+                                RichText::new("nenhuma tecla selecionada")
+                                    .size(theme.type_scale.small)
+                                    .color(p.text_muted),
+                            );
+                        }
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if widgets::primary_button_enabled(
+                            ui,
+                            &theme,
+                            !busy,
+                            "Enviar por tecla…",
+                            "espere o trabalho atual terminar",
+                        )
+                        .clicked()
+                        {
+                            want_confirm = true;
+                        }
+                        ui.selectable_value(
+                            &mut self.pages.screen.perkey_format,
+                            PixelFormat::Rgb565,
+                            "RGB565",
+                        );
+                        ui.selectable_value(
+                            &mut self.pages.screen.perkey_format,
+                            PixelFormat::Rgb888,
+                            "RGB888",
+                        );
+                    });
+                });
+                if let Some(error) = &self.pages.screen.perkey_error {
+                    ui.label(RichText::new(error).small().color(p.danger));
+                }
+            },
+        );
+        if want_confirm {
+            self.open_confirm_for_perkey();
         }
     }
 }

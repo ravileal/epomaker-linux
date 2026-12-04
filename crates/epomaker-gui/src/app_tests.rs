@@ -861,4 +861,139 @@ mod tests {
             .unwrap_or(false));
     }
 
+    /// Pinta uma página como a janela faria, sem backend nem HID: dois quadros
+    /// bastam para a textura/cache da prévia estabilizar.
+    fn paint(app: &mut GuiApp, mut page: impl FnMut(&mut GuiApp, &mut egui::Ui)) {
+        let ctx = egui::Context::default();
+        app.theme.install(&ctx);
+        for _ in 0..2 {
+            ctx.begin_pass(egui::RawInput::default());
+            egui::CentralPanel::default().show(&ctx, |ui| {
+                page(app, ui);
+            });
+            let _ = ctx.end_pass();
+        }
+    }
+
+    #[test]
+    fn the_perkey_editor_paints_and_its_dialog_is_dry_run() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::ScreenDemo);
+        app.tab = Tab::Screen;
+        app.advanced = true;
+        app.pages.screen.perkey.paint(1, [0x20, 0x80, 0x40]);
+        // O cartão inteiro: cor, quadros, prévia, grade e traço livre.
+        paint(&mut app, |app, ui| app.screen_tab(ui));
+        assert_eq!(app.pages.screen.perkey.current().color(1), Some([0x20, 0x80, 0x40]));
+        // "Enviar por tecla…" é o mesmo caminho de confirmação das outras
+        // telas: plano dry-run e nada aberto no HID.
+        app.open_confirm_for_perkey();
+        let confirmed = app.confirm.take().expect("o diálogo abriu");
+        match confirmed.plan() {
+            ConfirmAction::Screen(plan) => {
+                assert!(plan.dry_run);
+                assert_eq!(plan.panel.width, 320);
+                assert!(plan.total_pages > 0);
+            }
+            other => panic!("diálogo errado: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_gamer_fire_panel_paints_on_the_mouse_page() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::MouseDemo);
+        app.tab = Tab::Remap;
+        app.pages.remap.fixture();
+        app.pages.remap.select(3);
+        app.pages.remap.fire.target = 0x04;
+        app.pages.remap.fire.delay_ms = 50;
+        app.pages.remap.fire.repeat = 50;
+        paint(&mut app, |app, ui| app.remap_tab(ui));
+        assert!(app.pages.remap.fire.function().is_ok());
+        // O painel escreve no rascunho; a confirmação continua sendo a única
+        // porta de escrita.
+        assert_eq!(
+            app.pages.remap.fire.function().expect("munição"),
+            ch585_codec::buttons::ButtonFunction::FireKey {
+                target: 0x04,
+                delay_ms: 50,
+                repeat: 50,
+            }
+        );
+    }
+
+    #[test]
+    fn the_calibration_popup_paints_and_closes() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Calibration;
+        app.advanced = true;
+        app.pages.calibration.fixture();
+        app.pages
+            .calibration
+            .progress
+            .start(crate::calibration_page::CalibrationKind::Min, crate::calibration_page::now_ms());
+        paint(&mut app, |app, ui| app.calibration_tab(ui));
+        assert!(app.pages.calibration.progress.is_open());
+        app.pages.calibration.progress.finish("dois frames enviados");
+        paint(&mut app, |app, ui| app.calibration_tab(ui));
+        app.pages.calibration.progress.close();
+        assert!(!app.pages.calibration.progress.is_open());
+    }
+
+    #[test]
+    fn the_animation_card_takes_a_file_and_refuses_a_foreign_panel() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        let dir = std::env::temp_dir().join(format!(
+            "epomaker-gui-anim-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let png = dir.join("panel-320x172.png");
+        image::RgbImage::from_pixel(320, 172, image::Rgb([1, 2, 3]))
+            .save(&png)
+            .expect("PNG de teste");
+        app.load_animation_file(png.to_str().expect("utf8"));
+        let form = &app.pages.screen.screen_form.animation;
+        assert_eq!(form.geometry, Some((320, 172)));
+        let gif = form.gif.as_ref().expect("um quadro de arquivo");
+        assert_eq!(gif.frames.len(), 1);
+        assert_eq!(gif.frames[0].1, 100, "PNG vira um quadro de 100 ms");
+
+        // Um GIF de 160×80 não é um painel publicado: a tela diz o motivo e
+        // não lista nenhum quadro para enviar.
+        let bad = dir.join("two-frames-160x80.gif");
+        std::fs::write(
+            &bad,
+            include_bytes!("../../epomaker-backup/tests/data/two-frames-160x80.gif"),
+        )
+        .expect("GIF de teste");
+        app.load_animation_file(bad.to_str().expect("utf8"));
+        let form = &app.pages.screen.screen_form.animation;
+        assert!(form.gif.is_none());
+        assert!(
+            form.error
+                .as_deref()
+                .unwrap_or_default()
+                .contains("320x172"),
+            "{:?}",
+            form.error
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_slot_menu_paints_next_to_the_selector() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Keymap;
+        app.preload_capture(0);
+        app.select_slot(1);
+        paint(&mut app, |app, ui| app.slot_editor(ui));
+        // O menu não altera nada sem um clique: copiar/colar só pelo menu.
+        assert_eq!(app.pages.keyboard.slot_clipboard, None);
+        assert!(app.pages.keyboard.layer.is_some());
+    }
+
 }

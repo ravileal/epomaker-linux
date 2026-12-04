@@ -57,6 +57,82 @@ pub fn check_index(index: u8) -> Result<(), String> {
     }
 }
 
+/// Menor código HID aceito como alvo da tecla de tiro (`$k.fireKey`).
+pub const FIRE_TARGET_MIN: u8 = 0x04;
+/// Maior código HID aceito como alvo da tecla de tiro (`0xF2`, como o vendor).
+pub const FIRE_TARGET_MAX: u8 = 0xF2;
+
+/// As teclas de jogo que o painel de munição oferece, com o código HID.
+pub const FIRE_PRESETS: [(u8, &str); 12] = [
+    (0x04, "A"),
+    (0x05, "B"),
+    (0x06, "C"),
+    (0x07, "D"),
+    (0x08, "E"),
+    (0x09, "F"),
+    (0x14, "Q"),
+    (0x15, "R"),
+    (0x16, "S"),
+    (0x1B, "X"),
+    (0x1D, "Z"),
+    (0x2C, "Espaço"),
+];
+
+/// A tecla de tiro ("munição") como `ButtonFunction::FireKey`.
+///
+/// É o único jeito de o backend de botão exprimir repetição: `fire` no CLI,
+/// `0B alvo intervalo repetições` no fio. Os limites são os que o parser do
+/// codec aplica; recusar aqui evita um plano que o `encode` mudaria em
+/// silêncio (ele prende `delay 0` para 1, o que não é o que o operador pediu).
+pub fn fire_key(target: u8, delay_ms: u8, repeat: u8) -> Result<ButtonFunction, String> {
+    if !(FIRE_TARGET_MIN..=FIRE_TARGET_MAX).contains(&target) {
+        return Err(format!(
+            "tecla de tiro 0x{target:02X} fora de 0x{FIRE_TARGET_MIN:02X}..=0x{FIRE_TARGET_MAX:02X}:              o botão não vira plano"
+        ));
+    }
+    if delay_ms == 0 {
+        return Err("intervalo 0 ms: use 1..=255 (0 é preso a 1 no fio)".to_string());
+    }
+    Ok(ButtonFunction::FireKey {
+        target,
+        delay_ms,
+        repeat,
+    })
+}
+
+/// `true` quando a função é a tecla de tiro.
+pub fn is_fire_key(function: ButtonFunction) -> bool {
+    matches!(function, ButtonFunction::FireKey { .. })
+}
+
+/// O rascunho do painel de munição, por botão.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FireDraft {
+    /// Código HID do alvo.
+    pub target: u8,
+    /// Intervalo em ms, `1..=255`.
+    pub delay_ms: u8,
+    /// Repetições; 0 = segurar.
+    pub repeat: u8,
+}
+
+impl Default for FireDraft {
+    fn default() -> Self {
+        Self {
+            target: 0x04,
+            delay_ms: 50,
+            repeat: 50,
+        }
+    }
+}
+
+impl FireDraft {
+    /// A função pronta, ou o motivo exato.
+    pub fn function(self) -> Result<ButtonFunction, String> {
+        fire_key(self.target, self.delay_ms, self.repeat)
+    }
+}
+
 /// Um mapa de exemplo para o modo fixture: nunca é lido de uma placa e a tela
 /// diz isso em toda linha.
 pub fn fixture_map() -> [ButtonFunction; BUTTONS] {
@@ -294,6 +370,8 @@ pub(crate) struct RemapPage {
     pub input: String,
     pub error: Option<String>,
     pub last: Option<(RemapPlan, RemapOutcome)>,
+    /// Rascunho da tecla de tiro ("munição") do botão selecionado.
+    pub fire: FireDraft,
 }
 
 impl Default for RemapPage {
@@ -306,6 +384,7 @@ impl Default for RemapPage {
             input: String::new(),
             error: None,
             last: None,
+            fire: FireDraft::default(),
         }
     }
 }
@@ -344,11 +423,26 @@ impl RemapPage {
 
     pub(crate) fn select(&mut self, index: usize) {
         self.selected = index.min(BUTTONS - 1);
-        self.input = self
+        let function = self
             .drafts
-            .and_then(|drafts| drafts.get(self.selected).copied())
+            .and_then(|drafts| drafts.get(self.selected).copied());
+        self.input = function
             .map(|function| function.label())
             .unwrap_or_default();
+        // O painel de munição abre no que o botão já tem, quando é uma tecla
+        // de tiro; fora isso fica o último rascunho.
+        if let Some(ButtonFunction::FireKey {
+            target,
+            delay_ms,
+            repeat,
+        }) = function
+        {
+            self.fire = FireDraft {
+                target,
+                delay_ms,
+                repeat,
+            };
+        }
     }
 
     /// Entry point, same swap the other pages use.
@@ -718,6 +812,131 @@ impl GuiApp {
             self.open_confirm_for_remap();
         }
 
+        // -------------------------------------------------- jogo: munição
+        ui.add_space(10.0);
+        egui::Frame::new()
+            .fill(p.surface_sunken)
+            .stroke(Stroke::new(1.0_f32, p.border))
+            .corner_radius(theme.radius.md())
+            .inner_margin(egui::Margin::symmetric(12, 10))
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new("Munição e recuo (jogo)")
+                        .size(theme.type_scale.small)
+                        .color(p.text)
+                        .strong(),
+                );
+                ui.label(
+                    RichText::new(
+                        "Munição: tecla de tiro do vocabulário do backend — o botão passa a \
+                         repetir a tecla escolhida a cada intervalo, como `fire:0x04:50:50` \
+                         no CLI. Não é um macro: o frame é o `ButtonFunction::FireKey`.",
+                    )
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                let fire = &mut self.pages.remap.fire;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("tecla alvo")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    let target_label = FIRE_PRESETS
+                        .iter()
+                        .find(|(code, _)| *code == fire.target)
+                        .map(|(_, name)| (*name).to_string())
+                        .unwrap_or_else(|| format!("0x{:02X}", fire.target));
+                    egui::ComboBox::from_id_salt("fire-alvo")
+                        .selected_text(RichText::new(target_label).small())
+                        .width(90.0)
+                        .show_ui(ui, |ui| {
+                            for (code, name) in FIRE_PRESETS {
+                                ui.selectable_value(
+                                    &mut fire.target,
+                                    code,
+                                    format!("{name} · 0x{code:02X}"),
+                                );
+                            }
+                        });
+                    ui.label(
+                        RichText::new("intervalo")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::DragValue::new(&mut fire.delay_ms)
+                            .range(1..=255)
+                            .speed(1.0)
+                            .suffix(" ms"),
+                    );
+                    ui.label(
+                        RichText::new("repetições")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::DragValue::new(&mut fire.repeat)
+                            .range(0..=255)
+                            .speed(1.0),
+                    );
+                    ui.label(
+                        RichText::new("0 = segurar")
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                    );
+                });
+                ui.horizontal_wrapped(|ui| {
+                    match self.pages.remap.fire.function() {
+                        Ok(function) => {
+                            ui.label(
+                                RichText::new(format!(
+                                    "{} · frame {}",
+                                    function.label(),
+                                    set_frame(profile, current as u8, &function)
+                                        .map(|frame| frame::hex(&frame[..10]))
+                                        .unwrap_or_else(|error| error)
+                                ))
+                                .monospace()
+                                .size(theme.type_scale.micro)
+                                .color(p.text_muted),
+                            );
+                        }
+                        Err(error) => {
+                            ui.label(
+                                RichText::new(error)
+                                    .size(theme.type_scale.small)
+                                    .color(p.danger),
+                            );
+                        }
+                    }
+                    if ui.button("Usar neste botão").clicked() {
+                        match self.pages.remap.fire.function() {
+                            Ok(function) => {
+                                if let Some(drafts) = self.pages.remap.drafts.as_mut() {
+                                    drafts[current] = function;
+                                }
+                                self.pages.remap.input = function.label();
+                                self.pages.remap.error = None;
+                            }
+                            Err(error) => self.pages.remap.error = Some(error),
+                        }
+                    }
+                });
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(
+                        "Recuo: o codec CH585 modela a macro de recuo como um bloco próprio \
+                         (0x09/0x89, por arma e por página de 56 B), não como um código de \
+                         botão; `ButtonFunction` não tem variante de recuo e este app não \
+                         inventa uma. O vínculo do botão de recuo fica registrado como \
+                         lacuna medida, não como um botão que talvez não faça nada.",
+                    )
+                    .size(theme.type_scale.small)
+                    .color(p.warn),
+                );
+            });
+
         if let Some((plan, outcome)) = &self.pages.remap.last {
             ui.add_space(8.0);
             ui.separator();
@@ -845,6 +1064,80 @@ mod tests {
         assert_eq!(view.primary, "Simular (nada é enviado)");
         assert!(view.frames.iter().any(|line| line.starts_with("00 03")));
         assert!(view.warning.unwrap_or_default().contains("Não verificado"));
+    }
+
+    #[test]
+    fn the_fire_key_is_the_backend_vocabulary_and_checks_its_own_bounds() {
+        // 0x04 (A) e 0xF2 são os extremos que o parser do codec aceita.
+        let fire = fire_key(0x04, 50, 50).expect("alvo mínimo");
+        assert!(is_fire_key(fire));
+        assert_eq!(fire.encode(), [0x0B, 0x04, 50, 50], "火力键 = 0B alvo int rep");
+        assert!(fire.label().contains("tiro"));
+        assert!(fire_key(0xF2, 255, 0).is_ok());
+        let low = fire_key(0x03, 50, 50).expect_err("abaixo do alvo mínimo");
+        assert!(low.contains("fora de"), "{low}");
+        let high = fire_key(0xF3, 50, 50).expect_err("acima do alvo máximo");
+        assert!(high.contains("fora de"), "{high}");
+        let zero = fire_key(0x04, 0, 50).expect_err("0 ms não é atraso");
+        assert!(zero.contains("1..=255"), "{zero}");
+        // O rascunho é a mesma porta: nada de um segundo caminho de validação.
+        let draft = FireDraft {
+            target: 0x1D,
+            delay_ms: 30,
+            repeat: 0,
+        };
+        assert_eq!(draft.function().expect("draft"), ButtonFunction::FireKey {
+            target: 0x1D,
+            delay_ms: 30,
+            repeat: 0,
+        });
+        assert!(FireDraft {
+            target: 0x01,
+            delay_ms: 30,
+            repeat: 0
+        }
+        .function()
+        .is_err());
+    }
+
+    #[test]
+    fn a_fire_key_plan_lands_on_the_index_it_was_built_for() {
+        for index in [0u8, 15] {
+            let plan = RemapPlan::prepare(
+                0x3151,
+                0x503A,
+                "EM5 PRO",
+                0,
+                fixture_map(),
+                index,
+                fire_key(0x04, 50, 50).expect("fire"),
+                true,
+                true,
+            )
+            .expect("plano de tiro");
+            assert_eq!(plan.index, index);
+            // O frame carrega o índice do botão no byte 1 e o corpo do
+            // `FireKey` em 8..12 — o mesmo leiaute do SET_BUTTON.
+            assert_eq!(plan.frame[1], index);
+            assert_eq!(
+                plan.frame[8..12].to_vec(),
+                vec![0x0B, 0x04, 50, 50],
+                "botão {index}"
+            );
+        }
+        // 16 continua não sendo um botão, mesmo com a função de jogo.
+        assert!(RemapPlan::prepare(
+            0x3151,
+            0x503A,
+            "EM5 PRO",
+            0,
+            fixture_map(),
+            16,
+            fire_key(0x04, 50, 50).expect("fire"),
+            true,
+            true,
+        )
+        .is_err());
     }
 
     #[test]

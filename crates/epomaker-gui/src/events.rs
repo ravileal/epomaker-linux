@@ -346,9 +346,15 @@ impl GuiApp {
                         ),
                     );
                 }
+                let note = outcome.note.clone();
                 self.pages.calibration.last = Some((plan, outcome));
+                self.pages.calibration.progress.finish(note);
             }
             Msg::CalibrationSent(Err(error)) => {
+                self.pages
+                    .calibration
+                    .progress
+                    .finish(format!("falhou: {error}"));
                 self.note(false, format!("calibração falhou: {error}"));
             }
             Msg::RemapRead(Ok(map)) => {
@@ -516,6 +522,10 @@ impl GuiApp {
                     return;
                 }
                 Err(TryRecvError::Disconnected) => {
+                    self.pages
+                        .calibration
+                        .progress
+                        .finish("worker terminou sem resposta");
                     self.note(
                         false,
                         format!("{}: worker terminou sem resposta", job.label),

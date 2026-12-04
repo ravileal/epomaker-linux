@@ -142,6 +142,15 @@ impl CalibrationOutcome {
 
 /// A família que fala `0x1C`/`0x1E`. Fora dela, a tela recusa a calibração em
 /// vez de mandar um opcode que a placa trata como outra coisa.
+/// Relógio em ms para a linha do tempo do popup (o `egui` usa segundos em
+/// `input.time`; aqui o instantâneo do sistema serve ao worker e à tela).
+pub(crate) fn now_ms() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as f64)
+        .unwrap_or(0.0)
+}
+
 pub fn calibration_family(family_key: Option<&str>) -> Result<royuan_codec::Family, String> {
     match family_key {
         Some("gen2") => Ok(royuan_codec::Family::Gen2),
@@ -303,11 +312,112 @@ pub(crate) fn confirm_view_calibration(plan: &CalibrationPlan) -> ConfirmView {
     view
 }
 
+/// Quanto o vendor espera entre ligar e desligar a varredura (`~2 s`).
+pub const SWEEP_MS: f64 = 2_000.0;
+
+/// O passo do ciclo que o popup mostra.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CalibrationStage {
+    /// Nada em andamento.
+    Idle,
+    /// Primeiro frame enviado: a varredura começou.
+    Lit,
+    /// Os ~2 s passaram; o segundo frame (desligar) está a caminho.
+    Settling,
+    /// Os dois frames saíram (ou o envio falhou depois do primeiro).
+    Done,
+}
+
+impl CalibrationStage {
+    pub fn label(self) -> &'static str {
+        match self {
+            CalibrationStage::Idle => "parado",
+            CalibrationStage::Lit => "1/2 · varredura ligada",
+            CalibrationStage::Settling => "2/2 · desligando",
+            CalibrationStage::Done => "concluído",
+        }
+    }
+}
+
+/// Progresso do ciclo de calibração.
+///
+/// O firmware não reporta progresso: ele recebe "ligar", varre o curso por
+/// ~2 s e recebe "desligar". O popup mostra essa linha do tempo medida e diz
+/// que a barra é de tempo, não de leitura da placa — nenhum número é inventado
+/// como se viesse do hardware.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CalibrationProgress {
+    /// Ciclo em andamento/concluído; `None` = popup fechado.
+    pub kind: Option<CalibrationKind>,
+    /// Instante de início em ms (relógio do `egui`).
+    pub started_ms: Option<f64>,
+    /// O envio terminou (com ou sem erro).
+    pub finished: bool,
+    /// Última linha do resultado, quando o envio volta.
+    pub note: String,
+}
+
+impl CalibrationProgress {
+    /// Começa o popup do ciclo.
+    pub fn start(&mut self, kind: CalibrationKind, now_ms: f64) {
+        self.kind = Some(kind);
+        self.started_ms = Some(now_ms);
+        self.finished = false;
+        self.note.clear();
+    }
+
+    /// O envio voltou: fecha a linha do tempo.
+    pub fn finish(&mut self, note: impl Into<String>) {
+        if self.kind.is_some() {
+            self.finished = true;
+            self.note = note.into();
+        }
+    }
+
+    /// Esconde o popup.
+    pub fn close(&mut self) {
+        *self = CalibrationProgress::default();
+    }
+
+    /// Popup visível?
+    pub fn is_open(&self) -> bool {
+        self.kind.is_some()
+    }
+
+    /// Passo da linha do tempo em `now_ms`.
+    pub fn stage(&self, now_ms: f64) -> CalibrationStage {
+        let (Some(_), Some(started)) = (self.kind, self.started_ms) else {
+            return CalibrationStage::Idle;
+        };
+        if self.finished {
+            return CalibrationStage::Done;
+        }
+        if now_ms - started < SWEEP_MS {
+            CalibrationStage::Lit
+        } else {
+            CalibrationStage::Settling
+        }
+    }
+
+    /// Fração da barra: tempo decorrido sobre [`SWEEP_MS`], presa em `0..=1`.
+    pub fn fraction(&self, now_ms: f64) -> f32 {
+        match (self.kind, self.started_ms) {
+            (Some(_), Some(started)) if !self.finished => {
+                (((now_ms - started) / SWEEP_MS).clamp(0.0, 1.0)) as f32
+            }
+            (Some(_), Some(_)) => 1.0,
+            _ => 0.0,
+        }
+    }
+}
+
 pub(crate) struct CalibrationPage {
     pub reading: Option<MagneticReading>,
     pub read_error: Option<String>,
     pub kind: CalibrationKind,
     pub last: Option<(CalibrationPlan, CalibrationOutcome)>,
+    /// Popup do ciclo em andamento.
+    pub progress: CalibrationProgress,
 }
 
 impl Default for CalibrationPage {
@@ -317,6 +427,7 @@ impl Default for CalibrationPage {
             read_error: None,
             kind: CalibrationKind::Min,
             last: None,
+            progress: CalibrationProgress::default(),
         }
     }
 }
@@ -443,6 +554,10 @@ impl GuiApp {
             self.pages.calibration.last = Some((plan, outcome));
             return;
         }
+        self.pages
+            .calibration
+            .progress
+            .start(plan.kind, now_ms());
         let (tx, rx) = channel();
         let for_thread = plan.clone();
         std::thread::spawn(move || {
@@ -451,7 +566,88 @@ impl GuiApp {
             let _ = tx.send(Msg::CalibrationSent(result));
         });
         if let Err(error) = self.start("enviando a calibração (0x1C/0x1E)", rx) {
+            self.pages
+                .calibration
+                .progress
+                .finish(format!("não iniciou: {error}"));
             self.note(false, error);
+        }
+    }
+
+    /// O popup do ciclo de calibração.
+    ///
+    /// Os dois frames levam ~2 s entre si; a placa não manda progresso, então
+    /// a barra é o tempo medido e o texto diz isso. Fecha sozinho quando o
+    /// envio volta; antes disso só o "Fechar" esconde o popup (o worker
+    /// continua e o resultado ainda chega ao status).
+    pub(crate) fn calibration_progress_ui(&mut self, ctx: &egui::Context) {
+        let progress = &self.pages.calibration.progress;
+        if !progress.is_open() {
+            return;
+        }
+        let theme = self.theme;
+        let p = theme.palette;
+        let now = now_ms();
+        let stage = progress.stage(now);
+        let fraction = progress.fraction(now);
+        let kind = progress.kind.map(|kind| kind.label()).unwrap_or("—");
+        let note = progress.note.clone();
+        let finished = progress.finished;
+        let mut close = false;
+        egui::Window::new("Calibração de curso")
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.set_min_width(380.0);
+                ui.label(
+                    RichText::new(format!("{kind} · {}", stage.label()))
+                        .size(theme.type_scale.body)
+                        .color(p.text)
+                        .strong(),
+                );
+                ui.add_space(6.0);
+                ui.add(
+                    egui::ProgressBar::new(fraction)
+                        .animate(!finished)
+                        .text(format!("{:.0}%", fraction * 100.0)),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new(
+                        "A placa não reporta o andamento da varredura: a barra segue o \
+                         tempo medido (~2 s entre ligar e desligar), não uma leitura. \
+                         Nada aqui confirma que o curso mudou.",
+                    )
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                if !note.is_empty() {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(&note).size(theme.type_scale.small).color(p.text));
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(finished, egui::Button::new("Fechar"))
+                        .clicked()
+                    {
+                        close = true;
+                    }
+                    if !finished {
+                        ui.label(
+                            RichText::new("envio em andamento…")
+                                .size(theme.type_scale.micro)
+                                .color(p.info),
+                        );
+                    }
+                });
+            });
+        if close {
+            self.pages.calibration.progress.close();
+        }
+        if !finished {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
     }
 
@@ -462,6 +658,7 @@ impl GuiApp {
         if self.is_demo() && self.pages.calibration.reading.is_none() {
             self.pages.calibration.fixture();
         }
+        self.calibration_progress_ui(ui.ctx());
         let theme = self.theme;
         let p = theme.palette;
         ui.label(
@@ -854,6 +1051,28 @@ mod tests {
         assert_eq!(rows.len(), 1, "só a tecla com valor entra");
         assert_eq!(rows[0].index, 5);
         assert_eq!(rows[0].travel, Some(1.2));
+    }
+
+    #[test]
+    fn the_progress_popup_follows_the_measured_two_seconds() {
+        let mut progress = CalibrationProgress::default();
+        assert!(!progress.is_open());
+        assert_eq!(progress.stage(0.0), CalibrationStage::Idle);
+        assert_eq!(progress.fraction(0.0), 0.0);
+        progress.start(CalibrationKind::Min, 1_000.0);
+        assert!(progress.is_open());
+        assert_eq!(progress.stage(1_000.0), CalibrationStage::Lit);
+        assert_eq!(progress.stage(2_999.0), CalibrationStage::Lit);
+        assert!((progress.fraction(2_000.0) - 0.5).abs() < 1e-4);
+        assert_eq!(progress.stage(3_000.0), CalibrationStage::Settling);
+        assert!((progress.fraction(9_000.0) - 1.0).abs() < f32::EPSILON);
+        progress.finish("dois frames enviados");
+        assert_eq!(progress.stage(9_000.0), CalibrationStage::Done);
+        assert_eq!(progress.fraction(1_100.0), 1.0, "concluído é barra cheia");
+        assert!(progress.note.contains("dois frames"));
+        progress.close();
+        assert!(!progress.is_open());
+        assert_eq!(progress.stage(9_000.0), CalibrationStage::Idle);
     }
 
     #[test]

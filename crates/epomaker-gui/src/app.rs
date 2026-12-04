@@ -201,6 +201,7 @@ pub(crate) enum ScreenUiAction {
     PickImage,
     LoadImage,
     PickAnimation,
+    PickAnimationFile,
     LoadAnimation,
     ConfirmImage,
     ConfirmAnimation,

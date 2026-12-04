@@ -18,6 +18,8 @@
 #      produto (abas sobre SVGs do app, select/menu de idiomas, modal que chama
 #      getString). 6 chunks = 15 unidades. Não é biblioteca de terceiro nem feature
 #      independente; cada grupo recebe veredito próprio, com motivo.
+#      O seletor de idioma do app (dois desses chunks) e a página LightSync
+#      (4790de3e.js) são decisões de produto registradas: OUT_OF_SCOPE, não lacuna.
 #   4. feature — o resto: código de produto (páginas, subcomponentes, renderizadores
 #      de teclado/mouse/luz, diálogos, menus, callbacks de coluna de tabela).
 #
@@ -208,19 +210,35 @@ LIBRARY_CHUNKS = {
 INDETERMINATE_CHUNKS = {
     "4d69a56a.js": ("COVERED", None, ("widgets.rs", "tab_strip")),
     "6bcfaff5.js": (
-        "MISSING",
-        "seletor de idioma do app não existe: interface fixa em PT-BR (o combo de idioma da tela é do dispositivo)",
+        "OUT_OF_SCOPE",
+        "decisão registrada: interface única em PT-BR — o seletor de idioma do app não é "
+        "item de produto (o combo de idioma da tela é do dispositivo)",
         None,
     ),
     "a560da2e.js": ("COVERED", None, ("widgets.rs", "estimate_width")),
     "ae365a8f.js": (
-        "MISSING",
-        "menu/seleção de idioma do app não existe: interface fixa em PT-BR",
+        "OUT_OF_SCOPE",
+        "decisão registrada: interface única em PT-BR — o seletor de idioma do app não é "
+        "item de produto",
         None,
     ),
     "c463fcba.js": ("COVERED", None, ("confirm.rs", "show")),
     "d051e456.js": (None, None, None),  # tratado unidade a unidade abaixo
 }
+
+# Chunks inteiros que são uma decisão de produto registrada: fora do escopo, não
+# lacuna. A decisão vence qualquer roteamento por tela.
+DECISION_CHUNKS = {
+    "4790de3e.js": (
+        "LightSync (灯光协同): sincroniza a luz entre dois dispositivos e exige um "
+        "segundo teclado/mouse ligado ao mesmo PC (hardware de terceiro); decisão "
+        "registrada: fora do escopo"
+    ),
+}
+LANG_DECISION = (
+    "decisão registrada: interface única em PT-BR — seletor de idioma do app não é "
+    "item de produto"
+)
 
 # 31 primitivas do chunk de entrada (ícones SVG, skeleton, avatar, layout, <option>).
 # Cada uma é conferida: zero chave de i18n, zero leitura de estado, sem getString.
@@ -375,6 +393,9 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
     """
     chunk, body = u["file"], u["body"]
 
+    if chunk in DECISION_CHUNKS:
+        return "OUT_OF_SCOPE", DECISION_CHUNKS[chunk], None
+
     if unit_class == "library":
         return "OUT_OF_SCOPE", "biblioteca de terceiro, não é item de produto", None
 
@@ -414,7 +435,7 @@ def decide(u: dict, unit_class: str, screen: str, verdict: dict,
         if R_AI.search(body):
             return "OUT_OF_SCOPE", "geração de efeito por AI na nuvem do fornecedor", None
         if R_LANG.search(body):
-            return "MISSING", "seletor de idioma do app não existe (interface fixa em PT-BR)", None
+            return "OUT_OF_SCOPE", LANG_DECISION, None
         if R_CTXMENU.search(body):
             return anchored("PARTIAL",
                             "menu de contexto do slot: nosso editor atribui por seletor, sem arrastar/selecionar",

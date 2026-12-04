@@ -487,6 +487,9 @@ fn decode_limits() -> image::Limits {
 /// Reads the header and applies the same [`MAX_PIXELS`]/[`MAX_SIDE`] ceilings,
 /// so a directory listing cannot be flooded with an 8k PNG.
 pub fn image_dimensions(path: &Path) -> Result<(u32, u32), String> {
+    if is_gif(path) {
+        return gif_dimensions(path);
+    }
     let (width, height) = image_reader(path)?
         .into_dimensions()
         .map_err(|error| format!("{}: {error}", path.display()))?;
@@ -494,18 +497,32 @@ pub fn image_dimensions(path: &Path) -> Result<(u32, u32), String> {
     Ok((width, height))
 }
 
-/// Decode a PNG/JPEG once; dimensions come from the same decode that produces
-/// the pixels, so the header can never disagree with the preview.
+/// Decode a PNG/JPEG/BMP once; dimensions come from the same decode that
+/// produces the pixels, so the header can never disagree with the preview.
 ///
 /// Order matters: file size first (no read at all), then the header through
 /// [`image_dimensions`] (a few bytes, no pixel buffer), and only then the
 /// decode — with [`decode_limits`] set. An 8000×8000 PNG is refused with
 /// [`ImageLimitError::Pixels`] and never allocates its ~192 MB buffer.
+///
+/// GIF is the exception: the `image` build has no GIF feature (the crate is
+/// not in the offline cache), so a GIF goes through
+/// [`epomaker_backup::screen_import`], which has its own decoder. For a still
+/// image the first frame is what the panel receives; the whole animation is
+/// [`decode_gif_frames`].
 pub fn load_image(path: &Path) -> Result<LoadedImage, String> {
     let bytes = std::fs::metadata(path)
         .map_err(|error| format!("{}: {error}", path.display()))?
         .len();
     check_file_size(bytes).map_err(|error| format!("{}: {error}", path.display()))?;
+    if is_gif(path) {
+        let (width, height, frames) = decode_gif_frames(path)?;
+        let (rgb, _) = frames
+            .into_iter()
+            .next()
+            .ok_or_else(|| format!("{}: GIF sem quadro", path.display()))?;
+        return Ok(LoadedImage { width, height, rgb });
+    }
     let dimension = image_dimensions(path)?;
     let mut reader = image_reader(path)?;
     reader.limits(decode_limits());
@@ -531,7 +548,10 @@ pub fn load_image(path: &Path) -> Result<LoadedImage, String> {
 }
 
 /// Extension filter shared by the animation directory and the file picker.
-pub const IMAGE_EXTENSIONS: [&str; 2] = ["png", "jpg"];
+///
+/// The four formats are the ones the vendor screen path accepts; PNG/JPEG/BMP
+/// decode through `image`, GIF through [`epomaker_backup::screen_import`].
+pub const IMAGE_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "bmp", "gif"];
 
 fn is_image(path: &Path) -> bool {
     path.extension()
@@ -543,6 +563,88 @@ fn is_image(path: &Path) -> bool {
         })
         .unwrap_or(false)
 }
+
+/// `true` quando os primeiros seis bytes são `GIF87a`/`GIF89a`.
+///
+/// A assinatura decide, não a extensão: um `.png` que na verdade é GIF segue
+/// pelo decoder de GIF em vez de falhar no `image`.
+pub fn is_gif(path: &Path) -> bool {
+    let mut head = [0u8; 6];
+    match std::fs::File::open(path).and_then(|mut file| {
+        use std::io::Read;
+        file.read_exact(&mut head)
+    }) {
+        Ok(()) => &head == b"GIF87a" || &head == b"GIF89a",
+        Err(_) => false,
+    }
+}
+
+/// Largura/altura lógicas do GIF, do Logical Screen Descriptor (bytes 6..10,
+/// little-endian), sem decodificar quadro nenhum.
+pub fn gif_dimensions(path: &Path) -> Result<(u32, u32), String> {
+    use std::io::Read;
+    let mut head = [0u8; 10];
+    std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut head))
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    if &head[..6] != b"GIF87a" && &head[..6] != b"GIF89a" {
+        return Err(format!("{}: não é GIF", path.display()));
+    }
+    let width = u32::from(u16::from_le_bytes([head[6], head[7]]));
+    let height = u32::from(u16::from_le_bytes([head[8], head[9]]));
+    check_image_limits(width, height).map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok((width, height))
+}
+
+/// Converte um atraso de GIF (centésimos) no byte do frame, `1..=255 ms`.
+///
+/// O decoder devolve `10` cs quando o arquivo declara 0 ("o quanto antes");
+/// mesmo assim o clamp aqui garante que 0 nunca chega ao fio, onde significa
+/// imagem estática.
+pub fn gif_delay_ms(delay_cs: u16) -> u8 {
+    let ms = u32::from(delay_cs) * 10;
+    let ms = if ms == 0 { 100 } else { ms };
+    ms.min(u32::from(MAX_DELAY_MS_VALUE)) as u8
+}
+
+/// O teto do byte de atraso, repetido aqui para a conversão do GIF.
+const MAX_DELAY_MS_VALUE: u8 = 255;
+
+/// Todos os quadros de um GIF (ou de um BMP/PNG, que rende um quadro), em RGB
+/// e com o atraso já convertido para ms.
+///
+/// O trabalho é o mesmo do importador de tela do `epomaker-backup`: ele
+/// aplica os limites medidos, devolve RGBA e o atraso em centésimos; aqui só
+/// sobra o que o encoder de tela precisa (3 B/pixel e ms).
+pub fn decode_gif_frames(path: &Path) -> Result<(u32, u32, Vec<(Vec<u8>, u8)>), String> {
+    if !is_gif(path) {
+        return Err(format!("{}: não é GIF", path.display()));
+    }
+    let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    check_file_size(bytes.len() as u64).map_err(|error| format!("{}: {error}", path.display()))?;
+    let (format, width, height, frames) = epomaker_backup::screen_import::decode_frames(
+        &bytes,
+        MAX_BYTES,
+    )
+    .map_err(|error| format!("{}: {error}", path.display()))?;
+    if format != epomaker_backup::screen_import::ScreenFormat::Gif {
+        return Err(format!(
+            "{}: o decoder leu {format:?}, não GIF",
+            path.display()
+        ));
+    }
+    check_image_limits(width, height).map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut out = Vec::with_capacity(frames.len());
+    for frame in frames {
+        let mut rgb = Vec::with_capacity(width as usize * height as usize * 3);
+        for pixel in frame.rgba.chunks_exact(4) {
+            rgb.extend_from_slice(&pixel[..3]);
+        }
+        out.push((rgb, gif_delay_ms(frame.delay_cs)));
+    }
+    Ok((width, height, out))
+}
+
 
 /// Split a name into digit and non-digit runs.
 fn split_runs(text: &str) -> Vec<&str> {
@@ -636,6 +738,94 @@ pub fn plan_for_pixels(
     Ok(assemble(
         ScreenKind::Image,
         format!("imagem estática {width}x{height}"),
+        vendor_id,
+        product_id,
+        model,
+        &image,
+        packets,
+        origin,
+        dry_run,
+    ))
+}
+
+/// Build a plan from in-memory RGB frames (the per-key editor and GIF
+/// animations both land here).
+///
+/// One `(rgb, delay_ms)` per frame: `delay` is the byte the codec writes, so
+/// `1..=255`; a single frame with a delay is still an animation on the wire,
+/// exactly what the vendor sends for a one-shot effect. Every frame must share
+/// the panel geometry and the buffer size, or the plan is refused before a
+/// packet exists.
+pub fn plan_for_frames(
+    vendor_id: u16,
+    product_id: u16,
+    model: &str,
+    width: u32,
+    height: u32,
+    frames: &[(Vec<u8>, u8)],
+    format: PixelFormat,
+    origin: String,
+    dry_run: bool,
+) -> Result<ScreenPlan, String> {
+    let panel = panel_for(width, height)?;
+    if frames.is_empty() {
+        return Err("nenhum quadro: nada foi montado".to_string());
+    }
+    if frames.len() > usize::from(panel.max_frames) {
+        return Err(format!(
+            "{} quadros: o painel {}x{} aceita no máximo {}; nada foi enviado",
+            frames.len(),
+            panel.width,
+            panel.height,
+            panel.max_frames
+        ));
+    }
+    let expected_rgb = rgb_buffer_len(width, height).map_err(|error| error.to_string())?;
+    let mut built = Vec::with_capacity(frames.len());
+    for (index, (rgb, delay_ms)) in frames.iter().enumerate() {
+        if rgb.len() != expected_rgb {
+            return Err(format!(
+                "quadro {index}: {} B de RGB não batem com {width}x{height} × 3 B/pixel; \
+                 nada foi enviado",
+                rgb.len()
+            ));
+        }
+        if *delay_ms == 0 && frames.len() > 1 {
+            return Err(format!(
+                "quadro {index}: atraso 0 ms no fio significa imagem estática; use 1..=255"
+            ));
+        }
+        let payload = pack(rgb, format);
+        validate_payload(panel, format, payload.len())?;
+        built.push(ScreenFrame {
+            pixels: payload,
+            delay_ms: *delay_ms,
+        });
+    }
+    // O codec só aceita uma imagem de um quadro com atraso 0 (`static_image`):
+    // um único quadro é uma imagem, não uma animação de 1 passo. O editor pode
+    // guardar o atraso para quando houver um segundo quadro, mas no fio ele
+    // não existe — e o plano diz isso em vez de mandar um delay inventado.
+    let image = if built.len() == 1 {
+        let frame = built.pop().expect("um quadro");
+        ScreenImage::static_image(panel, format, 1, frame.pixels)
+            .map_err(|error| format!("codec recusou a imagem: {error}"))?
+    } else {
+        ScreenImage::animation(panel, format, 1, built)
+            .map_err(|error| format!("codec recusou a animação: {error}"))?
+    };
+    let packets = image.encode().map_err(|error| error.to_string())?;
+    Ok(assemble(
+        if image.frames.len() == 1 {
+            ScreenKind::Image
+        } else {
+            ScreenKind::Animation
+        },
+        if image.frames.len() == 1 {
+            format!("imagem estática {width}x{height}")
+        } else {
+            format!("animação de {} quadros", image.frames.len())
+        },
         vendor_id,
         product_id,
         model,
@@ -1801,5 +1991,119 @@ mod tests {
             }
             PlanError::Canceled => panic!("não foi cancelado"),
         }
+    }
+}
+
+
+#[cfg(test)]
+mod gif_and_frame_tests {
+    use super::*;
+
+    /// O GIF de dois quadros usado pelo importador do `epomaker-backup`:
+    /// 160×80, 20 cs por quadro. Serve para provar o caminho de decodificação
+    /// e a recusa de geometria que não é de painel.
+    const GIF: &[u8] = include_bytes!("../../epomaker-backup/tests/data/two-frames-160x80.gif");
+
+    fn gif_path() -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "epomaker-gui-gif-{}-{}.gif",
+            std::process::id(),
+            line!()
+        ));
+        std::fs::write(&path, GIF).expect("grava o GIF de teste");
+        path
+    }
+
+    #[test]
+    fn a_gif_delay_never_reaches_zero_and_is_clamped_to_the_byte() {
+        assert_eq!(gif_delay_ms(0), 100, "0 cs vira o padrão de 100 ms");
+        assert_eq!(gif_delay_ms(20), 200);
+        assert_eq!(gif_delay_ms(25), 250);
+        assert_eq!(gif_delay_ms(26), 255, "acima do byte, prende em 255");
+        assert_eq!(gif_delay_ms(40), 255);
+    }
+
+    #[test]
+    fn a_gif_decodes_every_frame_and_its_own_delay() {
+        let path = gif_path();
+        assert!(is_gif(&path), "a assinatura decide, não a extensão");
+        let (width, height, frames) = decode_gif_frames(&path).expect("GIF válido");
+        assert_eq!((width, height), (160, 80));
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames[0].1, 200, "20 cs → 200 ms");
+        assert_eq!(frames[1].1, 200);
+        assert_eq!(frames[0].0.len(), 160 * 80 * 3, "RGB de 3 bytes");
+        // 160×80 não é nenhum painel publicado: o plano recusa em vez de
+        // esticar a arte para caber.
+        let error = plan_for_frames(
+            0x3151,
+            0x5030,
+            "HE65 V2",
+            width,
+            height,
+            &frames,
+            PixelFormat::Rgb565,
+            path.display().to_string(),
+            true,
+        )
+        .expect_err("geometria fora do painel");
+        assert!(error.contains("320x172"), "{error}");
+        // E a imagem estática de um GIF usa o primeiro quadro.
+        let loaded = load_image(&path).expect("primeiro quadro");
+        assert_eq!((loaded.width, loaded.height), (160, 80));
+        assert_eq!(loaded.rgb.len(), 160 * 80 * 3);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn the_in_memory_frame_plan_is_static_for_one_and_animated_for_many() {
+        let one = vec![(vec![0u8; 320 * 172 * 3], 40u8)];
+        let plan = plan_for_frames(
+            0x3151,
+            0x5002,
+            "RT85",
+            320,
+            172,
+            &one,
+            PixelFormat::Rgb565,
+            "um quadro".to_string(),
+            true,
+        )
+        .expect("um quadro é imagem");
+        assert_eq!(plan.kind, ScreenKind::Image);
+        assert_eq!(plan.frames, 1);
+        assert_eq!(plan.packets[0][3], 0, "estático no fio leva delay 0");
+
+        let many = vec![
+            (vec![0u8; 320 * 172 * 3], 40u8),
+            (vec![0u8; 320 * 172 * 3], 120u8),
+        ];
+        let plan = plan_for_frames(
+            0x3151,
+            0x5002,
+            "RT85",
+            320,
+            172,
+            &many,
+            PixelFormat::Rgb565,
+            "dois quadros".to_string(),
+            true,
+        )
+        .expect("dois quadros é animação");
+        assert_eq!(plan.kind, ScreenKind::Animation);
+        assert_eq!(plan.frames, 2);
+        let pages = pages_for(ScreenPanel::KEYBOARD_320X172, PixelFormat::Rgb565);
+        assert_eq!(plan.packets[pages][3], 120, "cada quadro com seu atraso");
+
+        // Nenhum quadro, atraso 0 num meio de animação e buffer torto são
+        // recusados antes de existir packet.
+        assert!(plan_for_frames(0x3151, 0x5002, "RT85", 320, 172, &[], PixelFormat::Rgb565, "x".into(), true).is_err());
+        let zero = vec![
+            (vec![0u8; 320 * 172 * 3], 0u8),
+            (vec![0u8; 320 * 172 * 3], 40u8),
+        ];
+        assert!(plan_for_frames(0x3151, 0x5002, "RT85", 320, 172, &zero, PixelFormat::Rgb565, "x".into(), true).is_err());
+        let short = vec![(vec![0u8; 10], 40u8)];
+        assert!(plan_for_frames(0x3151, 0x5002, "RT85", 320, 172, &short, PixelFormat::Rgb565, "x".into(), true).is_err());
     }
 }

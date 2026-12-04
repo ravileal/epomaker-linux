@@ -160,6 +160,153 @@ pub(crate) fn read_button_enabled(is_demo: bool, job_busy: bool) -> bool {
     !is_demo && !job_busy
 }
 
+/// As ações do menu do slot, no lugar do arrastar/selecionar do fornecedor.
+///
+/// O menu abre pelo botão "⋮" ao lado do seletor (o clique direito continua
+/// suprimido sobre o teclado: nenhum menu do sistema abre no canvas). Nenhuma
+/// ação envia nada — todas mexem só no rascunho; a escrita continua sendo o
+/// "Confirmar" e o diálogo único.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SlotAction {
+    /// Desabilita a tecla (`KeySlot::None`).
+    Clear,
+    /// Volta ao valor que a leitura trouxe.
+    Restore,
+    /// Guarda a função desta tecla para colar em outra.
+    Copy,
+    /// Cola a função guardada nesta tecla.
+    Paste,
+    /// Pula para a próxima tecla alterada.
+    NextDirty,
+}
+
+impl SlotAction {
+    pub(crate) const ALL: [SlotAction; 5] = [
+        SlotAction::Clear,
+        SlotAction::Restore,
+        SlotAction::Copy,
+        SlotAction::Paste,
+        SlotAction::NextDirty,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            SlotAction::Clear => "Desabilitar a tecla",
+            SlotAction::Restore => "Restaurar o valor lido",
+            SlotAction::Copy => "Copiar a função",
+            SlotAction::Paste => "Colar nesta tecla",
+            SlotAction::NextDirty => "Ir para a próxima alterada",
+        }
+    }
+
+    pub(crate) fn hint(self) -> &'static str {
+        match self {
+            SlotAction::Clear => "grava KeySlot::None no rascunho; o Confirmar ainda decide",
+            SlotAction::Restore => "volta ao byte que a placa devolveu na leitura",
+            SlotAction::Copy => "guarda a função para colar em outra tecla",
+            SlotAction::Paste => "usa a função copiada; nada é enviado",
+            SlotAction::NextDirty => "percorre o rascunho sem tocar no teclado",
+        }
+    }
+
+    pub(crate) fn enabled(
+        self,
+        layer: Option<&LayerView>,
+        slot: Option<u8>,
+        clipboard: Option<u8>,
+    ) -> bool {
+        let Some(layer) = layer else { return false };
+        let Some(slot) = slot else { return false };
+        let index = slot as usize;
+        match self {
+            SlotAction::Clear => layer.slots.get(index).copied() != Some(KeySlot::None),
+            SlotAction::Restore => {
+                layer.slots.get(index).copied() != layer.original.get(index).copied()
+            }
+            SlotAction::Copy => index < layer.slots.len(),
+            SlotAction::Paste => clipboard
+                .map(|source| source as usize != index && (source as usize) < layer.slots.len())
+                .unwrap_or(false),
+            SlotAction::NextDirty => layer.dirty(),
+        }
+    }
+}
+
+/// O que uma ação do menu fez, para a linha de status e para a seleção.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SlotEffect {
+    /// O rascunho mudou; o texto diz o quê.
+    Changed(String),
+    /// A seleção andou para outro slot.
+    Select(u8),
+    /// A área de transferência guardou um slot.
+    Copied(u8),
+    /// Nada a fazer, com o motivo.
+    Nothing(String),
+}
+
+/// Aplica uma ação do menu ao rascunho. Puro: nada aqui toca a placa.
+pub(crate) fn apply_slot_action(
+    layer: &mut LayerView,
+    slot: u8,
+    action: SlotAction,
+    clipboard: &mut Option<u8>,
+) -> SlotEffect {
+    let index = slot as usize;
+    if index >= layer.slots.len() {
+        return SlotEffect::Nothing(format!("tecla {slot} fora da camada"));
+    }
+    match action {
+        SlotAction::Clear => {
+            layer.slots[index] = KeySlot::None;
+            SlotEffect::Changed(format!("tecla {slot}: desabilitada no rascunho"))
+        }
+        SlotAction::Restore => {
+            let Some(original) = layer.original.get(index).copied() else {
+                return SlotEffect::Nothing(format!("tecla {slot}: sem valor lido"));
+            };
+            layer.slots[index] = original;
+            SlotEffect::Changed(format!(
+                "tecla {slot}: de volta a {} (nada foi enviado)",
+                crate::usage::slot_label(original)
+            ))
+        }
+        SlotAction::Copy => {
+            *clipboard = Some(slot);
+            SlotEffect::Copied(slot)
+        }
+        SlotAction::Paste => {
+            let Some(source) = *clipboard else {
+                return SlotEffect::Nothing("nenhuma função copiada".to_string());
+            };
+            let Some(value) = layer.slots.get(source as usize).copied() else {
+                return SlotEffect::Nothing(format!("tecla {source} não existe mais"));
+            };
+            layer.slots[index] = value;
+            SlotEffect::Changed(format!(
+                "tecla {slot}: recebeu {} da tecla {source}",
+                crate::usage::slot_label(value)
+            ))
+        }
+        SlotAction::NextDirty => {
+            let len = layer.slots.len();
+            let next = (1..=len)
+                .map(|step| ((index + step) % len) as u8)
+                .find(|candidate| {
+                    layer
+                        .slots
+                        .get(*candidate as usize)
+                        .copied()
+                        != layer.original.get(*candidate as usize).copied()
+                });
+            match next {
+                Some(candidate) => SlotEffect::Select(candidate),
+                None => SlotEffect::Nothing("nenhuma tecla alterada no rascunho".to_string()),
+            }
+        }
+    }
+}
+
 pub(crate) struct KeyboardPage {
     pub(crate) editor_tab: EditorTab,
     pub(crate) custom_sub: CustomSub,
@@ -183,6 +330,8 @@ pub(crate) struct KeyboardPage {
     pub(crate) history: canvas::History<KeyEdit>,
     /// Um passo de desfazer/refazer aplicado neste quadro não volta à pilha.
     pub(crate) skip_history: bool,
+    /// Slot copiado pelo menu do slot (a área de transferência da edição).
+    pub(crate) slot_clipboard: Option<u8>,
 }
 
 /// What an undo step restores: the pending edit, not a write.
@@ -216,6 +365,7 @@ impl Default for KeyboardPage {
             canvas_pan: canvas::Pan::default(),
             history: canvas::History::default(),
             skip_history: false,
+            slot_clipboard: None,
         }
     }
 }
@@ -865,6 +1015,51 @@ impl GuiApp {
                             self.pages.keyboard.choice = code;
                         }
                     }
+                    ui.add_space(8.0);
+                    // Menu do slot: o clique direito continua suprimido no
+                    // canvas, então as ações moram aqui, num menu de verdade.
+                    let mut picked: Option<SlotAction> = None;
+                    let clipboard = self.pages.keyboard.slot_clipboard;
+                    ui.menu_button("⋮", |ui| {
+                        ui.label(
+                            RichText::new(match slot {
+                                Some(slot) => format!("tecla {slot} · ações"),
+                                None => "nenhuma tecla selecionada".to_string(),
+                            })
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                        );
+                        ui.separator();
+                        for action in SlotAction::ALL {
+                            let enabled =
+                                action.enabled(self.pages.keyboard.layer.as_ref(), slot, clipboard);
+                            let response = ui
+                                .add_enabled(enabled, egui::Button::new(action.label()))
+                                .on_hover_text(action.hint());
+                            if response.clicked() {
+                                picked = Some(action);
+                                ui.close_menu();
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text("menu do slot: desabilitar, restaurar, copiar/colar, próxima alterada");
+                    if let (Some(action), Some(slot)) = (picked, slot) {
+                        if let Some(layer) = self.pages.keyboard.layer.as_mut() {
+                            let mut clipboard = self.pages.keyboard.slot_clipboard;
+                            let effect = apply_slot_action(layer, slot, action, &mut clipboard);
+                            self.pages.keyboard.slot_clipboard = clipboard;
+                            match effect {
+                                SlotEffect::Changed(text) => self.note(true, text),
+                                SlotEffect::Copied(slot) => self.note(
+                                    true,
+                                    format!("tecla {slot} copiada; escolha a tecla de destino e use Colar"),
+                                ),
+                                SlotEffect::Select(slot) => self.select_slot(slot),
+                                SlotEffect::Nothing(text) => self.note(false, text),
+                            }
+                        }
+                    }
                 });
                 if UsageCode::from_slot(current).is_none() && slot.is_some() {
                     ui.add_space(4.0);
@@ -1350,6 +1545,14 @@ impl GuiApp {
             RichText::new("66 teclas + knob · geometria do SVG (746×236)")
                 .size(theme.type_scale.micro)
                 .color(p.text_muted),
+        );
+        ui.label(
+            RichText::new(
+                "esta grade é a medida do HE65 V2; para outro modelo o registro publica \
+                 só o símbolo do layout, não a geometria, e nada é inventado aqui",
+            )
+            .size(theme.type_scale.micro)
+            .color(p.text_faint),
         );
         ui.add_space(2.0);
         let (source, profile) = match &self.pages.keyboard.layer {
@@ -1922,5 +2125,107 @@ mod canvas_tests {
         assert_eq!(page.canvas_pan.offset, Vec2::ZERO);
         assert!(page.history.is_empty());
         assert!(!page.skip_history);
+    }
+}
+
+
+#[cfg(test)]
+mod slot_menu_tests {
+    use super::*;
+
+    /// Uma camada de 128 slots: A, B, C e o resto apagado.
+    fn layer() -> LayerView {
+        let mut bytes = Vec::with_capacity(128 * 4);
+        for (index, usage) in [0x04u8, 0x05, 0x06].into_iter().enumerate() {
+            let _ = index;
+            bytes.extend_from_slice(&KeySlot::Hid { usage }.encode());
+        }
+        while bytes.len() < 128 * 4 {
+            bytes.extend_from_slice(&KeySlot::None.encode());
+        }
+        LayerView::from_bytes(Source::Capture, 0, &bytes)
+    }
+
+    #[test]
+    fn clear_restore_copy_and_paste_change_only_the_draft() {
+        let mut layer = layer();
+        let mut clipboard = None;
+        assert_eq!(layer.slots[0], KeySlot::Hid { usage: 0x04 });
+        // Copiar não muda byte nenhum.
+        assert_eq!(
+            apply_slot_action(&mut layer, 0, SlotAction::Copy, &mut clipboard),
+            SlotEffect::Copied(0)
+        );
+        assert_eq!(clipboard, Some(0));
+        assert_eq!(layer.slots[0], layer.original[0]);
+        // Colar em outra tecla copia o rascunho, não a placa.
+        match apply_slot_action(&mut layer, 1, SlotAction::Paste, &mut clipboard) {
+            SlotEffect::Changed(text) => assert!(text.contains("tecla 1"), "{text}"),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(layer.slots[1], KeySlot::Hid { usage: 0x04 });
+        assert!(layer.dirty(), "o rascunho divergiu da leitura");
+        // Desabilitar e restaurar.
+        assert!(matches!(
+            apply_slot_action(&mut layer, 1, SlotAction::Clear, &mut clipboard),
+            SlotEffect::Changed(_)
+        ));
+        assert_eq!(layer.slots[1], KeySlot::None);
+        assert!(matches!(
+            apply_slot_action(&mut layer, 1, SlotAction::Restore, &mut clipboard),
+            SlotEffect::Changed(_)
+        ));
+        assert_eq!(layer.slots[1], KeySlot::Hid { usage: 0x05 });
+        // Sem nada copiado, colar não inventa função.
+        clipboard = None;
+        assert!(matches!(
+            apply_slot_action(&mut layer, 1, SlotAction::Paste, &mut clipboard),
+            SlotEffect::Nothing(_)
+        ));
+        assert_eq!(layer.slots[1], KeySlot::Hid { usage: 0x05 });
+    }
+
+    #[test]
+    fn copy_and_paste_edit_the_same_slot_are_guarded() {
+        let mut layer = layer();
+        let mut clipboard = Some(2);
+        // Colar da própria tecla é recusado pelo estado do menu.
+        assert!(!SlotAction::Paste.enabled(Some(&layer), Some(2), clipboard));
+        assert!(SlotAction::Paste.enabled(Some(&layer), Some(1), clipboard));
+        assert!(SlotAction::Copy.enabled(Some(&layer), Some(1), clipboard));
+        // Desabilitar uma tecla já apagada fica desabilitado no menu.
+        assert!(!SlotAction::Clear.enabled(Some(&layer), Some(9), clipboard));
+        assert!(SlotAction::Clear.enabled(Some(&layer), Some(0), clipboard));
+        // Restaurar só com divergência.
+        assert!(!SlotAction::Restore.enabled(Some(&layer), Some(0), clipboard));
+        layer.slots[0] = KeySlot::None;
+        assert!(SlotAction::Restore.enabled(Some(&layer), Some(0), clipboard));
+        clipboard = None;
+        assert!(!SlotAction::Paste.enabled(Some(&layer), Some(1), clipboard));
+    }
+
+    #[test]
+    fn next_dirty_walks_the_draft_and_wraps() {
+        let mut layer = layer();
+        let mut clipboard = None;
+        assert!(matches!(
+            apply_slot_action(&mut layer, 0, SlotAction::NextDirty, &mut clipboard),
+            SlotEffect::Nothing(_)
+        ));
+        layer.slots[5] = KeySlot::Hid { usage: 0x1D };
+        assert_eq!(
+            apply_slot_action(&mut layer, 0, SlotAction::NextDirty, &mut clipboard),
+            SlotEffect::Select(5)
+        );
+        // De 5, a próxima alterada é a mesma 5 depois da volta completa.
+        assert_eq!(
+            apply_slot_action(&mut layer, 5, SlotAction::NextDirty, &mut clipboard),
+            SlotEffect::Select(5)
+        );
+        layer.slots[127] = KeySlot::Hid { usage: 0x06 };
+        assert_eq!(
+            apply_slot_action(&mut layer, 5, SlotAction::NextDirty, &mut clipboard),
+            SlotEffect::Select(127)
+        );
     }
 }

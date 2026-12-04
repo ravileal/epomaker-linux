@@ -1526,11 +1526,22 @@ impl GuiApp {
         // `bulk_value` the row above uses — the drag prepares the edit, and
         // "Aplicar" is still what puts it in the draft, so nothing here is a
         // second write route.
+        // Um só widget para travel, lift, RT e as duas zonas mortas: o rótulo
+        // nomeia o campo em edição e a faixa vem do próprio campo, então a
+        // zona morta usa 0.0..=1.0 sem um segundo slider divergente.
         let mut stage = bulk_value;
+        let strip_label = format!(
+            "{} — arraste; o valor entra no rascunho só ao aplicar",
+            if field == MagneticField::DeadZone {
+                "Zona morta (0 a 1 mm)".to_string()
+            } else {
+                format!("{} ({} a {} mm)", field.name(), range.min, range.max)
+            }
+        );
         let dragged = canvas::dks_strip(
             ui,
             &theme,
-            "Ponto de DKS — arraste entre os estágios; o valor entra no rascunho só ao aplicar",
+            &strip_label,
             field.range(),
             reading.model.precision,
             &mut stage,
