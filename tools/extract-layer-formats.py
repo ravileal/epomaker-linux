@@ -90,10 +90,12 @@ FORMAT_VERDICT = {
         "imagem de firmware gravada pelo bootloader/DFU; gravação de flash está recusada por decisão",
     ),
     ".json": (
-        "PARTIAL",
-        ("crates/via-codec/src/via_json.rs", "pub fn to_json"),
-        "lemos e escrevemos JSON (definição VIA, keymap e backup por região), mas não os manifestos "
-        "do fornecedor: APPVersion.json, CurrentCompany.json, CONFIG.json, package.json, main-language.json",
+        "OUT_OF_SCOPE",
+        None,
+        "os .json do fornecedor são manifesto do próprio app Electron (package.json, "
+        "APPVersion.json, CurrentCompany.json, CONFIG.json, main-language.json): dado de "
+        "empacotamento, não formato de produto; o JSON de PRODUTO (definição VIA, keymap e "
+        "backup por região) nós lemos e escrevemos (via_json)",
     ),
     ".zip": (
         "OUT_OF_SCOPE",
@@ -106,9 +108,11 @@ FORMAT_VERDICT = {
         "lemos PNG (decoder da GUI e do CLI); não exportamos PNG, só o fixture de teste escreve um",
     ),
     ".gif": (
-        "PARTIAL",
-        ("crates/epomaker-cli/src/screen_cmd.rs", '"gif"'),
-        "o CLI aceita .gif como quadro único via image crate; não separamos quadros animados nem gravamos GIF",
+        "COVERED",
+        ("crates/epomaker-gui/src/screen.rs", "pub fn decode_gif_frames"),
+        "o importador divide GIF animado em QUADROS com o atraso do arquivo "
+        "(screen::decode_gif_frames, usado por screen_page::load_animation_file e pela "
+        "prancheta); não escrevemos GIF de saída, e a arte da tela é salva no formato da obra",
     ),
     ".jpg": (
         "COVERED",
@@ -156,9 +160,11 @@ FORMAT_VERDICT = {
         None,
     ),
     ".mp3": (
-        "MISSING",
+        "OUT_OF_SCOPE",
         None,
-        "som de clique do teclado virtual; não embarcamos áudio nem tocamos som",
+        "som de clique do teclado virtual: o app não embarca áudio; toca o som do TEMA do "
+        "sistema (clicksound::ClickSound via canberra-gtk-play/paplay) — decisão registrada, "
+        "não lacuna",
     ),
 }
 
@@ -245,12 +251,12 @@ IEDE_VERDICT = {
     "IE5": ("OUT_OF_SCOPE", None, "upload de efeito de luz para a nuvem do fornecedor"),
     "IE6": ("OUT_OF_SCOPE", None, "download de efeito de luz da nuvem do fornecedor"),
     "IE7": (
-        "PARTIAL",
+        "COVERED",
         ("crates/epomaker-gui/src/screen_canvas.rs", "pub fn import_file_named"),
-        "importamos PNG/JPEG/BMP/GIF do disco pelo extrator da prancheta (import_file_named, "
-        "com nome de obra até 48 caracteres por check_work_name e índice de quadro recusado "
-        "por ScreenImportError::Name/Index); GIF animado ainda entra como quadro único, não "
-        "dividido em quadros",
+        "importamos imagem do disco por dois caminhos: 'Escolher arquivo…' na tela "
+        "(screen_page::load_animation_file, GIF animado dividido em quadros com atraso) e "
+        "'Importar para a prancheta' (prancheta_import::import_file_named, PNG/BMP/GIF com "
+        "nome validado e recusa tipada de formato/índice)",
     ),
     "IE8": ("OUT_OF_SCOPE", None, "geração de efeito por IA na nuvem (aidshk.qmk.top); não temos sandbox de código"),
     "IE9": ("OUT_OF_SCOPE", None, "galeria da comunidade do fornecedor (api3.rongyuan.tech)"),

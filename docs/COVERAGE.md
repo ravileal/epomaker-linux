@@ -8,24 +8,24 @@ Documento gerado por `tools/merge-coverage.py` a partir dos oito JSONL de `re/an
 
 | status | itens |
 |---|---:|
-| COVERED | 2604 |
-| PARTIAL | 378 |
-| MISSING | 34 |
-| OUT_OF_SCOPE | 984 |
+| COVERED | 2656 |
+| PARTIAL | 321 |
+| MISSING | 11 |
+| OUT_OF_SCOPE | 1012 |
 
-Lacuna real (**MISSING + PARTIAL**): **412** itens (34 MISSING + 378 PARTIAL), **13.7%** do total sem os OUT_OF_SCOPE (412/3016).
+Lacuna real (**MISSING + PARTIAL**): **332** itens (11 MISSING + 321 PARTIAL), **11.1%** do total sem os OUT_OF_SCOPE (332/2988).
 
 ## Por arquivo (8 camadas)
 
 | arquivo | JSONL | total | COVERED | PARTIAL | MISSING | OUT_OF_SCOPE |
 |---|---|---:|---:|---:|---:|---:|
-| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 816 | 87 | 22 | 664 |
-| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 369 | 13 | 1 | 216 |
-| service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 33 | 5 | 0 | 58 |
-| format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 28 | 12 | 1 | 22 |
-| field | [field.jsonl](../re/analysis/coverage/field.jsonl) | 66 | 48 | 18 | 0 | 0 |
+| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 862 | 41 | 2 | 684 |
+| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 371 | 12 | 0 | 216 |
+| service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 33 | 2 | 0 | 61 |
+| format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 30 | 9 | 0 | 24 |
+| field | [field.jsonl](../re/analysis/coverage/field.jsonl) | 66 | 50 | 14 | 0 | 2 |
 | wire | [wire.jsonl](../re/analysis/coverage/wire.jsonl) | 285 | 17 | 240 | 9 | 19 |
-| route | [route.jsonl](../re/analysis/coverage/route.jsonl) | 19 | 10 | 3 | 1 | 5 |
+| route | [route.jsonl](../re/analysis/coverage/route.jsonl) | 19 | 10 | 3 | 0 | 6 |
 | model | [model.jsonl](../re/analysis/coverage/model.jsonl) | 1283 | 1283 | 0 | 0 | 0 |
 
 ## Por camada declarada na linha
@@ -34,64 +34,26 @@ Lacuna real (**MISSING + PARTIAL**): **412** itens (34 MISSING + 378 PARTIAL), *
 |---|---:|---:|---:|---:|---:|
 | default | 10 | 10 | 0 | 0 | 0 |
 | field | 34 | 20 | 14 | 0 | 0 |
-| format | 15 | 5 | 3 | 1 | 6 |
-| iede | 9 | 0 | 1 | 0 | 8 |
-| interaction | 15 | 12 | 3 | 0 | 0 |
+| format | 15 | 6 | 1 | 0 | 8 |
+| iede | 9 | 1 | 0 | 0 | 8 |
+| interaction | 15 | 13 | 0 | 0 | 2 |
 | model | 1283 | 1283 | 0 | 0 | 0 |
 | persist | 13 | 5 | 4 | 0 | 4 |
-| route | 19 | 10 | 3 | 1 | 5 |
+| route | 19 | 10 | 3 | 0 | 6 |
 | serialvalid | 16 | 8 | 4 | 0 | 4 |
-| service | 96 | 33 | 5 | 0 | 58 |
-| ui-component | 599 | 369 | 13 | 1 | 216 |
-| ui-string | 1589 | 816 | 87 | 22 | 664 |
-| validation | 17 | 16 | 1 | 0 | 0 |
+| service | 96 | 33 | 2 | 0 | 61 |
+| ui-component | 599 | 371 | 12 | 0 | 216 |
+| ui-string | 1589 | 862 | 41 | 2 | 684 |
+| validation | 17 | 17 | 0 | 0 | 0 |
 | wire | 285 | 17 | 240 | 9 | 19 |
 
 ## MISSING, por área e por quê
 
-### format
-
-**prefixo `format`** — 1 item
-
-- `format.mp3` (.mp3) — som de clique do teclado virtual; não embarcamos áudio nem tocamos som
-
-### route
-
-**灯光协同** — 1 item
-
-- `route.light-sync` (灯光协同) — sincronia de luz entre dispositivos não existe em lugar nenhum
-
-### ui-component
-
-**chunk `index.e985458e.js`** — 1 item
-
-- `component.index.e985458e.2990.at` (at) — som de clique do teste (liga/desliga efeito sonoro): nossa página de teste é silenciosa — não abre áudio nem tem o botão de som
-
 ### ui-string
 
-**chunk `b277685f.js`** — 22 itens
+**chunk `b277685f.js`** — 2 itens
 
-- `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
-- `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode-893453` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
-- `string.actions` (Actions) — rótulo de menu do app oficial; nossa sidebar fixa não tem 'mais/outros'
-- `string.at_least_one_key_with_fn_functionality_must_be_retained` (At least one key with Fn functionality must be retained) — não há trava/edição de Fn como tecla especial nesta GUI
-- `string.button_calibration_count_indicators_are_not_supported_in_wireless_mode` (Button calibration count indicators are not supported in wireless mode.) — a calibração do fornecedor aqui é a do mouse (L/R magnético, pressionar até o fim); nossa tela calibra o teclado por varredura 0x1C/0x1E
-- `string.command_json_format_error` (Command JSON format error) — execução de comando JSON do fornecedor; nosso app não expõe essa API
-- `string.compatible_with_2_4g_devices` (· Compatible with 2.4G devices) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
-- `string.continue` (Continue) — não há diálogo em etapas que precise de 'continuar'
-- `string.device_initialization_failed_please_check_if_the_usb_interface_is_stable_and_if_the_device_can_be_used_normally_then_unplug_and_reconnect_the_device_and_reselect_the_device_pairing` (Device initialization failed. Please check if the USB interface is stable and if the device can be used normally. Then unplug and reconnect the device, and reselect the device pairing.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
-- `string.fn_key_cannot_be_modified` (Fn key cannot be modified) — não há trava/edição de Fn como tecla especial nesta GUI
-- `string.fn_key_matrix` (Fn key matrix) — sem tecla Fn especial no editor; só HID/consumer
-- `string.fn_key_swap` (Fn key swap) — sem tecla Fn especial no editor; só HID/consumer
-- `string.fully_press_each_left_and_right_button_to_the_bottom_in_turn_and_hold_until_the_dot_indicator_appears_then_release_indicating_successful_calibration_of_that_button_do_not_skip_any_button_you_may_press_buttons_repeatedly_do_not_unplug_the_data_cable_during_calibration` (Fully press each left and right button to the bottom in turn, and hold until the {dot} indicator appears, then release (indicating successful calibration of that button). Do not skip any button; you may press buttons repeatedly. Do not unplug the data cable during calibration.) — a calibração do fornecedor aqui é a do mouse (L/R magnético, pressionar até o fim); nossa tela calibra o teclado por varredura 0x1C/0x1E
-- `string.microphone_operation_is_not_supported` (Microphone operation is not supported) — não há tecla de microfone no catálogo HID desta GUI
-- `string.other` (Other) — rótulo de menu do app oficial; nossa sidebar fixa não tem 'mais/outros'
-- `string.paste_the_canvas_lighting_javascript_code_first` (Paste the Canvas lighting JavaScript code first.) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.purple_flame` (Purple Flame) — rótulo do dicionário do fornecedor (re/vendor/app_v4/resources/app/dist/js/b277685f.js:121) tem par real no catálogo (switchType68, 紫焰磁轴, switch_catalog.rs); a chave só omite o sufixo genérico e a regra não liga por aproximação — fica aberto para decisão explícita
-- `string.random_color` (Random Color) — não há cor aleatória; o seletor RGB é manual
 - `string.sensitive` (Sensitive) — preset 'Sensitive' do fornecedor: nossos três presets são Comfort/Game/Office (SENSITIVITY_PRESETS) e o modo Sensitive do codec é o do preset Office — não há entrada com esse nome
-- `string.the_device_initialization_failed_please_check_if_the_usb_interface_is_stable_and_the_device_can_be_used_normally_then_unplug_the_device_and_try_to_reconnect` (The device initialization failed. Please check if the USB interface is stable and the device can be used normally. Then, unplug the device and try to reconnect.) — não há recarga de página: o app é nativo, não web
-- `string.to_ensure_the_effective_use_of_the_keyboard_please_perform_a_travel_calibration_before_the_following_situations_occur_1_plug_replace_the_switch_2_upgrade_the_firmware_3_the_keyboard_does_not_work_it_is_recommended_to_perform_travel_calibration_in_wired_mode_wireless_mode_may_have_a_larger_delay_for_travel_calibration` (To ensure the effective use of the keyboard, please perform a travel calibration before the following situations occur: 1. Plug/replace the switch 2. Upgrade the firmware 3. The keyboard does not work * It is recommended to perform travel calibration in wired mode. Wireless mode may have a larger delay for travel calibration.) — nosso método é a varredura 0x1C/0x1E, não o assistente de pressionar tecla por tecla
 - `string.ultimate_lighting_atmosphere` (Ultimate Lighting Atmosphere) — efeito de atmosfera do fornecedor sem par entre as 26 identidades do codec (royuan_codec::effects::Effect); a aba não inventa modo
 
 ### wire

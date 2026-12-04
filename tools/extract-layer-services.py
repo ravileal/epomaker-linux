@@ -105,11 +105,14 @@ DECISIONS = {
 
     # -- rhythm_analysis.RhythmAnalysisService (4) -----------------------
     ("rhythm_analysis", "ListAudioDevices"): ("PARTIAL", (CAPTURE_RS, "pub fn detect() -> Backend"),
-        "escolhe o sink por nome (--device); não enumera os dispositivos de áudio"),
+        "escolhe o sink por nome (--device, capture::detect) mas não ENUMERA os dispositivos de "
+        "áudio: list_audio_devices/sinks não tem equivalente (pactl no shell é o contorno)"),
     ("rhythm_analysis", "GetConfiguration"): ("COVERED", (ANALYSIS_RS, "pub struct AnalysisParams"),
         "AnalysisParams::default expõe a geometria FFT em uso"),
     ("rhythm_analysis", "Configure"): ("PARTIAL", (STREAM_CMD, "pub fn music_cmd"),
-        "só --device e --fps; ganho, tilt, contraste, release, min/max dB e attack são constantes"),
+        "o Configure aceita só --device e --fps: ganho, tilt, contraste, release, min/max dB e "
+        "attack existem como constantes em AnalysisParams e não são expostos na CLI nem no "
+        "daemon"),
     ("rhythm_analysis", "StreamData"): ("COVERED", (CAPTURE_RS, "pub fn run_capture("),
         "epomaker music captura o monitor do sink e envia frames 0x59 continuamente"),
 
@@ -124,8 +127,14 @@ DECISIONS = {
         "system.info: CPU, memória, disco, rede e temperatura; frame 0x22 em hex"),
 
     # -- keyboard.KeyboardService (1) ------------------------------------
-    ("keyboard", "SubscribeKeyEvents"): ("PARTIAL", (INPUT_RS, "pub fn run("),
-        "relatórios HID do teclado EPOMAKER, janela de até 5 s; não é hook global de teclado/mouse"),
+    # Hook global é decisão de produto: capturar keydown/keyup de QUALQUER app
+    # exige grab de evdev (root) ou grab X11, que a GUI não instala. O que existe
+    # é leitura de relatório HID da própria placa numa janela limitada, e isso não
+    # é o mesmo contrato do serviço residente do fornecedor.
+    ("keyboard", "SubscribeKeyEvents"): (OOS, (INPUT_RS, "pub fn run("),
+        "hook global de teclado/mouse exigiria privilégio de SO (grab de evdev/root ou grab "
+        "X11), decisão registrada; o daemon só lê relatórios HID da placa em janela limitada, "
+        "que não é o canal do serviço residente"),
 
     # -- aimsg.AiService (3, remoto) -------------------------------------
     ("aimsg", "SendMsg"): (OOS, None, "assistente de IA na nuvem (aidshk.qmk.top)"),
@@ -169,8 +178,9 @@ PORT_DECISIONS = {
            "sem listener TCP; leitura DRM no daemon"),
     3850: ("COVERED", (SYSTEM_RS, "pub fn info(params: &Value)"),
            "sem listener TCP; sensores lidos do kernel"),
-    3834: ("PARTIAL", (INPUT_RS, "pub fn run("),
-           "porta do hook global que não existe; input.test lê relatórios HID do teclado em janela limitada"),
+    3834: (OOS, (INPUT_RS, "pub fn run("),
+           "porta do hook global do fornecedor; capturar teclas de qualquer app exige privilégio "
+           "de SO (grab evdev/X11) — decisão registrada, e não há listener TCP no nosso daemon"),
     3814: (OOS, None,
            "porta do driver legado do fornecedor que o app monitora e mata; não temos driver legado"),
     3816: (OOS, None,
@@ -247,8 +257,10 @@ EXEC_DECISIONS = {
         ("COVERED", (SYSTEM_RS, "pub fn info(params: &Value)"),
          "system.info no daemon e oled-panel no CLI"),
     "re/vendor/app_v4/resources/app/iot_manager/keyboard_monitor_service.exe":
-        ("PARTIAL", (INPUT_RS, "pub fn run("),
-         "hook global rdev não existe; input.test lê relatórios HID em janela limitada"),
+        (OOS, None,
+         "serviço residente de hook global (rdev) do fornecedor: exige privilégio de SO e um "
+         "processo sempre ligado — decisão registrada; o nosso caminho é leitura de HID da "
+         "própria placa sob demanda"),
 }
 
 

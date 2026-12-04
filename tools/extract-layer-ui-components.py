@@ -777,6 +777,29 @@ _part("component.15444890.20.Je", "mouse_page.rs", "restore_sensor_defaults",
       "o ângulo a 0° no mesmo 0x18; os demais campos ficam com o motivo porque o "
       "registro não publica o default (dpi_editor::DPI_DEFAULT_NOT_PUBLISHED)")
 
+# --- auditoria 2026-12: dois itens que o código já cobre, um motivo corrigido ---
+# O som de clique do teste do fornecedor existe: rawtest_page (as duas telas de
+# teste) liga um ClickSound com interruptor persistido e throttling, tocando o
+# tema do sistema. O que ele NÃO faz é embarcar o .mp3 do fornecedor — isso é
+# decisão registrada, não lacuna de controle.
+_cov("component.index.e985458e.2990.at", "rawtest_page.rs", "som de clique",
+     "o teste de teclado/mouse tem o interruptor 'som de clique' (clicksound::ClickSound: "
+     "canberra-gtk-play ou paplay com o bell.oga do tema, persistido e limitado a 40 ms entre "
+     "bipes); o áudio do fornecedor não é embarcado por decisão", kind="sym")
+# A página KeyboardTesting do fornecedor é evento cru + contadores + som. Os três
+# existem; o bloco '推荐工具与服务' que sobra é propaganda de terceiro (fora de escopo).
+_cov("component.a49e14af.3.it", "keytest_page.rs", "Teste de teclado",
+     "eventos crus, posição, código, ação e os contadores (APM, total, teclas testadas, "
+     "perfil, último valor) existem em keytest_page sobre rawtest_page, com o som de clique "
+     "do cartão; o que não é reproduzido é o bloco '推荐工具与服务' (ferramentas de terceiro), "
+     "fora de escopo", kind="sym")
+for _id in ("component.3beeb5bd.1.is", "component.3beeb5bd.1.ws"):
+    _part(_id, "mouse_magnetic.rs", "pub struct SideLevels",
+          "o editor por lado existe (press 1..=10, release 0..=9 com release <= press-1, RT "
+          "1..=5, háptico e RT on/off; 0x9F lê, 0x42..0x48 escreve, com plano e confirmação); "
+          "faltam o top deadzone, que o fornecedor guarda só em localStorage sem opcode, e o "
+          "teste de percurso ao vivo (行程测试)", kind="sym")
+
 
 def anchor_status(status: str, reason: str | None, anchor: tuple[str, str, str]):
     """Status com a âncora declarada resolvida (fn ou agulha de símbolo)."""

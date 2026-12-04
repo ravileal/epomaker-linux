@@ -593,10 +593,11 @@ INTERACTIONS: dict[int, dict] = {
     ),
     9: dict(
         slug="enter_escape_inline_edit",
-        status="PARTIAL",
-        ours=("crates/epomaker-gui/src/keyboard.rs", "response.changed()"),
-        reason="a edição aplica a cada tecla digitada (changed()); não existe "
-        "Enter para confirmar nem Escape para cancelar",
+        status="COVERED",
+        ours=("crates/epomaker-gui/src/keyboard.rs", "pub(crate) fn inline_key("),
+        reason="o campo inline do slot tem a decisão pura InlineKey::Confirm/Cancel "
+        "(keyboard::inline_key): Enter confirma como o botão Confirmar e Escape joga o "
+        "valor digitado fora, com teste que cobre foco e perda de foco",
     ),
     10: dict(
         slug="wheel_numeric_field",
@@ -606,9 +607,11 @@ INTERACTIONS: dict[int, dict] = {
     ),
     11: dict(
         slug="macro_key_recorder",
-        status="PARTIAL",
+        status="OUT_OF_SCOPE",
         ours=("crates/epomaker-gui/src/macro_page.rs", "canvas::recorder::capture"),
-        reason="captura in-app; hook global exigiria privilégio de sistema",
+        reason="decisão de produto: capturar keydown/keyup/mousedown/mouseup de QUALQUER app "
+        "exige hook global (grab de evdev/root ou grab X11), privilégio que a GUI não instala; "
+        "a captura in-app existe (canvas::recorder::capture) e é ela que grava a macro",
     ),
     12: dict(
         slug="canvas_context_menu",
@@ -632,9 +635,11 @@ INTERACTIONS: dict[int, dict] = {
     ),
     15: dict(
         slug="language_dropdown",
-        status="PARTIAL",
+        status="OUT_OF_SCOPE",
         ours=("crates/epomaker-gui/src/screen_page.rs", "ComboBox::from_id_salt"),
-        reason="só o idioma do painel OLED tem dropdown; a interface é PT-BR fixa",
+        reason="i18n fixa por decisão: a interface é PT-BR única (não há seletor de idioma do "
+        "app); o único dropdown é o idioma do painel OLED, que é um campo do DISPOSITIVO "
+        "(screen_page), não do app",
     ),
 }
 
@@ -764,11 +769,11 @@ VALIDATIONS: dict[int, dict] = {
     ),
     13: dict(
         slug="image_import_formats",
-        status="PARTIAL",
+        status="COVERED",
         ours=("crates/epomaker-gui/src/screen.rs", "IMAGE_EXTENSIONS"),
-        reason="aceitamos png/jpg/jpeg/bmp/gif por lista de extensões "
-        "(IMAGE_EXTENSIONS) e decodificamos PNG/BMP/GIF; não há o filtro image/* "
-        "por tipo MIME do fornecedor",
+        reason="a validação aceita png/jpg/jpeg/bmp/gif (IMAGE_EXTENSIONS) e decodifica "
+        "PNG/JPEG/BMP/GIF — conjunto igual ou maior que o image/* do fornecedor; o filtro é "
+        "por extensão, não por MIME, e a diferença não tira nenhum formato",
     ),
     14: dict(
         slug="rgb_channel_range",

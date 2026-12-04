@@ -65,6 +65,20 @@ PARTIAL_SYMBOL = {
     "性能设置": (MOUSE_RS, "Field::LiftOff"),
 }
 
+# Decisão por rota que o medidor do fornecedor não consegue expressar. A
+# sincronia de luz (灯光协同) precisa de DOIS aparelhos no mesmo PC: não é código
+# que falte, é hardware que não existe na bancada — fica OUT_OF_SCOPE com a razão,
+# não MISSING fingindo ser trabalho pendente.
+ROUTE_DECISIONS = {
+    "灯光协同": (
+        "OUT_OF_SCOPE",
+        None,
+        "sincronia de luz entre dois dispositivos exige um segundo teclado/mouse no mesmo "
+        "PC — impossível de implementar ou testar com um aparelho só; decisão registrada "
+        "(o cartão do Sobre declara a ausência), não é lacuna de código",
+    ),
+}
+
 STATUS = {
     "covered": "COVERED",
     "partial": "PARTIAL",
@@ -133,6 +147,10 @@ def build() -> list[dict]:
                 status, reason = "MISSING", note
             elif note:
                 reason = f"{reason}; {note}" if reason else note
+
+        if name in ROUTE_DECISIONS:
+            status, decision_ours, reason = ROUTE_DECISIONS[name]
+            ours = decision_ours
 
         rows.append(
             {

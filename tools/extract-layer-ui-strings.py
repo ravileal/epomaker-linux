@@ -221,6 +221,30 @@ def codec_line(file_name, needle, cache={}):
     return text, None
 
 
+def ours_repo(rel, needle):
+    """Âncora fora da GUI (daemon/CLI), caminho relativo à raiz do repo."""
+    return ("repo", rel, needle)
+
+
+def repo_line(rel, needle, cache={}):
+    path = os.path.join(ROOT, rel)
+    if path not in cache:
+        cache[path] = open(path, encoding="utf-8").read().split("\n")
+    hits = []
+    for number, line_text in enumerate(cache[path], 1):
+        if line_text.lstrip().startswith("//"):
+            continue
+        if needle in line_text:
+            hits.append(number)
+    if not hits:
+        return None, "símbolo sumiu: %r não existe mais em %s" % (needle, rel)
+    text = "%s:%d" % (rel, hits[0])
+    if len(hits) > 1:
+        return text, "agulha ambígua: %r aparece %d vezes em %s; usei a linha %d" % (
+            needle, len(hits), rel, hits[0])
+    return text, None
+
+
 def effect_variant(variant):
     """Linha da variante no `pub enum Effect` (não nas tabelas key/en/zh)."""
     return ("codec_enum", "effects.rs", variant)
@@ -2815,6 +2839,273 @@ KEY_DECISIONS_OURS = {
 }
 
 
+# ---------------------------------------------------------------------------
+# Auditoria item a item dos abertos FORA do fio (2026-12).
+#
+# Cada chave abaixo foi conferida no nosso código, não no rótulo do fornecedor:
+#   COVERED      -> o controle existe e a agulha abaixo executa a MESMA ação;
+#   OUT_OF_SCOPE -> decisão de produto já tomada (tema único, app nativo sem
+#                   página, sem hook global por privilégio, sem publicação) ou
+#                   impossibilidade técnica (posição absoluta num nó evdev
+#                   relativo; campo que o fio não tem);
+#   PARTIAL      -> só onde falta código, com o motivo específico do que falta.
+# A tabela tem precedência sobre as regras de regex: ela corrige motivo vencido
+# sem apagar a regra que o produziu.
+# ---------------------------------------------------------------------------
+AUDIT = {}
+
+
+def _aud(key, status, ref, reason):
+    if key in AUDIT:
+        raise AssertionError("chave auditada duas vezes: %r" % key)
+    AUDIT[key] = (status, ref, reason)
+
+
+# -- menu, dispositivo e ações genéricas: o controle existe ------------------
+_aud("操作", "COVERED", ours_symbol("app.rs", "pub(crate) fn more_menu"),
+     "o menu 'Mais' da barra abre as ações do app (app::more_menu → sysmenu::SystemMenu); "
+     "'操作' é o rótulo da seção de menu do fornecedor")
+_aud("其他", "COVERED", ours_symbol("app.rs", "pub(crate) fn more_menu"),
+     "mesmo menu 'Mais' da barra (app::more_menu); 'outros' não é tela nova")
+_aud("添加", "COVERED", ours("screen_page.rs", "＋ quadro"),
+     "o 'Add' da tela de imagem é o botão '＋ quadro': acrescenta um quadro ao rascunho, "
+     "e nada vai ao fio sem o Confirmar")
+_aud("添加编辑", "COVERED", ours("screen_page.rs", "＋ quadro"),
+     "o 'Add/Edit' do fornecedor é o mesmo par: '＋ quadro' acrescenta e a lista de quadros "
+     "abre o quadro para editar")
+_aud("添加设备", "COVERED", ours("discovery.rs", "dispositivo(s) compatível(is)"),
+     "o painel de descoberta lista os pares HID e cada linha tem 'Selecionar': selecionar "
+     "é o 'add device', sem passo separado")
+_aud("设备", "COVERED", ours("discovery.rs", "dispositivo(s) compatível(is)"),
+     "o painel de descoberta é o cadastro de dispositivo do fornecedor (par, modelo e estado)")
+_aud("APP版本", "COVERED", ours("about_page.rs", "versão do app"),
+     "a página Sobre mostra 'versão do app' (CARGO_PKG_VERSION) na faixa de título e na tabela; "
+     "o fornecedor tem o mesmo rótulo, sem versão de driver à parte")
+_aud("启用", "COVERED", ours("keyboard.rs", '"Confirmar"'),
+     "gravar na placa é o diálogo único com 'Confirmar' (writeflow); é o 'aplicar' do fornecedor")
+_aud("继续", "OUT_OF_SCOPE", None,
+     "não há fluxo em etapas no app nativo: cada operação é um cartão com Confirmar, então "
+     "'continuar' não tem objeto — decisão registrada, não lacuna")
+_aud("点击开始", "COVERED", ours("mousetest_page.rs", "Escutar mouse"),
+     "o teste começa no botão 'Escutar mouse/teclado'; não há um 'click to start' separado do fluxo")
+_aud("执行命令JSON格式错误", "COVERED",
+     ours_repo("crates/epomaker-daemon/src/rpc.rs", "-32700"),
+     "o daemon responde -32700 (parse error do JSON-RPC) a comando JSON quebrado "
+     "(rpc.rs, com teste negativo que prova a recusa); o texto é nosso, o comportamento é o mesmo")
+
+# -- conexão 2.4G/BT: o cartão existe (era o motivo vencido mais repetido) ----
+_aud("兼容24g设备", "COVERED", ours("wireless_page.rs", "Conexão (2.4G / Bluetooth)"),
+     "o cartão 'Conexão (2.4G / Bluetooth)' nas Ajustes grava as funções 0x0E (canal 1-5, "
+     "2.4G, wired, ciclo, pareamento 24G/BT) e lê o status cru do 0x8F")
+_aud("设备初始化失败, 请查看USB接口是否连接稳定以及设备是否能正常使用后插拔设备重新选择设备配对重试",
+     "PARTIAL", ours("wireless_page.rs", "Conexão (2.4G / Bluetooth)"),
+     "a recuperação existe em duas partes: o painel de descoberta relista o HID e o cartão de "
+     "conexão regrava o pareamento; falta a mensagem de falha de inicialização que guie "
+     "'reconecte e repareie' num passo só")
+_aud("设备初始化失败, 请查看USB接口是否连接稳定以及设备是否能正常使用后插拔设备重试",
+     "OUT_OF_SCOPE", None,
+     "instrução do renderer web ('recarregue/reconecte'): o app nativo não tem página para "
+     "recarregar; o painel de descoberta relista o HID quando o dispositivo volta")
+
+# -- perfil, Fn, teclas especiais -------------------------------------------
+_aud("profile_exchange", "COVERED", ours("advanced_form.rs", "TGL (troca de camada)"),
+     "o dicionário do fornecedor liga profile_exchange/profile_exchange2..4 a [08 00 04 0..3]; "
+     "o editor grava exatamente esses bytes como AdvancedKey::Tgl ('TGL (troca de camada)') e "
+     "o botão 'Troca de perfil no keymap' cobre Profile+/−/ciclo (keycode_picker::ProfileSwitch)")
+_aud("profile_exchange2", "COVERED", ours("advanced_form.rs", "TGL (troca de camada)"),
+     "profile_exchange2 = [08 00 04 01] = 'Switch to Profile 2': AdvancedKey::Tgl com camada 1")
+_aud("profile_exchange3", "COVERED", ours("advanced_form.rs", "TGL (troca de camada)"),
+     "profile_exchange3 = [08 00 04 02] = 'Switch to Profile 3': AdvancedKey::Tgl com camada 2")
+_aud("profile_exchange4", "COVERED", ours("advanced_form.rs", "TGL (troca de camada)"),
+     "profile_exchange4 = [08 00 04 03] = 'Switch to Profile 4': AdvancedKey::Tgl com camada 3")
+_aud("Fn按键无法修改", "COVERED", ours("keyboard.rs", "regra do fornecedor"),
+     "a tecla Fn da placa é recusada no caminho de gravação com a regra do fornecedor "
+     "(Fn按键无法修改) e a razão vai para a tela; não é lacuna")
+_aud("需要保留至少一个带有Fn功能的按键", "COVERED", ours("keyboard.rs", "regra do fornecedor"),
+     "a Fn da placa não é remapeável, então o keymap nunca fica sem Fn — a validação é "
+     "estrutural (recusa no slot) em vez de um aviso na saída")
+_aud("Fn KeyMatrix change", "COVERED", ("keycode_cat", "Fn KeyMatrix change"),
+     "keycode de firmware 0x0A 0x0B no catálogo de 191 entradas, escolhível no seletor")
+_aud("Fn Key Swap", "COVERED", ("keycode_cat", "Fn Key Swap"),
+     "keycode de firmware 0x0A 0x13 no catálogo, escolhível no seletor")
+_aud("功能", "COVERED", ours_symbol("keyboard.rs", "pub(crate) fn functions_page"),
+     "a sub-aba 'Funções' (keyboard::functions_page) aponta os códigos de mídia/brilho/camada/"
+     "macro para o catálogo de Teclas, onde são escolhíveis e graváveis")
+_aud("特殊按键", "COVERED", ours_symbol("keycode_picker.rs", "pub fn category_label"),
+     "o seletor de teclas é por categoria (HID, sistema, consumer, mouse, firmware): "
+     "'especiais' é a categoria do fornecedor, não uma tela à parte")
+_aud("Print Screen", "COVERED", ("keycode_cat", "Print"),
+     "keycode HID 0x00 0x00 0x46 0x00 com aliases 'Print Screen'/'PrtSc' no catálogo")
+_aud("搜索", "COVERED", ours_symbol("keycode_picker.rs", "pub fn search"),
+     "busca por nome, apelido chinês e categoria no seletor de teclas (keycode_picker::search)")
+
+# -- status do fornecedor (Prompt/Warning são pesos de mensagem) -------------
+_aud("提示", "COVERED", ours("magnetic_status.rs", 'vendor: "Prompt"'),
+     "o catálogo de status do fornecedor traduz 'Prompt' como mensagem informativa "
+     "(magnetic_status::Tone::Info), sem código de fio")
+_aud("警告", "COVERED", ours("magnetic_status.rs", 'vendor: "Warning"'),
+     "'Warning' é aviso com confirmação (magnetic_status::Tone::Warning), não erro")
+_aud("关闭时最小化到托盘不退出程序", "OUT_OF_SCOPE",
+     ours_symbol("sysmenu.rs", "pub const TRAY_ABSENT"),
+     "o interruptor 'minimizar ao fechar' existe e o X esconde a janela (CloseAction::Minimize); "
+     "a BANDEJA em si é ausência declarada: o eframe 0.31 não expõe StatusNotifier/AppIndicator "
+     "e exigiria crate nova (sysmenu::TRAY_ABSENT) — decisão registrada, não lacuna de controle")
+_aud("设备睡眠中请先唤醒设备", "PARTIAL",
+     ours_symbol("mouse_sleep.rs", "pub enum SleepChannel"),
+     "os temporizadores de sleep existem nos dois lados (teclado em Ajustes, mouse em "
+     "mouse_sleep com canais com fio/wireless); falta DETECTAR que a placa dormiu e pedir para "
+     "acordar — hoje a escrita só falha com erro de transporte")
+_aud("不支持麦克风操作", "OUT_OF_SCOPE", None,
+     "nome de status do fornecedor para uma operação de microfone que o app não executa: "
+     "a tecla Mic existe como keycode 0x06 0x80 e não há operação de app a recusar")
+
+# -- iluminação: efeito, cor aleatória, pintura por tecla --------------------
+_aud("随机颜色", "COVERED", ours("light_page.rs", "Shining"),
+     "'Shining' é o nibble de flag 8 (RANDOM_COLOR_FLAG) no draft: liga a cor aleatória que "
+     "o fornecedor chama de 'Random Color'")
+_aud("静态灯效", "COVERED", ours_symbol("light_page.rs", "pub fn paint_selected"),
+     "o editor pinta cor por tecla no rascunho sobre a grade (paint_selected) — é o "
+     "'static light effect' do fornecedor, com flag fixa 7")
+_aud("彩虹波浪：从左到右依次点亮的彩虹色波浪扫过全键，循环播放，过渡平滑", "COVERED",
+     ours("light_page.rs", "Arco-íris"),
+     "o efeito 'Arco-íris' está na grade de 20 com o nome do fornecedor e manda Onda + flag 8 "
+     "(RANDOM_COLOR_FLAG); a descrição longa do fornecedor não é impressa")
+_aud("低功耗模式", "COVERED", ours("light_page.rs", "Power save"),
+     "a aba de luz tem o interruptor 'Power save' (leitura 0x85 no gen2, escrita 0x06 no yc500)")
+_aud("低功耗模式提示文本", "COVERED", ours("light_page.rs", "power save ativo"),
+     "o aviso medido está na tela e a edição de luz é travada enquanto o power save lê ligado "
+     "(light_page::POWER_SAVE_EDIT_LOCK)")
+
+# -- mouse: roda, mira, calibração, recuo ------------------------------------
+_aud("滚轮模拟", "COVERED", ours("mouse_page.rs", "emulação da roda (wheel simulate)"),
+     "'滚轮模拟' é o tempo de emulação da roda: o campo grava SET_WHEEL_RELEASE_TIME 0x05 em ms "
+     "(mouse_page::Field::WheelRelease, leitura 0x85)")
+_aud("未选择枪械", "COVERED", ours("recoil_page.rs", "sem vínculo"),
+     "a aba Recuo mostra os 16 slots de arma e 'sem vínculo' quando nenhum botão carrega a função 22")
+_aud("开关（持续）", "COVERED", ours("recoil_page.rs", '"segurar"'),
+     "'开关（持续）' é o método 6 do RECUO (função 22), não um keycode avançado: "
+     "recoil_page tem sensível/segurar/alternar (4/6/7) e o rótulo 'segurar'")
+_aud("鼠标行程校准_无线提示", "OUT_OF_SCOPE", None,
+     "aviso de limitação do modo sem fio (os indicadores de calibração não funcionam sem fio); "
+     "o nosso caminho é HID com fio, então não há modo sem fio para avisar")
+_aud("鼠标行程校准_操作步骤", "PARTIAL", ours("mouse_magnetic.rs", "calibrar fundo (0x41"),
+     "a calibração de topo/fundo por byte (0x40/0x41) e o travel por 0x46 existem; falta o "
+     "assistente 'pressione cada botão até o fundo até o ponto aparecer', que lê o ADC e "
+     "marca sucesso")
+_aud("鼠标磁轴_行程测试说明", "PARTIAL", ours_symbol("mouse_magnetic.rs", "pub struct SideLevels"),
+     "o editor por lado existe (press 1..=10, release 0..=9 com release <= press-1, RT 1..=5, "
+     "háptico; 0x9F lê e 0x42..0x48 escreve); faltam o teste de percurso ao vivo (pressionar e "
+     "ver o deslocamento) e o top deadzone, que o fornecedor guarda só em localStorage")
+_aud("鼠标磁轴_行程与测试区块", "PARTIAL", ours_symbol("mouse_magnetic.rs", "pub struct SideLevels"),
+     "os campos por lado existem e o teste ao vivo (行程测试) não: pressionar a tecla para ver "
+     "o deslocamento simulado ainda não está na tela")
+
+# -- tela: canvas, quadro, imagem -------------------------------------------
+_aud("页", "COVERED", ours("screen_page.rs", "prévia do quadro atual"),
+     "a prévia mostra 'quadro N de M' e o cabeçalho calcula a página LE16; '页' é esse contador")
+_aud("选择照片", "COVERED", ours("screen_page.rs", "Escolher arquivo…"),
+     "a foto entra por 'Escolher arquivo…' na tela e por 'Importar para a prancheta'")
+_aud("文件名称", "COVERED", ours_symbol("screen_artlib.rs", "pub fn validate_name"),
+     "a obra da prancheta tem nome de arquivo validado (validate_name, até 48 caracteres), "
+     "com renomear e apagar")
+_aud("弹窗_屏幕设置提示文本", "PARTIAL", ours("screen_page.rs", "＋ quadro"),
+     "a prancheta desenha, apaga e desfaz por gesto (screen_page::undo_screen/redo_screen), "
+     "mas não tem zoom por roda nem pan com Space; widgets::canvas::Zoom/Pan existe nos "
+     "editores de macro e DKS, não na prancheta")
+_aud("弹窗_屏幕设置画板提示文本", "PARTIAL", ours("screen_page.rs", "＋ quadro"),
+     "mesma lacuna medida: desenho e desfazer existem na prancheta, zoom por roda e pan com "
+     "Space não")
+
+# -- editor de teclas: edição com desfazer/refazer (motivo vencido) ----------
+_aud("编辑", "COVERED", ours_symbol("keyboard.rs", "pub(crate) fn undo_edit"),
+     "editar é escolher outro valor no slot e a edição tem desfazer/refazer do rascunho "
+     "(keyboard::undo_edit/redo_edit, com teste que restaura a escolha e a camada descartada)")
+_aud("edit", "COVERED", ours_symbol("keyboard.rs", "pub(crate) fn undo_edit"),
+     "mesma dupla de edição do slot, com undo_edit/redo_edit no keymap")
+_aud("修改", "COVERED", ours_symbol("keyboard.rs", "pub(crate) fn undo_edit"),
+     "'Modify' é o mesmo caminho de edição do slot, com desfazer/refazer")
+_aud("撤回", "COVERED", ours_symbol("keyboard.rs", "pub(crate) fn undo_edit"),
+     "desfazer do keymap por tecla (undo_edit); a tela tem a sua pilha própria (undo_screen) "
+     "e a macro tem a dela (undo_macro_step)")
+_aud("恢复", "COVERED", ours_symbol("keyboard.rs", "pub(crate) fn redo_edit"),
+     "refazer do keymap por tecla (redo_edit), simétrico ao undo_edit")
+_aud("快捷改键", "COVERED", ours("keyboard.rs", "teclas selecionadas"),
+     "o rebind é por slot na grade: clicar a tecla e escolher grava no rascunho, e a seleção "
+     "múltipla aplica a escolha ao grupo (barra 'N teclas selecionadas')")
+_aud("已选择按键", "COVERED", ours("keyboard.rs", "teclas selecionadas"),
+     "a barra do slot mostra 'Tecla N' e, com grupo, 'N teclas selecionadas · cursor na tecla X'")
+_aud("键盘按键", "PARTIAL", ours_symbol("remap_page.rs", "pub selected: usize"),
+     "o codec JÁ sabe gravar tecla/combo/mídia/sistema como função de botão "
+     "(ch585_codec::buttons::ButtonFunction::Key/Shortcut/Media/System); falta o seletor da GUI: "
+     "o painel de remapeamento só oferece mouse, DPI, perfil, macro e recuo")
+_aud("请先选择鼠标按键后设置", "COVERED", ours_symbol("remap_page.rs", "pub selected: usize"),
+     "o painel começa pelo botão SELECIONADO (remap_page::selected, faixa de botões 0..=N) e a "
+     "função escolhida aplica-se a ele — selecionar antes de definir é o próprio fluxo")
+_aud("紫焰", "COVERED", ("switch_cat", "switchType68"),
+     "o catálogo de switch tem switchType68 (紫焰磁轴) e o dicionário do fornecedor liga "
+     "'Purple Flame' a ele; exibimos o nome ZH porque o catálogo não publica EN para esta entrada")
+_aud("更换键盘轴体之后", "PARTIAL", ours_symbol("switch_type.rs", "pub fn catalog_for_pair"),
+     "o tipo vem do registro do modelo e pinta a grade (switch_type::catalog_for_pair/classify); "
+     "atribuir o tipo POR TECLA depois de trocar o switch não existe (o firmware não informa o tipo)")
+_aud("旋钮不允许设置 “按下播放” 类型的方案", "PARTIAL",
+     ours_symbol("keyboard.rs", "fn key_scheme_page"),
+     "a biblioteca de esquemas de tecla não existe: key_scheme_page declara a ausência (o "
+     "fornecedor não publica os mapas e não há frame provado que escreva 66 slots); sem "
+     "esquemas, a regra de recusa do knob não tem objeto")
+_aud("鼠标滚轮向上滚轮向下禁止设置按下播放方式的方案", "PARTIAL",
+     ours_symbol("keyboard.rs", "fn key_scheme_page"),
+     "a biblioteca de esquemas de tecla não existe (key_scheme_page declara a ausência); sem "
+     "esquemas, a regra que proíbe a roda no tipo 'pressionar para tocar' não tem objeto")
+_aud("弹窗_行程校准提示文本", "COVERED",
+     ours_repo("crates/epomaker-cli/src/extras_cmd.rs", "SET_MAGNETISM_CAL"),
+     "a calibração de curso existe de verdade (0x1C mínimo / 0x1E máximo, extras_cmd) e o "
+     "ajuste por tecla está na aba magnética; o popup de recomendação do fornecedor não é impresso")
+
+# -- fora de escopo: decisão de produto, web-only ou impossível --------------
+_aud("外观", "OUT_OF_SCOPE", None,
+     "decisão de produto: um tema claro único, o do app oficial (theme.rs); não há seletor de "
+     "aparência e o app não promete tema escuro")
+_aud("外观设置", "OUT_OF_SCOPE", None,
+     "mesma decisão: tema claro único do app oficial, sem tela de aparência")
+_aud("文件描述", "OUT_OF_SCOPE", None,
+     "metadado de PUBLICAÇÃO da galeria/community do fornecedor; não publicamos (decisão "
+     "registrada: sem nuvem/community), o nome local do arquivo existe")
+_aud("坐标", "OUT_OF_SCOPE", None,
+     "impossível por natureza: o nó evdev da placa é RELATIVO (REL_X/REL_Y são deslocamentos "
+     "desde o último evento), então não existe posição absoluta do cursor; mostramos Δx/Δy, "
+     "distância e eventos de eixo")
+_aud("实时坐标", "OUT_OF_SCOPE", None,
+     "mesma razão técnica: coordenada absoluta não existe num nó evdev relativo; o painel "
+     "mostra o deslocamento por evento, que é o que o kernel entrega")
+_aud("循环播放", "OUT_OF_SCOPE", None,
+     "o cabeçalho de imagem medido tem 7 campos (cmd, quadro, total, atraso, página LE16, len, "
+     "ck) e nenhum byte de modo/laço (screen::header_has_mode_byte() == false): 'loop' é "
+     "reprodução do app, não campo do fio — a tela declara a ausência")
+_aud("循环时间", "OUT_OF_SCOPE", None,
+     "não há byte de laço no cabeçalho medido; a tela mostra a duração de um ciclo derivada do "
+     "atraso dos quadros, que é o que o fio carrega")
+_aud("播放方式", "OUT_OF_SCOPE", None,
+     "modo de reprodução não existe no fio (7 campos medidos, sem byte de modo); é reprodução "
+     "do app e a tela declara a ausência em vez de inventar byte")
+_aud("屏幕播放方式", "OUT_OF_SCOPE", None,
+     "idem: o cabeçalho da imagem não tem byte de modo de reprodução; declarado na tela")
+_aud("切换播放", "OUT_OF_SCOPE", None,
+     "idem: 'switch playback' é reprodução do app, sem campo no cabeçalho de imagem")
+_aud("点击切换", "OUT_OF_SCOPE", None,
+     "idem: trocar de imagem por clique é comportamento do app; o fio leva só quadro/total/atraso")
+_aud("请先粘贴 Canvas 灯效 JavaScript 代码", "OUT_OF_SCOPE", None,
+     "sandbox de JavaScript de efeito gerado por IA; não executamos código do fornecedor nem "
+     "temos o gerador (AI fora de escopo)")
+_aud("请返回灯光编辑页进行编辑", "OUT_OF_SCOPE", None,
+     "aviso de navegação entre páginas do app web; o app nativo não tem páginas — o editor de "
+     "luz é uma sub-aba da mesma tela")
+_aud("请在灯光编辑页编辑后保存", "OUT_OF_SCOPE", None,
+     "mesmo aviso de navegação web; aqui a obra é salva pela própria sub-aba (artlib)")
+_aud("生成虚拟人物视频用户输入文本后虚拟人物可流畅地朗读内容适用于广告产品展示等",
+     "OUT_OF_SCOPE", None,
+     "gerador de vídeo de personagem virtual por IA (nuvem): fora de escopo, registrado")
+
+
 def _resolve(status, our_ref, reason):
     """Resolve a rule's `ours` reference to file:line.
 
@@ -2826,6 +3117,8 @@ def _resolve(status, our_ref, reason):
         return status, None, reason, False
     if our_ref[0] == "sym":
         cite, note = symbol_line(our_ref[1], our_ref[2])
+    elif our_ref[0] == "repo":
+        cite, note = repo_line(our_ref[1], our_ref[2])
     elif our_ref[0] == "switch":
         cite, note = ours_line("switch_catalog.rs", 'name_en: "%s"' % our_ref[1])
     elif our_ref[0] == "switch_cat":
@@ -2855,6 +3148,12 @@ def classify(key, english, source):
     de sondas mortas do relatório.
     """
     unpublished = _unpublished_switch(key, source)
+    if key in AUDIT:
+        # A auditoria é veredito humano conferido no nosso código: tem
+        # precedência sobre a heurística do dicionário de switch.
+        status, our_ref, reason = AUDIT[key]
+        status, cite, reason, lost = _resolve(status, our_ref, reason)
+        return status, cite, reason, True, lost
     if unpublished is not None:
         status, reason = unpublished
         return status, None, reason, True, False
