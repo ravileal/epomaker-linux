@@ -368,6 +368,152 @@ pub fn panel(
     picked
 }
 
+// ---------------------------------------------------------------------------
+// Welcome / first screen
+//
+// The official app opens on a welcome page that searches for devices, then
+// lists what it found. This is the same information the discovery panel shows,
+// reused as the first screen: the scan only enumerates interfaces, picking a
+// row selects it and lands on the Keyboard tab, and nothing here opens a
+// transport or reads a page.
+
+/// Big title of the welcome screen.
+pub const WELCOME_TITLE: &str = "Bem-vindo ao EPOMAKER Driver";
+/// One muted line under the title.
+pub const WELCOME_LEAD: &str = "Procurando o seu dispositivo no HID do sistema. Só a lista de \
+     interfaces é lida: nenhum transporte é aberto e nenhuma página é lida.";
+
+/// What the welcome screen is doing, derived from the same phase the panel uses.
+pub fn welcome_line(phase: &DiscoveryPhase) -> String {
+    match phase {
+        DiscoveryPhase::Idle => "Pronto para procurar: a busca só enumera o HID.".to_string(),
+        DiscoveryPhase::Scanning => {
+            "Procurando dispositivos… (enumerando o HID; nenhum IO aberto)".to_string()
+        }
+        DiscoveryPhase::Ready { boards: 0 } => {
+            "Busca concluída: nenhum dispositivo compatível encontrado. O que fazer está abaixo."
+                .to_string()
+        }
+        DiscoveryPhase::Ready { boards } => format!(
+            "{boards} dispositivo(s) encontrado(s) no HID. Escolher um abre a aba Teclado; \
+             nenhuma página é lida agora."
+        ),
+        DiscoveryPhase::Failed { reason } => {
+            format!("A busca falhou: {reason}. Nada foi aberto; a lista anterior foi mantida.")
+        }
+    }
+}
+
+/// The hint shown on every row button of the welcome list.
+pub const WELCOME_PICK_HINT: &str =
+    "seleciona este par e abre a aba Teclado; nenhum IO é aberto nem página lida";
+
+/// What the welcome overlay asks the shell to do. It is an action, not a
+/// connection: `Pick` selects a row, `Refresh` runs the enumeration again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WelcomeAction {
+    Pick(usize),
+    Refresh,
+}
+
+/// Draw the welcome/first screen. Returns the row the operator picked (or a
+/// refresh request); it never opens a transport.
+pub fn welcome_panel(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    boards: &[BoardInfo],
+    phase: &DiscoveryPhase,
+) -> Option<WelcomeAction> {
+    let p = theme.palette;
+    let mut action = None;
+    ui.vertical_centered(|ui| {
+        ui.add_space(theme.spacing.xl);
+        ui.label(
+            egui::RichText::new("EPOMAKER")
+                .font(egui::FontId::new(
+                    theme.type_scale.device,
+                    egui::FontFamily::Name(theme.fonts.strong.into()),
+                ))
+                .color(p.accent),
+        );
+        ui.label(
+            egui::RichText::new(WELCOME_TITLE)
+                .size(theme.type_scale.title)
+                .color(p.text),
+        );
+        ui.label(
+            egui::RichText::new(WELCOME_LEAD)
+                .size(theme.type_scale.small)
+                .color(p.text_muted),
+        );
+        ui.add_space(theme.spacing.md);
+        ui.horizontal(|ui| {
+            crate::widgets::pill(ui, theme, phase.word(), phase.tone());
+            ui.label(
+                egui::RichText::new(welcome_line(phase))
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+            );
+        });
+        if ui
+            .add_enabled(
+                !matches!(phase, DiscoveryPhase::Scanning),
+                egui::Button::new("Procurar dispositivos"),
+            )
+            .on_hover_text("enumera o HID de novo; nada é aberto nem lido")
+            .clicked()
+        {
+            action = Some(WelcomeAction::Refresh);
+        }
+    });
+    ui.add_space(theme.spacing.md);
+    ui.separator();
+    if phase.hides_rows() {
+        overlay(ui, theme, phase);
+        return action;
+    }
+    if boards.is_empty() {
+        empty_card(ui, theme);
+        return action;
+    }
+    ui.label(
+        egui::RichText::new(summary(boards))
+            .size(theme.type_scale.small)
+            .color(p.text_muted),
+    );
+    ui.add_space(theme.spacing.xs);
+    for row in rows(boards) {
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(
+                    egui::RichText::new(row.title())
+                        .size(theme.type_scale.body)
+                        .color(p.text),
+                );
+                ui.label(
+                    egui::RichText::new(row.note())
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                );
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add_enabled(
+                        row.selectable(),
+                        egui::Button::new(egui::RichText::new("Abrir na aba Teclado").small()),
+                    )
+                    .on_hover_text(WELCOME_PICK_HINT)
+                    .clicked()
+                {
+                    action = Some(WelcomeAction::Pick(row.index));
+                }
+            });
+        });
+        ui.separator();
+    }
+    action
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -460,5 +606,35 @@ mod tests {
         // No fake pair, no made-up serial: the empty card is advice only.
         assert!(!all.contains("3151:5030"));
         assert_eq!(EMPTY.title, "Nenhum dispositivo compatível no HID");
+    }
+
+    #[test]
+    fn the_welcome_line_follows_the_search_phase() {
+        assert!(welcome_line(&DiscoveryPhase::Scanning).contains("Procurando"));
+        let found = welcome_line(&DiscoveryPhase::Ready { boards: 2 });
+        assert!(found.contains("2 dispositivo(s)"));
+        assert!(found.contains("aba Teclado"));
+        let empty = welcome_line(&DiscoveryPhase::Ready { boards: 0 });
+        assert!(empty.contains("nenhum dispositivo compatível"));
+        let failed = welcome_line(&DiscoveryPhase::Failed {
+            reason: "HID negado".to_string(),
+        });
+        assert!(failed.contains("HID negado"));
+        assert!(failed.contains("Nada foi aberto"));
+    }
+
+    #[test]
+    fn the_welcome_copy_lands_on_the_keyboard_and_opens_no_transport() {
+        assert!(WELCOME_TITLE.contains("Bem-vindo"));
+        assert!(WELCOME_PICK_HINT.contains("aba Teclado"));
+        assert!(WELCOME_PICK_HINT.contains("nenhum IO"));
+        // The whole module only reads the enumerated board list: the welcome
+        // path cannot open a transport or send a frame.
+        let source = include_str!("discovery.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        assert!(!source.contains("Transport::open"));
+        assert!(!source.contains("send("));
     }
 }

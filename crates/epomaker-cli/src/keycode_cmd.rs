@@ -23,7 +23,7 @@
 use std::process::ExitCode;
 use std::str::FromStr;
 
-use royuan_codec::keycodes::{self, AdvancedKey, Category, Keycode, Target};
+use royuan_codec::keycodes::{self, AdvancedKey, Category, FunctionOnly, Keycode, Target};
 use royuan_codec::{Family, Os};
 
 use crate::profile_cmd::{hex, has, option_value};
@@ -41,12 +41,20 @@ Categorias: hid, system, consumer, mouse, firmware.
 
     list       imprime cada keycode com categoria, tag, bytes e valor numérico.
                --category filtra uma categoria; --advanced lista as variantes
-               de tecla avançada em vez da tabela.
+               de tecla avançada em vez da tabela; --functions lista os nomes da
+               tabela de função do vendor (tipo 22) que NÃO são keycode.
     show       resolve NAME (nome canônico ou alias, sem diferenciar caixa/espaço)
                ou uma SPEC de tecla avançada, e imprime os 4 bytes do slot e o
                frame de escrita de um slot. O frame é só impresso: este comando
                nunca abre o dispositivo.
     advanced   lista as variantes avançadas com bytes, campos e página do vendor.
+
+Nomes da tabela de FUNÇÃO que não são keycode (tipo 22, `index.beauty.js:10404`):
+    枪械切换加            [16 01 00 00]   remap gun+
+    枪械切换减            [16 02 00 00]   remap gun-
+    枪械切换(循环)        [16 03 00 00]   remap gun-loop
+`show` aceita esses nomes e imprime o slot com a origem, mas não monta frame de
+teclado: o vínculo é botão→função do mouse (`epomaker mouse remap … --set N=gun+`).
 
 SPECs de tecla avançada (números aceitam 0x):
     dks:LAYER:TARGET:MS   DKS, tap-hold duplo   layer 0-3, MS 10-1000
@@ -156,6 +164,9 @@ fn list(args: &[String], json: bool) -> Result<(), String> {
     if has(args, "--advanced") {
         return advanced(args, json);
     }
+    if has(args, "--functions") {
+        return functions(json);
+    }
     let filter = match option_value(args, "--category") {
         None => None,
         Some(text) => Some(
@@ -202,6 +213,88 @@ fn list(args: &[String], json: bool) -> Result<(), String> {
         );
     }
     println!("\n{} keycode(s)", rows.len());
+    Ok(())
+}
+
+/// `keycode list --functions`: the vendor's function-table names that are not
+/// keycodes. Each row is the whole slot, so the GUI and the extractor can bind
+/// the name to the bytes without a second table.
+fn functions(json: bool) -> Result<(), String> {
+    let rows = keycodes::FUNCTION_ONLY;
+    if json {
+        let payload: Vec<serde_json::Value> = rows
+            .iter()
+            .map(|function| {
+                serde_json::json!({
+                    "name": function.name,
+                    "aliases": function.aliases,
+                    "family": function.family(),
+                    "bytes": function.bytes,
+                    "method": function.method(),
+                    "remap": function.remap,
+                    "source": function.source,
+                    "keycode": false,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&payload).map_err(|error| error.to_string())?
+        );
+        return Ok(());
+    }
+    println!("{:<18} {:<14} {:<10} {:<26} SOURCE", "NAME", "BYTES", "REMAP", "FAMILY");
+    for function in rows {
+        println!(
+            "{:<18} {:<14} {:<10} {:<26} {}",
+            function.name,
+            hex(&function.bytes),
+            function.remap,
+            function.family(),
+            function.source
+        );
+    }
+    println!(
+        "\n{} função(ões) de botão: não são keycodes e não entram na tabela de 183",
+        rows.len()
+    );
+    Ok(())
+}
+
+/// `keycode show` on a name that is a button function: report the slot and
+/// where it is bound, and do **not** build a keymap frame — the value goes out
+/// through `SET_BUTTON`, not `0x0A`/`0x13`.
+fn print_function_only(function: &FunctionOnly, json: bool) -> Result<(), String> {
+    if json {
+        let payload = serde_json::json!({
+            "name": function.name,
+            "aliases": function.aliases,
+            "family": function.family(),
+            "bytes": function.bytes,
+            "method": function.method(),
+            "remap": function.remap,
+            "source": function.source,
+            "keycode": false,
+            "frame": serde_json::Value::Null,
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&payload).map_err(|error| error.to_string())?
+        );
+        return Ok(());
+    }
+    println!("name:     {}", function.name);
+    println!("kind:     {} — NÃO é keycode", function.family());
+    println!("slot:     [{}]  método {}", hex(&function.bytes), function.method());
+    println!("source:   {}", function.source);
+    println!(
+        "binding:  botão do mouse — `epomaker mouse remap VID PID --set N={}`",
+        function.remap
+    );
+    println!(
+        "dry-run:  nenhum frame de keymap montado; o slot inteiro vai no remap \
+         (SET_BUTTON 0x00), não em 0x0A/0x13"
+    );
     Ok(())
 }
 
@@ -329,6 +422,12 @@ fn show(args: &[String], json: bool) -> Result<(), String> {
         Err(_) => {}
     }
 
+    // A function-table name (`枪械切换加`, `gun+`) is not a keycode: report the
+    // slot instead of building a keymap frame that the board would never take.
+    if let Some(function) = keycodes::function_only(name) {
+        return print_function_only(function, json);
+    }
+
     let keycode = keycodes::lookup(name).map_err(|error| error.to_string())?;
     keycodes::validate(keycode.bytes).map_err(|error| error.to_string())?;
 
@@ -433,6 +532,35 @@ mod tests {
             );
         }
         assert!(Category::parse("nope").is_none());
+    }
+
+    /// `枪械切换加/减/(循环)` are button functions of the mouse remap, not
+    /// keycodes: `show` must report the slot, `list --functions` must list the
+    /// three, and neither builds a keymap frame.
+    #[test]
+    fn a_troca_de_arma_aparece_como_funcao_de_botao_e_nao_como_keycode() {
+        for (name, bytes, remap) in [
+            ("枪械切换加", [0x16u8, 0x01, 0x00, 0x00], "gun+"),
+            ("枪械切换减", [0x16, 0x02, 0x00, 0x00], "gun-"),
+            ("枪械切换(循环)", [0x16, 0x03, 0x00, 0x00], "gun-loop"),
+        ] {
+            let function = keycodes::function_only(name).unwrap_or_else(|| panic!("{name}"));
+            assert_eq!(function.bytes, bytes, "{name}");
+            assert_eq!(function.remap, remap, "{name}");
+            assert_eq!(function.family(), "button function type 22 (0x16)");
+            // The table lookup says *why* it is not a keycode instead of
+            // pretending the name does not exist.
+            assert!(matches!(
+                keycodes::lookup(name),
+                Err(keycodes::KeycodeError::NotAKeycode { .. })
+            ));
+            // `show` exits 0 with the dry-run report: it never reaches `lookup`.
+            let args: Vec<String> = ["show", name].iter().map(|arg| arg.to_string()).collect();
+            assert_eq!(cli(&args), ExitCode::SUCCESS, "{name}");
+        }
+        assert!(HELP.contains("--functions"));
+        assert!(HELP.contains("gun-loop"));
+        assert!(HELP.contains("NÃO são keycode"));
     }
 
     #[test]

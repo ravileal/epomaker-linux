@@ -105,6 +105,103 @@ pub fn brightness_name(level: u8) -> &'static str {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Effect preview
+//
+// There is no key→LED map, so the effect cannot be drawn on the key geometry:
+// key positions are not LED indices, and pretending they are would show a
+// preview the board cannot produce. What *is* honest is a colour/speed sample:
+// the same flags, RGB, brightness and speed the frame will carry, sampled over
+// time on a plain strip.
+
+/// Swatches in the effect sample strip.
+pub const EFFECT_PREVIEW_SAMPLES: usize = 32;
+
+/// Whether the mode moves on its own (the sample animates only for these).
+pub fn effect_is_animated(effect: u8) -> bool {
+    matches!(
+        effect,
+        2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 14 | 15 | 16 | 17 | 18 | 19 | 23 | 24
+    )
+}
+
+/// The strip the preview paints: `samples` RGB triples for the draft at time
+/// `t`. Random colour walks the hue wheel across the strip; a moving effect
+/// pulses the configured RGB; a static one is flat. Brightness 0 is black, so
+/// the sample never shows light the frame would not carry.
+pub fn effect_preview_strip(
+    effect: u8,
+    rgb: [u8; 3],
+    random: bool,
+    speed: u8,
+    brightness: u8,
+    t: f32,
+    samples: usize,
+) -> Vec<[u8; 3]> {
+    let count = samples.max(1);
+    if effect == 0 {
+        return vec![[0, 0, 0]; count];
+    }
+    let level = f32::from(brightness.min(BRIGHTNESS_LEVEL_MAX)) / f32::from(BRIGHTNESS_LEVEL_MAX);
+    if level <= 0.0 {
+        return vec![[0, 0, 0]; count];
+    }
+    let speed = f32::from(speed.min(SPEED_MAX)) / f32::from(SPEED_MAX);
+    let moving = random || effect_is_animated(effect);
+    let phase = if moving {
+        (t * (0.20 + 0.80 * speed)).rem_euclid(1.0)
+    } else {
+        0.0
+    };
+    let base = canvas::Hs::from_rgb(rgb);
+    (0..count)
+        .map(|index| {
+            let k = index as f32 / count as f32;
+            let colour = if random {
+                canvas::Hs {
+                    h: (base.h + (phase + k) * 360.0).rem_euclid(360.0),
+                    s: 1.0,
+                    v: level,
+                }
+            } else if moving {
+                let pulse =
+                    0.55 + 0.45 * (((phase + k) * std::f32::consts::TAU).sin() * 0.5 + 0.5);
+                canvas::Hs {
+                    h: base.h,
+                    s: base.s,
+                    v: level * pulse,
+                }
+            } else {
+                canvas::Hs {
+                    h: base.h,
+                    s: base.s,
+                    v: level,
+                }
+            };
+            colour.to_rgb()
+        })
+        .collect()
+}
+
+/// What the sample says it is: the mode name plus speed and brightness levels.
+pub fn effect_preview_label(effect: u8, speed: u8, brightness: u8) -> String {
+    format!(
+        "amostra · {} · velocidade {}/{} · brilho {}/{}",
+        mode_name(effect).unwrap_or("modo desconhecido"),
+        speed.min(SPEED_MAX),
+        SPEED_MAX,
+        brightness.min(BRIGHTNESS_LEVEL_MAX),
+        BRIGHTNESS_LEVEL_MAX
+    )
+}
+
+/// The honest limit of the preview: per-key animation needs the key→LED map.
+pub fn effect_preview_note() -> &'static str {
+    "a faixa mostra cor e velocidade numa amostra; a prévia por tecla depende do mapa \
+     tecla→LED, que o registro não publica — por isso a animação não é desenhada sobre a \
+     geometria das teclas"
+}
+
 /// A grade do fornecedor, na ordem em que o app oficial desenha os 20 botões
 /// (`shots/02-lighting.png`, aba Light Settings › Light), 5 colunas × 4 linhas.
 ///
@@ -1697,6 +1794,70 @@ impl LightPage {
         board.and_then(|board| board.family_key.and_then(royuan_family))
     }
 
+    /// The effect sample: a plain strip of colour/velocity, not key geometry.
+    fn effect_preview_card(&self, ui: &mut egui::Ui, theme: &Theme) {
+        let p = theme.palette;
+        let draft = &self.draft;
+        let strip = effect_preview_strip(
+            draft.effect,
+            draft.rgb,
+            draft.random_color,
+            draft.speed,
+            draft.brightness,
+            ui.input(|input| input.time) as f32,
+            EFFECT_PREVIEW_SAMPLES,
+        );
+        let moving = draft.random_color || effect_is_animated(draft.effect);
+        let width = ui.available_width().min(560.0).max(220.0);
+        widgets::card(
+            ui,
+            theme,
+            "Prévia do efeito",
+            Some("faixa de cor e velocidade; não é a grade por tecla"),
+            |ui| {
+                let (rect, _) =
+                    ui.allocate_exact_size(Vec2::new(width, 40.0), Sense::hover());
+                let count = strip.len().max(1);
+                for (index, rgb) in strip.iter().enumerate() {
+                    let x0 = rect.left() + rect.width() * index as f32 / count as f32;
+                    let x1 = rect.left() + rect.width() * (index + 1) as f32 / count as f32;
+                    let swatch = Rect::from_min_max(
+                        egui::pos2(x0, rect.top()),
+                        egui::pos2(x1 + 0.5, rect.bottom()),
+                    );
+                    ui.painter().rect_filled(
+                        swatch,
+                        CornerRadius::same(0),
+                        Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
+                    );
+                }
+                ui.painter().rect_stroke(
+                    rect,
+                    CornerRadius::same(2),
+                    Stroke::new(1.0_f32, p.border),
+                    StrokeKind::Inside,
+                );
+                ui.label(
+                    RichText::new(effect_preview_label(
+                        draft.effect,
+                        draft.speed,
+                        draft.brightness,
+                    ))
+                    .size(theme.type_scale.small)
+                    .color(p.text),
+                );
+                ui.label(
+                    RichText::new(effect_preview_note())
+                        .size(theme.type_scale.micro)
+                        .color(p.warn),
+                );
+            },
+        );
+        if moving {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(40));
+        }
+    }
+
     /// Light: the essential controls of the official screen — the 5×4 effect
     /// grid, brightness, speed, play mode, colour and presets.
     fn light_tab(
@@ -1739,6 +1900,11 @@ impl LightPage {
                 );
             },
         );
+        ui.add_space(theme.spacing.sm);
+
+        // Prévia do efeito: só a faixa de amostra. Sem mapa tecla→LED, pintar
+        // a animação sobre a geometria das teclas seria inventar a saída.
+        self.effect_preview_card(ui, theme);
         ui.add_space(theme.spacing.sm);
 
         // Brilho e Cor lado a lado: a seção Cor fica inteira na primeira tela,
@@ -4531,5 +4697,35 @@ mod tests {
         // The buttons sit next to the sliders, not instead of them.
         assert!(source.contains("egui::Slider::new(&mut level"));
         assert!(source.contains("egui::Slider::new(&mut speed"));
+    }
+
+    #[test]
+    fn effect_preview_is_a_deterministic_strip_scaled_by_brightness() {
+        let a = effect_preview_strip(4, [0xFF, 0x00, 0x00], false, 2, 4, 0.30, 16);
+        let b = effect_preview_strip(4, [0xFF, 0x00, 0x00], false, 2, 4, 0.30, 16);
+        assert_eq!(a, b, "mesma entrada, mesma amostra");
+        assert_eq!(a.len(), 16);
+
+        let dark = effect_preview_strip(4, [0xFF, 0x00, 0x00], false, 2, 0, 0.30, 8);
+        assert!(dark.iter().all(|rgb| *rgb == [0, 0, 0]), "brilho 0 é preto");
+
+        // The hue wheel walks across the strip only for random colour.
+        let rainbow = effect_preview_strip(4, [0xFF, 0xFF, 0xFF], true, 4, 4, 0.50, 12);
+        assert_ne!(rainbow.first(), rainbow.last());
+        let fixed = effect_preview_strip(1, [0x20, 0x40, 0x80], false, 2, 4, 0.90, 8);
+        assert!(fixed.iter().all(|rgb| *rgb == fixed[0]), "modo estático é plano");
+    }
+
+    #[test]
+    fn effect_preview_names_itself_and_states_the_key_map_limit() {
+        let label = effect_preview_label(4, 2, 4);
+        assert!(label.contains("wave"));
+        assert!(label.contains("velocidade 2/4"));
+        assert!(label.contains("brilho 4/4"));
+        let note = effect_preview_note();
+        assert!(note.contains("mapa tecla→LED"));
+        assert!(note.contains("não é desenhada"));
+        // The sample never pretends to be a per-key animation.
+        assert!(note.contains("amostra"));
     }
 }

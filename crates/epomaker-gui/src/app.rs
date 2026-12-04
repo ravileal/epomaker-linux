@@ -58,6 +58,14 @@ pub enum Selection {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CloseOutcome {
+    /// Nothing pending: the window may close.
+    CloseNow,
+    /// A draft would be lost: the exit dialog must answer first.
+    ConfirmDiscard,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tab {
     Keymap,
     Mouse,
@@ -500,6 +508,16 @@ pub struct GuiApp {
     pub(crate) discovery_open: bool,
     /// Estado da última enumeração, desenhado como overlay no próprio painel.
     pub(crate) discovery_phase: crate::discovery::DiscoveryPhase,
+    /// A tela de boas-vindas é a primeira tela de um lançamento normal: mostra
+    /// a busca e a lista do que o HID enumerou. Escolher uma linha seleciona o
+    /// par e leva à aba Teclado; sair dela não abre transporte.
+    pub(crate) welcome_open: bool,
+    /// Há um rascunho e o operador pediu para fechar: o diálogo de saída está
+    /// em tela. Sem rascunho, o pedido de fechar passa direto.
+    pub(crate) exit_confirm: bool,
+    /// O operador confirmou descartar: o próximo pedido de fechar é aceito sem
+    /// perguntar de novo.
+    pub(crate) exit_confirmed: bool,
 }
 
 impl GuiApp {
@@ -514,6 +532,9 @@ impl GuiApp {
             }
         };
         let mut app = Self::new_inner(theme, boards);
+        // A welcome/discovery first screen, like the official app. A
+        // deterministic startup flag (demo, tab, screenshot) skips it.
+        app.open_welcome();
         app.apply_startup_flags();
         app
     }
@@ -537,6 +558,9 @@ impl GuiApp {
             ctx: None,
             discovery_open: false,
             discovery_phase,
+            welcome_open: false,
+            exit_confirm: false,
+            exit_confirmed: false,
         };
         if app.boards.is_empty() || std::env::var_os("EPOMAKER_GUI_DEMO").is_some() {
             app.enter_demo();
@@ -574,6 +598,21 @@ impl GuiApp {
     /// `EPOMAKER_GUI_TAB` / `EPOMAKER_GUI_ADVANCED`: deterministic startup for
     /// screenshots and for opening straight on one screen.
     pub(crate) fn apply_startup_flags(&mut self) {
+        // A deterministic startup (demo, screenshot tab, confirm dialog) wants
+        // a concrete page, not the welcome screen.
+        let deterministic = [
+            "EPOMAKER_GUI_DEMO",
+            "EPOMAKER_GUI_MOUSE_DEMO",
+            "EPOMAKER_GUI_SCREEN_DEMO",
+            "EPOMAKER_GUI_TAB",
+            "EPOMAKER_GUI_EDITOR_TAB",
+            "EPOMAKER_GUI_CONFIRM",
+        ]
+        .iter()
+        .any(|key| std::env::var_os(key).is_some());
+        if deterministic {
+            self.welcome_open = false;
+        }
         if std::env::var_os("EPOMAKER_GUI_MOUSE_DEMO").is_some() {
             self.enter_mouse_demo();
         }
@@ -936,6 +975,125 @@ impl GuiApp {
                     .to_string();
         }
     }
+    /// Open the welcome/first screen. Used by the real constructor; tests call
+    /// it directly because they never run the HID scan.
+    pub(crate) fn open_welcome(&mut self) {
+        self.welcome_open = true;
+    }
+
+    /// Draw the welcome screen. Picking a row selects it and lands on the
+    /// Keyboard tab; refreshing only enumerates the HID again.
+    pub(crate) fn welcome_screen(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        match crate::discovery::welcome_panel(ui, &theme, &self.boards, &self.discovery_phase) {
+            Some(crate::discovery::WelcomeAction::Pick(index)) => self.welcome_pick(index),
+            Some(crate::discovery::WelcomeAction::Refresh) => self.refresh_boards(),
+            None => {}
+        }
+    }
+
+    /// Select a row found by the welcome search and go straight to the
+    /// Keyboard tab. This is the same `select_device` the discovery panel uses
+    /// — no page is read and no transport is opened.
+    pub(crate) fn welcome_pick(&mut self, index: usize) {
+        self.select_device(index);
+        self.welcome_open = false;
+        self.tab = Tab::Keymap;
+        let label = self
+            .board()
+            .map(|board| board.model.clone())
+            .unwrap_or_else(|| format!("linha {index}"));
+        self.note(
+            true,
+            format!("{label} selecionado na busca; aba Teclado aberta, nenhuma página lida"),
+        );
+    }
+
+    /// Leave the welcome screen without picking a device.
+    pub(crate) fn dismiss_welcome(&mut self) {
+        self.welcome_open = false;
+    }
+
+    /// Whether closing the window would drop something the operator did not
+    /// write: the keymap draft, the screen draft, or a plan waiting for the
+    /// confirmation dialog.
+    pub(crate) fn has_pending_draft(&self) -> bool {
+        let keymap = self
+            .pages
+            .keyboard
+            .layer
+            .as_ref()
+            .map(|layer| layer.dirty())
+            .unwrap_or(false);
+        keymap || self.pages.screen.has_unsaved_draft() || self.confirm.is_some()
+    }
+
+    /// The close request state machine: no draft closes at once; a draft opens
+    /// the exit dialog instead of losing it.
+    pub(crate) fn request_close(&mut self) -> CloseOutcome {
+        if self.exit_confirmed || !self.has_pending_draft() {
+            CloseOutcome::CloseNow
+        } else {
+            self.exit_confirm = true;
+            CloseOutcome::ConfirmDiscard
+        }
+    }
+
+    /// "Descartar e sair": the next close request is accepted without asking.
+    pub(crate) fn discard_and_exit(&mut self) {
+        self.exit_confirm = false;
+        self.exit_confirmed = true;
+    }
+
+    /// "Continuar editando": the draft stays and the window stays open.
+    pub(crate) fn keep_editing(&mut self) {
+        self.exit_confirm = false;
+    }
+
+    /// The exit dialog. It has exactly two answers, matching `request_close`;
+    /// it never writes anything.
+    pub(crate) fn exit_dialog(&mut self, ctx: &egui::Context) {
+        if !self.exit_confirm {
+            return;
+        }
+        let theme = self.theme;
+        let p = theme.palette;
+        let mut discard = false;
+        let mut keep = false;
+        egui::Window::new("Sair sem gravar?")
+            .collapsible(false)
+            .resizable(false)
+            .default_width(420.0)
+            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.label(
+                    RichText::new(
+                        "Há alterações pendentes que nunca foram gravadas na placa. Fechar \
+                         agora descarta o rascunho desta sessão.",
+                    )
+                    .size(theme.type_scale.small)
+                    .color(p.text),
+                );
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if widgets::primary_button(ui, &theme, "Descartar e sair").clicked() {
+                        discard = true;
+                    }
+                    if ui.button("Continuar editando").clicked() {
+                        keep = true;
+                    }
+                });
+                if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+                    keep = true;
+                }
+            });
+        if discard {
+            self.discard_and_exit();
+        } else if keep {
+            self.keep_editing();
+        }
+    }
+
     /// Reserve the single worker slot. Refuses instead of overwriting a job
     /// already in flight: replacing the receiver would orphan the old worker and
     /// hide its failure.
@@ -1341,6 +1499,10 @@ impl GuiApp {
                         response.on_hover_text(why);
                     } else if response.clicked() {
                         self.tab = tab;
+                        // Picking a page is an explicit way out of the welcome
+                        // screen: no device is selected, but the operator asked
+                        // for this tab.
+                        self.dismiss_welcome();
                         if tab != Tab::Mouse && self.pages.mouse.wizard.open {
                             self.pages.mouse.wizard.cancel();
                         }
@@ -1720,6 +1882,13 @@ impl GuiApp {
 impl eframe::App for GuiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.ctx = Some(ctx.clone());
+        if ctx.input(|input| input.viewport().close_requested())
+            && matches!(self.request_close(), CloseOutcome::ConfirmDiscard)
+        {
+            // Keep the window open for the exit dialog; the draft is not lost
+            // until the operator answers.
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
         self.poll(Some(ctx));
         self.pause_inactive_raw_tests();
         self.nav_panel(ctx);
@@ -1785,6 +1954,10 @@ impl eframe::App for GuiApp {
                 bottom: 8,
             });
         egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
+            if self.welcome_open {
+                self.welcome_screen(ui);
+                return;
+            }
             if self.tab == Tab::Keymap {
                 // The keyboard page owns its own chrome (the strip) and must
                 // fit without scrolling along the main axis.
@@ -1819,6 +1992,11 @@ impl eframe::App for GuiApp {
 
         self.confirmation(ctx);
         self.discovery_window(ctx);
+        self.exit_dialog(ctx);
+        if self.exit_confirmed {
+            // The dialog said "discard and exit": let the close request through.
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
     }
 }
 

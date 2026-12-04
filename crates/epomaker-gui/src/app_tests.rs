@@ -1915,4 +1915,78 @@ mod tests {
             .unwrap()
             .contains("nenhum reprodutor"));
     }
+
+    #[test]
+    fn welcome_is_the_first_screen_and_picking_lands_on_the_keyboard() {
+        let mut app = GuiApp::for_test();
+        app.boards = vec![crate::app::demo_board()];
+        app.open_welcome();
+        assert!(app.welcome_open, "a busca é a primeira tela");
+        assert!(app.job.is_none(), "abrir a tela não inicia transporte");
+        paint(&mut app, |app, ui| app.welcome_screen(ui));
+        assert!(app.welcome_open, "pintar não escolhe sozinho");
+
+        app.welcome_pick(0);
+        assert!(!app.welcome_open, "escolher fecha a busca");
+        assert_eq!(app.tab, Tab::Keymap, "escolher leva à aba Teclado");
+        assert_eq!(app.selection, Some(Selection::Device(0)));
+        assert!(app.job.is_none(), "escolher não abre transporte");
+        assert!(app
+            .status
+            .last()
+            .map(|(_, text)| text.contains("aba Teclado") && text.contains("nenhuma página lida"))
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn closing_with_a_dirty_draft_asks_before_discarding() {
+        let mut app = GuiApp::for_test();
+        let bytes = layout::real_read();
+        let mut layer = LayerView::from_bytes(Source::Capture, 0, &bytes);
+        layer.slots[0] = KeySlot::Hid { usage: 0x04 };
+        app.pages.keyboard.layer = Some(layer);
+        assert!(app.has_pending_draft());
+
+        assert_eq!(app.request_close(), CloseOutcome::ConfirmDiscard);
+        assert!(app.exit_confirm, "o diálogo de saída abriu");
+
+        app.keep_editing();
+        assert!(!app.exit_confirm);
+        assert_eq!(app.request_close(), CloseOutcome::ConfirmDiscard);
+
+        app.discard_and_exit();
+        assert!(!app.exit_confirm);
+        assert_eq!(
+            app.request_close(),
+            CloseOutcome::CloseNow,
+            "depois de descartar, fechar passa direto"
+        );
+    }
+
+    #[test]
+    fn closing_without_a_draft_closes_directly() {
+        let mut app = GuiApp::for_test();
+        assert!(!app.has_pending_draft());
+        assert_eq!(app.request_close(), CloseOutcome::CloseNow);
+        assert!(!app.exit_confirm, "sem rascunho não há diálogo");
+    }
+
+    #[test]
+    fn the_screen_send_section_names_the_rate_toggle_preview_and_clock() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::ScreenDemo);
+        app.tab = Tab::Screen;
+        app.advanced = true;
+        assert!(!app.pages.screen.show_frame_rate, "a taxa começa oculta");
+        paint(&mut app, |app, ui| app.screen_tab(ui));
+        assert!(app.pages.screen.show_frame_rate == false);
+        let total = app.pages.screen.perkey.len();
+        let caption = crate::screen_page::frame_preview_caption(0, total);
+        assert!(caption.contains("prévia do quadro atual"));
+        assert!(crate::screen_page::SYNC_SECTION_NAME.contains("0x28"));
+        assert!(crate::screen_page::rate_hidden_line().contains("oculta"));
+        app.pages.screen.show_frame_rate = true;
+        paint(&mut app, |app, ui| app.screen_tab(ui));
+        assert!(crate::screen_page::rate_line(40).contains("25.0 fps"));
+    }
 }

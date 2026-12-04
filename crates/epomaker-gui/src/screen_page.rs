@@ -107,6 +107,42 @@ pub(crate) fn sample_count(plan: &ScreenPlan) -> usize {
     plan.first.len() + plan.last.len()
 }
 
+/// Label of the frame-rate toggle. The rate starts hidden, like the vendor's
+/// "Hide frame rate"; the toggle only changes what this section shows.
+pub fn rate_toggle_label(visible: bool) -> &'static str {
+    if visible {
+        "Ocultar taxa"
+    } else {
+        "Mostrar taxa"
+    }
+}
+
+/// The line shown while the rate is hidden: it says the value exists and how
+/// to reveal it, without guessing a number the operator did not ask for.
+pub fn rate_hidden_line() -> &'static str {
+    "taxa oculta · o valor é derivado do atraso do quadro; \"Mostrar taxa\" revela ms e fps"
+}
+
+/// The derived rate for one delay byte. The byte is `1..=255` ms; the value is
+/// computed, never stored as a second field.
+pub fn rate_line(delay_ms: u8) -> String {
+    let fps = crate::screen::fps_from_delay(delay_ms);
+    format!(
+        "{delay_ms} ms por quadro → {fps:.1} fps (derivada; o cabeçalho guarda só o atraso)"
+    )
+}
+
+/// The name the time synchronisation control carries inside the send section.
+pub const SYNC_SECTION_NAME: &str = "Sincronização de hora · frame 0x28";
+
+/// Caption under the in-section preview of the frame being sent.
+pub fn frame_preview_caption(index: usize, total: usize) -> String {
+    format!(
+        "prévia do quadro atual · {} de {total} (somente o rascunho; nada enviado)",
+        index + 1
+    )
+}
+
 pub(crate) struct ScreenPage {
     pub(crate) screen_form: ScreenForm,
     pub(crate) screen_outcome: Option<ScreenOutcome>,
@@ -144,6 +180,12 @@ pub(crate) struct ScreenPage {
     pub(crate) perkey_import: String,
     /// Resultado da última importação: `(ok, linha)` para o cartão.
     pub(crate) perkey_note: Option<(bool, String)>,
+    /// A taxa de quadros fica oculta por padrão, como no app do fornecedor;
+    /// o botão "Mostrar taxa" revela o valor derivado do atraso.
+    pub(crate) show_frame_rate: bool,
+    /// Textura da prévia do quadro atual na seção de envio, com a impressão
+    /// digital (quadro + arte) que a gerou.
+    pub(crate) rate_preview_texture: Option<(u64, egui::TextureHandle)>,
     // ------------------------------------------------ prancheta de pixels
     /// Prancheta da TELA (pixels na resolução do modelo), separada da grade
     /// de LEDs acima. `None` enquanto a placa não publica resolução.
@@ -229,6 +271,8 @@ impl Default for ScreenPage {
             perkey_error: None,
             perkey_import: String::new(),
             perkey_note: None,
+            show_frame_rate: false,
+            rate_preview_texture: None,
             canvas: None,
             canvas_panel: None,
             canvas_name: String::new(),
@@ -283,6 +327,16 @@ impl ScreenPage {
             self.perkey.fingerprint(),
             self.canvas.as_ref().map(|canvas| canvas.fingerprint()),
         )
+    }
+
+    /// True while the draft differs from the last quiet state. The exit dialog
+    /// uses it so closing the window never silently drops painted frames or
+    /// canvas pixels.
+    pub(crate) fn has_unsaved_draft(&self) -> bool {
+        self.stable
+            .as_ref()
+            .map(|stable| stable != &self.edit_state())
+            .unwrap_or(false)
     }
 
     /// Notice an edit at the end of a frame and record the state before it,
@@ -376,6 +430,104 @@ impl GuiApp {
             _ => None,
         }
     }
+
+    /// Preview of the frame the send section is about: the loaded image when
+    /// one exists, otherwise the selected painted frame rendered at the
+    /// board's panel geometry. It only reads the draft — no frame is built and
+    /// no transport is opened.
+    pub(crate) fn draw_rate_frame_preview(
+        &mut self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        panel: Option<ScreenPanel>,
+    ) {
+        let p = theme.palette;
+        let image_texture = self
+            .pages
+            .screen
+            .screen_form
+            .image
+            .preview
+            .as_ref()
+            .and_then(|preview| preview.texture.clone());
+        if let Some(texture) = image_texture {
+            let size = texture.size_vec2();
+            let scale = (96.0 / size.y).min(1.0);
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::Image::new(egui::load::SizedTexture::new(texture.id(), size))
+                        .fit_to_exact_size(size * scale)
+                        .corner_radius(theme.radius.sm()),
+                );
+                ui.label(
+                    RichText::new("prévia do quadro atual · imagem carregada (nada enviado)")
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+            });
+            return;
+        }
+        let Some(panel) = panel else {
+            ui.label(
+                RichText::new(
+                    "prévia do quadro atual: esta placa não publica um painel de tela; carregue \
+                     uma imagem ou escolha um modelo com geometria para ver a prévia",
+                )
+                .size(theme.type_scale.small)
+                .color(p.warn),
+            );
+            return;
+        };
+        let index = self.pages.screen.perkey.selected();
+        let total = self.pages.screen.perkey.len();
+        let fingerprint = self.pages.screen.perkey.fingerprint()
+            ^ (index as u64).rotate_left(32);
+        if self
+            .pages
+            .screen
+            .rate_preview_texture
+            .as_ref()
+            .map(|(cached, _)| *cached)
+            != Some(fingerprint)
+        {
+            if let Some(rgb) = self.pages.screen.perkey.render(index, panel) {
+                let image = egui::ColorImage::from_rgb(
+                    [usize::from(panel.width), usize::from(panel.height)],
+                    &rgb,
+                );
+                let texture = ui.ctx().load_texture(
+                    format!("rate-preview-{fingerprint:016x}"),
+                    image,
+                    egui::TextureOptions::NEAREST,
+                );
+                self.pages.screen.rate_preview_texture = Some((fingerprint, texture));
+            }
+        }
+        if let Some((_, texture)) = &self.pages.screen.rate_preview_texture {
+            let size = texture.size_vec2();
+            let scale = (96.0 / size.y).min(1.0);
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::Image::new(egui::load::SizedTexture::new(texture.id(), size))
+                        .fit_to_exact_size(size * scale)
+                        .corner_radius(theme.radius.sm()),
+                );
+                ui.vertical(|ui| {
+                    ui.label(
+                        RichText::new(frame_preview_caption(index, total))
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.label(
+                        RichText::new("mesma arte do rascunho; montar o plano não envia nada")
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                    );
+                });
+            });
+        }
+    }
+
     /// Screenshot/startup path: decode inline so the deterministic flags can
     /// open the confirmation dialog without waiting for a worker.
     pub(crate) fn decode_screen_image_now(&mut self) {
@@ -1409,11 +1561,12 @@ impl GuiApp {
         ui.add_space(theme.spacing.xl);
 
         // ------------------------------------- reprodução, taxa e ausências
+        let preview_panel = self.screen_panel();
         widgets::card(
             ui,
             &theme,
-            "Reprodução e taxa de quadros",
-            Some("o que o cabeçalho da imagem carrega · o que ele não carrega"),
+            "Envio de tela · reprodução, prévia e hora",
+            Some("o que o cabeçalho carrega · taxa derivada oculta por padrão · prévia do quadro · hora nomeada"),
             |ui| {
                 ui.label(
                     RichText::new(format!(
@@ -1494,39 +1647,72 @@ impl GuiApp {
                 let frame = self.pages.screen.perkey.selected();
                 let delay = self.pages.screen.perkey.frames()[frame].delay_ms;
                 let (min, max) = screen::fps_range();
+                // Taxa oculta/derivada: o botão alterna a visibilidade do
+                // valor que já existe (delay → fps), sem inventar um byte.
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new("taxa do quadro atual")
-                            .size(theme.type_scale.small)
-                            .color(p.text_muted),
-                    );
-                    let mut fps = screen::fps_from_delay(delay);
-                    let response = ui.add(
-                        egui::DragValue::new(&mut fps)
-                            .range(min..=max)
-                            .speed(0.5)
-                            .suffix(" fps"),
-                    );
-                    if response.changed() {
-                        match screen::delay_from_fps(fps) {
-                            Ok(ms) => {
-                                self.pages.screen.perkey.set_delay(frame, u16::from(ms));
-                                self.pages.screen.perkey_error = None;
-                            }
-                            Err(error) => self.pages.screen.perkey_error = Some(error),
-                        }
+                    if ui
+                        .button(rate_toggle_label(self.pages.screen.show_frame_rate))
+                        .on_hover_text(
+                            "a taxa não é um campo do cabeçalho: ela é derivada do atraso do \
+                             quadro; este botão só mostra ou esconde o valor",
+                        )
+                        .clicked()
+                    {
+                        self.pages.screen.show_frame_rate = !self.pages.screen.show_frame_rate;
                     }
-                    ui.label(
-                        RichText::new(format!(
-                            "derivada do atraso do quadro {frame}: {} ms → {:.1} fps · faixa do \
-                             byte: {min:.1}..={max:.0} fps",
-                            delay,
-                            screen::fps_from_delay(delay)
-                        ))
-                        .size(theme.type_scale.micro)
-                        .color(p.text_muted),
-                    );
+                    if self.pages.screen.show_frame_rate {
+                        ui.label(
+                            RichText::new(rate_line(delay))
+                                .size(theme.type_scale.small)
+                                .color(p.text),
+                        );
+                    } else {
+                        ui.label(
+                            RichText::new(rate_hidden_line())
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                    }
                 });
+                if self.pages.screen.show_frame_rate {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new("taxa do quadro atual")
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                        let mut fps = screen::fps_from_delay(delay);
+                        let response = ui.add(
+                            egui::DragValue::new(&mut fps)
+                                .range(min..=max)
+                                .speed(0.5)
+                                .suffix(" fps"),
+                        );
+                        if response.changed() {
+                            match screen::delay_from_fps(fps) {
+                                Ok(ms) => {
+                                    self.pages.screen.perkey.set_delay(frame, u16::from(ms));
+                                    self.pages.screen.perkey_error = None;
+                                }
+                                Err(error) => self.pages.screen.perkey_error = Some(error),
+                            }
+                        }
+                        ui.label(
+                            RichText::new(format!(
+                                "derivada do atraso do quadro {frame}: {} ms → {:.1} fps · faixa do \
+                                 byte: {min:.1}..={max:.0} fps",
+                                delay,
+                                screen::fps_from_delay(delay)
+                            ))
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                        );
+                    });
+                }
+                // Prévia do quadro que será enviado: a mesma arte do rascunho,
+                // sem montar frame nem tocar a placa.
+                ui.add_space(theme.spacing.xs);
+                self.draw_rate_frame_preview(ui, &theme, preview_panel);
                 if let Some(error) = &self.pages.screen.perkey_error {
                     ui.label(RichText::new(error).size(theme.type_scale.small).color(p.danger));
                 }
@@ -1538,11 +1724,18 @@ impl GuiApp {
                             .color(p.warn),
                     );
                 }
+                ui.add_space(theme.spacing.xs);
+                ui.label(
+                    RichText::new(SYNC_SECTION_NAME)
+                        .size(theme.type_scale.small)
+                        .strong()
+                        .color(p.text),
+                );
                 ui.label(
                     RichText::new(
-                        "sincronização de tempo: existe e é o frame 0x28 (hora local do sistema) \
-                         em Comandos simples; ele grava ano/mês/dia/hora/minuto/segundo direto, \
-                         sem comando separado de fuso.",
+                        "grava ano/mês/dia/hora/minuto/segundo direto, sem comando separado de \
+                         fuso. É o mesmo frame 0x28 listado em Comandos simples; aqui ele tem \
+                         nome e fica na própria seção de envio.",
                     )
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
@@ -3697,5 +3890,34 @@ mod undo_tests {
         assert!(page.redo_screen().is_none());
         assert!(!page.can_undo() && !page.can_redo());
         assert_eq!(page.history.limit(), 8);
+    }
+
+    #[test]
+    fn a_painted_frame_is_an_unsaved_draft_until_the_quiet_state_matches() {
+        let mut page = ScreenPage::default();
+        assert!(!page.has_unsaved_draft(), "o estado inicial é o ponto estável");
+        page.perkey.paint(2, [0x11, 0x22, 0x33]);
+        assert!(page.has_unsaved_draft(), "pintou: há rascunho");
+        page.track_edit();
+        page.track_edit();
+        assert!(
+            !page.has_unsaved_draft(),
+            "o quadro seguinte consolida o estado estável"
+        );
+    }
+
+    #[test]
+    fn the_rate_toggle_and_the_sync_name_are_explicit() {
+        assert_eq!(rate_toggle_label(false), "Mostrar taxa");
+        assert_eq!(rate_toggle_label(true), "Ocultar taxa");
+        assert!(rate_hidden_line().contains("oculta"));
+        let line = rate_line(40);
+        assert!(line.contains("40 ms"));
+        assert!(line.contains("25.0 fps"));
+        assert!(line.contains("derivada"));
+        assert!(SYNC_SECTION_NAME.contains("Sincronização de hora"));
+        assert!(SYNC_SECTION_NAME.contains("0x28"));
+        let caption = frame_preview_caption(0, 3);
+        assert!(caption.contains("1 de 3"));
     }
 }

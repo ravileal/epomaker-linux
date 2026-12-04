@@ -1559,6 +1559,16 @@ FUNÇÕES (as da tela 改键设置; bundle.pretty.js:80451-80575):
     media:COD           tecla de mídia (16 bits)
     system:COD          código de sistema cru (16 bits)
     fire:ALVO[:MS[:N]]  tecla de tiro (alvo 0x04..0xF2)
+    recoil:ARMA[:MODO]  recuo na arma 0..=15         16 04|06|07 ARMA 00
+                        (MODO = sensitive|hold|toggle; padrão sensitive)
+    gun+ | gun-         troca de arma por tecla      16 01 | 16 02 00 00
+    gun-loop            troca de arma em ciclo       16 03 00 00
+
+As quatro linhas do grupo 22 (`recoil`, `gun+`, `gun-`, `gun-loop`) não são
+keycodes: o fornecedor as grava como função de botão, byte 1 = método e byte 2 =
+arma (`re/analysis/js/index.beauty.js:10401-10406` e `:98927`). Elas só aparecem
+na tela 改键设置 de modelo com `other.hasRecoilControl`; numa placa sem recuo o
+frame é montado, mas o firmware não tem a que responder.
 
 Exemplos:
     epomaker mouse remap 3151 5030
@@ -1670,8 +1680,14 @@ fn parse_assignment(pair: &str) -> Result<(u8, ButtonFunction), CfgError> {
             "botão {key} fora de 0..=15: o bloco do mouse tem 16 teclas"
         )));
     }
-    let function = buttons::parse_function(function)
-        .map_err(|error| CfgError::Usage(format!("{error}\n{REMAP_HELP}")))?;
+    // The vendor's function-table names (`枪械切换加`) are not keycodes but they
+    // are exactly what the remap page shows; map them to the token the button
+    // codec knows instead of refusing a label the user can read on the screen.
+    let function = match royuan_codec::keycodes::function_only(function) {
+        Some(only) => buttons::parse_function(only.remap),
+        None => buttons::parse_function(function),
+    }
+    .map_err(|error| CfgError::Usage(format!("{error}\n{REMAP_HELP}")))?;
     Ok((key, function))
 }
 
@@ -2375,6 +2391,43 @@ mod tests {
         run_remap_with_board(&mut board, &args).expect("plano");
         assert_eq!(board.reads.len(), 0, "o plano não lê");
         assert_eq!(board.write_count(), 0, "o plano não escreve");
+    }
+
+    #[test]
+    fn a_troca_de_arma_vai_no_grupo_22_do_plano_do_remap() {
+        use ch585_codec::buttons::GunStep;
+        for (token, step, method) in [
+            ("gun+", GunStep::Plus, 0x01u8),
+            ("gun-", GunStep::Minus, 0x02),
+            ("gun-loop", GunStep::Cycle, 0x03),
+            ("arma+", GunStep::Plus, 0x01),
+            ("枪械切换加", GunStep::Plus, 0x01),
+            ("枪械切换减", GunStep::Minus, 0x02),
+            ("枪械切换(循环)", GunStep::Cycle, 0x03),
+            ("枪械切换循环", GunStep::Cycle, 0x03),
+        ] {
+            let (key, function) =
+                parse_assignment(&format!("4={token}")).unwrap_or_else(|e| panic!("{token}: {e}"));
+            assert_eq!(key, 4, "{token}");
+            assert_eq!(function, ButtonFunction::GunSwitch { step }, "{token}");
+            assert!(function.label().starts_with("troca de arma"), "{token}");
+            // The plan prints this frame: SET_BUTTON with the whole slot.
+            let frame = buttons::set_button(0, key, &function).expect("frame");
+            assert_eq!(frame.report()[0], 0x00, "{token}: SET_BUTTON");
+            assert_eq!(frame.report()[1], key, "{token}: índice do botão");
+            assert_eq!(
+                &frame.report()[8..12],
+                &[0x16, method, 0x00, 0x00],
+                "{token}: grupo 22"
+            );
+        }
+    }
+
+    #[test]
+    fn o_ajuda_do_remap_mostra_as_funcoes_do_grupo_22() {
+        for token in ["gun+", "gun-", "gun-loop", "recoil:", "16 01", "16 03"] {
+            assert!(REMAP_HELP.contains(token), "{token} ausente da ajuda");
+        }
     }
 
     #[test]

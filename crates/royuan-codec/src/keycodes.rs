@@ -51,6 +51,33 @@
 //! [`KeycodeError`]; nothing is rounded or clamped. `[0, 0, 0, 0]` is the dead
 //! key and is accepted by [`validate`] but is not a named entry.
 //!
+//! # What the table deliberately does not contain
+//!
+//! `枪械切换加` / `枪械切换减` / `枪械切换(循环)` — "switch to the next, previous
+//! or cycled weapon" — are **not** keycodes and are not in [`KEYCODES`]. They
+//! live in the vendor's *function* table (`Bk`, `re/analysis/js/index.beauty.js`
+//! `:10404-:10406`), which the keymapper writes through its `ConfigFunction`
+//! branch (`:98870`, `const a = gK(!1)`), and their first byte is `22` (`0x16`):
+//!
+//! | vendor name | slot | evidence |
+//! |---|---|---|
+//! | `枪械切换加` | `[0x16, 0x01, 0x00, 0x00]` | `index.beauty.js:10404` |
+//! | `枪械切换减` | `[0x16, 0x02, 0x00, 0x00]` | `index.beauty.js:10405` |
+//! | `枪械切换(循环)` | `[0x16, 0x03, 0x00, 0x00]` | `index.beauty.js:10406` |
+//!
+//! `0x16` is the keymapper's button-function group: byte 1 is the method and
+//! byte 2 the gun slot. Recoil uses methods 4/6/7 with a gun in 0..=15
+//! (`:98927`), the three entries above use 1/2/3 with a zero payload, and
+//! SnapKey shares the tag with a real keycode in byte 2 (`:98830`). They are
+//! offered by the mouse remap page only when the model declares
+//! `other.hasRecoilControl` (`index.beauty.js:19051`, `:20132`, `:20520`,
+//! `:22225`), so the owner of the wire model is the mouse codec
+//! (`ch585_codec::buttons::ButtonFunction::GunSwitch`), not this table.
+//! [`FUNCTION_ONLY`] names them here so a name lookup can say "this is a button
+//! function, not a keycode" instead of "unknown keycode", and the bytes survive
+//! unchanged as [`KeySlot::Raw`] because [`KeySlot::decode`] only types `0x16`
+//! when byte 2 holds a real keycode.
+//!
 //! # Advanced key vocabulary
 //!
 //! The vendor's "Advanced Key Settings" page is a second, *parameterised*
@@ -451,6 +478,22 @@ pub enum KeycodeError {
     #[error("unknown keycode name `{0}`")]
     UnknownName(String),
 
+    /// The name exists in the vendor's *function* table, not in [`KEYCODES`]:
+    /// it is the method byte of a `0x16` button function. Carries the slot so
+    /// the caller can print the wire value instead of guessing.
+    #[error(
+        "`{name}` is not a keycode: it is a button function (type 22), slot [{b1:#04x}, {b2:#04x}, \
+         {b3:#04x}, {b4:#04x}] from {origin}; bind it with the remap path, not the keymap table"
+    )]
+    NotAKeycode {
+        name: String,
+        b1: u8,
+        b2: u8,
+        b3: u8,
+        b4: u8,
+        origin: &'static str,
+    },
+
     #[error("table code {0:#010x} is not a known keycode")]
     UnknownValue(u32),
 
@@ -518,13 +561,26 @@ pub fn lookup(name: &str) -> Result<&'static Keycode, KeycodeError> {
     if wanted.is_empty() {
         return Err(KeycodeError::UnknownName(name.to_string()));
     }
-    KEYCODES
-        .iter()
-        .find(|keycode| {
-            normalize(keycode.name) == wanted
-                || keycode.aliases.iter().any(|alias| normalize(alias) == wanted)
-        })
-        .ok_or_else(|| KeycodeError::UnknownName(name.to_string()))
+    if let Some(keycode) = KEYCODES.iter().find(|keycode| {
+        normalize(keycode.name) == wanted
+            || keycode.aliases.iter().any(|alias| normalize(alias) == wanted)
+    }) {
+        return Ok(keycode);
+    }
+    // A name that only exists in the vendor's function table is not "unknown":
+    // it is a `0x16` button function and the error says so with its bytes.
+    if let Some(function) = function_only(name) {
+        let [b1, b2, b3, b4] = function.bytes;
+        return Err(KeycodeError::NotAKeycode {
+            name: function.name.to_string(),
+            b1,
+            b2,
+            b3,
+            b4,
+            origin: function.source,
+        });
+    }
+    Err(KeycodeError::UnknownName(name.to_string()))
 }
 
 /// Look a keycode up by its four wire bytes.
@@ -542,6 +598,113 @@ pub fn from_value(value: u32) -> Result<&'static Keycode, KeycodeError> {
 /// All keycodes of one category.
 pub fn by_category(category: Category) -> impl Iterator<Item = &'static Keycode> {
     KEYCODES.iter().filter(move |keycode| keycode.category == category)
+}
+
+/// A vendor name that is a *button function*, never a keycode.
+///
+/// The four bytes are the whole slot: `[0x16, method, gun, 0x00]`. The vendor's
+/// remap page writes them through `ConfigFunction` (`index.beauty.js:98870`,
+/// `gK(!1)`), the same table [`KEYCODES`] comes from but a different branch:
+/// these names never appear among the 183 keycodes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FunctionOnly {
+    /// Vendor spelling, parentheses included (`枪械切换(循环)`).
+    pub name: &'static str,
+    /// Extra spellings the vendor UI or our CLI accepts for the same slot.
+    pub aliases: &'static [&'static str],
+    /// The complete 4-byte slot value, byte for byte from the bundle.
+    pub bytes: [u8; 4],
+    /// The token `epomaker mouse remap --set N=…` accepts for it.
+    pub remap: &'static str,
+    /// bundle file and line the bytes come from.
+    pub source: &'static str,
+}
+
+impl FunctionOnly {
+    /// The keymapper group every entry here belongs to: `22` (`0x16`).
+    pub const GENERAL_TAG: u8 = 0x16;
+
+    /// What the value is, for a report: "button function type 22".
+    pub fn family(&self) -> &'static str {
+        "button function type 22 (0x16)"
+    }
+
+    /// The method byte the vendor keys on (byte 1).
+    pub fn method(&self) -> u8 {
+        self.bytes[1]
+    }
+}
+
+/// Function-table names that are not keycodes — only as many as the bundle
+/// proves, each with its own file:line.
+///
+/// Source: `Bk` in `re/analysis/js/index.beauty.js:10404-10406`. Recoil
+/// (`压枪`, methods 4/6/7 with a gun slot) is *not* listed here: it is modelled
+/// with its gun index by `ch585_codec::buttons::ButtonFunction::Recoil`, and
+/// copying it into a 4-entry table would lose the payload.
+pub const FUNCTION_ONLY: [FunctionOnly; 3] = [
+    FunctionOnly {
+        name: "枪械切换加",
+        aliases: &[
+            "枪械切换+",
+            "gun+",
+            "gun-plus",
+            "gun-switch+",
+            "arma+",
+            "arma-mais",
+        ],
+        bytes: [0x16, 0x01, 0x00, 0x00],
+        remap: "gun+",
+        source: "index.beauty.js:10404",
+    },
+    FunctionOnly {
+        name: "枪械切换减",
+        aliases: &[
+            "枪械切换-",
+            "gun-",
+            "gun-minus",
+            "gun-switch-",
+            "arma-",
+            "arma-menos",
+        ],
+        bytes: [0x16, 0x02, 0x00, 0x00],
+        remap: "gun-",
+        source: "index.beauty.js:10405",
+    },
+    FunctionOnly {
+        name: "枪械切换(循环)",
+        aliases: &[
+            "枪械切换循环",
+            "枪械切换（循环）",
+            "gun-loop",
+            "gun-cycle",
+            "gun-switch-loop",
+            "arma-ciclo",
+        ],
+        bytes: [0x16, 0x03, 0x00, 0x00],
+        remap: "gun-loop",
+        source: "index.beauty.js:10406",
+    },
+];
+
+/// Resolve a name that is a button function instead of a keycode.
+///
+/// Matching is the same as [`lookup`]: case, spaces and underscores are
+/// ignored; signs and parentheses are not.
+pub fn function_only(name: &str) -> Option<&'static FunctionOnly> {
+    let wanted = normalize(name);
+    if wanted.is_empty() {
+        return None;
+    }
+    FUNCTION_ONLY.iter().find(|function| {
+        normalize(function.name) == wanted
+            || function.aliases.iter().any(|alias| normalize(alias) == wanted)
+    })
+}
+
+/// Resolve a button-function slot value by its four bytes.
+pub fn function_only_by_bytes(bytes: [u8; 4]) -> Option<&'static FunctionOnly> {
+    FUNCTION_ONLY.iter().find(|function| function.bytes == bytes)
 }
 
 /// Validate a raw 4-byte slot value against the firmware ranges.
@@ -1122,6 +1285,81 @@ mod tests {
         assert_eq!(by_category(Category::Consumer).count(), 22);
         assert_eq!(by_category(Category::Mouse).count(), 11);
         assert_eq!(by_category(Category::Firmware).count(), 89);
+    }
+
+    /// `枪械切换加/减/(循环)` are button functions, not keycodes: the 183-entry
+    /// table keeps its size, the name lookup says *why*, and the slot survives
+    /// as `Raw` so a keymap read never loses the bytes.
+    #[test]
+    fn weapon_switch_is_a_button_function_and_not_a_table_entry() {
+        assert_eq!(FUNCTION_ONLY.len(), 3);
+        for (index, function) in FUNCTION_ONLY.iter().enumerate() {
+            // The table stays untouched: `0x16` is the button-function group.
+            assert!(
+                by_category(Category::Hid)
+                    .chain(by_category(Category::System))
+                    .chain(by_category(Category::Consumer))
+                    .chain(by_category(Category::Mouse))
+                    .chain(by_category(Category::Firmware))
+                    .all(|keycode| keycode.bytes[0] != FunctionOnly::GENERAL_TAG),
+                "no keycode may carry tag 0x16"
+            );
+            assert_eq!(by_bytes(function.bytes), None, "{}", function.name);
+            assert_eq!(
+                function.bytes[1],
+                index as u8 + 1,
+                "{}: method byte 1/2/3",
+                function.name
+            );
+            assert_eq!(&function.bytes[2..], &[0x00, 0x00], "{}", function.name);
+            assert_eq!(function.family(), "button function type 22 (0x16)");
+            assert_eq!(function.method(), function.bytes[1]);
+
+            // name -> error that names the function and carries the slot.
+            let error = lookup(function.name).expect_err("not a keycode");
+            match error {
+                KeycodeError::NotAKeycode {
+                    name,
+                    b1,
+                    b2,
+                    b3,
+                    b4,
+                    origin,
+                } => {
+                    assert_eq!(name, function.name);
+                    assert_eq!([b1, b2, b3, b4], function.bytes);
+                    assert_eq!(origin, function.source);
+                }
+                other => panic!("{}: expected NotAKeycode, got {other:?}", function.name),
+            }
+            // bytes -> entry, and the keymap slot keeps them byte for byte.
+            assert_eq!(function_only_by_bytes(function.bytes), Some(function));
+            assert_eq!(KeySlot::decode(function.bytes), KeySlot::Raw(function.bytes));
+            assert_eq!(KeySlot::Raw(function.bytes).encode(), function.bytes);
+        }
+
+        // The spellings the vendor UI and our CLI use must all resolve.
+        for (name, expected) in [
+            ("枪械切换加", "枪械切换加"),
+            ("枪械切换加 ", "枪械切换加"),
+            ("gun+", "枪械切换加"),
+            ("gun-switch+", "枪械切换加"),
+            ("枪械切换减", "枪械切换减"),
+            ("gun-", "枪械切换减"),
+            ("枪械切换(循环)", "枪械切换(循环)"),
+            ("枪械切换（循环）", "枪械切换(循环)"),
+            ("枪械切换循环", "枪械切换(循环)"),
+            ("gun-loop", "枪械切换(循环)"),
+        ] {
+            let function = function_only(name).unwrap_or_else(|| panic!("{name}"));
+            assert_eq!(function.name, expected, "{name}");
+        }
+        // A name nobody documented stays a plain unknown name.
+        assert_eq!(function_only("Hyper Key"), None);
+        assert!(matches!(
+            lookup("Hyper Key"),
+            Err(KeycodeError::UnknownName(_))
+        ));
     }
 
     /// The 57 `H.EXTENDED` keys added from `Ib` (bundle.pretty.js:39461-39809).
