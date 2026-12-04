@@ -147,9 +147,20 @@ impl GuiApp {
                     .spacing([24.0, 6.0])
                     .show(ui, |ui| {
                         let mut rows: Vec<(&str, String)> = Vec::new();
+                        // A linha dedicada que o fornecedor mostra
+                        // ("Current device VID/PID:"). O par vem da seleção da
+                        // sessão, não de uma constante do catálogo.
+                        rows.push((
+                            "VID/PID (par selecionado)",
+                            match self.selected_vid_pid() {
+                                Some((vendor, product)) => {
+                                    format!("{vendor:04x}:{product:04x}")
+                                }
+                                None => "— (nenhum par selecionado)".to_string(),
+                            },
+                        ));
                         match &board {
                             Some(board) => {
-                                rows.push(("VID/PID (USB)", board.usb()));
                                 rows.push(("modelo", board.model.clone()));
                                 rows.push(("família", board.family.clone()));
                                 rows.push((

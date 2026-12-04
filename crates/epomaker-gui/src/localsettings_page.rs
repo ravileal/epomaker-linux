@@ -42,6 +42,9 @@ pub(crate) struct LocalSettingsPage {
     /// Chegou pelo menu "Mais" → "Salvar esquema completo": a página mostra o
     /// atalho no topo e aponta o cartão certo. Consumido no primeiro quadro.
     pub(crate) focus_global_save: bool,
+    /// Exclusão pendente: o "remover" arma e o gesto só acontece na
+    /// confirmação, como todo "apagar" desta janela.
+    pub(crate) schema_remove_armed: Option<u32>,
 }
 
 impl Default for LocalSettingsPage {
@@ -67,8 +70,18 @@ impl Default for LocalSettingsPage {
             global_arm: None,
             schemas_loaded: false,
             focus_global_save: false,
+            schema_remove_armed: None,
         }
     }
+}
+
+/// O gesto de apagar só acontece para o esquema armado.
+///
+/// "remover" arma um id; qualquer clique que não seja o "Confirmar exclusão"
+/// daquele mesmo esquema não apaga nada. Puro, para o teste fixar a regra que a
+/// UI desenha.
+pub(crate) fn delete_confirmed(armed: Option<u32>, id: u32) -> bool {
+    armed == Some(id)
 }
 
 impl LocalSettingsPage {
@@ -260,12 +273,26 @@ impl LocalSettingsPage {
     pub(crate) fn autosave_schemas(&mut self) -> bool {
         match self.schemas.autosave() {
             Ok(true) => {
-                self.schema_status = Some((true, "salvo automaticamente".to_string()));
+                // "Saved successfully. You can view it in local configurations",
+                // no vocabulário de uma linha da barra.
+                self.schema_status = Some(
+                    crate::notice::Notice::saved(
+                        crate::notice::Domain::Settings,
+                        1,
+                        "esquema",
+                        "veja em Configurações locais",
+                    )
+                    .line(),
+                );
                 true
             }
             Ok(false) => true,
             Err(error) => {
-                self.schema_status = Some((false, error));
+                // "save scheme failed" com o motivo do arquivo e o código.
+                self.schema_status = Some(
+                    crate::notice::Notice::file_failed(crate::notice::Domain::Settings, error)
+                        .line(),
+                );
                 false
             }
         }
@@ -286,6 +313,8 @@ impl LocalSettingsPage {
         let p = theme.palette;
         let mut create = false;
         let mut pick: Option<u32> = None;
+        let mut arm_remove: Option<u32> = None;
+        let mut cancel_remove = false;
         let mut remove: Option<u32> = None;
         widgets::card(
             ui,
@@ -335,8 +364,20 @@ impl LocalSettingsPage {
                                     .color(p.text_muted),
                             );
                         }
-                        if ui.small_button("remover").clicked() {
-                            remove = Some(schema.id);
+                        if delete_confirmed(self.schema_remove_armed, schema.id) {
+                            ui.label(
+                                RichText::new("apagar este esquema? não há desfazer")
+                                    .size(theme.type_scale.micro)
+                                    .color(p.danger),
+                            );
+                            if ui.small_button("Confirmar exclusão").clicked() {
+                                remove = Some(schema.id);
+                            }
+                            if ui.small_button("Cancelar").clicked() {
+                                cancel_remove = true;
+                            }
+                        } else if ui.small_button("remover").clicked() {
+                            arm_remove = Some(schema.id);
                         }
                     });
                 }
@@ -355,8 +396,21 @@ impl LocalSettingsPage {
         if let Some(id) = pick {
             self.select_schema(id);
         }
+        if let Some(id) = arm_remove {
+            self.schema_remove_armed = Some(id);
+        }
+        if cancel_remove {
+            self.schema_remove_armed = None;
+            self.schema_status = Some((true, "exclusão cancelada: nada foi apagado".to_string()));
+        }
         if let Some(id) = remove {
+            self.schema_remove_armed = None;
             let was_selected = self.schema_selected == Some(id);
+            let name = self
+                .schemas
+                .schema(id)
+                .map(|schema| schema.name.clone())
+                .unwrap_or_else(|| format!("esquema {id}"));
             if self.schemas.remove(id) {
                 self.autosave_schemas();
                 if was_selected {
@@ -367,6 +421,22 @@ impl LocalSettingsPage {
                         self.select_schema(first.id);
                     }
                 }
+                // "Delete Success" do fornecedor, no vocabulário da barra.
+                let (ok, text) = crate::notice::Notice::deleted(
+                    crate::notice::Domain::Settings,
+                    1,
+                    "esquema",
+                    format!("\"{name}\" saiu da biblioteca local {}", self.schemas.path.display()),
+                )
+                .line();
+                self.schema_status = Some((ok, text));
+            } else {
+                let (ok, text) = crate::notice::Notice::file_failed(
+                    crate::notice::Domain::Settings,
+                    format!("não foi possível apagar \"{name}\" da biblioteca local"),
+                )
+                .line();
+                self.schema_status = Some((ok, text));
             }
         }
 
@@ -1279,5 +1349,14 @@ mod tests {
         assert!(page.selected.is_none());
         assert!(page.error.is_none(), "diretório vazio não é erro");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn deleting_a_schema_needs_the_second_gesture_on_that_same_schema() {
+        // Nada armado: nenhum esquema pode ser apagado.
+        assert!(!delete_confirmed(None, 7));
+        // Armado para o 7: só o 7 passa; outro id não.
+        assert!(delete_confirmed(Some(7), 7));
+        assert!(!delete_confirmed(Some(7), 8));
     }
 }

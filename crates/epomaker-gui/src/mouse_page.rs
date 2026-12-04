@@ -331,6 +331,78 @@ pub(crate) fn stage_count_label(view: &MouseView) -> String {
     }
 }
 
+/// Um campo que o "restaurar padrão" deixa como está, com o motivo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SensorRestoreKept {
+    pub field: Field,
+    pub reason: &'static str,
+}
+
+/// O que "restaurar padrão do sensor" fez, em rascunho.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SensorRestore {
+    /// Campos que voltaram ao padrão documentado.
+    pub reset: Vec<Field>,
+    /// Campos que ficaram como estavam, com o motivo — nunca um valor
+    /// inventado no lugar de um default que o registro não publica.
+    pub kept: Vec<SensorRestoreKept>,
+}
+
+/// Por que um campo do painel do sensor não tem padrão restaurável.
+pub fn sensor_restore_kept_reason(field: Field) -> &'static str {
+    match field {
+        Field::Dpi => {
+            "o 重置 do fornecedor reescreve a lista pelo `defaultDPI` do modelo, e o registro \
+             deste par não publica essa lista"
+        }
+        Field::Polling => "o fornecedor não tem botão de restaurar para a taxa de polling",
+        Field::MotionSync => "sem default publicado: o valor vem do GET 0x87",
+        Field::LiftOff => "sem default publicado: o valor vem do GET 0x99 e depende do sensor",
+        Field::Debounce => "sem default publicado: o valor vem do GET 0x84",
+        Field::LineCorrection => "sem default publicado: o valor vem do GET 0x96",
+        Field::Ripple => "sem default publicado: o valor vem do GET 0x97",
+        _ => "este campo não faz parte do painel do sensor",
+    }
+}
+
+impl MouseView {
+    /// Restaura o padrão do sensor para o que o fornecedor documenta.
+    ///
+    /// O bundle só tem dois resets sem opcode próprio: o botão 重置 da página
+    /// de ângulo (grava 0 pelo `0x18`, `sensor.rs` §reset) e o 重置所有DPI, que
+    /// reescreve a lista com o `defaultDPI` do modelo — dado que o registro
+    /// deste par não publica. Então o único campo que volta é o ângulo, e os
+    /// demais aparecem como "mantidos" com o motivo, em vez de receberem um
+    /// default inventado. Tudo é rascunho: quem escreve é o `write_cell` de
+    /// cada campo, com a confirmação de sempre.
+    pub fn restore_sensor_defaults(&mut self) -> SensorRestore {
+        self.draft.angle_tune = 0;
+        self.angle_window = AngleRange::Standard;
+        let kept = SENSOR_FIELDS
+            .iter()
+            .map(|field| SensorRestoreKept {
+                field: *field,
+                reason: sensor_restore_kept_reason(*field),
+            })
+            .collect();
+        SensorRestore {
+            reset: vec![Field::AngleTune],
+            kept,
+        }
+    }
+}
+
+/// A linha que a página mostra depois do reset: o que voltou e o que ficou.
+pub fn sensor_restore_line(restore: &SensorRestore) -> String {
+    let reset: Vec<&str> = restore.reset.iter().map(|field| field.name()).collect();
+    format!(
+        "padrão do sensor: {} voltou a 0° (mesmo 0x18); {} campo(s) mantido(s) com motivo — \
+         nada foi enviado",
+        reset.join(", "),
+        restore.kept.len()
+    )
+}
+
 /// The value a snapshot holds for one field, or `None` when the board did not
 /// answer it.
 pub(crate) fn snapshot_value(snapshot: &MouseSnapshot, field: Field) -> Option<MouseValue> {
@@ -556,6 +628,8 @@ pub(crate) struct MousePage {
     pub(crate) diagram_selected: Option<MousePart>,
     /// The press-a-button wizard, read-only on evdev.
     pub(crate) wizard: PressWizard,
+    /// O que o último "restaurar padrão do sensor" fez (rascunho).
+    pub(crate) reset_note: Option<(bool, String)>,
 }
 
 impl Default for MousePage {
@@ -566,6 +640,7 @@ impl Default for MousePage {
             diagram: None,
             diagram_selected: None,
             wizard: PressWizard::default(),
+            reset_note: None,
         }
     }
 }
@@ -1253,6 +1328,50 @@ impl GuiApp {
             }
         });
         ui.add_space(4.0);
+        // Restaurar padrão do ponteiro: só o que o fornecedor documenta.
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button("Restaurar padrão do sensor…")
+                .on_hover_text(
+                    "volta ao padrão só o que o bundle documenta (ângulo = 0 no mesmo 0x18); \
+                     os demais campos ficam com o motivo, nunca um default inventado",
+                )
+                .clicked()
+            {
+                let restore = view.restore_sensor_defaults();
+                self.pages.mouse.reset_note =
+                    Some((true, sensor_restore_line(&restore)));
+            }
+            if let Some((ok, text)) = self.pages.mouse.reset_note.clone() {
+                ui.label(
+                    RichText::new(text)
+                        .size(theme.type_scale.small)
+                        .color(if ok { p.info } else { p.danger }),
+                );
+            }
+        });
+        if self.pages.mouse.reset_note.is_some() {
+            egui::CollapsingHeader::new(RichText::new(format!(
+                "campos mantidos no padrão do sensor ({})",
+                SENSOR_FIELDS.len()
+            )))
+            .id_salt("mouse-restore-kept")
+            .default_open(false)
+            .show(ui, |ui| {
+                for field in SENSOR_FIELDS {
+                    ui.label(
+                        RichText::new(format!(
+                            "{} · {}",
+                            field.name(),
+                            sensor_restore_kept_reason(field)
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                    );
+                }
+            });
+        }
+        ui.add_space(4.0);
         let policy = if board
             .mouse
             .as_ref()
@@ -1586,15 +1705,17 @@ impl GuiApp {
                     Field::KeyResponse,
                 );
                 ui.horizontal(|ui| {
-                    for (mode, text) in [
-                        (KeyResponse::Stable, "stable"),
-                        (KeyResponse::Extreme, "extreme"),
-                    ] {
-                        ui.selectable_value(&mut view.draft.key_response, mode, text);
+                    for entry in crate::mouse::RESPONSE_MODES {
+                        ui.selectable_value(&mut view.draft.key_response, entry.mode, entry.label_pt)
+                            .on_hover_text(format!(
+                                "{} · o registro publica os valores 0 e 1, que é o que o byte \
+                                 do 0x0C carrega",
+                                entry.help_pt
+                            ));
                     }
                 });
                 ui.label(
-                    RichText::new("0x0C SET_KEY_RESPONSE")
+                    RichText::new("0x0C SET_KEY_RESPONSE · registro: Estável 0 · Extremo 1")
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -1631,6 +1752,13 @@ impl GuiApp {
                                 }
                             }
                         });
+                        if view.angle_window == AngleRange::Super {
+                            ui.label(
+                                RichText::new(crate::mouse::SUPER_MODE_NOTE)
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_muted),
+                            );
+                        }
                         ui.horizontal(|ui| {
                             let (min, max) = view.angle_window.bounds();
                             ui.add(
@@ -1900,6 +2028,55 @@ mod tests {
         let empty = MouseView::empty();
         assert_eq!(declared_stage_count(&empty), None);
         assert!(stage_count_label(&empty).contains("—"));
+    }
+
+    #[test]
+    fn restoring_the_sensor_defaults_only_touches_what_the_vendor_documents() {
+        let mut view = MouseView::fixture(None);
+        view.draft.angle_tune = 37;
+        view.angle_window = AngleRange::Super;
+        view.draft.debounce = 9;
+        let restore = view.restore_sensor_defaults();
+        assert_eq!(restore.reset, vec![Field::AngleTune]);
+        assert_eq!(view.draft.angle_tune, 0);
+        assert_eq!(view.angle_window, AngleRange::Standard);
+        // O que não tem default documentado não muda.
+        assert_eq!(view.draft.debounce, 9);
+        // Todo campo do painel aparece como mantido, com motivo não vazio.
+        assert_eq!(restore.kept.len(), SENSOR_FIELDS.len());
+        for kept in &restore.kept {
+            assert!(!kept.reason.is_empty(), "{:?}", kept.field);
+            // Só entram no painel campos que o app sabe escrever.
+            assert_ne!(kept.field.set_opcode(), Field::AngleTune.set_opcode());
+        }
+        let line = sensor_restore_line(&restore);
+        assert!(line.contains("0°"), "{line}");
+        assert!(line.contains("nada foi enviado"), "{line}");
+        assert!(line.contains("mantido"), "{line}");
+    }
+
+    #[test]
+    fn the_two_response_modes_carry_their_register_bytes() {
+        assert_eq!(crate::mouse::RESPONSE_MODES.len(), 2);
+        assert_eq!(crate::mouse::RESPONSE_MODES[0].mode, KeyResponse::Stable);
+        assert_eq!(crate::mouse::RESPONSE_MODES[0].byte, 0);
+        assert!(crate::mouse::RESPONSE_MODES[0].label_pt.contains("Estável"));
+        assert_eq!(crate::mouse::RESPONSE_MODES[1].mode, KeyResponse::Extreme);
+        assert_eq!(crate::mouse::RESPONSE_MODES[1].byte, 1);
+        assert!(crate::mouse::RESPONSE_MODES[1].label_pt.contains("Extremo"));
+        for entry in crate::mouse::RESPONSE_MODES {
+            // O rótulo mostra o valor do registro e o byte é o do codec.
+            assert_eq!(entry.byte, entry.mode.byte(), "{:?}", entry.mode);
+            assert!(entry.help_pt.len() > 10);
+        }
+    }
+
+    #[test]
+    fn the_super_mode_note_says_the_frame_does_not_change() {
+        let note = crate::mouse::SUPER_MODE_NOTE;
+        assert!(note.contains("±90") || note.contains("−90° a +90°"), "{note}");
+        assert!(note.contains("0x18"), "{note}");
+        assert!(note.contains("não existe segundo comando"), "{note}");
     }
 
     #[test]

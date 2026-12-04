@@ -61,6 +61,7 @@ pub mod mouse_page;
 pub mod mouse_sleep;
 pub mod mousetest_page;
 pub mod notice;
+pub mod overlay;
 pub mod perkey;
 pub mod prancheta_import;
 pub mod prelude;

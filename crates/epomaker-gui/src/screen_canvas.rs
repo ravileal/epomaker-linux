@@ -163,6 +163,63 @@ impl ClearAllGuard {
     }
 }
 
+/// Por que o preenchimento/geração automática de quadros não produziu nada.
+///
+/// Erros tipados, como o resto da prancheta: a UI mostra o motivo e nunca
+/// inventa um quadro vazio para "funcionar".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AutoFrameError {
+    /// O auto-preencher precisa de um quadro seguinte; gerar animação, de dois.
+    NeedsTwoFrames,
+    /// A prancheta já está no teto de [`MAX_FRAMES`].
+    Full,
+    /// Gerar zero quadros não é um pedido válido.
+    ZeroRequested,
+}
+
+impl std::fmt::Display for AutoFrameError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            AutoFrameError::NeedsTwoFrames => write!(
+                formatter,
+                "precisa de pelo menos dois quadros: selecione um quadro com um seguinte ou \
+                 desenhe o quadro final"
+            ),
+            AutoFrameError::Full => {
+                write!(formatter, "a prancheta já tem o teto de {MAX_FRAMES} quadros")
+            }
+            AutoFrameError::ZeroRequested => write!(formatter, "peça ao menos um quadro"),
+        }
+    }
+}
+
+impl std::error::Error for AutoFrameError {}
+
+/// Mistura dois quadros pixel a pixel (`t` em `0..=1`) e mantém o atraso do
+/// primeiro. Não muda nenhum dos originais.
+fn interpolate_at(left: &CanvasFrame, right: &CanvasFrame, t: f64) -> CanvasFrame {
+    let len = left.pixels.len().min(right.pixels.len());
+    let t = t.clamp(0.0, 1.0);
+    let mut pixels = Vec::with_capacity(left.pixels.len());
+    for index in 0..len {
+        let a = f64::from(left.pixels[index]);
+        let b = f64::from(right.pixels[index]);
+        pixels.push((a + (b - a) * t).round().clamp(0.0, 255.0) as u8);
+    }
+    // Comprimentos diferentes não acontecem entre quadros da mesma prancheta,
+    // mas se acontecerem o resto fica preto em vez de cortar a imagem.
+    pixels.resize(left.pixels.len().max(right.pixels.len()), 0);
+    CanvasFrame {
+        pixels,
+        delay_ms: left.delay_ms,
+    }
+}
+
+/// O ponto médio entre dois quadros: o quadro que "auto-preencher" insere.
+fn interpolate_frames(left: &CanvasFrame, right: &CanvasFrame) -> CanvasFrame {
+    interpolate_at(left, right, 0.5)
+}
+
 /// O que a prévia mostra abaixo do quadro: taxa e contagem, cada uma ligável.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PreviewInfo {
@@ -469,6 +526,64 @@ impl ScreenCanvas {
             self.current = self.frames.len() - 1;
         }
         true
+    }
+
+    /// "Auto-preencher quadro": insere um quadro intermediário entre o atual e
+    /// o seguinte, interpolando pixel a pixel, e o seleciona.
+    ///
+    /// É o `自动补帧` do fornecedor, tratado como **rascunho**: só mexe nos
+    /// quadros da prancheta; nada é planejado nem enviado. Precisa de um quadro
+    /// seguinte (é ele que dá o alvo da interpolação) e de espaço no teto.
+    pub fn auto_fill_frame(&mut self) -> Result<usize, AutoFrameError> {
+        if self.current + 1 >= self.frames.len() {
+            return Err(AutoFrameError::NeedsTwoFrames);
+        }
+        if self.frames.len() >= self.max_frames {
+            return Err(AutoFrameError::Full);
+        }
+        let at = self.current + 1;
+        let left = self.frames[self.current].clone();
+        let right = self.frames[at].clone();
+        let mixed = interpolate_frames(&left, &right);
+        self.frames.insert(at, mixed);
+        self.current = at;
+        Ok(at)
+    }
+
+    /// "Gerar animação de N quadros": cria `count` quadros intermediários entre
+    /// o **primeiro** e o **último** quadro da arte, igualmente espaçados, e os
+    /// insere antes do último.
+    ///
+    /// É o `自动生成帧动画` do fornecedor, em rascunho. Precisa de pelo menos
+    /// dois quadros (a nota do fornecedor é "gerar animação exige ao menos dois
+    /// quadros"); devolve quantos entraram de fato, que pode ser menor que o
+    /// pedido quando o teto corta.
+    pub fn auto_generate_frames(&mut self, count: usize) -> Result<usize, AutoFrameError> {
+        if count == 0 {
+            return Err(AutoFrameError::ZeroRequested);
+        }
+        if self.frames.len() < 2 {
+            return Err(AutoFrameError::NeedsTwoFrames);
+        }
+        let room = self.max_frames.saturating_sub(self.frames.len());
+        let inserted = count.min(room);
+        if inserted == 0 {
+            return Err(AutoFrameError::Full);
+        }
+        let first = self.frames[0].clone();
+        let last = self.frames[self.frames.len() - 1].clone();
+        let delay = first.delay_ms;
+        let mut generated = Vec::with_capacity(inserted);
+        for step in 1..=inserted {
+            let t = step as f64 / (inserted + 1) as f64;
+            let mut frame = interpolate_at(&first, &last, t);
+            frame.delay_ms = delay;
+            generated.push(frame);
+        }
+        let at = self.frames.len() - 1;
+        self.frames.splice(at..at, generated);
+        self.current = at;
+        Ok(inserted)
     }
 
     /// Move um quadro e mantém a seleção nele.
@@ -959,6 +1074,63 @@ mod tests {
             .plan(None, 0x3151, 0x5030, "RT85", PixelFormat::Rgb565, true)
             .expect_err("sem painel");
         assert!(error.contains("não publica tela"), "{error}");
+    }
+
+    #[test]
+    fn auto_fill_inserts_the_midpoint_between_the_current_and_next_frame() {
+        let mut canvas = canvas();
+        // Quadro 0 preto; pintar um pixel de branco e duplicar como quadro 1.
+        canvas.paint(0, 0, [200, 200, 200]);
+        canvas.duplicate_frame().expect("cópia");
+        canvas.clear_frame();
+        canvas.select(0);
+        assert_eq!(canvas.len(), 2);
+        let at = canvas.auto_fill_frame().expect("há um quadro seguinte");
+        assert_eq!(at, 1);
+        assert_eq!(canvas.len(), 3);
+        assert_eq!(canvas.selected(), 1);
+        // O intermediário fica entre os dois: 100 é o meio de 200 e 0.
+        assert_eq!(canvas.color_at(0, 0), Some([100, 100, 100]));
+        // Os originais não mudam.
+        assert_eq!(canvas.frames()[0].pixels[0], 200);
+        assert_eq!(canvas.frames()[2].pixels[0], 0);
+
+        // O último quadro não tem seguinte: recusa tipada, arte intacta.
+        canvas.select(canvas.len() - 1);
+        assert_eq!(
+            canvas.auto_fill_frame(),
+            Err(AutoFrameError::NeedsTwoFrames)
+        );
+        assert_eq!(canvas.len(), 3);
+    }
+
+    #[test]
+    fn auto_generate_spaces_n_frames_between_first_and_last_and_respects_the_ceiling() {
+        let mut art = canvas();
+        art.paint(0, 0, [0, 0, 0]);
+        art.add_frame().expect("segundo quadro");
+        art.paint(0, 0, [250, 250, 250]);
+        assert_eq!(art.len(), 2);
+        let inserted = art.auto_generate_frames(3).expect("dois quadros de base");
+        assert_eq!(inserted, 3);
+        assert_eq!(art.len(), 5);
+        // 250 em quatro passos: 62,5 → 63; 125; 187,5 → 188.
+        let values: Vec<u8> = art.frames().iter().map(|frame| frame.pixels[0]).collect();
+        assert_eq!(values, vec![0, 63, 125, 188, 250]);
+        // Nenhum pedido inválido inventa quadro.
+        assert_eq!(art.auto_generate_frames(0), Err(AutoFrameError::ZeroRequested));
+        let mut single = canvas();
+        assert_eq!(
+            single.auto_generate_frames(2),
+            Err(AutoFrameError::NeedsTwoFrames)
+        );
+        // No teto, a geração não entra e diz por quê.
+        let mut full = canvas();
+        while full.len() < full.max_frames() {
+            full.add_frame().expect("espaço");
+        }
+        assert_eq!(full.auto_generate_frames(4), Err(AutoFrameError::Full));
+        assert_eq!(full.len(), full.max_frames());
     }
 
     #[test]

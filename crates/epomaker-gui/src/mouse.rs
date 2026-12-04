@@ -39,6 +39,43 @@ pub const DPI_PALETTE: [[u8; 3]; 8] = [
     [0xf2, 0xf2, 0xf7],
 ];
 
+/// Um dos dois modos de resposta da tecla, com o byte do `0x0C`.
+///
+/// Os valores são os do registro do fornecedor (`keyResponseStable` /
+/// `keyResponseExtreme`, `re/vendor/bundle.pretty.js:4928-4929`); o byte é o
+/// que [`ch585_codec::performance::KeyResponse::byte`] manda no frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResponseMode {
+    pub mode: KeyResponse,
+    /// Rótulo em PT-BR, com o byte entre parênteses (o valor do registro).
+    pub label_pt: &'static str,
+    /// O byte que o `SET_KEY_RESPONSE 0x0C` carrega.
+    pub byte: u8,
+    /// A explicação do fornecedor, sem inventar promessa que o byte não faz.
+    pub help_pt: &'static str,
+}
+
+/// Os dois modos de resposta, na ordem do registro.
+pub const RESPONSE_MODES: [ResponseMode; 2] = [
+    ResponseMode {
+        mode: KeyResponse::Stable,
+        label_pt: "Estável (0)",
+        byte: 0,
+        help_pt: "resposta uniforme, ideal para o uso diário",
+    },
+    ResponseMode {
+        mode: KeyResponse::Extreme,
+        label_pt: "Extremo (1)",
+        byte: 1,
+        help_pt: "resposta mais rápida e de menor latência, mais sensível a toque acidental",
+    },
+];
+
+/// O texto que acompanha o interruptor do Super Mode do ângulo.
+pub const SUPER_MODE_NOTE: &str =
+    "Depois de ligar o Super Mode, o mostrador vai de −90° a +90°; o frame continua \
+     [0x18, byte] — não existe segundo comando nem byte de super mode.";
+
 /// Which of the fourteen adjustments a value belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Field {

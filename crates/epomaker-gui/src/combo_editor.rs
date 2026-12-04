@@ -38,10 +38,70 @@ pub struct ComboDraft {
     len: u8,
 }
 
+/// O que o rascunho grava no slot.
+///
+/// O fornecedor só monta combo com dois ou três usos HID; **uma** tecla
+/// escolhida na grade vira a tecla simples que ela é, não um combo de um. Por
+/// isso a escolha é um enum: quem grava decide pelo tamanho, sem passar pela
+/// validação de combo que recusaria uma tecla.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ComboChoice {
+    /// Uma tecla: o slot `Hid` comum.
+    Single(u8),
+    /// Duas ou três teclas: o slot `[00, k1, k2, k3]`.
+    Combo(KeyCombo),
+}
+
+impl ComboChoice {
+    /// O slot de quatro bytes que a gravação carrega.
+    pub fn slot(&self) -> KeySlot {
+        match self {
+            ComboChoice::Single(usage) => KeySlot::Hid { usage: *usage },
+            ComboChoice::Combo(combo) => combo.to_slot(),
+        }
+    }
+
+    /// O rótulo da prévia: uma tecla não é chamada de combo.
+    pub fn label_pt(&self) -> String {
+        match self {
+            ComboChoice::Single(usage) => {
+                format!("tecla simples: uso {usage:#04x} (o fornecedor não monta combo de 1)")
+            }
+            ComboChoice::Combo(combo) => {
+                let bytes = combo.encode();
+                format!(
+                    "combo de {} teclas: [00, {}, {}, {}]",
+                    combo.keys().len(),
+                    bytes[1],
+                    bytes[2],
+                    bytes[3]
+                )
+            }
+        }
+    }
+}
+
 impl ComboDraft {
     /// Um combo vazio (nenhuma tecla escolhida).
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// O que este rascunho grava: uma tecla vira tecla simples; duas ou três,
+    /// combo validado pelo codec. Zero teclas continua sendo `TooFew`.
+    pub fn choice(&self) -> Result<ComboChoice, ComboError> {
+        match self.len() {
+            0 => Err(ComboError::TooFew { got: 0 }),
+            1 => Ok(ComboChoice::Single(self.keys[0])),
+            _ => self.build().map(ComboChoice::Combo),
+        }
+    }
+
+    /// O slot que a gravação carrega, aceitando a tecla única como tecla
+    /// simples. É o caminho que a UI usa; [`Self::to_slot`] continua sendo o
+    /// do combo estrito.
+    pub fn slot_choice(&self) -> Result<KeySlot, ComboError> {
+        self.choice().map(|choice| choice.slot())
     }
 
     /// Os usos escolhidos, na ordem do clique.
@@ -377,6 +437,31 @@ mod tests {
             let mut draft = ComboDraft::new();
             assert!(draft.push(usage).is_ok(), "limite {usage:#04x}");
         }
+    }
+
+    #[test]
+    fn one_key_in_the_grid_is_a_plain_key_not_a_one_key_combo() {
+        let mut draft = ComboDraft::new();
+        draft.push(0x04).unwrap();
+        // O combo estrito continua recusando uma tecla...
+        assert_eq!(draft.build(), Err(ComboError::TooFew { got: 1 }));
+        // ...mas a escolha que a UI grava trata a tecla única como tecla simples.
+        assert_eq!(draft.choice(), Ok(ComboChoice::Single(0x04)));
+        assert_eq!(draft.slot_choice().unwrap(), KeySlot::Hid { usage: 0x04 });
+        // Que é exatamente o `[00 00 uso 00]` que o fornecedor grava.
+        assert_eq!(draft.slot_choice().unwrap().encode(), [0x00, 0x00, 0x04, 0x00]);
+        assert!(draft.choice().unwrap().label_pt().contains("tecla simples"));
+
+        draft.push(0x05).unwrap();
+        assert!(matches!(draft.choice(), Ok(ComboChoice::Combo(_))));
+        assert_eq!(
+            draft.slot_choice().unwrap().encode(),
+            [0x00, 0x04, 0x05, 0x00]
+        );
+        assert!(draft.choice().unwrap().label_pt().contains("combo de 2"));
+
+        let empty = ComboDraft::new();
+        assert_eq!(empty.choice(), Err(ComboError::TooFew { got: 0 }));
     }
 
     #[test]

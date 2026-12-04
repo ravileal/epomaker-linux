@@ -356,6 +356,83 @@ pub(crate) fn knob_zones_for_pair(
     }
 }
 
+/// As três instruções numeradas com que o fornecedor ensina a desabilitar.
+///
+/// São as chaves `1. Select the key to disable…`, `2. After selecting the key,
+/// click the "Disable Key" button…` e `3. After disabling, the key will not be
+/// triggered and disabling can be restored to default`. Aqui a mesma instrução
+/// aparece numerada na página, apontando para os controles que esta janela tem.
+pub(crate) const DISABLE_STEPS: [&str; 3] = [
+    "1. Selecione a tecla na grade ao lado — ou um grupo, com Shift+clique ou o retângulo.",
+    "2. Clique em \"Desabilitar a tecla\" e confirme: a função do slot fica vazia no rascunho.",
+    "3. Desabilitada, a tecla não dispara; \"Restaurar o valor lido\" devolve o valor que a placa devolveu.",
+];
+
+/// Os slots que o rascunho desabilitou: vazios agora, com função na leitura.
+///
+/// Comparar com `original` é o que separa "esta tecla já vinha vazia" de "esta
+/// tecla foi desabilitada aqui", que é o item que o fornecedor mostra.
+pub(crate) fn disabled_by_draft(layer: &LayerView) -> Vec<u8> {
+    (0..layer.slots.len())
+        .filter(|index| {
+            layer.slots.get(*index).copied() == Some(KeySlot::None)
+                && layer.original.get(*index).copied() != Some(KeySlot::None)
+        })
+        .map(|index| index as u8)
+        .collect()
+}
+
+/// "Item desabilitado atual: tecla 12 (A); tecla 30 (S)" ou "nenhum".
+pub(crate) fn disabled_item_line(layer: Option<&LayerView>) -> String {
+    let Some(layer) = layer else {
+        return "Item desabilitado atual: — (mapa ainda não lido)".to_string();
+    };
+    let disabled = disabled_by_draft(layer);
+    if disabled.is_empty() {
+        return "Item desabilitado atual: nenhum no rascunho".to_string();
+    }
+    let names: Vec<String> = disabled
+        .iter()
+        .take(6)
+        .map(|slot| {
+            let name = layer
+                .original
+                .get(usize::from(*slot))
+                .copied()
+                .map(crate::usage::slot_label)
+                .unwrap_or_else(|| "—".to_string());
+            format!("tecla {slot} ({name})")
+        })
+        .collect();
+    let more = if disabled.len() > 6 {
+        format!(" e mais {}", disabled.len() - 6)
+    } else {
+        String::new()
+    };
+    format!(
+        "Item desabilitado atual: {}{more}",
+        names.join("; ")
+    )
+}
+
+/// "Limpar a função de 2 tecla(s): 5, 9" — o escopo exato do gesto.
+pub(crate) fn clear_scope_line(slots: &[u8]) -> String {
+    if slots.is_empty() {
+        return "Limpar: nenhuma tecla no escopo — selecione uma na grade".to_string();
+    }
+    let list: Vec<String> = slots.iter().take(8).map(|slot| slot.to_string()).collect();
+    let more = if slots.len() > 8 {
+        format!(" e mais {}", slots.len() - 8)
+    } else {
+        String::new()
+    };
+    format!(
+        "Limpar a função de {} tecla(s): {}{more}",
+        slots.len(),
+        list.join(", ")
+    )
+}
+
 /// Aplica uma ação do menu ao rascunho. Puro: nada aqui toca a placa.
 pub(crate) fn apply_slot_action(
     layer: &mut LayerView,
@@ -572,6 +649,9 @@ pub(crate) struct KeyboardPage {
     pub(crate) combo: crate::combo_editor::ComboDraft,
     /// Recusa tipada do combo (1 tecla, repetida, fora da faixa HID).
     pub(crate) combo_error: Option<String>,
+    /// Passo 2 do fluxo guiado de desabilitar: o gesto foi pedido e espera a
+    /// confirmação. Só limpa o rascunho; o envio continua no Confirmar.
+    pub(crate) disable_armed: bool,
 }
 
 /// What an undo step restores: the pending edit, not a write.
@@ -621,6 +701,7 @@ impl Default for KeyboardPage {
             snapkey: crate::snapkey_page::SnapKeyForm::default(),
             combo: crate::combo_editor::ComboDraft::new(),
             combo_error: None,
+            disable_armed: false,
         }
     }
 }
@@ -1538,6 +1619,117 @@ impl GuiApp {
                         self.note(true, "seleção cancelada; nenhuma tecla está selecionada");
                     }
                 });
+
+                // Fluxo guiado de desabilitar: as três instruções do fornecedor,
+                // o escopo do gesto e o item desabilitado atual. O passo 2 só
+                // mexe no rascunho depois de confirmado.
+                {
+                    let selected_slots: Vec<u8> = self.pages.keyboard.selection.slots().collect();
+                    let scope: Vec<u8> = if selected_slots.is_empty() {
+                        slot.into_iter().collect()
+                    } else {
+                        selected_slots
+                    };
+                    let mut arm = false;
+                    let mut confirm = false;
+                    let mut cancel = false;
+                    egui::CollapsingHeader::new(
+                        RichText::new("Desabilitar tecla (passo a passo)")
+                            .size(theme.type_scale.body),
+                    )
+                    .id_salt("desabilitar-passo-a-passo")
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        for step in DISABLE_STEPS {
+                            ui.label(
+                                RichText::new(step)
+                                    .size(theme.type_scale.small)
+                                    .color(p.text_muted),
+                            );
+                            ui.add_space(2.0);
+                        }
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new(clear_scope_line(&scope))
+                                .size(theme.type_scale.small)
+                                .color(p.text),
+                        );
+                        ui.label(
+                            RichText::new(disabled_item_line(
+                                self.pages.keyboard.layer.as_ref(),
+                            ))
+                            .size(theme.type_scale.small)
+                            .color(p.info),
+                        );
+                        ui.add_space(4.0);
+                        if self.pages.keyboard.disable_armed {
+                            ui.label(
+                                RichText::new(format!(
+                                    "confirmar: limpar a função de {} tecla(s) no rascunho?",
+                                    scope.len()
+                                ))
+                                .size(theme.type_scale.small)
+                                .color(p.danger),
+                            );
+                            ui.horizontal(|ui| {
+                                if ui.button("Confirmar limpeza").clicked() {
+                                    confirm = true;
+                                }
+                                if ui.button("Cancelar").clicked() {
+                                    cancel = true;
+                                }
+                            });
+                        } else {
+                            let can_arm = !scope.is_empty()
+                                && self.pages.keyboard.layer.is_some();
+                            if ui
+                                .add_enabled(can_arm, egui::Button::new("Desabilitar a tecla"))
+                                .on_disabled_hover_text(
+                                    "selecione uma tecla na grade; o mapa também precisa estar lido",
+                                )
+                                .clicked()
+                            {
+                                arm = true;
+                            }
+                        }
+                        ui.label(
+                            RichText::new(
+                                "nada é enviado aqui: a limpeza fica no rascunho e a escrita \
+                                 continua no Confirmar, uma tecla por vez",
+                            )
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                        );
+                    });
+                    if arm {
+                        self.pages.keyboard.disable_armed = true;
+                    }
+                    if cancel {
+                        self.pages.keyboard.disable_armed = false;
+                        self.note(true, "limpeza cancelada: nenhuma tecla foi alterada");
+                    }
+                    if confirm {
+                        self.pages.keyboard.disable_armed = false;
+                        if let Some(layer) = self.pages.keyboard.layer.as_mut() {
+                            let mut clipboard = self.pages.keyboard.slot_clipboard;
+                            let effect = apply_slot_action_many(
+                                layer,
+                                &scope,
+                                SlotAction::Clear,
+                                &mut clipboard,
+                            );
+                            self.pages.keyboard.slot_clipboard = clipboard;
+                            match effect {
+                                SlotEffect::Changed(text) => self.note(true, text),
+                                SlotEffect::Nothing(text) => self.note(false, text),
+                                SlotEffect::Copied(slot) => {
+                                    self.note(true, format!("tecla {slot} copiada"))
+                                }
+                                SlotEffect::Select(slot) => self.select_slot(slot),
+                            }
+                        }
+                    }
+                }
                 if UsageCode::from_slot(current).is_none() && slot.is_some() {
                     ui.add_space(4.0);
                     ui.label(
@@ -1752,8 +1944,9 @@ impl GuiApp {
                 ui.label(
                     RichText::new(
                         "escolha 2 ou 3 teclas na grade; as já escolhidas ficam em destaque e a \
-                         quarta fica bloqueada. Uma tecla só não é combo, tecla repetida e código \
-                         fora de 0x04..=0xE7 são recusados pelo codec.",
+                         quarta fica bloqueada. Uma tecla na grade vira tecla simples (o \
+                         fornecedor grava [00 00 uso 00]); tecla repetida e código fora de \
+                         0x04..=0xE7 são recusados pelo codec.",
                     )
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
@@ -1798,21 +1991,40 @@ impl GuiApp {
                 if kb.combo != before {
                     kb.combo_error = None;
                 }
-                match kb.combo.build() {
-                    Ok(combo) => {
+                match kb.combo.choice() {
+                    Ok(choice) => {
                         ui.label(
-                            RichText::new(format!(
-                                "combo válido: {} (4 bytes [00, {}, {}, {}])",
-                                UsageCode::combo(combo).short(),
-                                combo.encode()[1],
-                                combo.encode()[2],
-                                combo.encode()[3],
-                            ))
-                            .size(theme.type_scale.small)
-                            .color(p.accent_text),
+                            RichText::new(choice.label_pt())
+                                .size(theme.type_scale.small)
+                                .color(p.accent_text),
                         );
-                        if ui.button("Usar combo nesta tecla").clicked() {
-                            kb.choice = UsageCode::combo(combo);
+                        if matches!(choice, crate::combo_editor::ComboChoice::Single(_)) {
+                            ui.label(
+                                RichText::new(
+                                    "uma tecla na grade é tecla simples: o fornecedor grava \
+                                     [00 00 uso 00], não um combo de um",
+                                )
+                                .size(theme.type_scale.micro)
+                                .color(p.text_muted),
+                            );
+                        }
+                        let button = if matches!(
+                            choice,
+                            crate::combo_editor::ComboChoice::Single(_)
+                        ) {
+                            "Usar como tecla simples"
+                        } else {
+                            "Usar combo nesta tecla"
+                        };
+                        if ui.button(button).clicked() {
+                            kb.choice = match choice {
+                                crate::combo_editor::ComboChoice::Single(usage) => {
+                                    UsageCode::Hid(usage)
+                                }
+                                crate::combo_editor::ComboChoice::Combo(combo) => {
+                                    UsageCode::combo(combo)
+                                }
+                            };
                             kb.combo_error = None;
                         }
                     }
@@ -3541,6 +3753,71 @@ mod canvas_tests {
         let before = page.edit_state();
         page.choice = choice;
         page.history.record(before);
+    }
+
+    #[test]
+    fn the_guided_disable_counts_only_the_keys_the_draft_cleared() {
+        let mut page = page();
+        // A tecla 7 tem função na captura; a 8 também.
+        let before = disabled_by_draft(page.layer.as_ref().unwrap());
+        assert!(before.is_empty(), "o rascunho nasce igual à leitura: {before:?}");
+
+        // Limpar a 7 e a 8 pelo fluxo guiado (SlotAction::Clear).
+        let mut clipboard = None;
+        let effect = apply_slot_action_many(
+            page.layer.as_mut().unwrap(),
+            &[7, 8],
+            SlotAction::Clear,
+            &mut clipboard,
+        );
+        assert!(matches!(effect, SlotEffect::Changed(ref text) if text.contains("2 tecla(s)")), "{effect:?}");
+        assert_eq!(disabled_by_draft(page.layer.as_ref().unwrap()), vec![7, 8]);
+
+        // O "item desabilitado atual" nomeia as teclas pelo valor lido.
+        let line = disabled_item_line(page.layer.as_ref());
+        assert!(line.contains("tecla 7"), "{line}");
+        assert!(line.contains("tecla 8"), "{line}");
+        // Uma tecla que já vinha vazia não entra na lista.
+        if let Some(layer) = page.layer.as_mut() {
+            layer.slots[9] = KeySlot::None;
+            layer.original[9] = KeySlot::None;
+        }
+        assert_eq!(disabled_by_draft(page.layer.as_ref().unwrap()), vec![7, 8]);
+        // Sem leitura, a linha diz que o mapa não foi lido em vez de inventar.
+        assert!(disabled_item_line(None).contains("ainda não lido"));
+    }
+
+    #[test]
+    fn the_three_disable_instructions_are_numbered_and_the_scope_is_named() {
+        assert_eq!(DISABLE_STEPS.len(), 3);
+        for (index, step) in DISABLE_STEPS.iter().enumerate() {
+            assert!(
+                step.starts_with(&format!("{}.", index + 1)),
+                "passo fora de ordem: {step}"
+            );
+        }
+        assert!(DISABLE_STEPS[1].contains("Desabilitar a tecla"));
+        assert!(DISABLE_STEPS[2].contains("Restaurar o valor lido"));
+
+        assert_eq!(
+            clear_scope_line(&[5, 9]),
+            "Limpar a função de 2 tecla(s): 5, 9"
+        );
+        assert!(clear_scope_line(&[]).contains("nenhuma tecla no escopo"));
+        let many: Vec<u8> = (0..10).collect();
+        assert!(clear_scope_line(&many).contains("e mais 2"));
+    }
+
+    #[test]
+    fn the_slot_editor_draws_the_guided_disable_flow_not_just_the_menu_item() {
+        let source = include_str!("keyboard.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        assert!(source.contains("Desabilitar tecla (passo a passo)"));
+        assert!(source.contains("Confirmar limpeza"));
+        assert!(source.contains("disabled_item_line"));
+        assert!(source.contains("disable_armed"));
     }
 
     #[test]

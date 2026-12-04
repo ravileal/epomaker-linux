@@ -146,9 +146,85 @@ impl NoticeCode {
     }
 }
 
+/// Uma etapa curta de espera, com o vocabulário do fornecedor em PT-BR.
+///
+/// O app oficial cobre a lista com frases de espera ("Detected device, auto
+/// connecting, please wait...", "Reading device configuration, please wait...",
+/// "Initialization Complete, Transferring..."). Aqui a mesma frase vira um
+/// [`Notice`] de uma linha, desenhado num painel estático — não há toast
+/// animado, nem fila de mensagens: a etapa some quando o trabalho termina.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum WaitStep {
+    /// "Detected device, auto connecting, please wait..."
+    Connecting,
+    /// "Initializing device, please wait..."
+    Initializing,
+    /// "Reading device configuration, please wait..."
+    ReadingConfig,
+    /// "Initialization Complete, Transferring..."
+    Transferring,
+    /// "Please wait..." de carregamento de arquivo/imagem.
+    Loading,
+    /// Trabalho curto que não tem frase própria no fornecedor.
+    Working,
+}
+
+impl WaitStep {
+    /// Todas as etapas, na ordem do catálogo. O teste fixa o tamanho.
+    pub const ALL: [WaitStep; 6] = [
+        WaitStep::Connecting,
+        WaitStep::Initializing,
+        WaitStep::ReadingConfig,
+        WaitStep::Transferring,
+        WaitStep::Loading,
+        WaitStep::Working,
+    ];
+
+    /// A frase em PT-BR, a mesma em toda a janela.
+    pub fn title(self) -> &'static str {
+        match self {
+            WaitStep::Connecting => "Conectando ao dispositivo, aguarde…",
+            WaitStep::Initializing => "Inicializando o dispositivo, aguarde…",
+            WaitStep::ReadingConfig => "Lendo a configuração do dispositivo, aguarde…",
+            WaitStep::Transferring => "Inicialização concluída, transferindo…",
+            WaitStep::Loading => "Carregando, aguarde…",
+            WaitStep::Working => "Aplicando, aguarde…",
+        }
+    }
+
+    /// O que a etapa está fazendo, em uma linha curta.
+    pub fn detail(self) -> &'static str {
+        match self {
+            WaitStep::Connecting => "enumerando o HID do sistema; nenhum IO aberto",
+            WaitStep::Initializing => "abrindo o transporte e pedindo a primeira página",
+            WaitStep::ReadingConfig => "um GET por campo; nada é escrito",
+            WaitStep::Transferring => "os frames saem um a um; o resultado vem na linha de status",
+            WaitStep::Loading => "lendo e decodificando o arquivo no processo local",
+            WaitStep::Working => "o plano já está montado; o resultado vem na linha de status",
+        }
+    }
+
+    /// A frase original do fornecedor, para citar a origem do vocabulário.
+    pub fn vendor_text(self) -> &'static str {
+        match self {
+            WaitStep::Connecting => "Detected device, auto connecting, please wait...",
+            WaitStep::Initializing => "Initializing device, please wait...",
+            WaitStep::ReadingConfig => "Reading device configuration, please wait...",
+            WaitStep::Transferring => "Initialization Complete, Transferring...",
+            WaitStep::Loading => "Please wait...",
+            WaitStep::Working => "Please wait...",
+        }
+    }
+}
+
 /// O desfecho de um plano, já classificado.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NoticeKind {
+    /// O trabalho começou: a etapa de espera, sem desfecho ainda.
+    Waiting {
+        step: WaitStep,
+        detail: Option<String>,
+    },
     /// O read-back bateu com o plano.
     Landed { frames: usize, detail: Option<String> },
     /// O read-back respondeu, mas difere do plano.
@@ -165,6 +241,9 @@ pub enum NoticeKind {
     Simulated { frames: usize, detail: String },
     /// Um arquivo local foi gravado (backup).
     Saved { items: usize, noun: &'static str, detail: String },
+    /// Itens apagados de uma biblioteca local (esquema, obra), com a confirmação
+    /// que o gesto exigiu.
+    Deleted { items: usize, noun: &'static str, detail: String },
     /// Uma restauração terminou; só é verde quando todas as regiões conferem.
     Restored { verified: usize, unverified: usize, detail: String },
 }
@@ -177,6 +256,25 @@ pub struct Notice {
 }
 
 impl Notice {
+    /// O aviso de espera de uma etapa, para o painel estático.
+    pub fn waiting(domain: Domain, step: WaitStep) -> Self {
+        Self {
+            domain,
+            kind: NoticeKind::Waiting { step, detail: None },
+        }
+    }
+
+    /// Espera com um detalhe do plano em curso (contagem, nome do arquivo).
+    pub fn waiting_with(domain: Domain, step: WaitStep, detail: impl Into<String>) -> Self {
+        Self {
+            domain,
+            kind: NoticeKind::Waiting {
+                step,
+                detail: Some(detail.into()),
+            },
+        }
+    }
+
     pub fn landed(domain: Domain, frames: usize) -> Self {
         Self {
             domain,
@@ -284,6 +382,18 @@ impl Notice {
         }
     }
 
+    /// O aviso de uma exclusão confirmada, com o que saiu da biblioteca.
+    pub fn deleted(domain: Domain, items: usize, noun: &'static str, detail: impl Into<String>) -> Self {
+        Self {
+            domain,
+            kind: NoticeKind::Deleted {
+                items,
+                noun,
+                detail: detail.into(),
+            },
+        }
+    }
+
     pub fn restored(domain: Domain, verified: usize, unverified: usize, detail: impl Into<String>) -> Self {
         Self {
             domain,
@@ -301,6 +411,14 @@ impl Notice {
     pub fn line(&self) -> (bool, String) {
         let area = self.domain.label();
         match &self.kind {
+            NoticeKind::Waiting { step, detail } => {
+                let mut text = format!("{area}: {}", step.title());
+                if let Some(detail) = detail {
+                    text.push_str(" · ");
+                    text.push_str(detail);
+                }
+                (true, text)
+            }
             NoticeKind::Landed { frames, detail } => {
                 let mut text = format!("{area}: {}; leitura de volta confere", sent(*frames));
                 if let Some(detail) = detail {
@@ -366,6 +484,14 @@ impl Notice {
                 format!(
                     "{area}: {items} {noun} gravado(s); {detail}"
                 ),
+            ),
+            NoticeKind::Deleted {
+                items,
+                noun,
+                detail,
+            } => (
+                true,
+                format!("{area}: {items} {noun} apagado(s); {detail}"),
             ),
             NoticeKind::Restored {
                 verified,
@@ -493,6 +619,55 @@ mod tests {
         let (ok, text) = Notice::restored(Domain::Backup, 4, 0, "arquivo lido").line();
         assert!(ok, "{text}");
         assert!(text.contains("restauração conferida"), "{text}");
+    }
+
+    #[test]
+    fn a_waiting_step_is_a_static_line_in_the_vendor_vocabulary() {
+        let (ok, text) = Notice::waiting(Domain::Settings, WaitStep::ReadingConfig).line();
+        assert!(ok, "{text}");
+        assert!(text.contains("Lendo a configuração do dispositivo"), "{text}");
+        assert!(text.contains("aguarde"), "{text}");
+        assert!(!text.contains("E-"), "espera não é erro: {text}");
+        assert!(!text.contains("dry-run"), "{text}");
+
+        let (_, text) =
+            Notice::waiting_with(Domain::Screen, WaitStep::Transferring, "12 página(s)").line();
+        assert!(text.contains("transferindo"), "{text}");
+        assert!(text.contains("12 página(s)"), "{text}");
+    }
+
+    #[test]
+    fn every_waiting_step_has_a_portuguese_line_and_the_vendor_source() {
+        assert_eq!(WaitStep::ALL.len(), 6);
+        let mut titles = std::collections::HashSet::new();
+        for step in WaitStep::ALL {
+            assert!(!step.title().is_empty(), "{step:?}");
+            assert!(!step.detail().is_empty(), "{step:?}");
+            assert!(
+                !step.vendor_text().is_empty(),
+                "a origem do vocabulário precisa ser citável: {step:?}"
+            );
+            assert!(titles.insert(step.title()), "frase repetida: {step:?}");
+        }
+        assert!(WaitStep::Connecting.title().contains("aguarde"));
+        assert!(WaitStep::Initializing.vendor_text().contains("Initializing device"));
+        assert!(WaitStep::Transferring.vendor_text().contains("Transferring"));
+    }
+
+    #[test]
+    fn a_confirmed_delete_says_what_left_the_library() {
+        let (ok, text) = Notice::deleted(
+            Domain::Settings,
+            1,
+            "esquema",
+            "\"Meu esquema\" saiu da biblioteca local",
+        )
+        .line();
+        assert!(ok, "{text}");
+        assert!(text.contains("apagado(s)"), "{text}");
+        assert!(text.contains("esquema"), "{text}");
+        assert!(text.contains("biblioteca local"), "{text}");
+        assert!(!text.contains("E-"), "sucesso não carrega código: {text}");
     }
 
     #[test]

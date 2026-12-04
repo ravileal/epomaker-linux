@@ -525,6 +525,9 @@ pub struct GuiApp {
     /// A recusa do reset de fábrica está em tela, com o motivo e o caminho
     /// seguro. Abrir não escreve nada.
     pub(crate) factory_reset_open: bool,
+    /// O último aviso de falha, desenhado no painel curto do topo. É o mesmo
+    /// texto da linha de status; fecha no botão ou quando outro evento chega.
+    pub(crate) error_overlay: Option<String>,
 }
 
 impl GuiApp {
@@ -573,6 +576,7 @@ impl GuiApp {
             exit_confirmed: false,
             system: SystemMenu::inert(),
             factory_reset_open: false,
+            error_overlay: None,
         };
         if app.boards.is_empty() || std::env::var_os("EPOMAKER_GUI_DEMO").is_some() {
             app.enter_demo();
@@ -819,6 +823,11 @@ impl GuiApp {
         // padrão) deixa tudo só na linha de status.
         if !ok {
             self.system.notify("EPOMAKER — aviso", &text);
+            // O painel curto do topo mostra o mesmo texto; um sucesso novo o
+            // substitui, então o aviso não fica preso na tela.
+            self.error_overlay = Some(text.clone());
+        } else {
+            self.error_overlay = None;
         }
         self.status.push((ok, text));
         if self.status.len() > 12 {
@@ -844,6 +853,15 @@ impl GuiApp {
             Some(Selection::ScreenDemo) => Some(demo_screen_board()),
             None => None,
         }
+    }
+
+    /// O par USB da seleção da sessão, para a linha "VID/PID" do Sobre.
+    ///
+    /// Sai da mesma resolução que o resto da janela usa ([`Self::board`]):
+    /// placa enumerada, captura embutida ou fixture. Sem seleção não há par, e
+    /// o Sobre diz isso em vez de mostrar um par de catálogo.
+    pub(crate) fn selected_vid_pid(&self) -> Option<(u16, u16)> {
+        self.board().map(|board| (board.vendor_id, board.product_id))
     }
     pub(crate) fn is_demo(&self) -> bool {
         matches!(
@@ -1992,6 +2010,53 @@ impl GuiApp {
     pub(crate) fn confirmation(&mut self, ctx: &egui::Context) {
         confirm::show(self, ctx);
     }
+
+    /// A área do trabalho em curso: o painel de espera diz "teclado" ou
+    /// "tela", nunca uma área genérica.
+    pub(crate) fn wait_domain(&self) -> crate::notice::Domain {
+        use crate::notice::Domain;
+        match self.tab {
+            Tab::Keymap | Tab::KeyTest => Domain::Keymap,
+            Tab::Mouse | Tab::MouseTest => Domain::Mouse,
+            Tab::Recoil => Domain::Recoil,
+            Tab::Remap => Domain::Remap,
+            Tab::Macro => Domain::Macro,
+            Tab::Fn => Domain::Fn,
+            Tab::Light => Domain::Light,
+            Tab::Calibration => Domain::Calibration,
+            Tab::Settings => Domain::Settings,
+            Tab::Screen => Domain::Screen,
+            Tab::Backup => Domain::Backup,
+            Tab::LocalSettings => Domain::Settings,
+            Tab::About => Domain::Settings,
+        }
+    }
+
+    /// O painel estático de espera, enquanto o trabalho existe.
+    ///
+    /// Não há animação além do indicador do egui, nem fila: a etapa é derivada
+    /// do rótulo do próprio [`Job`], e o painel some quando o trabalho termina.
+    pub(crate) fn wait_overlay(&mut self, ctx: &egui::Context) {
+        let Some(job) = self.job.as_ref() else {
+            return;
+        };
+        let notice = crate::overlay::wait_notice(self.wait_domain(), &job.label);
+        let progress = job.progress;
+        let cancellable = job.cancel.is_some();
+        if crate::overlay::draw_wait(ctx, &self.theme, &notice, progress, cancellable) {
+            self.cancel_job();
+        }
+    }
+
+    /// O painel curto de erro do topo; o mesmo texto da linha de status.
+    pub(crate) fn error_panel(&mut self, ctx: &egui::Context) {
+        let Some(line) = self.error_overlay.clone() else {
+            return;
+        };
+        if crate::overlay::draw_error(ctx, &self.theme, &line) {
+            self.error_overlay = None;
+        }
+    }
     /// The only place a confirmation turns into work. Each arm has its plan;
     /// a cancel writes nothing and says so.
     pub(crate) fn apply_confirm(&mut self, action: ConfirmAction) {
@@ -2191,6 +2256,8 @@ impl eframe::App for GuiApp {
         self.discovery_window(ctx);
         self.exit_dialog(ctx);
         self.factory_reset_dialog(ctx);
+        self.wait_overlay(ctx);
+        self.error_panel(ctx);
         if self.exit_confirmed {
             // The dialog said "discard and exit": let the close request through.
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);

@@ -2107,6 +2107,47 @@ mod tests {
     }
 
     #[test]
+    fn the_about_page_reads_vid_pid_from_the_selected_pair() {
+        let mut app = GuiApp::for_test();
+        // O teste roda na captura embutida: o par é o que a sidebar mostra.
+        assert_eq!(app.selected_vid_pid(), Some((0x3151, 0x5030)));
+        let board = app.board().expect("captura selecionada");
+        assert_eq!(board.usb(), "3151:5030");
+        // Sem seleção não há par: o Sobre mostra "—", nunca um par de catálogo.
+        app.selection = None;
+        assert_eq!(app.selected_vid_pid(), None);
+    }
+
+    #[test]
+    fn the_error_panel_holds_the_last_failure_and_a_success_clears_it() {
+        let mut app = GuiApp::for_test();
+        assert!(app.error_overlay.is_none());
+        app.note(false, "gravação recusada: ligue o switch avançado");
+        assert_eq!(
+            app.error_overlay.as_deref(),
+            Some("gravação recusada: ligue o switch avançado")
+        );
+        // O mesmo texto vai para a barra, sem inventar segundo aviso.
+        assert_eq!(app.status.last().map(|(ok, _)| *ok), Some(false));
+        app.note(true, "leitura concluída");
+        assert!(app.error_overlay.is_none(), "sucesso fecha o painel de erro");
+    }
+
+    #[test]
+    fn the_wait_panel_takes_its_area_from_the_open_tab() {
+        let mut app = GuiApp::for_test();
+        for (tab, domain) in [
+            (Tab::Keymap, crate::notice::Domain::Keymap),
+            (Tab::Mouse, crate::notice::Domain::Mouse),
+            (Tab::Screen, crate::notice::Domain::Screen),
+            (Tab::Backup, crate::notice::Domain::Backup),
+        ] {
+            app.tab = tab;
+            assert_eq!(app.wait_domain(), domain, "{tab:?}");
+        }
+    }
+
+    #[test]
     fn the_screen_send_section_names_the_rate_toggle_preview_and_clock() {
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::ScreenDemo);

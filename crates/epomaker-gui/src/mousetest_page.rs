@@ -46,6 +46,7 @@ impl MouseTestPage {
         let p = theme.palette;
         let stats =
             inputstats::mouse_stats_with_window(&self.page.panel.events, self.window.window_ms);
+        let apm = inputstats::mouse_apm(&self.page.panel.events, crate::rawinput::wall_clock_ms());
         ui.add_space(theme.spacing.md);
         let mut reset = false;
         widgets::card(
@@ -59,6 +60,8 @@ impl MouseTestPage {
                 clicks(ui, &theme, &stats);
                 ui.add_space(theme.spacing.sm);
                 coordinates(ui, &theme, &stats);
+                ui.add_space(theme.spacing.sm);
+                performance(ui, &theme, &stats, apm);
                 ui.add_space(theme.spacing.sm);
                 anomalies(ui, &theme, &stats);
                 ui.add_space(theme.spacing.xs);
@@ -224,6 +227,56 @@ fn coordinates(ui: &mut egui::Ui, theme: &Theme, stats: &MouseStats) {
     });
 }
 
+/// APM, jitter e deslocamento da roda: os três contadores do fornecedor que
+/// faltavam nesta página, todos derivados do mesmo log evdev.
+fn performance(ui: &mut egui::Ui, theme: &Theme, stats: &MouseStats, apm: u32) {
+    let p = theme.palette;
+    egui::Grid::new("mousetest-performance")
+        .num_columns(2)
+        .spacing([24.0, 4.0])
+        .show(ui, |ui| {
+            for (label, value) in [
+                ("APM (últimos 60 s)", format!("{apm}")),
+                (
+                    "Abnormal Jitter · variação do movimento",
+                    stats.jitter_label(),
+                ),
+                (
+                    "Scroll Displacement · deslocamento da roda",
+                    format!(
+                        "{} em {} evento(s) · líquido {} · horizontal {} · unidade evdev",
+                        stats.wheel_travel,
+                        stats.wheel_events,
+                        stats.wheel,
+                        stats.wheel_horizontal
+                    ),
+                ),
+            ] {
+                ui.label(
+                    RichText::new(label)
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+                ui.label(
+                    RichText::new(value)
+                        .family(FontFamily::Monospace)
+                        .size(theme.type_scale.mono)
+                        .color(p.text),
+                );
+                ui.end_row();
+            }
+        });
+    ui.label(
+        RichText::new(
+            "Gire a roda para mover o ícone: cada evento entra no deslocamento acima, que soma \
+             o valor absoluto (ida e volta contam). O jitter é a média de |Δ − Δanterior| no \
+             mesmo eixo; com menos de dois eventos no eixo ele mostra —.",
+        )
+        .size(theme.type_scale.micro)
+        .color(p.text_faint),
+    );
+}
+
 fn anomalies(ui: &mut egui::Ui, theme: &Theme, stats: &MouseStats) {
     let p = theme.palette;
     if stats.anomalies.is_empty() {
@@ -281,6 +334,18 @@ mod tests {
         let reason = page.page.panel.empty_reason(true, false).unwrap();
         assert!(reason.contains("Nenhum nó evdev mouse"));
         assert!(reason.contains("grupo input"));
+    }
+
+    #[test]
+    fn the_three_counters_carry_the_vendor_vocabulary() {
+        let source = include_str!("mousetest_page.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        for label in ["APM (últimos 60 s)", "Abnormal Jitter", "Scroll Displacement"] {
+            assert!(source.contains(label), "contador sem rótulo: {label}");
+        }
+        assert!(source.contains("Gire a roda"), "falta a instrução da roda");
     }
 
     #[test]

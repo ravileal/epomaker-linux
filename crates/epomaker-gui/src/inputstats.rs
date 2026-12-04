@@ -185,6 +185,13 @@ pub struct MouseStats {
     pub wheel_travel: u64,
     /// `EV_REL` wheel events (vertical, horizontal and high-resolution).
     pub wheel_events: u32,
+    /// Variação do movimento: média de `|delta_n - delta_{n-1}|` no mesmo
+    /// eixo, em unidades evdev. É o "Abnormal Jitter" do fornecedor medido
+    /// sobre o que o kernel entregou, não uma estimativa do sensor.
+    pub jitter: f64,
+    /// Quantos pares consecutivos entraram na média acima. Zero significa
+    /// "ainda não há dois eventos no mesmo eixo": o rótulo mostra `—`.
+    pub jitter_samples: u32,
     /// Two presses of the same button with a gap in
     /// `[window_ms, NORMAL_DOUBLE_CLICK_MAX_MS]`: a normal double click.
     pub normal_double_clicks: u32,
@@ -204,6 +211,31 @@ impl MouseStats {
     pub fn button(&self, code: u16) -> Option<&ButtonStat> {
         self.buttons.iter().find(|button| button.code == code)
     }
+
+    /// O "Abnormal Jitter" em uma linha: média por par de eventos do mesmo
+    /// eixo, ou `—` quando ainda não há dois eventos no mesmo eixo.
+    pub fn jitter_label(&self) -> String {
+        if self.jitter_samples == 0 {
+            "— (precisa de dois eventos no mesmo eixo)".to_string()
+        } else {
+            format!("{:.1} unidade(s) por evento", self.jitter)
+        }
+    }
+}
+
+/// APM do mouse: pressões de botão dentro da janela de 60 s que termina em
+/// `now_ms`, contadas do mesmo log que o resto da página mostra.
+///
+/// Mesma regra do teclado ([`key_stats`]): só `value == 1` conta, e a janela
+/// segue o relógio da tela, não o último evento.
+pub fn mouse_apm(events: &[RawEvent], now_ms: i64) -> u32 {
+    let window_start = now_ms.saturating_sub(APM_WINDOW_MS);
+    events
+        .iter()
+        .filter(|event| {
+            !event.relative && event.value == 1 && event.code >= 0x110 && event.at_ms >= window_start
+        })
+        .count() as u32
 }
 
 /// Read the mouse counters out of the event log with the default 40 ms window.
@@ -224,6 +256,10 @@ pub fn mouse_stats_with_window(events: &[RawEvent], window_ms: i64) -> MouseStat
         ..MouseStats::default()
     };
     let mut last_press: Vec<(u16, i64)> = Vec::new();
+    // Último delta por eixo (0 = X, 1 = Y) e a soma acumulada da variação.
+    let mut last_delta: [Option<i32>; 2] = [None, None];
+    let mut jitter_sum: u64 = 0;
+    let mut jitter_samples: u32 = 0;
     for event in events {
         stats.last = Some((event.name_pt(), event.value));
         if event.relative {
@@ -232,10 +268,18 @@ pub fn mouse_stats_with_window(events: &[RawEvent], window_ms: i64) -> MouseStat
                 0 => {
                     stats.x += event.value;
                     stats.travel += event.value.unsigned_abs() as u64;
+                    if let Some(step) = jitter_step(&mut last_delta[0], event.value) {
+                        jitter_sum += step;
+                        jitter_samples += 1;
+                    }
                 }
                 1 => {
                     stats.y += event.value;
                     stats.travel += event.value.unsigned_abs() as u64;
+                    if let Some(step) = jitter_step(&mut last_delta[1], event.value) {
+                        jitter_sum += step;
+                        jitter_samples += 1;
+                    }
                 }
                 // REL_WHEEL / REL_WHEEL_HI_RES (vertical)
                 8 | 11 => {
@@ -308,7 +352,21 @@ pub fn mouse_stats_with_window(events: &[RawEvent], window_ms: i64) -> MouseStat
             _ => {}
         }
     }
+    stats.jitter = if jitter_samples == 0 {
+        0.0
+    } else {
+        jitter_sum as f64 / f64::from(jitter_samples)
+    };
+    stats.jitter_samples = jitter_samples;
     stats
+}
+
+/// Passo de jitter de um eixo: `|atual − anterior|`, ou `None` no primeiro
+/// evento do eixo. Atualiza o "anterior" para o próximo passo.
+fn jitter_step(last: &mut Option<i32>, value: i32) -> Option<u64> {
+    let step = last.map(|previous| (i64::from(value) - i64::from(previous)).unsigned_abs());
+    *last = Some(value);
+    step
 }
 
 #[cfg(test)]
@@ -479,6 +537,45 @@ mod tests {
         // an anomaly".
         assert_eq!(mouse_stats_with_window(&events, 0).window_ms, 5);
         assert_eq!(mouse_stats_with_window(&events, 9_999).window_ms, 500);
+    }
+
+    #[test]
+    fn jitter_is_the_mean_change_between_consecutive_deltas_of_one_axis() {
+        // X: 10 → 12 → 9. Passos: |12-10| = 2, |9-12| = 3. Média 2,5.
+        let events = vec![rel(0, 10, 1_000), rel(0, 12, 1_001), rel(0, 9, 1_002)];
+        let stats = mouse_stats(&events);
+        assert_eq!(stats.jitter_samples, 2);
+        assert!((stats.jitter - 2.5).abs() < f64::EPSILON, "{}", stats.jitter);
+        assert!(stats.jitter_label().contains("2.5"), "{}", stats.jitter_label());
+
+        // Um evento só por eixo não produz par: jitter zero, rótulo honesto.
+        let single = vec![rel(0, 10, 1_000), rel(1, -4, 1_001)];
+        let stats = mouse_stats(&single);
+        assert_eq!(stats.jitter_samples, 0);
+        assert_eq!(stats.jitter, 0.0);
+        assert!(stats.jitter_label().contains("precisa de dois eventos"));
+
+        // O eixo Y entra na mesma conta, separado do X.
+        let both = vec![rel(0, 10, 1_000), rel(1, 5, 1_001), rel(0, 10, 1_002), rel(1, 8, 1_003)];
+        let stats = mouse_stats(&both);
+        assert_eq!(stats.jitter_samples, 2);
+        // X: |10-10| = 0; Y: |8-5| = 3 → média 1,5.
+        assert!((stats.jitter - 1.5).abs() < f64::EPSILON, "{}", stats.jitter);
+    }
+
+    #[test]
+    fn mouse_apm_counts_only_button_presses_inside_the_trailing_minute() {
+        let events = vec![
+            key(0x110, 1, 1_000, 1),
+            key(0x110, 0, 1_010, 1),
+            key(0x110, 1, 50_000, 1),
+            // Um evento de eixo não conta como pressão.
+            rel(0, 5, 50_010),
+        ];
+        assert_eq!(mouse_apm(&events, 50_500), 2);
+        // A janela é [now-60s, now]: em 62 s a pressão de 1 s já saiu.
+        assert_eq!(mouse_apm(&events, 62_000), 1);
+        assert_eq!(mouse_apm(&[], 62_000), 0);
     }
 
     #[test]

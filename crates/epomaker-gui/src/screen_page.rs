@@ -217,6 +217,8 @@ pub(crate) struct ScreenPage {
     pub(crate) canvas_drag_from: Option<(u32, u32)>,
     /// "Limpar todos" armado espera o segundo gesto.
     pub(crate) canvas_clear: crate::screen_canvas::ClearAllGuard,
+    /// Quantos quadros o "gerar animação" pede; o teto real é da prancheta.
+    pub(crate) canvas_auto_count: usize,
     /// Renomeação pendente: caminho e texto editável.
     pub(crate) canvas_rename: Option<(PathBuf, String)>,
     /// Exclusão pendente, com confirmação.
@@ -297,6 +299,7 @@ impl Default for ScreenPage {
             canvas_preview_texture: None,
             canvas_drag_from: None,
             canvas_clear: crate::screen_canvas::ClearAllGuard::new(),
+            canvas_auto_count: 2,
             canvas_rename: None,
             canvas_delete: None,
             history: crate::widgets::canvas::History::new(8),
@@ -2324,6 +2327,82 @@ impl GuiApp {
                         if let Some(canvas) = self.pages.screen.canvas.as_mut() {
                             canvas.clear_frame();
                         }
+                        self.pages.screen.canvas_texture = None;
+                        self.pages.screen.canvas_preview_texture = None;
+                    }
+                    // 自动补帧 / 自动生成帧动画: rascunho, como todo o resto
+                    // da prancheta. O botão só existe com dois quadros, que é
+                    // o mínimo que o fornecedor exige para gerar animação.
+                    if ui
+                        .add_enabled(len >= 2, egui::Button::new("Auto-preencher quadro"))
+                        .on_disabled_hover_text(
+                            "precisa de um quadro seguinte: desenhe ou duplique um quadro depois \
+                             deste",
+                        )
+                        .on_hover_text("insere o quadro do meio entre este e o seguinte (rascunho)")
+                        .clicked()
+                    {
+                        let (ok, text) = match self.pages.screen.canvas.as_mut() {
+                            Some(canvas) => match canvas.auto_fill_frame() {
+                                Ok(at) => (
+                                    true,
+                                    format!(
+                                        "auto-preenchido: quadro {} é a interpolação deste com o \
+                                         seguinte (rascunho, nada enviado)",
+                                        at + 1
+                                    ),
+                                ),
+                                Err(error) => (false, format!("auto-preencher: {error}")),
+                            },
+                            None => (false, "a prancheta ainda não existe".to_string()),
+                        };
+                        self.pages.screen.canvas_note = Some((ok, text));
+                        self.pages.screen.canvas_texture = None;
+                        self.pages.screen.canvas_preview_texture = None;
+                    }
+                    ui.label(
+                        RichText::new("gerar")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    let mut auto_count = self.pages.screen.canvas_auto_count;
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut auto_count)
+                                .range(1..=16)
+                                .speed(1),
+                        )
+                        .on_hover_text("quantos quadros intermediários gerar")
+                        .changed()
+                    {
+                        self.pages.screen.canvas_auto_count = auto_count;
+                    }
+                    if ui
+                        .add_enabled(len >= 2, egui::Button::new("quadros automáticos"))
+                        .on_disabled_hover_text(
+                            "gerar animação exige ao menos dois quadros, como no fornecedor",
+                        )
+                        .on_hover_text(
+                            "cria N quadros entre o primeiro e o último, igualmente espaçados \
+                             (rascunho)",
+                        )
+                        .clicked()
+                    {
+                        let count = self.pages.screen.canvas_auto_count;
+                        let (ok, text) = match self.pages.screen.canvas.as_mut() {
+                            Some(canvas) => match canvas.auto_generate_frames(count) {
+                                Ok(inserted) => (
+                                    true,
+                                    format!(
+                                        "{inserted} quadro(s) gerado(s) entre o primeiro e o \
+                                         último (rascunho, nada enviado)"
+                                    ),
+                                ),
+                                Err(error) => (false, format!("gerar quadros: {error}")),
+                            },
+                            None => (false, "a prancheta ainda não existe".to_string()),
+                        };
+                        self.pages.screen.canvas_note = Some((ok, text));
                         self.pages.screen.canvas_texture = None;
                         self.pages.screen.canvas_preview_texture = None;
                     }
