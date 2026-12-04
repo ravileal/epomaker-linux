@@ -14,13 +14,13 @@
 //! ([`ClickBindError`] / [`MacroBindError`]) e carrega o motivo do codec; nada
 //! é arredondado para a função vizinha nem para "desabilitado".
 //!
-//! ## Recuo por arma (弹方案) continua aberto
+//! ## Recuo por arma (弹方案) mudou de lugar
 //!
-//! `ch585_codec::mouse_basic` monta as páginas `0x09`/`0x89` de 56 bytes
-//! (triplas `delay,x,y`), mas o codec **não** tem tabela arma→página nem o
-//! vínculo botão→recuo; `ButtonFunction` também não tem variante de recuo. Sem
-//! esses dois elos uma tela "por arma" seria invenção. [`recoil_gap_reason`]
-//! devolve o texto exato dessa lacuna medido no codec.
+//! A tabela de recuo (16 slots, páginas `0x09`/`0x89`, até 74 tiros por arma) e
+//! o vínculo botão→recuo (função tipo 22, `[0x16, método, arma, 0]`) agora têm
+//! tela própria na aba **Recuo**. Esta aba grava uma função por botão e não
+//! monta a tabela: [`recoil_pointer_note`] diz isso ao operador, sem repetir a
+//! lacuna que já foi fechada.
 
 use ch585_codec::buttons::{self, ButtonFunction, RemapError};
 use ch585_codec::macro_slots::MACRO_ID_MAX;
@@ -179,15 +179,16 @@ pub fn macro_bind(
         })
 }
 
-/// Por que a tela "por arma" (弹方案) não existe ainda.
+/// Onde fica o recuo por arma, e o que esta aba não faz.
 ///
-/// O bloco de páginas existe, o vínculo não: esta é a lacuna medida no codec,
-/// não uma decisão de produto.
-pub fn recoil_gap_reason() -> &'static str {
-    "弹方案 (recuo por arma): ch585_codec::mouse_basic monta as páginas 0x09/0x89 \
-     de 56 B (triplas delay,x,y), mas não tem tabela arma→página nem o vínculo \
-     botão→recuo; buttons::ButtonFunction não tem variante de recuo. Sem esses \
-     dois elos a GUI não inventa a tela por arma."
+/// A lacuna que existia ("não há tela por arma") foi fechada na aba Recuo;
+/// este texto só evita que o operador procure a tabela no lugar errado.
+pub fn recoil_pointer_note() -> &'static str {
+    "弹方案 (recuo por arma) tem tela própria na aba Recuo: 16 slots (枪械1..16), \
+     método 4 (sensível) / 6 (segurar) / 7 (alternar), até 74 tiros por arma — o limite \
+     é a leitura de 0x89, 4 páginas — e o vínculo botão→recuo pela função 22 \
+     [16, método, arma, 0]. Esta aba grava uma função por botão; a tabela em si se \
+     edita na aba Recuo."
 }
 
 #[cfg(test)]
@@ -250,11 +251,14 @@ mod tests {
     }
 
     #[test]
-    fn the_recoil_gap_names_the_page_builder_and_the_missing_weapon_link() {
-        let reason = recoil_gap_reason();
-        assert!(reason.contains("0x09/0x89"), "{reason}");
-        assert!(reason.contains("arma→página"), "{reason}");
-        assert!(reason.contains("botão→recuo"), "{reason}");
-        assert!(reason.contains("PARTIAL") || reason.contains("não inventa"));
+    fn the_recoil_note_points_at_the_screen_and_names_the_new_limit() {
+        let note = recoil_pointer_note();
+        assert!(note.contains("aba Recuo"), "{note}");
+        assert!(note.contains("枪械1..16"), "{note}");
+        assert!(note.contains("74 tiros"), "{note}");
+        assert!(note.contains("função 22"), "{note}");
+        assert!(note.contains("[16, método, arma, 0]"), "{note}");
+        // A lacuna antiga não é mais anunciada como aberta.
+        assert!(!note.contains("não existe"), "{note}");
     }
 }

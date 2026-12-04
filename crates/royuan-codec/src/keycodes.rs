@@ -45,6 +45,54 @@
 //! [`KeycodeError`]; nothing is rounded or clamped. `[0, 0, 0, 0]` is the dead
 //! key and is accepted by [`validate`] but is not a named entry.
 //!
+//! # Advanced key vocabulary
+//!
+//! The vendor's "Advanced Key Settings" page is a second, *parameterised*
+//! vocabulary: DKS, MT and TGL carry a layer, a time window and/or a target
+//! keycode, so they are not table entries — they are descriptors that fill one
+//! 4-byte slot. They live in [`AdvancedKey`], next to (not inside) [`KEYCODES`].
+//!
+//! Where each piece comes from:
+//!
+//! * The page numbers are the hub's unified keymap encoder: `_F` gives
+//!   `DKS: 8, MT: 9, TGL: 10` (`re/vendor/bundle.pretty.js:101200-101202`) and
+//!   `vF` writes `[page, param1, param2, param3]` into the slot
+//!   (`re/vendor/bundle.pretty.js:101208-101240`; DKS at `:101232`, TGL at
+//!   `:101236`, MT/CB/MPT at `:101230`).
+//! * MT's third parameter is the hold time in **10 ms units**:
+//!   `params: [holdAction, clickAction, max(1, round(holdTime / 10))]`
+//!   (`re/vendor/bundle.pretty.js:98578`) and read back as `param3 * 10`
+//!   (`:97818`). The vendor's UI range is 10..=1000 ms
+//!   (`holdTimeMin: 10, holdTimeMax: 1e3`, `:23263-23264`), default 400 ms
+//!   (`:23238`).
+//! * The layer field is the hub's four layer-switch keycodes
+//!   `Switch to layer 1..4` = `[8, 0, 4, 0..=3]`
+//!   (`re/vendor/bundle.pretty.js:40216-40240`), i.e. a 0-based layer index
+//!   0..=3. TGL is that keycode verbatim.
+//! * `Fn Lock` is `[10, 13, 0, 0]` and `Restore Key` is the vendor's `Reset`
+//!   keycode `[10, 2, 0, 0]` (`re/vendor/app_v4/resources/app/dist/js/index.e985458e.js:45`,
+//!   the driver's `s0` map; `re/vendor/bundle.pretty.js:39973` for `Reset`;
+//!   the `restoreKey` label is `re/vendor/bundle.pretty.js:6159`).
+//! * `System Key` is the `0x02` family `[0x02, 0x81..=0x83]`
+//!   (`systemKey` label `re/vendor/bundle.pretty.js:6168`) and an *extended*
+//!   key is a HID usage the 126-entry table does not name: `[0x00, 0, usage, 0]`.
+//!
+//! ## Tag-space note
+//!
+//! The page numbers 8/9/10 are the vendor's, but in *this* crate's byte-0 tag
+//! space they are already taken (`0x08` profile/layer switch, `0x09` macro
+//! slot, `0x0A` special code — see `KeySlot::encode` in `keymap.rs`). The hub
+//! resolves the clash per family (`resolveKeyType` falls back to `ZL[tag]`,
+//! `re/vendor/bundle.pretty.js:106793`); this crate cannot, so DKS and MT are
+//! written here under the two tags the gen2 table never assigns — `0x0B` and
+//! `0x0C` — and the vendor page each one corresponds to is exposed in
+//! [`ADVANCED_PAGES`]. TGL needs no alias: its vendor bytes `[8, 0, 4, layer]`
+//! are already distinct from every `0x08` entry in [`KEYCODES`] (those carry a
+//! non-zero byte 2 in 1..=4 and byte 3 == 0).
+//!
+//! Every [`AdvancedKey::frame`] is a **dry run**, like [`Keycode::frame`];
+//! no transport lives in this crate.
+//!
 //! # What this module does *not* do
 //!
 //! It does not touch HID. [`Keycode::frame`] builds the dry-run frame the CLI
@@ -351,6 +399,34 @@ pub enum KeycodeError {
         b3: u8,
         reason: &'static str,
     },
+
+    /// A parameter of an [`AdvancedKey`] fell outside the vendor's range.
+    #[error("advanced key field `{field}` = {value} is outside {range}")]
+    AdvancedOutOfRange {
+        field: &'static str,
+        value: u32,
+        range: &'static str,
+    },
+
+    /// A keycode whose 4-byte value cannot fit in a one-byte target field.
+    #[error(
+        "keycode `{0}` cannot be an advanced-key target: it needs one byte (HID usage, \
+         system code 0x81-0x83 or special code 0x01-0x18)"
+    )]
+    UnrepresentableTarget(&'static str),
+
+    /// Bytes that are not any [`AdvancedKey`] layout.
+    #[error(
+        "slot [{tag:#04x}, {b1:#04x}, {b2:#04x}, {b3:#04x}] is not an advanced key"
+    )]
+    UnknownAdvancedSlot { tag: u8, b1: u8, b2: u8, b3: u8 },
+
+    /// A `kind:params` text spec the CLI could not parse.
+    #[error(
+        "invalid advanced key spec `{0}`: expected dks:L:T:M, mt:L:T:M, tgl:L, \
+         fn-lock, restore-key, system-key:CODE or extended:USAGE"
+    )]
+    BadAdvancedSpec(String),
 }
 
 fn out(bytes: [u8; 4], reason: &'static str) -> KeycodeError {
@@ -521,6 +597,439 @@ pub fn validate(bytes: [u8; 4]) -> Result<(), KeycodeError> {
             b3,
             reason: "tag is not a firmware keycode tag",
         }),
+    }
+}
+
+/// Byte-0 tag used for the DKS slot (vendor page `0x08`).
+pub const ADVANCED_TAG_DKS: u8 = 0x0B;
+/// Byte-0 tag used for the MT slot (vendor page `0x09`).
+pub const ADVANCED_TAG_MT: u8 = 0x0C;
+/// Byte-0 tag used for the TGL slot — the layer-switch keycode's own tag.
+pub const ADVANCED_TAG_TGL: u8 = 0x08;
+
+/// `(kind, byte-0 tag this crate writes, vendor page in the hub encoder)`.
+///
+/// The two numbers agree for TGL only; see the tag-space note in the module
+/// docs. A writer that speaks the hub's page space translates with this table.
+pub const ADVANCED_PAGES: [(&str, u8, u8); 3] = [
+    ("dks", ADVANCED_TAG_DKS, 0x08),
+    ("mt", ADVANCED_TAG_MT, 0x09),
+    ("tgl", ADVANCED_TAG_TGL, 0x0A),
+];
+
+/// Lowest layer index an advanced key may name (the hub's `Switch to layer 1`).
+pub const ADVANCED_LAYER_MIN: u8 = 0;
+/// Highest layer index (the hub's `Switch to layer 4`).
+pub const ADVANCED_LAYER_MAX: u8 = 3;
+
+/// Shortest hold/tap window the vendor offers (`holdTimeMin: 10`).
+pub const ADVANCED_TIME_MIN_MS: u16 = 10;
+/// Longest hold/tap window (`holdTimeMax: 1e3`).
+pub const ADVANCED_TIME_MAX_MS: u16 = 1000;
+/// The wire unit of the time parameter: `max(1, round(ms / 10))`.
+pub const ADVANCED_TIME_STEP_MS: u16 = 10;
+
+const LAYER_RANGE: &str = "0-3";
+const TIME_RANGE: &str = "10-1000 ms in steps of 10";
+const TARGET_RANGE: &str = "0x01-0xE7 (special 0x01-0x18, HID usage 0x04-0xE7, system 0x81-0x83)";
+
+/// The one-byte target of a DKS/MT action.
+///
+/// The vendor addresses an advanced key's action with a single byte
+/// (`encodeAction`, `re/vendor/bundle.pretty.js:71367`; the layer keycode is
+/// `LT(layer, basicKey)` with `basicKey` in the low byte, `:29890`). A target
+/// is therefore accepted only when it collapses to one byte: a HID usage, a
+/// system code or a special code.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Target(u8);
+
+impl Target {
+    /// No action bound.
+    pub const NONE: Target = Target(0x00);
+
+    /// The raw byte.
+    pub fn code(self) -> u8 {
+        self.0
+    }
+
+    pub fn is_none(self) -> bool {
+        self.0 == 0
+    }
+
+    /// Accept any byte that can address one of the three one-byte spaces.
+    ///
+    /// Special codes run `0x01..=0x18` and HID usages `0x04..=0xE7`, so the
+    /// union is the single range `0x01..=0xE7`; `0x00` is "no action" and
+    /// `0xE8..=0xFF` addresses nothing.
+    pub fn new(code: u8) -> Result<Target, KeycodeError> {
+        if (0x01..=0xE7).contains(&code) {
+            Ok(Target(code))
+        } else {
+            Err(KeycodeError::AdvancedOutOfRange {
+                field: "target",
+                value: u32::from(code),
+                range: TARGET_RANGE,
+            })
+        }
+    }
+
+    /// A HID usage (`0x04..=0xE7`).
+    pub fn hid(usage: u8) -> Result<Target, KeycodeError> {
+        if (0x04..=0xE7).contains(&usage) {
+            Ok(Target(usage))
+        } else {
+            Err(KeycodeError::AdvancedOutOfRange {
+                field: "target",
+                value: u32::from(usage),
+                range: "HID usage 0x04-0xE7",
+            })
+        }
+    }
+
+    /// A system code (`0x81..=0x83`).
+    pub fn system(code: u8) -> Result<Target, KeycodeError> {
+        if (0x81..=0x83).contains(&code) {
+            Ok(Target(code))
+        } else {
+            Err(KeycodeError::AdvancedOutOfRange {
+                field: "target",
+                value: u32::from(code),
+                range: "system code 0x81-0x83",
+            })
+        }
+    }
+
+    /// A special code from the `0x0A` family (`0x01..=0x18`).
+    pub fn special(code: u8) -> Result<Target, KeycodeError> {
+        if (0x01..=0x18).contains(&code) {
+            Ok(Target(code))
+        } else {
+            Err(KeycodeError::AdvancedOutOfRange {
+                field: "target",
+                value: u32::from(code),
+                range: "special code 0x01-0x18",
+            })
+        }
+    }
+
+    /// The one-byte target of a named keycode, or a typed refusal.
+    ///
+    /// Only `[0x00, 0, usage, 0]`, `[0x02, code, 0, 0]` and `[0x0A, code, 0, 0]`
+    /// collapse to a byte; a combo, a 16-bit consumer usage, a mouse button or
+    /// an OLED class does not and is refused instead of being truncated.
+    pub fn from_keycode(keycode: &Keycode) -> Result<Target, KeycodeError> {
+        match keycode.bytes {
+            [0x00, 0x00, usage, 0x00] => Target::hid(usage),
+            [0x02, code, 0x00, 0x00] => Target::system(code),
+            [0x0A, code, 0x00, 0x00] => Target::special(code),
+            _ => Err(KeycodeError::UnrepresentableTarget(keycode.name)),
+        }
+    }
+
+    /// The named keycode this byte addresses, if the table has one.
+    pub fn keycode(self) -> Option<&'static Keycode> {
+        KEYCODES.iter().find(|keycode| match keycode.bytes {
+            [0x00, 0x00, usage, 0x00] => usage == self.0,
+            [0x02, code, 0x00, 0x00] | [0x0A, code, 0x00, 0x00] => code == self.0,
+            _ => false,
+        })
+    }
+}
+
+/// A parameterised key from the vendor's Advanced Key Settings page.
+///
+/// Each variant fills one 4-byte slot; [`AdvancedKey::encode`] is total for
+/// in-range values and refuses everything else with [`KeycodeError`].
+///
+/// | variant | bytes | fields |
+/// |---|---|---|
+/// | [`AdvancedKey::Dks`] | `[0x0B, layer, target, ms/10]` | layer 0-3, target byte, 10-1000 ms |
+/// | [`AdvancedKey::Mt`] | `[0x0C, layer, target, ms/10]` | layer 0-3, target byte, 10-1000 ms |
+/// | [`AdvancedKey::Tgl`] | `[0x08, 0x00, 0x04, layer]` | layer 0-3 |
+/// | [`AdvancedKey::FnLock`] | `[0x0A, 0x0D, 0x00, 0x00]` | — |
+/// | [`AdvancedKey::RestoreKey`] | `[0x0A, 0x02, 0x00, 0x00]` | — |
+/// | [`AdvancedKey::SystemKey`] | `[0x02, code, 0x00, 0x00]` | code 0x81-0x83 |
+/// | [`AdvancedKey::Extended`] | `[0x00, 0x00, usage, 0x00]` | HID usage 0x04-0xE7 |
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize)]
+pub enum AdvancedKey {
+    /// Dynamic Key Stroke, tap/hold double action: `target` fires on a tap and
+    /// keeps firing on a hold longer than `window_ms`.
+    Dks {
+        layer: u8,
+        target: Target,
+        window_ms: u16,
+    },
+    /// Hold/tap: `target` fires on tap, the hold branch acts on `layer` after
+    /// `hold_ms`.
+    Mt {
+        layer: u8,
+        target: Target,
+        hold_ms: u16,
+    },
+    /// Toggle layer `layer` — the vendor's `Switch to layer {layer+1}` keycode.
+    Tgl { layer: u8 },
+    /// `[0x0A, 0x0D, 0, 0]` — keep the Fn layer latched.
+    FnLock,
+    /// `[0x0A, 0x02, 0, 0]` — the vendor's `Reset` keycode, written by its
+    /// Restore Key button.
+    RestoreKey,
+    /// `[0x02, 0x81..=0x83, 0, 0]` — power, sleep, wake.
+    SystemKey { code: u8 },
+    /// `[0x00, 0, usage, 0]` — a HID usage the 126-entry table does not name.
+    Extended { usage: u8 },
+}
+
+impl AdvancedKey {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            AdvancedKey::Dks { .. } => "dks",
+            AdvancedKey::Mt { .. } => "mt",
+            AdvancedKey::Tgl { .. } => "tgl",
+            AdvancedKey::FnLock => "fn-lock",
+            AdvancedKey::RestoreKey => "restore-key",
+            AdvancedKey::SystemKey { .. } => "system-key",
+            AdvancedKey::Extended { .. } => "extended",
+        }
+    }
+
+    /// The vendor page this slot belongs to (`0x08` DKS, `0x09` MT, `0x0A` TGL),
+    /// or `None` for the four variants that are plain keycodes.
+    pub fn vendor_page(&self) -> Option<u8> {
+        match self {
+            AdvancedKey::Dks { .. } => Some(0x08),
+            AdvancedKey::Mt { .. } => Some(0x09),
+            AdvancedKey::Tgl { .. } => Some(0x0A),
+            _ => None,
+        }
+    }
+
+    /// The four bytes of the keymap slot, refusing anything out of range.
+    pub fn encode(&self) -> Result<[u8; 4], KeycodeError> {
+        match *self {
+            AdvancedKey::Dks {
+                layer,
+                target,
+                window_ms,
+            } => Ok([
+                ADVANCED_TAG_DKS,
+                check_layer(layer)?,
+                check_target(target)?,
+                check_time(window_ms, "window_ms")?,
+            ]),
+            AdvancedKey::Mt {
+                layer,
+                target,
+                hold_ms,
+            } => Ok([
+                ADVANCED_TAG_MT,
+                check_layer(layer)?,
+                check_target(target)?,
+                check_time(hold_ms, "hold_ms")?,
+            ]),
+            AdvancedKey::Tgl { layer } => {
+                Ok([ADVANCED_TAG_TGL, 0x00, 0x04, check_layer(layer)?])
+            }
+            AdvancedKey::FnLock => Ok([0x0A, 0x0D, 0x00, 0x00]),
+            AdvancedKey::RestoreKey => Ok([0x0A, 0x02, 0x00, 0x00]),
+            AdvancedKey::SystemKey { code } => {
+                Target::system(code)?;
+                Ok([0x02, code, 0x00, 0x00])
+            }
+            AdvancedKey::Extended { usage } => {
+                Target::hid(usage)?;
+                Ok([0x00, 0x00, usage, 0x00])
+            }
+        }
+    }
+
+    /// Rebuild the descriptor from its slot bytes.
+    pub fn decode(bytes: [u8; 4]) -> Result<AdvancedKey, KeycodeError> {
+        let [tag, b1, b2, b3] = bytes;
+        match (tag, b1, b2, b3) {
+            (ADVANCED_TAG_DKS, layer, target, units) => Ok(AdvancedKey::Dks {
+                layer: check_layer(layer)?,
+                target: Target::new(target)?,
+                window_ms: check_units(units, "window_ms")?,
+            }),
+            (ADVANCED_TAG_MT, layer, target, units) => Ok(AdvancedKey::Mt {
+                layer: check_layer(layer)?,
+                target: Target::new(target)?,
+                hold_ms: check_units(units, "hold_ms")?,
+            }),
+            // The layer-switch keycode, and nothing else, uses byte 2 == 0x04
+            // with byte 1 == 0 under tag 0x08.
+            (0x08, 0x00, 0x04, layer) => Ok(AdvancedKey::Tgl {
+                layer: check_layer(layer)?,
+            }),
+            (0x0A, 0x0D, 0x00, 0x00) => Ok(AdvancedKey::FnLock),
+            (0x0A, 0x02, 0x00, 0x00) => Ok(AdvancedKey::RestoreKey),
+            (0x02, code, 0x00, 0x00) => {
+                Target::system(code)?;
+                Ok(AdvancedKey::SystemKey { code })
+            }
+            (0x00, 0x00, usage, 0x00) => {
+                Target::hid(usage)?;
+                Ok(AdvancedKey::Extended { usage })
+            }
+            _ => Err(KeycodeError::UnknownAdvancedSlot { tag, b1, b2, b3 }),
+        }
+    }
+
+    /// Human-readable parameter line for the CLI.
+    pub fn detail(&self) -> String {
+        match *self {
+            AdvancedKey::Dks {
+                layer,
+                target,
+                window_ms,
+            } => format!("layer {layer}, target {:#04x}, window {window_ms} ms", target.code()),
+            AdvancedKey::Mt {
+                layer,
+                target,
+                hold_ms,
+            } => format!("layer {layer}, target {:#04x}, hold {hold_ms} ms", target.code()),
+            AdvancedKey::Tgl { layer } => format!("layer {layer}"),
+            AdvancedKey::FnLock => "no parameters".to_string(),
+            AdvancedKey::RestoreKey => "no parameters".to_string(),
+            AdvancedKey::SystemKey { code } => format!("system code {code:#04x}"),
+            AdvancedKey::Extended { usage } => format!("HID usage {usage:#04x}"),
+        }
+    }
+
+    /// Build the single-slot write frame — dry-run only, no transport.
+    ///
+    /// Same header shape as [`Keycode::frame`]: `0x0A` on gen2, `0x13` on
+    /// yc500, with the four slot bytes at offset 8.
+    pub fn frame(
+        &self,
+        family: Family,
+        profile: u8,
+        slot: u8,
+        os: Os,
+        apply: bool,
+    ) -> Result<Report, Error> {
+        let bytes = self.encode().map_err(|error| Error::Refused(error.to_string()))?;
+        match family {
+            Family::Gen2 => encode_single_slot_gen2(profile, slot, os, apply, KeySlot::Raw(bytes)),
+            Family::Yc500 => {
+                encode_single_slot_yc500(crate::keymap::LayerKind::Base, profile, slot, KeySlot::Raw(bytes))
+            }
+        }
+    }
+}
+
+fn check_layer(layer: u8) -> Result<u8, KeycodeError> {
+    if (ADVANCED_LAYER_MIN..=ADVANCED_LAYER_MAX).contains(&layer) {
+        Ok(layer)
+    } else {
+        Err(KeycodeError::AdvancedOutOfRange {
+            field: "layer",
+            value: u32::from(layer),
+            range: LAYER_RANGE,
+        })
+    }
+}
+
+fn check_target(target: Target) -> Result<u8, KeycodeError> {
+    if target.is_none() {
+        return Err(KeycodeError::AdvancedOutOfRange {
+            field: "target",
+            value: 0,
+            range: TARGET_RANGE,
+        });
+    }
+    Target::new(target.code())?;
+    Ok(target.code())
+}
+
+fn check_time(ms: u16, field: &'static str) -> Result<u8, KeycodeError> {
+    if !(ADVANCED_TIME_MIN_MS..=ADVANCED_TIME_MAX_MS).contains(&ms)
+        || ms % ADVANCED_TIME_STEP_MS != 0
+    {
+        return Err(KeycodeError::AdvancedOutOfRange {
+            field,
+            value: u32::from(ms),
+            range: TIME_RANGE,
+        });
+    }
+    Ok((ms / ADVANCED_TIME_STEP_MS) as u8)
+}
+
+fn check_units(units: u8, field: &'static str) -> Result<u16, KeycodeError> {
+    let ms = u16::from(units) * ADVANCED_TIME_STEP_MS;
+    check_time(ms, field)?;
+    Ok(ms)
+}
+
+fn parse_number<T: std::str::FromStr>(text: &str) -> Option<T> {
+    match text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+        Some(hex) => u32::from_str_radix(hex, 16)
+            .ok()
+            .and_then(|value| T::from_str(&value.to_string()).ok()),
+        None => text.parse::<T>().ok(),
+    }
+}
+
+impl std::str::FromStr for AdvancedKey {
+    type Err = KeycodeError;
+
+    /// `dks:LAYER:TARGET:MS`, `mt:LAYER:TARGET:MS`, `tgl:LAYER`,
+    /// `fn-lock`, `restore-key`, `system-key:CODE`, `extended:USAGE`.
+    /// Numbers accept `0x` prefixed hex.
+    fn from_str(spec: &str) -> Result<Self, Self::Err> {
+        let spec = spec.trim();
+        let mut parts = spec.split(':');
+        let head = parts.next().unwrap_or("").to_ascii_lowercase();
+        let bad = || KeycodeError::BadAdvancedSpec(spec.to_string());
+        let mut number = |what: &str| -> Result<u32, KeycodeError> {
+            parts
+                .next()
+                .and_then(parse_number::<u32>)
+                .ok_or_else(|| KeycodeError::BadAdvancedSpec(format!("{spec} (bad {what})")))
+        };
+        let key = match head.replace('_', "-").as_str() {
+            "dks" => {
+                let layer = u8::try_from(number("layer")?).map_err(|_| bad())?;
+                let target = u8::try_from(number("target")?).map_err(|_| bad())?;
+                let ms = u16::try_from(number("window_ms")?).map_err(|_| bad())?;
+                AdvancedKey::Dks {
+                    layer,
+                    target: Target::new(target)?,
+                    window_ms: ms,
+                }
+            }
+            "mt" => {
+                let layer = u8::try_from(number("layer")?).map_err(|_| bad())?;
+                let target = u8::try_from(number("target")?).map_err(|_| bad())?;
+                let ms = u16::try_from(number("hold_ms")?).map_err(|_| bad())?;
+                AdvancedKey::Mt {
+                    layer,
+                    target: Target::new(target)?,
+                    hold_ms: ms,
+                }
+            }
+            "tgl" | "toggle" => {
+                let layer = u8::try_from(number("layer")?).map_err(|_| bad())?;
+                AdvancedKey::Tgl { layer }
+            }
+            "fn-lock" | "fnlock" => AdvancedKey::FnLock,
+            "restore-key" | "restore" => AdvancedKey::RestoreKey,
+            "system-key" | "system" => {
+                let code = u8::try_from(number("code")?).map_err(|_| bad())?;
+                AdvancedKey::SystemKey { code }
+            }
+            "extended" | "ext" => {
+                let usage = u8::try_from(number("usage")?).map_err(|_| bad())?;
+                AdvancedKey::Extended { usage }
+            }
+            _ => return Err(bad()),
+        };
+        if parts.next().is_some() {
+            return Err(bad());
+        }
+        // Validate up front so `parse` and `encode` agree on what is accepted.
+        key.encode()?;
+        Ok(key)
     }
 }
 
@@ -710,5 +1219,328 @@ mod tests {
         let frame = sleep.frame(Family::Yc500, 1, 9, Os::Win, false).expect("frame");
         assert_eq!(frame[0], 0x13, "yc500 single-slot base opcode");
         assert_eq!(&frame[8..12], &[0x0A, 0x10, 0x01, 0x00]);
+    }
+
+    // ---- advanced key vocabulary ----
+
+    fn out_of_range(error: KeycodeError) -> (&'static str, u32) {
+        match error {
+            KeycodeError::AdvancedOutOfRange { field, value, .. } => (field, value),
+            other => panic!("expected AdvancedOutOfRange, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn advanced_layouts_are_exact() {
+        let cases: [(AdvancedKey, [u8; 4]); 7] = [
+            (
+                AdvancedKey::Dks {
+                    layer: 1,
+                    target: Target::hid(0x52).unwrap(),
+                    window_ms: 300,
+                },
+                [0x0B, 0x01, 0x52, 30],
+            ),
+            (
+                AdvancedKey::Mt {
+                    layer: 2,
+                    target: Target::special(0x0D).unwrap(),
+                    hold_ms: 400,
+                },
+                [0x0C, 0x02, 0x0D, 40],
+            ),
+            (AdvancedKey::Tgl { layer: 3 }, [0x08, 0x00, 0x04, 0x03]),
+            (AdvancedKey::FnLock, [0x0A, 0x0D, 0x00, 0x00]),
+            (AdvancedKey::RestoreKey, [0x0A, 0x02, 0x00, 0x00]),
+            (AdvancedKey::SystemKey { code: 0x81 }, [0x02, 0x81, 0x00, 0x00]),
+            (AdvancedKey::Extended { usage: 0x52 }, [0x00, 0x00, 0x52, 0x00]),
+        ];
+        for (key, bytes) in cases {
+            assert_eq!(key.encode().expect("encode"), bytes, "{:?}", key.kind());
+            assert_eq!(AdvancedKey::decode(bytes).expect("decode"), key);
+        }
+    }
+
+    #[test]
+    fn advanced_round_trips_on_the_boundaries() {
+        for layer in [ADVANCED_LAYER_MIN, 1, 2, ADVANCED_LAYER_MAX] {
+            let dks = AdvancedKey::Dks {
+                layer,
+                target: Target::hid(0x04).unwrap(),
+                window_ms: ADVANCED_TIME_MIN_MS,
+            };
+            assert_eq!(AdvancedKey::decode(dks.encode().unwrap()).unwrap(), dks);
+
+            let slow = AdvancedKey::Mt {
+                layer,
+                target: Target::hid(0xE7).unwrap(),
+                hold_ms: ADVANCED_TIME_MAX_MS,
+            };
+            assert_eq!(AdvancedKey::decode(slow.encode().unwrap()).unwrap(), slow);
+
+            let tgl = AdvancedKey::Tgl { layer };
+            assert_eq!(AdvancedKey::decode(tgl.encode().unwrap()).unwrap(), tgl);
+        }
+        for usage in [0x04u8, 0x45, 0xE7] {
+            let ext = AdvancedKey::Extended { usage };
+            assert_eq!(AdvancedKey::decode(ext.encode().unwrap()).unwrap(), ext);
+        }
+        for code in [0x81u8, 0x82, 0x83] {
+            let key = AdvancedKey::SystemKey { code };
+            assert_eq!(AdvancedKey::decode(key.encode().unwrap()).unwrap(), key);
+        }
+    }
+
+    #[test]
+    fn advanced_layer_accepts_0_and_3_and_refuses_4() {
+        let target = Target::hid(0x04).unwrap();
+        for layer in [0u8, 3] {
+            assert!(AdvancedKey::Dks {
+                layer,
+                target,
+                window_ms: 100
+            }
+            .encode()
+            .is_ok());
+            assert!(AdvancedKey::Mt {
+                layer,
+                target,
+                hold_ms: 100
+            }
+            .encode()
+            .is_ok());
+            assert!(AdvancedKey::Tgl { layer }.encode().is_ok());
+        }
+        let error = AdvancedKey::Tgl { layer: 4 }.encode().unwrap_err();
+        assert_eq!(out_of_range(error), ("layer", 4));
+        let error = AdvancedKey::Dks {
+            layer: 4,
+            target,
+            window_ms: 100,
+        }
+        .encode()
+        .unwrap_err();
+        assert_eq!(out_of_range(error), ("layer", 4));
+    }
+
+    #[test]
+    fn advanced_time_accepts_the_vendor_window_and_refuses_the_edges() {
+        let target = Target::hid(0x04).unwrap();
+        for ms in [10u16, 20, 500, 1000] {
+            assert!(AdvancedKey::Mt {
+                layer: 0,
+                target,
+                hold_ms: ms
+            }
+            .encode()
+            .is_ok());
+        }
+        for (ms, field) in [(9u16, "hold_ms"), (1001, "hold_ms"), (0, "hold_ms"), (405, "hold_ms")] {
+            let error = AdvancedKey::Mt {
+                layer: 0,
+                target,
+                hold_ms: ms,
+            }
+            .encode()
+            .unwrap_err();
+            assert_eq!(out_of_range(error), (field, u32::from(ms)));
+        }
+        // DKS uses the same window and reports its own field name.
+        let error = AdvancedKey::Dks {
+            layer: 0,
+            target,
+            window_ms: 1001,
+        }
+        .encode()
+        .unwrap_err();
+        assert_eq!(out_of_range(error), ("window_ms", 1001));
+        // The slot stores 10 ms units, so 1000 ms is the largest value that fits.
+        assert_eq!(
+            AdvancedKey::Mt {
+                layer: 0,
+                target,
+                hold_ms: 1000
+            }
+            .encode()
+            .unwrap()[3],
+            100
+        );
+    }
+
+    #[test]
+    fn advanced_target_accepts_one_byte_spaces_and_refuses_the_gaps() {
+        for bad in [0x00u8, 0xE8, 0xFF] {
+            let error = Target::new(bad).unwrap_err();
+            assert_eq!(out_of_range(error), ("target", u32::from(bad)));
+        }
+        for good in [0x01u8, 0x18, 0x19, 0x52, 0x80, 0x81, 0x83, 0xE7] {
+            assert_eq!(Target::new(good).unwrap().code(), good);
+        }
+        // The space-specific constructors keep their own bounds.
+        assert!(Target::hid(0x03).is_err());
+        assert!(Target::system(0x80).is_err());
+        assert!(Target::special(0x19).is_err());
+        // `Target::NONE` is never a legal DKS/MT action.
+        assert!(matches!(
+            AdvancedKey::Dks {
+                layer: 0,
+                target: Target::NONE,
+                window_ms: 100
+            }
+            .encode(),
+            Err(KeycodeError::AdvancedOutOfRange { field: "target", .. })
+        ));
+        assert!(matches!(
+            AdvancedKey::Mt {
+                layer: 0,
+                target: Target::NONE,
+                hold_ms: 100
+            }
+            .encode(),
+            Err(KeycodeError::AdvancedOutOfRange { field: "target", .. })
+        ));
+    }
+
+    #[test]
+    fn target_from_keycode_only_collapses_one_byte_keycodes() {
+        assert_eq!(
+            Target::from_keycode(lookup("Fn").unwrap()).unwrap().code(),
+            0x01
+        );
+        assert_eq!(
+            Target::from_keycode(lookup("System Wake").unwrap())
+                .unwrap()
+                .code(),
+            0x83
+        );
+        assert_eq!(
+            Target::from_keycode(lookup("Fn Lock").unwrap())
+                .unwrap()
+                .code(),
+            0x0D
+        );
+        // A combo, a 16-bit consumer usage and a mouse button do not fit in one
+        // byte and must be refused, not truncated.
+        for name in ["Mission Control (Mac)", "Volume Up", "Mouse Left", "OLED_WHEEL"] {
+            let keycode = lookup(name).unwrap();
+            match Target::from_keycode(keycode) {
+                Err(KeycodeError::UnrepresentableTarget(got)) => assert_eq!(got, name),
+                other => panic!("{name} should not collapse: {other:?}"),
+            }
+        }
+        assert_eq!(
+            Target::special(0x0D).unwrap().keycode().map(|k| k.name),
+            Some("Fn Lock")
+        );
+        assert_eq!(
+            Target::system(0x82).unwrap().keycode().map(|k| k.name),
+            Some("System Sleep")
+        );
+    }
+
+    #[test]
+    fn advanced_frame_is_the_single_slot_shape() {
+        let key = AdvancedKey::Mt {
+            layer: 1,
+            target: Target::hid(0x52).unwrap(),
+            hold_ms: 400,
+        };
+        let frame = key.frame(Family::Gen2, 0, 5, Os::Win, true).expect("frame");
+        assert_eq!(frame[0], 0x0A, "SET_KEYMATRIX");
+        assert_eq!(frame[1], 0, "profile");
+        assert_eq!(frame[2], 5, "slot");
+        assert_eq!(frame[5], 1, "apply");
+        assert_eq!(&frame[8..12], &[0x0C, 0x01, 0x52, 40]);
+        assert_eq!(hex(&frame[..8]), "0a 00 05 00 00 01 00 ef");
+
+        let yc = key.frame(Family::Yc500, 0, 0, Os::Win, false).expect("frame");
+        assert_eq!(yc[0], 0x13, "yc500 single-slot opcode");
+        assert_eq!(&yc[8..12], &[0x0C, 0x01, 0x52, 40]);
+
+        // A refused parameter never reaches the frame builder.
+        let bad = AdvancedKey::Tgl { layer: 9 };
+        assert!(bad.frame(Family::Gen2, 0, 0, Os::Win, true).is_err());
+    }
+
+    #[test]
+    fn advanced_decode_refuses_foreign_slots() {
+        for bytes in [
+            [0x03, 0x00, 0xE9, 0x00], // consumer
+            [0x0A, 0x01, 0x00, 0x00], // Fn, not Fn Lock
+            [0x08, 0x00, 0x01, 0x00], // Profile+
+            [0x0D, 0x00, 0x00, 0x00], // lighting
+            [0x0B, 0x04, 0x52, 0x1E], // DKS with layer 4
+            [0x02, 0x05, 0x00, 0x00], // tag 0x02 but not a system code
+        ] {
+            match AdvancedKey::decode(bytes) {
+                Err(KeycodeError::UnknownAdvancedSlot { .. })
+                | Err(KeycodeError::AdvancedOutOfRange { .. }) => {}
+                other => panic!("{bytes:?} should not decode: {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn advanced_spec_parses_the_cli_syntax() {
+        use std::str::FromStr;
+        assert_eq!(
+            AdvancedKey::from_str("dks:1:0x52:300").unwrap(),
+            AdvancedKey::Dks {
+                layer: 1,
+                target: Target::hid(0x52).unwrap(),
+                window_ms: 300
+            }
+        );
+        assert_eq!(
+            AdvancedKey::from_str("mt:3:13:1000").unwrap(),
+            AdvancedKey::Mt {
+                layer: 3,
+                target: Target::special(0x0D).unwrap(),
+                hold_ms: 1000
+            }
+        );
+        assert_eq!(
+            AdvancedKey::from_str("TGL:2").unwrap(),
+            AdvancedKey::Tgl { layer: 2 }
+        );
+        assert_eq!(
+            AdvancedKey::from_str("fn_lock").unwrap(),
+            AdvancedKey::FnLock
+        );
+        assert_eq!(
+            AdvancedKey::from_str("restore-key").unwrap(),
+            AdvancedKey::RestoreKey
+        );
+        assert_eq!(
+            AdvancedKey::from_str("system:0x81").unwrap(),
+            AdvancedKey::SystemKey { code: 0x81 }
+        );
+        assert_eq!(
+            AdvancedKey::from_str("ext:0x52").unwrap(),
+            AdvancedKey::Extended { usage: 0x52 }
+        );
+
+        for bad in [
+            "",
+            "dks:1:0x52",
+            "dks:4:0x52:300",
+            "mt:1:0x52:1001",
+            "tgl:4",
+            "system:0x80",
+            "nope:1",
+            "tgl:1:2",
+        ] {
+            assert!(
+                AdvancedKey::from_str(bad).is_err(),
+                "`{bad}` should not parse"
+            );
+        }
+    }
+
+    #[test]
+    fn advanced_pages_match_the_vendor_encoder() {
+        // `_F` / `vF`: DKS page 8, MT page 9, TGL page 10.
+        assert_eq!(ADVANCED_PAGES, [("dks", 0x0B, 8), ("mt", 0x0C, 9), ("tgl", 0x08, 10)]);
+        assert_eq!(AdvancedKey::FnLock.vendor_page(), None);
     }
 }

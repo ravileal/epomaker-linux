@@ -216,6 +216,24 @@ impl crate::magnetic_page::MagneticIo for NullIo {
     }
 }
 
+impl crate::recoil_page::RecoilIo for NullIo {
+    fn read_page(&mut self, _gun: u8, _page: u8) -> Result<[u8; REPORT_LEN], String> {
+        Err("dry-run não abre o dispositivo".to_string())
+    }
+    fn write_page(&mut self, _frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+        Err("dry-run não abre o dispositivo".to_string())
+    }
+    fn read_buttons(
+        &mut self,
+        _profile: u8,
+    ) -> Result<[ch585_codec::buttons::ButtonFunction; crate::remap_page::BUTTONS], String> {
+        Err("dry-run não abre o dispositivo".to_string())
+    }
+    fn write_button(&mut self, _frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+        Err("dry-run não abre o dispositivo".to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

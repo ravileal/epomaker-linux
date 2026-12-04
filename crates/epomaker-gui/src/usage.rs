@@ -1,12 +1,14 @@
 //! Curated HID usage catalog and the labels the UI shows for a slot.
 //!
-//! Only three kinds of value are offered for editing: a plain HID keyboard
-//! usage (`0x04..=0xE7`), a 16-bit consumer usage for media keys, and the
-//! all-zero "transparent" slot. Everything else the firmware may hold (macros,
-//! mouse buttons, combos) is *decoded* for display but never fabricated by the
-//! editor: the proven write path only carries 4 bytes, and offering a macro id
-//! there would be pretending to write something we never verified.
+//! Four kinds of value are offered for editing: a plain HID keyboard usage
+//! (`0x04..=0xE7`), a 16-bit consumer usage for media keys, an all-zero
+//! "transparent" slot, and — since the keycode picker landed — one of the 126
+//! named firmware keycodes of [`royuan_codec::keycodes`]. Everything else the
+//! firmware may hold (macros, combos, unnamed raw values) is *decoded* for
+//! display; the editor writes the 4 bytes it can name and refuses the rest
+//! instead of fabricating a value the proven path never carried.
 
+use royuan_codec::keycodes::{self, Keycode};
 use royuan_codec::keymap::KeySlot;
 
 /// One value the user can pick in the editor.
@@ -19,6 +21,9 @@ pub enum UsageCode {
     Hid(u8),
     /// Consumer page usage, e.g. `0x00E9` = Volume Increment.
     Consumer(u16),
+    /// One of the 126 named firmware keycodes: the four bytes are the table's,
+    /// byte for byte (`[0x0A, 0x01, 0x00, 0x00]` = Fn).
+    Keycode(&'static Keycode),
 }
 
 impl UsageCode {
@@ -28,6 +33,7 @@ impl UsageCode {
             UsageCode::Transparent => KeySlot::None,
             UsageCode::Hid(usage) => KeySlot::Hid { usage },
             UsageCode::Consumer(usage) => KeySlot::Consumer { usage },
+            UsageCode::Keycode(keycode) => KeySlot::Raw(keycode.bytes),
         }
     }
 
@@ -45,6 +51,7 @@ impl UsageCode {
             UsageCode::Consumer(usage) => consumer_name(usage)
                 .map(str::to_string)
                 .unwrap_or_else(|| format!("cons {usage:#06x}")),
+            UsageCode::Keycode(keycode) => keycode.name.to_string(),
         }
     }
 
@@ -54,6 +61,10 @@ impl UsageCode {
             UsageCode::Transparent => "transparente (00 00 00 00)".to_string(),
             UsageCode::Hid(usage) => format!("{} (HID {usage:#04x})", self.short()),
             UsageCode::Consumer(usage) => format!("{} (consumer {usage:#06x})", self.short()),
+            UsageCode::Keycode(keycode) => format!(
+                "{} (código {:02x} {:02x} {:02x} {:02x})",
+                keycode.name, keycode.bytes[0], keycode.bytes[1], keycode.bytes[2], keycode.bytes[3]
+            ),
         }
     }
 
@@ -64,7 +75,10 @@ impl UsageCode {
             KeySlot::None => Some(UsageCode::Transparent),
             KeySlot::Hid { usage } => Some(UsageCode::Hid(usage)),
             KeySlot::Consumer { usage } => Some(UsageCode::Consumer(usage)),
-            _ => None,
+            // O decode genérico chama `0A 01 00 00` de `Special(Fn)`; o editor
+            // usa o nome da tabela, que é o que o operador escolheu no seletor.
+            KeySlot::Raw(bytes) => keycodes::by_bytes(bytes).map(UsageCode::Keycode),
+            other => keycodes::by_bytes(other.encode()).map(UsageCode::Keycode),
         }
     }
 }
@@ -325,5 +339,26 @@ mod tests {
                 option.label
             );
         }
+    }
+
+    #[test]
+    fn a_named_firmware_keycode_keeps_its_four_bytes_and_its_name() {
+        let fn_key = keycodes::lookup("Fn").expect("Fn na tabela");
+        let code = UsageCode::Keycode(fn_key);
+        assert_eq!(code.bytes(), [0x0A, 0x01, 0x00, 0x00]);
+        assert_eq!(code.to_slot(), KeySlot::Raw([0x0A, 0x01, 0x00, 0x00]));
+        assert_eq!(code.short(), "Fn");
+        assert_eq!(code.full(), "Fn (código 0a 01 00 00)");
+        // O decode genérico chama isto de Special(Fn); o editor mantém o nome
+        // da tabela, que é o que o operador escolheu.
+        assert_eq!(
+            UsageCode::from_slot(KeySlot::decode(code.bytes())),
+            Some(code)
+        );
+        // Um valor cru que a tabela não nomeia continua sem expressão.
+        assert_eq!(
+            UsageCode::from_slot(KeySlot::Raw([0x0A, 0x19, 0x00, 0x00])),
+            None
+        );
     }
 }

@@ -2,41 +2,60 @@
 //!
 //! O editor do workspace só sabia escrever HID e consumer; o firmware também
 //! aceita códigos próprios (perfil, iluminação, troca de dispositivo, classe do
-//! OLED, botões de mouse). Este subcomando expõe a tabela de
-//! [`royuan_codec::keycodes`] e monta o frame de um slot **em dry-run**: nada é
+//! OLED, botões de mouse) e o vocabulário de **teclas avançadas** do fornecedor
+//! (DKS, MT, TGL, Fn Lock, Restore Key, System Key e teclas estendidas). Este
+//! subcomando expõe os dois: a tabela de [`royuan_codec::keycodes`] e as
+//! variantes parametrizadas de [`AdvancedKey`], sempre **em dry-run** — nada é
 //! enviado a dispositivo nenhum, não há `--yes`.
 //!
 //! ```text
-//! epomaker keycode list [--category firmware] [--json]
-//! epomaker keycode show NAME [--family gen2|yc500] [--profile N] [--slot N]
-//!                            [--os win|mac|android|ios] [--json]
+//! epomaker keycode list [--category firmware] [--advanced] [--json]
+//! epomaker keycode show NAME_OR_SPEC [--family gen2|yc500] [--profile N]
+//!                           [--slot N] [--os win|mac|android|ios] [--json]
+//! epomaker keycode advanced [--json]
 //! ```
 //!
-//! `show` usa a mesma escrita de um slot que o `apply` usa: `0x0A` no gen2
-//! (`[0x0A, profile, slot, 0, 0, apply, os, ck]`) e `0x13` no yc500.
+//! `show` aceita um nome da tabela (`Fn Lock`) ou uma spec de tecla avançada
+//! (`mt:1:0x52:400`, `tgl:2`, `restore-key`, ...). Usa a mesma escrita de um
+//! slot que o `apply` usa: `0x0A` no gen2 (`[0x0A, profile, slot, 0, 0, apply,
+//! os, ck]`) e `0x13` no yc500.
 
 use std::process::ExitCode;
+use std::str::FromStr;
 
-use royuan_codec::keycodes::{self, Category, Keycode};
+use royuan_codec::keycodes::{self, AdvancedKey, Category, Keycode, Target};
 use royuan_codec::{Family, Os};
 
 use crate::profile_cmd::{hex, has, option_value};
 
 pub const HELP: &str = "\
-epomaker keycode — tabela de keycodes de firmware do vendor (dry-run, sem HID)
+epomaker keycode — keycodes de firmware + teclas avançadas do vendor (dry-run, sem HID)
 
 USAGE:
-    epomaker keycode list [--category C] [--json]
-    epomaker keycode show NAME [--family gen2|yc500] [--profile N] [--slot N]
-                               [--os win|mac|android|ios] [--json]
+    epomaker keycode list [--category C] [--advanced] [--json]
+    epomaker keycode show NAME_OR_SPEC [--family gen2|yc500] [--profile N]
+                               [--slot N] [--os win|mac|android|ios] [--json]
+    epomaker keycode advanced [--json]
 
 Categorias: hid, system, consumer, mouse, firmware.
 
-    list   imprime cada keycode com categoria, tag, bytes e valor numérico.
-           --category filtra uma categoria.
-    show   resolve NAME (nome canônico ou alias, sem diferenciar caixa/espaço)
-           e imprime os 4 bytes do slot e o frame de escrita de um slot.
-           O frame é só impresso: este comando nunca abre o dispositivo.
+    list       imprime cada keycode com categoria, tag, bytes e valor numérico.
+               --category filtra uma categoria; --advanced lista as variantes
+               de tecla avançada em vez da tabela.
+    show       resolve NAME (nome canônico ou alias, sem diferenciar caixa/espaço)
+               ou uma SPEC de tecla avançada, e imprime os 4 bytes do slot e o
+               frame de escrita de um slot. O frame é só impresso: este comando
+               nunca abre o dispositivo.
+    advanced   lista as variantes avançadas com bytes, campos e página do vendor.
+
+SPECs de tecla avançada (números aceitam 0x):
+    dks:LAYER:TARGET:MS   DKS, tap-hold duplo   layer 0-3, MS 10-1000
+    mt:LAYER:TARGET:MS    MT, hold/tap          layer 0-3, MS 10-1000
+    tgl:LAYER             TGL, alterna a camada layer 0-3
+    fn-lock               Fn Lock               [0a 0d 00 00]
+    restore-key           Restore Key / Reset   [0a 02 00 00]
+    system-key:CODE       System Key            0x81-0x83
+    extended:USAGE        tecla estendida (HID) 0x04-0xE7
 
 O frame do gen2 é `0x0A` (SET_KEYMATRIX de um slot); o do yc500 é `0x13`.
 Um nome desconhecido ou um valor fora da faixa termina com código 1.
@@ -93,6 +112,13 @@ pub fn cli(args: &[String]) -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Some("advanced") => match advanced(&args[1..], json) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("erro: {error}");
+                ExitCode::FAILURE
+            }
+        },
         Some(other) => {
             eprintln!("subcomando desconhecido: `{other}`\n\n{HELP}");
             ExitCode::FAILURE
@@ -104,7 +130,32 @@ pub fn cli(args: &[String]) -> ExitCode {
     }
 }
 
+/// One representative value per advanced variant, in `kind` order. The CLI
+/// prints these so the GUI and the extractor have a byte for each shape.
+pub fn advanced_samples() -> Vec<AdvancedKey> {
+    vec![
+        AdvancedKey::Dks {
+            layer: 1,
+            target: Target::hid(0x52).expect("usage 0x52"),
+            window_ms: 300,
+        },
+        AdvancedKey::Mt {
+            layer: 1,
+            target: Target::hid(0x52).expect("usage 0x52"),
+            hold_ms: 400,
+        },
+        AdvancedKey::Tgl { layer: 2 },
+        AdvancedKey::FnLock,
+        AdvancedKey::RestoreKey,
+        AdvancedKey::SystemKey { code: 0x81 },
+        AdvancedKey::Extended { usage: 0x52 },
+    ]
+}
+
 fn list(args: &[String], json: bool) -> Result<(), String> {
+    if has(args, "--advanced") {
+        return advanced(args, json);
+    }
     let filter = match option_value(args, "--category") {
         None => None,
         Some(text) => Some(
@@ -154,13 +205,104 @@ fn list(args: &[String], json: bool) -> Result<(), String> {
     Ok(())
 }
 
+fn advanced(_args: &[String], json: bool) -> Result<(), String> {
+    let rows: Vec<(AdvancedKey, [u8; 4])> = advanced_samples()
+        .into_iter()
+        .map(|key| {
+            let bytes = key
+                .encode()
+                .map_err(|error| format!("amostra de `{}` inválida: {error}", key.kind()))?;
+            Ok((key, bytes))
+        })
+        .collect::<Result<_, String>>()?;
+
+    if json {
+        let payload: Vec<serde_json::Value> = rows
+            .iter()
+            .map(|(key, bytes)| {
+                serde_json::json!({
+                    "kind": key.kind(),
+                    "bytes": bytes,
+                    "detail": key.detail(),
+                    "vendor_page": key.vendor_page().map(|page| format!("{page:#04x}")),
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&payload).map_err(|error| error.to_string())?
+        );
+        return Ok(());
+    }
+
+    println!("{:<12} {:<14} {:<7} DETAIL", "KIND", "BYTES", "PAGE");
+    for (key, bytes) in &rows {
+        println!(
+            "{:<12} {:<14} {:<7} {}",
+            key.kind(),
+            hex(bytes),
+            key.vendor_page()
+                .map(|page| format!("{page:#04x}"))
+                .unwrap_or_else(|| "-".to_string()),
+            key.detail()
+        );
+    }
+    println!("\n{} variante(s) avançada(s)", rows.len());
+    Ok(())
+}
+
+fn print_advanced(
+    key: &AdvancedKey,
+    bytes: [u8; 4],
+    family: Family,
+    profile: u8,
+    slot: u8,
+    os: Os,
+    apply: bool,
+    json: bool,
+) -> Result<(), String> {
+    let frame = key
+        .frame(family, profile, slot, os, apply)
+        .map_err(|error| error.to_string())?;
+    if json {
+        let payload = serde_json::json!({
+            "kind": key.kind(),
+            "detail": key.detail(),
+            "advanced": true,
+            "bytes": bytes,
+            "vendor_page": key.vendor_page().map(|page| format!("{page:#04x}")),
+            "family": family.name(),
+            "profile": profile,
+            "slot": slot,
+            "os": os.code(),
+            "apply": apply,
+            "frame": frame.to_vec(),
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&payload).map_err(|error| error.to_string())?
+        );
+        return Ok(());
+    }
+    println!("kind:     {}", key.kind());
+    println!("detail:   {}", key.detail());
+    println!(
+        "slot:     [{}]  página do vendor {}",
+        hex(&bytes),
+        key.vendor_page()
+            .map(|page| format!("{page:#04x}"))
+            .unwrap_or_else(|| "—".to_string())
+    );
+    println!("family:   {}", family.name());
+    println!("dry-run:  frame {}", hex(&frame));
+    Ok(())
+}
+
 fn show(args: &[String], json: bool) -> Result<(), String> {
     let name = args
         .iter()
-        .find(|arg| !arg.starts_with("--"))
-        .ok_or_else(|| "show exige um NAME".to_string())?;
-    let keycode = keycodes::lookup(name).map_err(|error| error.to_string())?;
-    keycodes::validate(keycode.bytes).map_err(|error| error.to_string())?;
+        .find(|arg| !arg.starts_with("--") && !is_option_value(args, arg))
+        .ok_or_else(|| "show exige um NAME ou uma SPEC".to_string())?;
 
     let family = match option_value(args, "--family") {
         None => Family::Gen2,
@@ -174,6 +316,22 @@ fn show(args: &[String], json: bool) -> Result<(), String> {
     let slot = number(args, "--slot")?.unwrap_or(0);
     let apply = !has(args, "--stage");
 
+    // A spec (`mt:1:0x52:400`) wins; a table name falls back to the 126-entry
+    // lookup. `Fn Lock` is a table name and fails the spec parser, which is
+    // exactly the fallback order we want — but an out-of-range spec must
+    // report its own reason instead of "unknown keycode".
+    match AdvancedKey::from_str(name) {
+        Ok(key) => {
+            let bytes = key.encode().map_err(|error| error.to_string())?;
+            return print_advanced(&key, bytes, family, profile, slot, os, apply, json);
+        }
+        Err(error) if looks_advanced(name) => return Err(error.to_string()),
+        Err(_) => {}
+    }
+
+    let keycode = keycodes::lookup(name).map_err(|error| error.to_string())?;
+    keycodes::validate(keycode.bytes).map_err(|error| error.to_string())?;
+
     let frame = keycode
         .frame(family, profile, slot, os, apply)
         .map_err(|error| error.to_string())?;
@@ -186,6 +344,7 @@ fn show(args: &[String], json: bool) -> Result<(), String> {
             "tag": format!("{:#04x}", keycode.tag()),
             "bytes": keycode.bytes,
             "value": keycode.value(),
+            "advanced": false,
             "family": family.name(),
             "profile": profile,
             "slot": slot,
@@ -217,6 +376,47 @@ fn show(args: &[String], json: bool) -> Result<(), String> {
     println!("family:   {}", family.name());
     println!("dry-run:  frame {}", hex(&frame));
     Ok(())
+}
+
+/// Does this argument start with an advanced-key kind? Used to surface a typed
+/// range error instead of falling back to "unknown keycode name".
+fn looks_advanced(spec: &str) -> bool {
+    let head = spec
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .replace('_', "-");
+    matches!(
+        head.as_str(),
+        "dks"
+            | "mt"
+            | "tgl"
+            | "toggle"
+            | "fn-lock"
+            | "fnlock"
+            | "restore-key"
+            | "restore"
+            | "system-key"
+            | "system"
+            | "extended"
+            | "ext"
+    )
+}
+
+/// Is `arg` the value that follows an option flag (`--slot 5`)? The first
+/// non-flag argument of `show` is the name, not the `5`.
+fn is_option_value(args: &[String], arg: &str) -> bool {
+    match args.iter().position(|candidate| candidate == arg) {
+        None | Some(0) => false,
+        Some(index) => {
+            let previous = &args[index - 1];
+            matches!(
+                previous.as_str(),
+                "--family" | "--os" | "--profile" | "--slot" | "--category"
+            )
+        }
+    }
 }
 
 #[cfg(test)]
@@ -254,5 +454,77 @@ mod tests {
     #[test]
     fn unknown_name_is_an_error() {
         assert!(keycodes::lookup("definitely not a key").is_err());
+    }
+
+    #[test]
+    fn advanced_samples_cover_every_variant_and_encode() {
+        let samples = advanced_samples();
+        assert_eq!(samples.len(), 7);
+        let mut kinds: Vec<&str> = samples.iter().map(|key| key.kind()).collect();
+        kinds.sort_unstable();
+        kinds.dedup();
+        assert_eq!(kinds.len(), 7, "one sample per variant");
+        for key in &samples {
+            let bytes = key.encode().expect("sample encodes");
+            assert_eq!(AdvancedKey::decode(bytes).expect("round trip"), *key);
+        }
+    }
+
+    #[test]
+    fn advanced_samples_have_the_documented_bytes() {
+        let by_kind = |kind: &str| {
+            advanced_samples()
+                .into_iter()
+                .find(|key| key.kind() == kind)
+                .expect(kind)
+                .encode()
+                .expect("encode")
+        };
+        assert_eq!(by_kind("dks"), [0x0B, 0x01, 0x52, 30]);
+        assert_eq!(by_kind("mt"), [0x0C, 0x01, 0x52, 40]);
+        assert_eq!(by_kind("tgl"), [0x08, 0x00, 0x04, 0x02]);
+        assert_eq!(by_kind("fn-lock"), [0x0A, 0x0D, 0x00, 0x00]);
+        assert_eq!(by_kind("restore-key"), [0x0A, 0x02, 0x00, 0x00]);
+        assert_eq!(by_kind("system-key"), [0x02, 0x81, 0x00, 0x00]);
+        assert_eq!(by_kind("extended"), [0x00, 0x00, 0x52, 0x00]);
+    }
+
+    #[test]
+    fn show_accepts_the_spec_syntax_and_refuses_the_bad_one() {
+        let key = AdvancedKey::from_str("mt:1:0x52:400").expect("spec");
+        let frame = key.frame(Family::Gen2, 0, 3, Os::Win, true).expect("frame");
+        assert_eq!(frame[0], 0x0A);
+        assert_eq!(frame[2], 3);
+        assert_eq!(&frame[8..12], &[0x0C, 0x01, 0x52, 40]);
+
+        assert!(AdvancedKey::from_str("mt:1:0x52:1001").is_err());
+        assert!(AdvancedKey::from_str("tgl:4").is_err());
+        // A table name is not a spec, so `show` falls back to the table.
+        assert!(AdvancedKey::from_str("Fn Lock").is_err());
+        assert!(keycodes::lookup("Fn Lock").is_ok());
+    }
+
+    #[test]
+    fn option_values_are_not_read_as_the_name() {
+        let args: Vec<String> = ["--slot", "5", "tgl:1"]
+            .iter()
+            .map(|arg| arg.to_string())
+            .collect();
+        assert!(is_option_value(&args, "5"));
+        assert!(!is_option_value(&args, "tgl:1"));
+        assert!(!is_option_value(&args, "--slot"));
+    }
+
+    #[test]
+    fn an_out_of_range_spec_keeps_its_own_reason() {
+        // `show` must print the range error, not "unknown keycode name".
+        let error = AdvancedKey::from_str("mt:1:0x52:1001").expect_err("1001 ms is out of range");
+        assert!(error.to_string().contains("hold_ms"), "{error}");
+        assert!(looks_advanced("mt:1:0x52:1001"));
+        assert!(looks_advanced("system-key:0x80"));
+        // A table name is not treated as an advanced kind.
+        assert!(!looks_advanced("Fn Lock"));
+        assert!(!looks_advanced("System Power"));
+        assert!(!looks_advanced("Fn"));
     }
 }

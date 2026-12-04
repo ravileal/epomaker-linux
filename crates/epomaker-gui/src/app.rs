@@ -25,6 +25,7 @@ use crate::macros::{MacroOutcome, MacroWritePlan};
 use crate::magnetic_page::{MagneticOutcome, MagneticPlan};
 use crate::mouse::{self, Field, MouseOutcome, MousePlan, MouseSnapshot};
 use crate::mouse_page::{mouse_field_name_pt, MouseView};
+use crate::recoil_page::{RecoilOutcome, RecoilPlan};
 use crate::remap_page::{RemapOutcome, RemapPlan};
 use crate::screen_page::sample_count;
 use crate::screen::{CancelToken, LoadedImage, ScreenOutcome, ScreenPlan, SimpleCommand};
@@ -60,6 +61,7 @@ pub enum Selection {
 pub(crate) enum Tab {
     Keymap,
     Mouse,
+    Recoil,
     Remap,
     KeyTest,
     MouseTest,
@@ -77,9 +79,10 @@ pub(crate) enum Tab {
 impl Tab {
     /// Sidebar order: keyboards first, then the verified and unverified tool
     /// screens, then the reference pages.
-    const NAV: [Tab; 14] = [
+    const NAV: [Tab; 15] = [
         Tab::Keymap,
         Tab::Mouse,
+        Tab::Recoil,
         Tab::Remap,
         Tab::KeyTest,
         Tab::MouseTest,
@@ -98,6 +101,7 @@ impl Tab {
         match self {
             Tab::Keymap => "Teclado",
             Tab::Mouse => "Mouse",
+            Tab::Recoil => "Recuo",
             Tab::Remap => "Remapeamento",
             Tab::KeyTest => "Teste de teclado",
             Tab::MouseTest => "Teste de mouse",
@@ -117,6 +121,7 @@ impl Tab {
         match self {
             Tab::Keymap | Tab::KeyTest => Icon::Keyboard,
             Tab::Mouse | Tab::MouseTest | Tab::Remap => Icon::Mouse,
+            Tab::Recoil => Icon::Macro,
             Tab::Macro => Icon::Macro,
             Tab::Fn => Icon::Fn,
             // The closest existing mark: a power symbol, the light on/off.
@@ -135,6 +140,7 @@ impl Tab {
         match self {
             Tab::Keymap => "Teclado · layout",
             Tab::Mouse => "Dispositivo · mouse",
+            Tab::Recoil => "Dispositivo · recuo por arma",
             Tab::Remap => "Dispositivo · remapeamento de botões",
             Tab::KeyTest => "Dispositivo · teste de teclado",
             Tab::MouseTest => "Dispositivo · teste de mouse",
@@ -158,6 +164,7 @@ impl Tab {
                 | Tab::Fn
                 | Tab::Light
                 | Tab::Mouse
+                | Tab::Recoil
                 | Tab::Remap
                 | Tab::Calibration
                 | Tab::Settings
@@ -184,6 +191,8 @@ pub(crate) enum ConfirmAction {
     Calibration(CalibrationPlan),
     /// One mouse button (`SET_BUTTON`), through the shared write engine.
     Remap(RemapPlan),
+    /// A recoil table and, when bound, the button that fires it.
+    Recoil(RecoilPlan),
     DeleteMacro {
         slot: u8,
     },
@@ -226,6 +235,9 @@ pub(crate) enum Msg {
     CalibrationSent(Result<(CalibrationOutcome, CalibrationPlan), String>),
     RemapRead(Result<[ch585_codec::buttons::ButtonFunction; crate::remap_page::BUTTONS], String>),
     RemapWritten(Result<(RemapOutcome, RemapPlan), String>),
+    /// A `0x89` read of one gun's recoil table.
+    RecoilRead(Result<(u8, Vec<ch585_codec::recoil::Bullet>), String>),
+    RecoilWritten(Result<(RecoilOutcome, RecoilPlan), String>),
     ScreenSent(Result<ScreenOutcome, String>),
     BackedUp(Result<BackupSummary, String>),
     Previewed(Result<RestorePreview, String>),
@@ -345,6 +357,7 @@ pub(crate) struct Pages {
     pub(crate) fn_page: crate::fn_page::FnPage,
     pub(crate) light: crate::light_page::LightPage,
     pub(crate) mouse: crate::mouse_page::MousePage,
+    pub(crate) recoil: crate::recoil_page::RecoilPage,
     pub(crate) remap: crate::remap_page::RemapPage,
     pub(crate) keytest: crate::keytest_page::KeyTestPage,
     pub(crate) mousetest: crate::mousetest_page::MouseTestPage,
@@ -473,6 +486,7 @@ impl GuiApp {
                 "fn" => Tab::Fn,
                 "luz" | "light" | "iluminacao" | "iluminação" => Tab::Light,
                 "mouse" => Tab::Mouse,
+                "recuo" | "recoil" | "arma" => Tab::Recoil,
                 "remapeamento" | "remap" | "botoes" | "botões" => Tab::Remap,
                 "calibracao" | "calibração" | "calibration" | "curso" => Tab::Calibration,
                 "keytest" | "teste-teclado" => Tab::KeyTest,
@@ -1316,6 +1330,11 @@ impl GuiApp {
                  confirmação única e dry-run por padrão."
             }
             Tab::Mouse => "CH585: 14 ajustes, um frame por escrita, releitura comparada.",
+            Tab::Recoil => {
+                "Recuo por arma: 16 slots (枪械1..16), triplas atraso/x/y editáveis e \
+                 arrastáveis, 74 tiros no máximo porque é o que a leitura devolve; o envio \
+                 (0x09 por página + SET_BUTTON tipo 22) só sai pela confirmação."
+            }
             Tab::Remap => {
                 "Remapeamento de botões: os 16 botões do mouse, a função de cada um e o frame \
                  SET_BUTTON exato — GET, SET, GET e comparação."
@@ -1415,6 +1434,7 @@ impl GuiApp {
             ConfirmAction::Light(plan) => self.execute_light_plan(plan),
             ConfirmAction::Calibration(plan) => self.execute_calibration_plan(plan),
             ConfirmAction::Remap(plan) => self.execute_remap_write(plan),
+            ConfirmAction::Recoil(plan) => self.execute_recoil_write(plan),
             ConfirmAction::DeleteMacro { slot } => match self.forget_macro(slot) {
                 Ok(text) => self.note(true, text),
                 Err(error) => self.note(false, error),
@@ -1524,6 +1544,7 @@ impl eframe::App for GuiApp {
                         Tab::Fn => self.show_fn_page(ui),
                         Tab::Light => self.show_light(ui),
                         Tab::Mouse => self.show_mouse(ui),
+                        Tab::Recoil => self.show_recoil(ui),
                         Tab::Remap => self.show_remap(ui),
                         Tab::KeyTest => self.show_keytest(ui),
                         Tab::MouseTest => self.show_mousetest(ui),

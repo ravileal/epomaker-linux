@@ -89,6 +89,7 @@ mod tests {
             Tab::Macro,
             Tab::Fn,
             Tab::Mouse,
+            Tab::Recoil,
             Tab::Remap,
             Tab::Calibration,
             Tab::Settings,
@@ -97,7 +98,7 @@ mod tests {
         ] {
             assert!(tab.is_unverified(), "{} deveria estar marcada", tab.label());
         }
-        // The sidebar shows all fourteen sections, in order, once each.
+        // The sidebar shows all fifteen sections, in order, once each.
         let mut labels: Vec<&str> = Tab::NAV.iter().map(|tab| tab.label()).collect();
         labels.dedup();
         assert_eq!(
@@ -105,6 +106,7 @@ mod tests {
             [
                 "Teclado",
                 "Mouse",
+                "Recuo",
                 "Remapeamento",
                 "Teste de teclado",
                 "Teste de mouse",
@@ -159,7 +161,15 @@ mod tests {
         assert!(Tab::NAV.contains(&Tab::Calibration));
         assert_eq!(Tab::Remap.icon(), Icon::Mouse);
         assert_eq!(Tab::Calibration.icon(), Icon::Fn);
-        assert_eq!(Tab::NAV.len(), 14, "doze antigas + Remapeamento + Calibração");
+        // A tela de recuo entrou depois do Mouse e usa um ícone existente.
+        assert!(Tab::NAV.contains(&Tab::Recoil));
+        assert_eq!(Tab::Recoil.icon(), Icon::Macro);
+        assert!(Tab::Recoil.is_unverified());
+        assert_eq!(
+            Tab::NAV.len(),
+            15,
+            "doze antigas + Recuo + Remapeamento + Calibração"
+        );
         // The two observation pages never name a write engine (the test body
         // itself names the forbidden strings, so only the page code is read).
         let raw = include_str!("keytest_page.rs")
@@ -1048,6 +1058,30 @@ mod tests {
         // O menu não altera nada sem um clique: copiar/colar só pelo menu.
         assert_eq!(app.pages.keyboard.slot_clipboard, None);
         assert!(app.pages.keyboard.layer.is_some());
+    }
+
+    /// O seletor de keycodes grava pelo caminho existente: o valor escolhido
+    /// vira o `after` de quatro bytes do plano de slot, e a confirmação é a
+    /// mesma de sempre (dry-run por padrão).
+    #[test]
+    fn a_named_keycode_becomes_the_four_byte_slot_plan() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Keymap;
+        app.preload_capture(0);
+        app.select_slot(1);
+        let fn_key = royuan_codec::keycodes::lookup("Fn").expect("Fn no catálogo");
+        app.pages.keyboard.choice = UsageCode::Keycode(fn_key);
+        app.open_confirm_for_slot();
+        let confirmed = app.confirm.take().expect("o diálogo abriu");
+        match confirmed.plan() {
+            ConfirmAction::Slot(plan) => {
+                assert_eq!(plan.after, [0x0A, 0x01, 0x00, 0x00]);
+                assert_eq!(plan.slot, 1);
+                assert!(plan.dry_run, "o fixture não escreve de verdade");
+            }
+            other => panic!("esperava um plano de slot, veio {other:?}"),
+        }
     }
 
 }

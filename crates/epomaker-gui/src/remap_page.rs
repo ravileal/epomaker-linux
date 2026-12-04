@@ -951,7 +951,7 @@ impl GuiApp {
                 });
                 ui.add_space(4.0);
                 ui.label(
-                    RichText::new(click_assist::recoil_gap_reason())
+                    RichText::new(click_assist::recoil_pointer_note())
                         .size(theme.type_scale.small)
                         .color(p.warn),
                 );

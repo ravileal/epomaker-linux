@@ -152,6 +152,8 @@ pub(crate) enum PlanKind<'a> {
     Calibration,
     /// One mouse button (`SET_BUTTON 0x00`), through the shared write engine.
     Remap,
+    /// One recoil table (`SET_RECOIL_MACRO 0x09` + the `SET_BUTTON` bind).
+    Recoil,
 }
 
 impl PlanKind<'_> {
@@ -191,7 +193,8 @@ pub(crate) fn can_send(
         | PlanKind::Restore
         | PlanKind::Magnetic
         | PlanKind::Calibration
-        | PlanKind::Remap => Ok(()),
+        | PlanKind::Remap
+        | PlanKind::Recoil => Ok(()),
     }
 }
 

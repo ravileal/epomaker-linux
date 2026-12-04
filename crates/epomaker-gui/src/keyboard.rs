@@ -3,8 +3,10 @@
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use crate::keycode_picker;
 use crate::switch_type::{self, SwitchCatalog, SwitchKind};
 use crate::widgets::canvas;
+use royuan_codec::keycodes::Category;
 
 /// The four tabs under the keyboard, in the vendor app's order and wording.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -317,6 +319,14 @@ pub(crate) struct KeyboardPage {
     pub(crate) selected_slot: Option<u8>,
     pub(crate) choice: UsageCode,
     pub(crate) keycode_input: String,
+    /// Busca do seletor de keycodes de firmware (nome ou apelido).
+    pub(crate) keycode_query: String,
+    /// Filtro de categoria do seletor; `None` = todas.
+    pub(crate) keycode_category: Option<Category>,
+    /// Código de 4 bytes digitado à mão (`0a 01 00 00`).
+    pub(crate) keycode_bytes: String,
+    /// Recusa tipada do seletor (fora de faixa, nome desconhecido).
+    pub(crate) keycode_error: Option<String>,
     pub(crate) last_write: Option<WriteReport>,
     pub(crate) sample_loaded: bool,
     /// Coloração por tipo de switch ligada (o registro é a única fonte).
@@ -359,6 +369,10 @@ impl Default for KeyboardPage {
             selected_slot: None,
             choice: UsageCode::Transparent,
             keycode_input: String::new(),
+            keycode_query: String::new(),
+            keycode_category: None,
+            keycode_bytes: String::new(),
+            keycode_error: None,
             last_write: None,
             sample_loaded: false,
             switch_tint: true,
@@ -1069,13 +1083,203 @@ impl GuiApp {
                     ui.label(
                         RichText::new(
                             "este slot guarda um valor que o editor não produz (macro, \
-                             combo, mouse); escolher uma tecla abaixo o substitui.",
+                             combo, mouse ou código cru sem nome no catálogo); escolher uma \
+                             tecla abaixo o substitui.",
                         )
                         .size(theme.type_scale.small)
                         .color(p.warn),
                     );
                 }
             });
+        ui.add_space(10.0);
+
+        // ------------------------------------------- keycodes de firmware
+        {
+            let kb = &mut self.pages.keyboard;
+            egui::CollapsingHeader::new(
+                RichText::new(format!(
+                    "Keycodes de firmware ({} entradas do fornecedor)",
+                    keycode_picker::CATALOG_LEN
+                ))
+                .size(theme.type_scale.body),
+            )
+            .id_salt("keycodes-firmware")
+            .default_open(false)
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new(
+                        "as 126 entradas de royuan_codec::keycodes — as mesmas que o firmware \
+                         grava para luz, perfil, troca de dispositivo, mouse e OLED. O catálogo \
+                         básico acima continua sendo HID/consumer.",
+                    )
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("categoria")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.selectable_value(&mut kb.keycode_category, None, "todas");
+                    for category in keycode_picker::CATEGORIES {
+                        ui.selectable_value(
+                            &mut kb.keycode_category,
+                            Some(category),
+                            keycode_picker::category_label(category),
+                        );
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("buscar")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut kb.keycode_query)
+                            .hint_text("volume, bluetooth, fn, 鼠标左键")
+                            .desired_width(260.0),
+                    );
+                });
+                let matches = keycode_picker::search(&kb.keycode_query, kb.keycode_category);
+                ui.label(
+                    RichText::new(format!(
+                        "{} de {} entradas",
+                        matches.len(),
+                        keycode_picker::CATALOG_LEN
+                    ))
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                let range = kb
+                    .keycode_category
+                    .map(keycode_picker::category_range)
+                    .unwrap_or(
+                        "todas as categorias; a faixa do código escolhido aparece abaixo",
+                    );
+                ui.label(
+                    RichText::new(range)
+                        .monospace()
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                );
+                let mut picked: Option<UsageCode> = None;
+                egui::ScrollArea::vertical()
+                    .max_height(150.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for &keycode in matches.iter().take(80) {
+                            let text = format!(
+                                "{}  ·  {:02x} {:02x} {:02x} {:02x}",
+                                keycode.name,
+                                keycode.bytes[0],
+                                keycode.bytes[1],
+                                keycode.bytes[2],
+                                keycode.bytes[3]
+                            );
+                            let selected = matches!(
+                                kb.choice,
+                                UsageCode::Keycode(chosen) if chosen == keycode
+                            );
+                            if ui
+                                .selectable_label(
+                                    selected,
+                                    RichText::new(text).size(theme.type_scale.small),
+                                )
+                                .clicked()
+                            {
+                                picked = Some(UsageCode::Keycode(keycode));
+                            }
+                        }
+                        if matches.len() > 80 {
+                            ui.label(
+                                RichText::new(format!(
+                                    "… e mais {} entradas; refine a busca",
+                                    matches.len() - 80
+                                ))
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                            );
+                        }
+                    });
+                if let Some(choice) = picked {
+                    kb.choice = choice;
+                    kb.keycode_error = None;
+                }
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("código 4 bytes")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut kb.keycode_bytes)
+                            .hint_text("0a 01 00 00")
+                            .desired_width(130.0),
+                    );
+                    if ui.button("Usar código").clicked() {
+                        match keycode_picker::parse_hex_bytes(&kb.keycode_bytes) {
+                            None => {
+                                kb.keycode_error = Some(
+                                    "código em hexa de 4 bytes, ex.: \"0a 01 00 00\"".to_string(),
+                                )
+                            }
+                            Some(bytes) => match keycode_picker::pick_bytes(bytes) {
+                                Ok(keycode_picker::Picked::Named(keycode)) => {
+                                    kb.choice = UsageCode::Keycode(keycode);
+                                    kb.keycode_error = None;
+                                }
+                                Ok(keycode_picker::Picked::Plain(slot)) => {
+                                    match UsageCode::from_slot(slot) {
+                                        Some(code) => {
+                                            kb.choice = code;
+                                            kb.keycode_error = None;
+                                        }
+                                        None => {
+                                            kb.keycode_error = Some(
+                                                "bytes válidos, mas sem nome no catálogo: o \
+                                                 editor não representa este slot"
+                                                    .to_string(),
+                                            )
+                                        }
+                                    }
+                                }
+                                Err(error) => kb.keycode_error = Some(error.to_string()),
+                            },
+                        }
+                    }
+                });
+                if let Some(error) = &kb.keycode_error {
+                    ui.label(
+                        RichText::new(error)
+                            .size(theme.type_scale.small)
+                            .color(p.danger),
+                    );
+                }
+                if let UsageCode::Keycode(keycode) = kb.choice {
+                    if let Some(category) = keycode_picker::category_of_tag(keycode.tag()) {
+                        ui.label(
+                            RichText::new(format!(
+                                "faixa de {}: {}",
+                                keycode_picker::category_label(category),
+                                keycode_picker::category_range(category)
+                            ))
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                        );
+                    }
+                }
+                ui.label(
+                    RichText::new(
+                        "escolher um keycode troca só o rascunho desta tecla; a gravação \
+                         continua sendo uma confirmação (um frame, releitura comparada).",
+                    )
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+            });
+        }
         ui.add_space(10.0);
 
         // ------------------------------------------------ wide Basic Characters

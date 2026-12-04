@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use epomaker_hid::{op, Transport, REPORT_LEN};
 use ch585_codec::buttons::{self, ButtonFunction};
+use ch585_codec::recoil;
 use epomaker_ops::{
     provider, restore_region_backup_report, restore_region_backup_selected_report, BoardFamily,
     RegionBackend, RegionBackup, RegionIdentity, RegionKind, RegionProvider, RegionStatus,
@@ -31,6 +32,7 @@ use crate::mouse::{
     ConfirmedMouse, MouseIo, MouseOutcome, MouseSnapshot,
 };
 use crate::remap_page::{self, RemapIo, RemapOutcome, RemapPlan, BUTTONS};
+use crate::recoil_page::{self, RecoilIo, RecoilOutcome, RecoilPlan};
 use crate::writeflow::NullIo;
 use crate::settings::{
     ConfirmedSetting, SettingIo, SettingOutcome, SettingsSnapshot,
@@ -923,6 +925,115 @@ pub fn write_remap(plan: &RemapPlan) -> Result<RemapOutcome, String> {
     let _ = io.transport.get(op::IDENTIFY, &[]);
     std::thread::sleep(Duration::from_millis(10));
     Ok(remap_page::execute(&mut io, plan))
+}
+
+// ---------------------------------------------------------------------------
+// Recoil per gun: GET_RECOIL_MACRO 0x89, SET_RECOIL_MACRO 0x09 and SET_BUTTON
+// ---------------------------------------------------------------------------
+
+/// Live recoil channel: the 0x89 pages and 0x09 writes in one handle, plus the
+/// 0x81/0x00 pair for the button that fires the table.
+struct HidRecoilIo {
+    transport: Transport,
+}
+
+impl HidRecoilIo {
+    fn open(vendor_id: u16, product_id: u16) -> Result<Self, String> {
+        let transport =
+            Transport::open(vendor_id, product_id).map_err(|error| error.to_string())?;
+        Ok(Self { transport })
+    }
+
+    /// The vendor's mouse cadence around a SET.
+    fn set(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+        std::thread::sleep(Duration::from_millis(10));
+        self.transport
+            .send(frame)
+            .map_err(|error| error.to_string())?;
+        std::thread::sleep(Duration::from_millis(100));
+        Ok(())
+    }
+}
+
+impl RecoilIo for HidRecoilIo {
+    fn read_page(&mut self, gun: u8, page: u8) -> Result<[u8; REPORT_LEN], String> {
+        let request = *recoil::read(
+            ch585_codec::recoil::Gun::new(gun).map_err(|error| error.to_string())?,
+            page,
+        )
+        .map_err(|error| error.to_string())?
+        .report();
+        let reply = self
+            .transport
+            .exchange_raw(request, 30)
+            .map_err(|error| format!("0x89: {error}"))?;
+        if reply == request {
+            return Err(format!(
+                "0x89 arma {} página {page} voltou como o próprio pedido (eco): a placa não \
+                 devolveu a tabela",
+                gun + 1
+            ));
+        }
+        Ok(reply)
+    }
+
+    fn write_page(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+        self.set(frame)
+    }
+
+    fn read_buttons(&mut self, profile: u8) -> Result<[ButtonFunction; BUTTONS], String> {
+        let request = *buttons::query_all(profile)
+            .map_err(|error| format!("0x81: {error}"))?
+            .report();
+        let reply = self
+            .transport
+            .exchange_raw(request, 30)
+            .map_err(|error| format!("0x81: {error}"))?;
+        if reply == request {
+            return Err(
+                "0x81 voltou como o próprio pedido (eco): esta placa não devolveu o mapa de \
+                 botões"
+                    .to_string(),
+            );
+        }
+        buttons::parse_map(&reply).map_err(|error| error.to_string())
+    }
+
+    fn write_button(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String> {
+        self.set(frame)
+    }
+}
+
+/// Reads the 4 pages of one gun's recoil table, 74 bullets at most.
+pub fn read_recoil(
+    vendor_id: u16,
+    product_id: u16,
+    gun: u8,
+) -> Result<(u8, Vec<ch585_codec::recoil::Bullet>), String> {
+    // Reject a slot the table does not have before opening the device.
+    ch585_codec::recoil::Gun::new(gun).map_err(|error| error.to_string())?;
+    let mut io = HidRecoilIo::open(vendor_id, product_id)?;
+    let _ = io.transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    let mut reports = Vec::with_capacity(usize::from(ch585_codec::recoil::READ_PAGES));
+    for page in 0..ch585_codec::recoil::READ_PAGES {
+        reports.push(io.read_page(gun, page)?);
+    }
+    let bullets = ch585_codec::recoil::parse(&reports)
+        .map_err(|error| format!("0x89 arma {}: {error}", gun + 1))?;
+    Ok((gun, bullets))
+}
+
+/// Runs a confirmed recoil plan: pages 0x09, the SET_BUTTON when bound, then
+/// the re-read of both.
+pub fn write_recoil(plan: &RecoilPlan) -> Result<RecoilOutcome, String> {
+    if plan.dry_run {
+        return Ok(recoil_page::execute(&mut NullIo, plan));
+    }
+    let mut io = HidRecoilIo::open(plan.vendor_id, plan.product_id)?;
+    let _ = io.transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    Ok(recoil_page::execute(&mut io, plan))
 }
 
 // ---------------------------------------------------------------------------

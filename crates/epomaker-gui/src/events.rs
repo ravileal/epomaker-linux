@@ -405,6 +405,62 @@ impl GuiApp {
             Msg::RemapWritten(Err(error)) => {
                 self.note(false, format!("escrita do botão falhou: {error}"));
             }
+            Msg::RecoilRead(Ok((gun, bullets))) => {
+                match self.pages.recoil.apply_read(gun, bullets) {
+                    Ok(()) => self.note(
+                        true,
+                        format!(
+                            "{}: {} tiros lidos por 0x89 (máximo que a leitura devolve: 74)",
+                            crate::recoil_page::gun_label(gun),
+                            self.pages.recoil.draft.bullets().len()
+                        ),
+                    ),
+                    Err(error) => self.note(false, format!("leitura do recuo recusada: {error}")),
+                }
+            }
+            Msg::RecoilRead(Err(error)) => {
+                self.pages.recoil.last_error = Some(error.clone());
+                self.note(false, format!("leitura do recuo falhou: {error}"));
+            }
+            Msg::RecoilWritten(Ok((outcome, plan))) => {
+                let gun = crate::recoil_page::gun_label(plan.gun);
+                match &outcome.verdict {
+                    Verdict::Landed => {
+                        self.pages.recoil.source = Some(Source::Device);
+                        self.pages.recoil.loaded_gun = Some(plan.gun);
+                        self.pages.recoil.last_error = None;
+                        self.note(
+                            true,
+                            format!(
+                                "{gun}: {} página(s) e releitura conferem ({} tiros)",
+                                plan.pages.len(),
+                                plan.bullets.len()
+                            ),
+                        );
+                    }
+                    Verdict::Simulated => {
+                        self.note(true, format!("{gun}: dry-run, nenhum frame foi enviado"));
+                    }
+                    Verdict::Mismatch(mismatch) => self.note(
+                        false,
+                        format!(
+                            "{gun}: a releitura não confere — esperado {}, lido {}",
+                            mismatch.expected, mismatch.got
+                        ),
+                    ),
+                    Verdict::Failed(error) => {
+                        self.note(false, format!("{gun}: {error}"));
+                    }
+                    Verdict::Canceled => {
+                        self.note(false, format!("{gun}: envio interrompido; nada confirmado"));
+                    }
+                }
+                self.pages.recoil.last = Some((plan, outcome));
+            }
+            Msg::RecoilWritten(Err(error)) => {
+                self.pages.recoil.last_error = Some(error.clone());
+                self.note(false, format!("escrita do recuo falhou: {error}"));
+            }
             Msg::ScreenSent(Ok(outcome)) => {
                 let (ok, text) = screen_note(&outcome);
                 self.note(ok, text);
