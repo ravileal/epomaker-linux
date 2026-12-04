@@ -8,19 +8,19 @@ Documento gerado por `tools/merge-coverage.py` a partir dos oito JSONL de `re/an
 
 | status | itens |
 |---|---:|
-| COVERED | 2566 |
-| PARTIAL | 413 |
-| MISSING | 37 |
+| COVERED | 2604 |
+| PARTIAL | 378 |
+| MISSING | 34 |
 | OUT_OF_SCOPE | 984 |
 
-Lacuna real (**MISSING + PARTIAL**): **450** itens (37 MISSING + 413 PARTIAL), **14.9%** do total sem os OUT_OF_SCOPE (450/3016).
+Lacuna real (**MISSING + PARTIAL**): **412** itens (34 MISSING + 378 PARTIAL), **13.7%** do total sem os OUT_OF_SCOPE (412/3016).
 
 ## Por arquivo (8 camadas)
 
 | arquivo | JSONL | total | COVERED | PARTIAL | MISSING | OUT_OF_SCOPE |
 |---|---|---:|---:|---:|---:|---:|
-| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 779 | 121 | 25 | 664 |
-| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 368 | 14 | 1 | 216 |
+| ui-string | [ui-string.jsonl](../re/analysis/coverage/ui-string.jsonl) | 1589 | 816 | 87 | 22 | 664 |
+| ui-component | [ui-component.jsonl](../re/analysis/coverage/ui-component.jsonl) | 599 | 369 | 13 | 1 | 216 |
 | service | [service.jsonl](../re/analysis/coverage/service.jsonl) | 96 | 33 | 5 | 0 | 58 |
 | format | [format.jsonl](../re/analysis/coverage/format.jsonl) | 63 | 28 | 12 | 1 | 22 |
 | field | [field.jsonl](../re/analysis/coverage/field.jsonl) | 66 | 48 | 18 | 0 | 0 |
@@ -42,8 +42,8 @@ Lacuna real (**MISSING + PARTIAL**): **450** itens (37 MISSING + 413 PARTIAL), *
 | route | 19 | 10 | 3 | 1 | 5 |
 | serialvalid | 16 | 8 | 4 | 0 | 4 |
 | service | 96 | 33 | 5 | 0 | 58 |
-| ui-component | 599 | 368 | 14 | 1 | 216 |
-| ui-string | 1589 | 779 | 121 | 25 | 664 |
+| ui-component | 599 | 369 | 13 | 1 | 216 |
+| ui-string | 1589 | 816 | 87 | 22 | 664 |
 | validation | 17 | 16 | 1 | 0 | 0 |
 | wire | 285 | 17 | 240 | 9 | 19 |
 
@@ -69,14 +69,12 @@ Lacuna real (**MISSING + PARTIAL**): **450** itens (37 MISSING + 413 PARTIAL), *
 
 ### ui-string
 
-**chunk `b277685f.js`** — 25 itens
+**chunk `b277685f.js`** — 22 itens
 
 - `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.1_you_can_scroll_the_mouse_wheel_in_the_board_to_zoom_in_or_out_2_after_zooming_in_or_out_hold_the_space_key_to_drag_the_canvas_3_ctrl_z_undo_ctrl_y_redo_4_wireless_mode_upload_is_disabled_supports_writing_gif_animations_and_images_in_wired_mode-893453` (1. You can scroll the mouse wheel in the board to zoom in or out. 2. After zooming in or out, hold the Space key to drag the canvas. 3. Ctrl+Z: Undo, Ctrl+Y: Redo. 4. Wireless mode upload is disabled, supports writing GIF animations and images in wired mode.) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
 - `string.actions` (Actions) — rótulo de menu do app oficial; nossa sidebar fixa não tem 'mais/outros'
 - `string.at_least_one_key_with_fn_functionality_must_be_retained` (At least one key with Fn functionality must be retained) — não há trava/edição de Fn como tecla especial nesta GUI
-- `string.auto_fill_frame` (Auto fill frame) — não há preenchimento/geração automática de quadros: cada quadro é pintado à mão na grade
-- `string.auto_generate_frame_animation` (Auto generate frame animation) — não há preenchimento/geração automática de quadros: cada quadro é pintado à mão na grade
 - `string.button_calibration_count_indicators_are_not_supported_in_wireless_mode` (Button calibration count indicators are not supported in wireless mode.) — a calibração do fornecedor aqui é a do mouse (L/R magnético, pressionar até o fim); nossa tela calibra o teclado por varredura 0x1C/0x1E
 - `string.command_json_format_error` (Command JSON format error) — execução de comando JSON do fornecedor; nosso app não expõe essa API
 - `string.compatible_with_2_4g_devices` (· Compatible with 2.4G devices) — nosso app abre HID direto: não gerencia 2.4G/Bluetooth, pareamento nem report rate sem fio
@@ -89,7 +87,6 @@ Lacuna real (**MISSING + PARTIAL**): **450** itens (37 MISSING + 413 PARTIAL), *
 - `string.microphone_operation_is_not_supported` (Microphone operation is not supported) — não há tecla de microfone no catálogo HID desta GUI
 - `string.other` (Other) — rótulo de menu do app oficial; nossa sidebar fixa não tem 'mais/outros'
 - `string.paste_the_canvas_lighting_javascript_code_first` (Paste the Canvas lighting JavaScript code first.) — rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)
-- `string.please_keep_at_least_one_mouse_left_button_function_before_modifying` (Please keep at least one mouse left button function before modifying) — não há editor de botões de mouse (só campos de sensor)
 - `string.purple_flame` (Purple Flame) — rótulo do dicionário do fornecedor (re/vendor/app_v4/resources/app/dist/js/b277685f.js:121) tem par real no catálogo (switchType68, 紫焰磁轴, switch_catalog.rs); a chave só omite o sufixo genérico e a regra não liga por aproximação — fica aberto para decisão explícita
 - `string.random_color` (Random Color) — não há cor aleatória; o seletor RGB é manual
 - `string.sensitive` (Sensitive) — preset 'Sensitive' do fornecedor: nossos três presets são Comfort/Game/Office (SENSITIVITY_PRESETS) e o modo Sensitive do codec é o do preset Office — não há entrada com esse nome

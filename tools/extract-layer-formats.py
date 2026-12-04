@@ -246,9 +246,11 @@ IEDE_VERDICT = {
     "IE6": ("OUT_OF_SCOPE", None, "download de efeito de luz da nuvem do fornecedor"),
     "IE7": (
         "PARTIAL",
-        ("crates/epomaker-gui/src/screen.rs", "pub fn load_image"),
-        "importamos PNG/JPEG do disco (e BMP/GIF como quadro único no CLI); não dividimos GIF em quadros "
-        "nem carregamos nome ≤20 e índice de camada do fornecedor",
+        ("crates/epomaker-gui/src/screen_canvas.rs", "pub fn import_file_named"),
+        "importamos PNG/JPEG/BMP/GIF do disco pelo extrator da prancheta (import_file_named, "
+        "com nome de obra até 48 caracteres por check_work_name e índice de quadro recusado "
+        "por ScreenImportError::Name/Index); GIF animado ainda entra como quadro único, não "
+        "dividido em quadros",
     ),
     "IE8": ("OUT_OF_SCOPE", None, "geração de efeito por IA na nuvem (aidshk.qmk.top); não temos sandbox de código"),
     "IE9": ("OUT_OF_SCOPE", None, "galeria da comunidade do fornecedor (api3.rongyuan.tech)"),

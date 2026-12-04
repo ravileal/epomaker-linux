@@ -1068,11 +1068,11 @@ WAVE2_RULES = [
      ("COVERED", ours("localsettings_page.rs", "Novo esquema"),
       "o botão 'Novo esquema' cria com nome provisório, seleciona e autosalva")),
     (r"^Save Configuration$|^保存配置$|^Save Scheme$|^保存方案$",
-     ("PARTIAL", ours("localsettings_page.rs", "salvo automaticamente"),
+     ("PARTIAL", ours_symbol("localsettings_page.rs", "autosave_schemas"),
       "não há botão 'salvar': o esquema é gravado por autosave a cada mudança "
-      "(autosave_schemas); o estado aparece como 'salvo automaticamente'")),
+      "(autosave_schemas); o cartão diz que o rascunho é salvo sozinho")),
     (r"^save scheme failed$|^保存方案失败$",
-     ("PARTIAL", ours("localsettings_page.rs", "salvo automaticamente"),
+     ("PARTIAL", ours_symbol("localsettings_page.rs", "autosave_schemas"),
       "a falha de gravação aparece no status do cartão, sem toast de erro")),
     (r"^Saved successfully\. You can view it in local configuration.*",
      ("PARTIAL", ours("localsettings_page.rs", "Esquemas nomeados"),
@@ -1974,7 +1974,188 @@ SYMBOL_RULES = [
       "mesmo painel serve teclado e mouse")),
 ]
 
-RULES = (SYMBOL_RULES + CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_RULES
+# --------------------------------------------------------------------------
+# (0) Fechamento dos overlays, do limpar/apagar, do fluxo de desabilitar e dos
+# controles do mouse que entraram nos dois últimos commits. A régua anterior
+# lia estes itens como PARTIAL/MISSING com um motivo que deixou de valer quando
+# o controle entrou no código. Cada regra cita o símbolo que existe hoje — e o
+# bloco vem antes de todas as tabelas para que o motivo vencido não vença o
+# controle atual. O que continua aberto aqui tem motivo medido: defaultDPI não
+# publicado, campo do fornecedor sem comando no codec, trava que não existe.
+CLOSURE_RULES = [
+    # ---- overlay estático de espera: cada frase do fornecedor é uma etapa
+    (r"(?i)^detected device, auto connecting, please wait\.\.\.$",
+     ("COVERED", ours_symbol("notice.rs", 'WaitStep::Connecting => "Conectando'),
+      "a frase é a etapa Connecting do overlay de espera (WaitStep::Connecting/title, "
+      "overlay::wait_notice/draw_wait), desenhada enquanto o Job de varredura HID roda")),
+    (r"(?i)^initializing device, please wait\.\.\.$",
+     ("COVERED", ours_symbol("notice.rs", 'WaitStep::Initializing => "Inicializando'),
+      "a frase é a etapa Initializing do overlay (WaitStep::Initializing/title), com o "
+      "detalhe 'abrindo o transporte e pedindo a primeira página'")),
+    (r"(?i)^reading device configuration, please wait\.\.\.$",
+     ("COVERED", ours_symbol("notice.rs", 'WaitStep::ReadingConfig => "Lendo'),
+      "a frase é a etapa ReadingConfig do overlay (WaitStep::ReadingConfig/title), usada "
+      "enquanto os GETs de configuração rodam sem escrita")),
+    (r"(?i)^initialization complete, transferring\.\.\.$",
+     ("COVERED", ours_symbol("notice.rs", 'WaitStep::Transferring => "Inicialização'),
+      "a frase é a etapa Transferring do overlay (WaitStep::Transferring/title), com a "
+      "barra de progresso dos frames que saem um a um")),
+    (r"(?i)^please wait\.\.\.$",
+     ("COVERED", ours_symbol("notice.rs", 'WaitStep::Loading => "Carregando'),
+      "a frase é a etapa Loading do overlay (WaitStep::Loading/title), para leitura e "
+      "decodificação de arquivo")),
+    (r"(?i)^load failed$",
+     ("COVERED", ours_symbol("overlay.rs", "pub fn draw_error"),
+      "o painel curto de erro (overlay::draw_error) pinta a linha de falha devolvida por "
+      "Notice::line, inclusive IoFailed/FileFailed; a barra continua com o mesmo texto")),
+    # ---- limpar: função do slot e escopo do gesto
+    (r"(?i)^clear$",
+     ("COVERED", ours_symbol("keyboard.rs", "pub(crate) fn clear_scope_line"),
+      "o gesto 'Desabilitar a tecla' limpa a função do slot (SlotAction::Clear) e mostra "
+      "o escopo exato antes de confirmar (clear_scope_line)")),
+    (r"(?i)^current clear item$",
+     ("COVERED", ours_symbol("keyboard.rs", "pub(crate) fn clear_scope_line"),
+      "a linha 'Limpar a função de N tecla(s): …' (clear_scope_line) é o item atual do "
+      "gesto de limpar, com o mesmo seletor de grupo do fornecedor")),
+    # ---- apagar: macro, obra, efeito e esquema local, sempre em dois passos
+    (r"(?i)^(delete|delete failed|delete success)$",
+     ("COVERED", ours_symbol("localsettings_page.rs", "pub(crate) fn delete_confirmed"),
+      "apagar existe por superfície (macro, obra, efeito, esquema local) com confirmação "
+      "em dois passos (localsettings_page::delete_confirmed) e a linha de resultado vem "
+      "de Notice::deleted/Notice::file_failed")),
+    (r"(?i)^delete all frames$",
+     ("COVERED", ours_symbol("screen_canvas.rs", "pub fn delete_all_frames"),
+      "'apagar todos os quadros' é gesto próprio com guarda (DeleteAllGuard); a obra pode "
+      "ficar vazia e a camada recusa com LayerError::NoFrames em vez de inventar quadro")),
+    (r"(?i)^restore board$",
+     ("COVERED", ours_symbol("screen_canvas.rs", "pub fn restore_cleared"),
+      "'Restaurar quadro' devolve o retrato guardado antes de limpar/apagar todos "
+      "(restore_cleared/can_restore_cleared, retrato consumido no uso)")),
+    (r"(?i)^no frame data to save$",
+     ("COVERED", ours_symbol("screen_canvas.rs", "NoFrames"),
+      "a camada sem quadro recusa gravar com LayerError::NoFrames ('camada … sem dados de "
+      "quadro: a obra está vazia e a prancheta não inventa um quadro')")),
+    (r"(?i)^note: this operation will clear the screen animation.*$",
+     ("COVERED", ours_symbol("screen_canvas.rs", "pub fn restore_cleared"),
+      "a limpeza da prancheta é armada (ClearAllGuard) e reversível (restore_cleared): o "
+      "aviso 'não pode ser desfeito' do fornecedor é mais forte que o nosso gesto, que "
+      "guarda o retrato antes de apagar")),
+    # ---- fluxo guiado de desabilitar: as três instruções e o item atual
+    (r"(?i)^1\. select the key to disable on the left mouse\.$",
+     ("COVERED", ours_symbol("keyboard.rs", "pub(crate) const DISABLE_STEPS"),
+      "as três instruções do fornecedor são DISABLE_STEPS na página, numeradas e "
+      "apontando para a grade/losango desta janela")),
+    (r"(?i)^2\. after selecting the key, click the \"disable mouse\" button to disable\.$",
+     ("COVERED", ours_symbol("keyboard.rs", "pub(crate) const DISABLE_STEPS"),
+      "o passo 2 é a instrução de DISABLE_STEPS e o botão existe ('Desabilitar a tecla', "
+      "SlotAction::Clear), com confirmação antes de tocar o rascunho")),
+    (r"(?i)^3\. after disabling, the mouse button will not be triggered, and disabling can be restored to default\.$",
+     ("COVERED", ours_symbol("keyboard.rs", "pub(crate) const DISABLE_STEPS"),
+      "o passo 3 é a instrução de DISABLE_STEPS: a tecla desabilitada não dispara e "
+      "'Restaurar o valor lido' devolve o valor que a placa devolveu (SlotAction::Restore)")),
+    (r"(?i)^current disabled item$",
+     ("COVERED", ours_symbol("keyboard.rs", "pub(crate) fn disabled_item_line"),
+      "'Item desabilitado atual: tecla N (…) ou nenhum' é disabled_item_line, calculado "
+      "comparando o rascunho com a leitura original (disabled_by_draft)")),
+    # ---- identificação da placa
+    (r"(?i)^current device vid/pid:\s*$",
+     ("COVERED", ours_symbol("app.rs", "pub(crate) fn selected_vid_pid"),
+      "a página Sobre tem a linha dedicada 'VID/PID (par selecionado)' alimentada por "
+      "GuiApp::selected_vid_pid (o par da sessão, não constante de catálogo)")),
+    # ---- teste do mouse: APM, jitter e deslocamento da roda
+    (r"(?i)^abnormal jitter$",
+     ("COVERED", ours_symbol("inputstats.rs", "pub fn jitter_label"),
+      "o jitter é medido por eixo (média de |delta_n - delta_{n-1}|, MouseStats::jitter) e "
+      "rotulado por jitter_label; sem dois eventos no eixo, o rótulo diz '—'")),
+    (r"(?i)^scroll displacement$",
+     ("COVERED", ours_symbol("inputstats.rs", "pub wheel_travel"),
+      "o deslocamento da roda é a soma de |valor| por evento (MouseStats::wheel_travel/"
+      "wheel_events) e aparece no cartão do teste de mouse")),
+    (r"(?i)^scroll the wheel to move the icon$",
+     ("COVERED", ours_symbol("mousetest_page.rs", "Scroll Displacement"),
+      "girar a roda entra no deslocamento acumulado do teste (wheel_travel, com o líquido "
+      "e o horizontal ao lado), exatamente o gesto que a frase pede")),
+    # ---- prancheta: geração automática de quadros
+    (r"(?i)^auto fill frame$",
+     ("COVERED", ours_symbol("screen_canvas.rs", "pub fn auto_fill_frame"),
+      "'preencher automaticamente' insere o quadro intermediário entre o atual e o "
+      "seguinte (auto_fill_frame), com erro tipado quando não há o que interpolar")),
+    (r"(?i)^auto generate frame animation$",
+     ("COVERED", ours_symbol("screen_canvas.rs", "pub fn auto_generate_frames"),
+      "'gerar animação' espaça N quadros entre o primeiro e o último (auto_generate_frames) "
+      "respeitando MAX_FRAMES e recusando zero/obra cheia com AutoFrameError")),
+    # ---- mouse: janela Super do ângulo e os dois modos de resposta
+    (r"(?i)^super mode$",
+     ("COVERED", ours_symbol("mouse.rs", "pub const SUPER_MODE_NOTE"),
+      "a janela Super amplia o mostrador de ângulo para ±90° (AngleRange::Super/"
+      "clamp_angle) e o texto diz que o frame 0x18 não muda — não há byte de super mode")),
+    (r"(?i)^after enabling, a wider angle range can be adjusted.*$",
+     ("COVERED", ours_symbol("mouse_page.rs", "pub(crate) fn angle_window_label"),
+      "o seletor Standard/Super (angle_window_label) é o que muda a faixa: ±45° ou ±90°, "
+      "com o valor grampeado antes de gravar o mesmo 0x18")),
+    (r"(?i)^key response$",
+     ("COVERED", ours_symbol("mouse.rs", "pub const RESPONSE_MODES"),
+      "os dois modos do registro (Estável 0 / Extremo 1) estão no seletor do painel de "
+      "desempenho e vão no byte do SET_KEY_RESPONSE 0x0C, como o fornecedor")),
+    (r"(?i)^extreme mode: unlock all hardware potential.*$",
+     ("COVERED", ours_symbol("mouse.rs", "pub const RESPONSE_MODES"),
+      "a descrição é a do modo Extremo (ResponseMode::help_pt: resposta mais rápida, "
+      "menor latência, mais sensível a toque acidental); o modo Estável é o par")),
+    (r"(?i)^scroll emulation$",
+     ("PARTIAL", ours_symbol("mouse.rs", "pub const RESPONSE_MODES"),
+      "os modos de resposta do registro existem (RESPONSE_MODES, 0x0C); 'scroll emulation' "
+      "é outro campo do fornecedor (não é o wheel release do 0x55) e não tem comando no codec")),
+    # ---- iluminação: as duas teclas de próximo/anterior de efeito
+    (r"(?i)^cycle lighting modes$",
+     ("COVERED", ours_symbol("light_page.rs", "pub fn effect_cycle_keys"),
+      "as duas direções são keycodes de firmware resolvidos por nome (EffectDirection/"
+      "EffectCycleKey, 'Effect Inc' 0D 01 01 e 'Effect Dec' 0D 01 02); a tela nomeia e "
+      "manda atribuir no keymap, sem inventar escrita")),
+    # ---- prancheta: camada estática e dinâmica
+    (r"(?i)^(dynamic layer|static layer)$",
+     ("COVERED", ours_symbol("screen_canvas.rs", "pub enum CanvasLayer"),
+      "CanvasLayer::Static/Dynamic separa o quadro único (imagem) da animação; "
+      "frames_for_layer/plan_for_layer montam o plano por camada")),
+    # ---- detecção do modelo no catálogo
+    (r"(?i)^auto detect$",
+     ("COVERED", ours_symbol("profile_presets.rs", "pub fn auto_detect_profile"),
+      "a aba Ajustes mostra 'Detecção do modelo' com família, tipo de switch, curso e SO "
+      "(auto_detect_profile/DetectedProfile); o que o catálogo não declara aparece com o "
+      "motivo, nunca inferido de outro modelo")),
+    # ---- par de teclas (combo de dois): cada campo aceita uma tecla
+    (r"(?i)^key [12]$",
+     ("COVERED", ours_symbol("snapkey_page.rs", "pub struct SnapKeyForm"),
+      "as duas posições do par são escolhidas no SnapKeyForm (set_first/set_second) e o "
+      "grupo exige duas teclas diferentes na mesma camada, com recusa tipada")),
+    (r"(?i)^combination key: 1 character max$",
+     ("COVERED", ours_symbol("snapkey_page.rs", "pub struct SnapKeyForm"),
+      "cada posição do par guarda uma única tecla (SnapKeyForm::set_first/set_second) e um "
+      "combo de uma tecla no editor grava a tecla simples (ComboChoice::Single)")),
+    # ---- trava do botão esquerdo: o editor existe, a trava não
+    (r"(?i)^please keep at least one mouse left button function.*$",
+     ("PARTIAL", ours_symbol("remap_page.rs", "pub fn presets"),
+      "o editor dos 16 botões existe (remap_page::presets/remap_tab), mas não há trava que "
+      "exija manter uma função no botão esquerdo antes de editar")),
+    # ---- duplo clique normal: contador e janela existem no teste do mouse
+    (r"(?i)^normal double click$",
+     ("COVERED", ours_symbol("mousetest_page.rs", "normal_double_clicks"),
+      "o teste conta o duplo clique normal por botão (MouseStats::normal_double_clicks, "
+      "janela 5..=500 ms) e o controle de janela está na tela; abaixo da janela é anomalia")),
+    # ---- roda como alvo de esquema: a métrica existe, a trava não
+    (r"(?i)^mouse wheel up down forbidden to set \"touch_repeat\" type scheme$",
+     ("PARTIAL", ours_symbol("mousetest_page.rs", "Scroll Displacement"),
+      "o deslocamento da roda é medido no teste (wheel_travel/wheel_events); a trava que "
+      "proíbe atribuir a roda ao esquema 'touch_repeat' não existe no remapeamento — os 16 "
+      "botões, roda inclusive, aceitam função")),
+    # ---- reset de DPI: o botão existe, o default não é publicado
+    (r"(?i)^reset all dpi$",
+     ("PARTIAL", ours_symbol("dpi_editor.rs", "pub fn reset_dpi"),
+      "o reset existe e grava o bloco quando o registro publica os padrões (reset_dpi/"
+      "DpiReset); como o fornecedor não publica defaultDPI (DPI_DEFAULT_NOT_PUBLISHED), a "
+      "tela hoje recusa e declara a ausência — falta dado do fornecedor, não código")),
+]
+
+RULES = (CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_RULES + DECISION_RULES + WAVE_RULES + WAVE2_RULES + WIRELESS_RULES
          + CATALOG_RULES + KEYCODE_EXACT + USAGE_RULES + LIGHT_RULES + CORRECTIONS + KEYCODE_RULES + [
     # ---- keycodes whose English name collides with an out-of-scope word ----
     (r"^Email$|^Mail$|^Switch to Windows$|^Switch to macOS$|^Switch to Android$|^System switch$|"

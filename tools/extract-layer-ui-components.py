@@ -764,11 +764,18 @@ for _id in ("component.index.e985458e.487.HI",
          "menu de contexto do slot no cap (KeyMenu: aplicar, desabilitar, "
          "restaurar, colar, selecionar todas, limpar seleção) e atalhos de canvas "
          "(widgets::canvas::CanvasCommand)", kind="sym")
-# --- motivo do seletor de abas do remapeamento: combo deixou de ser texto
-_part("component.57ab9305.112.tt", "remap_page.rs", "remap_tab",
-      "as cinco abas do fornecedor viram a aba Remapeamento mais a aba Recuo; o "
-      "combo agora tem grade de 3 teclas própria, mas a moldura de cinco abas "
-      "continua não existindo")
+# --- cinco abas do remapeamento: a moldura existe e cada aba aponta para a
+# superfície real (RemapSection/RemapSurface); nenhuma aba nova de escrita.
+_cov("component.57ab9305.112.tt", "remap_page.rs", "remap_section_strip",
+     "as cinco abas do fornecedor (组合键/键方案/弹方案/功能/其他) existem como "
+     "RemapSection::ALL com o rótulo do fornecedor (vendor_label) e a faixa "
+     "remap_section_strip; cada aba navega para a superfície que já existe "
+     "(nav_target/RemapSurface) e a escrita continua no RemapPlan")
+# --- painel do ponteiro: restaurar padrão do sensor (só o que é publicado)
+_part("component.15444890.20.Je", "mouse_page.rs", "restore_sensor_defaults",
+      "o botão 'restaurar padrão do sensor' existe (restore_sensor_defaults) e devolve "
+      "o ângulo a 0° no mesmo 0x18; os demais campos ficam com o motivo porque o "
+      "registro não publica o default (dpi_editor::DPI_DEFAULT_NOT_PUBLISHED)")
 
 
 def anchor_status(status: str, reason: str | None, anchor: tuple[str, str, str]):
