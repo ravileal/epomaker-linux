@@ -208,6 +208,8 @@ pub(crate) struct ScreenPage {
     pub(crate) canvas_import: String,
     /// Taxa e contagem na prévia, cada uma ligável.
     pub(crate) canvas_preview_info: crate::screen_canvas::PreviewInfo,
+    /// Camada que o plano da prancheta envia (静态图层 / 动态图层).
+    pub(crate) canvas_layer: crate::screen_canvas::CanvasLayer,
     /// Começo da prévia animada, em segundos do `egui`.
     pub(crate) canvas_start: Option<f64>,
     /// Textura do quadro em edição e da prévia animada.
@@ -217,6 +219,8 @@ pub(crate) struct ScreenPage {
     pub(crate) canvas_drag_from: Option<(u32, u32)>,
     /// "Limpar todos" armado espera o segundo gesto.
     pub(crate) canvas_clear: crate::screen_canvas::ClearAllGuard,
+    /// "Apagar todos os quadros" é gesto próprio, com guarda próprio.
+    pub(crate) canvas_delete_all: crate::screen_canvas::DeleteAllGuard,
     /// Quantos quadros o "gerar animação" pede; o teto real é da prancheta.
     pub(crate) canvas_auto_count: usize,
     /// Renomeação pendente: caminho e texto editável.
@@ -293,7 +297,9 @@ impl Default for ScreenPage {
             canvas_error: None,
             canvas_note: None,
             canvas_import: String::new(),
+            canvas_layer: crate::screen_canvas::CanvasLayer::Dynamic,
             canvas_preview_info: crate::screen_canvas::PreviewInfo::default(),
+            canvas_delete_all: crate::screen_canvas::DeleteAllGuard::new(),
             canvas_start: None,
             canvas_texture: None,
             canvas_preview_texture: None,
@@ -2219,7 +2225,11 @@ impl GuiApp {
                     canvas.selected(),
                     canvas.max_frames(),
                 );
-                let delay = canvas.frames()[selected].delay_ms;
+                let delay = canvas
+                    .frames()
+                    .get(selected)
+                    .map(|frame| frame.delay_ms)
+                    .unwrap_or(crate::screen_canvas::DEFAULT_DELAY_MS);
                 ui.label(
                     RichText::new(format!(
                         "resolução do modelo {width}×{height} · {len} quadro(s) de até \
@@ -2239,6 +2249,35 @@ impl GuiApp {
                         .color(p.info),
                     );
                 }
+                // ------------------------------- camada do plano (静态/动态)
+                ui.add_space(theme.spacing.xs);
+                let mut layer = self.pages.screen.canvas_layer;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("camada do plano")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                    for candidate in crate::screen_canvas::CanvasLayer::ALL {
+                        ui.selectable_value(&mut layer, candidate, candidate.label())
+                            .on_hover_text(candidate.hint());
+                    }
+                });
+                self.pages.screen.canvas_layer = layer;
+                match canvas.frames_for_layer(layer) {
+                    Ok(frames) => ui.label(
+                        RichText::new(format!(
+                            "{} quadro(s) saem nesta camada · {}",
+                            frames.len(),
+                            layer.hint()
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                    ),
+                    Err(error) => {
+                        ui.label(RichText::new(error.to_string()).small().color(p.warn))
+                    }
+                };
                 ui.add_space(theme.spacing.sm);
 
                 // -------------------------------------- cor e ferramenta
@@ -2409,7 +2448,7 @@ impl GuiApp {
                     ui.separator();
                     if self.pages.screen.canvas_clear.is_armed() {
                         ui.label(
-                            RichText::new("apagar TODOS os quadros?")
+                            RichText::new("limpar TODOS os quadros (os pixels)?")
                                 .size(theme.type_scale.small)
                                 .color(p.danger),
                         );
@@ -2426,10 +2465,60 @@ impl GuiApp {
                         }
                     } else if ui
                         .button("Limpar todos os quadros")
-                        .on_hover_text("pede confirmação antes de apagar a sequência inteira")
+                        .on_hover_text(
+                            "apaga os pixels de todos e mantém um quadro; pede confirmação",
+                        )
                         .clicked()
                     {
                         self.pages.screen.canvas_clear.arm();
+                    }
+                    // "Apagar todos" é gesto próprio: a obra fica sem quadro e a
+                    // recusa da camada passa a valer.
+                    if self.pages.screen.canvas_delete_all.is_armed() {
+                        ui.label(
+                            RichText::new("apagar TODOS os quadros (a obra fica sem quadro)?")
+                                .size(theme.type_scale.small)
+                                .color(p.danger),
+                        );
+                        if ui.button("Confirmar apagar todos").clicked() {
+                            if let Some(canvas) = self.pages.screen.canvas.as_mut() {
+                                canvas.delete_all_frames(&mut self.pages.screen.canvas_delete_all);
+                            }
+                            self.pages.screen.canvas_texture = None;
+                            self.pages.screen.canvas_preview_texture = None;
+                            self.pages.screen.canvas_start = None;
+                        }
+                        if ui.button("Cancelar").clicked() {
+                            self.pages.screen.canvas_delete_all.cancel();
+                        }
+                    } else if ui
+                        .button("Apagar todos os quadros")
+                        .on_hover_text(
+                            "gesto próprio: remove a sequência inteira e pede confirmação; \
+                             use Restaurar quadro para voltar",
+                        )
+                        .clicked()
+                    {
+                        self.pages.screen.canvas_delete_all.arm();
+                    }
+                    if self
+                        .pages
+                        .screen
+                        .canvas
+                        .as_ref()
+                        .map(|canvas| canvas.can_restore_cleared())
+                        .unwrap_or(false)
+                        && ui
+                            .button("Restaurar quadro")
+                            .on_hover_text("volta ao retrato de antes de limpar/apagar")
+                            .clicked()
+                    {
+                        if let Some(canvas) = self.pages.screen.canvas.as_mut() {
+                            canvas.restore_cleared();
+                        }
+                        self.pages.screen.canvas_texture = None;
+                        self.pages.screen.canvas_preview_texture = None;
+                        self.pages.screen.canvas_start = None;
                     }
                     ui.separator();
                     ui.label(
@@ -2472,6 +2561,30 @@ impl GuiApp {
                     if let Some(canvas) = self.pages.screen.canvas.as_mut() {
                         canvas.select(index);
                     }
+                }
+
+                // Sem quadro (depois de "Apagar todos"), a prancheta não pinta
+                // nem pré-visualiza: o vazio é honesto e a camada já disse o
+                // motivo acima.
+                let empty_now = self
+                    .pages
+                    .screen
+                    .canvas
+                    .as_ref()
+                    .map(|canvas| canvas.is_empty())
+                    .unwrap_or(true);
+                if empty_now {
+                    ui.add_space(theme.spacing.sm);
+                    ui.label(
+                        RichText::new(
+                            "A obra está sem quadro nenhum (Apagar todos os quadros). Nada é \
+                             desenhado nem enviado até existir um quadro: use ＋ quadro ou \
+                             Restaurar quadro.",
+                        )
+                        .small()
+                        .color(p.warn),
+                    );
+                    return;
                 }
 
                 // ------------------------------------- prévia animada
@@ -3111,7 +3224,8 @@ impl GuiApp {
             return;
         };
         let (width, height) = (canvas.width(), canvas.height());
-        match canvas.import_file(std::path::Path::new(&path)) {
+        let work_name = self.pages.screen.canvas_name.trim().to_string();
+        match canvas.import_file_named(std::path::Path::new(&path), &work_name) {
             Ok(frames) => {
                 self.pages.screen.canvas_note = Some((
                     true,
@@ -3149,7 +3263,17 @@ impl GuiApp {
         };
         let format = self.pages.screen.canvas_format;
         let name = self.pages.screen.canvas_name.trim().to_string();
-        let result = canvas.plan(
+        if !name.is_empty() {
+            if let Err(error) = crate::screen_canvas::check_work_name(&name) {
+                let text = error.to_string();
+                self.pages.screen.canvas_error = Some(text.clone());
+                self.note(false, text);
+                return;
+            }
+        }
+        let layer = self.pages.screen.canvas_layer;
+        let result = canvas.plan_for_layer(
+            layer,
             self.screen_panel(),
             board.vendor_id,
             board.product_id,

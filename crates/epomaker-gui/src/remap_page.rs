@@ -16,6 +16,140 @@ use crate::prelude::*;
 use crate::writeflow::TextMismatch;
 use ch585_codec::buttons::{self, ButtonFunction};
 
+/// As cinco abas do `改键设置` do fornecedor (`组合键`, `键方案`, `弹方案`,
+/// `功能`, `其他`).
+///
+/// Cada uma é **moldura de navegação**, não uma segunda tela de escrita: a aba
+/// aponta para a superfície que já existe ([`RemapSurface`]) e o único caminho
+/// de escrita continua sendo o `RemapPlan` + confirmação desta página.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RemapSection {
+    /// `组合键` — par de teclas do cartão SnapKey (aba Teclado).
+    Combo,
+    /// `键方案` — a tabela dos 16 botões desta tela.
+    #[default]
+    Scheme,
+    /// `弹方案` — a aba Recuo.
+    Recoil,
+    /// `功能` — o seletor de função desta tela.
+    Function,
+    /// `其他` — restaurar tecla e teclas avançadas (aba Teclado).
+    Other,
+}
+
+/// A superfície real para onde uma aba do Remapeamento leva.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RemapSurface {
+    /// Grupo de duas teclas no cartão SnapKey (aba Teclado).
+    SnapKeyPair,
+    /// A tabela de botões desta página.
+    ButtonTable,
+    /// A aba Recuo (`recoil_page`).
+    RecoilTab,
+    /// O seletor de função desta página.
+    FunctionSelector,
+    /// Restaurar tecla + teclas avançadas, no cartão SnapKey/teclado.
+    RestoreAndAdvanced,
+}
+
+impl RemapSurface {
+    /// Nome da superfície, como a faixa de abas mostra.
+    pub fn label(self) -> &'static str {
+        match self {
+            RemapSurface::SnapKeyPair => "cartão SnapKey (aba Teclado): grupo de duas teclas",
+            RemapSurface::ButtonTable => "tabela dos 16 botões desta tela",
+            RemapSurface::RecoilTab => "aba Recuo: 16 slots de arma",
+            RemapSurface::FunctionSelector => "seletor de função desta tela",
+            RemapSurface::RestoreAndAdvanced => {
+                "aba Teclado: restaurar tecla e teclas avançadas"
+            }
+        }
+    }
+}
+
+impl RemapSection {
+    /// A aba lateral para onde a moldura navega, quando a superfície não é
+    /// esta página. `None` = a superfície é a própria tabela/seletor daqui.
+    pub(crate) fn nav_target(self) -> Option<Tab> {
+        match self {
+            RemapSection::Combo | RemapSection::Other => Some(Tab::Keymap),
+            RemapSection::Recoil => Some(Tab::Recoil),
+            RemapSection::Scheme | RemapSection::Function => None,
+        }
+    }
+
+    /// As cinco abas, na ordem do fornecedor.
+    pub const ALL: [RemapSection; 5] = [
+        RemapSection::Combo,
+        RemapSection::Scheme,
+        RemapSection::Recoil,
+        RemapSection::Function,
+        RemapSection::Other,
+    ];
+
+    /// Rótulo em português (o da faixa de abas).
+    pub fn label(self) -> &'static str {
+        match self {
+            RemapSection::Combo => "Combinação",
+            RemapSection::Scheme => "Remapeamento",
+            RemapSection::Recoil => "Recuo",
+            RemapSection::Function => "Funções",
+            RemapSection::Other => "Outros",
+        }
+    }
+
+    /// O rótulo do fornecedor, para a paridade ficar legível na tela.
+    pub fn vendor_label(self) -> &'static str {
+        match self {
+            RemapSection::Combo => "组合键",
+            RemapSection::Scheme => "键方案",
+            RemapSection::Recoil => "弹方案",
+            RemapSection::Function => "功能",
+            RemapSection::Other => "其他",
+        }
+    }
+
+    /// A superfície real que esta aba mostra ou para onde navega.
+    pub fn surface(self) -> RemapSurface {
+        match self {
+            RemapSection::Combo => RemapSurface::SnapKeyPair,
+            RemapSection::Scheme => RemapSurface::ButtonTable,
+            RemapSection::Recoil => RemapSurface::RecoilTab,
+            RemapSection::Function => RemapSurface::FunctionSelector,
+            RemapSection::Other => RemapSurface::RestoreAndAdvanced,
+        }
+    }
+
+    /// Uma frase que diz o que a aba entrega e por que ela não escreve aqui.
+    pub fn hint(self) -> &'static str {
+        match self {
+            RemapSection::Combo => {
+                "a aba de combinação é o SnapKey: duas teclas viram uma. A superfície é o cartão \
+                 SnapKey da aba Teclado, que monta o plano `0x16`/`0x17` e confirma no mesmo \
+                 diálogo; esta moldura não escreve nada por conta própria."
+            }
+            RemapSection::Scheme => {
+                "a aba de esquema é a tabela dos 16 botões desta tela: escolher a função e \
+                 confirmar abre o único plano SET_BUTTON."
+            }
+            RemapSection::Recoil => {
+                "a aba de recuo é o recuo por arma: a superfície é a aba Recuo (16 slots, plano \
+                 0x09 + SET_BUTTON tipo 22), com o mesmo writeflow."
+            }
+            RemapSection::Function => {
+                "a aba de função é o vocabulário que esta tela já aplica ao botão selecionado \
+                 (clique, DPI, perfil, troca de arma, macro, munição); escolher aqui preenche o \
+                 rascunho, e só o Confirmar monta o frame."
+            }
+            RemapSection::Other => {
+                "a aba de outros é o que sobra: restaurar tecla (apagar a config do slot, sem \
+                 opcode próprio) e as teclas avançadas ficam no cartão SnapKey/teclado; \
+                 microfone não existe no ch585-codec."
+            }
+        }
+    }
+}
+
 /// Quantos botões o firmware expõe em `GET_ALL_BUTTONS`.
 pub const BUTTONS: usize = buttons::KEY_COUNT;
 /// O maior índice válido (lista de 16: 0..=15).
@@ -383,6 +517,8 @@ pub(crate) fn confirm_view_remap(plan: &RemapPlan) -> ConfirmView {
 }
 
 pub(crate) struct RemapPage {
+    /// A aba do fornecedor em foco (moldura de navegação das cinco abas).
+    pub section: RemapSection,
     /// O mapa lido da placa. `None` = nada lido nesta sessão.
     pub map: Option<[ButtonFunction; BUTTONS]>,
     /// Cópia editável do mapa; só existe depois de uma leitura/fixture.
@@ -405,6 +541,7 @@ pub(crate) struct RemapPage {
 impl Default for RemapPage {
     fn default() -> Self {
         Self {
+            section: RemapSection::Scheme,
             map: None,
             drafts: None,
             source: Source::Device,
@@ -635,6 +772,184 @@ impl GuiApp {
         }
     }
 
+    /// A faixa das cinco abas do fornecedor. Aba de superfície externa navega
+    /// direto para ela; as duas internas só trocam o foco.
+    fn remap_section_strip(&mut self, ui: &mut egui::Ui, theme: &Theme) {
+        let p = theme.palette;
+        ui.horizontal_wrapped(|ui| {
+            for section in RemapSection::ALL {
+                let selected = self.pages.remap.section == section;
+                // O rótulo do fornecedor fica em `vendor_label()` e no teste; a
+                // faixa mostra o PT porque a fonte embarcada não tem CJK (o
+                // glifo sairia como caixa vazia).
+                let label = section.label();
+                let response = ui
+                    .selectable_label(selected, RichText::new(label).small())
+                    .on_hover_text(section.hint());
+                if response.clicked() {
+                    self.pages.remap.section = section;
+                    if let Some(tab) = section.nav_target() {
+                        self.tab = tab;
+                    }
+                }
+            }
+        });
+        ui.label(
+            RichText::new(format!(
+                "superfície desta aba: {}",
+                self.pages.remap.section.surface().label()
+            ))
+            .size(theme.type_scale.micro)
+            .color(p.text_muted),
+        );
+    }
+
+    /// Cartão das abas cuja superfície é outra tela: diz onde ela está e leva
+    /// até lá. Nenhum campo aqui escreve; o caminho de escrita é o de sempre.
+    fn remap_pointer_section(&mut self, ui: &mut egui::Ui, theme: &Theme) {
+        let p = theme.palette;
+        let section = self.pages.remap.section;
+        let surface = section.surface();
+        widgets::card(
+            ui,
+            &theme,
+            section.label(),
+            Some(section.surface().label()),
+            |ui| {
+                ui.label(
+                    RichText::new(section.hint())
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+                ui.add_space(theme.spacing.xs);
+                ui.label(
+                    RichText::new(format!("superfície real: {}", surface.label()))
+                        .size(theme.type_scale.small)
+                        .color(p.text),
+                );
+                if section == RemapSection::Other {
+                    ui.label(
+                        RichText::new(format!(
+                            "restaurar tecla: slot `{}` (apaga a config do slot; o fornecedor não \
+                             tem opcode próprio de restore)",
+                            frame::hex(&crate::snapkey_page::restore_key_bytes())
+                        ))
+                        .monospace()
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                    );
+                    ui.label(
+                        RichText::new(MICROPHONE_ABSENT)
+                            .size(theme.type_scale.micro)
+                            .color(p.warn),
+                    );
+                }
+                if let Some(tab) = section.nav_target() {
+                    ui.add_space(theme.spacing.xs);
+                    let open_label = match tab {
+                        Tab::Recoil => "Abrir a aba Recuo",
+                        _ => "Abrir o cartão SnapKey no Teclado",
+                    };
+                    if widgets::primary_button_enabled(
+                        ui,
+                        &theme,
+                        true,
+                        open_label,
+                        "leva à superfície onde a escrita já existe",
+                    )
+                    .clicked()
+                    {
+                        self.tab = tab;
+                    }
+                }
+            },
+        );
+    }
+
+    /// `功能`: o vocabulário de função que a tabela já aplica. Clicar escolhe a
+    /// função no rascunho do botão selecionado e volta para `键方案`, onde o
+    /// único Confirmar monta o frame — esta aba não tem escritor próprio.
+    fn remap_function_section(&mut self, ui: &mut egui::Ui, theme: &Theme) {
+        let p = theme.palette;
+        let profile = self
+            .pages
+            .mouse
+            .mouse_view
+            .as_ref()
+            .map(|view| view.draft.onboard_profile)
+            .unwrap_or(0);
+        let current = self.pages.remap.selected;
+        let selected = self.pages.remap.selected_draft();
+        let mut apply: Option<ButtonFunction> = None;
+        widgets::card(
+            ui,
+            &theme,
+            "Funções",
+            Some("vocabulário do backend, aplicado ao botão em foco"),
+            |ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "botão em foco: {} · escolher uma função preenche o rascunho e volta \
+                         para a tabela; nada é enviado sem o Confirmar de lá",
+                        button_name(current)
+                    ))
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                ui.add_space(theme.spacing.xs);
+                egui::Grid::new("tabela-funcoes-remapeamento")
+                    .num_columns(3)
+                    .spacing([12.0, 3.0])
+                    .striped(true)
+                    .show(ui, |ui| {
+                        for header in ["função", "frame SET_BUTTON", ""] {
+                            ui.label(
+                                RichText::new(header).small().strong().color(p.text_muted),
+                            );
+                        }
+                        ui.end_row();
+                        for function in presets() {
+                            let active = selected == Some(function);
+                            ui.label(
+                                RichText::new(function.label())
+                                    .small()
+                                    .color(if active { p.text } else { p.text_muted }),
+                            );
+                            let frame_text = set_frame(profile, current as u8, &function)
+                                .map(|frame| frame::hex(&frame[..10]))
+                                .unwrap_or_else(|error| error);
+                            ui.label(
+                                RichText::new(format!("{frame_text} …"))
+                                    .monospace()
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_muted),
+                            );
+                            if ui
+                                .add_enabled(!active, egui::Button::new("usar"))
+                                .on_disabled_hover_text("o botão já está nessa função")
+                                .on_hover_text(
+                                    "preenche o rascunho e volta para a tabela; o frame só sai \
+                                     no Confirmar",
+                                )
+                                .clicked()
+                            {
+                                apply = Some(function);
+                            }
+                            ui.end_row();
+                        }
+                    });
+            },
+        );
+        if let Some(function) = apply {
+            if let Some(drafts) = self.pages.remap.drafts.as_mut() {
+                drafts[current] = function;
+            }
+            self.pages.remap.input = function.label();
+            self.pages.remap.error = None;
+            self.pages.remap.section = RemapSection::Scheme;
+        }
+    }
+
     /// The tab body.
     pub(crate) fn remap_tab(&mut self, ui: &mut egui::Ui) {
         // The CH585 fixture fills the page when the tab is opened in demo mode.
@@ -650,6 +965,8 @@ impl GuiApp {
             .small()
             .color(p.text_muted),
         );
+        ui.add_space(6.0);
+        self.remap_section_strip(ui, &theme);
         ui.add_space(6.0);
 
         let Some(board) = self.board() else {
@@ -712,6 +1029,16 @@ impl GuiApp {
         }
         ui.add_space(6.0);
 
+        // A aba cuja superfície é outra tela não duplica o escritor: mostra
+        // onde a superfície está e leva até ela.
+        if matches!(
+            self.pages.remap.section,
+            RemapSection::Combo | RemapSection::Recoil | RemapSection::Other
+        ) {
+            self.remap_pointer_section(ui, &theme);
+            return;
+        }
+
         let Some(drafts) = self.pages.remap.drafts else {
             ui.label(
                 RichText::new(
@@ -722,6 +1049,11 @@ impl GuiApp {
             );
             return;
         };
+
+        if self.pages.remap.section == RemapSection::Function {
+            self.remap_function_section(ui, &theme);
+            return;
+        }
 
         let profile = self
             .pages
@@ -1461,5 +1793,50 @@ mod tests {
                 .any(|function| function.label().to_lowercase().contains("microfone")),
             "o microfone não pode aparecer como preset se o codec não o tem"
         );
+    }
+
+    #[test]
+    fn the_five_vendor_tabs_are_a_frame_over_surfaces_that_already_exist() {
+        assert_eq!(RemapSection::ALL.len(), 5);
+        let vendors: Vec<&str> = RemapSection::ALL
+            .iter()
+            .map(|section| section.vendor_label())
+            .collect();
+        assert_eq!(vendors, vec!["组合键", "键方案", "弹方案", "功能", "其他"]);
+        // Cada aba aponta para uma superfície real e distinta.
+        let surfaces: Vec<RemapSurface> = RemapSection::ALL
+            .iter()
+            .map(|section| section.surface())
+            .collect();
+        assert_eq!(
+            surfaces,
+            vec![
+                RemapSurface::SnapKeyPair,
+                RemapSurface::ButtonTable,
+                RemapSurface::RecoilTab,
+                RemapSurface::FunctionSelector,
+                RemapSurface::RestoreAndAdvanced,
+            ]
+        );
+        // Combo/Recoil/Other levam a outra aba; Scheme/Function são desta tela.
+        assert_eq!(RemapSection::Combo.nav_target(), Some(Tab::Keymap));
+        assert_eq!(RemapSection::Recoil.nav_target(), Some(Tab::Recoil));
+        assert_eq!(RemapSection::Other.nav_target(), Some(Tab::Keymap));
+        assert_eq!(RemapSection::Scheme.nav_target(), None);
+        assert_eq!(RemapSection::Function.nav_target(), None);
+        // Toda aba tem rótulo próprio e uma frase que nomeia a superfície.
+        for section in RemapSection::ALL {
+            assert!(!section.label().is_empty());
+            assert!(!section.hint().is_empty());
+            assert!(
+                !section.surface().label().is_empty(),
+                "superfície sem nome: {section:?}"
+            );
+        }
+        // A moldura não inventa opcode: a única escrita continua sendo o frame
+        // SET_BUTTON que a tabela já monta, e é a função que o muda.
+        let one = set_frame(0, 3, &ButtonFunction::Forward).expect("frame do botão 3");
+        let two = set_frame(0, 3, &ButtonFunction::Right).expect("frame do botão 3");
+        assert_ne!(one, two, "a função é o que muda o frame");
     }
 }

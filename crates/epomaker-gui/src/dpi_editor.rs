@@ -16,6 +16,89 @@ use royuan_codec::dpi::{
     DpiError, DpiSetting, DpiStepRange, Sensor, DPI_DEFAULT_STEP, DPI_GLOBAL_MAX, DPI_GLOBAL_MIN,
 };
 
+/// O reset de DPI do fornecedor (`重置所有DPI`) reescreve a lista pelo
+/// `defaultDPI` do modelo. O nosso registro embarcado não tem esse campo no
+/// `ModelConfig`, então a frase abaixo é a declaração única — a mesma que o
+/// painel do sensor mostra como "mantido, com motivo".
+pub const DPI_DEFAULT_NOT_PUBLISHED: &str =
+    "o 重置 do fornecedor reescreve a lista pelo `defaultDPI` do modelo, e o registro deste par \
+     não publica essa lista";
+
+/// O que o reset de DPI fez, ou por que não fez.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DpiReset {
+    /// A lista voltou ao `defaultDPI` do modelo, cada estágio validado na
+    /// faixa/passo do sensor.
+    Applied { stages: Vec<u16> },
+    /// Sem lista publicada (ou lista inválida): nada é inventado.
+    Declared { reason: String },
+}
+
+impl DpiReset {
+    pub fn is_applied(&self) -> bool {
+        matches!(self, DpiReset::Applied { .. })
+    }
+
+    /// A linha que a tela publica depois do reset.
+    pub fn describe(&self) -> String {
+        match self {
+            DpiReset::Applied { stages } => format!(
+                "reset de DPI: {} estágio(s) do `defaultDPI` do modelo ({}) · nada foi enviado",
+                stages.len(),
+                stages
+                    .iter()
+                    .map(|stage| stage.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            DpiReset::Declared { reason } => format!("reset de DPI: {reason}"),
+        }
+    }
+}
+
+/// A lista `defaultDPI` que o registro publica para o par.
+///
+/// Hoje é sempre `None`: o `ModelConfig` do registro embarcado não carrega esse
+/// campo (o fornecedor guarda a lista no registro do modelo, fora do
+/// `inventory.json`). A função existe para a tela perguntar ao registro — e não
+/// escrever a lista na mão — e já tem o tipo do dia em que o campo entrar.
+pub fn published_default_dpi(_vendor_id: u16, _product_id: u16) -> Option<Vec<u32>> {
+    None
+}
+
+/// Aplica o reset só quando a lista publicada existe e cabe na faixa/passo.
+///
+/// Um estágio fora do passo é recusado com o motivo, sem grampear em silêncio:
+/// o vendor reescreve a lista inteira, e uma lista "corrigida" gravaria DPI que
+/// o operador não pediu.
+pub fn reset_dpi(defaults: Option<&[u32]>, scope: &DpiScope) -> DpiReset {
+    let Some(defaults) = defaults else {
+        return DpiReset::Declared {
+            reason: format!("{DPI_DEFAULT_NOT_PUBLISHED}; nenhum valor foi inventado"),
+        };
+    };
+    if defaults.is_empty() {
+        return DpiReset::Declared {
+            reason: "o `defaultDPI` do modelo veio vazio; nada foi aplicado".to_string(),
+        };
+    }
+    let mut stages = Vec::with_capacity(defaults.len());
+    for (index, value) in defaults.iter().enumerate() {
+        match scope.validate(*value) {
+            Ok(_step) => stages.push((*value).min(u32::from(u16::MAX)) as u16),
+            Err(error) => {
+                return DpiReset::Declared {
+                    reason: format!(
+                        "`defaultDPI[{index}]` = {value} recusado pela faixa/passo do sensor \
+                         ({error}); nada foi aplicado"
+                    ),
+                }
+            }
+        }
+    }
+    DpiReset::Applied { stages }
+}
+
 /// A faixa e o passo efetivos de um mouse, prontos para a tela.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DpiScope {
@@ -222,5 +305,36 @@ mod tests {
         assert!(scope.validate(50).is_ok());
         assert!(scope.validate(52_000).is_ok());
         assert!(scope.validate(49).is_err());
+    }
+
+    #[test]
+    fn dpi_reset_only_applies_a_published_default_list_and_declares_the_hole() {
+        let scope = scope_from_record(Some("PAW3311"), 50, 12_000, Some(50), Vec::new()).unwrap();
+        // O registro embarcado não publica `defaultDPI`: declara, não inventa.
+        assert!(published_default_dpi(0x3151, 0x503A).is_none());
+        let declared = reset_dpi(None, &scope);
+        assert!(!declared.is_applied());
+        assert!(declared.describe().contains("defaultDPI"), "{}", declared.describe());
+        // Lista publicada e válida: aplica os estágios, sem grampear.
+        let applied = reset_dpi(Some(&[800, 1_600, 3_200]), &scope);
+        assert_eq!(
+            applied,
+            DpiReset::Applied {
+                stages: vec![800, 1_600, 3_200]
+            }
+        );
+        assert!(applied.describe().contains("nada foi enviado"));
+        // Fora do passo: recusa com índice e valor, nada aplicado.
+        let off = reset_dpi(Some(&[800, 1_675]), &scope);
+        assert!(!off.is_applied());
+        assert!(off.describe().contains("defaultDPI[1]"), "{}", off.describe());
+        assert!(reset_dpi(Some(&[]), &scope)
+            .describe()
+            .contains("vazio"));
+        // Uma única frase sustenta o painel do sensor e o reset.
+        assert_eq!(
+            crate::mouse_page::sensor_restore_kept_reason(crate::mouse::Field::Dpi),
+            DPI_DEFAULT_NOT_PUBLISHED
+        );
     }
 }

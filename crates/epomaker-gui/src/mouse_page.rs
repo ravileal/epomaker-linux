@@ -351,10 +351,7 @@ pub struct SensorRestore {
 /// Por que um campo do painel do sensor não tem padrão restaurável.
 pub fn sensor_restore_kept_reason(field: Field) -> &'static str {
     match field {
-        Field::Dpi => {
-            "o 重置 do fornecedor reescreve a lista pelo `defaultDPI` do modelo, e o registro \
-             deste par não publica essa lista"
-        }
+        Field::Dpi => crate::dpi_editor::DPI_DEFAULT_NOT_PUBLISHED,
         Field::Polling => "o fornecedor não tem botão de restaurar para a taxa de polling",
         Field::MotionSync => "sem default publicado: o valor vem do GET 0x87",
         Field::LiftOff => "sem default publicado: o valor vem do GET 0x99 e depende do sensor",
@@ -1393,7 +1390,18 @@ impl GuiApp {
             .unwrap_or_else(|_| crate::dpi_editor::default_scope(info.sensor.as_deref())),
             None => crate::dpi_editor::default_scope(None),
         };
-
+        // O 重置所有DPI do fornecedor reescreve a lista pelo `defaultDPI` do
+        // modelo. Só aplica o que o registro publica; sem a lista, a linha diz
+        // o motivo em vez de inventar cinco estágios.
+        let dpi_reset = crate::dpi_editor::reset_dpi(
+            crate::dpi_editor::published_default_dpi(board.vendor_id, board.product_id).as_deref(),
+            &dpi_scope,
+        );
+        ui.label(
+            RichText::new(dpi_reset.describe())
+                .size(theme.type_scale.micro)
+                .color(if dpi_reset.is_applied() { p.info } else { p.text_muted }),
+        );
         egui::Grid::new("mouse-ajustes")
             .num_columns(4)
             .striped(true)

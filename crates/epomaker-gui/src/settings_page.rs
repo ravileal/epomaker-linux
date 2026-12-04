@@ -450,6 +450,8 @@ pub(crate) struct SettingsPage {
     /// Cached catalogue family guess for the selected pair (the registry
     /// reparse is expensive, so it is not done every frame).
     pub(crate) family_guess: Option<((u16, u16), profile_presets::FamilyGuess)>,
+    /// Cached switch/travel/OS guess for the selected pair, same reason.
+    pub(crate) profile_guess: Option<((u16, u16), profile_presets::DetectedProfile)>,
     /// Cached `polling_hz` range for the selected pair.
     pub(crate) rates_cache: Option<((u16, u16), Vec<royuan_codec::read::ReportRate>)>,
     /// O painel de conexão (função 0x0E) dentro da aba.
@@ -468,6 +470,7 @@ impl Default for SettingsPage {
             preset_choice: None,
             preset_preview: None,
             family_guess: None,
+            profile_guess: None,
             rates_cache: None,
             wireless: crate::wireless_page::WirelessPanel::default(),
         }
@@ -510,6 +513,23 @@ impl GuiApp {
         guess: profile_presets::FamilyGuess,
     ) {
         self.pages.settings.family_guess = Some(((vendor_id, product_id), guess));
+    }
+
+    /// The catalogue's switch/travel/OS guess for a pair, computed once per
+    /// pair (same registry reparse cost as the family guess).
+    pub(crate) fn cached_detected_profile(
+        &mut self,
+        vendor_id: u16,
+        product_id: u16,
+    ) -> profile_presets::DetectedProfile {
+        if let Some((pair, profile)) = &self.pages.settings.profile_guess {
+            if *pair == (vendor_id, product_id) {
+                return profile.clone();
+            }
+        }
+        let profile = profile_presets::auto_detect_profile(vendor_id, product_id);
+        self.pages.settings.profile_guess = Some(((vendor_id, product_id), profile.clone()));
+        profile
     }
 
     /// The catalogue's `polling_hz` range for a pair, computed once per pair.
@@ -1546,6 +1566,66 @@ impl GuiApp {
             .size(theme.type_scale.micro)
             .color(p.text_muted),
         );
+
+        // --- auto-detecção: família, tipo de switch, travel e SO
+        let detected_profile = self.cached_detected_profile(board.vendor_id, board.product_id);
+        widgets::card(
+            ui,
+            &theme,
+            "Detecção do modelo",
+            Some("família, tipo de switch, curso e SO — só o que o catálogo publica"),
+            |ui| {
+                egui::Grid::new("settings-detectados")
+                    .num_columns(2)
+                    .spacing([16.0, 4.0])
+                    .show(ui, |ui| {
+                        let row = |ui: &mut egui::Ui, field: &str, value: &str, ok: bool| {
+                            ui.label(
+                                RichText::new(field)
+                                    .size(theme.type_scale.small)
+                                    .color(p.text_muted),
+                            );
+                            ui.label(
+                                RichText::new(value)
+                                    .size(theme.type_scale.small)
+                                    .color(if ok { p.text } else { p.warn }),
+                            );
+                            ui.end_row();
+                        };
+                        row(
+                            ui,
+                            "família",
+                            &detected_profile.family.reason,
+                            detected_profile.family.slug.is_some(),
+                        );
+                        let switches = detected_profile.switches.describe();
+                        row(
+                            ui,
+                            "tipo de switch",
+                            &switches,
+                            detected_profile.switches.is_declared(),
+                        );
+                        let travel = detected_profile.travel.describe();
+                        row(
+                            ui,
+                            "curso (travel)",
+                            &travel,
+                            detected_profile.travel.is_declared(),
+                        );
+                        row(ui, "SO", &detected_profile.os.reason, true);
+                    });
+                ui.label(
+                    RichText::new(
+                        "Sem dado no catálogo, a linha diz o motivo: tipo de switch e curso nunca \
+                         são inferidos de outro modelo, e o SO é só a sugestão do host — o valor \
+                         gravado continua vindo do GET KBOPTION.",
+                    )
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+                );
+            },
+        );
+        ui.add_space(theme.spacing.sm);
 
         // --- named presets: fill the draft, then plan/dry-run/write
         let mut load_preset: Option<&'static profile_presets::ProfilePreset> = None;

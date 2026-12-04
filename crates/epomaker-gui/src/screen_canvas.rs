@@ -33,6 +33,10 @@ pub const MAX_DELAY_MS: u8 = 255;
 pub const DEFAULT_DELAY_MS: u8 = 40;
 /// Teto de quadros da prancheta (o painel publica 50; 64 dá margem).
 pub const MAX_FRAMES: usize = 64;
+/// Limite de caracteres do nome de uma obra de tela: o mesmo do
+/// [`crate::screen_artlib`] (48), para o import não aceitar um nome que o
+/// salvamento recusaria depois.
+pub const MAX_WORK_NAME_CHARS: usize = crate::screen_artlib::MAX_NAME_CHARS;
 /// Teto de pixels de um quadro, o mesmo do importador de tela.
 pub const MAX_PIXELS: u64 = 4_000_000;
 /// Nenhum lado acima disto.
@@ -266,6 +270,110 @@ impl PreviewInfo {
     }
 }
 
+/// A camada da prancheta, como o fornecedor a nomeia: `静态图层` (uma imagem
+/// parada) e `动态图层` (a sequência animada).
+///
+/// A camada escolhe **o que sai no plano**, não um segundo buffer: a estática
+/// usa o primeiro quadro, a dinâmica usa a sequência inteira. Por isso não
+/// existe "desenhar na camada X" separado — o mesmo rascunho alimenta as duas.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CanvasLayer {
+    /// `静态图层`: o quadro 1 vai como imagem, sem animação.
+    #[default]
+    Static,
+    /// `动态图层`: todos os quadros, com o atraso de cada um.
+    Dynamic,
+}
+
+impl CanvasLayer {
+    pub const ALL: [CanvasLayer; 2] = [CanvasLayer::Static, CanvasLayer::Dynamic];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            CanvasLayer::Static => "Estática",
+            CanvasLayer::Dynamic => "Dinâmica",
+        }
+    }
+
+    pub fn vendor_label(self) -> &'static str {
+        match self {
+            CanvasLayer::Static => "静态图层",
+            CanvasLayer::Dynamic => "动态图层",
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            CanvasLayer::Static => {
+                "uma imagem parada: só o quadro 1 vai no plano; o atraso não vale"
+            }
+            CanvasLayer::Dynamic => {
+                "a sequência inteira, com o atraso de cada quadro; exige ao menos dois quadros"
+            }
+        }
+    }
+}
+
+/// Por que uma camada não tem dados de quadro para mostrar ou enviar.
+///
+/// A recusa é própria da prancheta: sem quadro nenhum ela não inventa um quadro
+/// preto para "funcionar". Com um quadro só, a camada dinâmica não recusa — o
+/// encoder já manda isso como imagem estática, e a tela diz que vai assim.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LayerError {
+    /// "Apagar todos os quadros" deixou a obra sem quadro.
+    NoFrames { layer: CanvasLayer },
+}
+
+impl std::fmt::Display for LayerError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LayerError::NoFrames { layer } => write!(
+                formatter,
+                "camada {} sem dados de quadro: a obra está vazia (apague/limpe todos os \
+                 quadros) e a prancheta não inventa um quadro para preencher",
+                layer.label()
+            ),
+        }
+    }
+}
+
+impl std::error::Error for LayerError {}
+
+/// Confirmação de "apagar todos os quadros" — gesto próprio, separado do
+/// "limpar todos", que apaga os pixels e mantém um quadro.
+///
+/// Dois tipos distintos de propósito: um guarda armado para limpar não serve
+/// para apagar a obra inteira, e o inverso também não.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeleteAllGuard {
+    armed: bool,
+}
+
+impl DeleteAllGuard {
+    pub fn new() -> Self {
+        Self { armed: false }
+    }
+
+    pub fn is_armed(&self) -> bool {
+        self.armed
+    }
+
+    pub fn arm(&mut self) {
+        self.armed = true;
+    }
+
+    pub fn cancel(&mut self) {
+        self.armed = false;
+    }
+
+    fn take(&mut self) -> bool {
+        let armed = self.armed;
+        self.armed = false;
+        armed
+    }
+}
+
 /// Por que a importação de arquivo foi recusada, sem pintar nada.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ScreenImportError {
@@ -275,6 +383,10 @@ pub enum ScreenImportError {
     Frames { frames: usize, max: usize },
     /// Nenhum quadro para pintar.
     Empty,
+    /// Nome da obra acima do limite (o mesmo do `screen_artlib`).
+    Name { chars: usize, max: usize },
+    /// Índice de quadro fora da faixa que a prancheta tem.
+    Index { index: usize, frames: usize },
 }
 
 impl std::fmt::Display for ScreenImportError {
@@ -286,11 +398,36 @@ impl std::fmt::Display for ScreenImportError {
                 "o arquivo tem {frames} quadro(s); a prancheta aceita até {max}"
             ),
             ScreenImportError::Empty => write!(formatter, "arquivo sem quadro para importar"),
+            ScreenImportError::Name { chars, max } => write!(
+                formatter,
+                "nome da obra com {chars} caractere(s); o limite é {max}"
+            ),
+            ScreenImportError::Index { index, frames } => write!(
+                formatter,
+                "quadro {index} fora da faixa: esta obra tem {frames} quadro(s)"
+            ),
         }
     }
 }
 
 impl std::error::Error for ScreenImportError {}
+
+/// Valida o nome de uma obra de tela pelo mesmo limite do `screen_artlib`
+/// (48 caracteres, sem linha em branco). Nome vazio também é recusado aqui:
+/// quem ainda não nomeou a obra não chama esta função.
+pub fn check_work_name(name: &str) -> Result<(), ScreenImportError> {
+    let chars = name.chars().count();
+    if name.trim().is_empty() {
+        return Err(ScreenImportError::Name {
+            chars: 0,
+            max: MAX_WORK_NAME_CHARS,
+        });
+    }
+    crate::screen_artlib::validate_name(name).map_err(|_| ScreenImportError::Name {
+        chars,
+        max: MAX_WORK_NAME_CHARS,
+    })
+}
 
 /// A prancheta: geometria publicada, quadros e o quadro em edição.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -300,6 +437,9 @@ pub struct ScreenCanvas {
     max_frames: usize,
     frames: Vec<CanvasFrame>,
     current: usize,
+    /// Retrato de antes de "limpar todos"/"apagar todos", para o botão
+    /// "Restaurar quadro". `None` = nunca houve limpeza nesta obra.
+    last_clear: Option<CanvasSnapshot>,
 }
 
 impl ScreenCanvas {
@@ -328,6 +468,7 @@ impl ScreenCanvas {
             max_frames,
             frames: vec![CanvasFrame::blank(panel.width, panel.height)],
             current: 0,
+            last_clear: None,
         })
     }
 
@@ -347,9 +488,11 @@ impl ScreenCanvas {
         self.frames.len()
     }
 
-    /// Sempre há ao menos um quadro.
+    /// "Apagar todos os quadros" pode deixar a obra sem quadro: é a recusa da
+    /// camada ([`LayerError::NoFrames`]) que diz o que fazer, nunca um quadro
+    /// preto inventado.
     pub fn is_empty(&self) -> bool {
-        false
+        self.frames.is_empty()
     }
 
     pub fn selected(&self) -> usize {
@@ -360,13 +503,30 @@ impl ScreenCanvas {
         &self.frames
     }
 
+    /// Quadro em edição. Só chame com a obra não vazia (`is_empty`/`frame_at`).
     pub fn current(&self) -> &CanvasFrame {
         &self.frames[self.current]
     }
 
-    /// Índice do quadro em edição; fora da faixa é preso ao último.
+    /// Índice do quadro em edição; fora da faixa é preso ao último. Obra vazia
+    /// fica em 0 sem inventar quadro.
     pub fn select(&mut self, index: usize) {
+        if self.frames.is_empty() {
+            self.current = 0;
+            return;
+        }
         self.current = index.min(self.frames.len() - 1);
+    }
+
+    /// Quadro por índice, com recusa tipada em vez de pânico — é o que a faixa
+    /// de seleção usa depois de "apagar todos".
+    pub fn frame_at(&self, index: usize) -> Result<&CanvasFrame, ScreenImportError> {
+        self.frames
+            .get(index)
+            .ok_or(ScreenImportError::Index {
+                index,
+                frames: self.frames.len(),
+            })
     }
 
     fn pixel_at(&self, x: u32, y: u32) -> Option<usize> {
@@ -376,12 +536,14 @@ impl ScreenCanvas {
         Some((y as usize * usize::from(self.width) + x as usize) * 3)
     }
 
-    /// Pinta um pixel da camada única. `false` fora da tela.
+    /// Pinta um pixel da camada única. `false` fora da tela (ou obra vazia).
     pub fn paint(&mut self, x: u32, y: u32, color: [u8; 3]) -> bool {
         let Some(at) = self.pixel_at(x, y) else {
             return false;
         };
-        let frame = &mut self.frames[self.current];
+        let Some(frame) = self.frames.get_mut(self.current) else {
+            return false;
+        };
         frame.pixels[at..at + 3].copy_from_slice(&color);
         true
     }
@@ -393,13 +555,16 @@ impl ScreenCanvas {
 
     fn color_at(&self, x: u32, y: u32) -> Option<[u8; 3]> {
         let at = self.pixel_at(x, y)?;
-        let pixels = &self.frames[self.current].pixels;
+        let pixels = &self.frames.get(self.current)?.pixels;
         Some([pixels[at], pixels[at + 1], pixels[at + 2]])
     }
 
     /// Balde: preenche a região contígua que tem exatamente a cor do pixel
     /// clicado. Cor igual à nova não muda nada (`false`). Fora da tela também.
     pub fn bucket_fill(&mut self, x: u32, y: u32, color: [u8; 3]) -> bool {
+        if self.frames.is_empty() {
+            return false;
+        }
         let Some(target) = self.color_at(x, y) else {
             return false;
         };
@@ -497,6 +662,12 @@ impl ScreenCanvas {
         if self.frames.len() >= self.max_frames {
             return None;
         }
+        // Obra apagada: o primeiro quadro volta no índice 0.
+        if self.frames.is_empty() {
+            self.frames.push(CanvasFrame::blank(self.width, self.height));
+            self.current = 0;
+            return Some(0);
+        }
         let at = self.current + 1;
         self.frames
             .insert(at, CanvasFrame::blank(self.width, self.height));
@@ -506,6 +677,9 @@ impl ScreenCanvas {
 
     /// Cópia do quadro atual logo depois dele, selecionada. `None` no teto.
     pub fn duplicate_frame(&mut self) -> Option<usize> {
+        if self.frames.is_empty() {
+            return self.add_frame();
+        }
         if self.frames.len() >= self.max_frames {
             return None;
         }
@@ -607,7 +781,9 @@ impl ScreenCanvas {
 
     /// Apaga o quadro atual (preto), mantendo o atraso.
     pub fn clear_frame(&mut self) {
-        let frame = &mut self.frames[self.current];
+        let Some(frame) = self.frames.get_mut(self.current) else {
+            return;
+        };
         let delay = frame.delay_ms;
         frame.pixels.fill(0);
         frame.delay_ms = delay;
@@ -615,14 +791,68 @@ impl ScreenCanvas {
 
     /// "Limpar todos os quadros", com confirmação: só limpa com o guarda
     /// armado, e deixa **um** quadro apagado (a obra nunca fica sem quadro).
+    /// O retrato de antes fica em `last_clear` para "Restaurar quadro".
     /// Devolve `true` quando limpou.
     pub fn clear_all(&mut self, guard: &mut ClearAllGuard) -> bool {
         if !guard.take() {
             return false;
         }
+        self.last_clear = Some(self.snapshot());
         self.frames = vec![CanvasFrame::blank(self.width, self.height)];
         self.current = 0;
         true
+    }
+
+    /// "Apagar todos os quadros": gesto próprio e guarda próprio, que deixa a
+    /// obra **sem** quadro (a recusa da camada passa a valer). Diferente de
+    /// "limpar todos", que apaga os pixels e mantém um quadro.
+    pub fn delete_all_frames(&mut self, guard: &mut DeleteAllGuard) -> bool {
+        if !guard.take() {
+            return false;
+        }
+        self.last_clear = Some(self.snapshot());
+        self.frames.clear();
+        self.current = 0;
+        true
+    }
+
+    /// "Restaurar quadro" depois de limpar/apagar tudo. `false` sem retrato ou
+    /// quando ele não cabe — nada muda nesse caso.
+    pub fn restore_cleared(&mut self) -> bool {
+        let Some(snapshot) = self.last_clear.clone() else {
+            return false;
+        };
+        match self.restore(&snapshot) {
+            Ok(()) => {
+                self.last_clear = None;
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// Há retrato de antes da última limpeza para restaurar?
+    pub fn can_restore_cleared(&self) -> bool {
+        self.last_clear.is_some()
+    }
+
+    /// Os quadros que a camada `layer` entrega ao plano, ou a recusa própria.
+    pub fn frames_for_layer(
+        &self,
+        layer: CanvasLayer,
+    ) -> Result<Vec<(Vec<u8>, u8)>, LayerError> {
+        if self.frames.is_empty() {
+            return Err(LayerError::NoFrames { layer });
+        }
+        match layer {
+            CanvasLayer::Static => {
+                let frame = &self.frames[0];
+                Ok(vec![(frame.pixels.clone(), frame.delay_ms)])
+            }
+            // Um quadro só viaja como imagem (o encoder decide pelo número de
+            // quadros); a camada não recusa o que o fio aceita.
+            CanvasLayer::Dynamic => Ok(self.frames_for_plan()),
+        }
     }
 
     /// RGB do quadro `index`, para textura/planejamento.
@@ -640,6 +870,9 @@ impl ScreenCanvas {
 
     /// Quadro visível em `elapsed_ms`, respeitando o atraso de cada um.
     pub fn preview_index(&self, elapsed_ms: u64) -> usize {
+        if self.frames.is_empty() {
+            return 0;
+        }
         let total: u64 = self
             .frames
             .iter()
@@ -741,6 +974,20 @@ impl ScreenCanvas {
         self.import_frames(&imported)
     }
 
+    /// Importa com o nome da obra validado **antes** de ler o arquivo: nome
+    /// acima de [`MAX_WORK_NAME_CHARS`] é recusado sem tocar em disco. Nome
+    /// vazio é permitido (a obra ainda não foi nomeada).
+    pub fn import_file_named(
+        &mut self,
+        path: &Path,
+        name: &str,
+    ) -> Result<usize, ScreenImportError> {
+        if !name.trim().is_empty() {
+            check_work_name(name)?;
+        }
+        self.import_file(path)
+    }
+
     /// Pinta quadros já decodificados, redimensionados para o painel.
     pub fn import_frames(
         &mut self,
@@ -788,6 +1035,62 @@ impl ScreenCanvas {
         format: PixelFormat,
         dry_run: bool,
     ) -> Result<ScreenPlan, String> {
+        let panel = self.checked_panel(panel)?;
+        if self.frames.is_empty() {
+            return Err(LayerError::NoFrames {
+                layer: CanvasLayer::Dynamic,
+            }
+            .to_string());
+        }
+        let frames = self.frames_for_plan();
+        self.plan_with_frames(
+            panel,
+            frames,
+            vendor_id,
+            product_id,
+            model,
+            format,
+            dry_run,
+            format!("prancheta da tela · {} quadro(s)", self.frames.len()),
+        )
+    }
+
+    /// Plano da **camada** escolhida: a estática envia o quadro 1 como imagem e
+    /// a dinâmica envia a sequência. Sem dados de quadro, a recusa é a da
+    /// camada, com o motivo — nunca um plano vazio.
+    pub fn plan_for_layer(
+        &self,
+        layer: CanvasLayer,
+        panel: Option<ScreenPanel>,
+        vendor_id: u16,
+        product_id: u16,
+        model: &str,
+        format: PixelFormat,
+        dry_run: bool,
+    ) -> Result<ScreenPlan, String> {
+        let panel = self.checked_panel(panel)?;
+        let frames = self
+            .frames_for_layer(layer)
+            .map_err(|error| error.to_string())?;
+        self.plan_with_frames(
+            panel,
+            frames,
+            vendor_id,
+            product_id,
+            model,
+            format,
+            dry_run,
+            format!(
+                "prancheta da tela · camada {} · {}×{}",
+                layer.label(),
+                self.width,
+                self.height
+            ),
+        )
+    }
+
+    /// Geometria do painel contra a da prancheta; recusa antes de montar byte.
+    fn checked_panel(&self, panel: Option<ScreenPanel>) -> Result<ScreenPanel, String> {
         let panel = panel.ok_or_else(|| {
             "a placa detectada não publica tela: nenhum plano foi montado e nenhuma geometria \
              foi inventada"
@@ -799,21 +1102,29 @@ impl ScreenCanvas {
                 self.width, self.height, panel.width, panel.height
             ));
         }
-        let frames = self.frames_for_plan();
+        Ok(panel)
+    }
+
+    fn plan_with_frames(
+        &self,
+        panel: ScreenPanel,
+        frames: Vec<(Vec<u8>, u8)>,
+        vendor_id: u16,
+        product_id: u16,
+        model: &str,
+        format: PixelFormat,
+        dry_run: bool,
+        origin: String,
+    ) -> Result<ScreenPlan, String> {
         screen::plan_for_frames(
             vendor_id,
             product_id,
             model,
-            u32::from(self.width),
-            u32::from(self.height),
+            u32::from(panel.width),
+            u32::from(panel.height),
             &frames,
             format,
-            format!(
-                "prancheta da tela · {} quadro(s) · {}×{}",
-                frames.len(),
-                self.width,
-                self.height
-            ),
+            origin,
             dry_run,
         )
     }
@@ -1131,6 +1442,162 @@ mod tests {
         }
         assert_eq!(full.auto_generate_frames(4), Err(AutoFrameError::Full));
         assert_eq!(full.len(), full.max_frames());
+    }
+
+    #[test]
+    fn the_layer_chooses_what_the_plan_sends_and_refuses_without_frame_data() {
+        let mut canvas = canvas();
+        canvas.paint(0, 0, [1, 2, 3]);
+        // As duas camadas do fornecedor, na ordem da tela.
+        assert_eq!(
+            CanvasLayer::ALL,
+            [CanvasLayer::Static, CanvasLayer::Dynamic]
+        );
+        assert_eq!(CanvasLayer::Static.vendor_label(), "静态图层");
+        assert_eq!(CanvasLayer::Dynamic.vendor_label(), "动态图层");
+        // Um quadro só: a dinâmica entrega o mesmo quadro (o encoder manda como
+        // imagem); a estática entrega o quadro 1.
+        assert_eq!(
+            canvas
+                .frames_for_layer(CanvasLayer::Dynamic)
+                .expect("um quadro também serve à dinâmica")
+                .len(),
+            1
+        );
+        let static_frames = canvas
+            .frames_for_layer(CanvasLayer::Static)
+            .expect("um quadro basta para a estática");
+        assert_eq!(static_frames.len(), 1);
+        assert_eq!(&static_frames[0].0[..3], &[1, 2, 3]);
+        // Dois quadros: a dinâmica entrega a sequência inteira.
+        canvas.add_frame().expect("quadro");
+        assert_eq!(
+            canvas
+                .frames_for_layer(CanvasLayer::Dynamic)
+                .expect("sequência")
+                .len(),
+            2
+        );
+        // O plano também segue a camada: imagem na estática, animação na dinâmica.
+        let still = canvas
+            .plan_for_layer(
+                CanvasLayer::Static,
+                Some(panel()),
+                0x3151,
+                0x5030,
+                "RT85",
+                PixelFormat::Rgb565,
+                true,
+            )
+            .expect("plano estático");
+        assert_eq!(still.kind, screen::ScreenKind::Image);
+        assert_eq!(still.frames, 1);
+        let animated = canvas
+            .plan_for_layer(
+                CanvasLayer::Dynamic,
+                Some(panel()),
+                0x3151,
+                0x5030,
+                "RT85",
+                PixelFormat::Rgb565,
+                true,
+            )
+            .expect("plano dinâmico");
+        assert_eq!(animated.kind, screen::ScreenKind::Animation);
+        assert_eq!(animated.frames, 2);
+        assert!(animated.origin.contains("Dinâmica"), "{}", animated.origin);
+    }
+
+    #[test]
+    fn delete_all_is_its_own_gesture_and_restore_brings_the_frames_back() {
+        let mut canvas = canvas();
+        canvas.paint(0, 0, [9, 9, 9]);
+        canvas.add_frame().expect("quadro");
+        canvas.paint(1, 1, [7, 7, 7]);
+        let before = canvas.snapshot();
+        // Guarda de "limpar" não serve para "apagar": o gesto é outro.
+        let mut delete = DeleteAllGuard::new();
+        assert!(!canvas.delete_all_frames(&mut delete), "sem armar não apaga");
+        assert_eq!(canvas.len(), 2);
+        delete.arm();
+        assert!(delete.is_armed());
+        assert!(canvas.delete_all_frames(&mut delete));
+        assert!(!delete.is_armed(), "o guarda é consumido");
+        // A obra fica sem quadro: a recusa é própria, não um quadro inventado.
+        assert!(canvas.is_empty());
+        assert_eq!(canvas.selected(), 0);
+        assert_eq!(
+            canvas.frames_for_layer(CanvasLayer::Static),
+            Err(LayerError::NoFrames {
+                layer: CanvasLayer::Static
+            })
+        );
+        assert!(canvas
+            .plan_for_layer(
+                CanvasLayer::Static,
+                Some(panel()),
+                0x3151,
+                0x5030,
+                "RT85",
+                PixelFormat::Rgb565,
+                true,
+            )
+            .unwrap_err()
+            .contains("sem dados de quadro"));
+        assert!(!canvas.paint(0, 0, [1, 1, 1]));
+        assert_eq!(canvas.preview_index(50), 0);
+        // Restaurar devolve exatamente o retrato de antes.
+        assert!(canvas.can_restore_cleared());
+        assert!(canvas.restore_cleared());
+        assert_eq!(canvas.snapshot(), before);
+        assert!(!canvas.can_restore_cleared(), "o retrato é consumido");
+        // "Limpar todos" também deixa retrato: restaurar volta ao mesmo estado.
+        let mut clear = ClearAllGuard::new();
+        clear.arm();
+        assert!(canvas.clear_all(&mut clear));
+        assert_eq!(canvas.len(), 1, "limpar mantém um quadro");
+        assert!(canvas.can_restore_cleared());
+        assert!(canvas.restore_cleared());
+        assert_eq!(canvas.snapshot(), before);
+        // Um quadro novo volta na obra vazia, sem índice inventado.
+        let mut delete = DeleteAllGuard::new();
+        delete.arm();
+        assert!(canvas.delete_all_frames(&mut delete));
+        assert_eq!(canvas.add_frame(), Some(0));
+        assert_eq!(canvas.len(), 1);
+    }
+
+    #[test]
+    fn the_import_refuses_a_long_name_before_reading_and_frame_index_is_typed() {
+        let mut canvas = canvas();
+        let long = "a".repeat(MAX_WORK_NAME_CHARS + 1);
+        let missing = Path::new("/caminho/que/nao/existe.gif");
+        // Nome acima do limite: recusa antes de tocar no disco.
+        assert_eq!(
+            canvas.import_file_named(missing, &long),
+            Err(ScreenImportError::Name {
+                chars: MAX_WORK_NAME_CHARS + 1,
+                max: MAX_WORK_NAME_CHARS
+            })
+        );
+        // O limite é o mesmo do salvamento: 48 entra, 49 não.
+        assert!(check_work_name("Obra").is_ok());
+        assert!(check_work_name(&"a".repeat(MAX_WORK_NAME_CHARS)).is_ok());
+        assert!(check_work_name("   ").is_err());
+        // Índice fora da faixa é recusa tipada, nunca pânico.
+        assert_eq!(
+            canvas.frame_at(1),
+            Err(ScreenImportError::Index {
+                index: 1,
+                frames: 1
+            })
+        );
+        assert!(canvas.frame_at(0).is_ok());
+        // Nome vazio não bloqueia o import (a obra ainda não foi nomeada).
+        assert!(matches!(
+            canvas.import_file_named(missing, "  "),
+            Err(ScreenImportError::Refused(_))
+        ));
     }
 
     #[test]

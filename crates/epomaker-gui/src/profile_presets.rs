@@ -207,7 +207,216 @@ pub(crate) fn preset_knobs(
     knobs
 }
 
-/// A family string from `capabilities.family` mapped to the slug the rest of
+/// O que o catálogo publica para um par além da família: tipo de switch,
+/// curso (travel) e o SO sugerido.
+///
+/// Cada campo é independente: quando o par não publica um deles, o palpite diz
+/// o motivo em vez de herdar o valor de outro modelo ou de inventar um default.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DetectedProfile {
+    pub family: FamilyGuess,
+    pub switches: SwitchGuess,
+    pub travel: TravelGuess,
+    pub os: OsGuess,
+}
+
+/// Tipos de switch que as linhas do par listam (`hot_swap.switch_types`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SwitchGuess {
+    /// União ordenada dos tipos declarados.
+    pub types: Vec<String>,
+    pub reason: String,
+}
+
+impl SwitchGuess {
+    pub fn is_declared(&self) -> bool {
+        !self.types.is_empty()
+    }
+
+    /// `磁玉, 高特` ou o motivo de não haver lista.
+    pub fn describe(&self) -> String {
+        if self.types.is_empty() {
+            self.reason.clone()
+        } else {
+            self.types.join(", ")
+        }
+    }
+}
+
+/// Curso que o `rapid_trigger` do modelo publica.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TravelGuess {
+    pub press_mm: Option<[f32; 2]>,
+    pub lift_mm: Option<[f32; 2]>,
+    pub step_mm: Option<f32>,
+    pub reason: String,
+}
+
+impl TravelGuess {
+    pub fn is_declared(&self) -> bool {
+        self.press_mm.is_some()
+    }
+
+    /// `0,10–3,30 mm · passo 0,005 mm` ou o motivo.
+    pub fn describe(&self) -> String {
+        match self.press_mm {
+            Some([min, max]) => {
+                let mut text = format!("{min:.2}–{max:.2} mm");
+                if let Some([lmin, lmax]) = self.lift_mm {
+                    text.push_str(&format!(" · soltura {lmin:.2}–{lmax:.2} mm"));
+                }
+                if let Some(step) = self.step_mm {
+                    text.push_str(&format!(" · passo {step:.3} mm"));
+                }
+                text
+            }
+            None => self.reason.clone(),
+        }
+    }
+}
+
+/// SO sugerido para a placa.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OsGuess {
+    pub os: Os,
+    /// De onde veio: `"host"` (sistema onde o app roda) ou `"catálogo"`.
+    pub source: &'static str,
+    pub reason: String,
+}
+
+/// Mapeia o `std::env::consts::OS` para o vocabulário do teclado.
+///
+/// O teclado só fala Win/Mac (`KbOption.system`); no Linux a sugestão é Win,
+/// porque é o layout que a família usa por default — e a tela diz isso.
+pub fn os_from_host(host: &str) -> Os {
+    if host.eq_ignore_ascii_case("macos") || host.eq_ignore_ascii_case("darwin") {
+        Os::Mac
+    } else {
+        Os::Win
+    }
+}
+
+/// A sugestão de SO do host, com a ressalva de que o valor gravado é o do
+/// `GET KBOPTION`, não esta sugestão.
+pub fn host_os_guess() -> OsGuess {
+    let host = std::env::consts::OS;
+    OsGuess {
+        os: os_from_host(host),
+        source: "host",
+        reason: format!(
+            "SO do host ({host}) → {}: o teclado só publica Win/Mac, e o valor gravado continua \
+             vindo do GET KBOPTION, nunca desta sugestão",
+            if os_from_host(host) == Os::Mac { "Mac" } else { "Win" }
+        ),
+    }
+}
+
+/// Resolve família, switch, travel e SO de um par a partir do catálogo.
+pub fn auto_detect_profile(vendor_id: u16, product_id: u16) -> DetectedProfile {
+    let registry = epomaker_registry::Registry::embedded();
+    profile_from_rows(
+        vendor_id,
+        product_id,
+        &registry.capabilities_for_usb(vendor_id, product_id),
+    )
+}
+
+/// A parte pura de [`auto_detect_profile`].
+pub fn profile_from_rows(
+    vendor_id: u16,
+    product_id: u16,
+    rows: &[epomaker_registry::ModelCapabilities],
+) -> DetectedProfile {
+    DetectedProfile {
+        family: family_from_rows(vendor_id, product_id, rows),
+        switches: switches_from_rows(rows),
+        travel: travel_from_rows(rows),
+        os: host_os_guess(),
+    }
+}
+
+fn switches_from_rows(rows: &[epomaker_registry::ModelCapabilities]) -> SwitchGuess {
+    let mut types: Vec<String> = Vec::new();
+    let mut declaring = 0usize;
+    for row in rows {
+        let Some(hot_swap) = row.hot_swap.value.as_ref() else {
+            continue;
+        };
+        if hot_swap.switch_types.is_empty() {
+            continue;
+        }
+        declaring += 1;
+        for name in &hot_swap.switch_types {
+            if !types.iter().any(|known| known == name) {
+                types.push(name.clone());
+            }
+        }
+    }
+    types.sort();
+    let reason = if types.is_empty() {
+        "o catálogo não lista tipo de switch para este par (hot_swap vazio ou ausente)".to_string()
+    } else {
+        format!(
+            "{declaring} linha(s) do par listam {} tipo(s) de switch",
+            types.len()
+        )
+    };
+    SwitchGuess { types, reason }
+}
+
+fn travel_from_rows(rows: &[epomaker_registry::ModelCapabilities]) -> TravelGuess {
+    let mut presses: Vec<[f32; 2]> = Vec::new();
+    let mut lifts: Vec<[f32; 2]> = Vec::new();
+    let mut steps: Vec<f32> = Vec::new();
+    for row in rows {
+        let Some(rapid) = row.rapid_trigger.value.as_ref() else {
+            continue;
+        };
+        if let Some(range) = rapid.press_range_mm {
+            if !presses.iter().any(|known| *known == range) {
+                presses.push(range);
+            }
+        }
+        if let Some(range) = rapid.lift_range_mm {
+            if !lifts.iter().any(|known| *known == range) {
+                lifts.push(range);
+            }
+        }
+        if let Some(step) = rapid.step_mm {
+            if !steps.iter().any(|known| (*known - step).abs() < f32::EPSILON) {
+                steps.push(step);
+            }
+        }
+    }
+    if presses.is_empty() {
+        return TravelGuess {
+            press_mm: None,
+            lift_mm: None,
+            step_mm: None,
+            reason: "o catálogo não publica faixa de curso (rapid_trigger) para este par"
+                .to_string(),
+        };
+    }
+    let press_mm = presses.first().copied();
+    let lift_mm = if lifts.len() == 1 { lifts.first().copied() } else { None };
+    let step_mm = if steps.len() == 1 { steps.first().copied() } else { None };
+    let reason = if presses.len() > 1 {
+        format!(
+            "o par declara {} faixas de curso distintas; a tela mostra a primeira declarada",
+            presses.len()
+        )
+    } else {
+        "faixa de curso publicada pelo rapid_trigger do modelo".to_string()
+    };
+    TravelGuess {
+        press_mm,
+        lift_mm,
+        step_mm,
+        reason,
+    }
+}
+
+/// A família string from `capabilities.family` mapped to the slug the rest of
 /// the app uses.
 pub fn capability_family_slug(text: &str) -> Option<&'static str> {
     match text.trim() {
@@ -443,5 +652,39 @@ mod tests {
         assert_eq!(guess.slug, None);
         assert!(guess.candidates.is_empty());
         assert!(guess.reason.contains("não publica família"));
+    }
+
+    #[test]
+    fn the_auto_detect_card_reads_switch_travel_and_os_and_declares_the_holes() {
+        // 3151:5030 = HE65 V2 TMR: publica switchTypes e faixa de curso.
+        let rich = auto_detect_profile(0x3151, 0x5030);
+        assert!(rich.switches.is_declared(), "{}", rich.switches.reason);
+        assert!(rich.switches.types.iter().any(|name| name == "磁玉"));
+        assert!(rich.switches.describe().contains(", "));
+        assert_eq!(rich.travel.press_mm, Some([0.1, 3.3]));
+        let travel = rich.travel.describe();
+        assert!(travel.contains("3.30"), "{travel}");
+        assert!(travel.contains("0.10"), "{travel}");
+        // O SO é o do host, com a ressalva de que não é o valor gravado.
+        assert_eq!(rich.os.source, "host");
+        assert!(rich.os.reason.contains("GET KBOPTION"));
+        // Um par sem linha nenhuma: cada campo declara a própria ausência.
+        let empty = auto_detect_profile(0xFFFF, 0xFFFF);
+        assert!(!empty.switches.is_declared());
+        assert!(empty.switches.describe().contains("não lista"));
+        assert!(!empty.travel.is_declared());
+        assert!(empty.travel.describe().contains("não publica"));
+        assert!(empty.family.slug.is_none());
+        // Sem linhas, nada é herdado de outro modelo.
+        let none = profile_from_rows(0x1111, 0x2222, &[]);
+        assert!(!none.switches.is_declared());
+        assert!(!none.travel.is_declared());
+        assert_eq!(none.family.slug, None);
+        // O mapeamento de SO cobre macOS/darwin e o resto vira Win.
+        assert_eq!(os_from_host("macos"), Os::Mac);
+        assert_eq!(os_from_host("darwin"), Os::Mac);
+        assert_eq!(os_from_host("linux"), Os::Win);
+        assert_eq!(os_from_host("windows"), Os::Win);
+        assert_eq!(host_os_guess().os, os_from_host(std::env::consts::OS));
     }
 }

@@ -445,6 +445,93 @@ pub fn set_light_playback_option(param: &mut LedParam, option: u8) -> Result<u8,
     Ok(param.playback_option())
 }
 
+/// Direção da tecla de ciclo de efeito.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EffectDirection {
+    /// Próximo efeito (`Effect Inc`, `0x0D 01 01 00`).
+    Next,
+    /// Efeito anterior (`Effect Dec`, `0x0D 01 02 00`).
+    Previous,
+}
+
+impl EffectDirection {
+    pub fn label(self) -> &'static str {
+        match self {
+            EffectDirection::Next => "próximo efeito",
+            EffectDirection::Previous => "efeito anterior",
+        }
+    }
+
+    /// O nome canônico na tabela do codec.
+    pub fn keycode_name(self) -> &'static str {
+        match self {
+            EffectDirection::Next => "Effect Inc",
+            EffectDirection::Previous => "Effect Dec",
+        }
+    }
+}
+
+/// A tecla que cicla o modo de luz, lida da tabela do codec.
+///
+/// O fornecedor tem as duas direções como keycodes de firmware (`0x0D 01 01` e
+/// `0x0D 01 02`); esta tela só **nomeia** os dois e manda atribuir no keymap.
+/// Nenhum byte é escrito aqui — quem grava é o slot de tecla do Remapeamento,
+/// com o `writeflow` de sempre.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EffectCycleKey {
+    pub direction: EffectDirection,
+    /// Nome canônico na tabela (`Effect Inc` / `Effect Dec`).
+    pub name: &'static str,
+    /// Os quatro bytes do slot, exatamente os da tabela.
+    pub bytes: [u8; 4],
+}
+
+impl EffectCycleKey {
+    /// `0D 01 01 00` no formato que a CLI e o mapa mostram.
+    pub fn wire(&self) -> String {
+        format!(
+            "{:02X} {:02X} {:02X} {:02X}",
+            self.bytes[0], self.bytes[1], self.bytes[2], self.bytes[3]
+        )
+    }
+
+    /// A linha do cartão.
+    pub fn describe(&self) -> String {
+        format!(
+            "{} · {} · `{}` (atribuir na aba Teclado; esta tela não escreve keymap)",
+            self.direction.label(),
+            self.name,
+            self.wire()
+        )
+    }
+}
+
+/// As duas teclas de ciclo, resolvidas por NOME na tabela do codec.
+///
+/// Um nome que sumisse da tabela viraria `Err` com o motivo — nunca um byte
+/// inventado para a tela continuar bonita.
+pub fn effect_cycle_keys() -> Result<[EffectCycleKey; 2], String> {
+    let mut out = [EffectCycleKey {
+        direction: EffectDirection::Next,
+        name: "",
+        bytes: [0; 4],
+    }; 2];
+    for (slot, direction) in out.iter_mut().zip([
+        EffectDirection::Next,
+        EffectDirection::Previous,
+    ]) {
+        let name = direction.keycode_name();
+        let keycode = royuan_codec::keycodes::lookup(name)
+            .map_err(|error| format!("{name}: a tabela de keycodes não tem esta entrada ({error})"))?;
+        *slot = EffectCycleKey {
+            direction,
+            name: keycode.name,
+            bytes: keycode.bytes,
+        };
+    }
+    Ok(out)
+}
+
 /// One effect from the codec's per-family table, with the PT-BR label this
 /// screen shows. Both the id and the effect come from
 /// [`royuan_codec::effects::Effect::table`]; no literal here can add a mode the
@@ -1898,6 +1985,43 @@ impl LightPage {
                     .small()
                     .color(p.text_muted),
                 );
+            },
+        );
+        ui.add_space(theme.spacing.sm);
+
+        // Tecla de ciclo de efeito: só nomeia as duas direções do codec e
+        // manda atribuir no keymap — nenhum byte de keycode sai desta tela.
+        widgets::card(
+            ui,
+            theme,
+            "Tecla de próximo/anterior de efeito",
+            Some("0x0D 01 01 / 0x0D 01 02 · ciclo do modo de luz no teclado"),
+            |ui| match effect_cycle_keys() {
+                Ok(keys) => {
+                    for key in keys {
+                        ui.label(
+                            RichText::new(key.describe())
+                                .size(theme.type_scale.small)
+                                .color(p.text),
+                        );
+                    }
+                    ui.label(
+                        RichText::new(
+                            "Atribuir é no Remapeamento/Teclado, na tabela de keycodes (mesmo \
+                             slot 0x0D); o plano e o writeflow de lá são o único caminho de \
+                             escrita. Esta tela não tem escritor de keymap.",
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                    );
+                }
+                Err(error) => {
+                    ui.label(
+                        RichText::new(format!("teclas de ciclo: {error}"))
+                            .size(theme.type_scale.small)
+                            .color(p.warn),
+                    );
+                }
             },
         );
         ui.add_space(theme.spacing.sm);
@@ -4727,5 +4851,28 @@ mod tests {
         assert!(note.contains("não é desenhada"));
         // The sample never pretends to be a per-key animation.
         assert!(note.contains("amostra"));
+    }
+
+    #[test]
+    fn the_effect_cycle_keys_come_from_the_codec_table() {
+        let keys = effect_cycle_keys().expect("a tabela publica as duas direções");
+        assert_eq!(keys[0].direction, EffectDirection::Next);
+        assert_eq!(keys[0].name, "Effect Inc");
+        assert_eq!(keys[0].bytes, [0x0D, 0x01, 0x01, 0x00]);
+        assert_eq!(keys[1].direction, EffectDirection::Previous);
+        assert_eq!(keys[1].name, "Effect Dec");
+        assert_eq!(keys[1].bytes, [0x0D, 0x01, 0x02, 0x00]);
+        // Os bytes vêm da tabela do codec, não de um literal desta tela.
+        for key in keys {
+            let from_table = royuan_codec::keycodes::lookup(key.name).expect("entrada");
+            assert_eq!(from_table.bytes, key.bytes);
+            assert!(key.wire().starts_with("0D 01"), "{}", key.wire());
+            assert!(key.describe().contains("não escreve keymap"));
+        }
+        assert_eq!(EffectDirection::Next.label(), "próximo efeito");
+        assert_ne!(
+            EffectDirection::Next.label(),
+            EffectDirection::Previous.label()
+        );
     }
 }
