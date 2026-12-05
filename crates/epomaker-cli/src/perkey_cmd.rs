@@ -82,6 +82,14 @@ Recusas tipadas: arquivo com tamanho errado (ou sem cabeçalho), slot/tecla fora
 da tabela, cor fora de faixa e leitura que falhou (a camada nunca é inventada).
 Nenhuma escrita sem --yes; --one-key-probe sem --yes é recusado antes de abrir a
 placa. Escrita marcada NÃO VERIFICADO EM HARDWARE: os frames vêm do codec.
+
+Leitura que não responde: o comando diz qual falha foi — eco (o frame 0x8C volta
+idêntico ao pedido, medido na HE65 V2 real em 2026-12-05) ou divergência de
+opcode (a resposta veio com outro opcode) — e nunca escreve. Com --get --json a
+falha sai como {\"error\": {\"kind\": \"echo\" | \"opcode_mismatch\", ...}, \"sent\":
+false}; o próximo passo é repetir a leitura numa sessão nova, sem replug
+automático. Nesta firmware o canal de cor por tecla não respondeu, então não há
+plano nem escrita a oferecer.
 ";
 
 /// O mínimo que o comando precisa do fio; `RoyuanRegion` implementa sobre HID e
@@ -103,13 +111,91 @@ impl LayerBackend for RoyuanRegion<Transport> {
     }
 }
 
+/// Como a leitura da camada por tecla falhou. As duas falhas que a bancada
+/// distingue — **eco** e **divergência de opcode** — mais o transporte; a
+/// mensagem e o JSON nunca as confundem.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReadFailureKind {
+    /// O frame `0x8C` voltou idêntico ao pedido, byte a byte: a firmware não
+    /// responde a este opcode.
+    Echo,
+    /// A resposta veio com outro opcode: a placa respondeu outra coisa, o que
+    /// não é silêncio nem a camada.
+    OpcodeMismatch,
+    /// Transporte, tamanho de resposta ou recusa do codec.
+    Transport,
+}
+
+impl ReadFailureKind {
+    /// O rótulo humano, na mensagem e no JSON.
+    pub fn label(self) -> &'static str {
+        match self {
+            ReadFailureKind::Echo => "eco",
+            ReadFailureKind::OpcodeMismatch => "divergência de opcode",
+            ReadFailureKind::Transport => "transporte",
+        }
+    }
+
+    /// O identificador estável da saída JSON.
+    pub fn tag(self) -> &'static str {
+        match self {
+            ReadFailureKind::Echo => "echo",
+            ReadFailureKind::OpcodeMismatch => "opcode_mismatch",
+            ReadFailureKind::Transport => "transport",
+        }
+    }
+
+    /// O próximo passo seguro: nada de replug automático, nada de escrita.
+    pub fn next_step(self) -> &'static str {
+        match self {
+            ReadFailureKind::Echo => {
+                "o canal de cor por tecla não respondeu nesta sessão; nada foi enviado e este \
+                 comando não repluga nem reenvia — repita a leitura numa sessão nova se quiser \
+                 confirmar"
+            }
+            ReadFailureKind::OpcodeMismatch => {
+                "a placa respondeu outro opcode; nada foi enviado e nenhum plano existe. Confira a \
+                 família e a variante de protocolo (v1/v2) numa sessão nova — sem replug automático"
+            }
+            ReadFailureKind::Transport => {
+                "a leitura não chegou; nada foi enviado. Verifique se outra aplicação segura o HID \
+                 e tente numa sessão nova — sem replug automático"
+            }
+        }
+    }
+}
+
+/// Classifica o erro do backend pela mensagem que ele produziu: `0x8c voltou
+/// ECO` é eco; `unexpected opcode`/`opcode divergiu` é divergência de opcode; o
+/// resto é transporte. Nenhuma das duas falhas vira camada de zeros.
+pub fn classify_read_failure(reason: &str) -> ReadFailureKind {
+    let lower = reason.to_ascii_lowercase();
+    if reason.contains("ECO")
+        || lower.contains("eco do pedido")
+        || lower.contains("voltou como eco")
+    {
+        ReadFailureKind::Echo
+    } else if lower.contains("unexpected opcode")
+        || lower.contains("opcode divergiu")
+        || lower.contains("opcode divergente")
+        || lower.contains("divergência de opcode")
+    {
+        ReadFailureKind::OpcodeMismatch
+    } else {
+        ReadFailureKind::Transport
+    }
+}
+
 /// Um erro que diz o que aconteceu, sem tocar na placa por engano.
 #[derive(Debug, thiserror::Error)]
 pub enum PerKeyError {
     #[error("{0}")]
     Usage(String),
-    #[error("{0}")]
-    ReadFailed(String),
+    #[error("{message}")]
+    ReadFailed {
+        kind: ReadFailureKind,
+        message: String,
+    },
     #[error("{0}")]
     WriteFailed(String),
     #[error("arquivo {path}: {reason}")]
@@ -669,14 +755,28 @@ fn read_layer(backend: &mut dyn LayerBackend, stats: &mut Stats) -> Result<Vec<u
             stats.reads += 1;
             Ok(bytes)
         }
-        Ok(bytes) => Err(PerKeyError::ReadFailed(format!(
-            "a placa devolveu {} bytes de camada, esperado {LAYER_BYTES}; nada foi inventado",
-            bytes.len()
-        ))),
-        Err(reason) => Err(PerKeyError::ReadFailed(format!(
-            "leitura da camada por tecla falhou: {reason}. A camada não foi inventada — sem \
-             leitura não há escrita nem plano"
-        ))),
+        Ok(bytes) => Err(PerKeyError::ReadFailed {
+            kind: ReadFailureKind::Transport,
+            message: format!(
+                "leitura da camada por tecla falhou ({}): a placa devolveu {} bytes, esperado \
+                 {LAYER_BYTES}; nada foi inventado. {}",
+                ReadFailureKind::Transport.label(),
+                bytes.len(),
+                ReadFailureKind::Transport.next_step()
+            ),
+        }),
+        Err(reason) => {
+            let kind = classify_read_failure(&reason);
+            Err(PerKeyError::ReadFailed {
+                kind,
+                message: format!(
+                    "leitura da camada por tecla falhou ({}): {reason}. A camada não foi \
+                     inventada; {}",
+                    kind.label(),
+                    kind.next_step()
+                ),
+            })
+        }
     }
 }
 
@@ -1001,6 +1101,32 @@ pub fn execute(
     }
 }
 
+/// O objeto de erro de uma leitura que não respondeu, para `--get --json`.
+///
+/// Só erro de leitura vira JSON: uma falha de uso continua saindo em stderr,
+/// para não inventar um formato que o comando não prometeu. `kind` separa eco
+/// de divergência de opcode e `sent` é sempre `false` — nada é escrito sem
+/// leitura.
+pub fn read_error_json(args: &Args, family: Family, error: &PerKeyError) -> Option<serde_json::Value> {
+    let PerKeyError::ReadFailed { kind, message } = error else {
+        return None;
+    };
+    Some(serde_json::json!({
+        "vid": format!("{:04x}", args.vid),
+        "pid": format!("{:04x}", args.pid),
+        "family": family.name(),
+        "op": "get",
+        "sent": false,
+        "error": {
+            "kind": kind.tag(),
+            "label": kind.label(),
+            "opcode": "0x8c",
+            "message": message,
+            "next_step": kind.next_step(),
+        }
+    }))
+}
+
 /// Abre a placa ROYUAN e executa o comando.
 pub fn run_device(args: &Args, family: Family) -> Result<Outcome, PerKeyError> {
     let mut region = RoyuanRegion::open(args.vid, args.pid, family).map_err(|reason| {
@@ -1009,7 +1135,22 @@ pub fn run_device(args: &Args, family: Family) -> Result<Outcome, PerKeyError> {
             args.vid, args.pid
         ))
     })?;
-    execute(&mut region, args, family)
+    match execute(&mut region, args, family) {
+        Ok(outcome) => Ok(outcome),
+        Err(error) => {
+            // `--get --json` promete máquina legível também quando a leitura
+            // falha: o objeto diz qual das duas falhas foi e que nada saiu.
+            if args.json {
+                if let Some(value) = read_error_json(args, family, &error) {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&value).expect("JSON de uma estrutura simples")
+                    );
+                }
+            }
+            Err(error)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1020,7 +1161,8 @@ mod tests {
         bytes: Vec<u8>,
         reads: usize,
         writes: Vec<Vec<u8>>,
-        fail_read: bool,
+        /// Quando `Some`, a leitura falha com esta mensagem de fio.
+        read_error: Option<String>,
         ignore_writes: bool,
     }
 
@@ -1033,7 +1175,7 @@ mod tests {
                 bytes,
                 reads: 0,
                 writes: Vec::new(),
-                fail_read: false,
+                read_error: None,
                 ignore_writes: false,
             }
         }
@@ -1041,8 +1183,8 @@ mod tests {
 
     impl LayerBackend for FakeLayer {
         fn read_layer(&mut self) -> Result<Vec<u8>, String> {
-            if self.fail_read {
-                return Err("0x8c voltou ECO (firmware falso)".to_string());
+            if let Some(reason) = &self.read_error {
+                return Err(reason.clone());
             }
             self.reads += 1;
             Ok(self.bytes.clone())
@@ -1291,11 +1433,12 @@ mod tests {
         }
         // Leitura que falha não vira camada de zeros.
         let mut board = FakeLayer::new();
-        board.fail_read = true;
+        board.read_error = Some("0x8c voltou ECO: frame idêntico ao pedido byte a byte".to_string());
         let parsed = args("3151 5030 --set 6=ff0000 --yes");
         match execute(&mut board, &parsed, Family::Gen2) {
-            Err(PerKeyError::ReadFailed(text)) => {
-                assert!(text.contains("não foi inventada"), "{text}");
+            Err(PerKeyError::ReadFailed { kind, message }) => {
+                assert_eq!(kind, ReadFailureKind::Echo);
+                assert!(message.contains("não foi inventada"), "{message}");
             }
             other => panic!("esperava ReadFailed, veio {other:?}"),
         }
@@ -1342,6 +1485,104 @@ mod tests {
         assert_eq!(by_number, by_name);
         let shifted = parse_key_colour("ShiftLeft=010203").expect("nome do shift");
         assert_eq!(shifted.slot, 2);
+    }
+
+    /// As mensagens de fio medidas: o eco do `0x8C` e uma resposta com outro
+    /// opcode (a segunda forma de a leitura não entregar a camada).
+    const ECHO_WIRE: &str =
+        "0x8c voltou ECO: frame idêntico ao pedido byte a byte; a placa não respondeu";
+    const OPCODE_WIRE: &str = "unexpected opcode 0x00, expected 0x8c";
+
+    #[test]
+    fn eco_e_divergencia_de_opcode_sao_falhas_diferentes() {
+        assert_eq!(classify_read_failure(ECHO_WIRE), ReadFailureKind::Echo);
+        assert_eq!(
+            classify_read_failure(OPCODE_WIRE),
+            ReadFailureKind::OpcodeMismatch
+        );
+        assert_ne!(
+            ReadFailureKind::Echo.label(),
+            ReadFailureKind::OpcodeMismatch.label()
+        );
+        assert_ne!(
+            ReadFailureKind::Echo.tag(),
+            ReadFailureKind::OpcodeMismatch.tag()
+        );
+        assert_eq!(
+            classify_read_failure("timeout no control endpoint"),
+            ReadFailureKind::Transport
+        );
+    }
+
+    /// `--get` com eco: falha nomeando o eco, sem escrever, e o JSON diz o
+    /// motivo e que nada saiu — com o próximo passo seguro, sem replug.
+    #[test]
+    fn get_com_eco_falha_sem_escrever_e_o_json_diz_o_motivo() {
+        let mut board = FakeLayer::new();
+        board.read_error = Some(ECHO_WIRE.to_string());
+        let parsed = args("3151 5030 --get --json");
+        let error = execute(&mut board, &parsed, Family::Gen2).expect_err("eco não é camada");
+        match &error {
+            PerKeyError::ReadFailed { kind, message } => {
+                assert_eq!(*kind, ReadFailureKind::Echo);
+                assert!(message.contains("eco"), "{message}");
+                assert!(message.contains("não respondeu nesta sessão"), "{message}");
+                assert!(message.contains("não repluga"), "{message}");
+            }
+            other => panic!("esperava ReadFailed, veio {other:?}"),
+        }
+        let json = read_error_json(&parsed, Family::Gen2, &error).expect("JSON do erro");
+        assert_eq!(json["sent"], false);
+        assert_eq!(json["op"], "get");
+        assert_eq!(json["error"]["kind"], "echo");
+        assert_eq!(json["error"]["label"], "eco");
+        assert_eq!(json["error"]["opcode"], "0x8c");
+        let step = json["error"]["next_step"].as_str().expect("next_step");
+        assert!(step.contains("não respondeu nesta sessão"), "{step}");
+        assert!(step.contains("não repluga"), "{step}");
+        assert!(board.writes.is_empty(), "leitura falhou: nada foi escrito");
+        assert_eq!(board.reads, 0, "a leitura que falhou não conta como lida");
+    }
+
+    /// Divergência de opcode não é eco: a mensagem e o JSON dizem outra coisa.
+    #[test]
+    fn get_com_opcode_divergente_fala_divergencia_e_nao_eco() {
+        let mut board = FakeLayer::new();
+        board.read_error = Some(OPCODE_WIRE.to_string());
+        let parsed = args("3151 5030 --get --json");
+        let error = execute(&mut board, &parsed, Family::Gen2).expect_err("opcode não é camada");
+        let PerKeyError::ReadFailed { kind, message } = &error else {
+            panic!("esperava ReadFailed, veio {error:?}");
+        };
+        assert_eq!(*kind, ReadFailureKind::OpcodeMismatch);
+        assert!(message.contains("divergência de opcode"), "{message}");
+        assert!(!message.contains("(eco)"), "{message}");
+        let json = read_error_json(&parsed, Family::Gen2, &error).expect("JSON do erro");
+        assert_eq!(json["error"]["kind"], "opcode_mismatch");
+        assert_eq!(json["error"]["label"], "divergência de opcode");
+        assert!(board.writes.is_empty());
+    }
+
+    /// `--set --yes` também não escreve quando a leitura falhou: o plano exige
+    /// a base, e a base é a leitura.
+    #[test]
+    fn set_com_leitura_em_eco_nao_oferece_nem_envia_escrita() {
+        let mut board = FakeLayer::new();
+        board.read_error = Some(ECHO_WIRE.to_string());
+        let parsed = args("3151 5030 --set Q=ff0000 --yes --verify");
+        let error = execute(&mut board, &parsed, Family::Gen2)
+            .expect_err("sem leitura não há escrita");
+        assert!(matches!(
+            error,
+            PerKeyError::ReadFailed {
+                kind: ReadFailureKind::Echo,
+                ..
+            }
+        ));
+        assert!(board.writes.is_empty(), "nenhum frame de 0x0C saiu");
+        // JSON de erro só existe para leitura; outros erros não ganham formato.
+        let usage = PerKeyError::Usage("x".to_string());
+        assert!(read_error_json(&parsed, Family::Gen2, &usage).is_none());
     }
 
     fn split(text: &str) -> Vec<String> {

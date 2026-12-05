@@ -30,17 +30,22 @@
 //!   mode; "Cor personalizada" is flags 7 plus the RGB the packet carries;
 //! * [`LightPlan::read_state`] still refuses `GET_LEDPARAM` (0x87), so the main
 //!   "estado atual" is shown as *not read*, never as a guess;
-//! * the per-key colour layer **is** offered: the key→LED table exists
-//!   (`royuan_codec::led_map::HE65_V2_SLOTS`, measured from the board's own
-//!   `0x8A` reply) and [`crate::perkey_layer`] joins it to the drawn keyboard by
-//!   HID usage, not by a guessed index. A key the table does not measure is
-//!   drawn with the effect wash, is not editable and says why. The layer plan
-//!   is the real `SAVE_CUSTOM_LAYER` (`0x0C`) frame — seven pages of 56 — and
-//!   the read is `LOAD_CUSTOM_LAYER` (`0x8C`) through the region backend that
-//!   backup/restore already exercises;
-//! * what is still missing is proof on hardware: the per-key write has not been
-//!   read back on this board yet, so the page shows that as a *warning*, not as
-//!   a block.
+//! * `0x8C` (ecoa nas duas variantes → **recurso indisponível**): medido em
+//!   hardware em 2026-12-05 na HE65 V2 real (`3151:5030`, device id 3417), o
+//!   `LOAD_CUSTOM_LAYER` (`0x8C`) devolveu o pedido **byte a byte — eco** — nas
+//!   duas variantes de cabeçalho (v2 `8c 00 <página>` e v1 `8c 00 ff <página>`,
+//!   camadas 0 e 1), enquanto o mesmo canal respondeu a `0x07` (modo 4 · Wave,
+//!   velocidade 2/4, brilho 4) e a `0x8F` (device id 3417). **Nenhuma escrita
+//!   foi enviada.** Nesta firmware a camada por tecla não é legível, então o
+//!   editor por tecla e o `Plano por tecla` dependem de uma leitura que responda;
+//!   quando ela falha com eco, o estado do recurso é *indisponível nesta
+//!   firmware*, o teclado fica com a lavagem do efeito e nenhum plano nem
+//!   escrita é oferecido;
+//! * a decisão é pelo **resultado da leitura**, nunca pela família: se uma
+//!   firmware futura devolver os 378 bytes, o editor e o plano voltam a
+//!   funcionar sozinhos, sem mudar texto de código. A escrita
+//!   (`SAVE_CUSTOM_LAYER`, `0x0C`) segue sem prova em hardware: é o frame do
+//!   codec e só é oferecida depois de uma leitura bem-sucedida.
 //!
 //! The single card of the `Light` tab is the official layout: the keyboard on
 //! top, a divider, then `Efeito de luz` (the 5×4 vendor grid) on the left and
@@ -319,6 +324,113 @@ pub const LIGHT_RESTORE_REFUSAL: &str = "Restaurar padrão não tem comando publ
 pub const LIGHT_LAYER_HW_WARNING: &str = "a escrita da camada por tecla é o frame do codec, mas \
                                           ainda não foi lida de volta nesta placa: trate como não \
                                           confirmada em hardware";
+
+/// O motivo medido da recusa da leitura `0x8C` nesta firmware. A frase é a
+/// mesma que a CLI imprime: o frame volta como eco, não como camada.
+pub const LAYER_ECHO_REASON: &str =
+    "a placa não responde à leitura da camada por tecla; o frame volta como eco";
+
+/// O estado do recurso quando a leitura `0x8C` só devolve o próprio pedido.
+/// Não é "planeje e confirme": sem leitura não existe base, plano nem escrita.
+pub const LAYER_UNAVAILABLE_STATE: &str = "indisponível nesta firmware";
+
+/// `true` quando a mensagem de erro da leitura é a do eco (`0x8C` devolveu o
+/// pedido byte a byte). A decisão é pelo texto do resultado, não pela família:
+/// o mesmo código serve a qualquer firmware que um dia responda ou não.
+pub fn is_echo_refusal(reason: &str) -> bool {
+    reason.contains("ECO")
+        || reason.contains("eco do pedido")
+        || reason.contains("voltou como eco")
+}
+
+/// O que a última leitura da camada por tecla disse sobre o recurso.
+///
+/// Derivado de [`LightPage::layer_reading`] / [`LightPage::layer_error`], nunca
+/// da família: `Available` só existe quando a placa devolveu os 378 bytes, e um
+/// resultado `Unavailable` bloqueia o editor e o plano até uma leitura nova
+/// responder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LayerAvailability {
+    /// Nenhuma leitura nesta sessão: o editor ainda não tem base.
+    Unread,
+    /// A leitura devolveu a camada inteira: o editor e o plano funcionam.
+    Available,
+    /// A leitura falhou; `reason` é a mensagem do fio e `echo` diz se ela é a
+    /// recusa medida (o frame volta como eco) ou outra falha.
+    Unavailable { reason: String, echo: bool },
+}
+
+impl LayerAvailability {
+    /// O editor por tecla (cor, aplicar, pintar) só com uma leitura que
+    /// respondeu.
+    pub fn edit_enabled(&self) -> bool {
+        matches!(self, LayerAvailability::Available)
+    }
+
+    /// O `Plano por tecla` exige placa **e** uma leitura bem-sucedida. Quando
+    /// `false`, o botão é desenhado desabilitado e não há caminho de escrita.
+    pub fn plan_enabled(&self, board_present: bool) -> bool {
+        board_present && self.edit_enabled()
+    }
+
+    /// O rótulo do estado do recurso. O caso medido é
+    /// [`LAYER_UNAVAILABLE_STATE`], não uma promessa de plano.
+    pub fn state_label(&self) -> &'static str {
+        match self {
+            LayerAvailability::Unread => "ainda não lida nesta sessão",
+            LayerAvailability::Available => "lida nesta sessão",
+            LayerAvailability::Unavailable { echo: true, .. } => LAYER_UNAVAILABLE_STATE,
+            LayerAvailability::Unavailable { echo: false, .. } => "indisponível nesta sessão",
+        }
+    }
+
+    /// A frase que a tela mostra no lugar de "leia a camada antes do plano".
+    pub fn state_line(&self) -> String {
+        match self {
+            LayerAvailability::Unread => "leia a camada antes do plano".to_string(),
+            LayerAvailability::Available => "camada lida: o editor e o plano por tecla estão ativos"
+                .to_string(),
+            LayerAvailability::Unavailable { echo: true, .. } => {
+                format!("{LAYER_UNAVAILABLE_STATE} · {LAYER_ECHO_REASON}")
+            }
+            LayerAvailability::Unavailable { reason, echo: false } => {
+                format!("indisponível nesta sessão · {reason}")
+            }
+        }
+    }
+
+    /// Por que o plano (e qualquer escrita) não pode ser montado agora, ou
+    /// `None` quando pode. É esta recusa que o clique do botão usa antes de
+    /// tocar no codec: sem leitura não existe base.
+    pub fn plan_refusal(&self) -> Option<String> {
+        match self {
+            LayerAvailability::Available => None,
+            LayerAvailability::Unread => Some(
+                "leia a camada antes do plano: os outros 375 bytes seriam inventados".to_string(),
+            ),
+            LayerAvailability::Unavailable { echo: true, .. } => Some(format!(
+                "{LAYER_UNAVAILABLE_STATE}: {LAYER_ECHO_REASON}; nada foi enviado"
+            )),
+            LayerAvailability::Unavailable { reason, echo: false } => {
+                Some(format!("leitura da camada por tecla falhou nesta sessão: {reason}"))
+            }
+        }
+    }
+
+    /// O aviso de um clique no teclado desenhado quando ainda não há pintura
+    /// por tecla: só a lavagem do efeito.
+    pub fn key_paint_notice(&self) -> String {
+        match self {
+            LayerAvailability::Unavailable { echo: true, .. } => {
+                format!("{LAYER_UNAVAILABLE_STATE} · {LAYER_ECHO_REASON}; o teclado mostra a lavagem do efeito")
+            }
+            other => format!(
+                "{}; nenhuma tecla pode ser pintada agora",
+                other.state_line()
+            ),
+        }
+    }
+}
 
 /// O que um clique no teclado desenhado encontrou.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2057,6 +2169,73 @@ impl LightPage {
         self.notice.take()
     }
 
+    /// O estado do recurso por tecla, decidido **só** pelo resultado da última
+    /// leitura: bytes devolvidos → disponível; erro → indisponível com o motivo.
+    /// A família nunca decide — uma firmware futura que responda reabre o
+    /// editor sem mudar este código.
+    pub(crate) fn layer_availability(&self) -> LayerAvailability {
+        if self.layer_reading.is_some() {
+            return LayerAvailability::Available;
+        }
+        match &self.layer_error {
+            Some(reason) => LayerAvailability::Unavailable {
+                reason: reason.clone(),
+                echo: is_echo_refusal(reason),
+            },
+            None => LayerAvailability::Unread,
+        }
+    }
+
+    /// A cor própria de um LED, quando o desenho pode mostrá-la. Sem leitura
+    /// bem-sucedida não há pintura por tecla: o teclado fica com a lavagem do
+    /// efeito, nunca com um rascunho que a placa não confirmou.
+    pub(crate) fn layer_paint(&self, slot: u8) -> Option<[u8; 3]> {
+        if self.layer_availability().edit_enabled() {
+            self.draft.layer.colour(slot)
+        } else {
+            None
+        }
+    }
+
+    /// Um clique no teclado desenhado. Com a camada legível, seleciona o LED
+    /// medido e devolve o convite a pintar; sem leitura, devolve só o motivo e
+    /// não muda a seleção — nada de prometer pintura por tecla.
+    pub(crate) fn touch_led(&mut self, slot: u8) -> (bool, String) {
+        let availability = self.layer_availability();
+        if !availability.edit_enabled() {
+            return (false, availability.key_paint_notice());
+        }
+        let Some(key) = perkey_layer::key_for_led_slot(slot) else {
+            return (false, perkey_layer::NO_LED_REASON.to_string());
+        };
+        self.draft.layer.select(Some(slot));
+        if self.draft.layer.colour(slot).is_none() {
+            self.draft.key_colour = self.draft.colour_of(slot).0;
+        }
+        (
+            true,
+            format!(
+                "tecla {} selecionada: escolha a cor na coluna Editar luz",
+                perkey_layer::legend(key.name)
+            ),
+        )
+    }
+
+    /// Monta o plano da camada para um clique em `Plano por tecla`. A primeira
+    /// condição é a leitura: `Unavailable`/`Unread` devolvem a recusa com o
+    /// motivo medido e **nenhum** frame é montado.
+    pub(crate) fn layer_plan_request(
+        &self,
+        board: Option<&BoardInfo>,
+        dry_run: bool,
+    ) -> Result<LayerPlan, String> {
+        if let Some(refusal) = self.layer_availability().plan_refusal() {
+            return Err(refusal);
+        }
+        let base = self.layer_reading.as_ref().map(|reading| reading.layer.as_slice());
+        LayerPlan::prepare_for(board, &self.draft, base, dry_run).map_err(|error| error.to_string())
+    }
+
     /// Draw the form. Returns the shell request instead of touching the shell,
     /// so the page never borrows the app twice.
     ///
@@ -2315,21 +2494,8 @@ impl LightPage {
                                 ));
                             }
                             KeyTouch::Led(clicked) => {
-                                let Some(key) = perkey_layer::key_for_led_slot(clicked) else {
-                                    return;
-                                };
-                                self.draft.layer.select(Some(clicked));
-                                if self.draft.layer.colour(clicked).is_none() {
-                                    self.draft.key_colour =
-                                        self.draft.colour_of(clicked).0;
-                                }
-                                self.notice = Some((
-                                    true,
-                                    format!(
-                                        "tecla {} selecionada: escolha a cor na coluna Editar luz",
-                                        perkey_layer::legend(key.name)
-                                    ),
-                                ));
+                                let (ok, text) = self.touch_led(clicked);
+                                self.notice = Some((ok, text));
                             }
                         }
                     }
@@ -2401,7 +2567,7 @@ impl LightPage {
         for key in keygrid::KEYS {
             let key_rect = metrics.rect(rect.min, key);
             let slot = perkey_layer::led_slot_for_key(key);
-            let own = slot.and_then(|slot| self.draft.layer.colour(slot.slot));
+            let own = slot.and_then(|slot| self.layer_paint(slot.slot));
             let fill = match own {
                 Some(rgb) => Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
                 None => wash.gamma_multiply(0.55),
@@ -2710,90 +2876,112 @@ impl LightPage {
         request: &mut Option<LightRequest>,
     ) {
         let p = theme.palette;
+        let availability = self.layer_availability();
+        let editable = availability.edit_enabled();
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new(LIGHT_TAB_SECTIONS[2])
                     .size(theme.type_scale.small)
                     .color(p.text),
             );
-            ui.label(
-                RichText::new(format!(
+            let summary = if editable {
+                format!(
                     "{} pintada(s) · {} de {} teclas editáveis",
                     self.draft.layer.len(),
                     perkey_layer::editable_keys().len(),
                     keygrid::KEYS.len()
-                ))
-                .size(theme.type_scale.micro)
-                .color(p.text_muted),
+                )
+            } else {
+                format!(
+                    "{} · {} de {} teclas com LED medido",
+                    availability.state_label(),
+                    perkey_layer::editable_keys().len(),
+                    keygrid::KEYS.len()
+                )
+            };
+            ui.label(
+                RichText::new(summary)
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
             );
         });
-        match self.draft.layer.selected() {
-            Some(slot) => {
-                let key = perkey_layer::key_for_led_slot(slot);
-                let label = key.map(|key| perkey_layer::legend(key.name)).unwrap_or("—");
-                let own = self.draft.layer.colour(slot);
-                ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
-                    let colour = own
-                        .map(|rgb| Color32::from_rgb(rgb[0], rgb[1], rgb[2]))
-                        .unwrap_or(Color32::from_gray(220));
-                    ui.painter().rect_filled(rect, theme.radius.sm(), colour);
-                    ui.painter().rect_stroke(
-                        rect,
-                        theme.radius.sm(),
-                        Stroke::new(1.0_f32, p.border),
-                        StrokeKind::Inside,
-                    );
-                    ui.label(RichText::new(format!("{label} · LED {slot}")).small());
-                    if own.is_some() && ui.small_button("limpar").clicked() {
-                        self.draft.layer.clear(slot);
-                    }
-                });
-                ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
-                    ui.painter().rect_filled(
-                        rect,
-                        theme.radius.sm(),
-                        Color32::from_rgb(
-                            self.draft.key_colour[0],
-                            self.draft.key_colour[1],
-                            self.draft.key_colour[2],
-                        ),
-                    );
-                    ui.menu_button("Cor…", |ui| {
-                        let mut hs = self.key_hs;
-                        if canvas::color_picker(ui, theme, "cor-tecla", &mut hs).changed() {
-                            self.key_hs = hs;
-                            self.draft.key_colour = hs.to_rgb();
+        if editable {
+            match self.draft.layer.selected() {
+                Some(slot) => {
+                    let key = perkey_layer::key_for_led_slot(slot);
+                    let label = key.map(|key| perkey_layer::legend(key.name)).unwrap_or("—");
+                    let own = self.draft.layer.colour(slot);
+                    ui.horizontal(|ui| {
+                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
+                        let colour = own
+                            .map(|rgb| Color32::from_rgb(rgb[0], rgb[1], rgb[2]))
+                            .unwrap_or(Color32::from_gray(220));
+                        ui.painter().rect_filled(rect, theme.radius.sm(), colour);
+                        ui.painter().rect_stroke(
+                            rect,
+                            theme.radius.sm(),
+                            Stroke::new(1.0_f32, p.border),
+                            StrokeKind::Inside,
+                        );
+                        ui.label(RichText::new(format!("{label} · LED {slot}")).small());
+                        if own.is_some() && ui.small_button("limpar").clicked() {
+                            self.draft.layer.clear(slot);
                         }
                     });
-                    if widgets::primary_button(ui, theme, "Aplicar à tecla").clicked() {
-                        match self.draft.paint_selected() {
-                            Ok(()) => {
-                                self.draft.layer.select(Some(slot));
-                                self.notice = Some((
-                                    true,
-                                    format!("cor aplicada só em {label}, no rascunho"),
-                                ));
+                    ui.horizontal(|ui| {
+                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
+                        ui.painter().rect_filled(
+                            rect,
+                            theme.radius.sm(),
+                            Color32::from_rgb(
+                                self.draft.key_colour[0],
+                                self.draft.key_colour[1],
+                                self.draft.key_colour[2],
+                            ),
+                        );
+                        ui.menu_button("Cor…", |ui| {
+                            let mut hs = self.key_hs;
+                            if canvas::color_picker(ui, theme, "cor-tecla", &mut hs).changed() {
+                                self.key_hs = hs;
+                                self.draft.key_colour = hs.to_rgb();
                             }
-                            Err(bad) => {
-                                self.notice = Some((
-                                    false,
-                                    format!("LED {bad} fora da tabela medida: nada foi pintado"),
-                                ));
+                        });
+                        if widgets::primary_button(ui, theme, "Aplicar à tecla").clicked() {
+                            match self.draft.paint_selected() {
+                                Ok(()) => {
+                                    self.draft.layer.select(Some(slot));
+                                    self.notice = Some((
+                                        true,
+                                        format!("cor aplicada só em {label}, no rascunho"),
+                                    ));
+                                }
+                                Err(bad) => {
+                                    self.notice = Some((
+                                        false,
+                                        format!("LED {bad} fora da tabela medida: nada foi pintado"),
+                                    ));
+                                }
                             }
                         }
-                    }
-                });
-                colour_swatches(ui, theme, &mut self.draft.key_colour);
+                    });
+                    colour_swatches(ui, theme, &mut self.draft.key_colour);
+                }
+                None => {
+                    ui.label(
+                        RichText::new("clique uma tecla no teclado para pintar só ela")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                }
             }
-            None => {
-                ui.label(
-                    RichText::new("clique uma tecla no teclado para pintar só ela")
-                        .size(theme.type_scale.small)
-                        .color(p.text_muted),
-                );
-            }
+        } else {
+            // Sem leitura bem-sucedida não há editor: só o motivo medido. O
+            // teclado continua desenhado com a lavagem do efeito.
+            ui.label(
+                RichText::new(availability.state_line())
+                    .size(theme.type_scale.small)
+                    .color(p.warn),
+            );
         }
         ui.horizontal(|ui| {
             if ui
@@ -2803,22 +2991,12 @@ impl LightPage {
             {
                 *request = Some(LightRequest::ReadLayer);
             }
-            match (&self.layer_reading, &self.layer_error) {
-                (Some(reading), _) => {
+            if editable {
+                if let Some(reading) = &self.layer_reading {
                     ui.label(
                         RichText::new(reading.describe())
                             .size(theme.type_scale.micro)
                             .color(p.ok),
-                    );
-                }
-                (None, Some(error)) => {
-                    ui.label(RichText::new(error).size(theme.type_scale.micro).color(p.warn));
-                }
-                (None, None) => {
-                    ui.label(
-                        RichText::new("leia a camada antes do plano")
-                            .size(theme.type_scale.micro)
-                            .color(p.warn),
                     );
                 }
             }
@@ -2850,6 +3028,13 @@ impl LightPage {
     ) {
         let p = theme.palette;
         let lock = power_save_lock(self.power_save.as_ref());
+        let availability = self.layer_availability();
+        let layer_enabled = availability.plan_enabled(board.is_some());
+        let layer_hover = match (lock, availability.plan_refusal()) {
+            (Some(reason), _) => reason.to_string(),
+            (None, Some(refusal)) => refusal,
+            (None, None) => LIGHT_LAYER_HW_WARNING.to_string(),
+        };
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             if ui
                 .add_enabled(lock.is_none(), egui::Button::new("Plano"))
@@ -2860,13 +3045,10 @@ impl LightPage {
             }
             if ui
                 .add_enabled(
-                    lock.is_none() && board.is_some(),
+                    lock.is_none() && layer_enabled,
                     egui::Button::new("Plano por tecla"),
                 )
-                .on_disabled_hover_text(
-                    lock.unwrap_or("a camada por tecla precisa de uma placa selecionada"),
-                )
-                .on_hover_text(LIGHT_LAYER_HW_WARNING)
+                .on_disabled_hover_text(&layer_hover)
                 .clicked()
             {
                 *request = Some(LightRequest::PlanLayer);
@@ -4106,15 +4288,7 @@ impl GuiApp {
                 }
             }
             LightRequest::PlanLayer => {
-                let base = self.pages.light.layer_reading.clone();
-                let draft = self.pages.light.draft.clone();
-                let planned = LayerPlan::prepare_for(
-                    board.as_ref(),
-                    &draft,
-                    base.as_ref().map(|reading| reading.layer.as_slice()),
-                    app_dry,
-                );
-                match planned {
+                match self.pages.light.layer_plan_request(board.as_ref(), app_dry) {
                     Ok(plan) => {
                         self.pages.light.layer_outcome = None;
                         self.confirm = Some(Confirmed::new(
@@ -4122,7 +4296,7 @@ impl GuiApp {
                             confirm_view_layer(&plan),
                         ));
                     }
-                    Err(error) => self.note(false, error.to_string()),
+                    Err(text) => self.note(false, text),
                 }
             }
             LightRequest::ReadSled => {
@@ -4724,6 +4898,131 @@ mod tests {
             "o aviso de hardware é aviso, não bloqueio"
         );
         assert!(plan.describe().contains("7 páginas"));
+    }
+
+    /// A mensagem medida do erro de eco que a sessão entrega à página.
+    const ECHO_ERROR: &str = "0x8C: leitura falhou em per_key_lighting: 0x8c voltou ECO: frame \
+                              idêntico ao pedido byte a byte; a placa não respondeu";
+
+    fn page_with_echo() -> LightPage {
+        let mut page = LightPage::default();
+        page.layer_error = Some(ECHO_ERROR.to_string());
+        page
+    }
+
+    fn page_answered() -> LightPage {
+        let mut page = LightPage::default();
+        page.layer_reading = Some(LayerReading {
+            family: Family::Gen2,
+            layer: demo_layer_base(),
+            note: "camada por tecla lida da placa (0x8C)".to_string(),
+        });
+        page
+    }
+
+    /// Leitura com ECO: o recurso fica **indisponível nesta firmware**, o botão
+    /// fica desabilitado com o motivo medido e o teclado não pinta por tecla.
+    #[test]
+    fn leitura_com_eco_deixa_o_recurso_indisponivel_e_o_botao_desabilitado() {
+        let mut page = page_with_echo();
+        let availability = page.layer_availability();
+        assert!(is_echo_refusal(ECHO_ERROR));
+        assert_eq!(
+            availability,
+            LayerAvailability::Unavailable {
+                reason: ECHO_ERROR.to_string(),
+                echo: true,
+            }
+        );
+        assert!(!availability.edit_enabled(), "o editor por tecla fica fechado");
+        assert!(
+            !availability.plan_enabled(true),
+            "o plano fica desabilitado mesmo com a placa selecionada"
+        );
+        assert_eq!(availability.state_label(), LAYER_UNAVAILABLE_STATE);
+        let line = availability.state_line();
+        assert!(line.contains("indisponível nesta firmware"), "{line}");
+        assert!(
+            line.contains("a placa não responde à leitura da camada por tecla"),
+            "{line}"
+        );
+        assert!(line.contains("o frame volta como eco"), "{line}");
+        assert!(!line.contains("leia a camada antes do plano"), "{line}");
+        let refusal = availability.plan_refusal().expect("há recusa");
+        assert!(refusal.contains("nada foi enviado"), "{refusal}");
+
+        // Um rascunho pintado não aparece no teclado: só a lavagem do efeito.
+        let slot = q_slot();
+        page.draft.layer.set(slot, [1, 2, 3]).expect("LED medido");
+        assert_eq!(page.layer_paint(slot), None, "nada de pintura por tecla");
+
+        // Clicar a tecla não seleciona nem promete cor: devolve o motivo.
+        let (ok, notice) = page.touch_led(slot);
+        assert!(!ok);
+        assert!(notice.contains("o frame volta como eco"), "{notice}");
+        assert_eq!(page.draft.layer.selected(), None);
+    }
+
+    /// Leitura que responde: o editor e o plano por tecla voltam sozinhos — a
+    /// decisão é pelo resultado, não pela família.
+    #[test]
+    fn leitura_que_responde_habilita_o_editor_e_o_plano() {
+        let mut page = page_answered();
+        let availability = page.layer_availability();
+        assert_eq!(availability, LayerAvailability::Available);
+        assert!(availability.edit_enabled());
+        assert!(availability.plan_enabled(true));
+        assert!(!availability.plan_enabled(false), "sem placa ainda não há plano");
+        assert_eq!(availability.plan_refusal(), None);
+
+        let slot = q_slot();
+        let (ok, notice) = page.touch_led(slot);
+        assert!(ok, "{notice}");
+        assert_eq!(page.draft.layer.selected(), Some(slot));
+        page.draft.key_colour = [0x12, 0x34, 0x56];
+        page.draft.paint_selected().expect("LED medido");
+        assert_eq!(page.layer_paint(slot), Some([0x12, 0x34, 0x56]));
+
+        let plan = page
+            .layer_plan_request(Some(&demo_board()), true)
+            .expect("plano com leitura que respondeu");
+        assert_eq!(plan.pages(), per_key::LAYER_PAGES);
+        assert_eq!(plan.frames[0][0], 0x0C, "SAVE_CUSTOM_LAYER");
+    }
+
+    /// Sem leitura que responda não existe plano nem caminho de escrita.
+    #[test]
+    fn com_a_leitura_falhando_nenhum_plano_ou_escrita_e_oferecido() {
+        // ECO: a recusa nomeia a firmware e não monta frame nenhum.
+        let mut page = page_with_echo();
+        let slot = q_slot();
+        page.draft.layer.set(slot, [9, 9, 9]).expect("LED medido");
+        let refusal = page
+            .layer_plan_request(Some(&demo_board()), false)
+            .expect_err("leitura com eco não monta plano");
+        assert!(refusal.contains("indisponível nesta firmware"), "{refusal}");
+        assert!(refusal.contains("o frame volta como eco"), "{refusal}");
+
+        // Sem leitura nenhuma: a recusa é a antiga, que ainda vale quando a
+        // placa não foi lida nesta sessão.
+        let unread = LightPage::default();
+        let refusal = unread
+            .layer_plan_request(Some(&demo_board()), false)
+            .expect_err("sem leitura não há plano");
+        assert!(refusal.contains("leia a camada antes do plano"), "{refusal}");
+
+        // Falha de transporte não é eco: o motivo difere, o bloqueio é o mesmo.
+        let mut page = LightPage::default();
+        page.layer_error = Some("0x8C: leitura falhou em per_key_lighting: timeout".to_string());
+        let availability = page.layer_availability();
+        assert!(!availability.edit_enabled());
+        assert!(!availability.plan_enabled(true));
+        assert_eq!(
+            availability.state_label(),
+            "indisponível nesta sessão",
+            "sem ECO não se culpa a firmware"
+        );
+        assert!(!is_echo_refusal("0x8C: leitura falhou em per_key_lighting: timeout"));
     }
 
     /// O slider é 0..4 e o byte do frame é o nível: nenhum byte cru passa.

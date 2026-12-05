@@ -596,6 +596,11 @@ impl GuiApp {
             Msg::LayerRead(Err(error)) => {
                 self.pages.light.layer_reading = None;
                 self.pages.light.layer_error = Some(error.clone());
+                // Sem leitura não há base: um rascunho pintado seria promessa de
+                // uma camada que a placa não entregou. O teclado volta à lavagem
+                // do efeito e o plano por tecla fica indisponível.
+                self.pages.light.draft.layer.clear_all();
+                self.pages.light.draft.layer.select(None);
                 self.note(false, format!("leitura da camada por tecla falhou: {error}"));
             }
             Msg::LayerSent(Ok((outcome, plan))) => {
