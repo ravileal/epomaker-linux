@@ -174,16 +174,25 @@ impl LocalSettingsPage {
                         .iter()
                         .filter(|region| region.status.is_supported())
                         .count();
-                    self.detail = Some(format!(
-                        "schema {} · {} · {}:{:04x} {} · {} região(ões), {} suportada(s)",
-                        backup.schema,
-                        backup.family.label(),
-                        backup.identity.vendor_id,
-                        backup.identity.product_id,
-                        backup.identity.model,
-                        backup.regions.len(),
-                        supported
-                    ));
+                    self.detail = Some(if crate::debug::enabled() {
+                        format!(
+                            "schema {} · {} · {}:{:04x} {} · {} região(ões), {} suportada(s)",
+                            backup.schema,
+                            backup.family.label(),
+                            backup.identity.vendor_id,
+                            backup.identity.product_id,
+                            backup.identity.model,
+                            backup.regions.len(),
+                            supported
+                        )
+                    } else {
+                        format!(
+                            "{} · {} de {} região(ões) suportada(s)",
+                            backup.identity.model,
+                            supported,
+                            backup.regions.len()
+                        )
+                    });
                     self.detail_ok = true;
                 }
                 Err(error) => {
@@ -806,11 +815,13 @@ impl LocalSettingsPage {
             {
                 write = true;
             }
-            ui.label(
-                RichText::new("um frame por campo, na ordem do esquema")
-                    .size(theme.type_scale.micro)
-                    .color(p.text_faint),
-            );
+            if crate::debug::enabled() {
+                ui.label(
+                    RichText::new("um frame por campo, na ordem do esquema")
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                );
+            }
         });
         if write {
             return self
@@ -1066,7 +1077,7 @@ impl GuiApp {
         ui.horizontal(|ui| {
             widgets::pill(ui, &theme, "local, sem nuvem", PillTone::Info);
             widgets::pill(ui, &theme, "exportar = create-only", PillTone::Muted);
-            if dry_run {
+            if dry_run && crate::debug::enabled() {
                 widgets::pill(ui, &theme, "dry-run padrão", PillTone::Info);
             }
         });
@@ -1111,10 +1122,13 @@ impl GuiApp {
             });
             ui.add_space(theme.spacing.xs);
             ui.label(
-                RichText::new(
+                RichText::new(if crate::debug::enabled() {
                     "O padrão é ~/epomaker-backups (ou EPOMAKER_BACKUP_DIR). Só nomes .json e \
-                     .epbak entram na lista; o formato é lido do conteúdo, não da extensão.",
-                )
+                     .epbak entram na lista; o formato é lido do conteúdo, não da extensão."
+                } else {
+                    "O padrão é ~/epomaker-backups. Só nomes .json e .epbak entram na lista; o \
+                     formato é lido do conteúdo, não da extensão."
+                })
                 .size(theme.type_scale.micro)
                 .color(p.text_faint),
             );
@@ -1257,7 +1271,9 @@ impl GuiApp {
                     };
                     if ui
                         .add_enabled(free, egui::Button::new(label))
-                        .on_hover_text("copia os bytes do nosso formato; nenhum HID é aberto")
+                        .on_hover_text(
+                        "cria uma cópia do arquivo no destino escolhido; nada é enviado à placa",
+                    )
                         .clicked()
                     {
                         page.export_selected();
@@ -1272,7 +1288,10 @@ impl GuiApp {
                 ui,
                 &theme,
                 "Importar para a placa",
-                Some("mesmo motor de escrita da aba Backup, com confirmação e dry-run padrão"),
+                crate::debug::only(
+                    crate::debug::enabled(),
+                    "mesmo motor de escrita da aba Backup, com confirmação e dry-run padrão",
+                ),
                 |ui| {
                     ui.label(
                         RichText::new(match file.format {
@@ -1343,19 +1362,21 @@ impl GuiApp {
                     .color(if *ok { p.text_muted } else { p.danger }),
             );
         }
-        ui.label(
-            RichText::new(format!(
-                "dry-run {} · {}",
-                crate::app::sim(dry_run),
-                if advanced {
-                    "avançado ligado: a importação real ainda exige a confirmação"
-                } else {
-                    "a importação real também exige o switch avançado"
-                }
-            ))
-            .size(theme.type_scale.micro)
-            .color(p.text_faint),
-        );
+        if crate::debug::enabled() {
+            ui.label(
+                RichText::new(format!(
+                    "dry-run {} · {}",
+                    crate::app::sim(dry_run),
+                    if advanced {
+                        "avançado ligado: a importação real ainda exige a confirmação"
+                    } else {
+                        "a importação real também exige o switch avançado"
+                    }
+                ))
+                .size(theme.type_scale.micro)
+                .color(p.text_faint),
+            );
+        }
         }
         if do_import {
             self.import_local_backup();

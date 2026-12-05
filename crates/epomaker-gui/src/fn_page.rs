@@ -332,6 +332,7 @@ impl GuiApp {
     pub(crate) fn fn_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
+        let debug = crate::debug::enabled();
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new("somente leitura")
@@ -341,21 +342,26 @@ impl GuiApp {
         });
         ui.add_space(theme.spacing.sm);
         ui.label(
-            RichText::new(
+            RichText::new(if debug {
                 "GET_FN 0x90, oito páginas de 64 bytes: o pedido gen2 é \
                  [0x90, os, perfil, 0xFF, página]. A grade põe a Fn ao lado da base; \
-                 um slot zerado na Fn cai para a tecla da base e aparece como —.",
-            )
+                 um slot zerado na Fn cai para a tecla da base e aparece como —."
+            } else {
+                "A camada Fn é lida do teclado; a grade põe a Fn ao lado da base, e um slot \
+                 zerado na Fn cai para a tecla da base e aparece como —."
+            })
             .small()
             .color(p.text_muted),
         );
         ui.add_space(4.0);
         if !self.advanced {
             ui.label(
-                RichText::new(
+                RichText::new(if debug {
                     "Leitura e grade ficam atrás do switch \"avançado\" enquanto 0x90 não estiver \
-                     provado nesta GUI.",
-                )
+                     provado nesta GUI."
+                } else {
+                    "Leitura e grade ficam atrás do switch \"avançado\"."
+                })
                 .small()
                 .color(p.warn),
             );
@@ -381,11 +387,23 @@ impl GuiApp {
                 ui,
                 &theme,
                 can_read,
-                "Ler camada Fn (0x90)",
-                if self.is_demo() {
-                    "modo captura real: nenhum HID aberto, 0x90 não sai"
+                if debug {
+                    "Ler camada Fn (0x90)"
                 } else {
-                    "precisa de avançado ligado e de uma placa gen2 com a coleção 0xFFFF/2"
+                    "Ler camada Fn"
+                },
+                if self.is_demo() {
+                    if debug {
+                        "modo captura real: nenhum HID aberto, 0x90 não sai"
+                    } else {
+                        "modo demonstração: não há HID aberto para ler"
+                    }
+                } else {
+                    if debug {
+                        "precisa de avançado ligado e de uma placa gen2 com a coleção 0xFFFF/2"
+                    } else {
+                        "precisa de avançado ligado e de uma placa compatível"
+                    }
                 },
             )
             .clicked()
@@ -394,27 +412,31 @@ impl GuiApp {
             }
             if let Some(view) = &self.pages.fn_page.fn_layer {
                 if view.fixture {
-                    widgets::pill(ui, &theme, "fixture local", PillTone::Warn);
-                    ui.label(
-                        RichText::new(
-                            "8 páginas de exemplo; não é leitura desta placa, nada é escrito",
-                        )
-                        .size(theme.type_scale.small)
-                        .color(theme.palette.warn),
-                    );
+                    if debug {
+                        widgets::pill(ui, &theme, "fixture local", PillTone::Warn);
+                        ui.label(
+                            RichText::new(
+                                "8 páginas de exemplo; não é leitura desta placa, nada é escrito",
+                            )
+                            .size(theme.type_scale.small)
+                            .color(theme.palette.warn),
+                        );
+                    }
                 } else {
-                    ui.label(
-                        RichText::new(format!(
-                            "medido agora: {}/{} páginas responderam · {} em eco · perfil {} · os {:?}",
-                            view.pages.saturating_sub(view.echoed_pages),
-                            view.pages,
-                            view.echoed_pages,
-                            view.profile + 1,
-                            view.os
-                        ))
-                        .size(theme.type_scale.small)
-                        .color(if view.echoed_pages == 0 { p.ok } else { p.warn }),
-                    );
+                    if debug {
+                        ui.label(
+                            RichText::new(format!(
+                                "medido agora: {}/{} páginas responderam · {} em eco · perfil {} · os {:?}",
+                                view.pages.saturating_sub(view.echoed_pages),
+                                view.pages,
+                                view.echoed_pages,
+                                view.profile + 1,
+                                view.os
+                            ))
+                            .size(theme.type_scale.small)
+                            .color(if view.echoed_pages == 0 { p.ok } else { p.warn }),
+                        );
+                    }
                 }
             }
         });
@@ -492,17 +514,21 @@ impl GuiApp {
         let schemes = self.pages.fn_page.schemes.schemes().to_vec();
         for (index, scheme) in schemes.iter().enumerate() {
             ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new(format!(
-                        "{} · perfil {} · {:?} · {}",
-                        scheme.name,
-                        scheme.profile + 1,
-                        scheme.os,
-                        crate::confirm::bytes_summary(&scheme.image)
-                    ))
-                    .small()
-                    .color(p.text),
-                );
+                    ui.label(
+                        RichText::new(format!(
+                            "{} · perfil {} · {:?} · {}",
+                            scheme.name,
+                            scheme.profile + 1,
+                            scheme.os,
+                            if debug {
+                                crate::confirm::bytes_summary(&scheme.image)
+                            } else {
+                                format!("{} KB", (scheme.image.len() + 1023) / 1024)
+                            }
+                        ))
+                        .small()
+                        .color(p.text),
+                    );
                 if ui.small_button("apagar").clicked() {
                     self.pages.fn_page.schemes.remove(index);
                 }
@@ -524,41 +550,52 @@ impl GuiApp {
         ui.add_space(theme.spacing.sm);
 
         if self.pages.fn_page.fn_layer.is_none() {
-            if self.is_demo() {
+            if debug {
+                if self.is_demo() {
+                    ui.label(
+                        RichText::new(
+                            "motivo medido: modo captura real — nenhum HID aberto, então o pedido \
+                             0x90 nunca saiu; os valores da coluna Fn não existem nesta sessão",
+                        )
+                        .small()
+                        .color(p.warn),
+                    );
+                }
+                match &self.pages.fn_page.fn_reason {
+                    Some(reason) => {
+                        ui.label(
+                            RichText::new(format!("por que não há grade Fn: {reason}"))
+                                .small()
+                                .color(p.warn),
+                        );
+                    }
+                    None => {
+                        ui.label(
+                            RichText::new("nenhuma leitura de 0x90 nesta sessão")
+                                .small()
+                                .color(p.text_muted),
+                        );
+                    }
+                }
                 ui.label(
                     RichText::new(
-                        "motivo medido: modo captura real — nenhum HID aberto, então o pedido \
-                         0x90 nunca saiu; os valores da coluna Fn não existem nesta sessão",
+                        "medido em bancada, fora desta sessão: 90 00 00 ff 00 00 00 70 respondeu \
+                         com 00 00 00 00 0a 02 00 00 …, e as páginas 6 e 7 vieram zeradas \
+                         (royuan-codec fn_layer). Não é leitura desta janela e não preenche a grade.",
                     )
                     .small()
-                    .color(p.warn),
+                    .color(p.text_muted),
+                );
+            } else {
+                ui.label(
+                    RichText::new(
+                        "Nenhuma camada Fn lida nesta sessão: conecte o teclado e use \"Ler \
+                         camada Fn\" para preencher a coluna.",
+                    )
+                    .small()
+                    .color(p.text_muted),
                 );
             }
-            match &self.pages.fn_page.fn_reason {
-                Some(reason) => {
-                    ui.label(
-                        RichText::new(format!("por que não há grade Fn: {reason}"))
-                            .small()
-                            .color(p.warn),
-                    );
-                }
-                None => {
-                    ui.label(
-                        RichText::new("nenhuma leitura de 0x90 nesta sessão")
-                            .small()
-                            .color(p.text_muted),
-                    );
-                }
-            }
-            ui.label(
-                RichText::new(
-                    "medido em bancada, fora desta sessão: 90 00 00 ff 00 00 00 70 respondeu \
-                     com 00 00 00 00 0a 02 00 00 …, e as páginas 6 e 7 vieram zeradas \
-                     (royuan-codec fn_layer). Não é leitura desta janela e não preenche a grade.",
-                )
-                .small()
-                .color(p.text_muted),
-            );
         }
 
         let base_slots: Vec<KeySlot> = self
@@ -579,18 +616,20 @@ impl GuiApp {
         let read = func_slots.is_some();
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!(
-                    "{} teclas desenhadas · {} com valor Fn diferente da base · \
-                     {} posição(ões) fora do bloco de layout 65%",
-                    cells.len() + extras.len(),
-                    changed,
-                    fnpage::unbound_slots()
-                ))
-                .small()
-                .color(p.text_muted),
-            );
-            if !read {
+            if debug {
+                ui.label(
+                    RichText::new(format!(
+                        "{} teclas desenhadas · {} com valor Fn diferente da base · \
+                         {} posição(ões) fora do bloco de layout 65%",
+                        cells.len() + extras.len(),
+                        changed,
+                        fnpage::unbound_slots()
+                    ))
+                    .small()
+                    .color(p.text_muted),
+                );
+            }
+            if !read && debug {
                 ui.label(
                     RichText::new("coluna Fn marcada \"não lido\" de propósito")
                         .small()

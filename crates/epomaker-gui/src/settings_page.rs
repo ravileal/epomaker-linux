@@ -243,9 +243,7 @@ fn sample_knob(kind: settings::SettingKind) -> SettingKnob {
         SettingKind::Sleep => SettingKnob::SleepTime(SleepTime::vendor_default()),
         SettingKind::AutoOs => SettingKnob::AutoOs(true),
         SettingKind::KbOption => SettingKnob::KbOption(settings::default_kboption()),
-        SettingKind::ReportRate => {
-            SettingKnob::ReportRate(royuan_codec::read::ReportRate::Hz1000)
-        }
+        SettingKind::ReportRate => SettingKnob::ReportRate(royuan_codec::read::ReportRate::Hz1000),
     }
 }
 
@@ -335,6 +333,9 @@ pub(crate) struct SettingsRowWidths {
     /// True when the label cell has no room for the source tag and the long
     /// title, and the row prints the short form instead.
     pub short_label: bool,
+    /// The diagnostic gate: the opcode column and the "antes/tag" suffix are
+    /// drawn only when this is on.
+    pub debug: bool,
 }
 
 /// Width reserved for the action cell: the `Simular`/`Escrever` button plus
@@ -364,28 +365,28 @@ pub(crate) fn opcode_width(code: &str) -> f32 {
 /// is the bug, so it gets its width first and the label and controls share the
 /// rest. When the rest is narrow the label goes short (no source tag, no
 /// parenthetical) instead of overflowing.
-pub(crate) fn settings_row_widths(available: f32) -> SettingsRowWidths {
+pub(crate) fn settings_row_widths(available: f32, debug: bool) -> SettingsRowWidths {
     let available = if available.is_finite() {
         available.max(0.0)
     } else {
         0.0
     };
-    let rest = (available
-        - SETTING_ACTION_WIDTH
-        - SETTING_OPCODE_WIDTH.max(opcode_width(LONGEST_SETTING_OPCODE).ceil())
-        - SETTING_COLUMN_GAP * 3.0)
-        .max(0.0);
+    let opcode = if debug {
+        SETTING_OPCODE_WIDTH.max(opcode_width(LONGEST_SETTING_OPCODE).ceil())
+    } else {
+        0.0
+    };
+    let rest = (available - SETTING_ACTION_WIDTH - opcode - SETTING_COLUMN_GAP * 3.0).max(0.0);
     let short_label = rest < 520.0;
     let label_floor = if short_label { 150.0 } else { 220.0 };
     let label = (rest * 0.38).clamp(label_floor, 360.0).min(rest);
-    // The opcode column is never narrower than the longest code it prints.
-    let opcode = SETTING_OPCODE_WIDTH.max(opcode_width(LONGEST_SETTING_OPCODE).ceil());
     SettingsRowWidths {
         label,
         controls: (rest - label).max(0.0),
         opcode,
         action: SETTING_ACTION_WIDTH,
         short_label,
+        debug,
     }
 }
 
@@ -425,7 +426,13 @@ impl SettingsRowWidths {
         } else {
             "não lido"
         };
-        let text = setting_row_label(title, &before, tag, self.short_label);
+        let text = if self.debug {
+            setting_row_label(title, &before, tag, self.short_label)
+        } else {
+            // Clean product row: the control's own name, without the read
+            // state and the local-example tag.
+            title.split(" (").next().unwrap_or(title).trim().to_string()
+        };
         self.cell(ui, self.label, |ui| {
             ui.label(RichText::new(text).small().strong());
         });
@@ -436,8 +443,12 @@ impl SettingsRowWidths {
         self.cell(ui, self.controls, add);
     }
 
-    /// The protocol opcode of the row, never wider than its column.
+    /// The protocol opcode of the row, never wider than its column. In the
+    /// clean UI the column is zero-width and nothing is painted.
     pub(crate) fn opcode(&self, ui: &mut egui::Ui, color: Color32, code: &str) {
+        if !self.debug {
+            return;
+        }
         self.cell(ui, self.opcode, |ui| {
             ui.label(RichText::new(code).monospace().small().color(color));
         });
@@ -899,7 +910,10 @@ impl GuiApp {
         schema: &crate::localschemas::SchemaDraft,
     ) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada: o esquema fica só no disco");
+            self.note(
+                false,
+                "nenhuma placa selecionada: o esquema fica só no disco",
+            );
             return;
         };
         let (vendor_id, product_id) = (board.vendor_id, board.product_id);
@@ -947,9 +961,7 @@ impl GuiApp {
         if knobs.is_empty() {
             self.note(
                 true,
-                format!(
-                    "o esquema \"{name}\" já é o estado lido da placa; nenhum frame a montar"
-                ),
+                format!("o esquema \"{name}\" já é o estado lido da placa; nenhum frame a montar"),
             );
             return;
         }
@@ -1307,27 +1319,30 @@ impl GuiApp {
     pub(crate) fn settings_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
-        ui.horizontal(|ui| {
+        let debug = self.debug;
+        if debug {
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(settings_proven_note(
+                        self.board().map(|b| b.vendor_id).unwrap_or(0),
+                        self.board().map(|b| b.product_id).unwrap_or(0),
+                    ))
+                    .size(theme.type_scale.small)
+                    .color(theme.palette.text_muted),
+                );
+            });
+            ui.add_space(theme.spacing.sm);
             ui.label(
-                RichText::new(settings_proven_note(
-                    self.board().map(|b| b.vendor_id).unwrap_or(0),
-                    self.board().map(|b| b.product_id).unwrap_or(0),
-                ))
-                .size(theme.type_scale.small)
-                .color(theme.palette.text_muted),
+                RichText::new(
+                    "Perfil ativo, debounce, os quatro temporizadores de sleep, auto-OS e o bloco \
+                     KB option (OS, Fn, anti-mistouch, RT e WASD). Leitura antes, um frame por \
+                     escrita, 10/100 ms, releitura e comparação.",
+                )
+                .small()
+                .color(p.text_muted),
             );
-        });
-        ui.add_space(theme.spacing.sm);
-        ui.label(
-            RichText::new(
-                "Perfil ativo, debounce, os quatro temporizadores de sleep, auto-OS e o bloco \
-                 KB option (OS, Fn, anti-mistouch, RT e WASD). Leitura antes, um frame por \
-                 escrita, 10/100 ms, releitura e comparação.",
-            )
-            .small()
-            .color(p.text_muted),
-        );
-        ui.add_space(4.0);
+            ui.add_space(4.0);
+        }
 
         let Some(board) = self.board() else {
             ui.label(RichText::new("nenhuma placa selecionada").color(p.text_muted));
@@ -1384,7 +1399,9 @@ impl GuiApp {
                     self.job.is_none() && !self.is_demo(),
                     egui::Button::new("Ler ajustes"),
                 )
-                .on_disabled_hover_text(if self.is_demo() {
+                .on_disabled_hover_text(if !debug {
+                    "indisponível sem uma placa conectada"
+                } else if self.is_demo() {
                     "modo demo: valores de fixture, sem HID"
                 } else {
                     "um GET por bloco: perfil, debounce, sleep, auto-OS, KB option"
@@ -1395,17 +1412,19 @@ impl GuiApp {
                 (Source::Device, false) => ("—", false),
                 (Source::Capture, _) => ("fixture local (exemplo, não lido da placa)", true),
             };
-            ui.label(
-                RichText::new(format!("fonte: {source}"))
-                    .small()
-                    .color(if loaded { p.text_muted } else { p.warn }),
-            );
-            if self.is_demo() {
+            if debug {
                 ui.label(
-                    RichText::new("demo: escrever abre o diálogo e simula; nada é enviado")
+                    RichText::new(format!("fonte: {source}"))
                         .small()
-                        .color(p.warn),
+                        .color(if loaded { p.text_muted } else { p.warn }),
                 );
+                if self.is_demo() {
+                    ui.label(
+                        RichText::new("demo: escrever abre o diálogo e simula; nada é enviado")
+                            .small()
+                            .color(p.warn),
+                    );
+                }
             }
         });
 
@@ -1415,7 +1434,7 @@ impl GuiApp {
         let profile_total = self.profile_count().count;
         // One row width map for the whole table: every cell caps itself, so the
         // opcode and the action button keep their column at 1440 and at 1024.
-        let widths = settings_row_widths(ui.available_width());
+        let widths = settings_row_widths(ui.available_width(), self.debug);
         egui::Grid::new("settings-ajustes")
             .num_columns(4)
             .striped(true)
@@ -1674,70 +1693,71 @@ impl GuiApp {
             });
 
         qualitative::note(ui, &theme);
-        ui.add_space(theme.spacing.md);
-        ui.label(
-            RichText::new(format!(
-                "família em uso: {} · {} · {}",
-                family.name(),
-                if board.family_key.is_some() {
-                    "varredura do dispositivo"
-                } else {
-                    "auto-detectada no catálogo"
-                },
-                detected.reason
-            ))
-            .size(theme.type_scale.micro)
-            .color(p.text_muted),
-        );
+        if debug {
+            ui.add_space(theme.spacing.md);
+            ui.label(
+                RichText::new(format!(
+                    "família em uso: {} · {} · {}",
+                    family.name(),
+                    if board.family_key.is_some() {
+                        "varredura do dispositivo"
+                    } else {
+                        "auto-detectada no catálogo"
+                    },
+                    detected.reason
+                ))
+                .size(theme.type_scale.micro)
+                .color(p.text_muted),
+            );
 
-        // --- auto-detecção: família, tipo de switch, travel e SO
-        let detected_profile = self.cached_detected_profile(board.vendor_id, board.product_id);
-        widgets::card(
-            ui,
-            &theme,
-            "Detecção do modelo",
-            Some("família, tipo de switch, curso e SO — só o que o catálogo publica"),
-            |ui| {
-                egui::Grid::new("settings-detectados")
-                    .num_columns(2)
-                    .spacing([16.0, 4.0])
-                    .show(ui, |ui| {
-                        let row = |ui: &mut egui::Ui, field: &str, value: &str, ok: bool| {
-                            ui.label(
-                                RichText::new(field)
-                                    .size(theme.type_scale.small)
-                                    .color(p.text_muted),
+            // --- auto-detecção: família, tipo de switch, travel e SO
+            let detected_profile = self.cached_detected_profile(board.vendor_id, board.product_id);
+            widgets::card(
+                ui,
+                &theme,
+                "Detecção do modelo",
+                Some("família, tipo de switch, curso e SO — só o que o catálogo publica"),
+                |ui| {
+                    egui::Grid::new("settings-detectados")
+                        .num_columns(2)
+                        .spacing([16.0, 4.0])
+                        .show(ui, |ui| {
+                            let row = |ui: &mut egui::Ui, field: &str, value: &str, ok: bool| {
+                                ui.label(
+                                    RichText::new(field)
+                                        .size(theme.type_scale.small)
+                                        .color(p.text_muted),
+                                );
+                                ui.label(
+                                    RichText::new(value)
+                                        .size(theme.type_scale.small)
+                                        .color(if ok { p.text } else { p.warn }),
+                                );
+                                ui.end_row();
+                            };
+                            row(
+                                ui,
+                                "família",
+                                &detected_profile.family.reason,
+                                detected_profile.family.slug.is_some(),
                             );
-                            ui.label(
-                                RichText::new(value)
-                                    .size(theme.type_scale.small)
-                                    .color(if ok { p.text } else { p.warn }),
+                            let switches = detected_profile.switches.describe();
+                            row(
+                                ui,
+                                "tipo de switch",
+                                &switches,
+                                detected_profile.switches.is_declared(),
                             );
-                            ui.end_row();
-                        };
-                        row(
-                            ui,
-                            "família",
-                            &detected_profile.family.reason,
-                            detected_profile.family.slug.is_some(),
-                        );
-                        let switches = detected_profile.switches.describe();
-                        row(
-                            ui,
-                            "tipo de switch",
-                            &switches,
-                            detected_profile.switches.is_declared(),
-                        );
-                        let travel = detected_profile.travel.describe();
-                        row(
-                            ui,
-                            "curso (travel)",
-                            &travel,
-                            detected_profile.travel.is_declared(),
-                        );
-                        row(ui, "SO", &detected_profile.os.reason, true);
-                    });
-                ui.label(
+                            let travel = detected_profile.travel.describe();
+                            row(
+                                ui,
+                                "curso (travel)",
+                                &travel,
+                                detected_profile.travel.is_declared(),
+                            );
+                            row(ui, "SO", &detected_profile.os.reason, true);
+                        });
+                    ui.label(
                     RichText::new(
                         "Sem dado no catálogo, a linha diz o motivo: tipo de switch e curso nunca \
                          são inferidos de outro modelo, e o SO é só a sugestão do host — o valor \
@@ -1746,8 +1766,9 @@ impl GuiApp {
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
                 );
-            },
-        );
+                },
+            );
+        }
         ui.add_space(theme.spacing.sm);
 
         // --- named presets: fill the draft, then plan/dry-run/write
@@ -1935,7 +1956,7 @@ impl GuiApp {
         ui.add_space(6.0);
         self.wireless_card(ui, &board, family);
 
-        if view.source == Source::Capture {
+        if debug && view.source == Source::Capture {
             ui.label(
                 RichText::new(
                     "os valores acima são um exemplo local (fixture), não uma leitura desta \
@@ -2035,8 +2056,7 @@ impl GuiApp {
                                     .size(theme.type_scale.micro)
                                     .color(p.info),
                             );
-                            let read =
-                                setting_snapshot_value(&view.loaded, spec.kind).is_some();
+                            let read = setting_snapshot_value(&view.loaded, spec.kind).is_some();
                             ui.label(
                                 RichText::new(if read { "lido" } else { "não lido" })
                                     .size(theme.type_scale.micro)
@@ -2114,7 +2134,7 @@ mod row_width_tests {
     #[test]
     fn every_row_fits_its_cells_at_1440_and_at_1024() {
         for available in [WIDE, NARROW] {
-            let widths = settings_row_widths(available);
+            let widths = settings_row_widths(available, true);
             let total = widths.label
                 + widths.controls
                 + widths.opcode
@@ -2144,8 +2164,8 @@ mod row_width_tests {
             assert!(widths.label >= 140.0, "{widths:?}");
             assert!(widths.controls >= 200.0, "{widths:?}");
         }
-        assert!(!settings_row_widths(WIDE).short_label);
-        assert!(settings_row_widths(NARROW).short_label);
+        assert!(!settings_row_widths(WIDE, true).short_label);
+        assert!(settings_row_widths(NARROW, true).short_label);
     }
 
     #[test]
@@ -2159,7 +2179,7 @@ mod row_width_tests {
         assert!(short.contains("1000 Hz"), "{short}");
         // Nothing in the short form is wider than the narrow label cell or
         // wider than one word, so it wraps instead of being clipped.
-        let widths = settings_row_widths(NARROW);
+        let widths = settings_row_widths(NARROW, true);
         assert!(
             crate::widgets::estimate_width(&short, 12.0) <= widths.label * 2.0,
             "rótulo curto não cabe em duas linhas: {short}"
@@ -2177,16 +2197,10 @@ mod row_width_tests {
     #[test]
     fn a_width_that_is_not_a_width_still_yields_no_negative_cell() {
         for available in [f32::NEG_INFINITY, -10.0, 0.0, 100.0, f32::NAN] {
-            let widths = settings_row_widths(available);
-            for value in [
-                widths.label,
-                widths.controls,
-                widths.opcode,
-                widths.action,
-            ] {
+            let widths = settings_row_widths(available, true);
+            for value in [widths.label, widths.controls, widths.opcode, widths.action] {
                 assert!(value >= 0.0 && value.is_finite(), "{available}: {widths:?}");
             }
         }
     }
 }
-

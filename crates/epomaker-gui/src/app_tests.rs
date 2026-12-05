@@ -85,7 +85,11 @@ mod tests {
         assert!(window_warning(egui::vec2(1280.0, 720.0)).is_none());
         assert!(window_warning(egui::vec2(1920.0, 1080.0)).is_none());
 
-        for size in [egui::vec2(1279.0, 720.0), egui::vec2(1280.0, 719.0), egui::vec2(900.0, 600.0)] {
+        for size in [
+            egui::vec2(1279.0, 720.0),
+            egui::vec2(1280.0, 719.0),
+            egui::vec2(900.0, 600.0),
+        ] {
             let line = window_warning(size).expect("abaixo do mínimo");
             assert!(line.contains("1280×720"), "{line}");
             assert!(line.contains("nada é bloqueado"), "{line}");
@@ -681,7 +685,10 @@ mod tests {
         let debounce = setting_fields("DEBOUNCE");
         assert_eq!(debounce.len(), 1);
         assert_eq!(debounce[0].kind, crate::settings::SettingKind::Debounce);
-        assert_eq!(setting_fields("ms")[0].kind, crate::settings::SettingKind::Debounce);
+        assert_eq!(
+            setting_fields("ms")[0].kind,
+            crate::settings::SettingKind::Debounce
+        );
         assert_eq!(
             setting_fields("gen2")[0].kind,
             crate::settings::SettingKind::ReportRate,
@@ -1028,12 +1035,11 @@ mod tests {
             rgb: vec![0x40; 64 * 32 * 3],
         };
         app.pages.screen.screen_form.image.path = "exemplo.png".to_string();
-        app.pages.screen.screen_form.image.preview =
-            Some(crate::screen_page::ScreenPreview {
-                path: "exemplo.png".to_string(),
-                loaded,
-                texture: None,
-            });
+        app.pages.screen.screen_form.image.preview = Some(crate::screen_page::ScreenPreview {
+            path: "exemplo.png".to_string(),
+            loaded,
+            texture: None,
+        });
         assert!(app.screen_panel().is_some());
         paint(&mut app, |app, ui| app.screen_tab(ui));
         // O canvas livre foi inicializado no painel publicado, sem plano.
@@ -1158,10 +1164,8 @@ mod tests {
             .map(|view| view.read_any())
             .unwrap_or(false));
 
-        let dir = std::env::temp_dir().join(format!(
-            "epomaker-gui-global-paint-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("epomaker-gui-global-paint-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         app.tab = Tab::LocalSettings;
@@ -1196,9 +1200,7 @@ mod tests {
         assert!(
             app.status
                 .last()
-                .map(|(ok, text)| !ok
-                    && text.contains("0x65")
-                    && text.contains("nada foi enviado"))
+                .map(|(ok, text)| !ok && text.contains("0x65") && text.contains("nada foi enviado"))
                 .unwrap_or(false),
             "a recusa nomeia o caminho por tecla: {:?}",
             app.status.last()
@@ -1714,7 +1716,11 @@ mod tests {
         app.apply_key_menu(KeyMenu::Paste(13));
         let layer = app.pages.keyboard.layer.as_ref().expect("camada");
         assert_eq!(layer.slots[13], layer.original[1]);
-        assert_eq!(app.confirm.is_none(), true, "nada abriu um diálogo de escrita");
+        assert_eq!(
+            app.confirm.is_none(),
+            true,
+            "nada abriu um diálogo de escrita"
+        );
     }
 
     #[test]
@@ -1809,26 +1815,42 @@ mod tests {
             .expect("exemplo")
             .text
             .clone();
-        app.pages.macro_page.macro_editor.as_mut().expect("editor").text_step =
-            "Hi".to_string();
+        app.pages
+            .macro_page
+            .macro_editor
+            .as_mut()
+            .expect("editor")
+            .text_step = "Hi".to_string();
         app.insert_macro_text();
         let editor = app.pages.macro_page.macro_editor.as_ref().expect("editor");
         assert_ne!(editor.text, before, "o texto do macro mudou");
-        assert_eq!(editor.text_steps.len(), 1, "o passo aparece como linha própria");
+        assert_eq!(
+            editor.text_steps.len(),
+            1,
+            "o passo aparece como linha própria"
+        );
         assert!(editor.text_error.is_none());
         let draft = editor.draft.as_ref().expect("o texto continua válido");
         assert!(draft.budget.units > 0 && draft.budget.units <= 248);
         let text_with_step = editor.text.clone();
 
         // Four characters and a non-ASCII one are refused, and the text stays.
-        app.pages.macro_page.macro_editor.as_mut().expect("editor").text_step =
-            "abcd".to_string();
+        app.pages
+            .macro_page
+            .macro_editor
+            .as_mut()
+            .expect("editor")
+            .text_step = "abcd".to_string();
         app.insert_macro_text();
         let editor = app.pages.macro_page.macro_editor.as_ref().expect("editor");
         assert!(editor.text_error.is_some());
         assert_eq!(editor.text, text_with_step, "a recusa não toca o rascunho");
-        app.pages.macro_page.macro_editor.as_mut().expect("editor").text_step =
-            "ç".to_string();
+        app.pages
+            .macro_page
+            .macro_editor
+            .as_mut()
+            .expect("editor")
+            .text_step = "ç".to_string();
         app.insert_macro_text();
         assert!(app
             .pages
@@ -1841,8 +1863,12 @@ mod tests {
             .is_some_and(|text| text.contains("ç")));
 
         // Ctrl+Z/Ctrl+Y of the macro editor walk the inserted text steps.
-        app.pages.macro_page.macro_editor.as_mut().expect("editor").text_step =
-            "Hi".to_string();
+        app.pages
+            .macro_page
+            .macro_editor
+            .as_mut()
+            .expect("editor")
+            .text_step = "Hi".to_string();
         app.insert_macro_text();
         let with_two = app
             .pages
@@ -2054,7 +2080,10 @@ mod tests {
             discovery: true,
             ..Default::default()
         });
-        assert!(app.discovery_open, "descoberta HID abre o painel que já existe");
+        assert!(
+            app.discovery_open,
+            "descoberta HID abre o painel que já existe"
+        );
 
         app.apply_more_signals(MenuSignals {
             about: true,
@@ -2142,7 +2171,7 @@ mod tests {
         assert!(!app.factory_reset_open, "pintar o Sobre não abre a recusa");
 
         paint(&mut app, |app, ui| {
-            let signals = crate::sysmenu::draw(ui, &app.theme, &mut app.system);
+            let signals = crate::sysmenu::draw(ui, &app.theme, &mut app.system, &mut app.debug);
             assert_eq!(signals, MenuSignals::default(), "sem clique, sem pedido");
         });
 
@@ -2153,7 +2182,10 @@ mod tests {
             !app.pages.localsettings.focus_global_save,
             "a faixa do menu é consumida no primeiro quadro"
         );
-        assert!(app.pages.localsettings.global_arm.is_none(), "nada foi armado");
+        assert!(
+            app.pages.localsettings.global_arm.is_none(),
+            "nada foi armado"
+        );
     }
 
     #[test]
@@ -2180,7 +2212,10 @@ mod tests {
         // O mesmo texto vai para a barra, sem inventar segundo aviso.
         assert_eq!(app.status.last().map(|(ok, _)| *ok), Some(false));
         app.note(true, "leitura concluída");
-        assert!(app.error_overlay.is_none(), "sucesso fecha o painel de erro");
+        assert!(
+            app.error_overlay.is_none(),
+            "sucesso fecha o painel de erro"
+        );
     }
 
     #[test]
@@ -2223,11 +2258,21 @@ mod tests {
         assert!(window_warning(small).is_some());
         assert!(window_size_check(small).is_err());
         app.window_size_action(WindowSizeChoice::CheckWindow, small);
-        assert!(!app.window_size_ack, "Check Window com a janela pequena não fecha");
-        assert!(app.window_size_check.as_deref().unwrap().contains("Check Window"));
+        assert!(
+            !app.window_size_ack,
+            "Check Window com a janela pequena não fecha"
+        );
+        assert!(app
+            .window_size_check
+            .as_deref()
+            .unwrap()
+            .contains("Check Window"));
 
         app.window_size_action(WindowSizeChoice::CheckWindow, Vec2::new(1366.0, 768.0));
-        assert!(app.window_size_ack, "depois de aumentar, Check Window fecha");
+        assert!(
+            app.window_size_ack,
+            "depois de aumentar, Check Window fecha"
+        );
         assert!(app.window_size_check.is_none());
 
         let mut app = GuiApp::for_test();
@@ -2255,7 +2300,11 @@ mod tests {
     #[test]
     fn a_switch_type_can_be_assigned_to_one_key_without_touching_the_board() {
         let mut page = crate::keyboard::KeyboardPage::default();
-        page.assign_switch(7, crate::switch_type::SwitchKind::Magnetic, Some("磁玉".to_string()));
+        page.assign_switch(
+            7,
+            crate::switch_type::SwitchKind::Magnetic,
+            Some("磁玉".to_string()),
+        );
         assert_eq!(
             page.switch_for_slot(7, Some(crate::switch_type::SwitchKind::Mechanical)),
             Some(crate::switch_type::SwitchKind::Magnetic)
@@ -2264,7 +2313,10 @@ mod tests {
             page.switch_for_slot(13, Some(crate::switch_type::SwitchKind::Mechanical)),
             Some(crate::switch_type::SwitchKind::Mechanical)
         );
-        assert_eq!(page.per_key_switch_name.get(&7).map(String::as_str), Some("磁玉"));
+        assert_eq!(
+            page.per_key_switch_name.get(&7).map(String::as_str),
+            Some("磁玉")
+        );
         page.clear_switch(7);
         assert_eq!(page.switch_for_slot(7, None), None);
     }
@@ -2316,11 +2368,225 @@ mod tests {
             fixture: true,
         });
         paint(&mut app, |app, ui| app.fn_tab(ui));
-        assert!(app.pages.fn_page.schemes_loaded, "a biblioteca Fn carrega ao abrir");
+        assert!(
+            app.pages.fn_page.schemes_loaded,
+            "a biblioteca Fn carrega ao abrir"
+        );
 
         paint(&mut app, |app, ui| {
             let ctx = ui.ctx().clone();
             app.window_size_dialog(&ctx);
         });
+    }
+
+    #[test]
+    fn the_rail_list_never_reaches_the_device_card() {
+        // 1440x960 and 1280x720 are the two acceptance windows; the smaller
+        // ones only have to scroll, never overlap.
+        for height in [960.0, 900.0, 720.0, 680.0, 1440.0] {
+            let rail = crate::app::rail_layout(height);
+            assert!(
+                rail.nav.bottom() <= rail.card.top() + 0.01,
+                "{height}: lista termina em {:.1}, cartão começa em {:.1}",
+                rail.nav.bottom(),
+                rail.card.top()
+            );
+            assert!(rail.nav.height() >= 0.0, "{height}: altura negativa");
+            assert_eq!(rail.card.height(), crate::app::DEVICE_CARD_HEIGHT);
+            // Every one of the 15 rows is reachable: it fits, or the list
+            // scrolls inside its own strip.
+            let content = Tab::NAV.len() as f32 * crate::widgets::NAV_ITEM_HEIGHT;
+            assert!(
+                content <= rail.nav.height() + 0.5 || rail.scrolls,
+                "{height}: {content:.0} px de abas em {:.0} px de área",
+                rail.nav.height()
+            );
+        }
+        assert!(
+            !crate::app::rail_layout(960.0).scrolls,
+            "as 15 abas cabem em 960 px sem rolagem"
+        );
+        assert!(
+            crate::app::rail_layout(720.0).scrolls,
+            "em 720 px a lista rola em vez de passar por baixo do cartão"
+        );
+    }
+
+    #[test]
+    fn no_nav_row_or_card_text_is_wider_than_the_rail() {
+        let theme = Theme::official();
+        let usable = crate::app::NAV_WIDTH - 8.0; // scrollbar + breathing room
+        for tab in Tab::NAV {
+            let width = 46.0 + crate::widgets::estimate_width(tab.label(), theme.type_scale.button);
+            assert!(
+                width <= usable,
+                "{} precisa de {width:.1} px, o painel tem {usable:.1}",
+                tab.label()
+            );
+        }
+        // The card lives inside 20 px panel margins and 12 px of its own.
+        let card_inner = crate::app::NAV_WIDTH - 40.0 - 24.0;
+        let button = format!("Dispositivos HID ({})…", 12);
+        assert!(
+            crate::widgets::estimate_width(&button, theme.type_scale.small) <= card_inner,
+            "o botão do cartão estoura {card_inner:.1} px"
+        );
+    }
+
+    #[test]
+    fn the_diagnostic_gate_empties_every_declared_surface() {
+        // Gate off: the registry returns nothing, and the shell strings that
+        // carry the diagnostics are blank too.
+        assert!(crate::debug::visible_surfaces(false).is_empty());
+        let mut app = GuiApp::for_test();
+        app.debug = false;
+        assert!(
+            app.page_meta().2.is_empty(),
+            "subtítulo de protocolo com a flag desligada: {:?}",
+            app.page_meta().2
+        );
+        assert_eq!(
+            display_board_name("EPOMAKER HE65 V2 — captura real", false),
+            "HE65 V2"
+        );
+        // Gate on: the same surfaces come back exactly as before.
+        let on = crate::debug::visible_surfaces(true);
+        assert_eq!(on.len(), crate::debug::SURFACES.len());
+        app.debug = true;
+        assert!(!app.page_meta().2.is_empty());
+        assert!(app.page_meta().2.contains("65%"));
+        assert_eq!(
+            display_board_name("EPOMAKER HE65 V2 — captura real", true),
+            "HE65 V2 — captura real"
+        );
+    }
+
+    /// Every string the painted frame carries: labels, card titles, captions.
+    /// A hover tooltip is not drawn until hover, so it never lands here.
+    fn painted_texts(ctx: &egui::Context, build: &mut dyn FnMut(&mut egui::Ui)) -> Vec<String> {
+        let mut out = Vec::new();
+        for _ in 0..2 {
+            ctx.begin_pass(egui::RawInput::default());
+            egui::CentralPanel::default().show(ctx, |ui| build(ui));
+            let output = ctx.end_pass();
+            out.clear();
+            for clipped in &output.shapes {
+                collect_shape_text(&clipped.shape, &mut out);
+            }
+        }
+        out
+    }
+
+    fn collect_shape_text(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(text) => out.push(text.galley.text().to_string()),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_shape_text(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn page_id(tab: Tab) -> &'static str {
+        match tab {
+            Tab::Light => "iluminacao",
+            Tab::Screen => "tela",
+            Tab::Calibration => "calibracao",
+            Tab::Remap => "remapeamento",
+            Tab::Recoil => "recuo",
+            Tab::Fn => "fn",
+            Tab::Backup => "backup",
+            Tab::LocalSettings => "local",
+            Tab::About => "sobre",
+            _ => "outra",
+        }
+    }
+
+    fn draw_page(app: &mut GuiApp, tab: Tab, ui: &mut egui::Ui) {
+        app.tab = tab;
+        match tab {
+            // Iluminação has three sub-tabs; all three are painted so a legend
+            // that lives in Light Edit is swept too.
+            Tab::Light => {
+                for sub in crate::light_page::LightTab::ALL {
+                    app.pages.light.tab = sub;
+                    app.show_light(ui);
+                }
+            }
+            Tab::Screen => app.show_screen(ui),
+            Tab::Calibration => app.show_calibration(ui),
+            Tab::Remap => app.show_remap(ui),
+            Tab::Recoil => app.show_recoil(ui),
+            Tab::Fn => app.show_fn_page(ui),
+            Tab::Backup => app.show_backup(ui),
+            Tab::LocalSettings => app.show_localsettings(ui),
+            Tab::About => app.show_about(ui),
+            _ => {}
+        }
+    }
+
+    fn page_app(tab: Tab) -> GuiApp {
+        let mut app = GuiApp::for_test();
+        app.selection = Some(match tab {
+            Tab::Light | Tab::Calibration | Tab::Fn => Selection::Demo,
+            Tab::Screen => Selection::ScreenDemo,
+            Tab::Remap | Tab::Recoil => Selection::MouseDemo,
+            _ => Selection::Demo,
+        });
+        app.advanced = true;
+        app
+    }
+
+    /// The sweep: every page declares its protocol legends in
+    /// `debug::PAGE_LEGENDS`. Painted with the gate off, none of them may reach
+    /// the frame; painted with it on, each one must still be there — otherwise
+    /// the declaration would be a no-op and the test would prove nothing.
+    #[test]
+    fn no_declared_protocol_legend_survives_the_gate_off() {
+        let ctx = egui::Context::default();
+        let theme = Theme::official();
+        theme.install(&ctx);
+        let tabs = [
+            Tab::Light,
+            Tab::Screen,
+            Tab::Calibration,
+            Tab::Remap,
+            Tab::Recoil,
+            Tab::Fn,
+            Tab::Backup,
+            Tab::LocalSettings,
+            Tab::About,
+        ];
+        for tab in tabs {
+            let id = page_id(tab);
+            let legends = crate::debug::legends_for(id);
+            assert!(
+                !legends.is_empty(),
+                "a página {id} não declara nenhuma legenda de protocolo"
+            );
+
+            let mut app = page_app(tab);
+            crate::debug::pin_for_test(false);
+            let off = painted_texts(&ctx, &mut |ui| draw_page(&mut app, tab, ui));
+            for legend in legends {
+                assert!(
+                    !off.iter().any(|text| text.contains(legend)),
+                    "{id}: \"{legend}\" ainda aparece com a flag desligada"
+                );
+            }
+
+            let mut app = page_app(tab);
+            crate::debug::pin_for_test(true);
+            let on = painted_texts(&ctx, &mut |ui| draw_page(&mut app, tab, ui));
+            for legend in legends {
+                assert!(
+                    on.iter().any(|text| text.contains(legend)),
+                    "{id}: \"{legend}\" não aparece nem com a flag ligada"
+                );
+            }
+            crate::debug::unpin_for_test();
+        }
     }
 }

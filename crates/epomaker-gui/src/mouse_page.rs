@@ -698,7 +698,9 @@ impl GuiApp {
     pub(crate) fn mag_live_card(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
-        let board = self.board().map(|board| (board.vendor_id, board.product_id));
+        let board = self
+            .board()
+            .map(|board| (board.vendor_id, board.product_id));
         let mut start = false;
         let mut stop = false;
         let mut reset = false;
@@ -714,16 +716,16 @@ impl GuiApp {
                 ui.horizontal(|ui| {
                     let open = self.pages.mouse.mag_live.open;
                     if ui
-                        .add_enabled(!open && board.is_some(), egui::Button::new("Escutar botões"))
+                        .add_enabled(
+                            !open && board.is_some(),
+                            egui::Button::new("Escutar botões"),
+                        )
                         .on_disabled_hover_text("selecione um mouse primeiro")
                         .clicked()
                     {
                         start = true;
                     }
-                    if ui
-                        .add_enabled(open, egui::Button::new("Parar"))
-                        .clicked()
-                    {
+                    if ui.add_enabled(open, egui::Button::new("Parar")).clicked() {
                         stop = true;
                     }
                     if ui
@@ -762,7 +764,11 @@ impl GuiApp {
                 ui.label(
                     RichText::new(wizard.line())
                         .size(theme.type_scale.micro)
-                        .color(if wizard.is_done() { p.info } else { p.text_muted }),
+                        .color(if wizard.is_done() {
+                            p.info
+                        } else {
+                            p.text_muted
+                        }),
                 );
                 if let Some(error) = self.pages.mouse.mag_live.panel.error.clone() {
                     ui.label(
@@ -817,7 +823,11 @@ impl GuiApp {
         if self.is_demo() {
             self.note(
                 true,
-                "demonstração do mouse: valores de exemplo locais (fixture); nenhum HID foi aberto",
+                if crate::debug::enabled() {
+                    "demonstração do mouse: valores de exemplo locais (fixture); nenhum HID foi aberto"
+                } else {
+                    "demonstração do mouse: valores de exemplo locais"
+                },
             );
             return;
         }
@@ -1295,6 +1305,7 @@ impl GuiApp {
     }
 
     pub(crate) fn mouse_tab(&mut self, ui: &mut egui::Ui) {
+        let debug = crate::debug::enabled();
         let theme = self.theme;
         let p = theme.palette;
         ui.label(
@@ -1380,7 +1391,10 @@ impl GuiApp {
                         view.draft.set_value(edit.field, &edit.value);
                     }
                     self.pages.mouse.tune_note = Some(if skipped.is_empty() {
-                        format!("preset {} aplicado ao rascunho; nada foi enviado", tune.name)
+                        format!(
+                            "preset {} aplicado ao rascunho; nada foi enviado",
+                            tune.name
+                        )
                     } else {
                         format!(
                             "preset {} aplicado ao rascunho; fora do modelo: {}",
@@ -1512,8 +1526,7 @@ impl GuiApp {
                 .clicked()
             {
                 let restore = view.restore_sensor_defaults();
-                self.pages.mouse.reset_note =
-                    Some((true, sensor_restore_line(&restore)));
+                self.pages.mouse.reset_note = Some((true, sensor_restore_line(&restore)));
             }
             if let Some((ok, text)) = self.pages.mouse.reset_note.clone() {
                 ui.label(
@@ -1576,7 +1589,11 @@ impl GuiApp {
         ui.label(
             RichText::new(dpi_reset.describe())
                 .size(theme.type_scale.micro)
-                .color(if dpi_reset.is_applied() { p.info } else { p.text_muted }),
+                .color(if dpi_reset.is_applied() {
+                    p.info
+                } else {
+                    p.text_muted
+                }),
         );
         ui.label(
             RichText::new(crate::mouse_guide::pointer_defaults_line())
@@ -1715,7 +1732,7 @@ impl GuiApp {
                     ));
                 });
                 ui.label(
-                    RichText::new("0x10 SET_SENSOR_DPI")
+                    RichText::new(if debug { "0x10 SET_SENSOR_DPI" } else { "" })
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -1749,7 +1766,7 @@ impl GuiApp {
                         }
                     });
                 ui.label(
-                    RichText::new("0x08 SET_POLLING_RATE")
+                    RichText::new(if debug { "0x08 SET_POLLING_RATE" } else { "" })
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -1771,7 +1788,7 @@ impl GuiApp {
                     "ligado",
                 );
                 ui.label(
-                    RichText::new("0x14 SET_MOTION_SYNC")
+                    RichText::new(if debug { "0x14 SET_MOTION_SYNC" } else { "" })
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -1822,7 +1839,7 @@ impl GuiApp {
                     );
                 }
                 ui.label(
-                    RichText::new("0x11 SET_LIFT_CUTOFF")
+                    RichText::new(if debug { "0x11 SET_LIFT_CUTOFF" } else { "" })
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -1851,7 +1868,7 @@ impl GuiApp {
                         .suffix(" ms"),
                 );
                 ui.label(
-                    RichText::new("0x04 SET_DEBOUNCE")
+                    RichText::new(if debug { "0x04 SET_DEBOUNCE" } else { "" })
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -1873,7 +1890,7 @@ impl GuiApp {
                     "ligado",
                 );
                 ui.label(
-                    RichText::new("0x12 SET_LINE_CORRECTION")
+                    RichText::new(if debug { "0x12 SET_LINE_CORRECTION" } else { "" })
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -1897,7 +1914,7 @@ impl GuiApp {
                     "ligado",
                 );
                 ui.label(
-                    RichText::new("0x13 SET_RIPPLE_CONTROL")
+                    RichText::new(if debug { "0x13 SET_RIPPLE_CONTROL" } else { "" })
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -1933,7 +1950,7 @@ impl GuiApp {
                     }
                 });
                 ui.label(
-                    RichText::new("0x0C SET_KEY_RESPONSE · registro: Estável 0 · Extremo 1")
+                    RichText::new(if debug { "0x0C SET_KEY_RESPONSE · registro: Estável 0 · Extremo 1" } else { "" })
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -1996,7 +2013,7 @@ impl GuiApp {
                     });
                 });
                 ui.label(
-                    RichText::new("0x18 SET_ANGLE_TUNE")
+                    RichText::new(if debug { "0x18 SET_ANGLE_TUNE" } else { "" })
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -2025,7 +2042,7 @@ impl GuiApp {
                         .suffix(" s"),
                 );
                 ui.label(
-                    RichText::new("0x0B SET_DOWNCOUNT")
+                    RichText::new(if debug { "0x0B SET_DOWNCOUNT" } else { "" })
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -2046,7 +2063,7 @@ impl GuiApp {
                         .text("emulação da roda"),
                 );
                 ui.label(
-                    RichText::new("0x05 SET_WHEEL_RELEASE_TIME")
+                    RichText::new(if debug { "0x05 SET_WHEEL_RELEASE_TIME" } else { "" })
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -2068,7 +2085,7 @@ impl GuiApp {
                     "ligado",
                 );
                 ui.label(
-                    RichText::new("0x15 SET_FPS_20000")
+                    RichText::new(if debug { "0x15 SET_FPS_20000" } else { "" })
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -2093,7 +2110,7 @@ impl GuiApp {
                     );
                 });
                 ui.label(
-                    RichText::new("0x0D SET_24G_TRUE_8K · registro: 8K real no link 2.4 GHz")
+                    RichText::new(if debug { "0x0D SET_24G_TRUE_8K · registro: 8K real no link 2.4 GHz" } else { "" })
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -2115,7 +2132,7 @@ impl GuiApp {
                         .prefix("perfil "),
                 );
                 ui.label(
-                    RichText::new("0x02 SET_PROFILE")
+                    RichText::new(if debug { "0x02 SET_PROFILE" } else { "" })
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -2160,7 +2177,7 @@ impl GuiApp {
                     });
                 });
                 ui.label(
-                    RichText::new("0x19 SET_RECEIVER_LED")
+                    RichText::new(if debug { "0x19 SET_RECEIVER_LED" } else { "" })
                         .monospace()
                         .small()
                         .color(p.text_muted),
@@ -2318,7 +2335,10 @@ mod tests {
     #[test]
     fn the_super_mode_note_says_the_frame_does_not_change() {
         let note = crate::mouse::SUPER_MODE_NOTE;
-        assert!(note.contains("±90") || note.contains("−90° a +90°"), "{note}");
+        assert!(
+            note.contains("±90") || note.contains("−90° a +90°"),
+            "{note}"
+        );
         assert!(note.contains("0x18"), "{note}");
         assert!(note.contains("não existe segundo comando"), "{note}");
     }

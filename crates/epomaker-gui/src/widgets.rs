@@ -156,6 +156,10 @@ pub fn card<R>(
         .inner
 }
 
+/// Height of one rail row. 15 rows at this height fit the list strip at
+/// 960 px; below that the rail scrolls rather than run under the card.
+pub const NAV_ITEM_HEIGHT: f32 = 44.0;
+
 /// A navigation row: icon and label, a full-width mint band when active.
 pub fn nav_item(
     ui: &mut Ui,
@@ -165,16 +169,21 @@ pub fn nav_item(
     enabled: bool,
     selected: bool,
 ) -> Response {
-    let height = 50.0;
+    let height = NAV_ITEM_HEIGHT;
     let (rect, response) = ui.allocate_exact_size(
         Vec2::new(ui.available_width(), height),
-        if enabled { Sense::click() } else { Sense::hover() },
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
     );
     let hovered = enabled && response.hovered();
     // §7: the vendor rail has no rounded pill at rest — the active row is a
     // mint band that spans the whole sidebar, edge to edge.
     if selected {
-        ui.painter().rect_filled(rect, CornerRadius::ZERO, theme.palette.accent);
+        ui.painter()
+            .rect_filled(rect, CornerRadius::ZERO, theme.palette.accent);
     } else if hovered {
         ui.painter()
             .rect_filled(rect, CornerRadius::ZERO, theme.palette.info);
@@ -222,10 +231,8 @@ pub fn switch(ui: &mut Ui, theme: &Theme, value: &mut bool, label: &str) -> Resp
     let text_width = estimate_width(label, theme.type_scale.small) + 4.0;
     let track = Vec2::new(34.0, 18.0);
     let gap = theme.spacing.sm;
-    let (rect, _) = ui.allocate_exact_size(
-        Vec2::new(text_width + gap + track.x, 22.0),
-        Sense::hover(),
-    );
+    let (rect, _) =
+        ui.allocate_exact_size(Vec2::new(text_width + gap + track.x, 22.0), Sense::hover());
     let response = ui.interact(rect, id, Sense::click());
     let text_color = if *value {
         theme.palette.text
@@ -252,7 +259,8 @@ pub fn switch(ui: &mut Ui, theme: &Theme, value: &mut bool, label: &str) -> Resp
     } else {
         theme.palette.surface_sunken
     };
-    ui.painter().rect_filled(track_rect, CornerRadius::same(9), fill);
+    ui.painter()
+        .rect_filled(track_rect, CornerRadius::same(9), fill);
     ui.painter().rect_stroke(
         track_rect,
         CornerRadius::same(9),
@@ -362,7 +370,10 @@ pub fn pill(ui: &mut Ui, theme: &Theme, text: &str, tone: PillTone) -> Response 
         rect.center(),
         Align2::CENTER_CENTER,
         text,
-        FontId::new(theme.type_scale.micro, FontFamily::Name(theme.fonts.strong.into())),
+        FontId::new(
+            theme.type_scale.micro,
+            FontFamily::Name(theme.fonts.strong.into()),
+        ),
         fg,
     );
     response
@@ -380,7 +391,13 @@ pub enum PillTone {
 
 /// A segmented control: a sunken track with one raised, accent-tinted segment.
 /// Returns the index the operator clicked, if any.
-pub fn segmented(ui: &mut Ui, theme: &Theme, id: &str, labels: &[&str], current: usize) -> Option<usize> {
+pub fn segmented(
+    ui: &mut Ui,
+    theme: &Theme,
+    id: &str,
+    labels: &[&str],
+    current: usize,
+) -> Option<usize> {
     segmented_h(ui, theme, id, labels, current, 30.0)
 }
 
@@ -465,8 +482,7 @@ pub fn tab_strip(ui: &mut Ui, theme: &Theme, labels: &[&str], current: usize) ->
         ui.spacing_mut().item_spacing.x = 2.0;
         for (index, label) in labels.iter().enumerate() {
             let width = estimate_width(label, theme.type_scale.button) + 32.0;
-            let (rect, response) =
-                ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
+            let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
             let active = index == current;
             if active {
                 ui.painter().rect_filled(
@@ -548,8 +564,7 @@ pub fn keycap(ui: &mut Ui, theme: &Theme, label: &str, selected: bool) -> Respon
             theme.palette.text,
         )
     };
-    ui.painter()
-        .rect_filled(rect, theme.radius.sm(), fill);
+    ui.painter().rect_filled(rect, theme.radius.sm(), fill);
     ui.painter().rect_stroke(
         rect,
         theme.radius.sm(),
@@ -573,12 +588,7 @@ pub fn draw_icon(painter: &egui::Painter, icon: Icon, rect: Rect, color: Color32
     let r = rect;
     match icon {
         Icon::Keyboard => {
-            painter.rect_stroke(
-                r,
-                CornerRadius::same(3),
-                stroke,
-                StrokeKind::Inside,
-            );
+            painter.rect_stroke(r, CornerRadius::same(3), stroke, StrokeKind::Inside);
             for i in 0..3 {
                 let x = r.left() + 3.0 + i as f32 * 4.0;
                 painter.rect_filled(
@@ -612,7 +622,10 @@ pub fn draw_icon(painter: &egui::Painter, icon: Icon, rect: Rect, color: Color32
                 let y = r.top() + 3.0 + i as f32 * 6.0;
                 painter.circle_filled(egui::pos2(r.left() + 4.0, y), 1.8, color);
                 painter.line_segment(
-                    [egui::pos2(r.left() + 4.0, y), egui::pos2(r.right() - 2.0, y)],
+                    [
+                        egui::pos2(r.left() + 4.0, y),
+                        egui::pos2(r.right() - 2.0, y),
+                    ],
                     Stroke::new(1.0_f32, color),
                 );
             }
@@ -726,7 +739,15 @@ pub fn draw_icon(painter: &egui::Painter, icon: Icon, rect: Rect, color: Color32
 
 /// A "label ... value" row on a light surface.
 pub fn key_value(ui: &mut Ui, theme: &Theme, key: &str, value: &str, tone: Option<Color32>) {
-    row(ui, theme, key, value, tone, theme.palette.text_muted, theme.palette.text);
+    row(
+        ui,
+        theme,
+        key,
+        value,
+        tone,
+        theme.palette.text_muted,
+        theme.palette.text,
+    );
 }
 
 /// A "label ... value" row on the dark device card.
@@ -777,8 +798,11 @@ fn row(
 pub fn dot(ui: &mut Ui, theme: &Theme, color: Color32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
     ui.painter().circle_filled(rect.center(), 3.5, color);
-    ui.painter()
-        .circle_stroke(rect.center(), 3.5, Stroke::new(1.0_f32, theme.palette.surface));
+    ui.painter().circle_stroke(
+        rect.center(),
+        3.5,
+        Stroke::new(1.0_f32, theme.palette.surface),
+    );
 }
 
 #[cfg(test)]
@@ -787,8 +811,10 @@ mod tests {
     use crate::theme::{contrast_ratio, MIN_TEXT_CONTRAST};
 
     fn medium(theme: &Theme, text: &str, size: f32) -> RichText {
-        RichText::new(text)
-            .font(FontId::new(size, FontFamily::Name(theme.fonts.strong.into())))
+        RichText::new(text).font(FontId::new(
+            size,
+            FontFamily::Name(theme.fonts.strong.into()),
+        ))
     }
 
     /// `strong` must hand `label` a colour of its own: with no colour egui
@@ -828,11 +854,15 @@ mod tests {
         let p = theme.palette;
         assert_eq!(
             muted(&theme, "x"),
-            RichText::new("x").size(theme.type_scale.small).color(p.text_muted)
+            RichText::new("x")
+                .size(theme.type_scale.small)
+                .color(p.text_muted)
         );
         assert_eq!(
             accent_label(&theme, "x"),
-            RichText::new("x").size(theme.type_scale.small).color(p.accent_text)
+            RichText::new("x")
+                .size(theme.type_scale.small)
+                .color(p.accent_text)
         );
         for (name, ink) in [("muted", p.text_muted), ("accent_text", p.accent_text)] {
             let ratio = contrast_ratio(ink, p.surface);

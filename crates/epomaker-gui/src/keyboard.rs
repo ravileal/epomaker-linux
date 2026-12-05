@@ -278,12 +278,7 @@ pub(crate) fn plate_height(width: f32, canvas_width: f32, canvas_height: f32, pa
 
 /// Inverse of [`plate_height`]: the width whose plate is at most `height`
 /// pixels tall. Zero when there is no height to give.
-pub(crate) fn width_for_plate(
-    height: f32,
-    canvas_width: f32,
-    canvas_height: f32,
-    pad: f32,
-) -> f32 {
+pub(crate) fn width_for_plate(height: f32, canvas_width: f32, canvas_height: f32, pad: f32) -> f32 {
     if canvas_height <= 0.0 || !height.is_finite() {
         return 0.0;
     }
@@ -467,9 +462,7 @@ pub(crate) fn knob_zones_for_pair(
 ) -> Result<&'static [keygrid::KnobZoneSpec], String> {
     let registry = epomaker_registry::Registry::embedded();
     let rows = registry.capabilities_for_usb(vendor_id, product_id);
-    let declares = rows
-        .iter()
-        .any(|row| row.knob.value == Some(true));
+    let declares = rows.iter().any(|row| row.knob.value == Some(true));
     if !declares {
         return Err(
             "o registro deste modelo não declara knob (`knob` ausente ou nulo); sem zona na grade"
@@ -541,10 +534,7 @@ pub(crate) fn disabled_item_line(layer: Option<&LayerView>) -> String {
     } else {
         String::new()
     };
-    format!(
-        "Item desabilitado atual: {}{more}",
-        names.join("; ")
-    )
+    format!("Item desabilitado atual: {}{more}", names.join("; "))
 }
 
 /// "Limpar a função de 2 tecla(s): 5, 9" — o escopo exato do gesto.
@@ -913,7 +903,11 @@ impl KeyboardPage {
 
     /// The kind a cap paints: the per-key assignment wins over the global one,
     /// and an unknown kind never paints.
-    pub(crate) fn switch_for_slot(&self, slot: u8, global: Option<SwitchKind>) -> Option<SwitchKind> {
+    pub(crate) fn switch_for_slot(
+        &self,
+        slot: u8,
+        global: Option<SwitchKind>,
+    ) -> Option<SwitchKind> {
         self.per_key_switch.get(&slot).copied().or(global)
     }
 
@@ -1336,8 +1330,8 @@ impl GuiApp {
                     ui.add_space(8.0);
                     ui.spacing_mut().item_spacing.y = 0.0;
                     for sub in CustomSub::ALL {
-                        let (rect, response) = ui
-                            .allocate_exact_size(Vec2::new(SUB_NAV_WIDTH, 46.0), Sense::click());
+                        let (rect, response) =
+                            ui.allocate_exact_size(Vec2::new(SUB_NAV_WIDTH, 46.0), Sense::click());
                         let active = self.pages.keyboard.custom_sub == sub;
                         if response.hovered() && !active {
                             ui.painter().rect_filled(
@@ -1744,7 +1738,7 @@ impl GuiApp {
                 }
             });
         });
-        if self.is_demo() {
+        if self.is_demo() && crate::debug::enabled() {
             ui.label(
                 RichText::new(
                     "captura real: confirmar aqui só simula, porque nenhum HID está aberto",
@@ -1797,13 +1791,15 @@ impl GuiApp {
                         }
                     }
                 }
-                ui.label(
-                    RichText::new(format!(
-                        "tag 0x08 · {slot_label}; a gravação é um frame só, com releitura"
-                    ))
-                    .size(theme.type_scale.micro)
-                    .color(p.text_faint),
-                );
+                if crate::debug::enabled() {
+                    ui.label(
+                        RichText::new(format!(
+                            "tag 0x08 · {slot_label}; a gravação é um frame só, com releitura"
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                    );
+                }
                 ui.separator();
                 match keycode_picker::fn_choice() {
                     Some(choice) => {
@@ -1871,26 +1867,32 @@ impl GuiApp {
                             .color(p.text),
                     );
                     ui.label(
-                        RichText::new(format!(
-                            "atual {} · {}",
-                            usage::slot_label(current),
-                            frame::hex(&before)
-                        ))
+                        RichText::new(if crate::debug::enabled() {
+                            format!(
+                                "atual {} · {}",
+                                usage::slot_label(current),
+                                frame::hex(&before)
+                            )
+                        } else {
+                            format!("atual {}", usage::slot_label(current))
+                        })
                         .monospace()
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(format!(
-                                "{}  →  {}",
-                                frame::hex(&before),
-                                frame::hex(&after)
-                            ))
-                            .monospace()
-                            .size(theme.type_scale.small)
-                            .color(p.text),
-                        );
+                        if crate::debug::enabled() {
+                            ui.label(
+                                RichText::new(format!(
+                                    "{}  →  {}",
+                                    frame::hex(&before),
+                                    frame::hex(&after)
+                                ))
+                                .monospace()
+                                .size(theme.type_scale.small)
+                                .color(p.text),
+                            );
+                        }
                     });
                 });
                 ui.add_space(6.0);
@@ -1903,7 +1905,12 @@ impl GuiApp {
                     );
                     egui::ComboBox::from_id_salt("catalogo")
                         .selected_text(
-                            RichText::new(self.pages.keyboard.choice.full()).size(theme.type_scale.small),
+                            RichText::new(if crate::debug::enabled() {
+                                self.pages.keyboard.choice.full()
+                            } else {
+                                self.pages.keyboard.choice.short()
+                            })
+                            .size(theme.type_scale.small),
                         )
                         .width(240.0)
                         .show_ui(ui, |ui| {
@@ -2450,14 +2457,12 @@ impl GuiApp {
                                 .color(p.text_muted),
                             );
                         }
-                        let button = if matches!(
-                            choice,
-                            crate::combo_editor::ComboChoice::Single(_)
-                        ) {
-                            "Usar como tecla simples"
-                        } else {
-                            "Usar combo nesta tecla"
-                        };
+                        let button =
+                            if matches!(choice, crate::combo_editor::ComboChoice::Single(_)) {
+                                "Usar como tecla simples"
+                            } else {
+                                "Usar combo nesta tecla"
+                            };
                         if ui.button(button).clicked() {
                             kb.choice = match choice {
                                 crate::combo_editor::ComboChoice::Single(usage) => {
@@ -2882,15 +2887,17 @@ impl GuiApp {
                     .unwrap_or_else(|| "—".to_string())
             ),
         };
-        ui.label(
-            RichText::new(format!(
-                "antes {}\ndepois {}\n{read_line}",
-                plan.before_hex(),
-                plan.after_hex(),
-            ))
-            .monospace()
-            .small(),
-        );
+        if crate::debug::enabled() {
+            ui.label(
+                RichText::new(format!(
+                    "antes {}\ndepois {}\n{read_line}",
+                    plan.before_hex(),
+                    plan.after_hex(),
+                ))
+                .monospace()
+                .small(),
+            );
+        }
         match &report.outcome.verdict {
             Verdict::Landed => {
                 ui.label(RichText::new("read-back confere: o firmware aceitou").color(p.ok));
@@ -2900,7 +2907,9 @@ impl GuiApp {
                     RichText::new("dry-run: nada foi enviado; este é o frame que sairia")
                         .color(p.accent_text),
                 );
-                ui.label(RichText::new(plan.frame_head_hex()).monospace().small());
+                if crate::debug::enabled() {
+                    ui.label(RichText::new(plan.frame_head_hex()).monospace().small());
+                }
             }
             Verdict::Mismatch(mismatch) => {
                 let expected = &mismatch.expected;
@@ -2910,15 +2919,17 @@ impl GuiApp {
                         .strong()
                         .color(p.danger),
                 );
-                ui.label(
-                    RichText::new(format!(
-                        "esperado {} · lido {}",
-                        frame::hex(expected),
-                        frame::hex(got)
-                    ))
-                    .monospace()
-                    .small(),
-                );
+                if crate::debug::enabled() {
+                    ui.label(
+                        RichText::new(format!(
+                            "esperado {} · lido {}",
+                            frame::hex(expected),
+                            frame::hex(got)
+                        ))
+                        .monospace()
+                        .small(),
+                    );
+                }
                 if ui.button("Restaurar o valor original…").clicked() {
                     let restore = plan.reversed();
                     self.confirm = Some(Confirmed::new(
@@ -2998,7 +3009,12 @@ impl GuiApp {
                 // is honoured by shrinking the width; never below 360 px, where
                 // the keys stop being legible, and never above the row's cap.
                 let keyboard_width = width_cap
-                    .min(width_for_plate(split.keyboard, canvas.width, canvas.height, pad))
+                    .min(width_for_plate(
+                        split.keyboard,
+                        canvas.width,
+                        canvas.height,
+                        pad,
+                    ))
                     .clamp(360.0_f32.min(width_cap), width_cap);
                 // Keyboard on the left, the state legend in a vertical column on its
                 // right, drawn straight on the workspace like the vendor app — no
@@ -3056,18 +3072,22 @@ impl GuiApp {
                                 {
                                     want_custom = true;
                                 }
-                                ui.label(
-                                    RichText::new(self.pages.keyboard.custom_layer.line())
-                                        .size(theme.type_scale.micro)
-                                        .color(theme.palette.text_faint),
-                                );
+                                if crate::debug::enabled() {
+                                    ui.label(
+                                        RichText::new(self.pages.keyboard.custom_layer.line())
+                                            .size(theme.type_scale.micro)
+                                            .color(theme.palette.text_faint),
+                                    );
+                                }
                                 ui.add_space(4.0);
                                 if ui
                                     .add(
                                         egui::Button::new(
-                                            RichText::new(
-                                                "Captura real (troca a placa e liga o dry-run)",
-                                            )
+                                            RichText::new(if crate::debug::enabled() {
+                                                "Captura real (troca a placa e liga o dry-run)"
+                                            } else {
+                                                "Carregar exemplo local (liga o dry-run)"
+                                            })
                                             .size(theme.type_scale.small),
                                         )
                                         .min_size(Vec2::new(0.0, 24.0)),
@@ -3087,10 +3107,7 @@ impl GuiApp {
                 // the tabs and the panel take exactly this, so the page ends on
                 // the bottom bar with no dead gap and nothing below the fold.
                 let remaining = (ui.clip_rect().bottom() - ui.cursor().top()).max(0.0);
-                self.editor_tabs(
-                    ui,
-                    (remaining - KEYMAP_TAB_CHROME).max(EDITOR_MIN_HEIGHT),
-                );
+                self.editor_tabs(ui, (remaining - KEYMAP_TAB_CHROME).max(EDITOR_MIN_HEIGHT));
             });
 
         if want_read {
@@ -3283,6 +3300,11 @@ impl GuiApp {
     /// The supplier catalogue: search, manufacturer groups, and what this board
     /// declares versus what the catalogue names.
     pub(crate) fn switch_catalog_browser(&mut self, ui: &mut egui::Ui, theme: &Theme) {
+        // The 146-entry supplier catalogue is a reference block, not a
+        // control: it belongs to the diagnostic layer.
+        if !crate::debug::enabled() {
+            return;
+        }
         let p = theme.palette;
         let label = format!(
             "Catálogo de switch do fornecedor ({} entradas)",
@@ -3413,53 +3435,55 @@ impl GuiApp {
         widgets::legend_chip(ui, &theme, p.key_bg_dirty, p.key_bg_dirty, "alterada");
         ui.add_space(6.0);
         self.switch_legend(ui);
-        if self.is_demo() {
+        if self.is_demo() && crate::debug::enabled() {
             ui.label(
                 RichText::new("cores ilustrativas no modo de demonstração")
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
             );
         }
-        ui.add_space(6.0);
-        let (rule, _) =
-            ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-        ui.painter().rect_filled(rule, CornerRadius::ZERO, p.border);
-        ui.add_space(6.0);
-        ui.label(
-            RichText::new("Common67_beat65")
+        if crate::debug::enabled() {
+            ui.add_space(6.0);
+            let (rule, _) =
+                ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+            ui.painter().rect_filled(rule, CornerRadius::ZERO, p.border);
+            ui.add_space(6.0);
+            ui.label(
+                RichText::new("Common67_beat65")
+                    .size(theme.type_scale.micro)
+                    .color(p.text)
+                    .strong(),
+            );
+            ui.label(
+                RichText::new("66 teclas + knob · geometria do SVG (746×236)")
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
+            );
+            ui.label(
+                RichText::new(
+                    "esta grade é a medida do HE65 V2; para outro modelo o registro publica \
+                     só o símbolo do layout, não a geometria, e nada é inventado aqui",
+                )
                 .size(theme.type_scale.micro)
-                .color(p.text)
-                .strong(),
-        );
-        ui.label(
-            RichText::new("66 teclas + knob · geometria do SVG (746×236)")
-                .size(theme.type_scale.micro)
-                .color(p.text_muted),
-        );
-        ui.label(
-            RichText::new(
-                "esta grade é a medida do HE65 V2; para outro modelo o registro publica \
-                 só o símbolo do layout, não a geometria, e nada é inventado aqui",
-            )
-            .size(theme.type_scale.micro)
-            .color(p.text_faint),
-        );
-        ui.add_space(2.0);
-        let (source, profile) = match &self.pages.keyboard.layer {
-            Some(layer) => (
-                match layer.source {
-                    Source::Device => "lido da placa",
-                    Source::Capture => "captura real",
-                },
-                profile_label(Some(layer.profile)),
-            ),
-            None => ("não lido", profile_label(None)),
-        };
-        ui.label(
-            RichText::new(format!("{source} · perfil {profile}"))
-                .size(theme.type_scale.micro)
-                .color(p.text_muted),
-        );
+                .color(p.text_faint),
+            );
+            ui.add_space(2.0);
+            let (source, profile) = match &self.pages.keyboard.layer {
+                Some(layer) => (
+                    match layer.source {
+                        Source::Device => "lido da placa",
+                        Source::Capture => "captura real",
+                    },
+                    profile_label(Some(layer.profile)),
+                ),
+                None => ("não lido", profile_label(None)),
+            };
+            ui.label(
+                RichText::new(format!("{source} · perfil {profile}"))
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
+            );
+        }
     }
     /// The keyboard. `fn_slots`, when an image was read, adds the Fn legend to
     /// every key that the Fn layer overrides.
@@ -3762,8 +3786,7 @@ impl GuiApp {
                             if let Some(spec) =
                                 zone.and_then(|zone| zones.iter().find(|spec| spec.zone == zone))
                             {
-                                self.pages.keyboard.choice =
-                                    UsageCode::Consumer(spec.consumer);
+                                self.pages.keyboard.choice = UsageCode::Consumer(spec.consumer);
                                 self.pages.keyboard.keycode_error = None;
                                 self.note(
                                     true,
@@ -3820,51 +3843,51 @@ impl GuiApp {
         let mut plate_clear = false;
         if !pointer_over_key {
             plate_response.context_menu(|ui| {
-            ui.label(
-                RichText::new("canvas do teclado")
-                    .size(theme.type_scale.small)
-                    .color(p.text_muted),
-            );
-            ui.separator();
-            if ui.button("Selecionar todas").clicked() {
-                plate_select_all = true;
-                ui.close_menu();
-            }
-            if ui
-                .add_enabled(
-                    !self.pages.keyboard.selection.is_empty(),
-                    egui::Button::new("Cancelar seleção"),
-                )
-                .clicked()
-            {
-                plate_clear = true;
-                ui.close_menu();
-            }
-            ui.separator();
-            if ui
-                .add_enabled(
-                    self.pages.keyboard.canvas_zoom.level() < canvas::Zoom::MAX_LEVEL,
-                    egui::Button::new("Aumentar o zoom  (+)"),
-                )
-                .clicked()
-            {
-                self.pages.keyboard.canvas_zoom.zoom_in();
-                ui.close_menu();
-            }
-            if ui
-                .add_enabled(
-                    self.pages.keyboard.canvas_zoom.level() > 1,
-                    egui::Button::new("Diminuir o zoom  (−)"),
-                )
-                .clicked()
-            {
-                self.pages.keyboard.canvas_zoom.zoom_out();
-                ui.close_menu();
-            }
-            if ui.button("Recentrar  (Ctrl+0)").clicked() {
-                self.pages.keyboard.canvas_pan.reset();
-                ui.close_menu();
-            }
+                ui.label(
+                    RichText::new("canvas do teclado")
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+                ui.separator();
+                if ui.button("Selecionar todas").clicked() {
+                    plate_select_all = true;
+                    ui.close_menu();
+                }
+                if ui
+                    .add_enabled(
+                        !self.pages.keyboard.selection.is_empty(),
+                        egui::Button::new("Cancelar seleção"),
+                    )
+                    .clicked()
+                {
+                    plate_clear = true;
+                    ui.close_menu();
+                }
+                ui.separator();
+                if ui
+                    .add_enabled(
+                        self.pages.keyboard.canvas_zoom.level() < canvas::Zoom::MAX_LEVEL,
+                        egui::Button::new("Aumentar o zoom  (+)"),
+                    )
+                    .clicked()
+                {
+                    self.pages.keyboard.canvas_zoom.zoom_in();
+                    ui.close_menu();
+                }
+                if ui
+                    .add_enabled(
+                        self.pages.keyboard.canvas_zoom.level() > 1,
+                        egui::Button::new("Diminuir o zoom  (−)"),
+                    )
+                    .clicked()
+                {
+                    self.pages.keyboard.canvas_zoom.zoom_out();
+                    ui.close_menu();
+                }
+                if ui.button("Recentrar  (Ctrl+0)").clicked() {
+                    self.pages.keyboard.canvas_pan.reset();
+                    ui.close_menu();
+                }
             });
         }
         if plate_select_all {
@@ -3929,7 +3952,11 @@ impl GuiApp {
         ui.horizontal_wrapped(|ui| {
             egui::ComboBox::from_id_salt("layout-modelo")
                 .width(340.0)
-                .selected_text(self.pages.keyboard.layout().label())
+                .selected_text(if crate::debug::enabled() {
+                    self.pages.keyboard.layout().label()
+                } else {
+                    "Layout 65%".to_string()
+                })
                 .show_ui(ui, |ui| {
                     for (index, layout) in crate::layouts::LAYOUTS.iter().enumerate() {
                         if ui
@@ -4268,21 +4295,40 @@ impl GuiApp {
     pub(crate) fn advanced_inventory(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
-        let rows: [(&str, &str); 4] = [
-            (
-                "Keymap inteiro (bulk 0x0A, 80 páginas)",
-                "aplica a região keymap_layers de um backup",
-            ),
-            ("Iluminação (LEDPARAM)", "sem caminho verificado nesta GUI"),
-            (
-                "Macros (SET_MACRO 0x0B, 5 páginas por slot)",
-                "aba Macro; só salva com confirmação mostrando os frames",
-            ),
-            (
-                "Configurações do teclado e ajustes do mouse",
-                "abas Ajustes e Mouse; um frame por escrita, com o hex no diálogo",
-            ),
-        ];
+        let debug = crate::debug::enabled();
+        let rows: [(&str, &str); 4] = if debug {
+            [
+                (
+                    "Keymap inteiro (bulk 0x0A, 80 páginas)",
+                    "aplica a região keymap_layers de um backup",
+                ),
+                ("Iluminação (LEDPARAM)", "sem caminho verificado nesta GUI"),
+                (
+                    "Macros (SET_MACRO 0x0B, 5 páginas por slot)",
+                    "aba Macro; só salva com confirmação mostrando os frames",
+                ),
+                (
+                    "Configurações do teclado e ajustes do mouse",
+                    "abas Ajustes e Mouse; um frame por escrita, com o hex no diálogo",
+                ),
+            ]
+        } else {
+            [
+                (
+                    "Keymap inteiro (todas as camadas)",
+                    "aplica a região keymap_layers de um backup",
+                ),
+                ("Iluminação", "sem caminho verificado nesta GUI"),
+                (
+                    "Macros",
+                    "aba Macro; só salva com confirmação antes de enviar",
+                ),
+                (
+                    "Configurações do teclado e ajustes do mouse",
+                    "abas Ajustes e Mouse; cada escrita pede confirmação",
+                ),
+            ]
+        };
         for (index, (title, note)) in rows.iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.label(widgets::strong(&theme, *title, theme.type_scale.body));
@@ -4398,7 +4444,10 @@ mod canvas_tests {
         let mut page = page();
         // A tecla 7 tem função na captura; a 8 também.
         let before = disabled_by_draft(page.layer.as_ref().unwrap());
-        assert!(before.is_empty(), "o rascunho nasce igual à leitura: {before:?}");
+        assert!(
+            before.is_empty(),
+            "o rascunho nasce igual à leitura: {before:?}"
+        );
 
         // Limpar a 7 e a 8 pelo fluxo guiado (SlotAction::Clear).
         let mut clipboard = None;
@@ -4408,7 +4457,10 @@ mod canvas_tests {
             SlotAction::Clear,
             &mut clipboard,
         );
-        assert!(matches!(effect, SlotEffect::Changed(ref text) if text.contains("2 tecla(s)")), "{effect:?}");
+        assert!(
+            matches!(effect, SlotEffect::Changed(ref text) if text.contains("2 tecla(s)")),
+            "{effect:?}"
+        );
         assert_eq!(disabled_by_draft(page.layer.as_ref().unwrap()), vec![7, 8]);
 
         // O "item desabilitado atual" nomeia as teclas pelo valor lido.
@@ -4572,12 +4624,21 @@ mod canvas_tests {
 
     #[test]
     fn enter_confirms_and_escape_cancels_the_inline_field() {
-        assert_eq!(inline_key(true, false, true, false), Some(InlineKey::Confirm));
-        assert_eq!(inline_key(false, true, false, true), Some(InlineKey::Cancel));
+        assert_eq!(
+            inline_key(true, false, true, false),
+            Some(InlineKey::Confirm)
+        );
+        assert_eq!(
+            inline_key(false, true, false, true),
+            Some(InlineKey::Cancel)
+        );
         // Escape after the field lost focus is still the field's cancel: egui
         // surrenders focus in the same frame. A plain lost focus (click
         // elsewhere) confirms nothing by itself.
-        assert_eq!(inline_key(true, false, false, true), Some(InlineKey::Cancel));
+        assert_eq!(
+            inline_key(true, false, false, true),
+            Some(InlineKey::Cancel)
+        );
         assert_eq!(inline_key(false, false, false, true), None);
         assert_eq!(inline_key(true, false, false, false), None);
         assert_eq!(inline_key(false, true, true, false), None);

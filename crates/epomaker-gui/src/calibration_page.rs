@@ -1387,13 +1387,18 @@ impl GuiApp {
         self.calibration_progress_ui(ui.ctx());
         let theme = self.theme;
         let p = theme.palette;
+        let debug = crate::debug::enabled();
         ui.label(
-            RichText::new(
+            RichText::new(if debug {
                 "Calibração de curso: mostra por tecla o travel, o lift e os dois \
                  pontos de rapid trigger que a placa reporta, e envia a varredura de curso \
                  mínimo (0x1C) ou máximo (0x1E). A varredura altera a placa e dura ~2 s; \
-                 dry-run é o padrão.",
-            )
+                 dry-run é o padrão."
+            } else {
+                "Calibração de curso: mostra por tecla o travel, o lift e os dois pontos de \
+                 rapid trigger que a placa reporta, e envia a varredura de curso mínimo ou \
+                 máximo. A varredura altera a placa e dura cerca de 2 s."
+            })
             .small()
             .color(p.text_muted),
         );
@@ -1406,8 +1411,8 @@ impl GuiApp {
         if !board.is_keyboard() {
             ui.label(
                 RichText::new(
-                    "Esta tela só existe para um teclado da família com eixo magnético \
-                     (gen2/yc500); a placa selecionada não é uma.",
+                    "Esta tela só existe para um teclado com eixo magnético; a placa \
+                     selecionada não é uma.",
                 )
                 .color(p.warn),
             );
@@ -1435,22 +1440,32 @@ impl GuiApp {
                 self.read_calibration_board();
             }
             if self.is_demo() {
-                ui.label(
-                    RichText::new("fixture local: valores de exemplo, nenhum HID aberto")
-                        .small()
-                        .color(p.warn),
-                );
+                if debug {
+                    ui.label(
+                        RichText::new("fixture local: valores de exemplo, nenhum HID aberto")
+                            .small()
+                            .color(p.warn),
+                    );
+                }
             }
         });
         if let Some(reading) = &self.pages.calibration.reading {
             ui.add_space(4.0);
             ui.label(
-                RichText::new(format!(
-                    "{} · perfil {} · {} campo(s)",
-                    reading.base_label(),
-                    self.profile + 1,
-                    reading.fields.len()
-                ))
+                RichText::new(if debug {
+                    format!(
+                        "{} · perfil {} · {} campo(s)",
+                        reading.base_label(),
+                        self.profile + 1,
+                        reading.fields.len()
+                    )
+                } else {
+                    format!(
+                        "{} · perfil {}",
+                        reading.base_label().replace(" (fixture) — nunca escreve", ""),
+                        self.profile + 1
+                    )
+                })
                 .small()
                 .color(p.text_muted),
             );
@@ -1472,7 +1487,10 @@ impl GuiApp {
             ui,
             &theme,
             "Sensibilidade do fornecedor: Beginner · Sensitive · Ultimate",
-            Some("valores publicados no app v4 · modo 0x1D no yc500 · gen2 declara por que não grava"),
+            crate::debug::only(
+                debug,
+                "valores publicados no app v4 · modo 0x1D no yc500 · gen2 declara por que não grava",
+            ),
             |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for preset in SensitivityPreset::ALL {
@@ -1509,7 +1527,7 @@ impl GuiApp {
                     }
                     if ui
                         .add_enabled(self.job.is_none(), egui::Button::new("Ler RT / anti-toque"))
-                        .on_hover_text("GET_KBOPTION 0x89: o 'antes' que o preset do gen2 preserva")
+                        .on_hover_text("lê o estado atual do RT e do anti-toque antes de escrever")
                         .clicked()
                     {
                         read_rt = true;
@@ -1549,33 +1567,40 @@ impl GuiApp {
                         .size(theme.type_scale.small)
                         .color(p.warn),
                 );
-                ui.label(
-                    RichText::new(
-                        "Origem dos valores: texto do app v4 (locale EN, 5789724e.js) — o \
-                         fornecedor publica acionamento e RT por tecla, não um byte de preset. \
-                         O único transporte que este caminho tem é o modo de sensibilidade do \
-                         yc500 (0x1D); o mapeamento nome→modo é declarado aqui. No gen2 o \
-                         preset recusa em vez de gravar um RT stab que o fornecedor não publica.",
-                    )
-                    .size(theme.type_scale.small)
-                    .color(p.text_muted),
-                );
-                if let Some(kb) = &self.pages.calibration.kboption {
-                    ui.label(
-                        RichText::new(format!(
-                            "bloco lido: sistema {:?} · Fn {} · anti-toque {} · RT stab {} ms · \
-                             WASD swap {}",
-                            kb.system, kb.fn_index, kb.anti_mistouch, kb.rt_stab, kb.wasd_swap
-                        ))
-                        .size(theme.type_scale.micro)
-                        .color(p.text_muted),
-                    );
-                } else {
+                if debug {
                     ui.label(
                         RichText::new(
-                            "sem o bloco KBOPTION lido: no gen2 a escrita fica travada, porque \
-                             o frame reescreve os cinco campos de uma vez.",
+                            "Origem dos valores: texto do app v4 (locale EN, 5789724e.js) — o \
+                             fornecedor publica acionamento e RT por tecla, não um byte de preset. \
+                             O único transporte que este caminho tem é o modo de sensibilidade do \
+                             yc500 (0x1D); o mapeamento nome→modo é declarado aqui. No gen2 o \
+                             preset recusa em vez de gravar um RT stab que o fornecedor não publica.",
                         )
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                    );
+                }
+                if let Some(kb) = &self.pages.calibration.kboption {
+                    if debug {
+                        ui.label(
+                            RichText::new(format!(
+                                "bloco lido: sistema {:?} · Fn {} · anti-toque {} · RT stab {} ms · \
+                                 WASD swap {}",
+                                kb.system, kb.fn_index, kb.anti_mistouch, kb.rt_stab, kb.wasd_swap
+                            ))
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                        );
+                    }
+                } else {
+                    ui.label(
+                        RichText::new(if debug {
+                            "sem o bloco KBOPTION lido: no gen2 a escrita fica travada, porque \
+                             o frame reescreve os cinco campos de uma vez."
+                        } else {
+                            "leia o estado atual antes de aplicar: a escrita reescreve os cinco \
+                             campos de uma vez."
+                        })
                         .size(theme.type_scale.micro)
                         .color(p.warn),
                     );
@@ -1589,7 +1614,10 @@ impl GuiApp {
             ui,
             &theme,
             "RT stab · anti-toque · RT contínuo",
-            Some("0x09 byte 4 (25 ms) e byte 3 · 0x1B liga/desliga o fluxo de curso"),
+            crate::debug::only(
+                debug,
+                "0x09 byte 4 (25 ms) e byte 3 · 0x1B liga/desliga o fluxo de curso",
+            ),
             |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
@@ -1615,7 +1643,7 @@ impl GuiApp {
                     }
                     if ui
                         .checkbox(&mut self.pages.calibration.anti_touch, "anti-toque")
-                        .on_hover_text("byte 3 do SET_KBOPTION: ignora toque leve acidental")
+                        .on_hover_text("ignora toque leve acidental")
                         .changed()
                     {
                         // O valor em tela acompanha o clique; a escrita é o botão.
@@ -1628,8 +1656,8 @@ impl GuiApp {
                         "espere o trabalho atual terminar",
                     )
                     .on_hover_text(
-                        "SET_KBOPTION 0x09 com o RT stab e o anti-toque escolhidos; os outros \
-                         três campos vêm do bloco lido",
+                        "grava o RT stab e o anti-toque escolhidos; os outros ajustes vêm do \
+                         estado lido",
                     )
                     .clicked()
                     {
@@ -1640,15 +1668,17 @@ impl GuiApp {
                     }
                 });
                 qualitative::note(ui, &theme);
-                ui.label(
-                    RichText::new(
-                        "RT stab existe só no gen2 (0x09); no yc500 o caminho é o preset 0x1D. \
-                         O byte aceita 0, 25, 50, 75, 100 ou 125 ms — qualquer outro valor é \
-                         recusado antes de montar o frame.",
-                    )
-                    .size(theme.type_scale.small)
-                    .color(p.text_muted),
-                );
+                if debug {
+                    ui.label(
+                        RichText::new(
+                            "RT stab existe só no gen2 (0x09); no yc500 o caminho é o preset 0x1D. \
+                             O byte aceita 0, 25, 50, 75, 100 ou 125 ms — qualquer outro valor é \
+                             recusado antes de montar o frame.",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                    );
+                }
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
@@ -1661,7 +1691,11 @@ impl GuiApp {
                             self.job.is_none(),
                             egui::Button::new("Ligar fluxo contínuo…"),
                         )
-                        .on_hover_text("SET_MAGNETISM_REPOR 0x1B com 1: a placa passa a reportar o curso ao vivo")
+                        .on_hover_text(if debug {
+                            "SET_MAGNETISM_REPOR 0x1B com 1: a placa passa a reportar o curso ao vivo"
+                        } else {
+                            "a placa passa a reportar o curso ao vivo"
+                        })
                         .clicked()
                     {
                         magnet_action = Some(MagnetAction::Stream(true));
@@ -1671,21 +1705,27 @@ impl GuiApp {
                             self.job.is_none(),
                             egui::Button::new("Desligar fluxo contínuo…"),
                         )
-                        .on_hover_text("SET_MAGNETISM_REPOR 0x1B com 0")
+                        .on_hover_text(if debug {
+                            "SET_MAGNETISM_REPOR 0x1B com 0"
+                        } else {
+                            "a placa deixa de reportar o curso ao vivo"
+                        })
                         .clicked()
                     {
                         magnet_action = Some(MagnetAction::Stream(false));
                     }
                 });
-                ui.label(
-                    RichText::new(
-                        "O stream 0x1B não tem leitura de volta: 0x9B não existe na tabela de \
-                         nenhuma família, então o botão manda o estado pedido e não afirma qual \
-                         era o anterior.",
-                    )
-                    .size(theme.type_scale.micro)
-                    .color(p.text_muted),
-                );
+                if debug {
+                    ui.label(
+                        RichText::new(
+                            "O stream 0x1B não tem leitura de volta: 0x9B não existe na tabela de \
+                             nenhuma família, então o botão manda o estado pedido e não afirma qual \
+                             era o anterior.",
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                    );
+                }
             },
         );
         ui.add_space(theme.spacing.xl);
@@ -1695,7 +1735,7 @@ impl GuiApp {
             ui,
             &theme,
             "Assistente de calibração por tecla",
-            Some("ordem das 66 teclas medidas · varredura 0x1C/0x1E do bloco"),
+            crate::debug::only(debug, "ordem das 66 teclas medidas · varredura 0x1C/0x1E do bloco"),
             |ui| {
                 let phase = self.pages.calibration.assistant.phase;
                 ui.horizontal_wrapped(|ui| {
@@ -1730,11 +1770,14 @@ impl GuiApp {
                     }
                     AssistantPhase::Release => {
                         ui.label(
-                            RichText::new(
+                            RichText::new(if debug {
                                 "Solte todas as teclas. A varredura mínima (0x1C) mede o curso \
                                  de repouso do bloco inteiro — o firmware não tem comando por \
-                                 tecla.",
-                            )
+                                 tecla."
+                            } else {
+                                "Solte todas as teclas. A varredura mínima mede o curso de \
+                                 repouso do bloco inteiro — o firmware não tem comando por tecla."
+                            })
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                         );
@@ -1787,10 +1830,13 @@ impl GuiApp {
                     }
                     AssistantPhase::MaxSweep => {
                         ui.label(
-                            RichText::new(
+                            RichText::new(if debug {
                                 "Todas as teclas confirmadas por você. Agora a varredura máxima \
-                                 (0x1E), com as teclas soltas — é ela que fixa o fim de curso.",
-                            )
+                                 (0x1E), com as teclas soltas — é ela que fixa o fim de curso."
+                            } else {
+                                "Todas as teclas confirmadas por você. Agora a varredura máxima, \
+                                 com as teclas soltas — é ela que fixa o fim de curso."
+                            })
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                         );
@@ -1835,14 +1881,16 @@ impl GuiApp {
                         }
                     }
                 }
-                ui.label(
-                    RichText::new(
-                        "O assistente ordena as teclas e guarda o que você confirmou; ele não \
-                         mede cada tecla — 0x1C/0x1E são varreduras do bloco inteiro.",
-                    )
-                    .size(theme.type_scale.micro)
-                    .color(p.text_muted),
-                );
+                if debug {
+                    ui.label(
+                        RichText::new(
+                            "O assistente ordena as teclas e guarda o que você confirmou; ele não \
+                             mede cada tecla — 0x1C/0x1E são varreduras do bloco inteiro.",
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                    );
+                }
             },
         );
         if let Some(error) = &self.pages.calibration.control_error {
@@ -1980,16 +2028,18 @@ impl GuiApp {
                             });
                     });
                 ui.add_space(6.0);
-                ui.label(
-                    RichText::new(format!(
-                        "Faixas físicas: travel/lift/RT {} · zona morta {} · {} tecla(s) com valor.",
-                        range_text(MagneticField::Travel),
-                        range_text(MagneticField::DeadZone),
-                        rows.len()
-                    ))
-                    .size(theme.type_scale.micro)
-                    .color(p.text_muted),
-                );
+                if debug {
+                    ui.label(
+                        RichText::new(format!(
+                            "Faixas físicas: travel/lift/RT {} · zona morta {} · {} tecla(s) com valor.",
+                            range_text(MagneticField::Travel),
+                            range_text(MagneticField::DeadZone),
+                            rows.len()
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                    );
+                }
             });
             ui.add_space(16.0);
             // The action column: choose the sweep and open the one dialog.
@@ -2004,10 +2054,12 @@ impl GuiApp {
                         .color(p.text),
                 );
                 ui.label(
-                    RichText::new(
+                    RichText::new(if debug {
                         "0x1C calibra o curso mínimo; 0x1E, o máximo. O ciclo liga, espera \
-                         ~2 s e desliga.",
-                    )
+                         ~2 s e desliga."
+                    } else {
+                        "O ciclo liga, espera cerca de 2 s e desliga."
+                    })
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
@@ -2031,15 +2083,17 @@ impl GuiApp {
                     self.pages.calibration.kind = next;
                 }
                 ui.add_space(4.0);
-                ui.label(
-                    RichText::new(format!(
-                        "{} · 0x{:02X}",
-                        next.vendor_name(),
-                        next.opcode()
-                    ))
-                    .small()
-                    .color(p.warn),
-                );
+                if debug {
+                    ui.label(
+                        RichText::new(format!(
+                            "{} · 0x{:02X}",
+                            next.vendor_name(),
+                            next.opcode()
+                        ))
+                        .small()
+                        .color(p.warn),
+                    );
+                }
                 ui.add_space(4.0);
                 let enabled = bad.is_empty() && !self.is_demo() && self.job.is_none();
                 if widgets::primary_button_enabled(
@@ -2059,7 +2113,7 @@ impl GuiApp {
                 {
                     want = Some(next);
                 }
-                if self.is_demo() {
+                if self.is_demo() && debug {
                     ui.label(
                         RichText::new(
                             "No modo fixture o botão fica travado; o diálogo abre pelo \

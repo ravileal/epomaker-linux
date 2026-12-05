@@ -44,6 +44,7 @@ impl GuiApp {
     pub(crate) fn about_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
+        let debug = crate::debug::enabled();
         ui.label(
             RichText::new("configurador Linux")
                 .size(theme.type_scale.small)
@@ -75,10 +76,13 @@ impl GuiApp {
                             ("versão do app", env!("CARGO_PKG_VERSION")),
                             ("interface", "egui 0.31 + eframe (glow)"),
                             ("fonte de UI", theme.fonts.ui),
-                            ("fonte de hex", theme.fonts.mono),
                             (
                                 "paleta",
-                                "tema claro do app oficial (re/analysis/ui/DESIGN.md)",
+                                if debug {
+                                    "tema claro do app oficial (re/analysis/ui/DESIGN.md)"
+                                } else {
+                                    "tema claro do app oficial"
+                                },
                             ),
                             (
                                 "caminho verificado",
@@ -119,6 +123,15 @@ impl GuiApp {
                                 .color(p.text),
                         );
                     });
+                    let reason = if debug {
+                        reason
+                    } else if name == "Modo de recuperação" {
+                        "seria entrar no bootloader da placa; um erro nesse caminho deixa a \
+                         placa sem firmware — risco de brick. Não oferecemos esse modo, nem \
+                         escondido atrás do switch avançado."
+                    } else {
+                        reason
+                    };
                     ui.label(
                         RichText::new(reason)
                             .size(theme.type_scale.small)
@@ -136,12 +149,13 @@ impl GuiApp {
         self.system_settings_card(ui);
         ui.add_space(theme.spacing.xl);
         let board = self.board();
-        widgets::card(
-            ui,
-            &theme,
-            "Dispositivo",
-            Some("os detalhes técnicos que a sidebar não mostra"),
-            |ui| {
+        if debug {
+            widgets::card(
+                ui,
+                &theme,
+                "Dispositivo",
+                Some("os detalhes técnicos que a sidebar não mostra"),
+                |ui| {
                 egui::Grid::new("sobre-dispositivo")
                     .num_columns(2)
                     .spacing([24.0, 6.0])
@@ -217,9 +231,10 @@ impl GuiApp {
                             ui.end_row();
                         }
                     });
-            },
-        );
-        ui.add_space(theme.spacing.xl);
+                },
+            );
+            ui.add_space(theme.spacing.xl);
+        }
         let (proven_title, proven_subtitle) = match &board {
             Some(board) => proven_card_header(board.vendor_id, board.product_id),
             None => proven_card_header(0, 0),
@@ -229,12 +244,21 @@ impl GuiApp {
             .map(|board| proven_pair(board.vendor_id, board.product_id))
             .unwrap_or(false);
         widgets::card(ui, &theme, proven_title, Some(proven_subtitle), |ui| {
-            let proven = [
-                "leitura do keymap (8 páginas de 64 bytes) e decodificação dos 128 slots",
-                "escrita de um slot com o frame 0a perfil slot 00 00 01 00 ck",
-                "backup por regiões (schema 2), com a recusa anotada no arquivo",
-                "leitura de Ajustes por 0x84 / 0x86 / 0x89 / 0x91",
-            ];
+            let proven = if debug {
+                [
+                    "leitura do keymap (8 páginas de 64 bytes) e decodificação dos 128 slots",
+                    "escrita de um slot com o frame 0a perfil slot 00 00 01 00 ck",
+                    "backup por regiões (schema 2), com a recusa anotada no arquivo",
+                    "leitura de Ajustes por 0x84 / 0x86 / 0x89 / 0x91",
+                ]
+            } else {
+                [
+                    "leitura do mapa de teclas",
+                    "escrita de um slot com releitura de conferência",
+                    "backup completo em arquivo, com a recusa anotada",
+                    "leitura dos ajustes do teclado",
+                ]
+            };
             for line in proven {
                 ui.horizontal(|ui| {
                     widgets::pill(
@@ -374,12 +398,14 @@ impl GuiApp {
                 // A contagem regressiva já é declarada ausente na aba Tela; a
                 // evidência fica citada aqui porque a pergunta volta.
                 if let Some(absent) = crate::screen::absent_feature("倒计时") {
-                    ui.add_space(theme.spacing.xs);
-                    ui.label(
-                        RichText::new(format!("contagem regressiva · {}", absent.reason))
-                            .size(theme.type_scale.micro)
-                            .color(p.text_faint),
-                    );
+                    if crate::debug::enabled() {
+                        ui.add_space(theme.spacing.xs);
+                        ui.label(
+                            RichText::new(format!("contagem regressiva · {}", absent.reason))
+                                .size(theme.type_scale.micro)
+                                .color(p.text_faint),
+                        );
+                    }
                 }
             },
         );

@@ -378,7 +378,12 @@ impl SystemMenu {
 /// Desenha o menu "Mais" numa barra no topo, sem tocar na sidebar. Devolve os
 /// pedidos que o shell aplica; os switches já são aplicados aqui porque a
 /// gravação é local e o resultado aparece na própria linha do menu.
-pub(crate) fn draw(ui: &mut egui::Ui, theme: &Theme, system: &mut SystemMenu) -> MenuSignals {
+pub(crate) fn draw(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    system: &mut SystemMenu,
+    debug: &mut bool,
+) -> MenuSignals {
     let p = theme.palette;
     let mut signals = MenuSignals::default();
     ui.menu_button("Mais", |ui| {
@@ -388,6 +393,11 @@ pub(crate) fn draw(ui: &mut egui::Ui, theme: &Theme, system: &mut SystemMenu) ->
                 .size(theme.type_scale.micro)
                 .color(p.text_muted),
         );
+        ui.separator();
+        // The one switch for the diagnostic layer: off is the product, on is
+        // the protocol view. The value lives in memory for the session.
+        ui.checkbox(debug, "Diagnóstico")
+            .on_hover_text("mostra opcodes, frames em hex, orçamentos e as notas de captura");
         ui.separator();
         if ui
             .button("Salvar esquema completo…")
@@ -528,10 +538,8 @@ mod tests {
     use std::fs;
 
     fn scratch(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "epomaker-gui-sysmenu-{}-{tag}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("epomaker-gui-sysmenu-{}-{tag}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("scratch");
         dir
@@ -558,7 +566,10 @@ mod tests {
         update_prefs(&prefs, "minimize_on_close", true).expect("segunda chave");
         let parsed: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&prefs).expect("arquivo")).expect("json");
-        assert_eq!(parsed.get("click_sound").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(
+            parsed.get("click_sound").and_then(|v| v.as_bool()),
+            Some(true)
+        );
         assert_eq!(
             parsed.get("minimize_on_close").and_then(|v| v.as_bool()),
             Some(true)

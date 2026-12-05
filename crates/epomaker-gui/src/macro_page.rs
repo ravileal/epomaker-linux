@@ -424,8 +424,7 @@ impl GuiApp {
         let accepted = plan.clone().confirmed();
         let for_thread = plan.clone();
         std::thread::spawn(move || {
-            let result = session::write_macro(&accepted)
-                .map(|outcome| (outcome, for_thread));
+            let result = session::write_macro(&accepted).map(|outcome| (outcome, for_thread));
             let _ = tx.send(Msg::MacroWritten(result));
         });
         if let Err(error) = self.start(format!("enviando páginas do macro {slot}"), rx) {
@@ -439,7 +438,9 @@ impl GuiApp {
     /// returns no frames — the vendor has no delete command for a macro.
     pub(crate) fn forget_macro(&mut self, slot: u8) -> Result<String, String> {
         let row = self
-            .pages.macro_page.macro_rows
+            .pages
+            .macro_page
+            .macro_rows
             .iter()
             .find(|row| row.index == slot as usize)
             .cloned()
@@ -453,8 +454,18 @@ impl GuiApp {
         let frames = block
             .delete(slot as usize)
             .map_err(|error| format!("apagar recusado: {error}"))?;
-        self.pages.macro_page.macro_rows.retain(|row| row.index != slot as usize);
-        if self.pages.macro_page.macro_editor.as_ref().map(|editor| editor.slot) == Some(slot as usize) {
+        self.pages
+            .macro_page
+            .macro_rows
+            .retain(|row| row.index != slot as usize);
+        if self
+            .pages
+            .macro_page
+            .macro_editor
+            .as_ref()
+            .map(|editor| editor.slot)
+            == Some(slot as usize)
+        {
             self.pages.macro_page.macro_editor = None;
         }
         Ok(delete_success(slot, frames.len()))
@@ -479,14 +490,19 @@ impl GuiApp {
             bytes,
         };
         match self
-            .pages.macro_page.macro_rows
+            .pages
+            .macro_page
+            .macro_rows
             .iter_mut()
             .find(|row| row.index == slot as usize)
         {
             Some(existing) => *existing = row,
             None => {
                 self.pages.macro_page.macro_rows.push(row);
-                self.pages.macro_page.macro_rows.sort_by_key(|row| row.index);
+                self.pages
+                    .macro_page
+                    .macro_rows
+                    .sort_by_key(|row| row.index);
             }
         }
         if let Some(editor) = self.pages.macro_page.macro_editor.as_mut() {
@@ -656,7 +672,12 @@ impl GuiApp {
                         }
                         ui.end_row();
                         for row in &page_rows {
-                            let selected = self.pages.macro_page.macro_editor.as_ref().map(|editor| editor.slot)
+                            let selected = self
+                                .pages
+                                .macro_page
+                                .macro_editor
+                                .as_ref()
+                                .map(|editor| editor.slot)
                                 == Some(row.index);
                             if ui
                                 .selectable_label(selected, format!("{:>2}", row.index))
@@ -883,29 +904,35 @@ impl GuiApp {
                 );
             }
             if let Some(draft) = &editor.draft {
-                ui.label(
-                    RichText::new(format!(
-                        "válido · {} eventos · {} registros no fio · {}/256 bytes · {} página(s) gen2",
-                        draft.macro_.events.len(),
-                        draft.records,
-                        draft.wire_bytes,
-                        draft.frames.len()
-                    ))
-                    .small()
-                    .color(p.ok),
-                );
-                let budget = draft.budget;
-                ui.label(
-                    RichText::new(format!(
-                        "orçamento do fornecedor: {}/{} unidades · {}/{} registros no slot",
-                        budget.units,
-                        budget.limit,
-                        budget.records,
-                        royuan_codec::macro_edit::MAX_EVENTS
-                    ))
-                    .small()
-                    .color(if budget.remaining() < 12 { p.warn } else { p.text_muted }),
-                );
+                if crate::debug::enabled() {
+                    ui.label(
+                        RichText::new(format!(
+                            "válido · {} eventos · {} registros no fio · {}/256 bytes · {} página(s) gen2",
+                            draft.macro_.events.len(),
+                            draft.records,
+                            draft.wire_bytes,
+                            draft.frames.len()
+                        ))
+                        .small()
+                        .color(p.ok),
+                    );
+                    let budget = draft.budget;
+                    ui.label(
+                        RichText::new(format!(
+                            "orçamento do fornecedor: {}/{} unidades · {}/{} registros no slot",
+                            budget.units,
+                            budget.limit,
+                            budget.records,
+                            royuan_codec::macro_edit::MAX_EVENTS
+                        ))
+                        .small()
+                        .color(if budget.remaining() < 12 {
+                            p.warn
+                        } else {
+                            p.text_muted
+                        }),
+                    );
+                }
                 ui.label(
                     RichText::new(format!(
                         "o save envia {} bytes e confere relendo o slot; o resto do slot não é tocado",
@@ -1057,7 +1084,12 @@ impl GuiApp {
                 && !editor.free_slot
                 && !self.is_demo()
                 && self.job.is_none()
-                && self.pages.macro_page.macro_rows.iter().any(|row| row.index == editor.slot);
+                && self
+                    .pages
+                    .macro_page
+                    .macro_rows
+                    .iter()
+                    .any(|row| row.index == editor.slot);
             let mut want_save = false;
             let mut want_delete = false;
             let mut want_close = false;
@@ -1098,7 +1130,12 @@ impl GuiApp {
                 self.open_confirm_for_macro();
             }
             if want_delete {
-                let row = self.pages.macro_page.macro_rows.iter().find(|row| row.index == editor.slot);
+                let row = self
+                    .pages
+                    .macro_page
+                    .macro_rows
+                    .iter()
+                    .find(|row| row.index == editor.slot);
                 if let Some(row) = row {
                     self.confirm = Some(Confirmed::new(
                         ConfirmAction::DeleteMacro {
@@ -1193,11 +1230,7 @@ impl MacroPage {
     /// `impl GuiApp` body sees `self.pages.macro_page` without a second borrow;
     /// it is swapped back before returning, so the page ends up owning the
     /// state again.
-    pub(crate) fn ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        app: &mut GuiApp,
-    ) -> Option<Action> {
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, app: &mut GuiApp) -> Option<Action> {
         std::mem::swap(&mut app.pages.macro_page, self);
         app.macro_tab(ui);
         std::mem::swap(&mut app.pages.macro_page, self);
@@ -1239,7 +1272,10 @@ mod tests {
     #[test]
     fn delete_failure_keeps_the_slot_and_the_cause() {
         let message = delete_failure(9, "slot não está na lista");
-        assert!(message.contains("não foi possível apagar o macro 9"), "{message}");
+        assert!(
+            message.contains("não foi possível apagar o macro 9"),
+            "{message}"
+        );
         assert!(message.contains("slot não está na lista"), "{message}");
     }
 
@@ -1298,7 +1334,10 @@ mod tests {
         assert_eq!(royuan_codec::keymap::MacroMode::PRESS_TO_PLAY.code(), 2);
         assert_eq!(PlaybackMode::PRESS.wire(), 2);
         assert_eq!(PlaybackMode::PRESS.label(), "press to play");
-        assert!(PRESS_TO_PLAY_ALIAS.contains("mesmo byte 2"), "{PRESS_TO_PLAY_ALIAS}");
+        assert!(
+            PRESS_TO_PLAY_ALIAS.contains("mesmo byte 2"),
+            "{PRESS_TO_PLAY_ALIAS}"
+        );
         assert!(playback_label(PlaybackMode::PRESS).contains("Press to Play"));
     }
 }

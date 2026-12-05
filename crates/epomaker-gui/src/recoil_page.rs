@@ -691,13 +691,18 @@ impl GuiApp {
     pub(crate) fn show_recoil(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
+        let debug = crate::debug::enabled();
         ui.label(
-            RichText::new(
+            RichText::new(if debug {
                 "A tabela do fornecedor tem 16 slots (枪械1..16). Cada tiro é uma tripla \
                  atraso/x/y; a curva abaixo é a prévia acumulada. O 75º tiro é recusado porque \
                  a leitura de 0x89 só devolve 4 páginas (74 tiros) — o que não volta não pode \
-                 ser conferido.",
-            )
+                 ser conferido."
+            } else {
+                "A tabela do fornecedor tem 16 slots (枪械1..16). Cada tiro é uma tripla \
+                 atraso/x/y; a curva abaixo é a prévia acumulada. O limite de 74 tiros é o que \
+                 a placa consegue devolver na conferência."
+            })
             .small()
             .color(p.text_muted),
         );
@@ -810,7 +815,7 @@ impl GuiApp {
                             );
                         }
                     });
-                if page.bind_button.is_some() {
+                if page.bind_button.is_some() && debug {
                     ui.label(
                         RichText::new(format!(
                             "grava a função 22 [{}, {}, {}, 0]",
@@ -888,25 +893,35 @@ impl GuiApp {
                     }
                 });
             });
-            if page.draft.bullets().len() >= MAX_BULLETS {
-                ui.label(
-                    RichText::new(format!(
-                        "limite atingido: {MAX_BULLETS} é o máximo que a leitura de 0x89 devolve \
-                         por arma; um tiro a mais não voltaria na conferência"
-                    ))
-                    .small()
-                    .color(p.warn),
-                );
-            }
+                if page.draft.bullets().len() >= MAX_BULLETS {
+                    ui.label(
+                        RichText::new(if debug {
+                            format!(
+                                "limite atingido: {MAX_BULLETS} é o máximo que a leitura de 0x89 \
+                                 devolve por arma; um tiro a mais não voltaria na conferência"
+                            )
+                        } else {
+                            format!(
+                                "limite atingido: {MAX_BULLETS} tiros é o máximo por arma; um \
+                                 tiro a mais não voltaria na conferência"
+                            )
+                        })
+                        .small()
+                        .color(p.warn),
+                    );
+                }
 
             let mut remove: Option<usize> = None;
             if page.draft.bullets().is_empty() {
                 ui.add_space(theme.spacing.sm);
                 ui.label(
-                    RichText::new(
+                    RichText::new(if debug {
                         "Nenhum tiro nesta arma. Use \"+ tiro\" ou \"Ler da placa\" — uma arma \
-                         vazia grava um frame de zeros, que limpa o slot.",
-                    )
+                         vazia grava um frame de zeros, que limpa o slot."
+                    } else {
+                        "Nenhum tiro nesta arma. Use \"+ tiro\" ou \"Ler da placa\" — uma arma \
+                         vazia apaga o slot."
+                    })
                     .small()
                     .color(p.text_muted),
                 );
@@ -1141,7 +1156,11 @@ impl GuiApp {
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(!busy, egui::Button::new("Ler da placa"))
-                    .on_hover_text("0x89 nas 4 páginas desta arma (74 tiros)")
+                    .on_hover_text(if debug {
+                        "0x89 nas 4 páginas desta arma (74 tiros)"
+                    } else {
+                        "lê os tiros desta arma para a tabela (até 74)"
+                    })
                     .clicked()
                 {
                     action = Some(RecoilUiAction::Read);
@@ -1149,7 +1168,11 @@ impl GuiApp {
                 let can_review = !busy && (dry_run || read_matches);
                 if ui
                     .add_enabled(can_review, egui::Button::new("Revisar envio…"))
-                    .on_hover_text("monta os frames 0x09 (e o SET_BUTTON, se houver botão) para o diálogo")
+                    .on_hover_text(if debug {
+                        "monta os frames 0x09 (e o SET_BUTTON, se houver botão) para o diálogo"
+                    } else {
+                        "monta o plano completo (e o vínculo do botão, se houver) para o diálogo"
+                    })
                     .clicked()
                 {
                     action = Some(RecoilUiAction::Review);
@@ -1161,7 +1184,7 @@ impl GuiApp {
                             .color(p.warn),
                     );
                 }
-                if dry_run {
+                if dry_run && debug {
                     ui.label(
                         RichText::new("dry-run ligado: o plano não será enviado")
                             .small()

@@ -152,11 +152,15 @@ impl GuiApp {
     pub(crate) fn backup_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
+        let debug = crate::debug::enabled();
         ui.label(
-            RichText::new(
+            RichText::new(if debug {
                 "API de regiões (schema 2): captura identity, keymap_layers, lighting, macros, \
-                 per_key_lighting e settings; o que a placa recusa entra no arquivo com o motivo.",
-            )
+                 per_key_lighting e settings; o que a placa recusa entra no arquivo com o motivo."
+            } else {
+                "Guarda a configuração do teclado num arquivo: o que a placa recusa ler entra \
+                 no backup com o motivo."
+            })
             .small()
             .color(p.text_muted),
         );
@@ -179,7 +183,7 @@ impl GuiApp {
             {
                 self.start_backup();
             }
-            if self.is_demo() {
+            if self.is_demo() && debug {
                 ui.label(
                     RichText::new("modo captura real: sem HID para ler")
                         .small()

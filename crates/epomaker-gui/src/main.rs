@@ -19,15 +19,16 @@ fn main() -> eframe::Result<()> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--demo" => std::env::set_var("EPOMAKER_GUI_DEMO", "1"),
-            "--mouse-demo" | "--board=mouse" => {
-                std::env::set_var("EPOMAKER_GUI_MOUSE_DEMO", "1")
-            }
+            "--mouse-demo" | "--board=mouse" => std::env::set_var("EPOMAKER_GUI_MOUSE_DEMO", "1"),
             "--board" => {
                 if args.next().as_deref() == Some("mouse") {
                     std::env::set_var("EPOMAKER_GUI_MOUSE_DEMO", "1");
                 }
             }
             "--advanced" => std::env::set_var("EPOMAKER_GUI_ADVANCED", "1"),
+            // The same gate the "Mais" menu flips in memory: protocol
+            // opcodes, hex frames and the diagnostic panels.
+            "--debug" => std::env::set_var("EPOMAKER_GUI_DEBUG", "1"),
             "--tab" => {
                 if let Some(value) = args.next() {
                     tab = Some(value);

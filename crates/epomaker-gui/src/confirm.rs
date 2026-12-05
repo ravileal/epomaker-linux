@@ -159,6 +159,44 @@ pub fn confirm_send_label(dry_run: bool) -> &'static str {
     }
 }
 
+/// Whether a dialog row is a diagnostic (USB ids, keycode hex, opcode labels)
+/// rather than a value the operator needs before confirming. With the gate off
+/// these rows are not drawn, so the clean dialog states what changes without
+/// showing frames.
+fn diagnostic_row(key: &str, value: &str) -> bool {
+    const KEYS: &[&str] = &[
+        "placa",
+        "opcode",
+        "comando",
+        "frame",
+        "slot",
+        "bytes",
+        "tamanho",
+        "origem",
+    ];
+    let key = key.trim().to_ascii_lowercase();
+    if KEYS
+        .iter()
+        .any(|diagnostic| key == *diagnostic || key.starts_with(&format!("{diagnostic} ")))
+    {
+        return true;
+    }
+    looks_like_hex(value)
+}
+
+/// A value that is nothing but two-digit hex groups (`00 00 2c 00`). A keycode
+/// or a frame is exactly that; a sentence never is.
+fn looks_like_hex(value: &str) -> bool {
+    let tokens: Vec<&str> = value
+        .split([' ', ',', '·', '-'])
+        .filter(|token| !token.is_empty())
+        .collect();
+    tokens.len() >= 2
+        && tokens
+            .iter()
+            .all(|token| token.len() == 2 && token.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
 /// Draw the one dialog and dispatch the one action it can produce.
 pub fn show(app: &mut GuiApp, ctx: &egui::Context) {
     let Some(confirm) = app.confirm.clone() else {
@@ -167,6 +205,7 @@ pub fn show(app: &mut GuiApp, ctx: &egui::Context) {
     let view = confirm.view();
     let theme = app.theme;
     let p = theme.palette;
+    let debug = crate::debug::enabled();
     let mut action: Option<ConfirmAction> = None;
 
     egui::Window::new("Confirmar escrita")
@@ -175,25 +214,35 @@ pub fn show(app: &mut GuiApp, ctx: &egui::Context) {
         .default_width(620.0)
         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
         .show(ctx, |ui| {
+            let subtitle = if debug {
+                view.subtitle.clone()
+            } else {
+                view.subtitle.replace(" — captura real", "")
+            };
             ui.label(
-                RichText::new(&view.subtitle)
+                RichText::new(subtitle)
                     .small()
                     .color(p.text_muted),
             );
             ui.add_space(6.0);
-            if !view.rows.is_empty() {
+            let rows: Vec<&(String, String)> = view
+                .rows
+                .iter()
+                .filter(|(key, value)| debug || !diagnostic_row(key, value))
+                .collect();
+            if !rows.is_empty() {
                 egui::Grid::new("confirma-escrita")
                     .num_columns(2)
                     .spacing([12.0, 4.0])
                     .show(ui, |ui| {
-                        for (key, value) in &view.rows {
+                        for (key, value) in rows {
                             ui.label(key);
                             ui.label(value);
                             ui.end_row();
                         }
                     });
             }
-            if !view.frames.is_empty() {
+            if debug && !view.frames.is_empty() {
                 ui.add_space(6.0);
                 if let Some(caption) = &view.frame_caption {
                     ui.label(RichText::new(caption).small());
@@ -214,9 +263,11 @@ pub fn show(app: &mut GuiApp, ctx: &egui::Context) {
                 }
             }
             if let Some(hint) = &view.hint {
-                ui.label(RichText::new(hint).small().color(p.text_muted));
+                if debug {
+                    ui.label(RichText::new(hint).small().color(p.text_muted));
+                }
             }
-            if view.dry_run {
+            if view.dry_run && debug {
                 let note = view
                     .dry_run_note
                     .clone()
@@ -269,5 +320,23 @@ mod tests {
     fn the_generic_modal_has_a_byte_row() {
         let view = ConfirmView::new("esquema Fn", "Salvar").bytes_row("imagem", &[1, 2, 3]);
         assert_eq!(view.rows, vec![("imagem".to_string(), "3 byte(s) · 01 02 03".to_string())]);
+    }
+
+    #[test]
+    fn the_clean_dialog_drops_ids_keycodes_and_frames() {
+        // Rows the clean dialog keeps: the value the operator is changing.
+        assert!(!diagnostic_row("perfil", "1"));
+        assert!(!diagnostic_row("tecla", "41"));
+        assert!(!diagnostic_row("região", "identity"));
+        assert!(!diagnostic_row("função", "forward"));
+        // Rows it drops: the board pair, the slot's hex, an opcode label.
+        assert!(diagnostic_row("placa", "3151:5030"));
+        assert!(diagnostic_row("antes", "00 00 2c 00"));
+        assert!(diagnostic_row("depois", "00 00 3a 00"));
+        assert!(diagnostic_row("comando", "SET_LEDPARAM (0x07)"));
+        assert!(diagnostic_row("frame", "0a 00 29 00 00 01 cb 00"));
+        // A sentence that merely contains a hex word is not a payload.
+        assert!(!looks_like_hex("tema claro 0x28"));
+        assert!(looks_like_hex("AC AA AA 55 55"));
     }
 }

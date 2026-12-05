@@ -352,7 +352,11 @@ pub fn pairing_note(
         });
     }
     let held_text = match held {
-        Some(function) => format!("está gravada como {} ({})", function.label(), frame::hex(&read)),
+        Some(function) => format!(
+            "está gravada como {} ({})",
+            function.label(),
+            frame::hex(&read)
+        ),
         None => format!("guarda {}, que não é função 0x0E", frame::hex(&read)),
     };
     Some(PairingNote {
@@ -562,19 +566,25 @@ impl GuiApp {
             ui,
             &theme,
             "Conexão (2.4G / Bluetooth)",
-            Some("o link é uma função de tecla 0x0E, não um comando: um slot write"),
+            if crate::debug::enabled() {
+                Some("o link é uma função de tecla 0x0E, não um comando: um slot write")
+            } else {
+                None
+            },
             |ui| {
-                ui.label(
-                    RichText::new(
-                        "O fornecedor não tem SET_CONNECTION_CHANNEL. Canal 1-5, 2.4G, wired e \
-                         o ciclo são funções 0x0E gravadas numa tecla; o pareamento 24G/BT usa o \
-                         modo 1 da mesma tabela. A leitura de estado é o 0x8F, com o byte de \
-                         conexão mostrado cru.",
-                    )
-                    .size(theme.type_scale.micro)
-                    .color(p.text_muted),
-                );
-                ui.add_space(4.0);
+                if crate::debug::enabled() {
+                    ui.label(
+                        RichText::new(
+                            "O fornecedor não tem SET_CONNECTION_CHANNEL. Canal 1-5, 2.4G, wired e \
+                             o ciclo são funções 0x0E gravadas numa tecla; o pareamento 24G/BT usa o \
+                             modo 1 da mesma tabela. A leitura de estado é o 0x8F, com o byte de \
+                             conexão mostrado cru.",
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                    );
+                    ui.add_space(4.0);
+                }
                 ui.label(
                     RichText::new(format!(
                         "se a inicialização falhar: {}",
@@ -592,14 +602,18 @@ impl GuiApp {
                         .width(170.0)
                         .show_ui(ui, |ui| {
                             for (index, function) in choices().iter().enumerate() {
-                                let bytes = function
-                                    .encode()
-                                    .map(|bytes| frame::hex(&bytes))
-                                    .unwrap_or_default();
+                                let bytes = if crate::debug::enabled() {
+                                    function
+                                        .encode()
+                                        .map(|bytes| format!("  ·  {}", frame::hex(&bytes)))
+                                        .unwrap_or_default()
+                                } else {
+                                    String::new()
+                                };
                                 ui.selectable_value(
                                     &mut panel.choice,
                                     index,
-                                    format!("{}  ·  {bytes}", function.label()),
+                                    format!("{}{bytes}", function.label()),
                                 );
                             }
                         });

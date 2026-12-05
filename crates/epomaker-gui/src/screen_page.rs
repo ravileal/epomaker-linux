@@ -737,15 +737,21 @@ impl GuiApp {
                 );
                 ui.vertical(|ui| {
                     ui.label(
-                        RichText::new(frame_preview_caption(index, total))
-                            .size(theme.type_scale.small)
-                            .color(p.text_muted),
+                        RichText::new(if crate::debug::enabled() {
+                            frame_preview_caption(index, total)
+                        } else {
+                            format!("prévia do quadro atual · {} de {total}", index + 1)
+                        })
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
                     );
-                    ui.label(
-                        RichText::new("mesma arte do rascunho; montar o plano não envia nada")
-                            .size(theme.type_scale.micro)
-                            .color(p.text_faint),
-                    );
+                    if crate::debug::enabled() {
+                        ui.label(
+                            RichText::new("mesma arte do rascunho; montar o plano não envia nada")
+                                .size(theme.type_scale.micro)
+                                .color(p.text_faint),
+                        );
+                    }
                 });
             });
         }
@@ -1405,58 +1411,65 @@ impl GuiApp {
 
         let screen_info = board.screen.clone().expect("verificado acima");
         let geometry = board.screen_geometry().unwrap_or_else(|| "—".to_string());
-        widgets::card(
-            ui,
-            &theme,
-            "Tela do dispositivo",
-            Some(&format!("{} · {geometry}", board.model)),
-            |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(format!("{:04x}:{:04x}", board.vendor_id, board.product_id))
+        // Device identity, confidence and the header layout are diagnostics:
+        // the clean tab opens on the functional image/animation cards.
+        if crate::debug::enabled() {
+            widgets::card(
+                ui,
+                &theme,
+                "Tela do dispositivo",
+                Some(&format!("{} · {geometry}", board.model)),
+                |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(format!(
+                                "{:04x}:{:04x}",
+                                board.vendor_id, board.product_id
+                            ))
                             .monospace()
                             .size(theme.type_scale.mono)
                             .color(p.text_muted),
-                    );
-                    widgets::pill(ui, &theme, "não verificado em hardware", PillTone::Danger);
-                });
-                ui.add_space(theme.spacing.sm);
-                ui.label(
-                    RichText::new(format!(
-                        "confiança: {} · {}",
-                        confidence_label(screen_info.confidence),
-                        screen_info.source
-                    ))
-                    .size(theme.type_scale.small)
-                    .color(p.text_muted),
-                );
-                ui.label(
-                    RichText::new(
-                        "Caminho do app: imagem 0x25 (RGB565) ou 0x29 (RGB888), cabeçalho \
-                         [cmd, quadro, total, delay, página LE16, len, ck], 56 B por página, \
-                         5 ms entre páginas. Os bytes vêm do codec (sonix-codec/src/screen.rs); \
-                         nenhum frame foi confirmado numa placa real.",
-                    )
-                    .size(theme.type_scale.small)
-                    .color(p.text_muted),
-                );
-            },
-        );
-        ui.add_space(theme.spacing.sm);
-        widgets::card(
-            ui,
-            &theme,
-            "Contagem regressiva",
-            Some("declarada: não há comando de tela neste mapa"),
-            |ui| {
-                ui.label(
-                    RichText::new(countdown_declaration())
+                        );
+                        widgets::pill(ui, &theme, "não verificado em hardware", PillTone::Danger);
+                    });
+                    ui.add_space(theme.spacing.sm);
+                    ui.label(
+                        RichText::new(format!(
+                            "confiança: {} · {}",
+                            confidence_label(screen_info.confidence),
+                            screen_info.source
+                        ))
                         .size(theme.type_scale.small)
-                        .color(p.warn),
-                );
-            },
-        );
-        ui.add_space(theme.spacing.xl);
+                        .color(p.text_muted),
+                    );
+                    ui.label(
+                        RichText::new(
+                            "Caminho do app: imagem 0x25 (RGB565) ou 0x29 (RGB888), cabeçalho \
+                             [cmd, quadro, total, delay, página LE16, len, ck], 56 B por página, \
+                             5 ms entre páginas. Os bytes vêm do codec (sonix-codec/src/screen.rs); \
+                             nenhum frame foi confirmado numa placa real.",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                    );
+                },
+            );
+            ui.add_space(theme.spacing.sm);
+            widgets::card(
+                ui,
+                &theme,
+                "Contagem regressiva",
+                Some("declarada: não há comando de tela neste mapa"),
+                |ui| {
+                    ui.label(
+                        RichText::new(countdown_declaration())
+                            .size(theme.type_scale.small)
+                            .color(p.warn),
+                    );
+                },
+            );
+            ui.add_space(theme.spacing.xl);
+        }
 
         if !self.advanced {
             widgets::card(
@@ -1493,7 +1506,7 @@ impl GuiApp {
             ui,
             &theme,
             "Imagem na tela",
-            Some("arquivo → páginas de 56 B na camada 1"),
+            crate::debug::only(crate::debug::enabled(), "arquivo → páginas de 56 B na camada 1"),
             |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
@@ -1526,8 +1539,17 @@ impl GuiApp {
                     {
                         action = Some(ScreenUiAction::LoadImage);
                     }
-                    ui.selectable_value(&mut form.format, PixelFormat::Rgb565, "RGB565 (0x25)");
-                    ui.selectable_value(&mut form.format, PixelFormat::Rgb888, "RGB888 (0x29)");
+                    let debug = crate::debug::enabled();
+                    ui.selectable_value(
+                        &mut form.format,
+                        PixelFormat::Rgb565,
+                        if debug { "RGB565 (0x25)" } else { "RGB565" },
+                    );
+                    ui.selectable_value(
+                        &mut form.format,
+                        PixelFormat::Rgb888,
+                        if debug { "RGB888 (0x29)" } else { "RGB888" },
+                    );
                 });
                 if let Some(error) = &form.preview_error {
                     ui.label(
@@ -1567,28 +1589,30 @@ impl GuiApp {
                                 .color(p.text),
                             );
                             if let Some(panel) = board_panel {
-                                ui.label(
-                                    RichText::new(format!(
-                                        "{} páginas em RGB565 · {} em RGB888 (56 B/página)",
-                                        screen::pages_for(panel, PixelFormat::Rgb565),
-                                        screen::pages_for(panel, PixelFormat::Rgb888)
-                                    ))
-                                    .size(theme.type_scale.small)
-                                    .color(p.text_muted),
-                                );
-                                ui.label(
-                                    RichText::new(format!(
-                                        "formato escolhido: {} → {} páginas",
-                                        if form.format == PixelFormat::Rgb565 {
-                                            "rgb565"
-                                        } else {
-                                            "rgb888"
-                                        },
-                                        screen::pages_for(panel, form.format)
-                                    ))
-                                    .size(theme.type_scale.small)
-                                    .color(p.info),
-                                );
+                                if crate::debug::enabled() {
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "{} páginas em RGB565 · {} em RGB888 (56 B/página)",
+                                            screen::pages_for(panel, PixelFormat::Rgb565),
+                                            screen::pages_for(panel, PixelFormat::Rgb888)
+                                        ))
+                                        .size(theme.type_scale.small)
+                                        .color(p.text_muted),
+                                    );
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "formato escolhido: {} → {} páginas",
+                                            if form.format == PixelFormat::Rgb565 {
+                                                "rgb565"
+                                            } else {
+                                                "rgb888"
+                                            },
+                                            screen::pages_for(panel, form.format)
+                                        ))
+                                        .size(theme.type_scale.small)
+                                        .color(p.info),
+                                    );
+                                }
                             }
                         });
                     });
@@ -1811,13 +1835,15 @@ impl GuiApp {
                             Err(error) => form.error = Some(error),
                         }
                     }
-                    ui.label(
-                        RichText::new(format!(
-                            "derivada do atraso; o byte cobre {min:.1}..={max:.0} fps"
-                        ))
-                        .size(theme.type_scale.micro)
-                        .color(p.text_faint),
-                    );
+                    if crate::debug::enabled() {
+                        ui.label(
+                            RichText::new(format!(
+                                "derivada do atraso; o byte cobre {min:.1}..={max:.0} fps"
+                            ))
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                        );
+                    }
                 });
                 let frames_in_set = form
                     .gif
@@ -1831,23 +1857,25 @@ impl GuiApp {
                             .color(p.info),
                     );
                 }
-                ui.label(
-                    RichText::new(
-                        "contagem de loop · ausente: o cabeçalho não tem byte de laço; o \
-                         firmware repete a lista recebida e a contagem de quadros é o único \
-                         controle",
-                    )
-                    .size(theme.type_scale.micro)
-                    .color(p.warn),
-                );
-                ui.label(
-                    RichText::new(
-                        "modo de laço · ausente: nenhuma família tem opcode 'tocar uma vez' ou \
-                         'parar'; não há seletor sem byte para enviar",
-                    )
-                    .size(theme.type_scale.micro)
-                    .color(p.warn),
-                );
+                if crate::debug::enabled() {
+                    ui.label(
+                        RichText::new(
+                            "contagem de loop · ausente: o cabeçalho não tem byte de laço; o \
+                             firmware repete a lista recebida e a contagem de quadros é o único \
+                             controle",
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.warn),
+                    );
+                    ui.label(
+                        RichText::new(
+                            "modo de laço · ausente: nenhuma família tem opcode 'tocar uma vez' ou \
+                             'parar'; não há seletor sem byte para enviar",
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.warn),
+                    );
+                }
                 if let Some(error) = &form.error {
                     ui.label(
                         RichText::new(error)
@@ -1955,85 +1983,90 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Envio de tela · reprodução, prévia e hora",
-            Some("o que o cabeçalho carrega · taxa derivada oculta por padrão · prévia do quadro · hora nomeada"),
+            "Reprodução e hora",
+            crate::debug::only(
+                crate::debug::enabled(),
+                "o que o cabeçalho carrega · taxa derivada oculta por padrão · prévia do quadro · hora nomeada",
+            ),
             |ui| {
-                ui.label(
-                    RichText::new(format!(
-                        "cabeçalho de {} bytes do 0x25/0x29 — o que cada byte leva:",
-                        screen::IMAGE_HEADER.len()
-                    ))
-                    .size(theme.type_scale.small)
-                    .color(p.text_muted),
-                );
-                egui::Grid::new("tela-cabecalho")
-                    .num_columns(3)
-                    .striped(true)
-                    .spacing([12.0, 4.0])
-                    .show(ui, |ui| {
-                        ui.label(RichText::new("byte").small().strong());
-                        ui.label(RichText::new("campo").small().strong());
-                        ui.label(RichText::new("o que leva").small().strong());
-                        ui.end_row();
-                        for field in screen::IMAGE_HEADER {
-                            ui.label(
-                                RichText::new(format!("[{}]", field.index))
-                                    .monospace()
-                                    .size(theme.type_scale.micro)
-                                    .color(p.text_muted),
-                            );
-                            ui.label(RichText::new(field.name).size(theme.type_scale.small));
-                            ui.label(
-                                RichText::new(field.meaning)
-                                    .size(theme.type_scale.micro)
-                                    .color(p.text_muted),
-                            );
+                if crate::debug::enabled() {
+                    ui.label(
+                        RichText::new(format!(
+                            "cabeçalho de {} bytes do 0x25/0x29 — o que cada byte leva:",
+                            screen::IMAGE_HEADER.len()
+                        ))
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                    );
+                    egui::Grid::new("tela-cabecalho")
+                        .num_columns(3)
+                        .striped(true)
+                        .spacing([12.0, 4.0])
+                        .show(ui, |ui| {
+                            ui.label(RichText::new("byte").small().strong());
+                            ui.label(RichText::new("campo").small().strong());
+                            ui.label(RichText::new("o que leva").small().strong());
                             ui.end_row();
-                        }
-                    });
-                if !screen::header_has_mode_byte() {
-                    ui.label(
-                        RichText::new(
-                            "modo e laço: o cabeçalho não tem byte para nenhum dos dois — o \
-                             formato leva os quadros e o atraso, e só; não há campo de modo de \
-                             reprodução nem flag de laço para preencher",
-                        )
-                        .size(theme.type_scale.small)
-                        .color(p.warn),
-                    );
-                }
-                ui.add_space(theme.spacing.sm);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new("modo de reprodução")
+                            for field in screen::IMAGE_HEADER {
+                                ui.label(
+                                    RichText::new(format!("[{}]", field.index))
+                                        .monospace()
+                                        .size(theme.type_scale.micro)
+                                        .color(p.text_muted),
+                                );
+                                ui.label(RichText::new(field.name).size(theme.type_scale.small));
+                                ui.label(
+                                    RichText::new(field.meaning)
+                                        .size(theme.type_scale.micro)
+                                        .color(p.text_muted),
+                                );
+                                ui.end_row();
+                            }
+                        });
+                    if !screen::header_has_mode_byte() {
+                        ui.label(
+                            RichText::new(
+                                "modo e laço: o cabeçalho não tem byte para nenhum dos dois — o \
+                                 formato leva os quadros e o atraso, e só; não há campo de modo de \
+                                 reprodução nem flag de laço para preencher",
+                            )
                             .size(theme.type_scale.small)
-                            .color(p.text_muted),
-                    );
-                    ui.label(
-                        RichText::new(
-                            "sem seletor de modo: o cabeçalho da imagem leva quadro, total de \
-                             quadros e atraso — nenhum byte de modo, de laço ou de 'tocar uma \
-                             vez'. O que a placa faz com a lista é o que ela recebeu.",
-                        )
-                        .size(theme.type_scale.small)
-                        .color(p.text),
-                    );
-                });
-                if let Some(absent) = screen::absent_feature("屏幕播放方式") {
-                    ui.label(
-                        RichText::new(absent.reason)
-                            .size(theme.type_scale.micro)
                             .color(p.warn),
-                    );
+                        );
+                    }
+                    ui.add_space(theme.spacing.sm);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new("modo de reprodução")
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                        ui.label(
+                            RichText::new(
+                                "sem seletor de modo: o cabeçalho da imagem leva quadro, total de \
+                                 quadros e atraso — nenhum byte de modo, de laço ou de 'tocar uma \
+                                 vez'. O que a placa faz com a lista é o que ela recebeu.",
+                            )
+                            .size(theme.type_scale.small)
+                            .color(p.text),
+                        );
+                    });
+                    if let Some(absent) = screen::absent_feature("屏幕播放方式") {
+                        ui.label(
+                            RichText::new(absent.reason)
+                                .size(theme.type_scale.micro)
+                                .color(p.warn),
+                        );
+                    }
+                    if let Some(absent) = screen::absent_feature("循环播放") {
+                        ui.label(
+                            RichText::new(absent.reason)
+                                .size(theme.type_scale.micro)
+                                .color(p.warn),
+                        );
+                    }
+                    ui.add_space(theme.spacing.sm);
                 }
-                if let Some(absent) = screen::absent_feature("循环播放") {
-                    ui.label(
-                        RichText::new(absent.reason)
-                            .size(theme.type_scale.micro)
-                            .color(p.warn),
-                    );
-                }
-                ui.add_space(theme.spacing.sm);
                 let frame = self.pages.screen.perkey.selected();
                 let delay = self.pages.screen.perkey.frames()[frame].delay_ms;
                 let (min, max) = screen::fps_range();
@@ -2052,9 +2085,14 @@ impl GuiApp {
                     }
                     if self.pages.screen.show_frame_rate {
                         ui.label(
-                            RichText::new(rate_line(delay))
-                                .size(theme.type_scale.small)
-                                .color(p.text),
+                            RichText::new(if crate::debug::enabled() {
+                                rate_line(delay)
+                            } else {
+                                let fps = crate::screen::fps_from_delay(delay);
+                                format!("{delay} ms por quadro → {fps:.1} fps")
+                            })
+                            .size(theme.type_scale.small)
+                            .color(p.text),
                         );
                     } else {
                         ui.label(
@@ -2087,16 +2125,18 @@ impl GuiApp {
                                 Err(error) => self.pages.screen.perkey_error = Some(error),
                             }
                         }
-                        ui.label(
-                            RichText::new(format!(
-                                "derivada do atraso do quadro {frame}: {} ms → {:.1} fps · faixa do \
-                                 byte: {min:.1}..={max:.0} fps",
-                                delay,
-                                screen::fps_from_delay(delay)
-                            ))
-                            .size(theme.type_scale.micro)
-                            .color(p.text_muted),
-                        );
+                        if crate::debug::enabled() {
+                            ui.label(
+                                RichText::new(format!(
+                                    "derivada do atraso do quadro {frame}: {} ms → {:.1} fps · faixa do \
+                                     byte: {min:.1}..={max:.0} fps",
+                                    delay,
+                                    screen::fps_from_delay(delay)
+                                ))
+                                .size(theme.type_scale.micro)
+                                .color(p.text_muted),
+                            );
+                        }
                     });
                 }
                 // Prévia do quadro que será enviado: a mesma arte do rascunho,
@@ -2108,34 +2148,46 @@ impl GuiApp {
                 }
                 ui.add_space(theme.spacing.sm);
                 if let Some(absent) = screen::absent_feature("倒计时") {
-                    ui.label(
-                        RichText::new(format!("contagem regressiva · {}", absent.reason))
-                            .size(theme.type_scale.small)
-                            .color(p.warn),
-                    );
+                    if crate::debug::enabled() {
+                        ui.label(
+                            RichText::new(format!("contagem regressiva · {}", absent.reason))
+                                .size(theme.type_scale.small)
+                                .color(p.warn),
+                        );
+                    }
                 }
                 ui.add_space(theme.spacing.xs);
                 ui.label(
-                    RichText::new(SYNC_SECTION_NAME)
-                        .size(theme.type_scale.small)
-                        .strong()
-                        .color(p.text),
-                );
-                ui.label(
-                    RichText::new(
-                        "grava ano/mês/dia/hora/minuto/segundo direto, sem comando separado de \
-                         fuso. É o mesmo frame 0x28 listado em Comandos simples; aqui ele tem \
-                         nome e fica na própria seção de envio.",
-                    )
+                    RichText::new(if crate::debug::enabled() {
+                        SYNC_SECTION_NAME
+                    } else {
+                        "Sincronização de hora"
+                    })
                     .size(theme.type_scale.small)
-                    .color(p.text_muted),
+                    .strong()
+                    .color(p.text),
                 );
+                if crate::debug::enabled() {
+                    ui.label(
+                        RichText::new(
+                            "grava ano/mês/dia/hora/minuto/segundo direto, sem comando separado de \
+                             fuso. É o mesmo frame 0x28 listado em Comandos simples; aqui ele tem \
+                             nome e fica na própria seção de envio.",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                    );
+                }
                 if ui
                     .add_enabled(
                         !busy,
                         egui::Button::new("Sincronizar hora da tela…"),
                     )
-                    .on_hover_text("mesmo frame 0x28: a hora do sistema vai para o relógio do painel")
+                    .on_hover_text(if crate::debug::enabled() {
+                        "mesmo frame 0x28: a hora do sistema vai para o relógio do painel"
+                    } else {
+                        "a hora do sistema vai para o relógio do painel"
+                    })
                     .clicked()
                 {
                     action = Some(ScreenUiAction::ConfirmSimple(SimpleCommand::Clock));
@@ -2158,17 +2210,29 @@ impl GuiApp {
             ui,
             &theme,
             "Comandos simples",
-            Some("um frame de 64 B por comando"),
+            crate::debug::only(crate::debug::enabled(), "um frame de 64 B por comando"),
             |ui| {
+                ui.label(
+                    RichText::new(
+                        "Relógio, idioma, brilho e efeito: cada botão abre a confirmação antes de \
+                         enviar.",
+                    )
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
                 egui::Grid::new("tela-comandos")
                     .num_columns(4)
                     .spacing([12.0, 8.0])
                     .show(ui, |ui| {
                         ui.label(RichText::new("relógio").size(theme.type_scale.small));
                         ui.label(
-                            RichText::new("hora local no frame 0x28")
-                                .size(theme.type_scale.small)
-                                .color(p.text_muted),
+                            RichText::new(if crate::debug::enabled() {
+                                "hora local no frame 0x28"
+                            } else {
+                                "hora local do sistema"
+                            })
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
                         );
                         ui.label("");
                         if ui
@@ -2185,9 +2249,13 @@ impl GuiApp {
 
                         ui.label(RichText::new("limpar").size(theme.type_scale.small));
                         ui.label(
-                            RichText::new("0xAC, confere o ack AC AA AA 55 55")
-                                .size(theme.type_scale.small)
-                                .color(p.text_muted),
+                            RichText::new(if crate::debug::enabled() {
+                                "0xAC, confere o ack AC AA AA 55 55"
+                            } else {
+                                "apaga a imagem ou animação atual"
+                            })
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
                         );
                         ui.label("");
                         if ui
@@ -2219,7 +2287,7 @@ impl GuiApp {
                                     );
                                 }
                             });
-                        ui.label("0x27");
+                        ui.label(if crate::debug::enabled() { "0x27" } else { "" });
                         if ui
                             .add_enabled(!busy, egui::Button::new("Enviar idioma…"))
                             .clicked()
@@ -2232,7 +2300,7 @@ impl GuiApp {
 
                         ui.label(RichText::new("brilho").size(theme.type_scale.small));
                         ui.add(egui::Slider::new(&mut simple.brightness, 0..=100));
-                        ui.label("0x2E");
+                        ui.label(if crate::debug::enabled() { "0x2E" } else { "" });
                         if ui
                             .add_enabled(!busy, egui::Button::new("Enviar brilho…"))
                             .clicked()
@@ -2250,9 +2318,13 @@ impl GuiApp {
                                 .speed(1.0),
                         );
                         ui.label(
-                            RichText::new("0x2B · byte cru, sem vocabulário publicado")
-                                .size(theme.type_scale.small)
-                                .color(p.text_muted),
+                            RichText::new(if crate::debug::enabled() {
+                                "0x2B · byte cru, sem vocabulário publicado"
+                            } else {
+                                "valor bruto do efeito"
+                            })
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
                         );
                         if ui
                             .add_enabled(!busy, egui::Button::new("Enviar efeito…"))
@@ -2282,26 +2354,28 @@ impl GuiApp {
                     "enviado sem confirmação"
                 }),
                 |ui| {
-                    ui.label(
-                        RichText::new(format!(
-                            "{} página(s) · {} ms{}",
-                            outcome.sent,
-                            outcome.elapsed_ms,
-                            outcome
-                                .ack
-                                .as_ref()
-                                .map(|ack| format!(" · {ack}"))
-                                .unwrap_or_default()
-                        ))
-                        .size(theme.type_scale.small)
-                        .color(if outcome.simulated {
-                            p.info
-                        } else if ok {
-                            p.text
-                        } else {
-                            p.danger
-                        }),
-                    );
+                    if crate::debug::enabled() {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} página(s) · {} ms{}",
+                                outcome.sent,
+                                outcome.elapsed_ms,
+                                outcome
+                                    .ack
+                                    .as_ref()
+                                    .map(|ack| format!(" · {ack}"))
+                                    .unwrap_or_default()
+                            ))
+                            .size(theme.type_scale.small)
+                            .color(if outcome.simulated {
+                                p.info
+                            } else if ok {
+                                p.text
+                            } else {
+                                p.danger
+                            }),
+                        );
+                    }
                     if !outcome.simulated {
                         ui.label(
                             RichText::new(if ok {
@@ -3883,13 +3957,22 @@ impl GuiApp {
                     return;
                 };
                 ui.label(
-                    RichText::new(format!(
-                        "painel {}×{} · {} quadro(s) · cada quadro vira uma página de 56 B \
-                         por linha do encoder de imagem",
-                        panel.width,
-                        panel.height,
-                        self.pages.screen.perkey.len()
-                    ))
+                    RichText::new(if crate::debug::enabled() {
+                        format!(
+                            "painel {}×{} · {} quadro(s) · cada quadro vira uma página de 56 B \
+                             por linha do encoder de imagem",
+                            panel.width,
+                            panel.height,
+                            self.pages.screen.perkey.len()
+                        )
+                    } else {
+                        format!(
+                            "painel {}×{} · {} quadro(s)",
+                            panel.width,
+                            panel.height,
+                            self.pages.screen.perkey.len()
+                        )
+                    })
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
@@ -3990,35 +4073,42 @@ impl GuiApp {
                     }
                 });
                 // Contador de slots cheios/vazios por camada: só os dados já
-                // carregados, sem varrer nada novo.
-                ui.horizontal_wrapped(|ui| {
-                    let frame = self.pages.screen.perkey.selected();
-                    let layer_count = self.pages.screen.perkey.layers().len();
-                    let active = self.pages.screen.perkey.active_layer();
-                    if let Some(line) = self.pages.screen.perkey.frames()[frame]
-                        .slot_counter_line(active)
-                    {
-                        ui.label(
-                            RichText::new(line)
-                                .size(theme.type_scale.micro)
-                                .color(p.text_muted),
-                        );
-                    }
-                    let per_layer: Vec<String> = (0..layer_count)
-                        .filter_map(|index| {
-                            let filled = self.pages.screen.perkey.frames()[frame]
-                                .filled_in_layer(index)?;
-                            Some(format!("{}/{}", filled, self.pages.screen.perkey.frames()[frame].slot_total()))
-                        })
-                        .collect();
-                    if layer_count > 1 {
-                        ui.label(
-                            RichText::new(format!("por camada: {}", per_layer.join(" · ")))
-                                .size(theme.type_scale.micro)
-                                .color(p.text_faint),
-                        );
-                    }
-                });
+                // carregados, sem varrer nada novo; é orçamento, então só no
+                // modo diagnóstico.
+                if crate::debug::enabled() {
+                    ui.horizontal_wrapped(|ui| {
+                        let frame = self.pages.screen.perkey.selected();
+                        let layer_count = self.pages.screen.perkey.layers().len();
+                        let active = self.pages.screen.perkey.active_layer();
+                        if let Some(line) = self.pages.screen.perkey.frames()[frame]
+                            .slot_counter_line(active)
+                        {
+                            ui.label(
+                                RichText::new(line)
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_muted),
+                            );
+                        }
+                        let per_layer: Vec<String> = (0..layer_count)
+                            .filter_map(|index| {
+                                let filled = self.pages.screen.perkey.frames()[frame]
+                                    .filled_in_layer(index)?;
+                                Some(format!(
+                                    "{}/{}",
+                                    filled,
+                                    self.pages.screen.perkey.frames()[frame].slot_total()
+                                ))
+                            })
+                            .collect();
+                        if layer_count > 1 {
+                            ui.label(
+                                RichText::new(format!("por camada: {}", per_layer.join(" · ")))
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_faint),
+                            );
+                        }
+                    });
+                }
                 ui.add_space(theme.spacing.xs);
 
                 // --------------------------------- conjunto: nome e descrição

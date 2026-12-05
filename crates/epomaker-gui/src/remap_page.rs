@@ -1098,7 +1098,7 @@ impl GuiApp {
                         .size(theme.type_scale.small)
                         .color(p.text),
                 );
-                if section == RemapSection::Other {
+                if section == RemapSection::Other && crate::debug::enabled() {
                     ui.label(
                         RichText::new(format!(
                             "restaurar tecla: slot `{}` (apaga a config do slot; o fornecedor não \
@@ -1109,6 +1109,8 @@ impl GuiApp {
                         .size(theme.type_scale.micro)
                         .color(p.text_muted),
                     );
+                }
+                if crate::debug::enabled() {
                     ui.label(
                         RichText::new(MICROPHONE_ABSENT)
                             .size(theme.type_scale.micro)
@@ -1142,6 +1144,7 @@ impl GuiApp {
     /// único Confirmar monta o frame — esta aba não tem escritor próprio.
     fn remap_function_section(&mut self, ui: &mut egui::Ui, theme: &Theme) {
         let p = theme.palette;
+        let debug = crate::debug::enabled();
         let profile = self
             .pages
             .mouse
@@ -1173,7 +1176,11 @@ impl GuiApp {
                     .spacing([12.0, 3.0])
                     .striped(true)
                     .show(ui, |ui| {
-                        for header in ["função", "frame SET_BUTTON", ""] {
+                        for header in [
+                            "função",
+                            if debug { "frame SET_BUTTON" } else { "" },
+                            "",
+                        ] {
                             ui.label(
                                 RichText::new(header).small().strong().color(p.text_muted),
                             );
@@ -1186,15 +1193,19 @@ impl GuiApp {
                                     .small()
                                     .color(if active { p.text } else { p.text_muted }),
                             );
-                            let frame_text = set_frame(profile, current as u8, &function)
-                                .map(|frame| frame::hex(&frame[..10]))
-                                .unwrap_or_else(|error| error);
-                            ui.label(
-                                RichText::new(format!("{frame_text} …"))
-                                    .monospace()
-                                    .size(theme.type_scale.micro)
-                                    .color(p.text_muted),
-                            );
+                            if debug {
+                                let frame_text = set_frame(profile, current as u8, &function)
+                                    .map(|frame| frame::hex(&frame[..10]))
+                                    .unwrap_or_else(|error| error);
+                                ui.label(
+                                    RichText::new(format!("{frame_text} …"))
+                                        .monospace()
+                                        .size(theme.type_scale.micro)
+                                        .color(p.text_muted),
+                                );
+                            } else {
+                                ui.label("");
+                            }
                             if ui
                                 .add_enabled(!active, egui::Button::new("usar"))
                                 .on_disabled_hover_text("o botão já está nessa função")
@@ -1211,11 +1222,13 @@ impl GuiApp {
                     });
                 ui.add_space(theme.spacing.sm);
                 ui.separator();
-                ui.label(
-                    RichText::new("presets rápidos (bytes do fornecedor, no botão em foco)")
-                        .size(theme.type_scale.small)
-                        .color(p.text_muted),
-                );
+                if debug {
+                    ui.label(
+                        RichText::new("presets rápidos (bytes do fornecedor, no botão em foco)")
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                }
                 let mut preset_error: Option<String> = None;
                 for preset in QuickPreset::ALL {
                     ui.horizontal_wrapped(|ui| {
@@ -1319,12 +1332,16 @@ impl GuiApp {
         self.ensure_remap_view();
         let theme = self.theme;
         let p = theme.palette;
+        let debug = crate::debug::enabled();
         ui.label(
-            RichText::new(
+            RichText::new(if debug {
                 "Remapeamento de botões: os 16 botões do mouse, a função de cada um \
                  e o frame SET_BUTTON que sai. Cada escrita: GET_ALL_BUTTONS 0x81, um frame, \
-                 0x81 de novo e comparação.",
-            )
+                 0x81 de novo e comparação."
+            } else {
+                "Remapeamento de botões: os 16 botões do mouse e a função de cada um. Cada \
+                 escrita relê o mapa antes e depois e compara."
+            })
             .small()
             .color(p.text_muted),
         );
@@ -1379,7 +1396,7 @@ impl GuiApp {
             {
                 self.read_remap_board();
             }
-            if self.pages.remap.source == Source::Capture {
+            if self.pages.remap.source == Source::Capture && debug {
                 ui.label(
                     RichText::new("mapa de exemplo local (fixture): nenhum HID aberto")
                         .small()
@@ -1431,7 +1448,12 @@ impl GuiApp {
             .spacing([10.0, 3.0])
             .striped(true)
             .show(ui, |ui| {
-                for header in ["botão", "função atual", "frame SET_BUTTON", ""] {
+                for header in [
+                    "botão",
+                    "função atual",
+                    if debug { "frame SET_BUTTON" } else { "" },
+                    "",
+                ] {
                     ui.label(RichText::new(header).small().strong().color(p.text_muted));
                 }
                 ui.end_row();
@@ -1446,15 +1468,19 @@ impl GuiApp {
                         select = Some(index);
                     }
                     ui.label(RichText::new(function.label()).small().color(p.text));
-                    let frame_text = set_frame(profile, index as u8, &function)
-                        .map(|frame| frame::hex(&frame[..10]))
-                        .unwrap_or_else(|error| error);
-                    ui.label(
-                        RichText::new(format!("{frame_text} …"))
-                            .monospace()
-                            .size(theme.type_scale.micro)
-                            .color(p.text_muted),
-                    );
+                    if debug {
+                        let frame_text = set_frame(profile, index as u8, &function)
+                            .map(|frame| frame::hex(&frame[..10]))
+                            .unwrap_or_else(|error| error);
+                        ui.label(
+                            RichText::new(format!("{frame_text} …"))
+                                .monospace()
+                                .size(theme.type_scale.micro)
+                                .color(p.text_muted),
+                        );
+                    } else {
+                        ui.label("");
+                    }
                     let dirty = self
                         .pages
                         .remap
@@ -1558,7 +1584,11 @@ impl GuiApp {
                 });
             let response = ui.add(
                 egui::TextEdit::singleline(&mut self.pages.remap.input)
-                    .hint_text("forward · dpi+ · macro:3 · shortcut:0xE0,0x04")
+                    .hint_text(if debug {
+                        "forward · dpi+ · macro:3 · shortcut:0xE0,0x04"
+                    } else {
+                        "forward · dpi+ · macro:3"
+                    })
                     .desired_width(230.0),
             );
             if response.changed() {
@@ -1575,23 +1605,27 @@ impl GuiApp {
                 }
             }
         });
-        ui.label(
-            RichText::new(MICROPHONE_ABSENT)
-                .size(theme.type_scale.micro)
-                .color(p.warn),
-        );
+        if debug {
+            ui.label(
+                RichText::new(MICROPHONE_ABSENT)
+                    .size(theme.type_scale.micro)
+                    .color(p.warn),
+            );
+        }
         let Some(selected) = self.pages.remap.drafts.map(|drafts| drafts[current]) else {
             return;
         };
-        ui.label(
-            RichText::new(match set_frame(profile, current as u8, &selected) {
-                Ok(frame) => format!("frame exato: {}", frame::hex(&frame)),
-                Err(error) => format!("sem frame: {error}"),
-            })
-            .monospace()
-            .size(theme.type_scale.micro)
-            .color(p.text_muted),
-        );
+        if debug {
+            ui.label(
+                RichText::new(match set_frame(profile, current as u8, &selected) {
+                    Ok(frame) => format!("frame exato: {}", frame::hex(&frame)),
+                    Err(error) => format!("sem frame: {error}"),
+                })
+                .monospace()
+                .size(theme.type_scale.micro)
+                .color(p.text_muted),
+            );
+        }
         ui.add_space(6.0);
         let changed = self
             .pages
@@ -1631,11 +1665,14 @@ impl GuiApp {
                         .strong(),
                 );
                 ui.label(
-                    RichText::new(
+                    RichText::new(if debug {
                         "Munição: tecla de tiro do vocabulário do backend — o botão passa a \
                          repetir a tecla escolhida a cada intervalo, como `fire:0x04:50:50` \
-                         no CLI. Não é um macro: o frame é o `ButtonFunction::FireKey`.",
-                    )
+                         no CLI. Não é um macro: o frame é o `ButtonFunction::FireKey`."
+                    } else {
+                        "Munição: o botão passa a repetir a tecla escolhida a cada intervalo, \
+                         pelo número de repetições configurado."
+                    })
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
@@ -1652,24 +1689,28 @@ impl GuiApp {
                         .width(120.0)
                         .show_ui(ui, |ui| {
                             for (code, name) in FIRE_PRESETS {
-                                ui.selectable_value(
-                                    &mut fire.target,
-                                    code,
-                                    format!("{name} · 0x{code:02X}"),
-                                );
+                                let label = if debug {
+                                    format!("{name} · 0x{code:02X}")
+                                } else {
+                                    name.to_string()
+                                };
+                                ui.selectable_value(&mut fire.target, code, label);
                             }
                             ui.separator();
-                            ui.label(
-                                RichText::new("botões do mouse (targetKeyTypes H.MOUSE)")
-                                    .size(theme.type_scale.micro)
-                                    .color(p.text_muted),
-                            );
-                            for (code, name) in FIRE_MOUSE_PRESETS {
-                                ui.selectable_value(
-                                    &mut fire.target,
-                                    code,
-                                    format!("{name} · 0x{code:02X}"),
+                            if debug {
+                                ui.label(
+                                    RichText::new("botões do mouse (targetKeyTypes H.MOUSE)")
+                                        .size(theme.type_scale.micro)
+                                        .color(p.text_muted),
                                 );
+                            }
+                            for (code, name) in FIRE_MOUSE_PRESETS {
+                                let label = if debug {
+                                    format!("{name} · 0x{code:02X}")
+                                } else {
+                                    name.to_string()
+                                };
+                                ui.selectable_value(&mut fire.target, code, label);
                             }
                         });
                     ui.label(
@@ -1703,13 +1744,17 @@ impl GuiApp {
                     match self.pages.remap.fire.function() {
                         Ok(function) => {
                             ui.label(
-                                RichText::new(format!(
-                                    "{} · frame {}",
-                                    function.label(),
-                                    set_frame(profile, current as u8, &function)
-                                        .map(|frame| frame::hex(&frame[..10]))
-                                        .unwrap_or_else(|error| error)
-                                ))
+                                RichText::new(if debug {
+                                    format!(
+                                        "{} · frame {}",
+                                        function.label(),
+                                        set_frame(profile, current as u8, &function)
+                                            .map(|frame| frame::hex(&frame[..10]))
+                                            .unwrap_or_else(|error| error)
+                                    )
+                                } else {
+                                    function.label().to_string()
+                                })
                                 .monospace()
                                 .size(theme.type_scale.micro)
                                 .color(p.text_muted),
@@ -1735,14 +1780,16 @@ impl GuiApp {
                     }
                 });
                 ui.add_space(4.0);
-                ui.label(
-                    RichText::new(format!(
-                        "alvo do mouse: {FIRE_MOUSE_EVIDENCE}; voltar/avançar/roda (F3–F5) \
-                         ficam fora de 0x04..=0xF2 e não são oferecidos"
-                    ))
-                    .size(theme.type_scale.micro)
-                    .color(p.text_faint),
-                );
+                if debug {
+                    ui.label(
+                        RichText::new(format!(
+                            "alvo do mouse: {FIRE_MOUSE_EVIDENCE}; voltar/avançar/roda (F3–F5) \
+                             ficam fora de 0x04..=0xF2 e não são oferecidos"
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                    );
+                }
                 ui.label(
                     RichText::new(click_assist::recoil_pointer_note())
                         .size(theme.type_scale.small)

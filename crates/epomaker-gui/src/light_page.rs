@@ -1887,18 +1887,24 @@ impl LightPage {
     ) -> Option<Family> {
         let p = theme.palette;
         let family = Self::family_of(board);
+        let debug = crate::debug::enabled();
         ui.horizontal(|ui| {
             match board {
                 Some(board) => {
-                    ui.label(
-                        RichText::new(format!("placa {} · {}", board.usb(), board.model))
-                            .small()
-                            .color(p.text_muted),
-                    );
+                    // The USB id, the family pill and the opcode pill are
+                    // diagnostics; the clean line names the device only.
+                    let line = if debug {
+                        format!("placa {} · {}", board.usb(), board.model)
+                    } else {
+                        format!("placa · {}", crate::app::display_board_name(&board.model, debug))
+                    };
+                    ui.label(RichText::new(line).small().color(p.text_muted));
                     match family {
                         Some(family) => {
-                            widgets::pill(ui, theme, family.name(), PillTone::Info);
-                            widgets::pill(ui, theme, "0x07 SET_LEDPARAM", PillTone::Warn);
+                            if debug {
+                                widgets::pill(ui, theme, family.name(), PillTone::Info);
+                                widgets::pill(ui, theme, "0x07 SET_LEDPARAM", PillTone::Warn);
+                            }
                         }
                         None => {
                             widgets::pill(ui, theme, "família não suportada", PillTone::Danger);
@@ -1909,7 +1915,7 @@ impl LightPage {
                     widgets::pill(ui, theme, "nenhuma placa", PillTone::Warn);
                 }
             }
-            if app_dry_run || self.draft.dry_run {
+            if debug && (app_dry_run || self.draft.dry_run) {
                 widgets::pill(ui, theme, "dry-run", PillTone::Info);
             }
         });
@@ -1923,10 +1929,12 @@ impl LightPage {
             }
             (Some(_), None) => {
                 ui.label(
-                    RichText::new(
+                    RichText::new(if debug {
                         "Esta placa não fala gen2/yc500: o SET_LEDPARAM 0x07 é da família ROYUAN e \
-                         não é montado aqui.",
-                    )
+                         não é montado aqui."
+                    } else {
+                        "Esta placa não é da família ROYUAN: a iluminação não é montada aqui."
+                    })
                     .small()
                     .color(p.warn),
                 );
@@ -1993,9 +2001,14 @@ impl LightPage {
                     .color(p.text),
                 );
                 ui.label(
-                    RichText::new(effect_preview_note())
-                        .size(theme.type_scale.micro)
-                        .color(p.warn),
+                    RichText::new(if crate::debug::enabled() {
+                        effect_preview_note()
+                    } else {
+                        "a faixa é uma amostra de cor e velocidade; a prévia por tecla ainda \
+                         não é desenhada"
+                    })
+                    .size(theme.type_scale.micro)
+                    .color(p.warn),
                 );
             },
         );
@@ -2033,57 +2046,61 @@ impl LightPage {
                     }
                 }
                 ui.add_space(4.0);
-                ui.label(
-                    RichText::new(
-                        "O rótulo do fornecedor resolve para a identidade do codec; o id vem da \
-                         tabela da família. Um efeito que a família não tiver aparece \
-                         desabilitado com o motivo, nunca escondido nem inventado. As identidades \
-                         fora desta grade (Desligado, Seguir música 3, Sombra de luz, Trem, Sem \
-                         fim, Cor do usuário) continuam em Light Edit.",
-                    )
-                    .small()
-                    .color(p.text_muted),
-                );
+                if crate::debug::enabled() {
+                    ui.label(
+                        RichText::new(
+                            "O rótulo do fornecedor resolve para a identidade do codec; o id vem da \
+                             tabela da família. Um efeito que a família não tiver aparece \
+                             desabilitado com o motivo, nunca escondido nem inventado. As identidades \
+                             fora desta grade (Desligado, Seguir música 3, Sombra de luz, Trem, Sem \
+                             fim, Cor do usuário) continuam em Light Edit.",
+                        )
+                        .small()
+                        .color(p.text_muted),
+                    );
+                }
             },
         );
         ui.add_space(theme.spacing.sm);
 
-        // Tecla de ciclo de efeito: só nomeia as duas direções do codec e
-        // manda atribuir no keymap — nenhum byte de keycode sai desta tela.
-        widgets::card(
-            ui,
-            theme,
-            "Tecla de próximo/anterior de efeito",
-            Some("0x0D 01 01 / 0x0D 01 02 · ciclo do modo de luz no teclado"),
-            |ui| match effect_cycle_keys() {
-                Ok(keys) => {
-                    for key in keys {
+        // Tecla de ciclo de efeito: documentação de keycode, não controle. Só
+        // existe no modo diagnóstico.
+        if crate::debug::enabled() {
+            widgets::card(
+                ui,
+                theme,
+                "Tecla de próximo/anterior de efeito",
+                Some("0x0D 01 01 / 0x0D 01 02 · ciclo do modo de luz no teclado"),
+                |ui| match effect_cycle_keys() {
+                    Ok(keys) => {
+                        for key in keys {
+                            ui.label(
+                                RichText::new(key.describe())
+                                    .size(theme.type_scale.small)
+                                    .color(p.text),
+                            );
+                        }
                         ui.label(
-                            RichText::new(key.describe())
-                                .size(theme.type_scale.small)
-                                .color(p.text),
+                            RichText::new(
+                                "Atribuir é no Remapeamento/Teclado, na tabela de keycodes (mesmo \
+                                 slot 0x0D); o plano e o writeflow de lá são o único caminho de \
+                                 escrita. Esta tela não tem escritor de keymap.",
+                            )
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
                         );
                     }
-                    ui.label(
-                        RichText::new(
-                            "Atribuir é no Remapeamento/Teclado, na tabela de keycodes (mesmo \
-                             slot 0x0D); o plano e o writeflow de lá são o único caminho de \
-                             escrita. Esta tela não tem escritor de keymap.",
-                        )
-                        .size(theme.type_scale.micro)
-                        .color(p.text_muted),
-                    );
-                }
-                Err(error) => {
-                    ui.label(
-                        RichText::new(format!("teclas de ciclo: {error}"))
-                            .size(theme.type_scale.small)
-                            .color(p.warn),
-                    );
-                }
-            },
-        );
-        ui.add_space(theme.spacing.sm);
+                    Err(error) => {
+                        ui.label(
+                            RichText::new(format!("teclas de ciclo: {error}"))
+                                .size(theme.type_scale.small)
+                                .color(p.warn),
+                        );
+                    }
+                },
+            );
+            ui.add_space(theme.spacing.sm);
+        }
 
         // Prévia do efeito: só a faixa de amostra. Sem mapa tecla→LED, pintar
         // a animação sobre a geometria das teclas seria inventar a saída.
@@ -2099,7 +2116,10 @@ impl LightPage {
                     ui,
                     theme,
                     "Brilho e velocidade",
-                    Some("escala 0..4 do fornecedor; o byte do fio é o nível"),
+                    crate::debug::only(
+                        crate::debug::enabled(),
+                        "escala 0..4 do fornecedor; o byte do fio é o nível",
+                    ),
             |ui| {
                 let mut level = self.draft.brightness;
                 if ui
@@ -2119,13 +2139,22 @@ impl LightPage {
                 }
                 let byte = brightness_byte(self.draft.brightness).unwrap_or(0);
                 ui.label(
-                    RichText::new(format!(
-                        "nível {} de {} · {} · byte do fio {byte} (0x{byte:02x}) — a tabela está \
-                         documentada em BRIGHTNESS_LEVELS",
-                        self.draft.brightness,
-                        BRIGHTNESS_LEVEL_MAX,
-                        brightness_name(self.draft.brightness),
-                    ))
+                    RichText::new(if crate::debug::enabled() {
+                        format!(
+                            "nível {} de {} · {} · byte do fio {byte} (0x{byte:02x}) — a tabela está \
+                             documentada em BRIGHTNESS_LEVELS",
+                            self.draft.brightness,
+                            BRIGHTNESS_LEVEL_MAX,
+                            brightness_name(self.draft.brightness),
+                        )
+                    } else {
+                        format!(
+                            "nível {} de {} · {}",
+                            self.draft.brightness,
+                            BRIGHTNESS_LEVEL_MAX,
+                            brightness_name(self.draft.brightness),
+                        )
+                    })
                     .small()
                     .color(p.text_muted),
                 );
@@ -2180,9 +2209,13 @@ impl LightPage {
                 qualitative::note(ui, theme);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new("Light Play Mode (opção 0..=15)")
-                            .size(theme.type_scale.small)
-                            .color(p.text_muted),
+                        RichText::new(if crate::debug::enabled() {
+                            "Light Play Mode (opção 0..=15)"
+                        } else {
+                            "Light Play Mode"
+                        })
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
                     );
                     let options = light_playback_options(field_family);
                     let current = options
@@ -2190,7 +2223,11 @@ impl LightPage {
                         .find(|option| option.id == self.draft.option)
                         .map(|option| option.label.clone())
                         .unwrap_or_else(|| {
-                            format!("opção {} · {}", self.draft.option, field_family.name())
+                            if crate::debug::enabled() {
+                                format!("opção {} · {}", self.draft.option, field_family.name())
+                            } else {
+                                format!("opção {}", self.draft.option)
+                            }
                         });
                     let mut picked = self.draft.option;
                     egui::ComboBox::from_id_salt("luz-modo-reproducao")
@@ -2209,14 +2246,16 @@ impl LightPage {
                             self.notice = Some((false, error.to_string()));
                         }
                     }
-                    ui.label(
-                        RichText::new(
-                            "o índice do vendor (o dropdown 'Multi') vem do option_arr da placa, \
-                             que o registro não exporta",
-                        )
-                        .small()
-                        .color(p.text_faint),
-                    );
+                    if crate::debug::enabled() {
+                        ui.label(
+                            RichText::new(
+                                "o índice do vendor (o dropdown 'Multi') vem do option_arr da \
+                                 placa, que o registro não exporta",
+                            )
+                            .small()
+                            .color(p.text_faint),
+                        );
+                    }
                 });
             },
                 );
@@ -2227,7 +2266,10 @@ impl LightPage {
                     ui,
                     theme,
                     LIGHT_TAB_SECTIONS[2],
-                    Some("Shining é o flag 8; a cor personalizada é o flag 7 + RGB"),
+                    crate::debug::only(
+                        crate::debug::enabled(),
+                        "Shining é o flag 8; a cor personalizada é o flag 7 + RGB",
+                    ),
             |ui| {
                 ui.horizontal(|ui| {
                     if ui
@@ -2242,27 +2284,31 @@ impl LightPage {
                     {
                         self.draft.random_color = false;
                     }
-                    widgets::pill(
-                        ui,
-                        theme,
-                        &format!("flags {}", if self.draft.random_color { 8 } else { 7 }),
-                        if self.draft.random_color {
-                            PillTone::Info
-                        } else {
-                            PillTone::Ok
-                        },
-                    );
+                    if crate::debug::enabled() {
+                        widgets::pill(
+                            ui,
+                            theme,
+                            &format!("flags {}", if self.draft.random_color { 8 } else { 7 }),
+                            if self.draft.random_color {
+                                PillTone::Info
+                            } else {
+                                PillTone::Ok
+                            },
+                        );
+                    }
                 });
                 if self.draft.random_color {
-                    ui.label(
-                        RichText::new(
-                            "Shining (炫彩) é o nibble 8 dos flags do LEDPARAM, não um modo: a \
-                             placa percorre a própria tabela de cores e o RGB do pacote não é \
-                             usado.",
-                        )
-                        .small()
-                        .color(p.text_muted),
-                    );
+                    if crate::debug::enabled() {
+                        ui.label(
+                            RichText::new(
+                                "Shining (炫彩) é o nibble 8 dos flags do LEDPARAM, não um modo: a \
+                                 placa percorre a própria tabela de cores e o RGB do pacote não é \
+                                 usado.",
+                            )
+                            .small()
+                            .color(p.text_muted),
+                        );
+                    }
                 } else {
                     ui.horizontal(|ui| {
                         let mut hs = self.colour_hs;
@@ -2271,23 +2317,30 @@ impl LightPage {
                             self.draft.rgb = hs.to_rgb();
                         }
                         let srgb = self.draft.rgb;
-                        ui.label(
-                            RichText::new(format!("{:02x} {:02x} {:02x}", srgb[0], srgb[1], srgb[2]))
+                        if crate::debug::enabled() {
+                            ui.label(
+                                RichText::new(format!(
+                                    "{:02x} {:02x} {:02x}",
+                                    srgb[0], srgb[1], srgb[2]
+                                ))
                                 .monospace(),
-                        );
+                            );
+                        }
                         if self.draft.rgb == [0xFF, 0xFF, 0xFF] {
                             widgets::pill(ui, theme, "branco", PillTone::Info);
                         }
                     });
                     colour_swatches(ui, theme, &mut self.draft.rgb);
-                    ui.label(
-                        RichText::new(
-                            "Cor personalizada grava o RGB do pacote com flags 7; o seletor fica \
-                             visível enquanto ela estiver ativa.",
-                        )
-                        .small()
-                        .color(p.text_muted),
-                    );
+                    if crate::debug::enabled() {
+                        ui.label(
+                            RichText::new(
+                                "Cor personalizada grava o RGB do pacote com flags 7; o seletor fica \
+                                 visível enquanto ela estiver ativa.",
+                            )
+                            .small()
+                            .color(p.text_muted),
+                        );
+                    }
                 }
             },
                 );
@@ -2310,25 +2363,35 @@ impl LightPage {
         });
         ui.add_space(theme.spacing.sm);
 
-        widgets::card(ui, theme, "Estado atual", Some("GET_LEDPARAM 0x87"), |ui| {
+        widgets::card(
+            ui,
+            theme,
+            "Estado atual",
+            crate::debug::only(crate::debug::enabled(), "GET_LEDPARAM 0x87"),
+            |ui| {
             ui.horizontal(|ui| {
                 if ui.button("Ler estado da placa").clicked() {
                     *request = Some(LightRequest::Read);
                 }
                 match (&self.reading, &self.read_error) {
                     (Some(param), _) => {
+                        let colour = if crate::debug::enabled() {
+                            format!(
+                                "{:02x}{:02x}{:02x}",
+                                param.rgb.r, param.rgb.g, param.rgb.b
+                            )
+                        } else {
+                            format!("r{} g{} b{}", param.rgb.r, param.rgb.g, param.rgb.b)
+                        };
                         ui.label(
                             RichText::new(format!(
-                                "lido: modo {} · velocidade {}/4 · brilho {}{} · cor {:02x}{:02x}{:02x}",
+                                "lido: modo {} · velocidade {}/4 · brilho {}{} · cor {colour}",
                                 param.mode,
                                 param.speed.host(),
                                 param.brightness,
                                 brightness_level(param.brightness)
                                     .map(|level| format!(" (nível {level}, {})", brightness_name(level)))
                                     .unwrap_or_else(|| " (fora da escala 0..4)".to_string()),
-                                param.rgb.r,
-                                param.rgb.g,
-                                param.rgb.b
                             ))
                             .small()
                             .color(p.ok),
@@ -2347,16 +2410,18 @@ impl LightPage {
                 }
             });
             if let Some(before) = &self.reading {
-                ui.label(
-                    RichText::new(format!(
-                        "antes: modo {} · brilho {} · flags {}",
-                        before.mode,
-                        before.brightness,
-                        before.flags.code()
-                    ))
-                    .small()
-                    .color(p.text_muted),
-                );
+                if crate::debug::enabled() {
+                    ui.label(
+                        RichText::new(format!(
+                            "antes: modo {} · brilho {} · flags {}",
+                            before.mode,
+                            before.brightness,
+                            before.flags.code()
+                        ))
+                        .small()
+                        .color(p.text_muted),
+                    );
+                }
             }
         });
         ui.add_space(theme.spacing.md);
@@ -2374,7 +2439,7 @@ impl LightPage {
                 RichText::new(match lock {
                     Some(_) => POWER_SAVE_EDIT_LOCK,
                     None => {
-                        "O plano mostra o frame exato; sem confirmar, nenhum byte sai do processo."
+                        "O plano mostra o que será enviado; sem confirmar, nada sai do processo."
                     }
                 })
                 .small()
@@ -2535,7 +2600,7 @@ impl LightPage {
             ui,
             theme,
             "Avançado",
-            Some("opção 0..15 e flags do byte 4"),
+            crate::debug::only(crate::debug::enabled(), "opção 0..15 e flags do byte 4"),
             |ui| {
                 ui.horizontal(|ui| {
                     let mut field = canvas::NumberField::new(
@@ -2554,19 +2619,25 @@ impl LightPage {
                             self.notice = Some((false, error.to_string()));
                         }
                     }
-                    ui.label(
-                        RichText::new(
-                            "nibble alto do byte 4: direção do efeito, ou o slot USERPIC no modo 13",
-                        )
-                        .small()
-                        .color(p.text_muted),
-                    );
+                    if crate::debug::enabled() {
+                        ui.label(
+                            RichText::new(
+                                "nibble alto do byte 4: direção do efeito, ou o slot USERPIC no modo 13",
+                            )
+                            .small()
+                            .color(p.text_muted),
+                        );
+                    }
                 });
                 widgets::switch(
                     ui,
                     theme,
                     &mut self.draft.random_color,
-                    "Flags: Shining (8) — desligado grava 7 e usa o RGB",
+                    if crate::debug::enabled() {
+                        "Flags: Shining (8) — desligado grava 7 e usa o RGB"
+                    } else {
+                        "Shining (usar a tabela de cores própria)"
+                    },
                 );
             },
         );
@@ -2576,13 +2647,19 @@ impl LightPage {
             widgets::card(
                 ui,
                 theme,
-                "Luz lateral (SET_SLEDPARAM 0x08)",
-                Some("tabela própria por família; os ids divergem"),
+                if crate::debug::enabled() {
+                    "Luz lateral (SET_SLEDPARAM 0x08)"
+                } else {
+                    "Luz lateral"
+                },
+                crate::debug::only(
+                    crate::debug::enabled(),
+                    "tabela própria por família; os ids divergem",
+                ),
                 |ui| {
                     let table = SledEffect::table(family);
-                    egui::ComboBox::from_id_salt("luz-lateral-efeito")
-                        .width(300.0)
-                        .selected_text(format!(
+                    let selected_text = if crate::debug::enabled() {
+                        format!(
                             "{:02} · {}",
                             table
                                 .iter()
@@ -2590,14 +2667,22 @@ impl LightPage {
                                 .map(|(id, _)| *id)
                                 .unwrap_or(255),
                             self.sled.effect.en()
-                        ))
+                        )
+                    } else {
+                        self.sled.effect.en().to_string()
+                    };
+                    egui::ComboBox::from_id_salt("luz-lateral-efeito")
+                        .width(300.0)
+                        .selected_text(selected_text)
                         .show_ui(ui, |ui| {
                             for (id, effect) in table {
+                                let label = if crate::debug::enabled() {
+                                    format!("{id:02} · {} ({})", effect.en(), effect.key())
+                                } else {
+                                    effect.en().to_string()
+                                };
                                 if ui
-                                    .selectable_label(
-                                        self.sled.effect == effect,
-                                        format!("{id:02} · {} ({})", effect.en(), effect.key()),
-                                    )
+                                    .selectable_label(self.sled.effect == effect, label)
                                     .clicked()
                                 {
                                     self.sled.effect = effect;
@@ -2615,21 +2700,23 @@ impl LightPage {
                         )
                         .text(format!("Brilho ({}–{})", sled_range.min, sled_range.max)),
                     );
-                    ui.label(
-                        RichText::new(if sled_range.declared {
-                            format!(
-                                "brilho é o byte do registro; esta placa declara a faixa {}..={} \
-                                 (sled.brightnessLevels); fora dela o plano é recusado",
-                                sled_range.min, sled_range.max
-                            )
-                        } else {
-                            "brilho é o byte do registro; o fornecedor não restringe esta placa, \
-                             então a faixa é 0–255"
-                                .to_string()
-                        })
-                        .small()
-                        .color(p.text_muted),
-                    );
+                    if crate::debug::enabled() {
+                        ui.label(
+                            RichText::new(if sled_range.declared {
+                                format!(
+                                    "brilho é o byte do registro; esta placa declara a faixa {}..={} \
+                                     (sled.brightnessLevels); fora dela o plano é recusado",
+                                    sled_range.min, sled_range.max
+                                )
+                            } else {
+                                "brilho é o byte do registro; o fornecedor não restringe esta placa, \
+                                 então a faixa é 0–255"
+                                    .to_string()
+                            })
+                            .small()
+                            .color(p.text_muted),
+                        );
+                    }
                     ui.horizontal(|ui| {
                         let mut field = canvas::NumberField::new(
                             i64::from(self.sled.option),
@@ -2650,11 +2737,13 @@ impl LightPage {
                         }
                     });
                     colour_swatches(ui, theme, &mut self.sled.rgb);
-                    ui.label(
-                        RichText::new(sled_option_note(self.sled.effect))
-                            .small()
-                            .color(p.text_muted),
-                    );
+                    if crate::debug::enabled() {
+                        ui.label(
+                            RichText::new(sled_option_note(self.sled.effect))
+                                .small()
+                                .color(p.text_muted),
+                        );
+                    }
                     ui.horizontal_wrapped(|ui| {
                         if ui.small_button("− velocidade").clicked() {
                             self.sled.speed = sled_step_speed(self.sled.speed, false);
@@ -2683,7 +2772,14 @@ impl LightPage {
                     );
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
-                        if ui.button("Ler luz lateral (0x88)").clicked() {
+                        if ui
+                            .button(if crate::debug::enabled() {
+                                "Ler luz lateral (0x88)"
+                            } else {
+                                "Ler luz lateral"
+                            })
+                            .clicked()
+                        {
                             *request = Some(LightRequest::ReadSled);
                         }
                         let lock = power_save_lock(self.power_save.as_ref());
@@ -2701,15 +2797,20 @@ impl LightPage {
                     if let Some(reading) = &self.sled_reading {
                         match reading.param {
                             Some(param) => {
+                                let colour = if crate::debug::enabled() {
+                                    format!(
+                                        "{:02x}{:02x}{:02x}",
+                                        param.rgb.r, param.rgb.g, param.rgb.b
+                                    )
+                                } else {
+                                    format!("r{} g{} b{}", param.rgb.r, param.rgb.g, param.rgb.b)
+                                };
                                 ui.label(
                                     RichText::new(format!(
-                                        "lido: {} · velocidade {} · brilho {} · cor {:02x}{:02x}{:02x}",
+                                        "lido: {} · velocidade {} · brilho {} · cor {colour}",
                                         param.effect.key(),
                                         param.speed,
                                         param.brightness,
-                                        param.rgb.r,
-                                        param.rgb.g,
-                                        param.rgb.b
                                     ))
                                     .small()
                                     .color(p.ok),
@@ -2734,10 +2835,13 @@ impl LightPage {
             );
         } else {
             ui.label(
-                RichText::new(
+                RichText::new(if crate::debug::enabled() {
                     "Luz lateral, power save e o plano 0x07 precisam de uma placa gen2/yc500 \
-                     selecionada; sem ela, nada é montado.",
-                )
+                     selecionada; sem ela, nada é montado."
+                } else {
+                    "Estas opções precisam de uma placa compatível selecionada; sem ela, nada é \
+                     montado."
+                })
                 .small()
                 .color(p.warn),
             );
@@ -2748,23 +2852,31 @@ impl LightPage {
             ui,
             theme,
             "Power save",
-            Some("yc500 escreve em SET_KBOPTION 0x06 · gen2 só lê GET_LEDONOFF 0x85"),
+            crate::debug::only(
+                crate::debug::enabled(),
+                "yc500 escreve em SET_KBOPTION 0x06 · gen2 só lê GET_LEDONOFF 0x85",
+            ),
             |ui| {
                 ui.horizontal(|ui| {
                     if ui.button("Ler estado").clicked() {
                         *request = Some(LightRequest::ReadPowerSave);
                     }
                     if let Some(reading) = &self.power_save {
-                        ui.label(
-                            RichText::new(format!(
+                        let line = if crate::debug::enabled() {
+                            format!(
                                 "{} — lido de 0x{:02x}{}",
                                 if reading.power_save { "ligado" } else { "desligado" },
                                 reading.opcode,
                                 if reading.read_only { " (somente leitura)" } else { "" }
-                            ))
-                            .small()
-                            .color(p.ok),
-                        );
+                            )
+                        } else {
+                            format!(
+                                "{}{}",
+                                if reading.power_save { "ligado" } else { "desligado" },
+                                if reading.read_only { " (somente leitura)" } else { "" }
+                            )
+                        };
+                        ui.label(RichText::new(line).small().color(p.ok));
                     } else if let Some(error) = &self.power_save_error {
                         ui.label(RichText::new(error).small().color(p.warn));
                     }
@@ -2778,16 +2890,25 @@ impl LightPage {
                             .unwrap_or(false);
                         ui.add_enabled(
                             false,
-                            egui::Checkbox::new(&mut shown, "Power save (somente leitura no gen2)"),
+                            egui::Checkbox::new(
+                                &mut shown,
+                                if crate::debug::enabled() {
+                                    "Power save (somente leitura no gen2)"
+                                } else {
+                                    "Power save (somente leitura)"
+                                },
+                            ),
                         );
-                        ui.label(
-                            RichText::new(
-                                "O gen2 publica apenas GET_LEDONOFF 0x85; o setter do vendor é um \
-                                 stub, então nenhum controle de escrita é oferecido.",
-                            )
-                            .small()
-                            .color(p.text_muted),
-                        );
+                        if crate::debug::enabled() {
+                            ui.label(
+                                RichText::new(
+                                    "O gen2 publica apenas GET_LEDONOFF 0x85; o setter do vendor é um \
+                                     stub, então nenhum controle de escrita é oferecido.",
+                                )
+                                .small()
+                                .color(p.text_muted),
+                            );
+                        }
                         if power_save_lock(self.power_save.as_ref()).is_some() {
                             ui.label(
                                 RichText::new(format!(
@@ -2812,23 +2933,23 @@ impl LightPage {
                                     .size(theme.type_scale.small)
                                     .color(p.warn),
                             );
-                            ui.label(
-                                RichText::new(
-                                    "Sair do modo prepara o mesmo SET_KBOPTION 0x06 com o byte 4 \
-                                     desligado; o resto do bloco vem da última leitura.",
-                                )
-                                .size(theme.type_scale.micro)
-                                .color(p.text_faint),
-                            );
+                            if crate::debug::enabled() {
+                                ui.label(
+                                    RichText::new(
+                                        "Sair do modo prepara o mesmo SET_KBOPTION 0x06 com o byte 4 \
+                                         desligado; o resto do bloco vem da última leitura.",
+                                    )
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_faint),
+                                );
+                            }
                             let can_exit = base_ready;
                             if ui
                                 .add_enabled(
                                     can_exit,
                                     egui::Button::new("Sair do modo (desligar power save)"),
                                 )
-                                .on_disabled_hover_text(
-                                    "leia o bloco KB option (0x86) antes de escrever",
-                                )
+                                .on_disabled_hover_text("leia o estado atual antes de escrever")
                                 .clicked()
                             {
                                 self.power_save_desired = false;
@@ -2838,10 +2959,12 @@ impl LightPage {
                         widgets::switch(ui, theme, &mut self.power_save_desired, "Power save");
                         if !base_ready {
                             ui.label(
-                                RichText::new(
+                                RichText::new(if crate::debug::enabled() {
                                     "leia o bloco KB option (0x86) antes: a escrita muda só o byte \
-                                     4 e preserva os outros bits",
-                                )
+                                     4 e preserva os outros bits"
+                                } else {
+                                    "leia o estado atual antes: a escrita preserva os outros ajustes"
+                                })
                                 .small()
                                 .color(p.warn),
                             );
@@ -2876,7 +2999,10 @@ impl LightPage {
             ui,
             theme,
             "Cor por tecla",
-            Some("126 LEDs × 3 bytes = 378 B · 7 páginas de 56, a última com 42"),
+            crate::debug::only(
+                crate::debug::enabled(),
+                "126 LEDs × 3 bytes = 378 B · 7 páginas de 56, a última com 42",
+            ),
             |ui| {
                 ui.label(
                     RichText::new(
@@ -2932,16 +3058,18 @@ impl LightPage {
                 });
                 ui.add_space(6.0);
                 self.grid(ui, theme);
-                ui.label(
-                    RichText::new(preview_geometry_note(preview_layout(self.geometry)))
-                        .size(theme.type_scale.micro)
-                        .color(p.text_faint),
-                );
-                ui.label(
-                    RichText::new(atmosphere_note())
-                        .size(theme.type_scale.micro)
-                        .color(p.text_faint),
-                );
+                if crate::debug::enabled() {
+                    ui.label(
+                        RichText::new(preview_geometry_note(preview_layout(self.geometry)))
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                    );
+                    ui.label(
+                        RichText::new(atmosphere_note())
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                    );
+                }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     let lock = power_save_lock(self.power_save.as_ref());

@@ -540,6 +540,11 @@ pub struct GuiApp {
     pub(crate) last_board_answer: Option<std::time::Instant>,
     /// Pedido de wake produzido pelo probe (a placa parece dormindo).
     pub(crate) sleep_prompt: Option<String>,
+    /// The one diagnostic gate: protocol opcodes, hex frames, byte budgets
+    /// and the model panels draw only while this is on. The product default is
+    /// off; `EPOMAKER_GUI_DEBUG=1` / `--debug` or the "Mais → Diagnóstico"
+    /// item turns it on for the session.
+    pub(crate) debug: bool,
 }
 
 impl GuiApp {
@@ -597,7 +602,9 @@ impl GuiApp {
             wakeup_open: false,
             last_board_answer: None,
             sleep_prompt: None,
+            debug: crate::debug::from_env(),
         };
+        crate::debug::set_enabled(app.debug);
         if app.boards.is_empty() || std::env::var_os("EPOMAKER_GUI_DEMO").is_some() {
             app.enter_demo();
         } else {
@@ -629,6 +636,10 @@ impl GuiApp {
     pub(crate) fn for_test() -> Self {
         let mut app = Self::new_inner(Theme::official(), Vec::new());
         app.status.clear();
+        // The suite is deterministic: the diagnostic gate is off here even if
+        // the developer's shell exported EPOMAKER_GUI_DEBUG for a screenshot.
+        app.debug = false;
+        crate::debug::set_enabled(false);
         app
     }
     /// `EPOMAKER_GUI_TAB` / `EPOMAKER_GUI_ADVANCED`: deterministic startup for
@@ -881,7 +892,8 @@ impl GuiApp {
     /// placa enumerada, captura embutida ou fixture. Sem seleção não há par, e
     /// o Sobre diz isso em vez de mostrar um par de catálogo.
     pub(crate) fn selected_vid_pid(&self) -> Option<(u16, u16)> {
-        self.board().map(|board| (board.vendor_id, board.product_id))
+        self.board()
+            .map(|board| (board.vendor_id, board.product_id))
     }
     pub(crate) fn is_demo(&self) -> bool {
         matches!(
@@ -928,10 +940,14 @@ impl GuiApp {
         self.profile = 0;
         self.pages.keyboard.layer = Some(LayerView::from_bytes(Source::Capture, 0, &bytes));
         self.pages.keyboard.selected_slot = None;
-        self.note(
-            true,
-            "modo captura real: o mapa de teclas vem de uma leitura da placa (perfil 1), nenhum HID foi aberto",
-        );
+        if self.debug {
+            self.note(
+                true,
+                "modo captura real: o mapa de teclas vem de uma leitura da placa (perfil 1), nenhum HID foi aberto",
+            );
+        } else {
+            self.note(true, "exemplo local carregado");
+        }
     }
     /// Local CH585 fixture: the mouse screen without a mouse attached. Values
     /// are labelled as a fixture everywhere, and writes stay dry-run.
@@ -965,8 +981,12 @@ impl GuiApp {
         self.pages.mouse.mouse_view = Some(MouseView::fixture(sensor));
         self.note(
             true,
-            "demonstração do mouse: valores de exemplo locais (fixture), nenhum HID foi aberto; \
-             toda escrita aqui é dry-run",
+            if crate::debug::enabled() {
+                "demonstração do mouse: valores de exemplo locais (fixture), nenhum HID foi aberto; \
+                 toda escrita aqui é dry-run"
+            } else {
+                "demonstração do mouse: valores de exemplo locais"
+            },
         );
     }
     /// Local screen fixture: the RT85 panel the catalogue declares. No HID is
@@ -995,8 +1015,12 @@ impl GuiApp {
             .to_string();
         self.note(
             true,
-            "demonstração de tela: painel 320×172 que o catálogo declara para o RT85, fixture \
-             local (sem HID); todo envio aqui é simulado",
+            if crate::debug::enabled() {
+                "demonstração de tela: painel 320×172 que o catálogo declara para o RT85, fixture \
+                 local (sem HID); todo envio aqui é simulado"
+            } else {
+                "demonstração de tela: o painel do RT85 aberto com dados de exemplo"
+            },
         );
     }
     pub(crate) fn select_device(&mut self, index: usize) {
@@ -1188,19 +1212,22 @@ impl GuiApp {
             .frame(frame)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    let signals = sysmenu::draw(ui, &theme, &mut self.system);
+                    let signals = sysmenu::draw(ui, &theme, &mut self.system, &mut self.debug);
+                    // The menu's checkbox is the in-memory switch; publish it
+                    // at once so the page drawn later in this frame agrees.
+                    crate::debug::set_enabled(self.debug);
                     self.apply_more_signals(signals);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let board = self
                             .board()
-                            .map(|board| short_model(&board.model))
+                            .map(|board| display_board_name(&board.model, self.debug))
                             .unwrap_or_else(|| "nenhuma placa".to_string());
                         ui.label(
                             RichText::new(format!("{} · {}", board, self.tab.label()))
                                 .size(theme.type_scale.micro)
                                 .color(p.text_muted),
                         );
-                        if self.dry_run {
+                        if self.dry_run && self.debug {
                             widgets::pill(ui, &theme, "dry-run", PillTone::Muted);
                         }
                     });
@@ -1671,6 +1698,12 @@ impl GuiApp {
             self.set_profile(profile);
         }
     }
+    /// The rail: brand plate, the scrolling navigation list and the device
+    /// card. The card is reserved first as a bottom panel with a fixed height;
+    /// the list then lives in the strip between the plate and the card and owns
+    /// its scrolling. Painting a row past the strip is therefore impossible at
+    /// any window height — at 960 px the 15 rows fit, below that the list
+    /// scrolls instead of running under the card.
     pub(crate) fn nav_panel(&mut self, ctx: &egui::Context) {
         let theme = self.theme;
         let p = theme.palette;
@@ -1683,17 +1716,18 @@ impl GuiApp {
                 bottom: 12,
             });
         egui::SidePanel::left("nav")
-            .exact_width(265.0)
+            .exact_width(NAV_WIDTH)
             .resizable(false)
             .frame(frame)
             .show(ctx, |ui| {
-                // The device card is a bottom panel inside the rail, so it takes
-                // exactly its content height instead of stretching.
+                // Reserve the card's strip before anything else, so the list
+                // below can only ever use the height that is left.
                 egui::TopBottomPanel::bottom("rail-device")
+                    .exact_height(DEVICE_CARD_HEIGHT)
                     .frame(egui::Frame::new().inner_margin(egui::Margin {
                         left: 20,
                         right: 20,
-                        top: 12,
+                        top: 8,
                         bottom: 0,
                     }))
                     .show_inside(ui, |ui| {
@@ -1702,47 +1736,57 @@ impl GuiApp {
                 // The brand plate lives inside the dark rail, at its very top.
                 self.wordmark(ui);
                 let board = self.board();
-                for tab in Tab::NAV {
-                    let applicable = match tab {
-                        Tab::Mouse | Tab::Remap => {
-                            board.as_ref().map(|b| b.is_mouse()).unwrap_or(false)
-                        }
-                        Tab::Settings | Tab::Calibration => {
-                            board.as_ref().map(|b| b.is_keyboard()).unwrap_or(false)
-                        }
-                        _ => true,
-                    };
-                    let enabled = applicable || self.tab == tab;
-                    let response = widgets::nav_item(
-                        ui,
-                        &theme,
-                        tab.icon(),
-                        tab.label(),
-                        enabled,
-                        self.tab == tab,
-                    );
-                    if !applicable {
-                        let why = match tab {
-                            Tab::Mouse | Tab::Remap => {
-                                "só aparece para uma placa que o catálogo resolve como mouse CH585"
+                egui::ScrollArea::vertical()
+                    .id_salt("rail-nav")
+                    .auto_shrink([false, false])
+                    .scroll_bar_visibility(
+                        egui::scroll_area::ScrollBarVisibility::AlwaysVisible,
+                    )
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        for tab in Tab::NAV {
+                            let applicable = match tab {
+                                Tab::Mouse | Tab::Remap => {
+                                    board.as_ref().map(|b| b.is_mouse()).unwrap_or(false)
+                                }
+                                Tab::Settings | Tab::Calibration => {
+                                    board.as_ref().map(|b| b.is_keyboard()).unwrap_or(false)
+                                }
+                                _ => true,
+                            };
+                            let enabled = applicable || self.tab == tab;
+                            let response = widgets::nav_item(
+                                ui,
+                                &theme,
+                                tab.icon(),
+                                tab.label(),
+                                enabled,
+                                self.tab == tab,
+                            );
+                            if !applicable {
+                                let why = match tab {
+                                    Tab::Mouse | Tab::Remap => {
+                                        "só aparece para uma placa que o catálogo resolve como mouse CH585"
+                                    }
+                                    Tab::Calibration => {
+                                        "só para um teclado gen2/yc500, a família que tem 0x1C/0x1E"
+                                    }
+                                    _ => "só para uma placa gen2/yc500 (esta fala outra família)",
+                                };
+                                response.on_hover_text(why);
+                            } else if response.clicked() {
+                                self.tab = tab;
+                                // Picking a page is an explicit way out of the welcome
+                                // screen: no device is selected, but the operator asked
+                                // for this tab.
+                                self.dismiss_welcome();
+                                if tab != Tab::Mouse && self.pages.mouse.wizard.open {
+                                    self.pages.mouse.wizard.cancel();
+                                }
                             }
-                            Tab::Calibration => {
-                                "só para um teclado gen2/yc500, a família que tem 0x1C/0x1E"
-                            }
-                            _ => "só para uma placa gen2/yc500 (esta fala outra família)",
-                        };
-                        response.on_hover_text(why);
-                    } else if response.clicked() {
-                        self.tab = tab;
-                        // Picking a page is an explicit way out of the welcome
-                        // screen: no device is selected, but the operator asked
-                        // for this tab.
-                        self.dismiss_welcome();
-                        if tab != Tab::Mouse && self.pages.mouse.wizard.open {
-                            self.pages.mouse.wizard.cancel();
                         }
-                    }
-                }
+                    });
             });
     }
     /// The bottom card: what the selected board actually is, in the vendor
@@ -1755,26 +1799,42 @@ impl GuiApp {
             (Some(board), _) => match board.model.split_once(" — ") {
                 Some((name, tail)) => (
                     short_model(name),
-                    tail.to_string(),
+                    if self.debug {
+                        tail.to_string()
+                    } else {
+                        "conectado".to_string()
+                    },
                     short_model(name),
                     board.usb(),
                 ),
                 None => (
                     short_model(&board.model),
-                    board.family.clone(),
+                    if self.debug {
+                        board.family.clone()
+                    } else {
+                        "conectado".to_string()
+                    },
                     short_model(&board.model),
                     board.usb(),
                 ),
             },
             (None, Some(Selection::Demo)) => (
                 "HE65 V2".to_string(),
-                "captura real · nenhum HID aberto".to_string(),
+                if self.debug {
+                    "captura real · nenhum HID aberto".to_string()
+                } else {
+                    "exemplo local".to_string()
+                },
                 "HE65 V2".to_string(),
                 "3151:5030".to_string(),
             ),
             (None, Some(Selection::MouseDemo)) => (
                 "CH585".to_string(),
-                "fixture · valores de exemplo".to_string(),
+                if self.debug {
+                    "fixture · valores de exemplo".to_string()
+                } else {
+                    "exemplo local".to_string()
+                },
                 "CH585".to_string(),
                 "—".to_string(),
             ),
@@ -1795,33 +1855,40 @@ impl GuiApp {
             .fill(p.surface_inverse)
             .stroke(Stroke::new(1.0_f32, p.surface_inverse))
             .corner_radius(theme.radius.md())
-            .inner_margin(egui::Margin::same(15))
+            .inner_margin(egui::Margin::same(12))
             .show(ui, |ui| {
                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
                     ui.set_width(ui.available_width());
                     // Big name on the left, the model badge and the mint mark
-                    // on one quiet line under the divider.
+                    // on one quiet line under the divider. Both lines truncate
+                    // instead of pushing the card past the 225 px rail.
                     ui.vertical(|ui| {
-                        ui.label(
-                            RichText::new(&name)
-                                .font(FontId::new(
-                                    theme.type_scale.device,
-                                    FontFamily::Name(theme.fonts.strong.into()),
-                                ))
-                                .color(p.key_text),
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(&name)
+                                    .font(FontId::new(
+                                        theme.type_scale.device,
+                                        FontFamily::Name(theme.fonts.strong.into()),
+                                    ))
+                                    .color(p.key_text),
+                            )
+                            .truncate(),
                         );
-                        ui.label(
-                            RichText::new(&detail)
-                                .size(theme.type_scale.small)
-                                .color(p.key_text_muted),
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(&detail)
+                                    .size(theme.type_scale.small)
+                                    .color(p.key_text_muted),
+                            )
+                            .truncate(),
                         );
                     });
-                    ui.add_space(12.0);
+                    ui.add_space(8.0);
                     let (divider, _) = ui
                         .allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
                     ui.painter()
                         .rect_filled(divider, CornerRadius::ZERO, p.inverse_border);
-                    ui.add_space(10.0);
+                    ui.add_space(6.0);
                     // One quiet line: the model badge on the left, the mint
                     // keyboard mark on the right. All the technical detail
                     // (USB, interfaces, catalogue records) lives in Sobre.
@@ -1854,9 +1921,12 @@ impl GuiApp {
                     });
                     ui.add_space(8.0);
                     // Descoberta HID sem tela de conexão: a lista do que a
-                    // camada de sessão já enumerou, com par e família.
+                    // camada de sessão já enumerou, com par e família. The
+                    // button is measured to the card's inner width, so the
+                    // text can never push the card past the rail.
                     if ui
-                        .add(
+                        .add_sized(
+                            [ui.available_width(), 26.0],
                             egui::Button::new(
                                 RichText::new(format!("Dispositivos HID ({})…", self.boards.len()))
                                     .size(theme.type_scale.small),
@@ -1910,12 +1980,9 @@ impl GuiApp {
                     }
                 });
                 ui.separator();
-                if let Some(index) = crate::discovery::panel(
-                    ui,
-                    &theme,
-                    &self.boards,
-                    &self.discovery_phase,
-                ) {
+                if let Some(index) =
+                    crate::discovery::panel(ui, &theme, &self.boards, &self.discovery_phase)
+                {
                     picked = Some(index);
                 }
             });
@@ -1928,6 +1995,10 @@ impl GuiApp {
         }
     }
     /// Eyebrow, title and one-line description per section.
+    ///
+    /// The description carries protocol opcodes and frame numbers, so it is a
+    /// diagnostic surface: with the gate off it is empty and the header is
+    /// just eyebrow + title.
     pub(crate) fn page_meta(&self) -> (String, String, String) {
         let subtitle = match self.tab {
             Tab::Keymap => {
@@ -1980,7 +2051,11 @@ impl GuiApp {
         (
             self.tab.eyebrow().to_string(),
             self.tab.label().to_string(),
-            subtitle.to_string(),
+            if self.debug {
+                subtitle.to_string()
+            } else {
+                String::new()
+            },
         )
     }
     /// Page header plus the state pills: what the window is doing right now.
@@ -2021,17 +2096,19 @@ impl GuiApp {
                 } else if dirty {
                     widgets::pill(ui, &theme, "alterações não escritas", PillTone::Warn);
                 }
-                if unverified {
-                    widgets::pill(ui, &theme, "não verificado em hardware", PillTone::Danger);
-                }
-                if advanced {
-                    widgets::pill(ui, &theme, "avançado ligado", PillTone::Warn);
-                }
-                if self.tab == Tab::Backup && restore_header_pill(advanced) {
-                    widgets::pill(ui, &theme, "restore não verificado", PillTone::Danger);
-                }
-                if dry_run {
-                    widgets::pill(ui, &theme, "dry-run", PillTone::Info);
+                if self.debug {
+                    if unverified {
+                        widgets::pill(ui, &theme, "não verificado em hardware", PillTone::Danger);
+                    }
+                    if advanced {
+                        widgets::pill(ui, &theme, "avançado ligado", PillTone::Warn);
+                    }
+                    if self.tab == Tab::Backup && restore_header_pill(advanced) {
+                        widgets::pill(ui, &theme, "restore não verificado", PillTone::Danger);
+                    }
+                    if dry_run {
+                        widgets::pill(ui, &theme, "dry-run", PillTone::Info);
+                    }
                 }
             });
         });
@@ -2123,10 +2200,14 @@ impl GuiApp {
             } => self.start_restore(preview, keymap_only),
             ConfirmAction::DemoCapture => {
                 self.enter_demo();
-                self.note(
-                    true,
-                    "captura real embutida selecionada: HE65 V2 3151:5030, sem HID, dry-run ligado",
-                );
+                if self.debug {
+                    self.note(
+                        true,
+                        "captura real embutida selecionada: HE65 V2 3151:5030, sem HID, dry-run ligado",
+                    );
+                } else {
+                    self.note(true, "exemplo local carregado; dry-run ligado");
+                }
             }
         }
     }
@@ -2151,11 +2232,13 @@ impl GuiApp {
                     .color(if ok { p.text_muted } else { p.danger }),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(
-                    RichText::new(format!("{} evento(s)", self.status.len()))
-                        .size(theme.type_scale.small)
-                        .color(p.text_muted),
-                );
+                if self.debug {
+                    ui.label(
+                        RichText::new(format!("{} evento(s)", self.status.len()))
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    );
+                }
             });
         });
     }
@@ -2433,6 +2516,23 @@ pub(crate) fn short_model(model: &str) -> String {
     model.strip_prefix("EPOMAKER ").unwrap_or(model).to_string()
 }
 
+/// The name the menu bar prints. With the diagnostic gate off the capture
+/// marker is not part of the product: "HE65 V2 — captura real" reads
+/// "HE65 V2". With it on, the string is exactly the catalogue's.
+pub(crate) fn display_board_name(model: &str, debug: bool) -> String {
+    let short = short_model(model);
+    if debug {
+        short
+    } else {
+        short
+            .split(" — ")
+            .next()
+            .unwrap_or(&short)
+            .trim()
+            .to_string()
+    }
+}
+
 pub(crate) fn sim(on: bool) -> &'static str {
     if on {
         "sim"
@@ -2444,6 +2544,44 @@ pub(crate) fn sim(on: bool) -> &'static str {
 /// Smallest window the vendor app draws without a warning: below 1280×720 it
 /// tells the operator that some panels are cut or scroll.
 pub const MIN_WINDOW: (f32, f32) = (1280.0, 720.0);
+
+/// Rail geometry, as numbers rather than pixels read off a screenshot.
+#[allow(dead_code)]
+pub(crate) const NAV_WIDTH: f32 = 265.0;
+#[allow(dead_code)]
+pub(crate) const WORDMARK_HEIGHT: f32 = 66.0;
+pub(crate) const DEVICE_CARD_HEIGHT: f32 = 200.0;
+#[allow(dead_code)]
+pub(crate) const RAIL_BOTTOM_MARGIN: f32 = 12.0;
+
+/// The two strips of the rail, laid out exactly as `nav_panel` reserves them:
+/// the navigation list between the plate and the card, and the card at the
+/// bottom. `scrolls` says whether the list needs its scrollbar at this height.
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RailLayout {
+    pub nav: egui::Rect,
+    pub card: egui::Rect,
+    pub scrolls: bool,
+}
+
+#[allow(dead_code)]
+pub(crate) fn rail_layout(panel_height: f32) -> RailLayout {
+    let card_top = (panel_height - DEVICE_CARD_HEIGHT - RAIL_BOTTOM_MARGIN).max(WORDMARK_HEIGHT);
+    let nav_top = WORDMARK_HEIGHT;
+    let nav_bottom = card_top.max(nav_top);
+    let nav = egui::Rect::from_min_max(egui::pos2(0.0, nav_top), egui::pos2(NAV_WIDTH, nav_bottom));
+    let card = egui::Rect::from_min_max(
+        egui::pos2(0.0, card_top),
+        egui::pos2(NAV_WIDTH, card_top + DEVICE_CARD_HEIGHT),
+    );
+    let content = Tab::NAV.len() as f32 * widgets::NAV_ITEM_HEIGHT;
+    RailLayout {
+        nav,
+        card,
+        scrolls: content > nav.height() + 0.5,
+    }
+}
 
 /// The two exits of the blocking window-size dialog, in the vendor's words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
