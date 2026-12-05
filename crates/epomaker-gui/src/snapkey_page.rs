@@ -577,9 +577,13 @@ impl GuiApp {
         if magnetic {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    RichText::new("rapid trigger (fire) no 0x65")
-                        .size(theme.type_scale.small)
-                        .color(p.text_muted),
+                    RichText::new(if crate::debug::enabled() {
+                        "rapid trigger (fire) no 0x65"
+                    } else {
+                        "rapid trigger (fire) nesta tecla"
+                    })
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
                 );
                 ui.checkbox(&mut form.fire_first, "1ª");
                 ui.checkbox(&mut form.fire_second, "2ª");
@@ -587,10 +591,16 @@ impl GuiApp {
         }
 
         ui.label(
-            RichText::new(if magnetic {
-                "placa magnética: SnapKey vai por 0x65; MDS fica indisponível com o motivo do codec"
+            RichText::new(if crate::debug::enabled() {
+                if magnetic {
+                    "placa magnética: SnapKey vai por 0x65; MDS fica indisponível com o motivo do codec"
+                } else {
+                    "placa não magnética: o grupo vai por dois slots do keymap (0x0A)"
+                }
+            } else if magnetic {
+                "placa magnética: SnapKey usa a via magnética; MDS fica indisponível nesta placa"
             } else {
-                "placa não magnética: o grupo vai por dois slots do keymap (0x0A)"
+                "placa não magnética: o grupo ocupa dois valores de tecla"
             })
             .size(theme.type_scale.small)
             .color(if magnetic { p.warn } else { p.text_muted }),

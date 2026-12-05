@@ -74,7 +74,7 @@ pub fn safe_reset_path(debug: bool) -> &'static str {
     }
     "o caminho seguro é por tecla e por preset: \"Restaurar tecla\" no formulário \
      avançado devolve uma tecla ao padrão com releitura comparada, e os presets e \
-     esquemas nomeados reaplicam valores lidos, um frame por campo"
+     esquemas nomeados reaplicam valores lidos, um valor por vez"
 }
 
 /// Nome do arquivo XDG que liga o app na sessão.

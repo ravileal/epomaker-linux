@@ -43,7 +43,13 @@ pub fn playback_slot(mode: PlaybackMode, index: u8) -> Result<[u8; 4], String> {
         index,
     }
     .encode_checked()
-    .map_err(|error| format!("o codec recusou o slot 0x09: {error}"))
+    .map_err(|error| {
+        if crate::debug::enabled() {
+            format!("o codec recusou o slot 0x09: {error}")
+        } else {
+            format!("o codec recusou o modo de reprodução: {error}")
+        }
+    })
 }
 
 /// O mesmo slot a partir do byte cru (0..=2). `3` é recusado aqui, antes de
@@ -125,7 +131,10 @@ pub fn unreleased_warning(kind: &epomaker_backup::macro_balance::MacroBalanceKin
 }
 
 /// `Press event` / `Release event` / delay, o rótulo de cada passo do macro.
-pub fn event_label(event: &royuan_codec::macro_edit::MacroEvent) -> String {
+///
+/// `debug` picks the wire spelling: the diagnostic mode prints the modifier
+/// bitmask in hex, the product mode names the held modifiers.
+pub fn event_label(event: &royuan_codec::macro_edit::MacroEvent, debug: bool) -> String {
     use royuan_codec::macro_edit::MacroEvent;
     match event {
         MacroEvent::Key {
@@ -138,7 +147,11 @@ pub fn event_label(event: &royuan_codec::macro_edit::MacroEvent) -> String {
             let verb = if *down { "pressionar" } else { "soltar" };
             let mut text = format!("{verb} {name}");
             if *mods != 0 {
-                text.push_str(&format!(" (mods 0x{mods:02x})"));
+                if debug {
+                    text.push_str(&format!(" (mods 0x{mods:02x})"));
+                } else {
+                    text.push_str(&format!(" (com {})", modifier_names(*mods)));
+                }
             }
             if *delay_ms != 0 {
                 text.push_str(&format!(" · esperar {delay_ms} ms"));
@@ -147,6 +160,27 @@ pub fn event_label(event: &royuan_codec::macro_edit::MacroEvent) -> String {
         }
         MacroEvent::Delay { ms } => format!("esperar {ms} ms"),
     }
+}
+
+/// The held modifiers by name, in HID bit order (`0x01` .. `0x80`). Unknown
+/// bits are dropped: the product line never names a byte value.
+fn modifier_names(mods: u8) -> String {
+    let names: [(u8, &str); 8] = [
+        (0x01, "Ctrl"),
+        (0x02, "Shift"),
+        (0x04, "Alt"),
+        (0x08, "Gui"),
+        (0x10, "Ctrl direito"),
+        (0x20, "Shift direito"),
+        (0x40, "Alt direito"),
+        (0x80, "Gui direito"),
+    ];
+    names
+        .iter()
+        .filter(|(bit, _)| mods & *bit != 0)
+        .map(|(_, name)| *name)
+        .collect::<Vec<_>>()
+        .join(" + ")
 }
 
 /// O conjunto de macros é o "scheme" do fornecedor: uma gravação conferida
@@ -608,7 +642,11 @@ impl GuiApp {
             if ui
                 .add_enabled(
                     self.advanced && self.job.is_none(),
-                    egui::Button::new("Exemplo local (fixture)"),
+                    egui::Button::new(if debug {
+                        "Exemplo local (fixture)"
+                    } else {
+                        "Exemplo local"
+                    }),
                 )
                 .on_disabled_hover_text("ligue \"avançado\" para abrir o exemplo de edição")
                 .clicked()
@@ -655,11 +693,13 @@ impl GuiApp {
                 ),
             };
             for skip in self.pages.macro_page.macro_skipped.clone() {
-                ui.label(
-                    RichText::new(format!("slot não decodificado · {skip}"))
-                        .small()
-                        .color(p.warn),
-                );
+                if debug {
+                    ui.label(
+                        RichText::new(format!("slot não decodificado · {skip}"))
+                            .small()
+                            .color(p.warn),
+                    );
+                }
             }
 
             if !self.pages.macro_page.macro_rows.is_empty() {
@@ -945,10 +985,15 @@ impl GuiApp {
                     );
                 }
                 ui.label(
-                    RichText::new(format!(
-                        "o save envia {} bytes e confere relendo o slot; o resto do slot não é tocado",
-                        draft.sent_bytes()
-                    ))
+                    RichText::new(if debug {
+                        format!(
+                            "o save envia {} bytes e confere relendo o slot; o resto do slot não é tocado",
+                            draft.sent_bytes()
+                        )
+                    } else {
+                        "o save grava o macro no slot e confere relendo; o resto do slot não é tocado"
+                            .to_string()
+                    })
                     .small()
                     .color(p.text_muted),
                 );
@@ -966,7 +1011,12 @@ impl GuiApp {
                 }
                 // Rótulo de cada passo (o "Press event" do fornecedor), na
                 // ordem em que vai para o fio.
-                let events: Vec<String> = draft.macro_.events.iter().map(event_label).collect();
+                let events: Vec<String> = draft
+                    .macro_
+                    .events
+                    .iter()
+                    .map(|event| event_label(event, debug))
+                    .collect();
                 if !events.is_empty() {
                     let shown = events.len().min(8);
                     let mut line = events[..shown].join(" · ");
@@ -979,20 +1029,22 @@ impl GuiApp {
                             .color(p.text_muted),
                     );
                 }
-                egui::CollapsingHeader::new(format!(
-                    "frames de página ({} · header [0x0B, slot, page, 56, last, 0, 0, ck])",
-                    draft.frames.len()
-                ))
-                .default_open(true)
-                .show(ui, |ui| {
-                    for (page, head) in draft.head_hexes().iter().enumerate() {
-                        ui.label(
-                            RichText::new(format!("página {page}: {head} …"))
-                                .monospace()
-                                .small(),
-                        );
-                    }
-                });
+                if debug {
+                    egui::CollapsingHeader::new(format!(
+                        "frames de página ({} · header [0x0B, slot, page, 56, last, 0, 0, ck])",
+                        draft.frames.len()
+                    ))
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        for (page, head) in draft.head_hexes().iter().enumerate() {
+                            ui.label(
+                                RichText::new(format!("página {page}: {head} …"))
+                                    .monospace()
+                                    .small(),
+                            );
+                        }
+                    });
+                }
             }
 
             // Modo de reprodução: o byte 1 do slot 0x09 que liga a tecla a este
@@ -1001,8 +1053,12 @@ impl GuiApp {
             {
                 ui.add_space(6.0);
                 ui.label(
-                    RichText::new("Modo de reprodução (byte 1 do slot 0x09)")
-                        .size(theme.type_scale.body),
+                    RichText::new(if debug {
+                        "Modo de reprodução (byte 1 do slot 0x09)"
+                    } else {
+                        "Modo de reprodução"
+                    })
+                    .size(theme.type_scale.body),
                 );
                 let mut playback = editor.playback;
                 let mut picked = false;
@@ -1024,15 +1080,17 @@ impl GuiApp {
                 }
                 match playback_slot(playback, editor.slot as u8) {
                     Ok(bytes) => {
-                        ui.label(
-                            RichText::new(format!(
-                                "slot 09  {:02x} {:02x} {:02x} {:02x}",
-                                bytes[0], bytes[1], bytes[2], bytes[3]
-                            ))
-                            .monospace()
-                            .size(theme.type_scale.small)
-                            .color(p.text),
-                        );
+                        if debug {
+                            ui.label(
+                                RichText::new(format!(
+                                    "slot 09  {:02x} {:02x} {:02x} {:02x}",
+                                    bytes[0], bytes[1], bytes[2], bytes[3]
+                                ))
+                                .monospace()
+                                .size(theme.type_scale.small)
+                                .color(p.text),
+                            );
+                        }
                     }
                     Err(error) => {
                         ui.label(
@@ -1043,9 +1101,13 @@ impl GuiApp {
                     }
                 }
                 ui.label(
-                    RichText::new(PRESS_TO_PLAY_ALIAS)
-                        .size(theme.type_scale.micro)
-                        .color(p.text_muted),
+                    RichText::new(if debug {
+                        PRESS_TO_PLAY_ALIAS
+                    } else {
+                        "Press to Play é o alias do modo press: o mesmo modo, não um modo separado"
+                    })
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
                 );
                 let selected = self.pages.keyboard.selected_slot;
                 let mut bind = false;
@@ -1054,10 +1116,13 @@ impl GuiApp {
                         selected.is_some(),
                         egui::Button::new("Usar esta ligação na tecla selecionada"),
                     )
-                    .on_hover_text(
+                    .on_hover_text(if debug {
                         "põe o slot 0x09 no rascunho da tecla; o Confirmar da aba Teclado \
-                         grava o byte 1 com este modo",
-                    )
+                         grava o byte 1 com este modo"
+                    } else {
+                        "põe a ligação no rascunho da tecla; o Confirmar da aba Teclado grava o \
+                         modo escolhido"
+                    })
                     .on_disabled_hover_text("selecione a tecla na aba Teclado primeiro")
                     .clicked()
                 {
@@ -1071,12 +1136,21 @@ impl GuiApp {
                         };
                         self.note(
                             true,
-                            format!(
-                                "tecla {slot} recebeu a ligação ao macro {} no modo {}; \
-                                 confirme na aba Teclado para gravar o slot 0x09",
-                                editor.slot,
-                                playback_label(playback)
-                            ),
+                            if debug {
+                                format!(
+                                    "tecla {slot} recebeu a ligação ao macro {} no modo {}; \
+                                     confirme na aba Teclado para gravar o slot 0x09",
+                                    editor.slot,
+                                    playback_label(playback)
+                                )
+                            } else {
+                                format!(
+                                    "tecla {slot} recebeu a ligação ao macro {} no modo {}; \
+                                     confirme na aba Teclado para gravar",
+                                    editor.slot,
+                                    playback_label(playback)
+                                )
+                            },
                         );
                     }
                 }
@@ -1115,7 +1189,11 @@ impl GuiApp {
                     .on_disabled_hover_text(if self.is_demo() {
                         "modo demonstração: nenhuma placa conectada"
                     } else if !gen2 {
-                        "esta versão salva com as páginas do gen2 (0x0B)"
+                        if crate::debug::enabled() {
+                            "esta versão salva com as páginas do gen2 (0x0B)"
+                        } else {
+                            "esta versão do teclado não aceita gravação de macro"
+                        }
                     } else {
                         "precisa de um texto válido, de avançado ligado e de uma placa gen2"
                     })
@@ -1166,6 +1244,7 @@ impl GuiApp {
     pub(crate) fn macro_outcome_ui(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
+        let debug = crate::debug::enabled();
         let Some((slot, outcome)) = self.pages.macro_page.macro_outcome.clone() else {
             return;
         };
@@ -1179,16 +1258,24 @@ impl GuiApp {
         match &outcome.verdict {
             Verdict::Simulated => {
                 ui.label(
-                    RichText::new("dry-run: nenhuma página foi enviada; os frames estão acima")
-                        .color(p.accent_text),
+                    RichText::new(if debug {
+                        "dry-run: nenhuma página foi enviada; os frames estão acima"
+                    } else {
+                        "nada foi enviado: este teste deixa a placa intacta"
+                    })
+                    .color(p.accent_text),
                 );
             }
             Verdict::Landed => {
                 ui.label(
-                    RichText::new(format!(
-                        "read-back confere: {} página(s) enviadas, {} bytes relidos",
-                        outcome.sent, outcome.compared
-                    ))
+                    RichText::new(if debug {
+                        format!(
+                            "read-back confere: {} página(s) enviadas, {} bytes relidos",
+                            outcome.sent, outcome.compared
+                        )
+                    } else {
+                        "releitura confere: o macro foi gravado na placa".to_string()
+                    })
                     .color(p.ok),
                 );
             }
@@ -1201,14 +1288,16 @@ impl GuiApp {
                         .strong()
                         .color(p.danger),
                 );
-                ui.label(
-                    RichText::new(format!(
-                        "byte {offset}: esperado {expected:02x}, lido {got:02x} ({} páginas enviadas)",
-                        outcome.sent
-                    ))
-                    .monospace()
-                    .small(),
-                );
+                if debug {
+                    ui.label(
+                        RichText::new(format!(
+                            "byte {offset}: esperado {expected:02x}, lido {got:02x} ({} páginas enviadas)",
+                            outcome.sent
+                        ))
+                        .monospace()
+                        .small(),
+                    );
+                }
             }
             Verdict::Canceled => {
                 ui.label(RichText::new("cancelado; nada foi confirmado").color(p.warn));
@@ -1217,7 +1306,7 @@ impl GuiApp {
                 ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
             }
         }
-        if !outcome.read_back.is_empty() && outcome.verdict != Verdict::Simulated {
+        if debug && !outcome.read_back.is_empty() && outcome.verdict != Verdict::Simulated {
             let head: Vec<String> = outcome
                 .read_back
                 .iter()
@@ -1302,12 +1391,29 @@ mod tests {
 
     #[test]
     fn the_press_and_release_events_have_a_pt_br_label() {
-        let press = event_label(&MacroEvent::press(0x04));
+        let press = event_label(&MacroEvent::press(0x04), true);
         assert!(press.starts_with("pressionar"), "{press}");
-        let release = event_label(&MacroEvent::release(0x04));
+        let release = event_label(&MacroEvent::release(0x04), true);
         assert!(release.starts_with("soltar"), "{release}");
-        let delay = event_label(&MacroEvent::delay(30));
+        let delay = event_label(&MacroEvent::delay(30), true);
         assert_eq!(delay, "esperar 30 ms");
+    }
+
+    /// The same event in the clean UI names the modifier and never prints the
+    /// bitmask; the diagnostic mode keeps the byte.
+    #[test]
+    fn the_clean_event_label_names_modifiers_without_hex() {
+        let held = MacroEvent::Key {
+            usage: 0x06,
+            mods: 0x01,
+            down: true,
+            delay_ms: 0,
+        };
+        let clean = event_label(&held, false);
+        assert!(clean.contains("com Ctrl"), "{clean}");
+        assert!(!clean.contains("0x"), "{clean}");
+        let debug = event_label(&held, true);
+        assert!(debug.contains("mods 0x01"), "{debug}");
     }
 
     #[test]

@@ -27,15 +27,16 @@ impl Default for KeyTestPage {
 
 impl KeyTestPage {
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui, ctx: &RawTestContext) {
-        self.page.ui(
-            ui,
-            ctx,
-            "Teste de teclado",
+        let intro = if crate::debug::enabled() {
             "Pressione uma tecla na placa e veja o evento cru: posição física, código evdev, \
              ação, o perfil selecionado e o instante do kernel. Esta página não monta frame, não \
-             abre o transporte de escrita e não tem botão de enviar.",
-            "Escutar teclado",
-        );
+             abre o transporte de escrita e não tem botão de enviar."
+        } else {
+            "Pressione uma tecla na placa e veja o evento cru: posição física, código evdev, \
+             ação, o perfil selecionado e o instante do kernel. Esta página não envia nada para \
+             a placa e não tem botão de enviar."
+        };
+        self.page.ui(ui, ctx, "Teste de teclado", intro, "Escutar teclado");
         self.counters(ui, ctx);
     }
 

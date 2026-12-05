@@ -217,13 +217,18 @@ pub fn dks_range() -> (f32, f32, f32) {
 /// Cartão do editor DKS. Devolve `true` quando o rascunho mudou.
 pub fn dks_card(ui: &mut egui::Ui, theme: &Theme, draft: &mut DksDraft) -> bool {
     let p = theme.palette;
+    let debug = crate::debug::enabled();
     let mut changed = false;
     let mut error = None;
     widgets::card(
         ui,
         theme,
         "DKS de quatro funções",
-        Some("tabela magnética de 16 bytes: quatro limiares e quatro ações"),
+        Some(if debug {
+            "tabela magnética de 16 bytes: quatro limiares e quatro ações"
+        } else {
+            "quatro limiares e quatro ações"
+        }),
         |ui| {
             ui.horizontal(|ui| {
                 ui.label(
@@ -300,10 +305,12 @@ pub fn dks_card(ui: &mut egui::Ui, theme: &Theme, draft: &mut DksDraft) -> bool 
                                 changed = true;
                             }
                             for (code, name) in dks_actions() {
-                                if ui
-                                    .selectable_label(current == code, format!("{name} ({code:#04x})"))
-                                    .clicked()
-                                {
+                                let label = if debug {
+                                    format!("{name} ({code:#04x})")
+                                } else {
+                                    name.to_string()
+                                };
+                                if ui.selectable_label(current == code, label).clicked() {
                                     draft.set_action(level, code);
                                     changed = true;
                                 }
@@ -313,14 +320,17 @@ pub fn dks_card(ui: &mut egui::Ui, theme: &Theme, draft: &mut DksDraft) -> bool 
             }
             match draft.build() {
                 Ok(profile) => {
-                    let entry = profile.encode();
-                    let hex: Vec<String> = entry.iter().map(|byte| format!("{byte:02x}")).collect();
-                    ui.label(
-                        RichText::new(format!("entrada de 16 bytes: {}", hex.join(" ")))
-                            .monospace()
-                            .size(theme.type_scale.micro)
-                            .color(p.text_muted),
-                    );
+                    if debug {
+                        let entry = profile.encode();
+                        let hex: Vec<String> =
+                            entry.iter().map(|byte| format!("{byte:02x}")).collect();
+                        ui.label(
+                            RichText::new(format!("entrada de 16 bytes: {}", hex.join(" ")))
+                                .monospace()
+                                .size(theme.type_scale.micro)
+                                .color(p.text_muted),
+                        );
+                    }
                 }
                 Err(refusal) => {
                     error = Some(refusal);

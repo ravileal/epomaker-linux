@@ -940,7 +940,14 @@ impl GuiApp {
             return;
         };
         if !board.is_keyboard() {
-            self.note(false, "esta placa não é um teclado gen2/yc500; não há curso a ler");
+            self.note(
+                false,
+                if crate::debug::enabled() {
+                    "esta placa não é um teclado gen2/yc500; não há curso a ler"
+                } else {
+                    "esta placa não é um teclado com curso por tecla; não há curso a ler"
+                },
+            );
             return;
         }
         if self.is_demo() {
@@ -985,13 +992,26 @@ impl GuiApp {
             return;
         };
         let Some(family) = board.family_key.and_then(royuan_family) else {
-            self.note(false, "esta placa não fala gen2/yc500; RT stab fica fora");
+            self.note(
+                false,
+                if crate::debug::enabled() {
+                    "esta placa não fala gen2/yc500; RT stab fica fora"
+                } else {
+                    "esta placa não oferece RT stab; o controle fica fora"
+                },
+            );
             return;
         };
         if family != Family::Gen2 {
-            let text = "RT stab/anti-toque são bytes do SET_KBOPTION 0x09, que só o gen2 \
-                        define; no yc500 use o preset de sensibilidade (0x1D)"
-                .to_string();
+            let text = if crate::debug::enabled() {
+                "RT stab/anti-toque são bytes do SET_KBOPTION 0x09, que só o gen2 \
+                 define; no yc500 use o preset de sensibilidade (0x1D)"
+                    .to_string()
+            } else {
+                "RT stab e anti-toque são opções do teclado que esta placa não define; \
+                 use o preset de sensibilidade"
+                    .to_string()
+            };
             self.pages.calibration.control_error = Some(text.clone());
             self.note(false, text);
             return;
@@ -1057,7 +1077,14 @@ impl GuiApp {
             return;
         };
         let Some(family) = board.family_key.and_then(royuan_family) else {
-            self.note(false, "esta placa não fala gen2/yc500; modo de sensibilidade fica fora");
+            self.note(
+                false,
+                if crate::debug::enabled() {
+                    "esta placa não fala gen2/yc500; modo de sensibilidade fica fora"
+                } else {
+                    "esta placa não oferece modo de sensibilidade; o controle fica fora"
+                },
+            );
             return;
         };
         if family != Family::Yc500 {
@@ -1098,7 +1125,14 @@ impl GuiApp {
             return;
         };
         let Some(family) = board.family_key.and_then(royuan_family) else {
-            self.note(false, "esta placa não fala gen2/yc500; não há bloco KBOPTION para ler");
+            self.note(
+                false,
+                if crate::debug::enabled() {
+                    "esta placa não fala gen2/yc500; não há bloco KBOPTION para ler"
+                } else {
+                    "esta placa não oferece opções do teclado para ler"
+                },
+            );
             return;
         };
         if self.is_demo() {
@@ -1138,7 +1172,14 @@ impl GuiApp {
             return;
         };
         let Some(family) = board.family_key.and_then(royuan_family) else {
-            self.note(false, "esta placa não fala gen2/yc500; sensibilidade fica fora");
+            self.note(
+                false,
+                if crate::debug::enabled() {
+                    "esta placa não fala gen2/yc500; sensibilidade fica fora"
+                } else {
+                    "esta placa não oferece sensibilidade; o controle fica fora"
+                },
+            );
             return;
         };
         let dry_run = self.dry_run || self.is_demo();

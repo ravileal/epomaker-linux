@@ -338,7 +338,13 @@ pub(crate) fn declared_stage_count(view: &MouseView) -> Option<u8> {
 /// honest "not read" when the field was refused.
 pub(crate) fn stage_count_label(view: &MouseView) -> String {
     match declared_stage_count(view) {
-        Some(count) => format!("estágios do modelo: {count} de 8 (byte 3 do bloco lido)"),
+        Some(count) => {
+            if crate::debug::enabled() {
+                format!("estágios do modelo: {count} de 8 (byte 3 do bloco lido)")
+            } else {
+                format!("estágios do modelo: {count} de 8")
+            }
+        }
         None => "estágios do modelo: — (DPI ainda não lido)".to_string(),
     }
 }
@@ -1309,13 +1315,20 @@ impl GuiApp {
         let theme = self.theme;
         let p = theme.palette;
         ui.label(
-            RichText::new(
+            RichText::new(if debug {
                 "DPI (até 8 estágios), taxa de polling, resposta da tecla, \
                  sincronia de movimento, ajuste de ângulo, tiro contínuo, altura de \
                  desligamento, debounce, liberação da roda, correção de linha, controle de \
                  ondulação, modo de resposta máxima, LED do receptor e perfil onboard. Cada \
-                 escrita: um GET do bloco, um frame, 100 ms, releitura e comparação.",
-            )
+                 escrita: um GET do bloco, um frame, 100 ms, releitura e comparação."
+            } else {
+                "DPI (até 8 estágios), taxa de polling, resposta da tecla, \
+                 sincronia de movimento, ajuste de ângulo, tiro contínuo, altura de \
+                 desligamento, debounce, liberação da roda, correção de linha, controle de \
+                 ondulação, modo de resposta máxima, LED do receptor e perfil onboard. Cada \
+                 escrita relê o bloco antes e depois, para não gravar um valor diferente do \
+                 que você escolheu."
+            })
             .small()
             .color(p.text_muted),
         );
@@ -1536,7 +1549,7 @@ impl GuiApp {
                 );
             }
         });
-        if self.pages.mouse.reset_note.is_some() {
+        if self.pages.mouse.reset_note.is_some() && crate::debug::enabled() {
             egui::CollapsingHeader::new(RichText::new(format!(
                 "campos mantidos no padrão do sensor ({})",
                 SENSOR_FIELDS.len()
@@ -1596,7 +1609,7 @@ impl GuiApp {
                 }),
         );
         ui.label(
-            RichText::new(crate::mouse_guide::pointer_defaults_line())
+            RichText::new(crate::mouse_guide::pointer_defaults_line(crate::debug::enabled()))
                 .size(theme.type_scale.micro)
                 .color(p.text_faint),
         );
@@ -2101,12 +2114,15 @@ impl GuiApp {
                     Field::True8k,
                 );
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut view.draft.true_8k, "ligado")
-                        .on_hover_text(crate::mouse_guide::MAX_PERFORMANCE_HELP);
+                    ui.checkbox(&mut view.draft.true_8k, "ligado").on_hover_text(
+                        crate::mouse_guide::max_performance_help(crate::debug::enabled()),
+                    );
                     ui.label(
-                        RichText::new(crate::mouse_guide::MAX_PERFORMANCE_HELP)
-                            .size(theme.type_scale.micro)
-                            .color(p.text_muted),
+                        RichText::new(crate::mouse_guide::max_performance_help(
+                            crate::debug::enabled(),
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
                     );
                 });
                 ui.label(

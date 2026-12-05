@@ -3174,6 +3174,7 @@ impl LightPage {
         request: &mut Option<LightRequest>,
     ) {
         let p = theme.palette;
+        let debug = crate::debug::enabled();
         let lock = power_save_lock(self.power_save.as_ref());
         let availability = self.layer_availability();
         let layer_enabled = availability.plan_enabled(board.is_some());
@@ -3200,10 +3201,17 @@ impl LightPage {
             {
                 *request = Some(LightRequest::PlanLayer);
             }
-            let note = if app_dry_run || self.draft.dry_run {
-                "dry-run: o plano mostra o frame; o Confirmar abre aqui, sem sair da tela"
-            } else {
-                "o plano mostra o frame; o Confirmar abre aqui, sem sair da tela"
+            let note = match (debug, app_dry_run || self.draft.dry_run) {
+                (true, true) => {
+                    "dry-run: o plano mostra o frame; o Confirmar abre aqui, sem sair da tela"
+                }
+                (true, false) => "o plano mostra o frame; o Confirmar abre aqui, sem sair da tela",
+                (false, true) => {
+                    "prévia: nada é enviado; o Confirmar abre aqui, sem sair da tela"
+                }
+                (false, false) => {
+                    "o plano mostra o que será enviado; o Confirmar abre aqui, sem sair da tela"
+                }
             };
             ui.label(
                 RichText::new(note)

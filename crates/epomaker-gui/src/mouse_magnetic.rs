@@ -1155,17 +1155,22 @@ impl GuiApp {
                 .color(p.text),
         );
         ui.label(
-            RichText::new(
+            RichText::new(if crate::debug::enabled() {
                 "0x9F lê o bloco inteiro; 0x42..0x48 escrevem um nível por lado. \
-                 Press 1..=10, release 0..=9 com release <= press-1, RT 1..=5, háptico 0..=5.",
-            )
+                 Press 1..=10, release 0..=9 com release <= press-1, RT 1..=5, háptico 0..=5."
+            } else {
+                "Leitura do bloco magnético inteiro; a escrita muda um nível por lado. \
+                 Press 1..=10, release 0..=9 com release <= press-1, RT 1..=5, háptico 0..=5."
+            })
             .size(theme.type_scale.small)
             .color(p.text_muted),
         );
         ui.label(
-            RichText::new(crate::mouse_guide::TOP_DEAD_ZONE_ABSENT)
-                .size(theme.type_scale.micro)
-                .color(p.text_faint),
+            RichText::new(crate::mouse_guide::top_dead_zone_absent(
+                crate::debug::enabled(),
+            ))
+            .size(theme.type_scale.micro)
+            .color(p.text_faint),
         );
         let mut read_clicked = false;
         ui.horizontal_wrapped(|ui| {
@@ -1215,7 +1220,8 @@ impl GuiApp {
                 .empty_reason
                 .clone()
                 .unwrap_or_else(|| {
-                    "nada lido ainda: o cartão não mostra nível nenhum antes do 0x9F".to_string()
+                    "nada lido ainda: o cartão não mostra nível nenhum antes da primeira leitura"
+                        .to_string()
                 });
             ui.add_space(4.0);
             ui.label(

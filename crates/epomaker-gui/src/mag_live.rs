@@ -126,7 +126,7 @@ impl TravelLive {
             ),
             None => format!(
                 "{}: nenhum toque medido ainda · o evdev só entrega o bit do botão; a \
-                 profundidade em mm vem do bloco 0x9F, não deste fluxo",
+                 profundidade analógica vem da leitura do bloco magnético, não deste fluxo",
                 part_name(part)
             ),
         }

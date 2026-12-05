@@ -211,8 +211,12 @@ pub fn line_for_verdict(
 }
 
 /// The catalogue card under the magnetic table: the five vendor messages and
-/// what each one means here.
+/// what each one means here. Diagnostic only: the vendor's message names and
+/// the wire vocabulary belong behind the gate.
 pub fn card(ui: &mut Ui, theme: &Theme, last: Option<(Tone, String)>) {
+    if !crate::debug::enabled() {
+        return;
+    }
     let p = theme.palette;
     widgets::card(
         ui,

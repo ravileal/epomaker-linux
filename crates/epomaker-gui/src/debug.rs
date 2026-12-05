@@ -123,6 +123,16 @@ pub const PAGE_LEGENDS: &[PageLegends] = &[
         legends: &["dry-run padrão"],
     },
     PageLegends {
+        page: "macro",
+        legends: &[
+            "frames de página (1 · header [0x0B",
+            "0b 00 00 38",
+            "Modo de reprodução (byte 1 do slot 0x09)",
+            "slot 09",
+            "Press to Play é o alias do modo press (`MacroMode",
+        ],
+    },
+    PageLegends {
         page: "sobre",
         legends: &[
             "os detalhes técnicos que a sidebar não mostra",

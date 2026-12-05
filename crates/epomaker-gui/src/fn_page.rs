@@ -582,9 +582,13 @@ impl GuiApp {
                     }
                     None => {
                         ui.label(
-                            RichText::new("nenhuma leitura de 0x90 nesta sessão")
-                                .small()
-                                .color(p.text_muted),
+                            RichText::new(if crate::debug::enabled() {
+                                "nenhuma leitura de 0x90 nesta sessão"
+                            } else {
+                                "nenhuma camada Fn lida nesta sessão"
+                            })
+                            .small()
+                            .color(p.text_muted),
                         );
                     }
                 }

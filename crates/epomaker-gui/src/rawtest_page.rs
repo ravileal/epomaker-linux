@@ -141,12 +141,15 @@ impl RawTestPage {
 
         ui.add_space(theme.spacing.md);
         ui.label(
-            RichText::new(
+            RichText::new(if crate::debug::enabled() {
                 "Somente leitura: o nó evdev é aberto O_RDONLY e nunca é agarrado, então o \
                  teclado continua servindo ao sistema. A camada mostrada é o perfil selecionado \
                  na barra do topo — o evento cru do kernel não carrega camada. Ao sair da \
-                 página, a escuta para.",
-            )
+                 página, a escuta para."
+            } else {
+                "Somente leitura: o teclado continua servindo ao sistema. A camada mostrada é o \
+                 perfil selecionado na barra do topo. Ao sair da página, a escuta para."
+            })
             .size(theme.type_scale.micro)
             .color(p.text_faint),
         );

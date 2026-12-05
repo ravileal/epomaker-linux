@@ -72,23 +72,20 @@ impl GuiApp {
                     .num_columns(2)
                     .spacing([24.0, 8.0])
                     .show(ui, |ui| {
-                        let rows = [
-                            ("versão do app", env!("CARGO_PKG_VERSION")),
-                            ("interface", "egui 0.31 + eframe (glow)"),
-                            ("fonte de UI", theme.fonts.ui),
-                            (
+                        let mut rows: Vec<(&str, &str)> =
+                            vec![("versão do app", env!("CARGO_PKG_VERSION"))];
+                        if debug {
+                            rows.push(("interface", "egui 0.31 + eframe (glow)"));
+                            rows.push(("fonte de UI", theme.fonts.ui));
+                            rows.push((
                                 "paleta",
-                                if debug {
-                                    "tema claro do app oficial (re/analysis/ui/DESIGN.md)"
-                                } else {
-                                    "tema claro do app oficial"
-                                },
-                            ),
-                            (
-                                "caminho verificado",
-                                "uma tecla por vez, com releitura comparada",
-                            ),
-                        ];
+                                "tema claro do app oficial (re/analysis/ui/DESIGN.md)",
+                            ));
+                        }
+                        rows.push((
+                            "caminho verificado",
+                            "uma tecla por vez, com releitura comparada",
+                        ));
                         for (key, value) in rows {
                             ui.label(
                                 RichText::new(key)
@@ -374,18 +371,25 @@ impl GuiApp {
                     );
                 }
                 ui.add_space(theme.spacing.sm);
-                for line in [
-                    crate::sysmenu::TRAY_ABSENT,
-                    crate::sysmenu::PREVIEW_STATES_ABSENT,
-                    crate::sysmenu::factory_reset_refused(debug),
-                ] {
-                    ui.label(
-                        RichText::new(line)
-                            .size(theme.type_scale.micro)
-                            .color(p.warn),
-                    );
-                    ui.add_space(4.0);
+                if debug {
+                    for line in [
+                        crate::sysmenu::TRAY_ABSENT,
+                        crate::sysmenu::PREVIEW_STATES_ABSENT,
+                    ] {
+                        ui.label(
+                            RichText::new(line)
+                                .size(theme.type_scale.micro)
+                                .color(p.warn),
+                        );
+                        ui.add_space(4.0);
+                    }
                 }
+                ui.label(
+                    RichText::new(crate::sysmenu::factory_reset_refused(debug))
+                        .size(theme.type_scale.micro)
+                        .color(p.warn),
+                );
+                ui.add_space(4.0);
                 ui.label(
                     RichText::new(crate::sysmenu::safe_reset_path(debug))
                         .size(theme.type_scale.micro)

@@ -1842,12 +1842,15 @@ impl GuiApp {
                         .strong(),
                 );
                 ui.label(
-                    RichText::new(
+                    RichText::new(if debug {
                         "Vincula o clique esquerdo ou direito a um dos 16 botões (teclas) do \
                          mouse. O frame é o do backend: `ButtonFunction::Left` = \
                          `01 00 F0 00`, `ButtonFunction::Right` = `01 00 F1 00` \
-                         (keymapper rN). O botão escolhido na tabela acima é o alvo.",
-                    )
+                         (keymapper rN). O botão escolhido na tabela acima é o alvo."
+                    } else {
+                        "Vincula o clique esquerdo ou direito a um dos 16 botões (teclas) do \
+                         mouse. O botão escolhido na tabela acima é o alvo."
+                    })
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
@@ -1874,12 +1877,16 @@ impl GuiApp {
                 match click_assist::click_bind(profile, current as u8, side) {
                     Ok(frame) => {
                         ui.label(
-                            RichText::new(format!(
-                                "{} no {} · frame {}",
-                                side.label(),
-                                button_name(current),
-                                frame::hex(&frame[..12])
-                            ))
+                            RichText::new(if debug {
+                                format!(
+                                    "{} no {} · frame {}",
+                                    side.label(),
+                                    button_name(current),
+                                    frame::hex(&frame[..12])
+                                )
+                            } else {
+                                format!("{} no {}", side.label(), button_name(current))
+                            })
                             .monospace()
                             .size(theme.type_scale.micro)
                             .color(p.text_muted),
@@ -1927,14 +1934,23 @@ impl GuiApp {
                         .strong(),
                 );
                 ui.label(
-                    RichText::new(format!(
-                        "O vínculo botão→macro existe no codec: `ButtonFunction::Macro` grava \
-                         `09 modo idLo idHi` (keymapper rN). O id é o da macro da aba Macro, \
-                         limitado a 0..={} (macro_slots::MACRO_ID_MAX); o modo é 0 repeat, \
-                         1 always ou 2 release. Id/modo fora da faixa é recusado com erro \
-                         tipado, nunca arredondado.",
-                        ch585_codec::macro_slots::MACRO_ID_MAX
-                    ))
+                    RichText::new(if debug {
+                        format!(
+                            "O vínculo botão→macro existe no codec: `ButtonFunction::Macro` grava \
+                             `09 modo idLo idHi` (keymapper rN). O id é o da macro da aba Macro, \
+                             limitado a 0..={} (macro_slots::MACRO_ID_MAX); o modo é 0 repeat, \
+                             1 always ou 2 release. Id/modo fora da faixa é recusado com erro \
+                             tipado, nunca arredondado.",
+                            ch585_codec::macro_slots::MACRO_ID_MAX
+                        )
+                    } else {
+                        format!(
+                            "Liga o botão a uma macro criada na aba Macro, com id de 0 a {}. O \
+                             modo é repeat (repete enquanto segura), always ou release (dispara ao \
+                             soltar); id ou modo fora da faixa é recusado.",
+                            ch585_codec::macro_slots::MACRO_ID_MAX
+                        )
+                    })
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
@@ -1976,16 +1992,28 @@ impl GuiApp {
                 match preview {
                     Ok(frame) => {
                         ui.label(
-                            RichText::new(format!(
-                                "macro {id} ({}) no {} · frame {}",
-                                match mode {
-                                    0 => "repeat",
-                                    1 => "always",
-                                    _ => "release",
-                                },
-                                button_name(current),
-                                frame::hex(&frame[..12])
-                            ))
+                            RichText::new(if debug {
+                                format!(
+                                    "macro {id} ({}) no {} · frame {}",
+                                    match mode {
+                                        0 => "repeat",
+                                        1 => "always",
+                                        _ => "release",
+                                    },
+                                    button_name(current),
+                                    frame::hex(&frame[..12])
+                                )
+                            } else {
+                                format!(
+                                    "macro {id} ({}) no {}",
+                                    match mode {
+                                        0 => "repeat",
+                                        1 => "always",
+                                        _ => "release",
+                                    },
+                                    button_name(current)
+                                )
+                            })
                             .monospace()
                             .size(theme.type_scale.micro)
                             .color(p.text_muted),

@@ -87,13 +87,24 @@ pub fn published_default_dpi(_vendor_id: u16, _product_id: u16) -> Option<Vec<u3
 /// o operador não pediu.
 pub fn reset_dpi(defaults: Option<&[u32]>, scope: &DpiScope) -> DpiReset {
     let Some(defaults) = defaults else {
+        let reason = if crate::debug::enabled() {
+            DPI_DEFAULT_NOT_PUBLISHED.to_string()
+        } else {
+            "o reset do fornecedor reescreve a lista pelo padrão do modelo, e o registro \
+             deste par não publica essa lista"
+                .to_string()
+        };
         return DpiReset::Declared {
-            reason: format!("{DPI_DEFAULT_NOT_PUBLISHED}; nenhum valor foi inventado"),
+            reason: format!("{reason}; nenhum valor foi inventado"),
         };
     };
     if defaults.is_empty() {
         return DpiReset::Declared {
-            reason: "o `defaultDPI` do modelo veio vazio; nada foi aplicado".to_string(),
+            reason: if crate::debug::enabled() {
+                "o `defaultDPI` do modelo veio vazio; nada foi aplicado".to_string()
+            } else {
+                "a lista de padrões do modelo veio vazia; nada foi aplicado".to_string()
+            },
         };
     }
     let mut stages = Vec::with_capacity(defaults.len());
@@ -372,9 +383,9 @@ mod tests {
         let scope = scope_from_record(Some("PAW3311"), 50, 12_000, Some(50), Vec::new()).unwrap();
         // O registro embarcado não publica `defaultDPI`: declara, não inventa.
         assert!(published_default_dpi(0x3151, 0x503A).is_none());
+        crate::debug::pin_for_test(true);
         let declared = reset_dpi(None, &scope);
         assert!(!declared.is_applied());
-        crate::debug::pin_for_test(true);
         assert!(declared.describe().contains("defaultDPI"), "{}", declared.describe());
         crate::debug::unpin_for_test();
         // Lista publicada e válida: aplica os estágios, sem grampear.
@@ -392,9 +403,11 @@ mod tests {
         crate::debug::pin_for_test(true);
         assert!(off.describe().contains("defaultDPI[1]"), "{}", off.describe());
         crate::debug::unpin_for_test();
+        crate::debug::pin_for_test(true);
         assert!(reset_dpi(Some(&[]), &scope)
             .describe()
             .contains("vazio"));
+        crate::debug::unpin_for_test();
         // Uma única frase sustenta o painel do sensor e o reset.
         assert_eq!(
             crate::mouse_page::sensor_restore_kept_reason(crate::mouse::Field::Dpi),

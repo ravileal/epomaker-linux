@@ -298,9 +298,35 @@ pub const POINTER_DEFAULTS_UNPUBLISHED: &str =
     "o registro não publica `defaultDPI`/defaults do ponteiro; a tela parte da leitura \
      (GET 0x18) e o reset só aplica uma lista quando ela existir — nenhum estágio é inventado";
 
-/// What the pointer-defaults row shows.
-pub fn pointer_defaults_line() -> &'static str {
-    POINTER_DEFAULTS_UNPUBLISHED
+/// What the pointer-defaults row shows. The wire name and the opcode are
+/// diagnostic; the product line says the same thing without them.
+pub fn pointer_defaults_line(debug: bool) -> &'static str {
+    if debug {
+        POINTER_DEFAULTS_UNPUBLISHED
+    } else {
+        "o registro não publica os padrões do ponteiro; a tela parte da leitura e o \
+         reset só aplica uma lista quando ela existir — nenhum estágio é inventado"
+    }
+}
+
+/// The clean or diagnostic wording of the 8K-in-2.4-GHz toggle.
+pub fn max_performance_help(debug: bool) -> &'static str {
+    if debug {
+        MAX_PERFORMANCE_HELP
+    } else {
+        "Ligado, o link 2.4 GHz passa a 8K real: menos latência e rastreio mais preciso, e \
+         mais consumo de bateria. Desligado, a taxa de polling escolhida continua valendo."
+    }
+}
+
+/// The clean or diagnostic wording of the absent top dead zone.
+pub fn top_dead_zone_absent(debug: bool) -> &'static str {
+    if debug {
+        TOP_DEAD_ZONE_ABSENT
+    } else {
+        "este mouse não oferece zona morta superior; o bloco magnético tem press, release, \
+         RT e háptico, e nada de topo"
+    }
 }
 
 /// The magnetic block of the CH585 mouse has no top-deadzone byte.
@@ -408,10 +434,14 @@ mod tests {
 
     #[test]
     fn the_unpublished_defaults_and_the_top_dead_zone_are_declared_not_zeroed() {
-        assert!(pointer_defaults_line().contains("não publica"));
-        assert!(pointer_defaults_line().contains("nenhum estágio é inventado"));
+        assert!(pointer_defaults_line(true).contains("não publica"));
+        assert!(pointer_defaults_line(true).contains("nenhum estágio é inventado"));
+        assert!(pointer_defaults_line(false).contains("nenhum estágio é inventado"));
+        assert!(!pointer_defaults_line(false).contains("0x"));
         assert_eq!(top_dead_zone_field(), None);
         assert!(TOP_DEAD_ZONE_ABSENT.contains("0x9F"));
         assert!(TOP_DEAD_ZONE_ABSENT.contains("não carrega zona morta superior"));
+        assert!(!top_dead_zone_absent(false).contains("0x"));
+        assert!(!max_performance_help(false).contains("0x"));
     }
 }

@@ -90,12 +90,12 @@ pub fn field_default(field: MagneticField) -> f32 {
     }
 }
 
-/// Human key name: the measured 65% legend when the slot is drawn, `slot N`
+/// Human key name: the measured 65% legend when the slot is drawn, `tecla N`
 /// otherwise. The block always carries 128 slots, drawn or not.
 pub fn key_name(index: u16) -> String {
     match layout::key_for_slot(index as u8) {
         Some(geo) => format!("{}", geo.name),
-        None => format!("slot {index}"),
+        None => format!("tecla {index}"),
     }
 }
 
@@ -1588,10 +1588,13 @@ impl GuiApp {
                         .color(p.text),
                 );
                 ui.label(
-                    RichText::new(
+                    RichText::new(if crate::debug::enabled() {
                         "0xE5 lê quatro páginas por campo; 0x65 escreve cinco. O valor de \
-                         fio é mm × 100 (passo de 0.01 mm).",
-                    )
+                         fio é mm × 100 (passo de 0.01 mm)."
+                    } else {
+                        "O ponto de acionamento é ajustado em milímetros, com precisão de \
+                         0.01 mm; a leitura e a escrita pedem a releitura de cada campo."
+                    })
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );

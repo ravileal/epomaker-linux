@@ -1041,7 +1041,11 @@ impl GuiApp {
         if !board.supports_slot_write() {
             self.note(
                 false,
-                "esta placa não expõe a coleção 0xFFFF/2; leitura recusada",
+                if crate::debug::enabled() {
+                    "esta placa não expõe a coleção 0xFFFF/2; leitura recusada"
+                } else {
+                    "esta placa não expõe a camada personalizada; leitura recusada"
+                },
             );
             return;
         }
@@ -1453,12 +1457,16 @@ impl GuiApp {
                 ))
                 .color(p.text),
         );
+        let debug = crate::debug::enabled();
         ui.label(
-            RichText::new(
+            RichText::new(if debug {
                 "um esquema é um preset nomeado de reprodução de macro (nome + modo + slot); \
                  aplicar grava o slot 0x09 provado, uma tecla por vez — não existe frame que \
-                 troque os 66 slots numa passada",
-            )
+                 troque os 66 slots numa passada"
+            } else {
+                "um esquema é um preset nomeado de reprodução de macro (nome + modo + slot); \
+                 aplicar grava a ligação em uma tecla por vez"
+            })
             .size(theme.type_scale.small)
             .color(p.text_muted),
         );
@@ -1593,19 +1601,31 @@ impl GuiApp {
                                 self.pages.keyboard.scheme_error = None;
                                 self.note(
                                     true,
-                                    format!(
-                                        "esquema \"{}\" no rascunho da tecla {slot} \
-                                         (0x09 confirmado no Confirmar)",
-                                        scheme.name
-                                    ),
+                                    if crate::debug::enabled() {
+                                        format!(
+                                            "esquema \"{}\" no rascunho da tecla {slot} \
+                                             (0x09 confirmado no Confirmar)",
+                                            scheme.name
+                                        )
+                                    } else {
+                                        format!(
+                                            "esquema \"{}\" no rascunho da tecla {slot}; \
+                                             confirme para gravar",
+                                            scheme.name
+                                        )
+                                    },
                                 );
                             }
                             (_, Err(error)) => self.pages.keyboard.scheme_error = Some(error),
                             _ => {
                                 self.pages.keyboard.scheme_error = Some(
-                                    "knob e roda não têm slot 0x09 nesta placa: o esquema \
-                                     não vira frame"
-                                        .to_string(),
+                                    if crate::debug::enabled() {
+                                        "knob e roda não têm slot 0x09 nesta placa: o esquema \
+                                         não vira frame"
+                                    } else {
+                                        "knob e roda não aceitam este esquema nesta placa"
+                                    }
+                                    .to_string(),
                                 );
                             }
                         },
@@ -1617,17 +1637,30 @@ impl GuiApp {
             });
         }
         ui.add_space(6.0);
-        ui.label(
-            RichText::new(
-                "regras do fornecedor: o knob recusa “Press to Play” e a roda recusa \
-                 “touch_repeat” — as duas são o mesmo byte 2 e são barradas antes do frame",
-            )
-            .size(theme.type_scale.micro)
-            .color(p.text_faint),
-        );
+        if crate::debug::enabled() {
+            ui.label(
+                RichText::new(
+                    "regras do fornecedor: o knob recusa “Press to Play” e a roda recusa \
+                     “touch_repeat” — as duas são o mesmo byte 2 e são barradas antes do frame",
+                )
+                .size(theme.type_scale.micro)
+                .color(p.text_faint),
+            );
+        }
     }
     /// Functions: the vendor's list of special actions (media, macro, layer).
     pub(crate) fn functions_page(&mut self, ui: &mut egui::Ui) {
+        let debug = crate::debug::enabled();
+        let fn_rule = if debug {
+            "a camada Fn tem tela própria (Fn) e leitura 0x90; não é esta página."
+        } else {
+            "a camada Fn tem tela própria na aba Fn; não é esta página."
+        };
+        let macro_rule = if debug {
+            "macros são entradas de 256 bytes na tela Macro, não um valor de tecla."
+        } else {
+            "macros têm tela própria na aba Macro; não são um valor de tecla."
+        };
         self.honest_page(
             ui,
             "Funções",
@@ -1637,14 +1670,8 @@ impl GuiApp {
                     "mídia e brilho",
                     "existem como códigos no catálogo de Teclas; aqui ainda não há atalho.",
                 ),
-                (
-                    "camada Fn",
-                    "a camada Fn tem tela própria (Fn) e leitura 0x90; não é esta página.",
-                ),
-                (
-                    "macro",
-                    "macros são entradas de 256 bytes na tela Macro, não um valor de tecla.",
-                ),
+                ("camada Fn", fn_rule),
+                ("macro", macro_rule),
             ],
         );
     }
@@ -1661,7 +1688,11 @@ impl GuiApp {
                 ),
                 (
                     "gravação",
-                    "nenhum frame dual-key foi capturado ou provado no hardware.",
+                    if crate::debug::enabled() {
+                        "nenhum frame dual-key foi capturado ou provado no hardware."
+                    } else {
+                        "este recurso ainda não foi capturado ou provado no hardware."
+                    },
                 ),
                 (
                     "leitura",
@@ -2195,7 +2226,8 @@ impl GuiApp {
         ui.add_space(10.0);
 
         // ------------------------------------------- keycodes de firmware
-        {
+        // Supplier catalogue with raw 4-byte codes: diagnostic only.
+        if crate::debug::enabled() {
             let kb = &mut self.pages.keyboard;
             egui::CollapsingHeader::new(
                 RichText::new(format!(

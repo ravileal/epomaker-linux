@@ -1560,7 +1560,7 @@ impl GuiApp {
                 // --- KB option
                 widths.label_cell(
                     ui,
-                    "KB option",
+                    "Opções do teclado (KB option)",
                     &view,
                     &SettingKnob::KbOption(settings::default_kboption()),
                 );
@@ -1988,6 +1988,8 @@ impl GuiApp {
         }
 
         // -------------------------- parâmetros genéricos (campos do modelo)
+        // Reference table of the model's wire fields: diagnostic only.
+        if debug {
         widgets::card(
             ui,
             &theme,
@@ -2095,6 +2097,7 @@ impl GuiApp {
                 );
             },
         );
+        }
         ui.add_space(6.0);
 
         setting_outcome_ui(ui, &theme, self.pages.settings.last_setting.as_ref());

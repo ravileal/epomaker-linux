@@ -2497,6 +2497,7 @@ mod tests {
             Tab::Remap => "remapeamento",
             Tab::Recoil => "recuo",
             Tab::Fn => "fn",
+            Tab::Macro => "macro",
             Tab::Backup => "backup",
             Tab::LocalSettings => "local",
             Tab::About => "sobre",
@@ -2709,6 +2710,7 @@ mod tests {
             Tab::Remap,
             Tab::Recoil,
             Tab::Fn,
+            Tab::Macro,
             Tab::Backup,
             Tab::LocalSettings,
             Tab::About,
@@ -2721,7 +2723,7 @@ mod tests {
                 "a página {id} não declara nenhuma legenda de protocolo"
             );
 
-            let mut app = page_app(tab);
+            let mut app = rich_clean_app(tab);
             crate::debug::pin_for_test(false);
             let off = painted_texts(&ctx, &mut |ui| draw_page(&mut app, tab, ui));
             for legend in legends {
@@ -2731,7 +2733,7 @@ mod tests {
                 );
             }
 
-            let mut app = page_app(tab);
+            let mut app = rich_clean_app(tab);
             crate::debug::pin_for_test(true);
             let on = painted_texts(&ctx, &mut |ui| draw_page(&mut app, tab, ui));
             for legend in legends {
@@ -2742,5 +2744,238 @@ mod tests {
             }
             crate::debug::unpin_for_test();
         }
+    }
+
+    /// The richest clean state a page can be painted in: the same fixtures the
+    /// screenshot harness loads (macro sample, mouse fixture, settings fixture,
+    /// a selected key with the custom editor open).
+    fn rich_clean_app(tab: Tab) -> GuiApp {
+        let mut app = page_app(tab);
+        match tab {
+            Tab::Macro => app.load_sample(),
+            Tab::Mouse => {
+                app.selection = Some(Selection::MouseDemo);
+                app.ensure_mouse_view();
+            }
+            Tab::Settings => app.ensure_settings_view(),
+            Tab::Keymap => {
+                app.pages.keyboard.selected_slot = Some(41);
+                app.pages.keyboard.editor_tab = EditorTab::Custom;
+            }
+            _ => {}
+        }
+        app
+    }
+
+    /// Every page painted with the gate off, keyed by the surface's name.
+    fn painted_clean_surfaces(ctx: &egui::Context) -> Vec<(String, Vec<String>)> {
+        let mut out = Vec::new();
+        for tab in Tab::NAV {
+            let mut app = rich_clean_app(tab);
+            crate::debug::pin_for_test(false);
+            let texts = painted_texts(ctx, &mut |ui| draw_page(&mut app, tab, ui));
+            out.push((tab.label().to_string(), texts));
+            if tab == Tab::Keymap {
+                for editor in EditorTab::ALL {
+                    if editor == EditorTab::Custom {
+                        for sub in CustomSub::ALL {
+                            let mut app = rich_clean_app(tab);
+                            app.pages.keyboard.editor_tab = editor;
+                            app.pages.keyboard.custom_sub = sub;
+                            crate::debug::pin_for_test(false);
+                            let texts = painted_texts(ctx, &mut |ui| draw_page(&mut app, tab, ui));
+                            out.push((
+                                format!("{} · {} · {}", tab.label(), editor.label(), sub.label()),
+                                texts,
+                            ));
+                        }
+                    } else {
+                        let mut app = rich_clean_app(tab);
+                        app.pages.keyboard.editor_tab = editor;
+                        crate::debug::pin_for_test(false);
+                        let texts = painted_texts(ctx, &mut |ui| draw_page(&mut app, tab, ui));
+                        out.push((format!("{} · {}", tab.label(), editor.label()), texts));
+                    }
+                }
+            }
+        }
+        crate::debug::unpin_for_test();
+        out
+    }
+
+    fn is_hex_byte(token: &str) -> bool {
+        token.len() == 2 && token.chars().all(|c| c.is_ascii_hexdigit())
+    }
+
+    /// The diagnostic patterns the clean UI must never paint. User-authored
+    /// content (a macro name, a file name, a chosen colour) is not matched:
+    /// the patterns are protocol shapes, not arbitrary text.
+    fn diagnostic_marker(text: &str) -> Option<&'static str> {
+        let lower = text.to_ascii_lowercase();
+        if lower.contains("0x") {
+            return Some("opcode 0x");
+        }
+        let tokens: Vec<&str> = lower
+            .split_whitespace()
+            .map(|token| token.trim_matches(|c: char| !c.is_ascii_alphanumeric()))
+            .filter(|token| !token.is_empty())
+            .collect();
+        for (index, token) in tokens.iter().enumerate() {
+            if matches!(
+                *token,
+                "frame" | "frames" | "opcode" | "opcodes" | "get" | "get_all_buttons" | "bulk"
+            ) || token.starts_with("set_")
+                || token.starts_with("get_")
+            {
+                return Some("vocabulário de protocolo");
+            }
+            if matches!(*token, "gen2" | "yc500" | "sonix") {
+                return Some("nome de família");
+            }
+            if *token == "byte" {
+                if let Some(next) = tokens.get(index + 1) {
+                    if next.starts_with(|c: char| c.is_ascii_digit()) {
+                        return Some("byte + número");
+                    }
+                }
+            }
+            if *token == "slot" {
+                if let Some(next) = tokens.get(index + 1) {
+                    if is_hex_byte(next) {
+                        return Some("slot em hex");
+                    }
+                }
+            }
+            if token.chars().all(|c| c.is_ascii_digit()) {
+                if matches!(
+                    tokens.get(index + 1).copied(),
+                    Some("byte" | "bytes" | "byte." | "bytes.")
+                ) {
+                    return Some("contagem de bytes");
+                }
+            }
+            if is_hex_byte(token) && token.chars().any(|c| c.is_ascii_digit()) && *token != "de" {
+                let mut run = 1;
+                let mut next = index + 1;
+                let mut letter_only = !token.chars().any(|c| c.is_ascii_digit());
+                while next < tokens.len() && is_hex_byte(tokens[next]) && tokens[next] != "de" {
+                    run += 1;
+                    letter_only |= !tokens[next].chars().any(|c| c.is_ascii_digit());
+                    next += 1;
+                }
+                // Three tokens can be ordinary decimal text ("54 de 66");
+                // a real hex dump is four long or carries a letter-only byte
+                // like `bb`.
+                if run >= 3 && (run >= 4 || letter_only) {
+                    return Some("sequência hex");
+                }
+            }
+        }
+        const VENDOR: &[&str] = &[
+            "issupportoled",
+            "nodefaultkeycode",
+            "sleeptimers",
+            "dpistepranges",
+            "mouselayout",
+            "angletune",
+            "targetkeytypes",
+            "switchtypes",
+            "bundle.pretty",
+            "macro_edit",
+            "buttonfunction",
+            "keymapper",
+            "macro_id_max",
+            "royuan_codec",
+            "ch585_codec",
+            "sleeptime",
+            "defaultdpi",
+            "magneticparams",
+            "topdeadzonetravel",
+            "kb option",
+        ];
+        for vendor in VENDOR {
+            if lower.contains(vendor) {
+                return Some("nome de campo do fornecedor");
+            }
+        }
+        None
+    }
+
+    /// Text the operator authored and the page echoes verbatim (a macro body,
+    /// a scheme name, a chosen local path). The pattern never reproves those:
+    /// a user is free to name a macro `gen2` or paste hex into the text.
+    fn is_user_data(text: &str) -> bool {
+        text.starts_with("macro(")
+            || text.contains("name=\"")
+            || text.starts_with('/')
+            || text.starts_with('~')
+    }
+
+    /// The property: with the gate off, no page paints a diagnostic shape —
+    /// hex bytes, `0x` opcodes, family slugs, vendor field names, byte counts
+    /// or `slot NN`. Runs across every page with the fixture state the
+    /// screenshots use, so a protocol block that only appears once an editor
+    /// is open is swept too.
+    #[test]
+    fn clean_pages_paint_no_diagnostic_pattern() {
+        let ctx = egui::Context::default();
+        let theme = Theme::official();
+        theme.install(&ctx);
+        let mut failures = Vec::new();
+        for (surface, texts) in painted_clean_surfaces(&ctx) {
+            for text in texts {
+                if is_user_data(&text) {
+                    continue;
+                }
+                if let Some(marker) = diagnostic_marker(&text) {
+                    failures.push(format!("{surface}: {marker} em {text:?}"));
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "diagnóstico vazou no modo limpo:\n{}",
+            failures.join("\n")
+        );
+    }
+
+    /// The pattern matcher itself: it catches the exact shapes the Macro tab
+    /// leaked and ignores ordinary product text.
+    #[test]
+    fn the_diagnostic_pattern_catches_the_measured_leaks() {
+        for leak in [
+            "página 0: 0b 00 00 38 01 00 00 bb 01 00 e0 80 …",
+            "slot 09  09 00 00 00",
+            "Modo de reprodução (byte 1 do slot 0x09)",
+            "frames de página (1 · header [0x0B, slot, page, 56, last, 0, 0, ck])",
+            "eventos: pressionar C (mods 0x01)",
+            "o save envia 56 bytes e confere relendo o slot",
+            "a placa gen2 aceita",
+            "macros são entradas de 256 bytes",
+            "ButtonFunction::Macro grava 09 modo idLo idHi",
+        ] {
+            assert!(
+                diagnostic_marker(leak).is_some(),
+                "o padrão não pegou o vazamento medido: {leak:?}"
+            );
+        }
+        for clean in [
+            "A lista vem da placa; abrir um item mostra o texto no formato de edição",
+            "o save grava o macro no slot e confere relendo",
+            "Press to Play é o alias do modo press: o mesmo modo, não um modo separado",
+            "54 de 66 teclas com LED medido",
+            "#f24d4d · matiz 0 deg",
+            "macro(0) name=\"Exemplo\": press(C, mods=lctrl) delay(40) release(C, mods=lctrl)",
+        ] {
+            assert_eq!(
+                diagnostic_marker(clean),
+                None,
+                "falso positivo em texto de produto: {clean:?}"
+            );
+        }
+        // User-authored text is exempt even when it looks like a protocol note.
+        assert!(is_user_data("macro(0) name=\"gen2 0x0b\""));
+        assert!(is_user_data("/home/ravi/backup/00ff.json"));
+        assert!(!is_user_data("frames de página (1)"));
     }
 }
