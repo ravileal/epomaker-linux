@@ -1319,6 +1319,18 @@ impl GuiApp {
                 // colour as a dark band under the strip. Fill the whole panel.
                 ui.set_min_height(ui.available_height());
                 self.control_strip(ui);
+                // Close the strip with the 1 px `p.border` the spec asks for:
+                // the rule inside `control_strip` lands after a full-width
+                // right-aligned row, so it is zero-width there.
+                let body = ui.max_rect();
+                ui.painter().rect_filled(
+                    egui::Rect::from_min_size(
+                        egui::pos2(body.left(), body.bottom() - 1.0),
+                        egui::vec2(body.width(), 1.0),
+                    ),
+                    egui::CornerRadius::ZERO,
+                    theme.palette.border,
+                );
             });
     }
 
@@ -3542,6 +3554,39 @@ mod shell_tests {
             !texts(&paints).iter().any(|text| text == "avançado"),
             "a tela de boas-vindas não tem barra nem strip"
         );
+    }
+
+    /// The strip ends with a real 1 px `p.border` rule, painted at panel width.
+    /// The allocation inside [`GuiApp::control_strip`] follows a right-aligned
+    /// row and comes out zero-width, so the shell paints the rule at the foot.
+    #[test]
+    fn the_strip_closes_with_a_one_pixel_border_rule() {
+        let ctx = egui::Context::default();
+        let theme = Theme::official();
+        theme.install(&ctx);
+        let mut app = GuiApp::for_test();
+        app.selection = Some(Selection::Demo);
+        app.welcome_open = false;
+        app.tab = Tab::Macro;
+        let paints = paint(&ctx, |ctx| {
+            app.nav_panel(ctx);
+            app.more_menu(ctx);
+            app.show_control_strip(ctx);
+        });
+        let rule = paints
+            .iter()
+            .find_map(|paint| match paint {
+                Paint::Rect { rect, fill, .. }
+                    if *fill == theme.palette.border
+                        && (rect.height() - 1.0).abs() < 0.6
+                        && rect.width() > 600.0 =>
+                {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .expect("o rule de 1 px p.border não foi pintado no pé do strip");
+        assert!(rule.width() > 600.0, "rule estreito demais: {rule:?}");
     }
 
     /// The dark band under "Mais"/strip was the eframe clear colour showing
