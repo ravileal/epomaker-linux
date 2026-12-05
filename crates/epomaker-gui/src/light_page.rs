@@ -30,24 +30,34 @@
 //!   mode; "Cor personalizada" is flags 7 plus the RGB the packet carries;
 //! * [`LightPlan::read_state`] still refuses `GET_LEDPARAM` (0x87), so the main
 //!   "estado atual" is shown as *not read*, never as a guess;
-//! * a per-key plan is refused before it exists: the registry has no key→LED
-//!   map, and [`royuan_codec::per_key::Layout`] must not be fabricated.
+//! * the per-key colour layer **is** offered: the key→LED table exists
+//!   (`royuan_codec::led_map::HE65_V2_SLOTS`, measured from the board's own
+//!   `0x8A` reply) and [`crate::perkey_layer`] joins it to the drawn keyboard by
+//!   HID usage, not by a guessed index. A key the table does not measure is
+//!   drawn with the effect wash, is not editable and says why. The layer plan
+//!   is the real `SAVE_CUSTOM_LAYER` (`0x0C`) frame — seven pages of 56 — and
+//!   the read is `LOAD_CUSTOM_LAYER` (`0x8C`) through the region backend that
+//!   backup/restore already exercises;
+//! * what is still missing is proof on hardware: the per-key write has not been
+//!   read back on this board yet, so the page shows that as a *warning*, not as
+//!   a block.
 //!
-//! The refusal is the honest coverage: the fields, the frames, the ranges and
-//! the per-key geometry are real; what is still missing is the main `0x07`
-//! write route and the key→LED map, neither of which this front owns.
+//! The single card of the `Light` tab is the official layout: the keyboard on
+//! top, a divider, then `Efeito de luz` (the 5×4 vendor grid) on the left and
+//! `Editar luz` (colour, brightness, speed, play mode, the selected key) on the
+//! right, with the plan/confirm bar and `Restaurar padrão` in the footer. No
+//! scroll at 1440×960.
 
 #[allow(unused_imports)]
 use crate::prelude::*;
 use crate::effectlib;
-use crate::qualitative;
+use crate::perkey_layer::{self, KeyLayer, LayerError, LayerPlan};
 use crate::widgets::canvas;
 use royuan_codec::effects::{self, Effect as CodecEffect, SledEffect};
 use royuan_codec::kboption::{self, Yc500KbOption};
 use royuan_codec::led::{mode_name, LedFlags, LedParam, Rgb, SledParam, Speed, LED_OPTION_MAX};
 use royuan_codec::per_key;
 use royuan_codec::{Family, REPORT_LEN};
-use std::collections::{BTreeMap, BTreeSet};
 
 /// Distinct effects the codec's union table carries in either family.
 pub const EFFECT_COUNT: u8 = 26;
@@ -288,18 +298,140 @@ pub const VENDOR_EFFECT_GRID: [&str; 20] = [
 /// Quantas colunas a grade do fornecedor desenha; 20 nomes / 5 = 4 linhas.
 pub const VENDOR_GRID_COLUMNS: usize = 5;
 
-/// Os cartões da aba Light, na ordem em que a tela os desenha.
-///
-/// Brilho e Cor dividem uma linha de duas colunas, então a seção Cor aparece
-/// inteira na primeira tela (sem rolagem). A constante é o contrato que o teste
-/// confere.
-pub const LIGHT_TAB_SECTIONS: [&str; 5] = [
-    "Efeitos",
-    "Brilho e velocidade",
-    "Cor",
-    "Presets",
-    "Estado atual",
+/// Os blocos do cartão único da aba Light, na ordem em que a tela os desenha:
+/// teclado, depois as duas colunas, depois o rodapé. A constante é o contrato
+/// que o teste de layout confere.
+pub const LIGHT_TAB_SECTIONS: [&str; 4] = [
+    "Efeito de luz",
+    "Editar luz",
+    "Cor da tecla",
+    "Restaurar padrão",
 ];
+
+/// Por que `Restaurar padrão` continua recusando — a recusa não some, ela passa
+/// a morar no rodapé direito, com o motivo acessível no botão.
+pub const LIGHT_RESTORE_REFUSAL: &str = "Restaurar padrão não tem comando publicado: o app \
+                                          oficial grava um efeito por vez e nenhuma captura trouxe \
+                                          um frame de reset da iluminação. Nada foi enviado.";
+
+/// O que ainda falta na camada por tecla: prova na placa, não mapa. É aviso, e
+/// aviso não bloqueia o plano nem o diálogo.
+pub const LIGHT_LAYER_HW_WARNING: &str = "a escrita da camada por tecla é o frame do codec, mas \
+                                          ainda não foi lida de volta nesta placa: trate como não \
+                                          confirmada em hardware";
+
+/// O que um clique no teclado desenhado encontrou.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyTouch {
+    /// A tecla tem LED na tabela medida: este é o índice da camada.
+    Led(u8),
+    /// A tecla não tem LED medido; o nome vai para o aviso.
+    NoLed(&'static str),
+}
+
+/// Altura do rodapé do cartão: a barra de ação à esquerda e o `Restaurar
+/// padrão` à direita, na mesma linha.
+pub const LIGHT_FOOTER_HEIGHT: f32 = 30.0;
+/// Vão entre as duas colunas — a divisória vertical cai no meio dele.
+pub const LIGHT_COLUMN_GAP: f32 = 22.0;
+/// Fração da largura útil que `Efeito de luz` ocupa; o original mede 60:40.
+pub const LIGHT_EFFECT_RATIO: f32 = 0.58;
+/// Altura que as duas colunas precisam: quatro células de 34 px, os vãos, a
+/// coluna direita inteira (cor, dois níveis, modo, editor da tecla) e o aviso.
+pub const LIGHT_COLUMNS_MIN_HEIGHT: f32 = 396.0;
+/// A área útil do cartão na janela de 1440×960, medida na captura do original:
+/// 1440 − 265 (rail) − 32 (margens) − 24 (padding do cartão) de largura, e a
+/// altura que sobra entre o cabeçalho da página e a barra de status.
+pub const LIGHT_CONTENT_AT_1440: Vec2 = Vec2::new(1119.0, 659.0);
+
+/// Onde cada bloco do cartão único é desenhado. É função pura, então o encaixe
+/// em 1440×960 é verificado sem abrir janela — e o desenho usa os mesmos
+/// retângulos que o teste confere.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LightingLayout {
+    /// O teclado desenhado, centralizado no topo.
+    pub keyboard: Rect,
+    /// A divisória horizontal logo abaixo do teclado.
+    pub divider_y: f32,
+    /// A coluna esquerda (`Efeito de luz`).
+    pub left: Rect,
+    /// A coluna direita (`Editar luz`).
+    pub right: Rect,
+    /// Barra de ação do rodapé (plano / confirmar).
+    pub actions: Rect,
+    /// `Restaurar padrão`, no rodapé direito.
+    pub restore: Rect,
+    /// A divisória que separa as colunas do rodapé.
+    pub footer_divider_y: f32,
+    /// Onde o cartão termina.
+    pub bottom: f32,
+}
+
+/// Reparte a área útil em teclado, duas colunas e rodapé. O teclado nunca
+/// cresce além da proporção medida (746×236) nem da largura da área; o rodapé
+/// fica sempre na base, então uma janela mais baixa encurta as colunas em vez de
+/// empurrar o rodapé para fora.
+pub fn lighting_layout(area: Rect) -> LightingLayout {
+    let kb_w = area.width().min(640.0).max(120.0);
+    let kb_h = (kb_w * keygrid::SVG_HEIGHT / keygrid::SVG_WIDTH).min(area.height() * 0.45);
+    // O cartão ocupa a altura que precisa, não a altura toda: abaixo dele a
+    // página ainda tem as outras subtelas (e, no modo diagnóstico, as cartas
+    // de protocolo). Numa janela mais baixa ele é o que encolhe.
+    let needed = kb_h + 8.0 + 8.0 + LIGHT_COLUMNS_MIN_HEIGHT + LIGHT_FOOTER_HEIGHT + 8.0;
+    let area = Rect::from_min_size(
+        area.min,
+        Vec2::new(area.width(), area.height().min(needed)),
+    );
+    let keyboard = Rect::from_min_size(
+        egui::pos2(area.center().x - kb_w * 0.5, area.top()),
+        Vec2::new(kb_w, kb_h),
+    );
+    let divider_y = keyboard.bottom() + 8.0;
+    let footer_top = (area.bottom() - LIGHT_FOOTER_HEIGHT).max(divider_y + 8.0);
+    let columns = Rect::from_min_max(
+        egui::pos2(area.left(), divider_y + 8.0),
+        egui::pos2(area.right(), (footer_top - 8.0).max(divider_y + 9.0)),
+    );
+    let left_w = ((columns.width() - LIGHT_COLUMN_GAP) * LIGHT_EFFECT_RATIO).max(240.0);
+    let left = Rect::from_min_max(
+        columns.min,
+        egui::pos2(columns.left() + left_w, columns.bottom()),
+    );
+    let right = Rect::from_min_max(
+        egui::pos2(left.right() + LIGHT_COLUMN_GAP, columns.top()),
+        columns.max,
+    );
+    let actions = Rect::from_min_max(
+        egui::pos2(area.left(), footer_top),
+        egui::pos2(area.left() + area.width() * 0.58, area.bottom()),
+    );
+    let restore = Rect::from_min_max(
+        egui::pos2(actions.right(), footer_top),
+        area.max,
+    );
+    LightingLayout {
+        keyboard,
+        divider_y,
+        left,
+        right,
+        actions,
+        restore,
+        footer_divider_y: footer_top - 5.0,
+        bottom: area.bottom(),
+    }
+}
+
+/// `true` quando a área comporta o cartão inteiro: duas colunas com altura
+/// suficiente, lado a lado, e o rodapé embaixo delas.
+pub fn lighting_fits(area: Rect) -> bool {
+    let layout = lighting_layout(area);
+    layout.left.height() >= LIGHT_COLUMNS_MIN_HEIGHT
+        && layout.right.height() >= LIGHT_COLUMNS_MIN_HEIGHT
+        && layout.right.width() >= 300.0
+        && !layout.left.intersects(layout.right)
+        && layout.restore.top() >= layout.left.bottom()
+        && layout.bottom <= area.bottom() + 0.5
+}
 
 /// Um botão da grade: o rótulo do vendor, a identidade do codec que ele nomeia
 /// e o id de fio na família atual — ou o motivo de estar desabilitado.
@@ -453,7 +585,7 @@ impl LightTab {
     pub fn hint(self) -> &'static str {
         match self {
             LightTab::Light => "efeito, brilho, velocidade, modo e cor",
-            LightTab::Edit => "opções avançadas: opção, flags, luz lateral, power save, cor por tecla",
+            LightTab::Edit => "opções avançadas: opção, flags, luz lateral e power save",
             LightTab::Works => "efeitos salvos em disco",
         }
     }
@@ -859,8 +991,10 @@ pub enum LightError {
     KeySelectionEmpty,
     /// More keys than the layout draws.
     KeyCountOutOfRange { value: usize, max: usize },
-    /// The registry carries no key→LED map, so no layout can be built.
-    NoKeyMap { keys: usize },
+    /// The drawn key has no LED in the measured table, so it cannot be painted.
+    KeyWithoutLed { name: &'static str },
+    /// The per-key layer's own refusal (base missing, slot outside the table).
+    Layer(LayerError),
 }
 
 impl std::fmt::Display for LightError {
@@ -938,11 +1072,13 @@ impl std::fmt::Display for LightError {
                 f,
                 "{value} tecla(s) selecionada(s), mas a grade tem {max}; selecione no máximo {max}"
             ),
-            LightError::NoKeyMap { keys } => write!(
+            LightError::KeyWithoutLed { name } => write!(
                 f,
-                "{keys} tecla(s) selecionada(s): o registro não traz o mapa tecla→LED desta \
-                 placa, e sem ele nenhuma camada de cor é montada (o codec exige um Layout)"
+                "{}: {}",
+                perkey_layer::legend(name),
+                perkey_layer::NO_LED_REASON
             ),
+            LightError::Layer(error) => write!(f, "{error}"),
         }
     }
 }
@@ -960,11 +1096,11 @@ pub struct LightDraft {
     pub random_color: bool,
     /// Page-local safety switch; the shell's dry-run is OR-ed with it.
     pub dry_run: bool,
-    /// Keygrid slots the operator picked (multi-selection).
-    pub selected: BTreeSet<u8>,
-    /// Painted colour per keygrid slot.
-    pub key_colours: BTreeMap<u8, [u8; 3]>,
-    /// Colour the "pintar selecionadas" action applies.
+    /// The per-key colour layer: own colour per measured LED, plus the
+    /// selected key. Keyed by the LED index of `HE65_V2_SLOTS`, never by a
+    /// guessed position.
+    pub layer: KeyLayer,
+    /// Colour the per-key editor applies to the selected key.
     pub key_colour: [u8; 3],
 }
 
@@ -980,8 +1116,7 @@ impl Default for LightDraft {
             rgb: [0xFF, 0xFF, 0xFF],
             random_color: true,
             dry_run: true,
-            selected: BTreeSet::new(),
-            key_colours: BTreeMap::new(),
+            layer: KeyLayer::default(),
             key_colour: [0x6C, 0xE7, 0xB0],
         }
     }
@@ -1078,27 +1213,20 @@ impl LightDraft {
         self.random_color = preset.random_color;
     }
 
-    /// Paint every selected key with [`LightDraft::key_colour`].
-    pub fn paint_selected(&mut self) {
-        for slot in &self.selected {
-            self.key_colours.insert(*slot, self.key_colour);
-        }
+    /// Pinta a tecla em edição com [`LightDraft::key_colour`]. `Err` quando a
+    /// tecla não tem LED medido — nada é gravado num índice inventado.
+    pub fn paint_selected(&mut self) -> Result<(), u8> {
+        let Some(slot) = self.layer.selected() else {
+            return Ok(());
+        };
+        self.layer.set(slot, self.key_colour)
     }
 
-    /// Toggle a key; `additive` (Shift) only ever adds.
-    pub fn pick_key(&mut self, slot: u8, additive: bool) {
-        if additive {
-            self.selected.insert(slot);
-        } else if !self.selected.remove(&slot) {
-            self.selected.insert(slot);
-        }
-    }
-
-    /// The colour the grid paints for a key: its own paint, else the global
-    /// colour, dimmed when the key was never painted.
+    /// A cor que o teclado desenha: a cor própria da tecla quando o rascunho
+    /// tem uma, senão a lavagem do efeito. O segundo valor diz qual das duas.
     pub fn colour_of(&self, slot: u8) -> ([u8; 3], bool) {
-        match self.key_colours.get(&slot) {
-            Some(rgb) => (*rgb, true),
+        match self.layer.colour(slot) {
+            Some(rgb) => (rgb, true),
             None => (self.rgb, false),
         }
     }
@@ -1128,8 +1256,6 @@ pub struct LightPlan {
     /// One `SET_LEDPARAM` report; the page never stacks frames.
     pub frames: Vec<[u8; royuan_codec::REPORT_LEN]>,
     pub dry_run: bool,
-    /// Painted keys, keygrid slots. Always empty today: no key→LED map exists.
-    pub per_key: Vec<(u8, [u8; 3])>,
 }
 
 impl LightPlan {
@@ -1171,22 +1297,6 @@ impl LightPlan {
             before,
             frames: vec![frame],
             dry_run,
-            per_key: Vec::new(),
-        })
-    }
-
-    /// A per-key plan is refused before it exists: the registry has no 126-entry
-    /// key→LED map, and `per_key::Layout` must not be guessed. The count is
-    /// still validated so an empty or over-full selection gets its own error.
-    pub fn prepare_per_key(
-        board: Option<&BoardInfo>,
-        draft: &LightDraft,
-        _dry_run: bool,
-    ) -> Result<Self, LightError> {
-        let _ = Self::context(board)?;
-        check_key_count(draft.selected.len(), GRID_KEYS)?;
-        Err(LightError::NoKeyMap {
-            keys: draft.selected.len(),
         })
     }
 
@@ -1243,6 +1353,68 @@ impl LightPlan {
             self.param.flags.code()
         )
     }
+}
+
+impl LayerPlan {
+    /// O plano a partir da página: a placa dá o par USB, o modelo e a família; o
+    /// rascunho dá as triplas; a leitura da camada é a base obrigatória.
+    pub fn prepare_for(
+        board: Option<&BoardInfo>,
+        draft: &LightDraft,
+        base: Option<&[u8]>,
+        dry_run: bool,
+    ) -> Result<Self, LightError> {
+        let (vendor_id, product_id, model, family) = LightPlan::context(board)?;
+        Self::prepare(
+            vendor_id,
+            product_id,
+            &model,
+            family,
+            &draft.layer,
+            base,
+            dry_run,
+        )
+        .map_err(LightError::Layer)
+    }
+}
+
+/// The dialog for the seven per-key pages.
+pub(crate) fn confirm_view_layer(plan: &LayerPlan) -> ConfirmView {
+    let primary = if plan.dry_run {
+        confirm_send_label(true).to_string()
+    } else {
+        "Enviar 7 páginas".to_string()
+    };
+    let mut view = ConfirmView::new(format!("camada por tecla · {}", plan.model), primary)
+        .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
+        .row("teclas", plan.changed_line())
+        .row("camada", format!("{} bytes", plan.layer.len()))
+        .row(
+            "páginas",
+            format!(
+                "{} de {} bytes, a última com {}",
+                plan.pages(),
+                per_key::PAGE_BYTES,
+                per_key::LAYER_LAST
+            ),
+        )
+        .frame_caption(
+            "primeira página SAVE_CUSTOM_LAYER — [0C, camada, 0x80, 01, página, 0, 0, ck] + \
+             56 bytes:"
+                .to_string(),
+        )
+        .frame(plan.first_page_hex())
+        .hint("a camada é relida (0x8C) antes e depois pelo writeflow · nada de outra página")
+        .warning(
+            "Não verificado em hardware: as páginas vêm do codec (per_key, 0x0C), não de uma \
+             captura nesta placa; o Confirmar envia pelo writeflow e relê a camada.",
+        )
+        .dry_run(plan.dry_run)
+        .dry_run_note("dry-run ligado: estas páginas NÃO serão enviadas");
+    if plan.dry_run {
+        view = view.note("Simular só desenha as sete páginas; nada sai do processo.");
+    }
+    view
 }
 
 /// The brightness span the vendor's device config declares for a model's side
@@ -1594,6 +1766,65 @@ pub struct SledReading {
     pub note: String,
 }
 
+/// The per-key colour layer as read from the board (`LOAD_CUSTOM_LAYER 0x8C`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LayerReading {
+    pub family: Family,
+    /// The 378 bytes the board returned.
+    pub layer: Vec<u8>,
+    pub note: String,
+}
+
+impl LayerReading {
+    /// Quantas triplas não são preto — o que a placa já tem pintado.
+    pub fn painted(&self) -> usize {
+        self.layer
+            .chunks_exact(3)
+            .filter(|triple| triple != &[0, 0, 0])
+            .count()
+    }
+
+    pub fn describe(&self) -> String {
+        format!(
+            "camada lida: {} triplas · {} com cor · {} bytes",
+            per_key::LAYER_KEYS,
+            self.painted(),
+            self.layer.len()
+        )
+    }
+}
+
+/// What a per-key layer send produced. `after` is the read-back layer, absent
+/// when the board did not answer the second read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LayerOutcome {
+    pub sent: bool,
+    pub after: Option<Vec<u8>>,
+    pub verdict: LightVerdict,
+}
+
+impl LayerOutcome {
+    /// A dry-run outcome: no transport was opened.
+    pub fn simulated() -> Self {
+        Self {
+            sent: false,
+            after: None,
+            verdict: LightVerdict::Simulated,
+        }
+    }
+
+    pub fn describe(&self) -> String {
+        match &self.verdict {
+            LightVerdict::Simulated => "simulado (nenhum frame enviado)".to_string(),
+            LightVerdict::Verified => "enviado; a leitura de volta confere tripla a tripla".to_string(),
+            LightVerdict::Unverified => "enviado; a placa não respondeu a segunda leitura".to_string(),
+            LightVerdict::Mismatch { expected, got } => {
+                format!("enviado; a leitura de volta não confere — esperado {expected}, lido {got}")
+            }
+        }
+    }
+}
+
 /// A full power-save read: yc500 also carries the `0x06` block so a later
 /// write can keep every other bit; gen2 is marked read-only.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1723,8 +1954,10 @@ pub(crate) enum LightRequest {
     Read,
     /// Build the one-frame global plan and open the confirmation.
     Plan,
-    /// Build a per-key plan (refused: no key→LED map).
-    PlanPerKey,
+    /// Read the per-key colour layer (`LOAD_CUSTOM_LAYER 0x8C`).
+    ReadLayer,
+    /// Build the per-key layer plan and open the confirmation.
+    PlanLayer,
     /// Read the side light with `GET_SLEDPARAM 0x88`.
     ReadSled,
     /// Build the side-light plan and open the confirmation.
@@ -1753,11 +1986,10 @@ pub(crate) struct LightPage {
     pub(crate) colour_hs: canvas::Hs,
     /// HS state of the per-key colour field.
     pub(crate) key_hs: canvas::Hs,
-    /// The freehand brush over the key grid.
-    pub(crate) ink: canvas::Freehand,
-    /// Where the current press started, so a click stays a click and only a
-    /// real drag becomes a stroke.
-    pub(crate) ink_press: Option<egui::Pos2>,
+    /// The per-key layer as last read from the board, and why a read failed.
+    pub(crate) layer_reading: Option<LayerReading>,
+    pub(crate) layer_error: Option<String>,
+    pub(crate) layer_outcome: Option<LayerOutcome>,
     /// The side-light form, its last read and its last outcome.
     pub(crate) sled: SledDraft,
     pub(crate) sled_hs: canvas::Hs,
@@ -1796,8 +2028,9 @@ impl Default for LightPage {
             read_error: None,
             last_plan: None,
             notice: None,
-            ink: canvas::Freehand::default(),
-            ink_press: None,
+            layer_reading: None,
+            layer_error: None,
+            layer_outcome: None,
             sled_hs: canvas::Hs::from_rgb([0xFF, 0xFF, 0xFF]),
             sled: SledDraft::default(),
             sled_reading: None,
@@ -1842,9 +2075,9 @@ impl LightPage {
         ui.add_space(4.0);
         ui.label(
             RichText::new(
-                "Light é o essencial do original (efeito, brilho, velocidade, modo e cor); Light \
-                 Edit guarda a opção, as flags, a luz lateral, o power save e a cor por tecla; My \
-                 Works é a biblioteca de efeitos em disco.",
+                "Light é o cartão único do original: teclado, efeito, brilho, velocidade, modo, \
+                 cor e a cor de cada tecla; Light Edit guarda a opção, as flags, a luz lateral e \
+                 o power save; My Works é a biblioteca de efeitos em disco.",
             )
             .small()
             .color(theme.palette.text_muted),
@@ -1948,77 +2181,11 @@ impl LightPage {
         board.and_then(|board| board.family_key.and_then(royuan_family))
     }
 
-    /// The effect sample: a plain strip of colour/velocity, not key geometry.
-    fn effect_preview_card(&self, ui: &mut egui::Ui, theme: &Theme) {
-        let p = theme.palette;
-        let draft = &self.draft;
-        let strip = effect_preview_strip(
-            draft.effect,
-            draft.rgb,
-            draft.random_color,
-            draft.speed,
-            draft.brightness,
-            ui.input(|input| input.time) as f32,
-            EFFECT_PREVIEW_SAMPLES,
-        );
-        let moving = draft.random_color || effect_is_animated(draft.effect);
-        let width = ui.available_width().min(560.0).max(220.0);
-        widgets::card(
-            ui,
-            theme,
-            "Prévia do efeito",
-            Some("faixa de cor e velocidade; não é a grade por tecla"),
-            |ui| {
-                let (rect, _) =
-                    ui.allocate_exact_size(Vec2::new(width, 40.0), Sense::hover());
-                let count = strip.len().max(1);
-                for (index, rgb) in strip.iter().enumerate() {
-                    let x0 = rect.left() + rect.width() * index as f32 / count as f32;
-                    let x1 = rect.left() + rect.width() * (index + 1) as f32 / count as f32;
-                    let swatch = Rect::from_min_max(
-                        egui::pos2(x0, rect.top()),
-                        egui::pos2(x1 + 0.5, rect.bottom()),
-                    );
-                    ui.painter().rect_filled(
-                        swatch,
-                        CornerRadius::same(0),
-                        Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
-                    );
-                }
-                ui.painter().rect_stroke(
-                    rect,
-                    CornerRadius::same(2),
-                    Stroke::new(1.0_f32, p.border),
-                    StrokeKind::Inside,
-                );
-                ui.label(
-                    RichText::new(effect_preview_label(
-                        draft.effect,
-                        draft.speed,
-                        draft.brightness,
-                    ))
-                    .size(theme.type_scale.small)
-                    .color(p.text),
-                );
-                ui.label(
-                    RichText::new(if crate::debug::enabled() {
-                        effect_preview_note()
-                    } else {
-                        "a faixa é uma amostra de cor e velocidade; a prévia por tecla ainda \
-                         não é desenhada"
-                    })
-                    .size(theme.type_scale.micro)
-                    .color(p.warn),
-                );
-            },
-        );
-        if moving {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(40));
-        }
-    }
-
-    /// Light: the essential controls of the official screen — the 5×4 effect
-    /// grid, brightness, speed, play mode, colour and presets.
+    /// The `Light` tab: **one** card, the keyboard on top, a divider, then the
+    /// official two columns — `Efeito de luz` (5×4 vendor grid) and
+    /// `Editar luz` (cor, brilho, velocidade, modo, tecla selecionada) — and the
+    /// action bar with `Restaurar padrão` in the footer. The geometry comes from
+    /// [`lighting_layout`], so the 1440×960 fit is testable without a window.
     fn light_tab(
         &mut self,
         ui: &mut egui::Ui,
@@ -2031,40 +2198,8 @@ impl LightPage {
         let family = self.board_header(ui, theme, board, app_dry_run);
         let field_family = family.unwrap_or(Family::Gen2);
 
-        widgets::card(
-            ui,
-            theme,
-            "Efeitos",
-            Some("os 20 botões do fornecedor, 5×4, na ordem do original"),
-            |ui| {
-                if let Some(id) = self.effect_grid(ui, theme, family) {
-                    if let Err(error) =
-                        self.draft
-                            .set_field(field_family, LightField::Effect, u16::from(id))
-                    {
-                        self.notice = Some((false, error.to_string()));
-                    }
-                }
-                ui.add_space(4.0);
-                if crate::debug::enabled() {
-                    ui.label(
-                        RichText::new(
-                            "O rótulo do fornecedor resolve para a identidade do codec; o id vem da \
-                             tabela da família. Um efeito que a família não tiver aparece \
-                             desabilitado com o motivo, nunca escondido nem inventado. As identidades \
-                             fora desta grade (Desligado, Seguir música 3, Sombra de luz, Trem, Sem \
-                             fim, Cor do usuário) continuam em Light Edit.",
-                        )
-                        .small()
-                        .color(p.text_muted),
-                    );
-                }
-            },
-        );
-        ui.add_space(theme.spacing.sm);
-
-        // Tecla de ciclo de efeito: documentação de keycode, não controle. Só
-        // existe no modo diagnóstico.
+        // O diagnóstico vem antes do cartão: com a flag ligada a página é
+        // ferramenta; com ela desligada, estas cartas não existem.
         if crate::debug::enabled() {
             widgets::card(
                 ui,
@@ -2082,9 +2217,8 @@ impl LightPage {
                         }
                         ui.label(
                             RichText::new(
-                                "Atribuir é no Remapeamento/Teclado, na tabela de keycodes (mesmo \
-                                 slot 0x0D); o plano e o writeflow de lá são o único caminho de \
-                                 escrita. Esta tela não tem escritor de keymap.",
+                                "Atribuir é no Remapeamento/Teclado, na tabela de keycodes; o \
+                                 plano e o writeflow de lá são o único caminho de escrita.",
                             )
                             .size(theme.type_scale.micro)
                             .color(p.text_muted),
@@ -2100,351 +2234,685 @@ impl LightPage {
                 },
             );
             ui.add_space(theme.spacing.sm);
-        }
-
-        // Prévia do efeito: só a faixa de amostra. Sem mapa tecla→LED, pintar
-        // a animação sobre a geometria das teclas seria inventar a saída.
-        self.effect_preview_card(ui, theme);
-        ui.add_space(theme.spacing.sm);
-
-        // Brilho e Cor lado a lado: a seção Cor fica inteira na primeira tela,
-        // sem depender de rolagem (o cartão sozinho passava do rodapé).
-        ui.columns(2, |cols| {
-            {
-                let ui = &mut cols[0];
-                widgets::card(
-                    ui,
-                    theme,
-                    "Brilho e velocidade",
-                    crate::debug::only(
-                        crate::debug::enabled(),
-                        "escala 0..4 do fornecedor; o byte do fio é o nível",
-                    ),
-            |ui| {
-                let mut level = self.draft.brightness;
-                if ui
-                    .add(
-                        egui::Slider::new(&mut level, 0..=BRIGHTNESS_LEVEL_MAX)
-                            .text("Brilho (Escuro → Brilho)"),
-                    )
-                    .changed()
-                {
-                    if let Err(error) = self.draft.set_field(
-                        field_family,
-                        LightField::Brightness,
-                        u16::from(level),
-                    ) {
-                        self.notice = Some((false, error.to_string()));
-                    }
-                }
-                let byte = brightness_byte(self.draft.brightness).unwrap_or(0);
-                ui.label(
-                    RichText::new(if crate::debug::enabled() {
-                        format!(
-                            "nível {} de {} · {} · byte do fio {byte} (0x{byte:02x}) — a tabela está \
-                             documentada em BRIGHTNESS_LEVELS",
-                            self.draft.brightness,
-                            BRIGHTNESS_LEVEL_MAX,
-                            brightness_name(self.draft.brightness),
-                        )
-                    } else {
-                        format!(
-                            "nível {} de {} · {}",
-                            self.draft.brightness,
-                            BRIGHTNESS_LEVEL_MAX,
-                            brightness_name(self.draft.brightness),
-                        )
-                    })
-                    .small()
-                    .color(p.text_muted),
-                );
-                if let Some(picked) = qualitative::buttons(
-                    ui,
-                    &qualitative::brightness_scale(),
-                    self.draft.brightness,
-                ) {
-                    if let Err(error) = self.draft.set_field(
-                        field_family,
-                        LightField::Brightness,
-                        u16::from(picked),
-                    ) {
-                        self.notice = Some((false, error.to_string()));
-                    }
-                }
-                let mut speed = self.draft.speed;
-                if ui
-                    .add(
-                        egui::Slider::new(&mut speed, 0..=SPEED_MAX)
-                            .text("Velocidade (0 lento · 4 rápido)"),
-                    )
-                    .changed()
-                {
-                    if let Err(error) =
-                        self.draft
-                            .set_field(field_family, LightField::Speed, u16::from(speed))
-                    {
-                        self.notice = Some((false, error.to_string()));
-                    }
-                }
-                if let Some(picked) =
-                    qualitative::buttons(ui, &qualitative::speed_scale(), self.draft.speed)
-                {
-                    if let Err(error) =
-                        self.draft
-                            .set_field(field_family, LightField::Speed, u16::from(picked))
-                    {
-                        self.notice = Some((false, error.to_string()));
-                    }
-                }
-                ui.label(
-                    RichText::new(format!(
-                        "nível {} de {} · 0 é o mais lento que o firmware tem, {} o mais rápido",
-                        self.draft.speed,
-                        SPEED_MAX,
-                        SPEED_MAX
-                    ))
-                    .small()
-                    .color(p.text_muted),
-                );
-                qualitative::note(ui, theme);
+            widgets::card(ui, theme, "Presets", Some("copiam valores para o formulário"), |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new(if crate::debug::enabled() {
-                            "Light Play Mode (opção 0..=15)"
-                        } else {
-                            "Light Play Mode"
-                        })
-                        .size(theme.type_scale.small)
-                        .color(p.text_muted),
-                    );
-                    let options = light_playback_options(field_family);
-                    let current = options
-                        .iter()
-                        .find(|option| option.id == self.draft.option)
-                        .map(|option| option.label.clone())
-                        .unwrap_or_else(|| {
-                            if crate::debug::enabled() {
-                                format!("opção {} · {}", self.draft.option, field_family.name())
-                            } else {
-                                format!("opção {}", self.draft.option)
-                            }
-                        });
-                    let mut picked = self.draft.option;
-                    egui::ComboBox::from_id_salt("luz-modo-reproducao")
-                        .selected_text(current)
-                        .show_ui(ui, |ui| {
-                            for option in &options {
-                                ui.selectable_value(&mut picked, option.id, &option.label);
-                            }
-                        });
-                    if picked != self.draft.option {
-                        if let Err(error) = self.draft.set_field(
-                            field_family,
-                            LightField::Option,
-                            u16::from(picked),
-                        ) {
-                            self.notice = Some((false, error.to_string()));
+                    for preset in PRESETS {
+                        if ui.button(preset.name).clicked() {
+                            self.draft.apply(preset);
+                            self.notice = Some((
+                                true,
+                                format!("preset “{}” copiado para o formulário", preset.name),
+                            ));
                         }
                     }
-                    if crate::debug::enabled() {
-                        ui.label(
-                            RichText::new(
-                                "o índice do vendor (o dropdown 'Multi') vem do option_arr da \
-                                 placa, que o registro não exporta",
-                            )
-                            .small()
-                            .color(p.text_faint),
-                        );
-                    }
                 });
-            },
-                );
-            }
-            {
-                let ui = &mut cols[1];
-                widgets::card(
-                    ui,
-                    theme,
-                    LIGHT_TAB_SECTIONS[2],
-                    crate::debug::only(
-                        crate::debug::enabled(),
-                        "Shining é o flag 8; a cor personalizada é o flag 7 + RGB",
-                    ),
-            |ui| {
-                ui.horizontal(|ui| {
-                    if ui
-                        .selectable_label(self.draft.random_color, "Shining")
-                        .clicked()
-                    {
-                        self.draft.random_color = true;
-                    }
-                    if ui
-                        .selectable_label(!self.draft.random_color, "Cor personalizada")
-                        .clicked()
-                    {
-                        self.draft.random_color = false;
-                    }
-                    if crate::debug::enabled() {
-                        widgets::pill(
-                            ui,
-                            theme,
-                            &format!("flags {}", if self.draft.random_color { 8 } else { 7 }),
-                            if self.draft.random_color {
-                                PillTone::Info
-                            } else {
-                                PillTone::Ok
-                            },
-                        );
-                    }
-                });
-                if self.draft.random_color {
-                    if crate::debug::enabled() {
-                        ui.label(
-                            RichText::new(
-                                "Shining é o nibble 8 dos flags do LEDPARAM, não um modo: a \
-                                 placa percorre a própria tabela de cores e o RGB do pacote não é \
-                                 usado.",
-                            )
-                            .small()
-                            .color(p.text_muted),
-                        );
-                    }
-                } else {
+            });
+            ui.add_space(theme.spacing.sm);
+            widgets::card(
+                ui,
+                theme,
+                "Estado atual",
+                Some("GET_LEDPARAM 0x87"),
+                |ui| {
                     ui.horizontal(|ui| {
-                        let mut hs = self.colour_hs;
-                        if canvas::color_picker(ui, theme, "cor-global", &mut hs).changed() {
-                            self.colour_hs = hs;
-                            self.draft.rgb = hs.to_rgb();
+                        if ui.button("Ler estado da placa").clicked() {
+                            *request = Some(LightRequest::Read);
                         }
-                        let srgb = self.draft.rgb;
-                        if crate::debug::enabled() {
-                            ui.label(
-                                RichText::new(format!(
-                                    "{:02x} {:02x} {:02x}",
-                                    srgb[0], srgb[1], srgb[2]
-                                ))
-                                .monospace(),
-                            );
-                        }
-                        if self.draft.rgb == [0xFF, 0xFF, 0xFF] {
-                            widgets::pill(ui, theme, "branco", PillTone::Info);
+                        match (&self.reading, &self.read_error) {
+                            (Some(param), _) => {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "lido: modo {} · velocidade {}/4 · brilho {}",
+                                        param.mode,
+                                        param.speed.host(),
+                                        param.brightness
+                                    ))
+                                    .small()
+                                    .color(p.ok),
+                                );
+                            }
+                            (None, Some(error)) => {
+                                ui.label(RichText::new(error.to_string()).small().color(p.warn));
+                            }
+                            (None, None) => {
+                                ui.label(
+                                    RichText::new("ainda não lido nesta sessão")
+                                        .small()
+                                        .color(p.text_muted),
+                                );
+                            }
                         }
                     });
-                    colour_swatches(ui, theme, &mut self.draft.rgb);
-                    if crate::debug::enabled() {
-                        ui.label(
-                            RichText::new(
-                                "Cor personalizada grava o RGB do pacote com flags 7; o seletor fica \
-                                 visível enquanto ela estiver ativa.",
-                            )
-                            .small()
-                            .color(p.text_muted),
-                        );
+                },
+            );
+        }
+
+        widgets::card_frame(theme).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let body = ui.available_rect_before_wrap();
+            let layout = lighting_layout(body);
+            // Reserve the whole card at once: the mouse of the scoped areas is
+            // placed absolutely, and nothing below the footer may be pushed.
+            ui.allocate_exact_size(
+                Vec2::new(body.width(), layout.bottom - body.top()),
+                Sense::hover(),
+            );
+
+            // ---- teclado -------------------------------------------------
+            ui.scope_builder(
+                egui::UiBuilder::new().max_rect(layout.keyboard),
+                |ui| {
+                    if let Some(touch) = self.lighting_keyboard(ui, theme) {
+                        match touch {
+                            KeyTouch::NoLed(name) => {
+                                self.notice = Some((
+                                    false,
+                                    format!(
+                                        "{}: {}",
+                                        perkey_layer::legend(name),
+                                        perkey_layer::NO_LED_REASON
+                                    ),
+                                ));
+                            }
+                            KeyTouch::Led(clicked) => {
+                                let Some(key) = perkey_layer::key_for_led_slot(clicked) else {
+                                    return;
+                                };
+                                self.draft.layer.select(Some(clicked));
+                                if self.draft.layer.colour(clicked).is_none() {
+                                    self.draft.key_colour =
+                                        self.draft.colour_of(clicked).0;
+                                }
+                                self.notice = Some((
+                                    true,
+                                    format!(
+                                        "tecla {} selecionada: escolha a cor na coluna Editar luz",
+                                        perkey_layer::legend(key.name)
+                                    ),
+                                ));
+                            }
+                        }
                     }
-                }
-            },
+                },
+            );
+
+            // ---- divisória ----------------------------------------------
+            ui.painter().line_segment(
+                [
+                    egui::pos2(body.left(), layout.divider_y),
+                    egui::pos2(body.right(), layout.divider_y),
+                ],
+                Stroke::new(1.0_f32, p.border),
+            );
+
+            // ---- coluna esquerda: a grade do fornecedor ------------------
+            ui.scope_builder(
+                egui::UiBuilder::new().max_rect(layout.left),
+                |ui| self.light_effect_column(ui, theme, family, layout.left.width()),
+            );
+
+            // ---- divisória vertical -------------------------------------
+            let mid = (layout.left.right() + layout.right.left()) * 0.5;
+            ui.painter().line_segment(
+                [
+                    egui::pos2(mid, layout.left.top()),
+                    egui::pos2(mid, layout.left.bottom()),
+                ],
+                Stroke::new(1.0_f32, p.border),
+            );
+
+            // ---- coluna direita: os controles ---------------------------
+            ui.scope_builder(
+                egui::UiBuilder::new().max_rect(layout.right),
+                |ui| self.light_edit_column(ui, theme, field_family, board, request),
+            );
+
+            // ---- rodapé: plano/confirmar e restaurar padrão --------------
+            ui.painter().line_segment(
+                [
+                    egui::pos2(body.left(), layout.footer_divider_y),
+                    egui::pos2(body.right(), layout.footer_divider_y),
+                ],
+                Stroke::new(1.0_f32, p.border),
+            );
+            ui.scope_builder(
+                egui::UiBuilder::new().max_rect(layout.actions),
+                |ui| self.light_action_bar(ui, theme, board, app_dry_run, request),
+            );
+            ui.scope_builder(
+                egui::UiBuilder::new().max_rect(layout.restore),
+                |ui| self.restore_button(ui, theme),
+            );
+        });
+        ui.add_space(theme.spacing.sm);
+    }
+
+    /// O teclado do topo: cada tecla com a cor própria da camada (quando o
+    /// rascunho tem uma) e o resto com a lavagem do efeito. Devolve o LED
+    /// clicado, que é o índice medido da tabela do `0x8A`.
+    fn lighting_keyboard(&mut self, ui: &mut egui::Ui, theme: &Theme) -> Option<KeyTouch> {
+        let p = theme.palette;
+        let rect = ui.max_rect();
+        let metrics = Metrics::for_width(rect.width());
+        let painter = ui.painter_at(rect);
+        let wash = self.effect_wash();
+        let wash = Color32::from_rgb(wash[0], wash[1], wash[2]);
+        let mut clicked = None;
+        for key in keygrid::KEYS {
+            let key_rect = metrics.rect(rect.min, key);
+            let slot = perkey_layer::led_slot_for_key(key);
+            let own = slot.and_then(|slot| self.draft.layer.colour(slot.slot));
+            let fill = match own {
+                Some(rgb) => Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
+                None => wash.gamma_multiply(0.55),
+            };
+            let selected = slot
+                .map(|slot| self.draft.layer.selected() == Some(slot.slot))
+                .unwrap_or(false);
+            painter.rect_filled(key_rect, theme.radius.sm(), p.key_bg);
+            painter.rect_filled(key_rect.shrink(1.5), theme.radius.sm(), fill);
+            let stroke = if selected {
+                Stroke::new(2.0_f32, p.accent)
+            } else if slot.is_none() {
+                Stroke::new(1.0_f32, p.border)
+            } else {
+                Stroke::new(1.0_f32, p.key_border_idle)
+            };
+            painter.rect_stroke(key_rect, theme.radius.sm(), stroke, StrokeKind::Inside);
+            let ink = if own.is_some() {
+                ink_for(own.unwrap_or([0, 0, 0]), true)
+            } else {
+                p.text
+            };
+            painter.text(
+                key_rect.center(),
+                Align2::CENTER_CENTER,
+                perkey_layer::legend(key.name),
+                metrics.legend(),
+                ink,
+            );
+            if let Some(slot) = slot {
+                let response = ui.interact(
+                    key_rect,
+                    ui.id().with(("luz-tecla", slot.slot)),
+                    Sense::click(),
                 );
+                if response.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if response.clicked() {
+                    clicked = Some(KeyTouch::Led(slot.slot));
+                }
+                response.on_hover_text(format!(
+                    "{} · LED {}{}",
+                    perkey_layer::legend(key.name),
+                    slot.slot,
+                    if own.is_some() { " · cor própria" } else { "" }
+                ));
+            } else {
+                let response = ui.interact(
+                    key_rect,
+                    ui.id().with(("luz-sem-led", key.slot)),
+                    Sense::click(),
+                );
+                if response.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::NotAllowed);
+                }
+                if response.clicked() {
+                    clicked = Some(KeyTouch::NoLed(key.name));
+                }
+                response.on_hover_text(perkey_layer::NO_LED_REASON);
+            }
+        }
+        // O knob do canto: hardware, sem LED na camada.
+        let knob = keygrid::knob();
+        if knob.r > 0.0 {
+            let knob_rect = metrics.knob_rect(rect.min, &knob);
+            painter.circle_filled(knob_rect.center(), knob_rect.width() * 0.5, p.key_bg);
+            painter.circle_stroke(
+                knob_rect.center(),
+                knob_rect.width() * 0.5,
+                Stroke::new(1.0_f32, p.key_border_idle),
+            );
+        }
+        clicked
+    }
+
+    /// A cor da lavagem: a cor personalizada (ou o branco do Shining), atenuada
+    /// pelo nível de brilho. Não é a distribuição real por tecla — é o que o
+    /// efeito faz no quadro inteiro.
+    fn effect_wash(&self) -> [u8; 3] {
+        let level = u16::from(self.draft.brightness.min(BRIGHTNESS_LEVEL_MAX)) + 1;
+        let max = u16::from(BRIGHTNESS_LEVEL_MAX) + 1;
+        let dim = |channel: u8| ((u16::from(channel) * level) / max) as u8;
+        if self.draft.random_color {
+            [dim(0x9F), dim(0xFF), dim(0xF0)]
+        } else {
+            [
+                dim(self.draft.rgb[0]),
+                dim(self.draft.rgb[1]),
+                dim(self.draft.rgb[2]),
+            ]
+        }
+    }
+
+    /// Coluna esquerda: `Efeito de luz`, a grade 5×4 do fornecedor.
+    fn light_effect_column(
+        &mut self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        family: Option<Family>,
+        width: f32,
+    ) {
+        let p = theme.palette;
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(LIGHT_TAB_SECTIONS[0])
+                    .size(theme.type_scale.heading)
+                    .color(p.text),
+            );
+            ui.label(
+                RichText::new("Light Effect")
+                    .size(theme.type_scale.small)
+                    .color(p.text_faint),
+            );
+        });
+        ui.add_space(theme.spacing.sm);
+        let _ = self.effect_grid(ui, theme, family, width);
+        if crate::debug::enabled() {
+            ui.label(
+                RichText::new(
+                    "O rótulo do fornecedor resolve para a identidade do codec; um efeito que a \
+                     família não tiver aparece desabilitado com o motivo. As identidades fora \
+                     desta grade continuam em Light Edit.",
+                )
+                .size(theme.type_scale.micro)
+                .color(p.text_faint),
+            );
+        }
+    }
+
+    /// Coluna direita: `Editar luz`, na ordem do original.
+    fn light_edit_column(
+        &mut self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        family: Family,
+        board: Option<&BoardInfo>,
+        request: &mut Option<LightRequest>,
+    ) {
+        let p = theme.palette;
+        // A coluna direita é a mais alta do cartão; o espaçamento vertical é o
+        // do original (linhas curtas, sem respiro grande) para tudo caber.
+        ui.spacing_mut().item_spacing.y = 3.0;
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(LIGHT_TAB_SECTIONS[1])
+                    .size(theme.type_scale.heading)
+                    .color(p.text),
+            );
+            ui.label(
+                RichText::new("Light Edit")
+                    .size(theme.type_scale.small)
+                    .color(p.text_faint),
+            );
+        });
+        ui.add_space(theme.spacing.sm);
+
+        // Cor: Shining (flags 8) ou a cor do pacote (flags 7 + RGB).
+        ui.label(RichText::new("Cor").small().color(p.text_muted));
+        ui.horizontal(|ui| {
+            if ui
+                .selectable_label(self.draft.random_color, "Shining")
+                .clicked()
+            {
+                self.draft.random_color = true;
+            }
+            if ui
+                .selectable_label(!self.draft.random_color, "Cor personalizada")
+                .clicked()
+            {
+                self.draft.random_color = false;
             }
         });
-        ui.add_space(theme.spacing.sm);
-
-        widgets::card(ui, theme, "Presets", Some("copiam valores para o formulário"), |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for preset in PRESETS {
-                    if ui.button(preset.name).clicked() {
-                        self.draft.apply(preset);
-                        self.notice = Some((
-                            true,
-                            format!("preset “{}” copiado para o formulário", preset.name),
-                        ));
+        if !self.draft.random_color {
+            ui.horizontal(|ui| {
+                let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
+                ui.painter().rect_filled(
+                    rect,
+                    theme.radius.sm(),
+                    Color32::from_rgb(
+                        self.draft.rgb[0],
+                        self.draft.rgb[1],
+                        self.draft.rgb[2],
+                    ),
+                );
+                // O seletor completo abre em popup: na coluna ele empurraria o
+                // resto do cartão para fora da dobra.
+                ui.menu_button("Cor…", |ui| {
+                    let mut hs = self.colour_hs;
+                    if canvas::color_picker(ui, theme, "cor-global", &mut hs).changed() {
+                        self.colour_hs = hs;
+                        self.draft.rgb = hs.to_rgb();
                     }
-                }
+                });
+                colour_swatches(ui, theme, &mut self.draft.rgb);
             });
-        });
-        ui.add_space(theme.spacing.sm);
+        }
 
-        widgets::card(
+        // Brilho 0..4 com os extremos nomeados.
+        self.level_slider(
             ui,
             theme,
-            "Estado atual",
-            crate::debug::only(crate::debug::enabled(), "GET_LEDPARAM 0x87"),
-            |ui| {
-            ui.horizontal(|ui| {
-                if ui.button("Ler estado da placa").clicked() {
-                    *request = Some(LightRequest::Read);
+            "Brilho",
+            "Escuro/0",
+            "Brilho/4",
+            self.draft.brightness,
+            "luz-brilho",
+            |draft, value| draft.set_field(family, LightField::Brightness, u16::from(value)),
+        );
+
+        // Velocidade 0..4, host 0 = mais lento.
+        self.level_slider(
+            ui,
+            theme,
+            "Velocidade",
+            "Lento/0",
+            "Rápido/4",
+            self.draft.speed,
+            "luz-velocidade",
+            |draft, value| draft.set_field(family, LightField::Speed, u16::from(value)),
+        );
+
+        // Modo de reprodução: o dropdown, último item do original.
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new("Modo de reprodução")
+                    .small()
+                    .color(p.text_muted),
+            );
+            let options = light_playback_options(family);
+            let current = options
+                .iter()
+                .find(|option| option.id == self.draft.option)
+                .map(|option| option.label.clone())
+                .unwrap_or_else(|| format!("opção {}", self.draft.option));
+            let mut picked = self.draft.option;
+            egui::ComboBox::from_id_salt("luz-modo-reproducao")
+                .selected_text(current)
+                .show_ui(ui, |ui| {
+                    for option in &options {
+                        ui.selectable_value(&mut picked, option.id, &option.label);
+                    }
+                });
+            if picked != self.draft.option {
+                if let Err(error) =
+                    self.draft
+                        .set_field(family, LightField::Option, u16::from(picked))
+                {
+                    self.notice = Some((false, error.to_string()));
                 }
-                match (&self.reading, &self.read_error) {
-                    (Some(param), _) => {
-                        let colour = if crate::debug::enabled() {
-                            format!(
-                                "{:02x}{:02x}{:02x}",
-                                param.rgb.r, param.rgb.g, param.rgb.b
-                            )
-                        } else {
-                            format!("r{} g{} b{}", param.rgb.r, param.rgb.g, param.rgb.b)
-                        };
-                        ui.label(
-                            RichText::new(format!(
-                                "lido: modo {} · velocidade {}/4 · brilho {}{} · cor {colour}",
-                                param.mode,
-                                param.speed.host(),
-                                param.brightness,
-                                brightness_level(param.brightness)
-                                    .map(|level| format!(" (nível {level}, {})", brightness_name(level)))
-                                    .unwrap_or_else(|| " (fora da escala 0..4)".to_string()),
-                            ))
-                            .small()
-                            .color(p.ok),
-                        );
-                    }
-                    (None, Some(error)) => {
-                        ui.label(RichText::new(error.to_string()).small().color(p.warn));
-                    }
-                    (None, None) => {
-                        ui.label(
-                            RichText::new("ainda não lido nesta sessão")
-                                .small()
-                                .color(p.text_muted),
-                        );
-                    }
-                }
+            }
+        });
+
+        ui.add_space(theme.spacing.sm);
+        ui.separator();
+        ui.add_space(theme.spacing.sm);
+        self.key_editor(ui, theme, board, request);
+    }
+
+    /// Um nível 0..4 com o rótulo dos extremos, o mesmo valor que vai ao frame.
+    #[allow(clippy::too_many_arguments)]
+    fn level_slider(
+        &mut self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        title: &str,
+        low: &str,
+        high: &str,
+        value: u8,
+        salt: &str,
+        apply: impl FnOnce(&mut LightDraft, u8) -> Result<u8, LightError>,
+    ) {
+        let p = theme.palette;
+        ui.label(RichText::new(title).small().color(p.text_muted));
+        let mut level = value.min(BRIGHTNESS_LEVEL_MAX);
+        let width = (ui.available_width() - 24.0).clamp(120.0, 340.0);
+        ui.spacing_mut().slider_width = width;
+        let response = ui
+            .push_id(salt, |ui| {
+                ui.add(
+                    egui::Slider::new(&mut level, 0..=BRIGHTNESS_LEVEL_MAX).show_value(true),
+                )
+            })
+            .inner;
+        if response.changed()
+        {
+            if let Err(error) = apply(&mut self.draft, level) {
+                self.notice = Some((false, error.to_string()));
+            }
+        }
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(low).size(theme.type_scale.micro).color(p.text_faint));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(RichText::new(high).size(theme.type_scale.micro).color(p.text_faint));
             });
-            if let Some(before) = &self.reading {
-                if crate::debug::enabled() {
-                    ui.label(
-                        RichText::new(format!(
-                            "antes: modo {} · brilho {} · flags {}",
-                            before.mode,
-                            before.brightness,
-                            before.flags.code()
-                        ))
-                        .small()
+        });
+    }
+
+    /// `Cor da tecla`: o editor da tecla selecionada no teclado, mais a leitura
+    /// da camada (`0x8C`) que o plano precisa como base.
+    fn key_editor(
+        &mut self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        board: Option<&BoardInfo>,
+        request: &mut Option<LightRequest>,
+    ) {
+        let p = theme.palette;
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(LIGHT_TAB_SECTIONS[2])
+                    .size(theme.type_scale.small)
+                    .color(p.text),
+            );
+            ui.label(
+                RichText::new(format!(
+                    "{} pintada(s) · {} de {} teclas editáveis",
+                    self.draft.layer.len(),
+                    perkey_layer::editable_keys().len(),
+                    keygrid::KEYS.len()
+                ))
+                .size(theme.type_scale.micro)
+                .color(p.text_muted),
+            );
+        });
+        match self.draft.layer.selected() {
+            Some(slot) => {
+                let key = perkey_layer::key_for_led_slot(slot);
+                let label = key.map(|key| perkey_layer::legend(key.name)).unwrap_or("—");
+                let own = self.draft.layer.colour(slot);
+                ui.horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
+                    let colour = own
+                        .map(|rgb| Color32::from_rgb(rgb[0], rgb[1], rgb[2]))
+                        .unwrap_or(Color32::from_gray(220));
+                    ui.painter().rect_filled(rect, theme.radius.sm(), colour);
+                    ui.painter().rect_stroke(
+                        rect,
+                        theme.radius.sm(),
+                        Stroke::new(1.0_f32, p.border),
+                        StrokeKind::Inside,
+                    );
+                    ui.label(RichText::new(format!("{label} · LED {slot}")).small());
+                    if own.is_some() && ui.small_button("limpar").clicked() {
+                        self.draft.layer.clear(slot);
+                    }
+                });
+                ui.horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
+                    ui.painter().rect_filled(
+                        rect,
+                        theme.radius.sm(),
+                        Color32::from_rgb(
+                            self.draft.key_colour[0],
+                            self.draft.key_colour[1],
+                            self.draft.key_colour[2],
+                        ),
+                    );
+                    ui.menu_button("Cor…", |ui| {
+                        let mut hs = self.key_hs;
+                        if canvas::color_picker(ui, theme, "cor-tecla", &mut hs).changed() {
+                            self.key_hs = hs;
+                            self.draft.key_colour = hs.to_rgb();
+                        }
+                    });
+                    if widgets::primary_button(ui, theme, "Aplicar à tecla").clicked() {
+                        match self.draft.paint_selected() {
+                            Ok(()) => {
+                                self.draft.layer.select(Some(slot));
+                                self.notice = Some((
+                                    true,
+                                    format!("cor aplicada só em {label}, no rascunho"),
+                                ));
+                            }
+                            Err(bad) => {
+                                self.notice = Some((
+                                    false,
+                                    format!("LED {bad} fora da tabela medida: nada foi pintado"),
+                                ));
+                            }
+                        }
+                    }
+                });
+                colour_swatches(ui, theme, &mut self.draft.key_colour);
+            }
+            None => {
+                ui.label(
+                    RichText::new("clique uma tecla no teclado para pintar só ela")
+                        .size(theme.type_scale.small)
                         .color(p.text_muted),
+                );
+            }
+        }
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(board.is_some(), egui::Button::new("Ler da placa"))
+                .on_disabled_hover_text("a leitura 0x8C precisa de uma placa selecionada")
+                .clicked()
+            {
+                *request = Some(LightRequest::ReadLayer);
+            }
+            match (&self.layer_reading, &self.layer_error) {
+                (Some(reading), _) => {
+                    ui.label(
+                        RichText::new(reading.describe())
+                            .size(theme.type_scale.micro)
+                            .color(p.ok),
+                    );
+                }
+                (None, Some(error)) => {
+                    ui.label(RichText::new(error).size(theme.type_scale.micro).color(p.warn));
+                }
+                (None, None) => {
+                    ui.label(
+                        RichText::new("leia a camada antes do plano")
+                            .size(theme.type_scale.micro)
+                            .color(p.warn),
                     );
                 }
             }
         });
-        ui.add_space(theme.spacing.md);
+        if let Some(outcome) = &self.layer_outcome {
+            ui.label(
+                RichText::new(format!("último envio: {}", outcome.describe()))
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
+            );
+        }
+        if crate::debug::enabled() {
+            ui.label(
+                RichText::new(LIGHT_LAYER_HW_WARNING)
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+            );
+        }
+    }
 
-        ui.horizontal(|ui| {
-            let lock = power_save_lock(self.power_save.as_ref());
+    /// Rodapé esquerdo: a barra de ação — plano global e plano da camada.
+    fn light_action_bar(
+        &mut self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        board: Option<&BoardInfo>,
+        app_dry_run: bool,
+        request: &mut Option<LightRequest>,
+    ) {
+        let p = theme.palette;
+        let lock = power_save_lock(self.power_save.as_ref());
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             if ui
-                .add_enabled(lock.is_none(), egui::Button::new("Montar plano"))
+                .add_enabled(lock.is_none(), egui::Button::new("Plano"))
                 .on_disabled_hover_text(lock.unwrap_or(""))
                 .clicked()
             {
                 *request = Some(LightRequest::Plan);
             }
+            if ui
+                .add_enabled(
+                    lock.is_none() && board.is_some(),
+                    egui::Button::new("Plano por tecla"),
+                )
+                .on_disabled_hover_text(
+                    lock.unwrap_or("a camada por tecla precisa de uma placa selecionada"),
+                )
+                .on_hover_text(LIGHT_LAYER_HW_WARNING)
+                .clicked()
+            {
+                *request = Some(LightRequest::PlanLayer);
+            }
+            let note = if app_dry_run || self.draft.dry_run {
+                "dry-run: o plano mostra o frame; o Confirmar abre aqui, sem sair da tela"
+            } else {
+                "o plano mostra o frame; o Confirmar abre aqui, sem sair da tela"
+            };
             ui.label(
-                RichText::new(match lock {
-                    Some(_) => POWER_SAVE_EDIT_LOCK,
-                    None => {
-                        "O plano mostra o que será enviado; sem confirmar, nada sai do processo."
-                    }
-                })
-                .small()
-                .color(if lock.is_some() { p.warn } else { p.text_muted }),
+                RichText::new(note)
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
             );
+        });
+    }
+
+    /// Rodapé direito: `Restaurar padrão` com o ícone circular. A recusa é a
+    /// mesma de sempre, agora no lugar que o original desenha.
+    fn restore_button(&mut self, ui: &mut egui::Ui, theme: &Theme) {
+        let p = theme.palette;
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let response = ui
+                .add(egui::Button::new(
+                    RichText::new(LIGHT_TAB_SECTIONS[3])
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                ))
+                .on_hover_text(LIGHT_RESTORE_REFUSAL);
+            // Ícone circular de reset, desenhado (sem glifo emprestado).
+            let rect = Rect::from_center_size(
+                egui::pos2(response.rect.left() - 10.0, response.rect.center().y),
+                Vec2::splat(14.0),
+            );
+            ui.painter()
+                .circle_stroke(rect.center(), 6.0, Stroke::new(1.2_f32, p.text_muted));
+            ui.painter().line_segment(
+                [
+                    egui::pos2(rect.center().x + 1.0, rect.top() + 1.0),
+                    egui::pos2(rect.center().x + 6.0, rect.top() + 2.0),
+                ],
+                Stroke::new(1.2_f32, p.text_muted),
+            );
+            if response.clicked() {
+                self.notice = Some((false, LIGHT_RESTORE_REFUSAL.to_string()));
+            }
         });
     }
 
@@ -2456,41 +2924,46 @@ impl LightPage {
         ui: &mut egui::Ui,
         theme: &Theme,
         family: Option<Family>,
+        width: f32,
     ) -> Option<u8> {
         let p = theme.palette;
-        let mut picked = None;
         let resolved = family.unwrap_or(Family::Gen2);
-        let cells: Vec<EffectCell> = if family.is_some() {
-            vendor_grid(resolved)
-        } else {
-            vendor_grid(resolved)
-                .into_iter()
-                .map(|mut cell| {
-                    cell.id = None;
-                    cell.disabled =
-                        Some("sem placa selecionada: escolha um dispositivo para saber o id".to_string());
-                    cell
-                })
-                .collect()
-        };
-        egui::Grid::new("luz-grade-fornecedor")
-            .num_columns(VENDOR_GRID_COLUMNS)
-            .spacing([8.0, 8.0])
-            .show(ui, |ui| {
-                for (index, cell) in cells.iter().enumerate() {
+        let mut cells: Vec<EffectCell> = vendor_grid(resolved);
+        if family.is_none() {
+            for cell in &mut cells {
+                cell.id = None;
+                cell.disabled = Some(
+                    "sem placa selecionada: escolha um dispositivo para saber o id".to_string(),
+                );
+            }
+        }
+        let spacing = 6.0;
+        let cell_w =
+            ((width - spacing * (VENDOR_GRID_COLUMNS as f32 - 1.0) - 2.0)
+                / VENDOR_GRID_COLUMNS as f32)
+                .floor()
+                .max(84.0);
+        let cell_h = 34.0;
+        let mut picked = None;
+        for row in cells.chunks(VENDOR_GRID_COLUMNS) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = spacing;
+                for cell in row {
                     let selected = match (family, cell.id) {
                         (Some(_), Some(id)) => self.draft.effect == id,
                         _ => false,
                     };
-                    let label = cell.label();
                     let button = egui::Button::new(
-                        RichText::new(label)
-                            .size(theme.type_scale.small)
+                        RichText::new(cell.vendor)
+                            .size(theme.type_scale.micro)
                             .color(if selected { p.text } else { p.text_muted }),
                     )
-                    .min_size(Vec2::new(138.0, 44.0))
                     .fill(if selected { p.accent_soft } else { p.surface_raised });
-                    let response = ui.add_enabled(cell.available(), button);
+                    let response = ui
+                        .add_enabled_ui(cell.available(), |ui| {
+                            ui.add_sized(Vec2::new(cell_w, cell_h), button)
+                        })
+                        .inner;
                     let response = match &cell.disabled {
                         Some(reason) => response.on_disabled_hover_text(reason),
                         None => response.on_hover_text(cell.hover()),
@@ -2498,11 +2971,10 @@ impl LightPage {
                     if response.clicked() {
                         picked = cell.id;
                     }
-                    if (index + 1) % VENDOR_GRID_COLUMNS == 0 {
-                        ui.end_row();
-                    }
                 }
             });
+            ui.add_space(spacing);
+        }
         picked
     }
 
@@ -2999,98 +3471,35 @@ impl LightPage {
             ui,
             theme,
             "Cor por tecla",
-            crate::debug::only(
-                crate::debug::enabled(),
-                "126 LEDs × 3 bytes = 378 B · 7 páginas de 56, a última com 42",
-            ),
+            crate::debug::only(crate::debug::enabled(), &layer_geometry()),
             |ui| {
                 ui.label(
                     RichText::new(
-                        "Clique para marcar ou desmarcar; Shift+clique só acrescenta; arraste sobre \
-                         a grade para pintar a seleção à mão livre. A grade é a do \
-                         layout-he65v2.json, a mesma da aba Teclado.",
+                        "A camada por tecla agora mora na aba Light: o teclado do topo mostra a \
+                         cor de cada tecla e a coluna Editar luz pinta a tecla escolhida. Esta \
+                         aba guarda só o que não é controle do fornecedor.",
                     )
                     .small()
                     .color(p.text_muted),
                 );
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    if ui.button("Todas as teclas").clicked() {
-                        self.draft.selected = keygrid::KEYS.iter().map(|key| key.slot).collect();
-                    }
-                    if ui.button("Nenhuma").clicked() {
-                        self.draft.selected.clear();
-                    }
-                    if ui.button("Limpar cor das teclas").clicked() {
-                        self.draft.key_colours.clear();
-                    }
-                    ui.label(
-                        RichText::new(format!("{} selecionada(s)", self.draft.selected.len()))
-                            .small()
-                            .color(p.text_muted),
-                    );
-                });
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    let mut hs = self.key_hs;
-                    if canvas::color_picker(ui, theme, "cor-tecla", &mut hs).changed() {
-                        self.key_hs = hs;
-                        self.draft.key_colour = hs.to_rgb();
-                    }
-                    if widgets::primary_button(ui, theme, "Pintar selecionadas").clicked() {
-                        self.draft.paint_selected();
-                        self.notice = Some((
-                            true,
-                            format!(
-                                "{} tecla(s) pintada(s) na prévia; nada foi enviado",
-                                self.draft.selected.len()
-                            ),
-                        ));
-                    }
-                    ui.label(
-                        RichText::new(
-                            "A cor por tecla exige o mapa tecla→LED da placa, que o registro não \
-                             publica: a prévia fica na tela e o plano é recusado.",
-                        )
-                        .small()
-                        .color(p.warn),
-                    );
-                });
-                ui.add_space(6.0);
-                self.grid(ui, theme);
                 if crate::debug::enabled() {
+                    let editable = perkey_layer::editable_keys().len();
+                    let missing = perkey_layer::keys_without_led();
                     ui.label(
-                        RichText::new(preview_geometry_note(preview_layout(self.geometry)))
-                            .size(theme.type_scale.micro)
-                            .color(p.text_faint),
-                    );
-                    ui.label(
-                        RichText::new(atmosphere_note())
-                            .size(theme.type_scale.micro)
-                            .color(p.text_faint),
+                        RichText::new(format!(
+                            "{editable} teclas endereçadas pela tabela medida do 0x8A; {} \
+                             desenhadas ficam fora dela ({})",
+                            missing.len(),
+                            missing
+                                .iter()
+                                .map(|key| perkey_layer::legend(key.name))
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
                     );
                 }
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    let lock = power_save_lock(self.power_save.as_ref());
-                    if ui
-                        .add_enabled(
-                            lock.is_none(),
-                            egui::Button::new("Montar plano por tecla"),
-                        )
-                        .on_disabled_hover_text(lock.unwrap_or(""))
-                        .clicked()
-                    {
-                        *request = Some(LightRequest::PlanPerKey);
-                    }
-                    if let Some(plan) = &self.last_plan {
-                        ui.label(
-                            RichText::new(format!("último plano: {}", plan.describe()))
-                                .small()
-                                .color(p.text_muted),
-                        );
-                    }
-                });
             },
         );
     }
@@ -3371,178 +3780,6 @@ impl LightPage {
         self.notice = Some((true, format!("\"{}\" aplicado ao formulário", entry.name)));
         self.tab = LightTab::Light;
     }
-
-    /// The per-key preview over an extracted model table. Caps that the keymap
-    /// does not address are drawn dim and own no click, instead of borrowing a
-    /// slot from the HE65 grid.
-    fn grid_model(
-        &mut self,
-        ui: &mut egui::Ui,
-        theme: &Theme,
-        layout: &'static crate::layouts::Layout,
-        width: f32,
-    ) {
-        let p = theme.palette;
-        let metrics = Metrics::for_canvas(width, layout.width);
-        let pad = theme.spacing.md;
-        let (plate, _) = ui.allocate_exact_size(
-            Vec2::new(
-                width + pad * 2.0,
-                metrics.canvas_height(layout.height) + pad * 2.0,
-            ),
-            Sense::click(),
-        );
-        let painter = ui.painter_at(plate);
-        painter.rect_filled(plate, theme.radius.lg(), p.surface_sunken);
-        painter.rect_stroke(
-            plate,
-            theme.radius.lg(),
-            Stroke::new(1.0_f32, p.border),
-            StrokeKind::Inside,
-        );
-        let origin = plate.min + Vec2::splat(pad);
-        let additive = ui.input(|input| input.modifiers.shift);
-        for cap in layout.keys {
-            let rect = metrics.cap_rect(origin, cap);
-            let Some(slot) = keygrid::slot_for_name(cap.name) else {
-                painter.rect_filled(rect, theme.radius.sm(), p.key_bg);
-                painter.rect_stroke(
-                    rect,
-                    theme.radius.sm(),
-                    Stroke::new(1.0_f32, p.border),
-                    StrokeKind::Inside,
-                );
-                painter.text(
-                    rect.center(),
-                    Align2::CENTER_CENTER,
-                    cap.legend,
-                    metrics.small_legend(),
-                    p.text_faint,
-                );
-                continue;
-            };
-            let response = ui.interact(rect, ui.id().with(("luz-tecla", slot)), Sense::click());
-            let (rgb, painted) = self.draft.colour_of(slot);
-            let selected = self.draft.selected.contains(&slot);
-            let alpha = if painted { 255 } else { 90 };
-            let fill = Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], alpha);
-            painter.rect_filled(rect, theme.radius.sm(), fill);
-            let stroke = if selected {
-                Stroke::new(2.0_f32, p.text)
-            } else if response.hovered() {
-                Stroke::new(1.0_f32, p.accent_hover)
-            } else {
-                Stroke::new(1.0_f32, p.key_border_idle)
-            };
-            painter.rect_stroke(rect, theme.radius.sm(), stroke, StrokeKind::Inside);
-            painter.text(
-                rect.center(),
-                Align2::CENTER_CENTER,
-                cap.legend,
-                metrics.small_legend(),
-                ink_for(rgb, painted),
-            );
-            if response.clicked() {
-                self.draft.pick_key(slot, additive);
-            }
-            response.on_hover_text(format!(
-                "{}\nslot {} · {}",
-                cap.name,
-                slot,
-                if painted { "cor própria" } else { "cor global (prévia)" }
-            ));
-        }
-    }
-
-    /// The per-key grid: the vendor geometry, painted with the draft colours.
-    fn grid(&mut self, ui: &mut egui::Ui, theme: &Theme) {
-        let width = ui.available_width().min(980.0).max(360.0);
-        // A model with its own extracted table draws that table, not the HE65
-        // fixed grid. The default table keeps the freehand path below.
-        let layout = preview_layout(self.geometry)
-            .filter(|_| self.geometry != crate::keyboard::default_layout_index());
-        if let Some(layout) = layout {
-            self.grid_model(ui, theme, layout, width);
-            return;
-        }
-        let p = theme.palette;
-        let metrics = Metrics::for_width(width);
-        let pad = theme.spacing.md;
-        let (plate, _) = ui.allocate_exact_size(
-            Vec2::new(width + pad * 2.0, metrics.height() + pad * 2.0),
-            Sense::click_and_drag(),
-        );
-        let painter = ui.painter_at(plate);
-        painter.rect_filled(plate, theme.radius.lg(), p.surface_sunken);
-        painter.rect_stroke(
-            plate,
-            theme.radius.lg(),
-            Stroke::new(1.0_f32, p.border),
-            StrokeKind::Inside,
-        );
-        let origin = plate.min + Vec2::splat(pad);
-        let additive = ui.input(|input| input.modifiers.shift);
-        for key in keygrid::KEYS {
-            let rect = metrics.rect(origin, key);
-            let response = ui.interact(rect, ui.id().with(("luz-tecla", key.slot)), Sense::click());
-            let (rgb, painted) = self.draft.colour_of(key.slot);
-            let selected = self.draft.selected.contains(&key.slot);
-            let alpha = if painted { 255 } else { 90 };
-            let fill = Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], alpha);
-            painter.rect_filled(rect, theme.radius.sm(), fill);
-            let stroke = if selected {
-                Stroke::new(2.0_f32, p.text)
-            } else if response.hovered() {
-                Stroke::new(1.0_f32, p.accent_hover)
-            } else {
-                Stroke::new(1.0_f32, p.key_border_idle)
-            };
-            painter.rect_stroke(rect, theme.radius.sm(), stroke, StrokeKind::Inside);
-            painter.text(
-                rect.center(),
-                Align2::CENTER_CENTER,
-                key.name,
-                metrics.small_legend(),
-                ink_for(rgb, painted),
-            );
-            if response.clicked() {
-                self.draft.pick_key(key.slot, additive);
-            }
-            response.on_hover_text(format!(
-                "{}\nslot {} · {}",
-                key.name,
-                key.slot,
-                if painted { "cor própria" } else { "cor global (prévia)" }
-            ));
-        }
-        // Freehand: holding the button and dragging paints every cap the stroke
-        // crosses. A plain click stays a click — the stroke only starts after
-        // the pointer moves past the slop, so `pick_key` is not fought over.
-        let (down, pointer) = ui.input(|input| (input.pointer.primary_down(), input.pointer.interact_pos()));
-        match pointer.filter(|pos| plate.contains(*pos)) {
-            Some(pos) if down => {
-                let anchor = *self.ink_press.get_or_insert(pos);
-                if anchor.distance(pos) > 4.0 {
-                    let fresh = if self.ink.active() {
-                        self.ink.extend(pos, origin, &metrics)
-                    } else {
-                        let first = self.ink.begin(anchor, origin, &metrics);
-                        let more = self.ink.extend(pos, origin, &metrics);
-                        let mut joined = first;
-                        joined.extend(more);
-                        joined
-                    };
-                    for slot in fresh {
-                        self.draft.selected.insert(slot);
-                    }
-                }
-            }
-            _ => {
-                self.ink_press = None;
-                self.ink.end();
-            }
-        }
-    }
 }
 
 /// The label for a mode in one family, falling back to the codec's wire name
@@ -3789,7 +4026,19 @@ impl GuiApp {
         self.pages.light.geometry = self.pages.keyboard.layout;
         let request = {
             let page = &mut self.pages.light;
-            page.body(ui, &theme, board.as_ref(), app_dry)
+            let own_scroll = page.tab != LightTab::Light;
+            let dry = app_dry;
+            if own_scroll {
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        page.body(ui, &theme, board.as_ref(), dry)
+                    })
+                    .inner
+            } else {
+                page.body(ui, &theme, board.as_ref(), dry)
+            }
         };
         if let Some((ok, text)) = self.pages.light.take_notice() {
             self.note(ok, text);
@@ -3823,14 +4072,54 @@ impl GuiApp {
                     Err(error) => self.note(false, error.to_string()),
                 }
             }
-            LightRequest::PlanPerKey => {
-                let planned =
-                    LightPlan::prepare_per_key(board.as_ref(), &self.pages.light.draft, app_dry);
+            LightRequest::ReadLayer => {
+                let Some(board) = board else {
+                    self.note(false, LightError::NoBoard.to_string());
+                    return;
+                };
+                let Some(family) = board.family_key.and_then(royuan_family) else {
+                    self.note(
+                        false,
+                        LightError::FamilyUnsupported(board.family.clone()).to_string(),
+                    );
+                    return;
+                };
+                if self.is_demo() {
+                    self.note(
+                        false,
+                        "demonstração sem HID: a leitura da camada por tecla precisa de placa real",
+                    );
+                    return;
+                }
+                if let Err(refusal) = gate_idle(self.job.as_ref()) {
+                    self.note(false, refusal.message());
+                    return;
+                }
+                let (tx, rx) = channel();
+                std::thread::spawn(move || {
+                    let result = session::read_per_key_layer(board.vendor_id, board.product_id, family);
+                    let _ = tx.send(Msg::LayerRead(result));
+                });
+                if let Err(error) = self.start("lendo a camada por tecla (LOAD_CUSTOM_LAYER 0x8C)", rx)
+                {
+                    self.note(false, error);
+                }
+            }
+            LightRequest::PlanLayer => {
+                let base = self.pages.light.layer_reading.clone();
+                let draft = self.pages.light.draft.clone();
+                let planned = LayerPlan::prepare_for(
+                    board.as_ref(),
+                    &draft,
+                    base.as_ref().map(|reading| reading.layer.as_slice()),
+                    app_dry,
+                );
                 match planned {
                     Ok(plan) => {
+                        self.pages.light.layer_outcome = None;
                         self.confirm = Some(Confirmed::new(
-                            ConfirmAction::Light(plan.clone()),
-                            confirm_view_light(&plan),
+                            ConfirmAction::PerKey(plan.clone()),
+                            confirm_view_layer(&plan),
                         ));
                     }
                     Err(error) => self.note(false, error.to_string()),
@@ -3979,6 +4268,44 @@ impl GuiApp {
                     error.to_string(),
                 ));
             }
+        }
+    }
+
+    /// The per-key layer confirmation. Dry-run reports the plan and sends
+    /// nothing; a real send opens the board on the worker slot, writes the seven
+    /// pages through the region backend and reads the layer back.
+    pub(crate) fn execute_layer_plan(&mut self, plan: LayerPlan) {
+        let board = self.board();
+        if let Err(refusal) = gates::can_send(
+            board.as_ref(),
+            gates::PlanKind::PerKey,
+            plan.dry_run,
+            self.advanced,
+            self.job.as_ref(),
+        ) {
+            self.publish_refusal(crate::notice::Domain::Light, &refusal);
+            return;
+        }
+        if plan.dry_run {
+            self.pages.light.layer_outcome = Some(LayerOutcome::simulated());
+            self.publish(crate::notice::Notice::simulated(
+                crate::notice::Domain::Light,
+                plan.pages(),
+                format!("plano da camada por tecla montado ({})", plan.describe()),
+            ));
+            return;
+        }
+        let (tx, rx) = channel();
+        let worker = plan.clone();
+        std::thread::spawn(move || {
+            let result = session::send_per_key_layer(&worker).map(|outcome| (outcome, worker));
+            let _ = tx.send(Msg::LayerSent(result));
+        });
+        if let Err(error) = self.start("enviando a camada por tecla (SAVE_CUSTOM_LAYER 0x0C)", rx) {
+            self.publish(crate::notice::Notice::io_failed(
+                crate::notice::Domain::Light,
+                error,
+            ));
         }
     }
 
@@ -4203,7 +4530,7 @@ mod tests {
             Some(LightError::NoBoard)
         );
         assert_eq!(
-            LightPlan::prepare_per_key(None, &draft(), true).err(),
+            LayerPlan::prepare_for(None, &draft(), Some(&[0u8; per_key::LAYER_BYTES]), true).err(),
             Some(LightError::NoBoard)
         );
         assert_eq!(
@@ -4218,7 +4545,7 @@ mod tests {
         assert_eq!(plan.vendor_id, 0x3151);
         assert_eq!(plan.product_id, 0x5030);
         assert!(plan.dry_run);
-        assert!(plan.per_key.is_empty());
+        assert_eq!(plan.frames.len(), 1, "o plano global é um frame só");
     }
 
     #[test]
@@ -4298,33 +4625,174 @@ mod tests {
         assert!(layer_geometry().contains("126 LEDs × 3 bytes = 378"));
     }
 
+    fn demo_layer_base() -> Vec<u8> {
+        vec![0x11; per_key::LAYER_BYTES]
+    }
+
+    fn q_slot() -> u8 {
+        let key = keygrid::KEYS
+            .iter()
+            .find(|key| key.name == "KeyQ")
+            .expect("Q no desenho");
+        perkey_layer::led_slot_for_key(key).expect("Q na tabela medida").slot
+    }
+
+    /// A tecla clicada vira o slot **da tabela medida**, não o índice do
+    /// desenho: os dois espaços de slot não coincidem.
     #[test]
-    fn o_plano_por_tecla_recusa_sem_mapa_de_leds() {
+    fn a_tecla_selecionada_mapeia_para_o_slot_da_tabela() {
+        let key = keygrid::KEYS
+            .iter()
+            .find(|key| key.name == "KeyQ")
+            .expect("Q no desenho");
+        let slot = perkey_layer::led_slot_for_key(key).expect("Q medida");
+        assert_eq!(slot.label, "Q");
+        assert_ne!(slot.slot, key.slot, "slot do desenho ≠ índice do LED");
+
         let mut form = draft();
-        form.selected.insert(7);
-        form.selected.insert(13);
-        form.key_colours.insert(7, [0xFF, 0x00, 0x00]);
-        match LightPlan::prepare_per_key(Some(&demo_board()), &form, true) {
-            Err(LightError::NoKeyMap { keys }) => assert_eq!(keys, 2),
-            other => panic!("esperava NoKeyMap, veio {other:?}"),
+        assert!(form.layer.select(Some(slot.slot)));
+        form.key_colour = [0x00, 0x00, 0xFF];
+        assert_eq!(form.paint_selected(), Ok(()));
+        assert_eq!(form.colour_of(slot.slot), ([0x00, 0x00, 0xFF], true));
+        // Um LED que a tabela não mede não vira seleção nem cor.
+        assert!(!form.layer.select(Some(4)));
+        assert_eq!(form.layer.set(4, [1, 2, 3]), Err(4));
+    }
+
+    /// O plano da camada: sete páginas `0x0C`, só a tripla da tecla alterada, e
+    /// recusado sem a leitura da placa.
+    #[test]
+    fn o_plano_por_tecla_monta_sete_paginas_e_muda_so_a_tripla_da_tecla() {
+        let mut form = draft();
+        let slot = q_slot();
+        form.layer.select(Some(slot));
+        form.key_colour = [0xFF, 0x00, 0x00];
+        form.paint_selected().expect("LED medido");
+        let base = demo_layer_base();
+        let plan = LayerPlan::prepare_for(Some(&demo_board()), &form, Some(&base), true)
+            .expect("plano com base lida");
+        assert_eq!(plan.pages(), per_key::LAYER_PAGES);
+        assert_eq!(plan.frames[0][0], 0x0C, "SAVE_CUSTOM_LAYER");
+        let range = perkey_layer::triple_range(slot).expect("tripla");
+        let changed: Vec<usize> = base
+            .iter()
+            .zip(plan.layer.iter())
+            .enumerate()
+            .filter(|(_, (before, after))| before != after)
+            .map(|(index, _)| index)
+            .collect();
+        assert_eq!(changed, range.collect::<Vec<_>>());
+        assert_eq!(plan.triple_of(slot), Some([0xFF, 0x00, 0x00]));
+        assert!(plan.describe().contains("7 páginas"));
+
+        // Sem leitura, o plano recusa: os outros 375 bytes não são inventados.
+        match LayerPlan::prepare_for(Some(&demo_board()), &form, None, true) {
+            Err(LightError::Layer(LayerError::BaseMissing)) => {}
+            other => panic!("esperava base ausente, veio {other:?}"),
+        }
+        // Sem tecla pintada, nem plano.
+        match LayerPlan::prepare_for(Some(&demo_board()), &draft(), Some(&base), true) {
+            Err(LightError::Layer(LayerError::NoKeys)) => {}
+            other => panic!("esperava nenhuma tecla, veio {other:?}"),
         }
     }
 
+    /// O diálogo da camada: sete páginas, o diff das teclas e o aviso de que a
+    /// escrita ainda não foi provada na placa (aviso, não bloqueio).
     #[test]
-    fn a_selecao_multipla_marca_desmarca_e_acrescenta() {
+    fn o_dialogo_da_camada_mostra_as_sete_paginas_e_o_aviso() {
         let mut form = draft();
-        form.pick_key(7, false);
-        form.pick_key(13, false);
-        assert_eq!(form.selected.len(), 2);
-        form.pick_key(7, false);
-        assert_eq!(form.selected.len(), 1);
-        form.pick_key(19, true);
-        form.pick_key(13, true);
-        assert_eq!(form.selected.iter().copied().collect::<Vec<_>>(), vec![13, 19]);
-        form.key_colour = [0x00, 0x00, 0xFF];
-        form.paint_selected();
-        assert_eq!(form.key_colours.get(&13), Some(&[0x00, 0x00, 0xFF]));
-        assert_eq!(form.colour_of(7), ([0xFF, 0xFF, 0xFF], false));
+        let slot = q_slot();
+        form.layer.select(Some(slot));
+        form.key_colour = [0xFF, 0x00, 0x00];
+        form.paint_selected().expect("LED medido");
+        let plan = LayerPlan::prepare_for(Some(&demo_board()), &form, Some(&demo_layer_base()), true)
+            .expect("plano");
+        let view = confirm_view_layer(&plan);
+        assert!(view.dry_run, "o plano herda o dry-run");
+        assert!(view.primary.contains("Simular"));
+        let rows = view
+            .rows
+            .iter()
+            .map(|(label, value)| format!("{label} {value}"))
+            .collect::<Vec<_>>()
+            .join(" · ");
+        assert!(rows.contains("Q"), "o diff nomeia a tecla: {rows}");
+        assert!(rows.contains("378 bytes"), "{rows}");
+        assert!(
+            view.warning.unwrap_or_default().contains("Não verificado"),
+            "o aviso de hardware é aviso, não bloqueio"
+        );
+        assert!(plan.describe().contains("7 páginas"));
+    }
+
+    /// O slider é 0..4 e o byte do frame é o nível: nenhum byte cru passa.
+    #[test]
+    fn o_slider_de_brilho_manda_o_byte_do_nivel() {
+        for level in 0..=BRIGHTNESS_LEVEL_MAX {
+            let mut form = draft();
+            form.set_field(Family::Gen2, LightField::Brightness, u16::from(level))
+                .expect("0..=4");
+            assert_eq!(brightness_byte(form.brightness), Ok(level));
+            let plan = LightPlan::prepare(Some(&demo_board()), &form, None, true).expect("plano");
+            assert_eq!(plan.param.brightness, level, "byte do fio = nível");
+            assert_eq!(plan.frames[0][3], level);
+        }
+        let mut form = draft();
+        assert!(form
+            .set_field(
+                Family::Gen2,
+                LightField::Brightness,
+                u16::from(BRIGHTNESS_LEVEL_MAX) + 1
+            )
+            .is_err());
+    }
+
+    /// A tecla que a tabela não mede continua no desenho, mas não é editável e
+    /// diz o motivo.
+    #[test]
+    fn a_tecla_fora_da_tabela_medida_recusa_com_motivo() {
+        let key: &'static keygrid::GridKey = keygrid::KEYS
+            .iter()
+            .find(|key| key.name == "Enter")
+            .expect("Enter no desenho");
+        assert!(perkey_layer::led_slot_for_key(key).is_none());
+        let error = LightError::KeyWithoutLed { name: key.name };
+        assert!(error.to_string().contains("tabela medida"));
+        assert!(!perkey_layer::NO_LED_REASON.contains("0x"));
+    }
+
+    /// O cartão único cabe em 1440×960: teclado no topo, divisória, duas colunas
+    /// lado a lado e o rodapé embaixo, sem sobreposição.
+    #[test]
+    fn o_cartao_cabe_em_1440_por_960_com_duas_colunas() {
+        let area = Rect::from_min_size(egui::pos2(0.0, 0.0), LIGHT_CONTENT_AT_1440);
+        assert!(lighting_fits(area), "a área útil da janela precisa comportar o cartão");
+        let layout = lighting_layout(area);
+        assert!(
+            layout.keyboard.bottom() <= layout.divider_y,
+            "a divisória fica abaixo do teclado"
+        );
+        assert!(
+            layout.left.top() > layout.divider_y,
+            "as colunas começam abaixo da divisória"
+        );
+        assert!(!layout.left.intersects(layout.right), "as colunas não se sobrepõem");
+        assert!(layout.right.left() > layout.left.right(), "esquerda antes da direita");
+        assert!(
+            layout.left.width() > layout.right.width(),
+            "a grade do fornecedor é a coluna larga"
+        );
+        assert!(layout.left.height() >= LIGHT_COLUMNS_MIN_HEIGHT);
+        assert!(layout.right.height() >= LIGHT_COLUMNS_MIN_HEIGHT);
+        assert!(layout.actions.top() >= layout.left.bottom(), "rodapé abaixo das colunas");
+        assert!(layout.restore.left() >= layout.actions.right(), "restaurar no canto direito");
+        assert!(layout.bottom <= area.bottom(), "nada passa do rodapé");
+        // A mesma função numa janela mais estreita continua com duas colunas.
+        let narrow = Rect::from_min_size(egui::pos2(0.0, 0.0), Vec2::new(900.0, 636.0));
+        let layout = lighting_layout(narrow);
+        assert!(!layout.left.intersects(layout.right));
+        assert!(layout.right.width() >= 240.0);
     }
 
     // -------------------------------------------------------- page defaults
@@ -4865,13 +5333,14 @@ mod tests {
         }
     }
 
+    /// O contrato de rótulos do cartão único, na ordem do original: as duas
+    /// colunas e o rodapé.
     #[test]
-    fn a_aba_light_desenha_a_secao_cor_entre_brilho_e_presets() {
-        assert_eq!(LIGHT_TAB_SECTIONS[2], "Cor");
-        assert_eq!(LIGHT_TAB_SECTIONS[1], "Brilho e velocidade");
-        assert_eq!(LIGHT_TAB_SECTIONS[3], "Presets");
-        assert!(LIGHT_TAB_SECTIONS.contains(&"Efeitos"));
-        assert!(LIGHT_TAB_SECTIONS.contains(&"Estado atual"));
+    fn a_aba_light_usa_os_rotulos_do_original() {
+        assert_eq!(LIGHT_TAB_SECTIONS[0], "Efeito de luz");
+        assert_eq!(LIGHT_TAB_SECTIONS[1], "Editar luz");
+        assert_eq!(LIGHT_TAB_SECTIONS[2], "Cor da tecla");
+        assert_eq!(LIGHT_TAB_SECTIONS[3], "Restaurar padrão");
     }
 
     #[test]
@@ -5098,17 +5567,22 @@ mod tests {
         assert!(power_save_read_only(Family::Gen2));
     }
 
+    /// Os dois níveis são sliders 0..4 com os extremos nomeados, como no
+    /// original — e o valor do slider é o byte que vai ao frame.
     #[test]
-    fn brightness_and_speed_carry_the_three_word_shortcut() {
+    fn brightness_and_speed_are_four_step_sliders_with_named_ends() {
         let source = include_str!("light_page.rs")
             .split("#[cfg(test)]")
             .next()
             .unwrap_or("");
-        assert!(source.contains("qualitative::brightness_scale"));
-        assert!(source.contains("qualitative::speed_scale"));
-        // The buttons sit next to the sliders, not instead of them.
-        assert!(source.contains("egui::Slider::new(&mut level"));
-        assert!(source.contains("egui::Slider::new(&mut speed"));
+        assert!(source.contains("egui::Slider::new(&mut level, 0..=BRIGHTNESS_LEVEL_MAX"));
+        for label in ["Escuro/0", "Brilho/4", "Lento/0", "Rápido/4"] {
+            assert!(source.contains(label), "falta o extremo {label}");
+        }
+        let mut form = draft();
+        form.set_field(Family::Gen2, LightField::Speed, 3).expect("0..=4");
+        let plan = LightPlan::prepare(Some(&demo_board()), &form, None, true).expect("plano");
+        assert_eq!(plan.param.speed.host(), 3, "velocidade 3 no fio é 3 no host");
     }
 
     #[test]

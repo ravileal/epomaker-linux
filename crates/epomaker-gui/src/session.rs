@@ -45,9 +45,10 @@ use crate::settings::{
     ConfirmedSetting, SettingIo, SettingOutcome, SettingsSnapshot,
 };
 use crate::light_page::{
-    LightVerdict, PowerSaveOutcome, PowerSavePlan, PowerSaveReading, SledOutcome, SledPlan,
-    SledReading,
+    LayerOutcome, LayerReading, LightVerdict, PowerSaveOutcome, PowerSavePlan, PowerSaveReading,
+    SledOutcome, SledPlan, SledReading,
 };
+use crate::perkey_layer::LayerPlan;
 
 /// Pages of 64 bytes that make one 512-byte layer.
 pub const READ_PAGES: u8 = 8;
@@ -831,6 +832,70 @@ pub fn send_sled(plan: &SledPlan) -> Result<SledOutcome, String> {
         sent: true,
         before,
         after,
+        verdict,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Per-key colour layer: LOAD_CUSTOM_LAYER 0x8C / SAVE_CUSTOM_LAYER 0x0C
+//
+// The frames are the codec's (`royuan_codec::per_key`, seven pages of 56, the
+// last with 42) and the transport is the same `RoyuanRegion` backend the
+// backup/restore page already uses — this adds no new route to the wire, it
+// reuses the region one.
+// ---------------------------------------------------------------------------
+
+/// Read the 378-byte per-key colour layer with `LOAD_CUSTOM_LAYER 0x8C`.
+pub fn read_per_key_layer(
+    vendor_id: u16,
+    product_id: u16,
+    family: Family,
+) -> Result<LayerReading, String> {
+    let mut region = epomaker_cli::royuan_region::RoyuanRegion::open(vendor_id, product_id, family)
+        .map_err(|error| format!("não consigo abrir o HID: {error}"))?;
+    let layer = RegionBackend::read_region(&mut region, RegionKind::PerKeyLighting)
+        .map_err(|error| format!("0x8C: {error}"))?;
+    Ok(LayerReading {
+        family,
+        layer,
+        note: "camada por tecla lida da placa (0x8C)".to_string(),
+    })
+}
+
+/// Send the seven `SAVE_CUSTOM_LAYER` pages and read the layer back. Dry-run
+/// returns before any transport is opened.
+pub fn send_per_key_layer(plan: &LayerPlan) -> Result<LayerOutcome, String> {
+    if plan.dry_run {
+        return Ok(LayerOutcome::simulated());
+    }
+    let mut region =
+        epomaker_cli::royuan_region::RoyuanRegion::open(plan.vendor_id, plan.product_id, plan.family)
+            .map_err(|error| format!("não consigo abrir o HID: {error}"))?;
+    // A leitura antes não é decoração: é o snapshot que a tabela de LEDs não
+    // toca, e é o que mostra na tela o que a placa tinha.
+    let _before = RegionBackend::read_region(&mut region, RegionKind::PerKeyLighting)
+        .map_err(|error| format!("0x8C antes da escrita: {error}"))?;
+    RegionBackend::write_region(&mut region, RegionKind::PerKeyLighting, &plan.layer)
+        .map_err(|error| format!("0x0C: {error}"))?;
+    std::thread::sleep(Duration::from_millis(100));
+    let after = RegionBackend::read_region(&mut region, RegionKind::PerKeyLighting)
+        .map_err(|error| format!("0x8C depois da escrita: {error}"))?;
+    let verdict = if after == plan.layer {
+        LightVerdict::Verified
+    } else {
+        let diff = after
+            .iter()
+            .zip(plan.layer.iter())
+            .filter(|(seen, wanted)| seen != wanted)
+            .count();
+        LightVerdict::Mismatch {
+            expected: format!("{} bytes", plan.layer.len()),
+            got: format!("{diff} byte(s) diferentes na releitura"),
+        }
+    };
+    Ok(LayerOutcome {
+        sent: true,
+        after: Some(after),
         verdict,
     })
 }

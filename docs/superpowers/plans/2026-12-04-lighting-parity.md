@@ -38,10 +38,26 @@ inteiros, rótulo nos extremos. Não são estrelas.
 
 ## Honestidade da prévia
 
-O original pinta o teclado com o efeito escolhido. Nós **não** temos o mapa tecla→LED, então
-o teclado do topo é desenhado com a **cor do efeito aplicada como lavagem uniforme** e uma
-legenda curta de que é simulação de cor, não a distribuição real por tecla. Com a flag de
-diagnóstico ligada, a legenda volta a citar o motivo (mapa ausente no registro).
+O original pinta o teclado com o efeito escolhido. O mapa tecla→LED **existe** e é
+medido: `royuan_codec::led_map::HE65_V2_SLOTS` (58 entradas do `0x8A`, índice do LED =
+slot do keymap). A GUI casa o desenho com a tabela pelo uso HID — nunca pelo número do
+slot — e pinta cada tecla com a cor própria da camada quando o rascunho tem uma; o resto
+fica com a cor do efeito em lavagem uniforme. As teclas que a tabela medida não cobre
+(Esc, Fn, G, W, T, Z, 8, `\`, `.`, Enter e os dois Alt) continuam no desenho, não são
+editáveis e dizem o motivo ao clique. A antiga recusa "falta o mapa" foi vencida: o que
+falta hoje é só **prova em hardware** da escrita `0x0C`, e ela aparece como aviso.
+
+## Estado
+
+- Layout entregue: cartão único, teclado no topo (desenho do fornecedor), divisória, duas
+  colunas (`Efeito de luz` 5×4 / `Editar luz`), rodapé com plano e `Restaurar padrão`.
+  Sem rolagem em 1440×960; a área útil medida é 1119×659 e o cartão precisa de 652.
+- Camada por tecla: plano real de sete páginas `SAVE_CUSTOM_LAYER` (`0x0C`) a partir da
+  camada lida (`LOAD_CUSTOM_LAYER`, `0x8C`), pelo mesmo backend de região que o
+  backup/restore usa; Confirmar envia pelo writeflow e relê a camada.
+- Pendente: ler de volta na placa a escrita da camada e decidir se a leitura `0x8A` deve
+  cobrir as 12 teclas que hoje ficam fora da tabela (Enter, W, T, Z, 8, `\`, `.`, G, Esc,
+  Fn e os dois Alt).
 
 ## Critério de aceite
 

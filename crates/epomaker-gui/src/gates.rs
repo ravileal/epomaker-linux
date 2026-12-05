@@ -170,6 +170,8 @@ pub(crate) enum PlanKind<'a> {
     Remap,
     /// One recoil table (`SET_RECOIL_MACRO 0x09` + the `SET_BUTTON` bind).
     Recoil,
+    /// A camada de cor por tecla (`SAVE_CUSTOM_LAYER 0x0C`, sete páginas).
+    PerKey,
     /// The side light (`SET_SLEDPARAM 0x08`): per-family effect ids.
     Sled,
     /// The yc500 power-save byte (`SET_KBOPTION 0x06`, byte 4).
@@ -220,6 +222,7 @@ pub(crate) fn can_send(
         | PlanKind::Calibration
         | PlanKind::Remap
         | PlanKind::Recoil
+        | PlanKind::PerKey
         | PlanKind::Sled
         | PlanKind::PowerSave
         | PlanKind::Wireless

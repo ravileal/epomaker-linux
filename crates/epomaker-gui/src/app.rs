@@ -207,6 +207,8 @@ pub(crate) enum ConfirmAction {
     Screen(ScreenPlan),
     Magnetic(MagneticPlan),
     Light(crate::light_page::LightPlan),
+    /// A camada de cor por tecla (`SAVE_CUSTOM_LAYER 0x0C`, sete páginas).
+    PerKey(crate::perkey_layer::LayerPlan),
     /// A side-light frame (`SET_SLEDPARAM 0x08`).
     Sled(crate::light_page::SledPlan),
     /// The yc500 power-save byte (`SET_KBOPTION 0x06`).
@@ -300,6 +302,11 @@ pub(crate) enum Msg {
             ),
             String,
         >,
+    ),
+    /// `LOAD_CUSTOM_LAYER 0x8C` da camada por tecla.
+    LayerRead(Result<crate::light_page::LayerReading, String>),
+    LayerSent(
+        Result<(crate::light_page::LayerOutcome, crate::perkey_layer::LayerPlan), String>,
     ),
     /// `GET_SLEDPARAM 0x88` of the side light.
     SledRead(Result<crate::light_page::SledReading, String>),
@@ -2189,6 +2196,7 @@ impl GuiApp {
             ConfirmAction::Screen(plan) => self.execute_screen_plan(plan),
             ConfirmAction::Magnetic(plan) => self.execute_magnetic_write(plan),
             ConfirmAction::Light(plan) => self.execute_light_plan(plan),
+            ConfirmAction::PerKey(plan) => self.execute_layer_plan(plan),
             ConfirmAction::Sled(plan) => self.execute_sled_plan(plan),
             ConfirmAction::PowerSave(plan) => self.execute_power_save_plan(plan),
             ConfirmAction::Calibration(plan) => self.execute_calibration_plan(plan),
@@ -2478,15 +2486,21 @@ impl eframe::App for GuiApp {
             }
             self.content_header(ui);
             ui.add_space(theme.spacing.md);
+            // A aba Light cabe inteira em 1440×960: ela recebe a altura real do
+            // painel (o cartão do original não tem rolagem). As outras abas, e
+            // as outras subtelas de Iluminação, seguem na rolagem normal.
+            if self.tab == Tab::Light {
+                self.show_light(ui);
+                return;
+            }
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     match self.tab {
-                        Tab::Keymap => {}
+                        Tab::Keymap | Tab::Light => {}
                         Tab::Macro => self.show_macro_page(ui),
                         Tab::Fn => self.show_fn_page(ui),
-                        Tab::Light => self.show_light(ui),
                         Tab::Mouse => self.show_mouse(ui),
                         Tab::Recoil => self.show_recoil(ui),
                         Tab::Remap => self.show_remap(ui),

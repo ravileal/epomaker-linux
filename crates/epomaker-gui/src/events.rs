@@ -588,6 +588,57 @@ impl GuiApp {
                     error,
                 ));
             }
+            Msg::LayerRead(Ok(reading)) => {
+                self.pages.light.layer_error = None;
+                self.note(true, reading.describe());
+                self.pages.light.layer_reading = Some(reading);
+            }
+            Msg::LayerRead(Err(error)) => {
+                self.pages.light.layer_reading = None;
+                self.pages.light.layer_error = Some(error.clone());
+                self.note(false, format!("leitura da camada por tecla falhou: {error}"));
+            }
+            Msg::LayerSent(Ok((outcome, plan))) => {
+                let pages = plan.pages();
+                match &outcome.verdict {
+                    crate::light_page::LightVerdict::Verified => {
+                        self.publish(crate::notice::Notice::landed_with(
+                            crate::notice::Domain::Light,
+                            pages,
+                            plan.describe(),
+                        ))
+                    }
+                    crate::light_page::LightVerdict::Simulated => {
+                        self.publish(crate::notice::Notice::simulated(
+                            crate::notice::Domain::Light,
+                            pages,
+                            "plano da camada por tecla montado",
+                        ))
+                    }
+                    crate::light_page::LightVerdict::Unverified => {
+                        self.publish(crate::notice::Notice::unconfirmed(
+                            crate::notice::Domain::Light,
+                            pages,
+                            "a camada foi enviada, mas não tem leitura de volta",
+                        ))
+                    }
+                    crate::light_page::LightVerdict::Mismatch { expected, got } => {
+                        self.publish(crate::notice::Notice::diverged(
+                            crate::notice::Domain::Light,
+                            pages,
+                            expected.clone(),
+                            got.clone(),
+                        ))
+                    }
+                }
+                self.pages.light.layer_outcome = Some(outcome);
+            }
+            Msg::LayerSent(Err(error)) => {
+                self.publish(crate::notice::Notice::io_failed(
+                    crate::notice::Domain::Light,
+                    error,
+                ));
+            }
             Msg::SledRead(Ok(reading)) => {
                 let present = reading.param.is_some();
                 self.pages.light.sled_error = if present {

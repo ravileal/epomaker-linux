@@ -4682,8 +4682,11 @@ mod canvas_tests {
         ] {
             assert!(keyboard.contains(needle), "keyboard.rs não usa {needle}");
         }
+        // A aba Iluminação pinta **uma** tecla por clique (o editor da tecla
+        // selecionada); o traço livre continua na aba Tela (`perkey_ink`), então
+        // aqui o que precisa estar ligado é a seleção e a cor.
         let light = include_str!("light_page.rs");
-        for needle in ["canvas::color_picker", "canvas::number_field", "ink.extend"] {
+        for needle in ["canvas::color_picker", "canvas::number_field", "luz-tecla"] {
             assert!(light.contains(needle), "light_page.rs não usa {needle}");
         }
         let magnetic = include_str!("magnetic_page.rs");

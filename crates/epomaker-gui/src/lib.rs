@@ -70,6 +70,7 @@ pub mod mousetest_page;
 pub mod notice;
 pub mod overlay;
 pub mod perkey;
+pub mod perkey_layer;
 pub mod prancheta_import;
 pub mod prelude;
 pub mod profile_presets;
