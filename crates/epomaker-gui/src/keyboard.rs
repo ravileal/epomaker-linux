@@ -9,6 +9,7 @@ use crate::switch_catalog;
 use crate::switch_type::{self, SwitchCatalog, SwitchKind};
 use crate::widgets::canvas;
 use royuan_codec::keycodes::Category;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 /// The one sentence the custom-layer read has to say: the transport returns a
@@ -372,6 +373,19 @@ pub(crate) fn keyboard_canvas_command(ui: &egui::Ui) -> Option<canvas::CanvasCom
 /// second legend. Six columns, always.
 pub(crate) fn grid_columns(_width: f32) -> usize {
     6
+}
+
+/// A cap is 44 px wide; the catalog's `Non-US # and ~` is 84 px of text and
+/// painted over its neighbour. The grid prints a short legend for that one
+/// entry and carries the full name in the hover, next to the existing action.
+pub(crate) const COMBO_HINT: &str = "põe no Combo key, no rascunho da tecla selecionada";
+
+pub(crate) fn grid_cap_text<'a>(label: &'a str) -> (&'a str, Cow<'static, str>) {
+    if label == "Non-US # and ~" {
+        ("Intl", Cow::Owned(format!("{label} — {COMBO_HINT}")))
+    } else {
+        (label, Cow::Borrowed(COMBO_HINT))
+    }
 }
 
 /// The shift legend of a character in the basic grid: `1` → `!`, `2` → `@`,
@@ -2794,15 +2808,16 @@ impl GuiApp {
                     let in_combo = usage
                         .map(|usage| self.pages.keyboard.combo.contains(usage))
                         .unwrap_or(false);
+                    let (label, hover) = grid_cap_text(option.label);
                     if widgets::keycap_dual_sized(
                         ui,
                         &theme,
-                        option.label,
+                        label,
                         grid_shift(option.label),
                         in_combo,
                         cell,
                     )
-                    .on_hover_text("põe no Combo key, no rascunho da tecla selecionada")
+                    .on_hover_text(hover)
                     .clicked()
                     {
                         pick = usage;
@@ -5977,5 +5992,173 @@ mod page_height_tests {
         }
         assert_eq!(plate_height(100.0, 0.0, 0.0, 16.0), 0.0);
         assert_eq!(width_for_plate(0.0, 746.0, 236.0, 16.0), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod char_grid_tests {
+    use super::*;
+
+    #[derive(Clone, Debug)]
+    struct PaintedText {
+        text: String,
+        rect: egui::Rect,
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    struct PaintedRect {
+        rect: egui::Rect,
+        fill: egui::Color32,
+    }
+
+    fn collect(
+        shape: &egui::Shape,
+        texts: &mut Vec<PaintedText>,
+        rects: &mut Vec<PaintedRect>,
+    ) {
+        match shape {
+            egui::Shape::Text(text) => texts.push(PaintedText {
+                text: text.galley.text().to_string(),
+                rect: egui::Rect::from_min_size(text.pos, text.galley.size()),
+            }),
+            egui::Shape::Rect(rect) => rects.push(PaintedRect {
+                rect: rect.rect,
+                fill: rect.fill,
+            }),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect(shape, texts, rects);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The real keymap page inside the vendor's 1440×960 window, with the real
+    /// chrome. Three frames settle the font cache before shapes are collected.
+    fn paint_grid(window: egui::Vec2) -> (Vec<PaintedText>, Vec<PaintedRect>, LayoutFit) {
+        let mut app = GuiApp::for_test();
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Keymap;
+        app.pages.keyboard.layer = Some(LayerView::from_bytes(
+            Source::Capture,
+            0,
+            &layout::real_read(),
+        ));
+        app.select_slot(41);
+        let ctx = egui::Context::default();
+        app.theme.install(&ctx);
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window));
+        let (mut texts, mut rects) = (Vec::new(), Vec::new());
+        for _ in 0..3 {
+            ctx.begin_pass(input.clone());
+            egui::TopBottomPanel::top("chars-topo")
+                .exact_height(46.0)
+                .show(&ctx, |_ui| {});
+            egui::TopBottomPanel::bottom("chars-rodape")
+                .exact_height(30.0)
+                .show(&ctx, |_ui| {});
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().inner_margin(egui::Margin {
+                    left: 16,
+                    right: 16,
+                    top: 10,
+                    bottom: 8,
+                }))
+                .show(&ctx, |ui| app.show_keyboard(ui));
+            let output = ctx.end_pass();
+            texts.clear();
+            rects.clear();
+            for clipped in &output.shapes {
+                collect(&clipped.shape, &mut texts, &mut rects);
+            }
+        }
+        (texts, rects, app.pages.keyboard.layout_fit)
+    }
+
+    /// The grid caps are the opaque 44 px squares exactly one grid cell tall.
+    fn grid_caps(rects: &[PaintedRect], fit: LayoutFit) -> Vec<egui::Rect> {
+        rects
+            .iter()
+            .filter(|p| {
+                p.fill.a() > 0
+                    && (p.rect.width() - 44.0).abs() < 0.5
+                    && (p.rect.height() - fit.grid_cell).abs() < 0.5
+            })
+            .map(|p| p.rect)
+            .collect()
+    }
+
+    #[test]
+    fn every_basic_character_label_stays_inside_its_cap() {
+        let (texts, rects, fit) = paint_grid(egui::vec2(1440.0, 960.0));
+        let caps = grid_caps(&rects, fit);
+        let options = usage::CATALOG
+            .iter()
+            .filter(|o| matches!(o.group, "Letras" | "Dígitos" | "Símbolos"))
+            .count();
+        assert_eq!(caps.len(), options, "capas pintadas: {}", caps.len());
+
+        // Same six columns, eight rows above the card edge, legible cells.
+        assert_eq!(grid_columns(1400.0), 6);
+        assert_eq!(fit.grid_rows, 8, "{fit:?}");
+        assert!(fit.grid_cell >= 18.0, "{fit:?}");
+        assert!(fit.grid_bottom <= fit.editor_bottom + 0.5, "{fit:?}");
+        assert!(fit.page_overflow <= 0.5, "{fit:?}");
+
+        // The three shifted pairs keep their second legend.
+        for (main, shift) in [("1", "!"), ("2", "@"), ("3", "#")] {
+            assert_eq!(grid_shift(main), Some(shift));
+            assert!(texts.iter().any(|t| t.text == main), "sem {main}");
+            assert!(texts.iter().any(|t| t.text == shift), "sem {shift}");
+        }
+
+        // The one overlong label shows a short legend; the full name survives
+        // in the hover together with the action every cap already had.
+        let (short, hover) = grid_cap_text("Non-US # and ~");
+        assert_eq!(short, "Intl");
+        assert!(hover.contains("Non-US # and ~"), "{hover}");
+        assert!(hover.contains(COMBO_HINT), "{hover}");
+        assert!(texts.iter().any(|t| t.text == "Intl"), "capa Intl não pintada");
+        assert!(
+            !texts.iter().any(|t| t.text == "Non-US # and ~"),
+            "o rótulo longo ainda foi pintado"
+        );
+        for option in usage::CATALOG
+            .iter()
+            .filter(|o| matches!(o.group, "Letras" | "Dígitos" | "Símbolos"))
+        {
+            let (label, hover) = grid_cap_text(option.label);
+            assert!(hover.contains(COMBO_HINT), "{}: {hover}", option.label);
+            assert!(label.len() <= 4, "{} ainda é longo", option.label);
+        }
+
+        // Every legend painted in a cap has to fit inside that cap.
+        let mut checked = 0;
+        for cap in &caps {
+            for text in texts.iter().filter(|t| {
+                let center = t.rect.center();
+                center.x >= cap.left()
+                    && center.x <= cap.right()
+                    && center.y >= cap.top()
+                    && center.y <= cap.bottom()
+            }) {
+                assert!(
+                    text.rect.left() >= cap.left() - 0.5
+                        && text.rect.right() <= cap.right() + 0.5,
+                    "rótulo {:?} mede {:.1} px e vaza da capa de {:.0} px: texto [{:.1},{:.1}], capa [{:.1},{:.1}]",
+                    text.text,
+                    text.rect.width(),
+                    cap.width(),
+                    text.rect.left(),
+                    text.rect.right(),
+                    cap.left(),
+                    cap.right()
+                );
+                checked += 1;
+            }
+        }
+        assert!(checked >= options, "só {checked} rótulos medidos");
     }
 }

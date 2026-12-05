@@ -130,3 +130,7 @@ Nota L2.2: `settings_page.rs::factory_reset_footer` ficou sem uso (o único cami
 - 9/9 itens P3 fechados; reviewer 6/6 PASS (T19 após gutter da Iluminação).
 - 944 testes verdes; margem de Calibração/Ajustes/Iluminação/Backup em 1412 ±2 px.
 - Sem "create-only" visível; um único "Light Edit" renderizado; nenhum "—" solto na matriz.
+
+## Bug P4 — grid de caracteres básicos (2026-12-05)
+
+- [x] P4. `keycap_dual_sized` aloca 44 px fixos e o rótulo "Non-US # and ~" vaza da capa, cobrindo a tecla vizinha. Corrigir com teste que falha antes e mede todo texto dentro da capa. Spec: `spec/8-grid-caracteres.md`.
