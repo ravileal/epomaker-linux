@@ -3,7 +3,8 @@ mod tests {
     use crate::backup_page::{restore_header_pill, restore_warning_text};
     use crate::click_assist::ClickSide;
     use crate::keyboard::{
-        cap, grid_columns, read_button_enabled, CustomSub, EditorTab, KeyMenu, LayerView,
+        cap, grid_columns, grid_shift, physical_legends, read_button_enabled, CustomSub,
+        EditorTab, KeyMenu, KeyboardPage, LayerView,
     };
     use crate::mouse_diagram::MousePart;
     use crate::mouse_page::{
@@ -225,23 +226,42 @@ mod tests {
     }
 
     #[test]
-    fn the_editor_has_five_tabs_and_four_sub_rows_in_the_vendor_order() {
+    fn the_editor_has_four_tabs_and_the_vendor_sub_rows_in_order() {
         let tabs: Vec<&str> = EditorTab::ALL.iter().map(|tab| tab.label()).collect();
         assert_eq!(
             tabs,
             [
-                "Teclas",
-                "Chaves Magnéticas",
-                "Travel",
-                "Teclas Avançadas",
-                "Outras Configurações",
+                "Teclas personalizadas",
+                "Chaves magnéticas",
+                "Teclas avançadas",
+                "Outras configurações",
             ]
         );
+        // Travel is a sub-section of the magnetic tab, not a tab of its own.
+        assert!(!tabs.iter().any(|tab| tab.eq_ignore_ascii_case("travel")));
         let subs: Vec<&str> = CustomSub::ALL.iter().map(|sub| sub.label()).collect();
         assert_eq!(
             subs,
-            ["Teclas", "Esquema de Teclas", "Funções", "Tecla Dupla"]
+            ["Combo Keys", "Key Scheme", "Functions", "Disable Key"]
         );
+        // Combo Keys is the page the editor opens on, as in the vendor app.
+        assert_eq!(KeyboardPage::default().custom_sub, CustomSub::ComboKeys);
+    }
+
+    #[test]
+    fn the_character_grid_is_six_fixed_columns_with_the_shift_legend() {
+        assert_eq!(grid_columns(1440.0), 6);
+        assert_eq!(grid_columns(320.0), 6);
+        assert_eq!(grid_shift("7"), Some("&"));
+        assert_eq!(grid_shift("2"), Some("@"));
+        assert_eq!(grid_shift("3"), Some("#"));
+        assert_eq!(grid_shift("A"), None);
+        let (main, shift) = physical_legends("2@");
+        assert_eq!(main, "2");
+        assert_eq!(shift, Some("@"));
+        assert_eq!(physical_legends("Space"), ("", None));
+        assert_eq!(physical_legends("↑"), ("↑", None));
+        assert_eq!(physical_legends("Esc"), ("Esc", None));
     }
 
     #[test]
@@ -844,13 +864,6 @@ mod tests {
         assert_eq!(path, "/tmp/a.png");
         assert!(error.is_none());
         assert!(picker_unavailable_message(true).contains("pasta"));
-    }
-
-    #[test]
-    fn the_character_grid_columns_follow_the_window_width() {
-        assert_eq!(grid_columns(1024.0), 20);
-        assert_eq!(grid_columns(600.0), 13);
-        assert_eq!(grid_columns(120.0), 4);
     }
 
     #[test]
@@ -2336,17 +2349,20 @@ mod tests {
     }
 
     #[test]
-    fn the_travel_tab_and_the_scheme_library_paint_without_a_backend() {
+    fn the_magnetic_tab_carries_travel_and_the_scheme_library_paints_without_a_backend() {
         let mut app = GuiApp::for_test();
         app.pages
             .magnetic
             .load_fixture(royuan_codec::magnetic::MagneticModel::HE65_V2);
-        app.pages.keyboard.editor_tab = EditorTab::Travel;
+        // Travel is inside Chaves Magnéticas now: the tab paints, and asking the
+        // field for Travel is still honoured by the same page.
+        app.pages.keyboard.editor_tab = EditorTab::Magnetic;
+        app.pages.magnetic.field = Some(royuan_codec::magnetic::MagneticField::Travel);
         paint(&mut app, |app, ui| app.editor_tabs(ui, 420.0));
         assert_eq!(
             app.pages.magnetic.field,
             Some(royuan_codec::magnetic::MagneticField::Travel),
-            "a aba fixa o campo em travel"
+            "o campo travel vive dentro da aba de chaves magnéticas"
         );
 
         app.pages.keyboard.editor_tab = EditorTab::Custom;
@@ -2424,12 +2440,23 @@ mod tests {
                 tab.label()
             );
         }
-        // The card lives inside 20 px panel margins and 12 px of its own.
-        let card_inner = crate::app::NAV_WIDTH - 40.0 - 24.0;
-        let button = format!("Dispositivos HID ({})…", 12);
+        // The card lives inside 20 px panel margins and 12 px of its own. What
+        // it prints is the icon, the model name and one state line — the wide
+        // HID button and the format badge are gone, as in the original card.
+        let card_inner = crate::app::NAV_WIDTH - 40.0 - 24.0 - 24.0;
+        for text in ["HE65 V2", "selecionado (HID)", "conectado"] {
+            assert!(
+                crate::widgets::estimate_width(text, theme.type_scale.small) <= card_inner,
+                "{text} estoura {card_inner:.1} px"
+            );
+        }
+        let source = include_str!("app.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
         assert!(
-            crate::widgets::estimate_width(&button, theme.type_scale.small) <= card_inner,
-            "o botão do cartão estoura {card_inner:.1} px"
+            !source.contains("Dispositivos HID ("),
+            "o botão largo saiu do cartão"
         );
     }
 
@@ -2580,6 +2607,150 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A window the vendor app is designed for: `1440×960`. The keymap page has
+    /// to land inside it — the whole character grid, and every rail control —
+    /// with no page scrollbar. The chrome is the real one (top bar, 30 px status
+    /// bar, 16 px side gutters), so the numbers are the window's.
+    fn paint_keymap_at(window: egui::Vec2) -> KeyboardPage {
+        let mut app = GuiApp::for_test();
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Keymap;
+        app.pages.keyboard.layer = Some(LayerView::from_bytes(
+            Source::Capture,
+            0,
+            &crate::layout::real_read(),
+        ));
+        app.select_slot(41);
+        let ctx = egui::Context::default();
+        app.theme.install(&ctx);
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window));
+        for _ in 0..3 {
+            ctx.begin_pass(input.clone());
+            egui::TopBottomPanel::top("teste-topo")
+                .exact_height(46.0)
+                .show(&ctx, |_ui| {});
+            egui::TopBottomPanel::bottom("teste-rodape")
+                .exact_height(30.0)
+                .show(&ctx, |_ui| {});
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().inner_margin(egui::Margin {
+                    left: 16,
+                    right: 16,
+                    top: 10,
+                    bottom: 8,
+                }))
+                .show(&ctx, |ui| app.show_keyboard(ui));
+            let _ = ctx.end_pass();
+        }
+        app.pages.keyboard
+    }
+
+    #[test]
+    fn the_keymap_page_fits_a_1440_by_960_window() {
+        let page = paint_keymap_at(egui::vec2(1440.0, 960.0));
+        let fit = page.layout_fit;
+        assert!(
+            fit.page_overflow <= 0.5,
+            "a página passa {:.1} px do rodapé: {fit:?}",
+            fit.page_overflow
+        );
+        assert!(
+            fit.rail_bottom <= fit.rail_limit + 0.5,
+            "o último controle do rail termina em {:.1} e a área acaba em {:.1}",
+            fit.rail_bottom,
+            fit.rail_limit
+        );
+        // Six columns of the catalog, eight rows, all of them sized to fit.
+        assert_eq!(fit.grid_rows, 8, "{fit:?}");
+        assert!(
+            fit.grid_cell >= 20.0,
+            "a grade encolheu até {:.1} px por célula: ilegível",
+            fit.grid_cell
+        );
+    }
+
+    /// Every text the frame paints, with the rectangle it lands in.
+    fn painted_text_rects(ctx: &egui::Context, build: &mut dyn FnMut(&mut egui::Ui)) -> Vec<(String, egui::Rect)> {
+        let mut out = Vec::new();
+        for _ in 0..2 {
+            ctx.begin_pass(egui::RawInput::default());
+            egui::CentralPanel::default().show(ctx, |ui| build(ui));
+            let output = ctx.end_pass();
+            out.clear();
+            for clipped in &output.shapes {
+                collect_shape_text_rect(&clipped.shape, &mut out);
+            }
+        }
+        out
+    }
+
+    fn collect_shape_text_rect(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+        match shape {
+            egui::Shape::Text(text) => {
+                let rect = egui::Rect::from_min_size(text.pos, text.galley.size());
+                out.push((text.galley.text().to_string(), rect));
+            }
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_shape_text_rect(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The Iluminação header used to be painted under the sub-tab strip: the
+    /// sub-tabs ("Light / Light Edit / My Works") started at the top of the
+    /// panel instead of below the title, and "Iluminação" came out overlapped
+    /// by "Light". The two rects may not touch.
+    #[test]
+    fn the_light_header_is_not_painted_over_its_tab_strip() {
+        let mut app = page_app(Tab::Light);
+        app.tab = Tab::Light;
+        let ctx = egui::Context::default();
+        app.theme.install(&ctx);
+        let title = app.page_meta().1;
+        assert_eq!(title, "Iluminação");
+        let texts = painted_text_rects(&ctx, &mut |ui| {
+            app.content_header(ui);
+            ui.add_space(app.theme.spacing.md);
+            app.show_light(ui);
+        });
+        let title_rect = texts
+            .iter()
+            .find(|(text, _)| text == &title)
+            .map(|(_, rect)| *rect)
+            .expect("o título da página não foi desenhado");
+        // The sub-tab strip's first label, painted by the lighting page itself.
+        let tab_rect = texts
+            .iter()
+            .filter(|(text, _)| text == "Light")
+            .map(|(_, rect)| *rect)
+            .min_by(|a, b| a.top().partial_cmp(&b.top()).unwrap())
+            .expect("a sub-aba Light não foi desenhada");
+        assert!(
+            title_rect.bottom() <= tab_rect.top() + 0.5,
+            "o título {title:?} termina em {:.1} e a sub-aba Light começa em {:.1}: um pinta por cima do outro",
+            title_rect.bottom(),
+            tab_rect.top()
+        );
+    }
+
+    /// At 1024×680 the page is allowed to scroll again (there is no honest way
+    /// to show everything), but the grid still never draws a cell smaller than
+    /// its floor.
+    #[test]
+    fn the_short_window_keeps_the_cell_floor() {
+        let page = paint_keymap_at(egui::vec2(1024.0, 680.0));
+        let fit = page.layout_fit;
+        assert!(
+            fit.grid_cell >= crate::keyboard::CHAR_CELL_MIN,
+            "{fit:?}"
+        );
+        assert_eq!(fit.grid_rows, 8, "{fit:?}");
     }
 
     /// The sweep the screenshot asked for: every tab painted with the gate off

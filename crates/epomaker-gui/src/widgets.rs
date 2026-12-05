@@ -544,7 +544,34 @@ pub fn tab_strip(ui: &mut Ui, theme: &Theme, labels: &[&str], current: usize) ->
 
 /// One cap of the character grid: a small key the operator can assign.
 pub fn keycap(ui: &mut Ui, theme: &Theme, label: &str, selected: bool) -> Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(44.0, 30.0), Sense::click());
+    keycap_dual(ui, theme, label, None, selected)
+}
+
+/// A character cap with the second legend of the key it stands for: `1` over
+/// `!`, `2` over `@`. The shift legend sits in the top-right corner, small and
+/// muted, exactly the way the vendor's own "Basic Characters" grid prints it.
+pub fn keycap_dual(
+    ui: &mut Ui,
+    theme: &Theme,
+    label: &str,
+    shift: Option<&str>,
+    selected: bool,
+) -> Response {
+    keycap_dual_sized(ui, theme, label, shift, selected, 26.0)
+}
+
+/// [`keycap_dual`] at an explicit height: the character grid sizes its cells to
+/// the room the editor card has left, so every row stays above the fold.
+pub fn keycap_dual_sized(
+    ui: &mut Ui,
+    theme: &Theme,
+    label: &str,
+    shift: Option<&str>,
+    selected: bool,
+    height: f32,
+) -> Response {
+    let height = height.max(12.0);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(44.0, height), Sense::click());
     let (fill, stroke, ink) = if selected {
         (
             theme.palette.accent,
@@ -571,13 +598,31 @@ pub fn keycap(ui: &mut Ui, theme: &Theme, label: &str, selected: bool) -> Respon
         Stroke::new(1.0_f32, stroke),
         StrokeKind::Inside,
     );
+    let main = if shift.is_some() {
+        egui::pos2(rect.center().x - 3.0, rect.center().y + 2.0)
+    } else {
+        rect.center()
+    };
     ui.painter().text(
-        rect.center(),
+        main,
         Align2::CENTER_CENTER,
         label,
         FontId::proportional(theme.type_scale.small),
         ink,
     );
+    if let Some(shift) = shift {
+        ui.painter().text(
+            egui::pos2(rect.right() - 4.0, rect.top() + 3.0),
+            Align2::RIGHT_TOP,
+            shift,
+            FontId::proportional(theme.type_scale.micro),
+            if selected {
+                theme.palette.text
+            } else {
+                theme.palette.text_muted
+            },
+        );
+    }
     response
 }
 

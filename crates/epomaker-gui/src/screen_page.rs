@@ -51,6 +51,12 @@ pub(crate) struct ScreenAnimationForm {
     pub(crate) gif: Option<GifFrames>,
     pub(crate) geometry: Option<(u32, u32)>,
     pub(crate) error: Option<String>,
+    /// Prévia animada: tocando ou parada, desde quando, e a textura do quadro.
+    pub(crate) playing: bool,
+    pub(crate) started: Option<f64>,
+    /// Muda quando o conjunto é recarregado, para invalidar a textura.
+    pub(crate) preview_generation: u64,
+    pub(crate) preview_texture: Option<(u64, egui::TextureHandle)>,
 }
 
 /// Os quadros já decodificados de um arquivo de animação.
@@ -68,41 +74,91 @@ impl Default for ScreenAnimationForm {
     fn default() -> Self {
         Self {
             dir: String::new(),
-            delay_ms: 40,
+            delay_ms: 50,
             format: PixelFormat::Rgb565,
             files: Vec::new(),
             gif: None,
             geometry: None,
             error: None,
+            playing: false,
+            started: None,
+            preview_generation: 0,
+            preview_texture: None,
         }
+    }
+}
+
+impl ScreenAnimationForm {
+    /// A new set invalidates the preview texture and stops the player.
+    pub(crate) fn reset_preview(&mut self) {
+        self.preview_generation = self.preview_generation.wrapping_add(1);
+        self.preview_texture = None;
+        self.playing = false;
+        self.started = None;
     }
 }
 
 
 /// The "Comandos simples" card state.
+///
+/// Both read-backed fields start **sem leitura**: `None` means "não lido da
+/// placa", never the vendor default dressed as board state. A value the
+/// operator picks by hand is a draft and the card says so.
 pub(crate) struct ScreenSimpleForm {
-    pub(crate) language: ScreenLanguage,
-    pub(crate) brightness: u8,
+    pub(crate) language: Option<ScreenLanguage>,
+    pub(crate) brightness: Option<u8>,
     pub(crate) effect: u8,
+    /// `true` when the value came from the panel's reply (`0xA7`/`0xAE`), not
+    /// from the operator's hand.
+    pub(crate) language_read: bool,
+    pub(crate) brightness_read: bool,
+    /// Last read attempt, so the card can show the real reason it failed.
+    pub(crate) read_error: Option<String>,
 }
 
 
 impl Default for ScreenSimpleForm {
     fn default() -> Self {
         Self {
-            language: ScreenLanguage::English,
-            brightness: 60,
+            language: None,
+            brightness: None,
             effect: 0,
+            language_read: false,
+            brightness_read: false,
+            read_error: None,
         }
     }
 }
 
 
-#[derive(Default)]
 pub(crate) struct ScreenForm {
     pub(crate) image: ScreenImageForm,
     pub(crate) animation: ScreenAnimationForm,
     pub(crate) simple: ScreenSimpleForm,
+    /// Camada 1..=panel.layers que a imagem e a animação gravam (o plano leva
+    /// esse número; o fio só ganha o byte na prova do frame de atualização).
+    pub(crate) layer: u8,
+    /// Acima do teto publicado: enviar só os primeiros N quadros.
+    pub(crate) truncate: bool,
+}
+
+impl Default for ScreenForm {
+    fn default() -> Self {
+        Self {
+            image: ScreenImageForm::default(),
+            animation: ScreenAnimationForm::default(),
+            simple: ScreenSimpleForm::default(),
+            layer: 1,
+            truncate: false,
+        }
+    }
+}
+
+impl ScreenForm {
+    /// A camada presa ao painel: trocar de placa reduz o valor ao publicado.
+    pub(crate) fn clamp_layer(&mut self, layers: u8) {
+        self.layer = self.layer.clamp(1, layers.max(1));
+    }
 }
 
 
@@ -177,6 +233,77 @@ pub fn countdown_declaration() -> &'static str {
     COUNTDOWN_DECLARATION
 }
 
+/// Os widgets de sistema e clima não têm superfície nesta aba.
+///
+/// O fornecedor manda `SET_OLEDOPTION` (`0x22`) com disco, memória, CPU e
+/// temperatura (`re/analysis/js/c1ce4de03.js:315-327`) e `SET_OLEDWEATHER`
+/// (`0x2A`, valor 42 em `re/vendor/index-DO6YhL7.js`) com temperatura, código
+/// de clima e unidade. O codec tem o frame `0x22` (leitura de sistema), mas a
+/// aba não tem os números do host para montá-lo sem inventar, e o `0x2A` não
+/// existe no codec. As duas ausências ficam declaradas, como a contagem
+/// regressiva — nenhum byte é inventado.
+pub const WIDGET_DECLARATION: &str = "Widgets do sistema e clima: o fornecedor envia um bloco \
+     com disco, memória, CPU e temperatura e outro com temperatura, código de clima e unidade, \
+     como widgets do próprio app. Esta aba não os envia: o primeiro depende de números do host \
+     que a tela não lê, e o segundo não existe no codec. As duas ausências ficam declaradas aqui \
+     em vez de um botão que mandaria valores inventados.";
+
+/// The same declaration with the two opcodes, shown only with the debug gate
+/// on (product copy never prints opcodes).
+pub const WIDGET_DECLARATION_DEBUG: &str = "Widgets do sistema e clima: o fornecedor envia \
+     SET_OLEDOPTION 0x22 (disco, memória, CPU e temperatura) e SET_OLEDWEATHER 0x2A \
+     (temperatura, código de clima e unidade) como widgets do próprio app. Esta aba não os \
+     envia: o 0x22 depende de números do host que a tela não lê, e o 0x2A não existe no codec.";
+
+/// The widget declaration the card prints; the opcodes only with the gate on.
+pub fn widget_declaration(debug: bool) -> &'static str {
+    if debug {
+        WIDGET_DECLARATION_DEBUG
+    } else {
+        WIDGET_DECLARATION
+    }
+}
+
+/// How the "não lido" fields read: absence of a board answer, never a default.
+pub fn unread_value() -> &'static str {
+    "não lido"
+}
+
+/// The amber line under a field the operator filled by hand: it is a draft,
+/// not a value the panel reported.
+pub fn draft_value_note() -> &'static str {
+    "rascunho (digitado aqui, não lido da placa)"
+}
+
+/// The line above the two read-backed fields.
+pub fn read_hint() -> &'static str {
+    "Os campos começam \"não lido\": o app não mostra 60/English como se fossem o estado da \
+     placa. \"Ler da tela\" pede idioma e brilho ao painel; escolher um valor à mão marca o \
+     campo como rascunho."
+}
+
+/// Quadro da prévia animada para um instante do ciclo: soma os atrasos de cada
+/// quadro até passar do instante pedido. Zero quadros devolve 0; atraso 0 conta
+/// como estático (um quadro).
+pub fn preview_frame_at(delays: &[u8], elapsed_ms: f64) -> usize {
+    if delays.is_empty() {
+        return 0;
+    }
+    let total: f64 = delays.iter().map(|delay| f64::from(*delay)).sum();
+    if total <= 0.0 {
+        return 0;
+    }
+    let mut at = elapsed_ms.rem_euclid(total);
+    for (index, delay) in delays.iter().enumerate() {
+        let span = f64::from(*delay);
+        if at < span {
+            return index;
+        }
+        at -= span;
+    }
+    delays.len() - 1
+}
+
 /// The model line of the "Tela do dispositivo" card.
 ///
 /// With the gate off the card names the product: "EPOMAKER HE65 V2 — captura
@@ -234,6 +361,12 @@ pub struct ImagePlacement {
     source: (u32, u32),
     size: (u32, u32),
     offset: (i32, i32),
+    /// Rotação em passos de 90° (0, 90, 180, 270), aplicada antes do encoder.
+    rotation: u16,
+    flip_h: bool,
+    flip_v: bool,
+    /// Corte no sistema da FONTE: `(x, y, w, h)`; `None` = imagem inteira.
+    crop: Option<(u32, u32, u32, u32)>,
 }
 
 /// Smallest side the size editor accepts, in panel pixels.
@@ -261,6 +394,10 @@ impl ImagePlacement {
                 (i32::from(panel.0) - width as i32) / 2,
                 (i32::from(panel.1) - height as i32) / 2,
             ),
+            rotation: 0,
+            flip_h: false,
+            flip_v: false,
+            crop: None,
         };
         placement.clamp();
         placement
@@ -346,14 +483,127 @@ impl ImagePlacement {
             .clamp(-(self.size.1 as i32 - 1), panel_h - 1);
     }
 
-    /// Render the source into a full panel-sized RGB buffer, black where the
-    /// image is not.
+    /// Rotation in 90° steps.
+    pub fn rotation(&self) -> u16 {
+        self.rotation
+    }
+
+    pub fn flip_h(&self) -> bool {
+        self.flip_h
+    }
+
+    pub fn flip_v(&self) -> bool {
+        self.flip_v
+    }
+
+    pub fn crop(&self) -> Option<(u32, u32, u32, u32)> {
+        self.crop
+    }
+
+    /// One clockwise quarter turn: the box swaps sides so the picture does not
+    /// come out stretched.
+    pub fn rotate_cw(&mut self) {
+        self.rotation = (self.rotation + 90) % 360;
+        self.size = (self.size.1, self.size.0);
+        self.clamp();
+    }
+
+    pub fn mirror_horizontal(&mut self) {
+        self.flip_h = !self.flip_h;
+    }
+
+    pub fn mirror_vertical(&mut self) {
+        self.flip_v = !self.flip_v;
+    }
+
+    /// Crop in source pixels, clamped to the image; a zero side clears it.
+    pub fn set_crop(&mut self, x: u32, y: u32, width: u32, height: u32) {
+        let (source_w, source_h) = self.source;
+        if width == 0 || height == 0 {
+            self.crop = None;
+            return;
+        }
+        let x = x.min(source_w.saturating_sub(1));
+        let y = y.min(source_h.saturating_sub(1));
+        let width = width.min(source_w - x).max(1);
+        let height = height.min(source_h - y).max(1);
+        self.crop = Some((x, y, width, height));
+    }
+
+    pub fn clear_crop(&mut self) {
+        self.crop = None;
+    }
+
+    /// The source after crop → rotation → mirror, plus its dimensions. This is
+    /// the draft the encoder sees; nothing here touches the wire.
+    fn transformed(&self, rgb: &[u8]) -> (Vec<u8>, u32, u32) {
+        let (source_w, source_h) = (self.source.0.max(1), self.source.1.max(1));
+        let (cx, cy, cw, ch) = self.crop.unwrap_or((0, 0, source_w, source_h));
+        let cw = cw.min(source_w - cx.min(source_w.saturating_sub(1))).max(1);
+        let ch = ch.min(source_h - cy.min(source_h.saturating_sub(1))).max(1);
+        let mut cropped = vec![0u8; cw as usize * ch as usize * 3];
+        for y in 0..ch {
+            let from_row = ((cy + y) as usize * source_w as usize + cx as usize) * 3;
+            let to_row = y as usize * cw as usize * 3;
+            let take = cw as usize * 3;
+            if from_row + take <= rgb.len() {
+                cropped[to_row..to_row + take].copy_from_slice(&rgb[from_row..from_row + take]);
+            }
+        }
+        let (mut width, mut height) = (cw, ch);
+        let mut buffer = cropped;
+        if self.rotation % 180 != 0 {
+            let mut rotated = vec![0u8; buffer.len()];
+            for y in 0..ch {
+                for x in 0..cw {
+                    // 90° clockwise: (x, y) → (ch - 1 - y, x)
+                    let to_x = ch - 1 - y;
+                    let to_y = x;
+                    let from = ((y * cw + x) * 3) as usize;
+                    let to = ((to_y * ch + to_x) * 3) as usize;
+                    rotated[to..to + 3].copy_from_slice(&buffer[from..from + 3]);
+                }
+            }
+            buffer = rotated;
+            std::mem::swap(&mut width, &mut height);
+        }
+        if self.rotation == 180 {
+            let mut rotated = vec![0u8; buffer.len()];
+            for y in 0..ch {
+                for x in 0..cw {
+                    let to_x = cw - 1 - x;
+                    let to_y = ch - 1 - y;
+                    let from = ((y * cw + x) * 3) as usize;
+                    let to = ((to_y * cw + to_x) * 3) as usize;
+                    rotated[to..to + 3].copy_from_slice(&buffer[from..from + 3]);
+                }
+            }
+            buffer = rotated;
+        }
+        if self.flip_h || self.flip_v {
+            let mut flipped = vec![0u8; buffer.len()];
+            for y in 0..height {
+                for x in 0..width {
+                    let to_x = if self.flip_h { width - 1 - x } else { x };
+                    let to_y = if self.flip_v { height - 1 - y } else { y };
+                    let from = ((y * width + x) * 3) as usize;
+                    let to = ((to_y * width + to_x) * 3) as usize;
+                    flipped[to..to + 3].copy_from_slice(&buffer[from..from + 3]);
+                }
+            }
+            buffer = flipped;
+        }
+        (buffer, width, height)
+    }
+
+    /// Render the transformed source into a full panel-sized RGB buffer, black
+    /// where the image is not.
     pub fn render(&self, rgb: &[u8]) -> Vec<u8> {
         let panel_w = usize::from(self.panel.0.max(1));
         let panel_h = usize::from(self.panel.1.max(1));
         let mut out = vec![0u8; panel_w * panel_h * 3];
-        let (source_w, source_h) = (self.source.0.max(1), self.source.1.max(1));
-        if rgb.len() < source_w as usize * source_h as usize * 3 {
+        let (source, source_w, source_h) = self.transformed(rgb);
+        if source_w == 0 || source_h == 0 {
             return out;
         }
         for y in 0..self.size.1 {
@@ -371,18 +621,33 @@ impl ImagePlacement {
                     (u64::from(x) * u64::from(source_w) / u64::from(self.size.0.max(1))) as usize;
                 let from = (sy * source_w as usize + sx) * 3;
                 let to = (py as usize * panel_w + px as usize) * 3;
-                out[to..to + 3].copy_from_slice(&rgb[from..from + 3]);
+                if from + 3 <= source.len() {
+                    out[to..to + 3].copy_from_slice(&source[from..from + 3]);
+                }
             }
         }
         out
     }
 
-    /// One line for the card: size, origin and the two gestures.
+    /// One line for the card: size, origin and the transform in force.
     pub fn summary(&self) -> String {
-        format!(
+        let mut parts = vec![format!(
             "na tela: {}×{} px em ({}, {}) · roda ajusta o tamanho · arrastar move",
             self.size.0, self.size.1, self.offset.0, self.offset.1
-        )
+        )];
+        if self.rotation != 0 {
+            parts.push(format!("girada {}°", self.rotation));
+        }
+        match (self.flip_h, self.flip_v) {
+            (true, true) => parts.push("espelhada H+V".to_string()),
+            (true, false) => parts.push("espelhada H".to_string()),
+            (false, true) => parts.push("espelhada V".to_string()),
+            (false, false) => {}
+        }
+        if let Some((x, y, w, h)) = self.crop {
+            parts.push(format!("corte {w}×{h} em ({x}, {y})"));
+        }
+        parts.join(" · ")
     }
 }
 
@@ -965,6 +1230,10 @@ impl GuiApp {
         }
         form.files = files;
         form.geometry = geometry;
+        form.preview_generation = form.preview_generation.wrapping_add(1);
+        form.preview_texture = None;
+        form.playing = false;
+        form.started = None;
     }
     /// Carrega um arquivo de animação: GIF rende todos os quadros com o
     /// atraso do arquivo; PNG/JPEG/BMP rendem um quadro de 100 ms para que o
@@ -995,6 +1264,7 @@ impl GuiApp {
                     return;
                 }
                 form.geometry = Some((width, height));
+                form.reset_preview();
                 form.gif = Some(GifFrames {
                     path: path.to_string(),
                     width,
@@ -1044,6 +1314,10 @@ impl GuiApp {
         }
         if !self.advanced {
             self.note(false, "a aba Tela está atrás do switch \"avançado\"");
+            return;
+        }
+        if self.pages.screen.screen_form.layer > 1 {
+            self.note(false, screen::layer_wire_note(crate::debug::enabled()).to_string());
             return;
         }
         let Some(preview) = self.pages.screen.screen_form.image.preview.as_ref() else {
@@ -1098,7 +1372,7 @@ impl GuiApp {
                 )
             }
         };
-        match screen::plan_for_pixels(
+        match screen::plan_for_pixels_on_layer(
             board.vendor_id,
             board.product_id,
             &board.model,
@@ -1106,6 +1380,7 @@ impl GuiApp {
             height,
             &pixels,
             format,
+            self.pages.screen.screen_form.layer,
             origin,
             self.dry_run || self.is_demo(),
         ) {
@@ -1137,6 +1412,10 @@ impl GuiApp {
             self.note(false, "a aba Tela está atrás do switch \"avançado\"");
             return;
         }
+        if self.pages.screen.screen_form.layer > 1 {
+            self.note(false, screen::layer_wire_note(crate::debug::enabled()).to_string());
+            return;
+        }
         let form = &self.pages.screen.screen_form.animation;
         if form.files.is_empty() && form.gif.is_none() {
             self.note(false, "liste um diretório de quadros (ou um .gif) antes de enviar");
@@ -1158,14 +1437,23 @@ impl GuiApp {
                 }
             }
             let format = form.format;
-            match screen::plan_for_frames(
+            let layer = self.pages.screen.screen_form.layer;
+            let cap = self.screen_panel().map(|panel| usize::from(panel.max_frames));
+            let frames = match cap {
+                Some(cap) if self.pages.screen.screen_form.truncate && gif.frames.len() > cap => {
+                    gif.frames[..cap].to_vec()
+                }
+                _ => gif.frames.clone(),
+            };
+            match screen::plan_for_frames_on_layer(
                 board.vendor_id,
                 board.product_id,
                 &board.model,
                 gif.width,
                 gif.height,
-                &gif.frames,
+                &frames,
                 format,
+                layer,
                 gif.path.clone(),
                 self.dry_run || self.is_demo(),
             ) {
@@ -1194,6 +1482,12 @@ impl GuiApp {
         let format = form.format;
         let delay_ms = form.delay_ms;
         let dir = form.dir.trim().to_string();
+        let layer = self.pages.screen.screen_form.layer;
+        let limit = if self.pages.screen.screen_form.truncate {
+            self.screen_panel().map(|panel| usize::from(panel.max_frames))
+        } else {
+            None
+        };
         if self.job.is_some() {
             self.note(false, "espere o job atual terminar antes de planejar");
             return;
@@ -1219,13 +1513,15 @@ impl GuiApp {
                 cancel: Some(&worker_token),
                 progress: Some(&progress),
             };
-            let result = screen::plan_for_animation_with(
+            let result = screen::plan_for_animation_with_on_layer(
                 vid,
                 pid,
                 &model,
                 std::path::Path::new(&dir),
                 format,
                 delay_ms,
+                layer,
+                limit,
                 dry_run,
                 control,
             )
@@ -1276,6 +1572,50 @@ impl GuiApp {
             Err(error) => self.note(false, error),
         }
     }
+    /// "Ler da tela": asks the panel for language (`0xA7`) and brightness
+    /// (`0xAE`), one request each, and stores only what the board answered.
+    /// A failed read leaves the field "não lido" and shows the reason.
+    pub(crate) fn read_simple_from_screen(&mut self) {
+        let Some(board) = self.board() else {
+            self.note(false, "nenhuma placa selecionada");
+            return;
+        };
+        if self.is_demo() {
+            self.note(
+                false,
+                "modo demonstração: a leitura não inventa um valor da placa",
+            );
+            return;
+        }
+        if self.job.is_some() {
+            self.note(false, "espere o job atual terminar antes de ler");
+            return;
+        }
+        let mut errors = Vec::new();
+        match screen::read_screen_language(board.vendor_id, board.product_id) {
+            Ok(language) => {
+                let simple = &mut self.pages.screen.screen_form.simple;
+                simple.language = Some(language);
+                simple.language_read = true;
+            }
+            Err(error) => errors.push(format!("idioma: {error}")),
+        }
+        match screen::read_screen_brightness(board.vendor_id, board.product_id) {
+            Ok(brightness) => {
+                let simple = &mut self.pages.screen.screen_form.simple;
+                simple.brightness = Some(brightness);
+                simple.brightness_read = true;
+            }
+            Err(error) => errors.push(format!("brilho: {error}")),
+        }
+        let simple = &mut self.pages.screen.screen_form.simple;
+        if errors.is_empty() {
+            simple.read_error = None;
+        } else {
+            simple.read_error = Some(errors.join(" · "));
+        }
+    }
+
     pub(crate) fn execute_screen_plan(&mut self, plan: ScreenPlan) {
         let board = self.board();
         if let Err(refusal) = gates::can_send(
@@ -1538,8 +1878,12 @@ impl GuiApp {
         self.ensure_screen_texture(ui.ctx());
         let board_panel = self.screen_panel();
         let panel_dims = board_panel.map(|panel| (panel.width, panel.height));
+        if let Some(panel) = board_panel {
+            self.pages.screen.screen_form.clamp_layer(panel.layers);
+        }
         let current_placement = self.pages.screen.image_placement;
         let mut next_placement: Option<ImagePlacement> = None;
+        let mut next_layer = self.pages.screen.screen_form.layer;
         let form = &mut self.pages.screen.screen_form.image;
         widgets::card(
             ui,
@@ -1578,18 +1922,53 @@ impl GuiApp {
                     {
                         action = Some(ScreenUiAction::LoadImage);
                     }
+                    // RGB888 é caminho de debug/CLI: o fornecedor converte tudo
+                    // para RGB565 e manda 0x25; 0x29 não existe no bundle.
                     let debug = crate::debug::enabled();
-                    ui.selectable_value(
-                        &mut form.format,
-                        PixelFormat::Rgb565,
-                        if debug { "RGB565 (0x25)" } else { "RGB565" },
-                    );
-                    ui.selectable_value(
-                        &mut form.format,
-                        PixelFormat::Rgb888,
-                        if debug { "RGB888 (0x29)" } else { "RGB888" },
+                    if !debug {
+                        form.format = PixelFormat::Rgb565;
+                    }
+                    let rgb565 = if debug { "RGB565 (0x25)" } else { "RGB565" };
+                    ui.selectable_value(&mut form.format, PixelFormat::Rgb565, rgb565);
+                    if debug {
+                        ui.selectable_value(&mut form.format, PixelFormat::Rgb888, "RGB888 (0x29)");
+                    }
+                    ui.label(
+                        RichText::new(if debug {
+                            "RGB888 é debug: triplica o payload e o fornecedor não o usa"
+                        } else {
+                            "formato do fornecedor"
+                        })
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
                     );
                 });
+                if let Some(panel) = board_panel {
+                    if panel.layers > 1 {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(
+                                RichText::new("camada")
+                                    .size(theme.type_scale.small)
+                                    .color(p.text_muted),
+                            );
+                            ui.add(
+                                egui::DragValue::new(&mut next_layer)
+                                    .range(1..=panel.layers)
+                                    .speed(1.0),
+                            );
+                            ui.label(
+                                RichText::new(format!("de {} que o painel publica", panel.layers))
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_faint),
+                            );
+                        });
+                        ui.label(
+                            RichText::new(screen::layer_wire_note(crate::debug::enabled()))
+                                .size(theme.type_scale.micro)
+                                .color(p.warn),
+                        );
+                    }
+                }
                 if let Some(error) = &form.preview_error {
                     ui.label(
                         RichText::new(preview_failed_line(error))
@@ -1703,6 +2082,99 @@ impl GuiApp {
                                     .color(p.text_faint),
                             );
                         });
+                        // Girar, espelhar e cortar no RASCUNHO: a ordem é
+                        // corte → rotação → espelho → escala, e só o encoder
+                        // recebe o resultado.
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(
+                                RichText::new("ajustar")
+                                    .size(theme.type_scale.small)
+                                    .color(p.text_muted),
+                            );
+                            if ui
+                                .button("Girar 90°")
+                                .on_hover_text("gira no sentido horário; o quadro troca de lado")
+                                .clicked()
+                            {
+                                placement.rotate_cw();
+                            }
+                            let h = ui
+                                .selectable_label(placement.flip_h(), "Espelhar H")
+                                .on_hover_text("espelha da esquerda para a direita")
+                                .clicked();
+                            if h {
+                                placement.mirror_horizontal();
+                            }
+                            let v = ui
+                                .selectable_label(placement.flip_v(), "Espelhar V")
+                                .on_hover_text("espelha de cima para baixo")
+                                .clicked();
+                            if v {
+                                placement.mirror_vertical();
+                            }
+                        });
+                        ui.horizontal_wrapped(|ui| {
+                            let (source_w, source_h) = (loaded.width, loaded.height);
+                            let (mut cx, mut cy, mut cw, mut ch) = placement
+                                .crop()
+                                .unwrap_or((0, 0, source_w, source_h));
+                            ui.label(
+                                RichText::new("corte (px da fonte)")
+                                    .size(theme.type_scale.small)
+                                    .color(p.text_muted),
+                            );
+                            let mut changed = false;
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(&mut cx)
+                                        .range(0..=source_w.saturating_sub(1))
+                                        .speed(1.0)
+                                        .prefix("x "),
+                                )
+                                .changed();
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(&mut cy)
+                                        .range(0..=source_h.saturating_sub(1))
+                                        .speed(1.0)
+                                        .prefix("y "),
+                                )
+                                .changed();
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(&mut cw)
+                                        .range(1..=source_w)
+                                        .speed(1.0)
+                                        .prefix("w "),
+                                )
+                                .changed();
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(&mut ch)
+                                        .range(1..=source_h)
+                                        .speed(1.0)
+                                        .prefix("h "),
+                                )
+                                .changed();
+                            if changed {
+                                placement.set_crop(cx, cy, cw, ch);
+                            }
+                            if ui
+                                .add_enabled(placement.crop().is_some(), egui::Button::new("Reverter corte"))
+                                .clicked()
+                            {
+                                placement.clear_crop();
+                            }
+                        });
+                        ui.label(
+                            RichText::new(
+                                "camada de texto · ausente: o fornecedor compõe textos com a fonte \
+                                 do canvas dele, e este rascunho não rasteriza texto — nenhum \
+                                 formato de texto é inventado aqui",
+                            )
+                            .size(theme.type_scale.micro)
+                            .color(p.warn),
+                        );
                         // O canvas livre: a imagem no tamanho/posição escolhidos.
                         let aspect =
                             f32::from(panel_dims.1) / f32::from(panel_dims.0).max(1.0);
@@ -1791,9 +2263,13 @@ impl GuiApp {
         if let Some(placement) = next_placement {
             self.pages.screen.image_placement = Some(placement);
         }
+        self.pages.screen.screen_form.layer = next_layer;
         ui.add_space(theme.spacing.xl);
 
         // ------------------------------------------------------ animação
+        let anim_profile = board_panel.and_then(screen::profile_of);
+        let mut anim_layer = self.pages.screen.screen_form.layer;
+        let mut anim_truncate = self.pages.screen.screen_form.truncate;
         let form = &mut self.pages.screen.screen_form.animation;
         widgets::card(
             ui,
@@ -1835,19 +2311,61 @@ impl GuiApp {
                     {
                         action = Some(ScreenUiAction::LoadAnimation);
                     }
-                    ui.label(
-                        RichText::new("delay por quadro (ms)")
-                            .size(theme.type_scale.small)
-                            .color(p.text_muted),
-                    );
+                    let (delay_min, delay_max) = anim_profile
+                        .map(screen::delay_bounds)
+                        .unwrap_or((1, 255));
+                    if anim_profile.is_some_and(|profile| profile.per_frame_delay) {
+                        ui.label(
+                            RichText::new("delay por quadro (ms)")
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                    } else {
+                        ui.label(
+                            RichText::new("atraso do conjunto (ms)")
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        )
+                        .on_hover_text(
+                            "este painel não tem atraso por quadro: um atraso vale para a \
+                             sequência inteira",
+                        );
+                    }
                     ui.add(
                         egui::DragValue::new(&mut form.delay_ms)
-                            .range(1..=255)
+                            .range(delay_min..=delay_max)
                             .speed(1.0),
                     );
+                    let debug = crate::debug::enabled();
+                    if !debug {
+                        form.format = PixelFormat::Rgb565;
+                    }
                     ui.selectable_value(&mut form.format, PixelFormat::Rgb565, "RGB565");
-                    ui.selectable_value(&mut form.format, PixelFormat::Rgb888, "RGB888");
+                    if debug {
+                        ui.selectable_value(&mut form.format, PixelFormat::Rgb888, "RGB888");
+                    }
+                    if let Some(profile) = anim_profile {
+                        if profile.panel.layers > 1 {
+                            ui.label(
+                                RichText::new("camada")
+                                    .size(theme.type_scale.small)
+                                    .color(p.text_muted),
+                            );
+                            ui.add(
+                                egui::DragValue::new(&mut anim_layer)
+                                    .range(1..=profile.panel.layers)
+                                    .speed(1.0),
+                            );
+                        }
+                    }
                 });
+                if let Some(note) = anim_profile.and_then(screen::delay_ceiling_note) {
+                    ui.label(
+                        RichText::new(note)
+                            .size(theme.type_scale.micro)
+                            .color(p.warn),
+                    );
+                }
                 // ---------------------------------- taxa e lacunas do laço
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
@@ -1895,6 +2413,29 @@ impl GuiApp {
                             .size(theme.type_scale.small)
                             .color(p.info),
                     );
+                }
+                if let Some(profile) = anim_profile {
+                    if frames_in_set > usize::from(profile.panel.max_frames) {
+                        ui.label(
+                            RichText::new(screen::truncate_note(
+                                frames_in_set,
+                                profile.panel.max_frames,
+                            ))
+                            .size(theme.type_scale.small)
+                            .color(p.warn),
+                        );
+                        ui.checkbox(
+                            &mut anim_truncate,
+                            format!(
+                                "enviar só os {} primeiros quadros (teto do painel)",
+                                profile.panel.max_frames
+                            ),
+                        )
+                        .on_hover_text(
+                            "o fornecedor corta no máximo publicado; o plano monta só esses \
+                             quadros e diz quantos ficaram de fora",
+                        );
+                    }
                 }
                 if crate::debug::enabled() {
                     ui.label(
@@ -1994,6 +2535,99 @@ impl GuiApp {
                         }
                     }
                 }
+                // ------------------------- prévia animada (play/pausa, fps)
+                let frame_count = form
+                    .gif
+                    .as_ref()
+                    .map(|gif| gif.frames.len())
+                    .unwrap_or(form.files.len());
+                if frame_count > 0 {
+                    let delays: Vec<u8> = match &form.gif {
+                        Some(gif) => gif.frames.iter().map(|(_, delay)| *delay).collect(),
+                        None => vec![form.delay_ms; frame_count],
+                    };
+                    let elapsed = form
+                        .started
+                        .map(|started| (ui.input(|input| input.time) - started) * 1000.0)
+                        .unwrap_or(0.0);
+                    let index = preview_frame_at(&delays, elapsed);
+                    ui.add_space(theme.spacing.sm);
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .button(if form.playing {
+                                "Pausar prévia"
+                            } else {
+                                "Reproduzir prévia"
+                            })
+                            .on_hover_text("toca a sequência no rascunho; nada é enviado")
+                            .clicked()
+                        {
+                            form.playing = !form.playing;
+                            form.started = if form.playing {
+                                Some(ui.input(|input| input.time))
+                            } else {
+                                None
+                            };
+                        }
+                        let fps = crate::screen::fps_from_delay(form.delay_ms);
+                        ui.label(
+                            RichText::new(format!(
+                                "prévia animada · quadro {} de {} · {:.1} fps (pelo atraso)",
+                                index + 1,
+                                frame_count,
+                                fps
+                            ))
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                        );
+                    });
+                    if form.playing {
+                        ui.ctx()
+                            .request_repaint_after(std::time::Duration::from_millis(16));
+                    }
+                    let key = form.preview_generation.wrapping_mul(1_000_003) ^ index as u64;
+                    if form
+                        .preview_texture
+                        .as_ref()
+                        .map(|(cached, _)| *cached)
+                        != Some(key)
+                    {
+                        let rgb = match &form.gif {
+                            Some(gif) => gif.frames.get(index).map(|(rgb, _)| rgb.clone()),
+                            None => form
+                                .files
+                                .get(index)
+                                .and_then(|path| screen::load_image(path).ok())
+                                .map(|loaded| loaded.rgb),
+                        };
+                        let dimensions = form
+                            .gif
+                            .as_ref()
+                            .map(|gif| (gif.width, gif.height))
+                            .or(form.geometry);
+                        if let (Some(rgb), Some((width, height))) = (rgb, dimensions) {
+                            let image = egui::ColorImage::from_rgb(
+                                [width as usize, height as usize],
+                                &rgb,
+                            );
+                            let texture = ui.ctx().load_texture(
+                                format!("anim-preview-{key:016x}"),
+                                image,
+                                egui::TextureOptions::NEAREST,
+                            );
+                            form.preview_texture = Some((key, texture));
+                        }
+                    }
+                    if let Some((_, texture)) = &form.preview_texture {
+                        let size = texture.size_vec2();
+                        let scale = (120.0 / size.y).min(1.0);
+                        ui.add(
+                            egui::Image::new(egui::load::SizedTexture::new(texture.id(), size))
+                                .fit_to_exact_size(size * scale)
+                                .corner_radius(theme.radius.sm()),
+                        );
+                    }
+                }
                 if !form.files.is_empty() || form.gif.is_some() {
                     if ui
                         .add_enabled(
@@ -2015,6 +2649,8 @@ impl GuiApp {
                 }
             },
         );
+        self.pages.screen.screen_form.layer = anim_layer;
+        self.pages.screen.screen_form.truncate = anim_truncate;
         ui.add_space(theme.spacing.xl);
 
         // ------------------------------------- reprodução, taxa e ausências
@@ -2244,6 +2880,7 @@ impl GuiApp {
         ui.add_space(theme.spacing.xl);
 
         // ------------------------------------------------ comandos simples
+        let mut read_screen = false;
         let simple = &mut self.pages.screen.screen_form.simple;
         widgets::card(
             ui,
@@ -2259,6 +2896,30 @@ impl GuiApp {
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add_enabled(!busy, egui::Button::new("Ler da tela"))
+                        .on_hover_text(
+                            "pede idioma (0xA7) e brilho (0xAE) à placa; leitura apenas, nenhuma \
+                             escrita",
+                        )
+                        .clicked()
+                    {
+                        read_screen = true;
+                    }
+                    ui.label(
+                        RichText::new(read_hint())
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                    );
+                });
+                if let Some(error) = &simple.read_error {
+                    ui.label(
+                        RichText::new(format!("leitura falhou: {error}"))
+                            .size(theme.type_scale.small)
+                            .color(p.danger),
+                    );
+                }
                 egui::Grid::new("tela-comandos")
                     .num_columns(4)
                     .spacing([12.0, 8.0])
@@ -2310,8 +2971,14 @@ impl GuiApp {
                         ui.end_row();
 
                         ui.label(RichText::new("idioma").size(theme.type_scale.small));
+                        let mut chosen = simple.language;
                         egui::ComboBox::from_id_salt("tela-idioma")
-                            .selected_text(screen::language_label(simple.language))
+                            .selected_text(
+                                simple
+                                    .language
+                                    .map(screen::language_label)
+                                    .unwrap_or_else(unread_value),
+                            )
                             .width(150.0)
                             .show_ui(ui, |ui| {
                                 for language in [
@@ -2319,34 +2986,94 @@ impl GuiApp {
                                     ScreenLanguage::English,
                                     ScreenLanguage::Japanese,
                                 ] {
-                                    ui.selectable_value(
-                                        &mut simple.language,
-                                        language,
-                                        screen::language_label(language),
-                                    );
+                                    if ui
+                                        .selectable_value(
+                                            &mut chosen,
+                                            Some(language),
+                                            screen::language_label(language),
+                                        )
+                                        .changed()
+                                    {
+                                        simple.language_read = false;
+                                    }
                                 }
                             });
-                        ui.label(if crate::debug::enabled() { "0x27" } else { "" });
+                        simple.language = chosen;
+                        ui.label(
+                            RichText::new(if simple.language.is_none() {
+                                unread_value().to_string()
+                            } else if simple.language_read {
+                                "lido da placa".to_string()
+                            } else {
+                                draft_value_note().to_string()
+                            })
+                            .size(theme.type_scale.micro)
+                            .color(if simple.language_read {
+                                p.text_faint
+                            } else {
+                                p.warn
+                            }),
+                        );
                         if ui
-                            .add_enabled(!busy, egui::Button::new("Enviar idioma…"))
+                            .add_enabled(
+                                !busy && simple.language.is_some(),
+                                egui::Button::new("Enviar idioma…"),
+                            )
+                            .on_disabled_hover_text("leia da tela ou escolha um valor primeiro")
                             .clicked()
                         {
-                            action = Some(ScreenUiAction::ConfirmSimple(SimpleCommand::Language(
-                                simple.language,
-                            )));
+                            if let Some(language) = simple.language {
+                                action = Some(ScreenUiAction::ConfirmSimple(
+                                    SimpleCommand::Language(language),
+                                ));
+                            }
                         }
                         ui.end_row();
 
                         ui.label(RichText::new("brilho").size(theme.type_scale.small));
-                        ui.add(egui::Slider::new(&mut simple.brightness, 0..=100));
-                        ui.label(if crate::debug::enabled() { "0x2E" } else { "" });
+                        let mut level = simple.brightness.unwrap_or(0);
                         if ui
-                            .add_enabled(!busy, egui::Button::new("Enviar brilho…"))
+                            .add_enabled(
+                                simple.brightness.is_some(),
+                                egui::Slider::new(&mut level, 0..=100),
+                            )
+                            .changed()
+                        {
+                            simple.brightness = Some(level);
+                            simple.brightness_read = false;
+                        }
+                        if simple.brightness.is_none() {
+                            ui.label(
+                                RichText::new(unread_value())
+                                    .size(theme.type_scale.small)
+                                    .color(p.text_muted),
+                            );
+                        } else if simple.brightness_read {
+                            ui.label(
+                                RichText::new("lido da placa")
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_faint),
+                            );
+                        } else {
+                            ui.label(
+                                RichText::new(draft_value_note())
+                                    .size(theme.type_scale.micro)
+                                    .color(p.warn),
+                            );
+                        }
+                        if ui
+                            .add_enabled(
+                                !busy && simple.brightness.is_some(),
+                                egui::Button::new("Enviar brilho…"),
+                            )
+                            .on_disabled_hover_text("leia da tela ou escolha um valor primeiro")
                             .clicked()
                         {
-                            action = Some(ScreenUiAction::ConfirmSimple(
-                                SimpleCommand::Brightness(simple.brightness),
-                            ));
+                            if let Some(brightness) = simple.brightness {
+                                action = Some(ScreenUiAction::ConfirmSimple(
+                                    SimpleCommand::Brightness(brightness),
+                                ));
+                            }
                         }
                         ui.end_row();
 
@@ -2375,8 +3102,17 @@ impl GuiApp {
                         }
                         ui.end_row();
                     });
+                ui.add_space(theme.spacing.xs);
+                ui.label(
+                    RichText::new(widget_declaration(crate::debug::enabled()))
+                        .size(theme.type_scale.micro)
+                        .color(p.warn),
+                );
             },
         );
+        if read_screen {
+            self.read_simple_from_screen();
+        }
 
         if let Some(outcome) = &self.pages.screen.screen_outcome {
             let (ok, _) = screen_note(outcome);
@@ -2744,6 +3480,13 @@ impl GuiApp {
                     .get(selected)
                     .map(|frame| frame.delay_ms)
                     .unwrap_or(crate::screen_canvas::DEFAULT_DELAY_MS);
+                let canvas_profile =
+                    screen::profile_for(u32::from(width), u32::from(height)).ok();
+                let first_delay = canvas
+                    .frames()
+                    .first()
+                    .map(|frame| frame.delay_ms)
+                    .unwrap_or(delay);
                 ui.label(
                     RichText::new(format!(
                         "resolução do modelo {width}×{height} · {len} quadro(s) de até \
@@ -3035,25 +3778,55 @@ impl GuiApp {
                         self.pages.screen.canvas_start = None;
                     }
                     ui.separator();
+                    let per_frame = canvas_profile
+                        .map(|profile| profile.per_frame_delay)
+                        .unwrap_or(true);
+                    let (delay_min, delay_max) = canvas_profile
+                        .map(screen::delay_bounds)
+                        .unwrap_or((
+                            crate::screen_canvas::MIN_DELAY_MS,
+                            crate::screen_canvas::MAX_DELAY_MS,
+                        ));
                     ui.label(
-                        RichText::new("atraso")
-                            .size(theme.type_scale.small)
-                            .color(p.text_muted),
+                        RichText::new(if per_frame {
+                            "atraso"
+                        } else {
+                            "atraso do conjunto"
+                        })
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
                     );
-                    let mut value = u16::from(delay);
+                    let mut value = if per_frame {
+                        u16::from(delay)
+                    } else {
+                        u16::from(first_delay)
+                    };
                     let response = ui.add(
                         egui::DragValue::new(&mut value)
-                            .range(u16::from(crate::screen_canvas::MIN_DELAY_MS)
-                                ..=u16::from(crate::screen_canvas::MAX_DELAY_MS))
+                            .range(u16::from(delay_min)..=u16::from(delay_max))
                             .speed(1.0)
                             .suffix(" ms"),
                     );
                     if response.changed() {
                         if let Some(canvas) = self.pages.screen.canvas.as_mut() {
-                            canvas.set_delay(selected, value);
+                            if per_frame {
+                                canvas.set_delay(selected, value);
+                            } else {
+                                canvas.set_uniform_delay(value);
+                            }
                         }
                         self.pages.screen.canvas_texture = None;
                         self.pages.screen.canvas_preview_texture = None;
+                    }
+                    if !per_frame {
+                        ui.label(
+                            RichText::new(
+                                "este painel não tem atraso por quadro: um valor vale para a \
+                                 sequência",
+                            )
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                        );
                     }
                 });
                 ui.add_space(theme.spacing.xs);
@@ -3608,11 +4381,15 @@ impl GuiApp {
                             PixelFormat::Rgb565,
                             "RGB565",
                         );
-                        ui.selectable_value(
-                            &mut self.pages.screen.canvas_format,
-                            PixelFormat::Rgb888,
-                            "RGB888",
-                        );
+                        if crate::debug::enabled() {
+                            ui.selectable_value(
+                                &mut self.pages.screen.canvas_format,
+                                PixelFormat::Rgb888,
+                                "RGB888",
+                            );
+                        } else {
+                            self.pages.screen.canvas_format = PixelFormat::Rgb565;
+                        }
                     });
                 });
             },
@@ -4566,11 +5343,15 @@ impl GuiApp {
                             PixelFormat::Rgb565,
                             "RGB565",
                         );
-                        ui.selectable_value(
-                            &mut self.pages.screen.perkey_format,
-                            PixelFormat::Rgb888,
-                            "RGB888",
-                        );
+                        if crate::debug::enabled() {
+                            ui.selectable_value(
+                                &mut self.pages.screen.perkey_format,
+                                PixelFormat::Rgb888,
+                                "RGB888",
+                            );
+                        } else {
+                            self.pages.screen.perkey_format = PixelFormat::Rgb565;
+                        }
                     });
                 });
                 if let Some(error) = &self.pages.screen.perkey_error {
@@ -4886,5 +5667,110 @@ mod undo_tests {
         for opcode in ["0x22", "0x25", "0x27", "0x28", "0x29", "0x2B", "0x2E", "0xAC", "0xAD"] {
             assert!(line.contains(opcode), "o caminho de tela é nomeado: {opcode}");
         }
+    }
+
+    #[test]
+    fn the_image_draft_rotates_mirrors_and_crops_before_the_encoder() {
+        // Fonte 2×1: um pixel vermelho e um verde na mesma linha.
+        let rgb = vec![255, 0, 0, 0, 255, 0];
+        let mut placement = ImagePlacement::fit((8, 8), (2, 1));
+        assert_eq!(placement.size(), (8, 4));
+        let rendered = placement.render(&rgb);
+        let at = |buffer: &[u8], x: usize, y: usize| {
+            let index = (y * 8 + x) * 3;
+            [buffer[index], buffer[index + 1], buffer[index + 2]]
+        };
+        // Ocupa as linhas 2..6; a esquerda é vermelha, a direita verde.
+        assert_eq!(at(&rendered, 0, 2), [255, 0, 0]);
+        assert_eq!(at(&rendered, 7, 2), [0, 255, 0]);
+        assert_eq!(at(&rendered, 0, 0), [0, 0, 0]);
+
+        // Espelhar H troca os lados.
+        placement.mirror_horizontal();
+        let mirrored = placement.render(&rgb);
+        assert_eq!(at(&mirrored, 0, 2), [0, 255, 0]);
+        assert_eq!(at(&mirrored, 7, 2), [255, 0, 0]);
+        assert!(placement.summary().contains("espelhada H"));
+
+        // Girar 90°: 8×4 vira 4×8 e a ordem vira (cima = fonte esquerda).
+        placement.mirror_horizontal();
+        placement.rotate_cw();
+        assert_eq!(placement.rotation(), 90);
+        assert_eq!(placement.size(), (4, 8));
+        let rotated = placement.render(&rgb);
+        assert_eq!(at(&rotated, 2, 2), [255, 0, 0]);
+        assert_eq!(at(&rotated, 2, 3), [255, 0, 0]);
+        assert_eq!(at(&rotated, 2, 6), [0, 255, 0]);
+
+        // Corte de 1×1 mantém só o primeiro pixel da fonte (volta a rotação).
+        for _ in 0..3 {
+            placement.rotate_cw();
+        }
+        assert_eq!(placement.rotation(), 0);
+        placement.set_crop(0, 0, 1, 1);
+        assert_eq!(placement.crop(), Some((0, 0, 1, 1)));
+        let cropped = placement.render(&rgb);
+        // Três quartos de volta devolvem a caixa 8×4 em (0, 2).
+        assert_eq!(at(&cropped, 2, 2), [255, 0, 0]);
+        assert_eq!(at(&cropped, 7, 5), [255, 0, 0]);
+        assert_eq!(at(&cropped, 0, 0), [0, 0, 0]);
+        assert!(placement.summary().contains("corte 1×1"));
+        placement.clear_crop();
+        assert_eq!(placement.crop(), None);
+    }
+
+    #[test]
+    fn the_animation_preview_advances_with_each_frame_delay() {
+        let delays = [100u8, 50, 50];
+        assert_eq!(preview_frame_at(&delays, 0.0), 0);
+        assert_eq!(preview_frame_at(&delays, 99.0), 0);
+        assert_eq!(preview_frame_at(&delays, 100.0), 1);
+        assert_eq!(preview_frame_at(&delays, 150.0), 2);
+        // O ciclo volta ao primeiro quadro.
+        assert_eq!(preview_frame_at(&delays, 200.0), 0);
+        assert_eq!(preview_frame_at(&delays, 350.0), 2);
+        assert_eq!(preview_frame_at(&[], 10.0), 0);
+    }
+
+    #[test]
+    fn the_read_backed_fields_start_unread_instead_of_a_vendor_default() {
+        let form = ScreenSimpleForm::default();
+        assert!(form.language.is_none(), "idioma não pode nascer em English");
+        assert!(form.brightness.is_none(), "brilho não pode nascer em 60");
+        assert_eq!(unread_value(), "não lido");
+        assert!(read_hint().contains("não lido"));
+        assert!(draft_value_note().contains("não lido da placa"));
+    }
+
+    #[test]
+    fn the_layer_selector_is_pinned_to_the_published_layer_count() {
+        let mut form = ScreenForm::default();
+        assert_eq!(form.layer, 1);
+        form.layer = 4;
+        form.clamp_layer(5);
+        assert_eq!(form.layer, 4);
+        form.clamp_layer(3);
+        assert_eq!(form.layer, 3);
+        form.layer = 0;
+        form.clamp_layer(1);
+        assert_eq!(form.layer, 1);
+    }
+
+    #[test]
+    fn the_widget_commands_are_declared_on_the_screen_itself() {
+        let declaration = widget_declaration(false);
+        assert!(!declaration.contains("0x"), "{declaration}");
+        assert!(declaration.contains("não existe no codec"), "{declaration}");
+        let debug = widget_declaration(true);
+        assert!(debug.contains("0x22"), "{debug}");
+        assert!(debug.contains("0x2A"), "{debug}");
+    }
+
+    #[test]
+    fn the_animation_form_is_born_with_the_vendor_default_delay() {
+        let form = ScreenAnimationForm::default();
+        assert_eq!(form.delay_ms, 50, "oledDefaultFrameDelay é 50");
+        assert!(!form.playing);
+        assert!(form.preview_texture.is_none());
     }
 }

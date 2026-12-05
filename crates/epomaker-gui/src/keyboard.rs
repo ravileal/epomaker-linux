@@ -46,60 +46,60 @@ impl CustomLayerRead {
     }
 }
 
-/// The four tabs under the keyboard, in the vendor app's order and wording.
+/// The four tabs under the keyboard, in the vendor app's order and wording:
+/// Custom Keys, Magnetic Switch Settings, Advanced Key Settings, Other
+/// Settings. Travel is a sub-section of the magnetic tab, not a tab of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum EditorTab {
     Custom,
     Magnetic,
-    Travel,
     Advanced,
     Other,
 }
 
 impl EditorTab {
-    pub(crate) const ALL: [EditorTab; 5] = [
+    pub(crate) const ALL: [EditorTab; 4] = [
         EditorTab::Custom,
         EditorTab::Magnetic,
-        EditorTab::Travel,
         EditorTab::Advanced,
         EditorTab::Other,
     ];
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            EditorTab::Custom => "Teclas",
-            EditorTab::Magnetic => "Chaves Magnéticas",
-            EditorTab::Travel => "Travel",
-            EditorTab::Advanced => "Teclas Avançadas",
-            EditorTab::Other => "Outras Configurações",
+            EditorTab::Custom => "Teclas personalizadas",
+            EditorTab::Magnetic => "Chaves magnéticas",
+            EditorTab::Advanced => "Teclas avançadas",
+            EditorTab::Other => "Outras configurações",
         }
     }
 }
 
 /// The secondary, vertical navigation inside Custom Keys — the same four rows
-/// the vendor app stacks down the left edge of the content card.
+/// the vendor app stacks down the left edge of the content card: Combo Keys,
+/// Key Scheme, Functions and Disable Key, in that order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CustomSub {
-    CustomKeys,
+    ComboKeys,
     KeyScheme,
     Functions,
-    DualKey,
+    DisableKey,
 }
 
 impl CustomSub {
     pub(crate) const ALL: [CustomSub; 4] = [
-        CustomSub::CustomKeys,
+        CustomSub::ComboKeys,
         CustomSub::KeyScheme,
         CustomSub::Functions,
-        CustomSub::DualKey,
+        CustomSub::DisableKey,
     ];
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            CustomSub::CustomKeys => "Teclas",
-            CustomSub::KeyScheme => "Esquema de Teclas",
-            CustomSub::Functions => "Funções",
-            CustomSub::DualKey => "Tecla Dupla",
+            CustomSub::ComboKeys => "Combo Keys",
+            CustomSub::KeyScheme => "Key Scheme",
+            CustomSub::Functions => "Functions",
+            CustomSub::DisableKey => "Disable Key",
         }
     }
 }
@@ -220,13 +220,19 @@ pub(crate) fn inline_key(
 
 /// Shortest editor card that still shows the four-row rail and its buttons.
 pub(crate) const EDITOR_MIN_HEIGHT: f32 = 300.0;
-/// Tallest the keyboard plate may grow, whatever the window height.
-pub(crate) const KEYBOARD_MAX_HEIGHT: f32 = 520.0;
+/// Tallest the keyboard plate may grow, whatever the window height. The vendor
+/// screen gives the plate about 30 % of 750 px (~225 px); 220 px at 960 keeps
+/// that share and still leaves the character grid whole under the tabs.
+pub(crate) const KEYBOARD_MAX_HEIGHT: f32 = 220.0;
 /// Shortest keyboard plate the page shrinks to before the editor's floor wins.
 pub(crate) const KEYBOARD_MIN_HEIGHT: f32 = 170.0;
+/// The strip the keyboard column carries under the plate (Desfazer/Refazer and
+/// the zoom row). It is part of the column's height, so the split has to take
+/// it off the band before handing a plate height to [`keymap_split`].
+pub(crate) const CANVAS_STRIP_HEIGHT: f32 = 42.0;
 /// The gap, the tab strip and the gap under it: taken off the band before the
 /// keyboard and the editor split the rest.
-pub(crate) const KEYMAP_TAB_CHROME: f32 = 50.0;
+pub(crate) const KEYMAP_TAB_CHROME: f32 = 56.0;
 /// Width of the secondary rail inside the editor card.
 pub(crate) const SUB_NAV_WIDTH: f32 = 150.0;
 
@@ -242,9 +248,12 @@ pub(crate) struct KeymapSplit {
 /// `natural_keyboard` is the plate height the current width produces. The
 /// keyboard grows with the band up to [`KEYBOARD_MAX_HEIGHT`], never past half
 /// of it, and always leaves [`EDITOR_MIN_HEIGHT`] for the panel — in a window
-/// too short for both, the keyboard is the half that gives way.
+/// too short for both, the keyboard is the half that gives way. The column's
+/// own strip ([`CANVAS_STRIP_HEIGHT`]) is spent out of the band first: the
+/// split's two halves plus that strip and [`KEYMAP_TAB_CHROME`] add up to the
+/// band, which is what keeps the tabs and the panel inside the window.
 pub(crate) fn keymap_split(band: f32, natural_keyboard: f32) -> KeymapSplit {
-    let usable = (band - KEYMAP_TAB_CHROME).max(0.0);
+    let usable = (band - KEYMAP_TAB_CHROME - CANVAS_STRIP_HEIGHT).max(0.0);
     if !usable.is_finite() || usable <= 0.0 {
         return KeymapSplit {
             keyboard: 0.0,
@@ -324,16 +333,180 @@ pub(crate) fn keyboard_canvas_command(ui: &egui::Ui) -> Option<canvas::CanvasCom
     })
 }
 
-/// How many character keys fit on one row: a fixed 20 cut the grid on a
-/// 1024 px window. About 44 px per cap, kept between 4 and 20.
-pub(crate) fn grid_columns(width: f32) -> usize {
-    ((width / 44.0).floor() as usize).clamp(4, 20)
+/// How many character keys fit on one row. The vendor's "Basic Characters"
+/// grid is a fixed 6×3 block; a fluid count used to reflow it and lose the
+/// second legend. Six columns, always.
+pub(crate) fn grid_columns(_width: f32) -> usize {
+    6
+}
+
+/// The shift legend of a character in the basic grid: `1` → `!`, `2` → `@`,
+/// `7` → `&`. `None` where the character has no shifted twin.
+pub(crate) fn grid_shift(label: &str) -> Option<&'static str> {
+    Some(match label {
+        "1" => "!",
+        "2" => "@",
+        "3" => "#",
+        "4" => "$",
+        "5" => "%",
+        "6" => "^",
+        "7" => "&",
+        "8" => "*",
+        "9" => "(",
+        "0" => ")",
+        "-" => "_",
+        "=" => "+",
+        "[" => "{",
+        "]" => "}",
+        "\\" => "|",
+        ";" => ":",
+        "'" => "\"",
+        "`" => "~",
+        "," => "<",
+        "." => ">",
+        "/" => "?",
+        _ => return None,
+    })
+}
+
+/// Room the basic-character grid leaves under itself: the gap, the
+/// "Caracteres estendidos" header and the editor card's own bottom padding.
+pub(crate) const CHAR_GRID_FOOTER: f32 = 60.0;
+/// Shortest a basic-character cell may get before the grid stops being usable.
+pub(crate) const CHAR_CELL_MIN: f32 = 18.0;
+/// Tallest a basic-character cell grows; the vendor's grid is a square cap.
+pub(crate) const CHAR_CELL_MAX: f32 = 26.0;
+
+/// How many rows the basic-character grid draws in `columns` columns.
+///
+/// The count is the catalog's, not a constant: the grid has to know how many
+/// rows it owes before it can be sized to fit.
+pub(crate) fn basic_char_rows(columns: usize) -> usize {
+    let columns = columns.max(1);
+    let items = usage::CATALOG
+        .iter()
+        .filter(|option| matches!(option.group, "Letras" | "Dígitos" | "Símbolos"))
+        .count();
+    items.div_ceil(columns)
+}
+
+/// The cell height that makes `rows` rows fit in `height`, spacing included.
+///
+/// Clamped to a legible band: a window too short for the floor keeps the floor
+/// (the page scrolls then, which is honest) instead of drawing a 6 px cap.
+pub(crate) fn basic_cell_height(height: f32, rows: usize, spacing: f32) -> f32 {
+    if rows == 0 || !height.is_finite() {
+        return CHAR_CELL_MAX;
+    }
+    (height / rows as f32 - spacing).clamp(CHAR_CELL_MIN, CHAR_CELL_MAX)
+}
+
+/// Split the vendor SVG's cap legend into the physical key and its shift
+/// legend: `1!` → (`1`, `!`), `2@` → (`2`, `@`), `[`+`{` → (`[`, `{`).
+/// A plain legend (`A`, `Esc`, `↑`) has no second part, and the spacebar —
+/// labelled `Space` in the table — prints nothing on the cap.
+pub(crate) fn physical_legends(legend: &str) -> (&str, Option<&str>) {
+    if legend == "Space" {
+        return ("", None);
+    }
+    let chars: Vec<char> = legend.chars().collect();
+    if chars.len() < 2 {
+        return (legend, None);
+    }
+    let last = *chars.last().unwrap();
+    let shifted = matches!(
+        last,
+        '!' | '@'
+            | '#'
+            | '$'
+            | '%'
+            | '^'
+            | '&'
+            | '*'
+            | '('
+            | ')'
+            | '_'
+            | '+'
+            | '{'
+            | '}'
+            | '|'
+            | ':'
+            | '"'
+            | '<'
+            | '>'
+            | '?'
+            | '~'
+    );
+    if !shifted {
+        return (legend, None);
+    }
+    let cut = legend.len() - last.len_utf8();
+    let (head, tail) = legend.split_at(cut);
+    (head, Some(tail))
+}
+
+/// The combo refusal in the operator's language. The codec's own message names
+/// the HID range in hex, which belongs to the diagnostic layer; the clean line
+/// says what happened without a byte value.
+pub(crate) fn combo_refusal_text(error: &str, debug: bool) -> String {
+    if debug {
+        return error.to_string();
+    }
+    if error.contains("at most 3") || error.contains("TooMany") {
+        "o combo aceita no máximo 3 teclas".to_string()
+    } else if error.contains("repeats") {
+        "essa tecla já está no combo".to_string()
+    } else if error.contains("not a HID usage") {
+        "essa tecla não entra num combo; use uma letra, dígito ou símbolo".to_string()
+    } else {
+        "escolha de 1 a 3 caracteres para o combo".to_string()
+    }
+}
+
+/// "Reset Key": the vendor's button is active whenever a key is selected; with
+/// no key (or no read layer) it is grey. Restoring an untouched key is a no-op
+/// and says so.
+pub(crate) fn reset_key_enabled(layer: Option<&LayerView>, slot: Option<u8>) -> bool {
+    layer.is_some() && slot.is_some()
 }
 
 /// "Ler da placa" only works when there is a board to read: the demo already
 /// holds the embedded capture and has no HID.
 pub(crate) fn read_button_enabled(is_demo: bool, job_busy: bool) -> bool {
     !is_demo && !job_busy
+}
+
+/// One of the rail's short read buttons (`↓ placa`, `↓ custom`, `↓ exemplo`).
+///
+/// The rail keeps its three reads on a single row so all of them stay above the
+/// fold; the short label says which map is read and `reason` keeps the whole
+/// explanation on hover, disabled or not. Returns whether it was clicked.
+pub(crate) fn rail_read_button(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    enabled: bool,
+    width: f32,
+    label: &str,
+    reason: &str,
+) -> bool {
+    let p = theme.palette;
+    ui.add_enabled(
+        enabled,
+        egui::Button::new(
+            RichText::new(label)
+                .size(theme.type_scale.micro)
+                .color(if enabled { p.text } else { p.text_faint }),
+        )
+        .min_size(Vec2::new(width, 24.0))
+        .fill(if enabled { p.accent_soft } else { Color32::TRANSPARENT })
+        .stroke(Stroke::new(
+            1.0_f32,
+            if enabled { p.accent } else { p.border },
+        )),
+    )
+    .on_disabled_hover_text(reason)
+    .on_hover_text(reason)
+    .clicked()
 }
 
 /// As ações do menu do slot, no lugar do arrastar/selecionar do fornecedor.
@@ -799,6 +972,31 @@ pub(crate) struct KeyboardPage {
     /// Passo 2 do fluxo guiado de desabilitar: o gesto foi pedido e espera a
     /// confirmação. Só limpa o rascunho; o envio continua no Confirmar.
     pub(crate) disable_armed: bool,
+    /// O que o último quadro mediu: quanto a página passou da área visível e
+    /// onde terminaram os controles do rail e a grade. É o que os testes leem
+    /// para provar que nada é cortado sem depender de uma captura.
+    pub(crate) layout_fit: LayoutFit,
+}
+
+/// Medidas do último quadro da página Teclado, em pontos de tela.
+///
+/// `page_overflow` é positivo quando o conteúdo passou do fim da área visível —
+/// o defeito que empurrava a grade para baixo do rodapé. `rail_bottom` é o fim
+/// do último controle do rail e `rail_limit` o fim da área que ele recebeu:
+/// enquanto `rail_bottom <= rail_limit`, todo controle está à vista.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct LayoutFit {
+    pub(crate) page_overflow: f32,
+    pub(crate) rail_bottom: f32,
+    pub(crate) rail_limit: f32,
+    pub(crate) grid_cell: f32,
+    pub(crate) grid_rows: usize,
+    /// Onde a última linha da grade terminou e onde a área visível acaba.
+    pub(crate) grid_bottom: f32,
+    pub(crate) page_bottom: f32,
+    /// Onde o cartão do editor termina: a grade é dimensionada contra esta
+    /// linha, não contra o recorte da página.
+    pub(crate) editor_bottom: f32,
 }
 
 /// What an undo step restores: the pending edit, not a write.
@@ -821,7 +1019,7 @@ impl Default for KeyboardPage {
     fn default() -> Self {
         Self {
             editor_tab: EditorTab::Custom,
-            custom_sub: CustomSub::CustomKeys,
+            custom_sub: CustomSub::ComboKeys,
             layer: None,
             selected_slot: None,
             choice: UsageCode::Transparent,
@@ -862,6 +1060,7 @@ impl Default for KeyboardPage {
             combo: crate::combo_editor::ComboDraft::new(),
             combo_error: None,
             disable_armed: false,
+            layout_fit: LayoutFit::default(),
         }
     }
 }
@@ -1234,6 +1433,10 @@ impl GuiApp {
             .min((ui.clip_rect().right() - ui.cursor().left()).max(240.0));
         let inner_width = (card_width - theme.spacing.md * 2.0).max(200.0);
         let content_width = (inner_width - SUB_NAV_WIDTH - 13.0).max(180.0);
+        // The card's own bottom edge, in page coordinates: the character grid
+        // sizes itself against this, not against the page clip rect, or it draws
+        // past the card and pushes the page under the status bar.
+        self.pages.keyboard.layout_fit.editor_bottom = ui.cursor().top() + fill_height;
         egui::Frame::new()
             .fill(p.surface)
             .stroke(Stroke::new(1.0_f32, p.border))
@@ -1249,12 +1452,17 @@ impl GuiApp {
                 ui.set_min_height(inner_height);
                 match self.pages.keyboard.editor_tab {
                     EditorTab::Custom => {
+                        // The warnings and the one Confirmar belong to the whole
+                        // Custom Keys tab, not to a single sub-page: choosing a
+                        // function in "Functions" writes to the same draft.
+                        self.custom_header(ui, content_width);
+                        ui.add_space(4.0);
                         // The secondary, vertical rail on the left edge of the
                         // card, exactly where the vendor app puts it.
                         ui.horizontal_top(|ui| {
-                            self.custom_sub_nav(ui, inner_height);
+                            self.custom_sub_nav(ui, inner_height - 30.0);
                             let (line, _) = ui.allocate_exact_size(
-                                Vec2::new(1.0, inner_height.max(180.0)),
+                                Vec2::new(1.0, (inner_height - 30.0).max(180.0)),
                                 Sense::hover(),
                             );
                             ui.painter().rect_filled(line, CornerRadius::ZERO, p.border);
@@ -1262,10 +1470,10 @@ impl GuiApp {
                             ui.vertical(|ui| {
                                 ui.set_width(content_width);
                                 match self.pages.keyboard.custom_sub {
-                                    CustomSub::CustomKeys => self.slot_editor(ui),
+                                    CustomSub::ComboKeys => self.slot_editor(ui),
                                     CustomSub::KeyScheme => self.key_scheme_page(ui),
                                     CustomSub::Functions => self.functions_page(ui),
-                                    CustomSub::DualKey => self.dual_key_page(ui),
+                                    CustomSub::DisableKey => self.disable_key_page(ui),
                                 }
                             });
                         });
@@ -1277,45 +1485,81 @@ impl GuiApp {
                         let _ = page.ui(ui, self);
                         self.pages.magnetic = page;
                     }
-                    EditorTab::Travel => {
-                        // 行程设置 is its own home page in the vendor app. The
-                        // editor is the same proven magnetic field engine, with
-                        // the field pinned to the actuation travel; the full
-                        // selector stays in Chaves Magnéticas.
-                        ui.label(
-                            RichText::new(crate::cjk::text("Travel · 行程设置"))
-                                .font(FontId::new(
-                                    theme.type_scale.heading,
-                                    FontFamily::Name(theme.fonts.strong.into()),
-                                ))
-                                .color(p.text),
-                        );
-                        ui.label(
-                            RichText::new(
-                                "aba dedicada ao acionamento: o campo fica fixo em \
-                                 travel (passo de 0,005 mm, teto 3,3 mm); lift, RT e \
-                                 as zonas mortas continuam em Chaves Magnéticas",
-                            )
-                            .size(theme.type_scale.small)
-                            .color(p.text_muted),
-                        );
-                        ui.add_space(6.0);
-                        if self.is_demo() && self.pages.magnetic.reading.is_none() {
-                            self.pages
-                                .magnetic
-                                .load_fixture(royuan_codec::magnetic::MagneticModel::HE65_V2);
-                        }
-                        self.pages.magnetic.field =
-                            Some(royuan_codec::magnetic::MagneticField::Travel);
-                        let mut page = std::mem::take(&mut self.pages.magnetic);
-                        let _ = page.ui(ui, self);
-                        self.pages.magnetic = page;
-                    }
                     EditorTab::Advanced => self.advanced_editor(ui),
                     EditorTab::Other => self.other_editor(ui),
                 }
             });
     }
+    /// The Custom Keys header, shared by all four sub-pages: the two vendor
+    /// warnings on the left and the single Confirmar/Descartar on the right.
+    /// Every sub-page edits the same draft, so the write button cannot live
+    /// inside only one of them.
+    pub(crate) fn custom_header(&mut self, ui: &mut egui::Ui, width: f32) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let slot = self.pages.keyboard.selected_slot;
+        let current = slot
+            .and_then(|slot| {
+                self.pages
+                    .keyboard
+                    .layer
+                    .as_ref()
+                    .and_then(|layer| layer.slots.get(slot as usize).copied())
+            })
+            .unwrap_or(KeySlot::None);
+        let before = current.encode();
+        let after = self.pages.keyboard.choice.bytes();
+        let can_write = slot.is_some() && after != before;
+        ui.horizontal(|ui| {
+            ui.set_width(width);
+            ui.label(
+                RichText::new(
+                    "* Selecione a tecla acima do teclado   ·   \
+                     * Combo key: máximo 3 caracteres",
+                )
+                .size(theme.type_scale.small)
+                .color(p.danger),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if widgets::primary_button_enabled(
+                    ui,
+                    &theme,
+                    can_write,
+                    "Confirmar",
+                    if slot.is_none() {
+                        "selecione uma tecla antes de confirmar"
+                    } else {
+                        "a tecla já tem esse valor; escolha outro na lista"
+                    },
+                )
+                .clicked()
+                {
+                    self.open_confirm_for_slot();
+                }
+                ui.add_space(theme.spacing.sm);
+                if ui
+                    .add_enabled(
+                        self.pages
+                            .keyboard
+                            .layer
+                            .as_ref()
+                            .map(|layer| layer.dirty())
+                            .unwrap_or(false),
+                        egui::Button::new(
+                            RichText::new("Descartar").size(theme.type_scale.button),
+                        ),
+                    )
+                    .clicked()
+                {
+                    if let Some(layer) = self.pages.keyboard.layer.as_mut() {
+                        layer.slots = layer.original.clone();
+                    }
+                    self.note(true, "alterações pendentes descartadas");
+                }
+            });
+        });
+    }
+
     /// The four rows of the Custom Keys sub-navigation: a dark column that
     /// belongs to the same family as the sidebar, with a mint bar on the
     /// active row (the vendor app marks it on the left edge, not as a pill).
@@ -1376,6 +1620,7 @@ impl GuiApp {
     /// A page for one of the paths this build does not implement: the title,
     /// a one-line lead and an inventory of what is missing, each row marked
     /// "não existe" instead of pretending to be a control.
+    #[allow(dead_code)]
     pub(crate) fn honest_page(
         &mut self,
         ui: &mut egui::Ui,
@@ -1648,58 +1893,244 @@ impl GuiApp {
             );
         }
     }
-    /// Functions: the vendor's list of special actions (media, macro, layer).
+    /// One assignable function row: the label the operator reads and the value
+    /// the proven slot write carries. Nothing here is a new frame — every
+    /// `code` is a usage/keycode the single-slot path already writes.
+    pub(crate) fn assignable_functions() -> Vec<(&'static str, &'static str, UsageCode)> {
+        let mut out: Vec<(&'static str, &'static str, UsageCode)> = Vec::new();
+        for option in usage::CATALOG {
+            if matches!(option.group, "Mídia" | "Navegador" | "Aplicativos") {
+                out.push((option.group, option.label, option.code));
+            }
+        }
+        for keycode in royuan_codec::keycodes::KEYCODES.iter() {
+            if keycode.category == royuan_codec::keycodes::Category::System {
+                out.push(("Sistema", keycode.name, UsageCode::Keycode(keycode)));
+            }
+        }
+        for switch in keycode_picker::ProfileSwitch::ALL {
+            if let Some(code) = switch.choice() {
+                out.push(("Perfil", switch.label(), code));
+            }
+        }
+        if let Some(code) = keycode_picker::fn_choice() {
+            out.push(("Camada", "tecla Fn", code));
+        }
+        out
+    }
+
+    /// Functions: the vendor's list of special actions (media, browser, power,
+    /// profile, Fn) as a navigable list. Picking a row puts that value on the
+    /// selected key's draft; the Confirmar is still the only write.
     pub(crate) fn functions_page(&mut self, ui: &mut egui::Ui) {
-        let debug = crate::debug::enabled();
-        let fn_rule = if debug {
-            "a camada Fn tem tela própria (Fn) e leitura 0x90; não é esta página."
-        } else {
-            "a camada Fn tem tela própria na aba Fn; não é esta página."
-        };
-        let macro_rule = if debug {
-            "macros são entradas de 256 bytes na tela Macro, não um valor de tecla."
-        } else {
-            "macros têm tela própria na aba Macro; não são um valor de tecla."
-        };
-        self.honest_page(
-            ui,
-            "Funções",
-            "atalhos prontos por função (mídia, brilho, camada, macro) em um clique.",
-            &[
-                (
-                    "mídia e brilho",
-                    "existem como códigos no catálogo de Teclas; aqui ainda não há atalho.",
+        let theme = self.theme;
+        let p = theme.palette;
+        ui.label(
+            RichText::new("Funções")
+                .font(FontId::new(
+                    theme.type_scale.heading,
+                    FontFamily::Name(theme.fonts.strong.into()),
+                ))
+                .color(p.text),
+        );
+        ui.add_space(2.0);
+        let slot = self.pages.keyboard.selected_slot;
+        ui.label(
+            RichText::new(match slot {
+                Some(slot) => format!(
+                    "escolha uma função para a tecla {slot}: cada item abaixo já é um \
+                     valor que a escrita de uma tecla carrega; nada é enviado até o Confirmar"
                 ),
-                ("camada Fn", fn_rule),
-                ("macro", macro_rule),
-            ],
+                None => "selecione uma tecla no teclado acima e escolha uma função aqui — \
+                         escolher só troca o rascunho"
+                    .to_string(),
+            })
+            .size(theme.type_scale.small)
+            .color(p.text_muted),
+        );
+        ui.add_space(6.0);
+
+        let entries = Self::assignable_functions();
+        let mut picked: Option<UsageCode> = None;
+        let mut current_group = "";
+        egui::ScrollArea::vertical()
+            .id_salt("lista-funcoes")
+            .max_height(320.0)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                for (group, name, code) in &entries {
+                    if *group != current_group {
+                        current_group = group;
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new(*group)
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted)
+                                .strong(),
+                        );
+                    }
+                    let selected = self.pages.keyboard.choice == *code;
+                    ui.horizontal(|ui| {
+                        let response = ui.selectable_label(
+                            selected,
+                            RichText::new(*name).size(theme.type_scale.small),
+                        );
+                        if response.clicked() {
+                            picked = Some(*code);
+                        }
+                        if crate::debug::enabled() {
+                            ui.label(
+                                RichText::new(frame::hex(&code.bytes()))
+                                    .monospace()
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_faint),
+                            );
+                        }
+                    });
+                }
+            });
+        if let Some(code) = picked {
+            self.pages.keyboard.choice = code;
+            self.note(
+                true,
+                format!(
+                    "{} no rascunho{}; confirme para gravar",
+                    usage::slot_label(code.to_slot()),
+                    match slot {
+                        Some(slot) => format!(" da tecla {slot}"),
+                        None => String::new(),
+                    }
+                ),
+            );
+        }
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new(
+                "a camada Fn tem tela própria (aba Fn) e as macros ficam na aba Macro: \
+                 nenhum dos dois é um valor de tecla",
+            )
+            .size(theme.type_scale.micro)
+            .color(p.text_faint),
         );
     }
-    /// Dual-Key: two actions on one key (tap / hold), a vendor-only feature.
-    pub(crate) fn dual_key_page(&mut self, ui: &mut egui::Ui) {
-        self.honest_page(
-            ui,
-            "Tecla Dupla",
-            "duas funções numa tecla, separadas por toque curto e toque longo.",
-            &[
-                (
-                    "tap / hold",
-                    "o codec conhece um valor por slot; não há campo duplo decodificado.",
-                ),
-                (
-                    "gravação",
-                    if crate::debug::enabled() {
-                        "nenhum frame dual-key foi capturado ou provado no hardware."
-                    } else {
-                        "este recurso ainda não foi capturado ou provado no hardware."
-                    },
-                ),
-                (
-                    "leitura",
-                    "um slot dual lido hoje aparece como valor que o editor não produz.",
-                ),
-            ],
+
+    /// Disable Key: the vendor's own sub-page. It is the guided flow that used
+    /// to hide in an accordion, on its own row and reused whole: three steps,
+    /// the exact scope, the item disabled now, and the armed confirmation.
+    pub(crate) fn disable_key_page(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        ui.label(
+            RichText::new("Disable Key")
+                .font(FontId::new(
+                    theme.type_scale.heading,
+                    FontFamily::Name(theme.fonts.strong.into()),
+                ))
+                .color(p.text),
         );
+        ui.add_space(2.0);
+        ui.label(
+            RichText::new(
+                "desabilite a tecla selecionada (ou o grupo): ela deixa de disparar, e \
+                 Restaurar o valor lido a devolve ao que a placa publicou",
+            )
+            .size(theme.type_scale.small)
+            .color(p.text_muted),
+        );
+        ui.add_space(6.0);
+
+        let slot = self.pages.keyboard.selected_slot;
+        let selected_slots: Vec<u8> = self.pages.keyboard.selection.slots().collect();
+        let scope: Vec<u8> = if selected_slots.is_empty() {
+            slot.into_iter().collect()
+        } else {
+            selected_slots
+        };
+        let mut arm = false;
+        let mut confirm = false;
+        let mut cancel = false;
+        for step in DISABLE_STEPS {
+            ui.label(
+                RichText::new(step)
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+            );
+            ui.add_space(2.0);
+        }
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new(clear_scope_line(&scope))
+                .size(theme.type_scale.small)
+                .color(p.text),
+        );
+        ui.label(
+            RichText::new(disabled_item_line(self.pages.keyboard.layer.as_ref()))
+                .size(theme.type_scale.small)
+                .color(p.info),
+        );
+        ui.add_space(6.0);
+        if self.pages.keyboard.disable_armed {
+            ui.label(
+                RichText::new(format!(
+                    "confirmar: limpar a função de {} tecla(s) no rascunho?",
+                    scope.len()
+                ))
+                .size(theme.type_scale.small)
+                .color(p.danger),
+            );
+            ui.horizontal(|ui| {
+                if ui.button("Confirmar limpeza").clicked() {
+                    confirm = true;
+                }
+                if ui.button("Cancelar").clicked() {
+                    cancel = true;
+                }
+            });
+        } else {
+            let can_arm = !scope.is_empty() && self.pages.keyboard.layer.is_some();
+            if ui
+                .add_enabled(can_arm, egui::Button::new("Desabilitar a tecla"))
+                .on_disabled_hover_text(
+                    "selecione uma tecla na grade; o mapa também precisa estar lido",
+                )
+                .clicked()
+            {
+                arm = true;
+            }
+        }
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new(
+                "nada é enviado aqui: a limpeza fica no rascunho e a escrita continua \
+                 no Confirmar, uma tecla por vez",
+            )
+            .size(theme.type_scale.micro)
+            .color(p.text_faint),
+        );
+        if arm {
+            self.pages.keyboard.disable_armed = true;
+        }
+        if cancel {
+            self.pages.keyboard.disable_armed = false;
+            self.note(true, "limpeza cancelada: nenhuma tecla foi alterada");
+        }
+        if confirm {
+            self.pages.keyboard.disable_armed = false;
+            if let Some(layer) = self.pages.keyboard.layer.as_mut() {
+                let mut clipboard = self.pages.keyboard.slot_clipboard;
+                let effect =
+                    apply_slot_action_many(layer, &scope, SlotAction::Clear, &mut clipboard);
+                self.pages.keyboard.slot_clipboard = clipboard;
+                match effect {
+                    SlotEffect::Changed(text) => self.note(true, text),
+                    SlotEffect::Nothing(text) => self.note(false, text),
+                    SlotEffect::Copied(slot) => {
+                        self.note(true, format!("tecla {slot} copiada"))
+                    }
+                    SlotEffect::Select(slot) => self.select_slot(slot),
+                }
+            }
+        }
     }
     /// The remap editor in the vendor app's shape: instructions on top, the
     /// wide Basic Characters grid below, a compact slot bar between them, and
@@ -1716,167 +2147,17 @@ impl GuiApp {
             _ => (KeySlot::None, None),
         };
         let before = current.encode();
-        let after = self.pages.keyboard.choice.bytes();
-        let can_write = slot.is_some() && after != before;
-
-        // ------------------------------------------------- top: notices + Confirm
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.label(
-                    RichText::new("* Selecione a tecla acima do teclado primeiro")
-                        .size(theme.type_scale.small)
-                        .color(p.danger),
-                );
-                ui.label(
-                    RichText::new("* Combinação: no máximo 3 caracteres")
-                        .size(theme.type_scale.small)
-                        .color(p.danger),
-                );
-            });
-            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                if widgets::primary_button_enabled(
-                    ui,
-                    &theme,
-                    can_write,
-                    "Confirmar",
-                    if slot.is_none() {
-                        "selecione uma tecla antes de confirmar"
-                    } else {
-                        "a tecla já tem esse valor; escolha outro na lista"
-                    },
-                )
-                .clicked()
-                {
-                    self.open_confirm_for_slot();
-                }
-                ui.add_space(theme.spacing.sm);
-                if ui
-                    .add_enabled(
-                        self.pages
-                            .keyboard
-                            .layer
-                            .as_ref()
-                            .map(|l| l.dirty())
-                            .unwrap_or(false),
-                        egui::Button::new(RichText::new("Descartar").size(theme.type_scale.button)),
-                    )
-                    .clicked()
-                {
-                    if let Some(layer) = self.pages.keyboard.layer.as_mut() {
-                        layer.slots = layer.original.clone();
-                    }
-                    self.note(true, "alterações pendentes descartadas");
-                }
-            });
-        });
-        if self.is_demo() && crate::debug::enabled() {
-            ui.label(
-                RichText::new(
-                    "captura real: confirmar aqui só simula, porque nenhum HID está aberto",
-                )
-                .size(theme.type_scale.micro)
-                .color(p.warn),
-            );
-        }
-        ui.add_space(6.0);
-
-        // ------------------------------- profile switch key, one click away
-        {
-            let slot_label = slot
-                .map(|slot| format!("no slot da tecla {slot}"))
-                .unwrap_or_else(|| "sem tecla selecionada: escolha uma na grade".to_string());
-            ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new("Troca de perfil no keymap")
-                        .size(theme.type_scale.small)
-                        .color(p.text_muted)
-                        .strong(),
-                );
-                for switch in keycode_picker::ProfileSwitch::ALL {
-                    let label = switch.label();
-                    let hint = switch
-                        .keycode()
-                        .map(|keycode| {
-                            format!(
-                                "{} grava [{:02x} {:02x} {:02x} {:02x}] — keycode de firmware; \
-                                 nada é enviado até o Confirmar",
-                                keycode.name,
-                                keycode.bytes[0],
-                                keycode.bytes[1],
-                                keycode.bytes[2],
-                                keycode.bytes[3]
-                            )
-                        })
-                        .unwrap_or_else(|| "esta entrada não está no catálogo".to_string());
-                    if ui.button(label).on_hover_text(hint).clicked() {
-                        if let Some(choice) = switch.choice() {
-                            self.pages.keyboard.choice = choice;
-                            self.pages.keyboard.keycode_error = None;
-                            self.note(
-                                true,
-                                format!(
-                                    "{} escolhido {} — confirme para gravar",
-                                    label, slot_label
-                                ),
-                            );
-                        }
-                    }
-                }
-                if crate::debug::enabled() {
-                    ui.label(
-                        RichText::new(format!(
-                            "tag 0x08 · {slot_label}; a gravação é um frame só, com releitura"
-                        ))
-                        .size(theme.type_scale.micro)
-                        .color(p.text_faint),
-                    );
-                }
-                ui.separator();
-                match keycode_picker::fn_choice() {
-                    Some(choice) => {
-                        let fn_bytes = match choice {
-                            UsageCode::Keycode(keycode) => keycode.bytes,
-                            _ => [0x0A, 0x01, 0x00, 0x00],
-                        };
-                        if ui
-                            .button("tecla Fn (especial)")
-                            .on_hover_text(format!(
-                                "grava [{:02x} {:02x} {:02x} {:02x}] — a tecla passa a valer \
-                                 como Fn; a Fn da própria placa o fornecedor não deixa remapear",
-                                fn_bytes[0], fn_bytes[1], fn_bytes[2], fn_bytes[3]
-                            ))
-                            .clicked()
-                        {
-                            self.pages.keyboard.choice = choice;
-                            self.pages.keyboard.keycode_error = None;
-                            self.note(
-                                true,
-                                format!("Fn escolhida {slot_label} — confirme para gravar"),
-                            );
-                        }
-                    }
-                    None => {
-                        ui.label(
-                            RichText::new("Fn ausente do catálogo do codec")
-                                .size(theme.type_scale.small)
-                                .color(p.danger),
-                        );
-                    }
-                }
-            });
-        }
-        ui.add_space(6.0);
 
         // ------------------------------------- compact slot bar above the grid
         egui::Frame::new()
             .fill(p.surface_sunken)
             .stroke(Stroke::new(1.0_f32, p.border))
             .corner_radius(theme.radius.md())
-            .inner_margin(egui::Margin::symmetric(12, 10))
+            .inner_margin(egui::Margin::symmetric(10, 6))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 let selection_len = self.pages.keyboard.selection.len();
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let title = match slot {
                         Some(slot) if selection_len > 1 => format!(
@@ -1891,11 +2172,9 @@ impl GuiApp {
                     };
                     ui.label(
                         RichText::new(title)
-                            .font(FontId::new(
-                                theme.type_scale.heading,
-                                FontFamily::Name(theme.fonts.strong.into()),
-                            ))
-                            .color(p.text),
+                            .size(theme.type_scale.body)
+                            .color(p.text)
+                            .strong(),
                     );
                     ui.label(
                         RichText::new(if crate::debug::enabled() {
@@ -1911,24 +2190,7 @@ impl GuiApp {
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if crate::debug::enabled() {
-                            ui.label(
-                                RichText::new(format!(
-                                    "{}  →  {}",
-                                    frame::hex(&before),
-                                    frame::hex(&after)
-                                ))
-                                .monospace()
-                                .size(theme.type_scale.small)
-                                .color(p.text),
-                            );
-                        }
-                    });
-                });
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
+                    ui.separator();
                     ui.label(
                         RichText::new("Nova tecla")
                             .size(theme.type_scale.small)
@@ -1961,7 +2223,7 @@ impl GuiApp {
                                 ui.separator();
                             }
                         });
-                    ui.add_space(12.0);
+                    ui.separator();
                     ui.label(
                         RichText::new("código da tecla")
                             .size(theme.type_scale.small)
@@ -2100,116 +2362,6 @@ impl GuiApp {
                     }
                 });
 
-                // Fluxo guiado de desabilitar: as três instruções do fornecedor,
-                // o escopo do gesto e o item desabilitado atual. O passo 2 só
-                // mexe no rascunho depois de confirmado.
-                {
-                    let selected_slots: Vec<u8> = self.pages.keyboard.selection.slots().collect();
-                    let scope: Vec<u8> = if selected_slots.is_empty() {
-                        slot.into_iter().collect()
-                    } else {
-                        selected_slots
-                    };
-                    let mut arm = false;
-                    let mut confirm = false;
-                    let mut cancel = false;
-                    egui::CollapsingHeader::new(
-                        RichText::new("Desabilitar tecla (passo a passo)")
-                            .size(theme.type_scale.body),
-                    )
-                    .id_salt("desabilitar-passo-a-passo")
-                    .default_open(true)
-                    .show(ui, |ui| {
-                        for step in DISABLE_STEPS {
-                            ui.label(
-                                RichText::new(step)
-                                    .size(theme.type_scale.small)
-                                    .color(p.text_muted),
-                            );
-                            ui.add_space(2.0);
-                        }
-                        ui.add_space(4.0);
-                        ui.label(
-                            RichText::new(clear_scope_line(&scope))
-                                .size(theme.type_scale.small)
-                                .color(p.text),
-                        );
-                        ui.label(
-                            RichText::new(disabled_item_line(
-                                self.pages.keyboard.layer.as_ref(),
-                            ))
-                            .size(theme.type_scale.small)
-                            .color(p.info),
-                        );
-                        ui.add_space(4.0);
-                        if self.pages.keyboard.disable_armed {
-                            ui.label(
-                                RichText::new(format!(
-                                    "confirmar: limpar a função de {} tecla(s) no rascunho?",
-                                    scope.len()
-                                ))
-                                .size(theme.type_scale.small)
-                                .color(p.danger),
-                            );
-                            ui.horizontal(|ui| {
-                                if ui.button("Confirmar limpeza").clicked() {
-                                    confirm = true;
-                                }
-                                if ui.button("Cancelar").clicked() {
-                                    cancel = true;
-                                }
-                            });
-                        } else {
-                            let can_arm = !scope.is_empty()
-                                && self.pages.keyboard.layer.is_some();
-                            if ui
-                                .add_enabled(can_arm, egui::Button::new("Desabilitar a tecla"))
-                                .on_disabled_hover_text(
-                                    "selecione uma tecla na grade; o mapa também precisa estar lido",
-                                )
-                                .clicked()
-                            {
-                                arm = true;
-                            }
-                        }
-                        ui.label(
-                            RichText::new(
-                                "nada é enviado aqui: a limpeza fica no rascunho e a escrita \
-                                 continua no Confirmar, uma tecla por vez",
-                            )
-                            .size(theme.type_scale.micro)
-                            .color(p.text_faint),
-                        );
-                    });
-                    if arm {
-                        self.pages.keyboard.disable_armed = true;
-                    }
-                    if cancel {
-                        self.pages.keyboard.disable_armed = false;
-                        self.note(true, "limpeza cancelada: nenhuma tecla foi alterada");
-                    }
-                    if confirm {
-                        self.pages.keyboard.disable_armed = false;
-                        if let Some(layer) = self.pages.keyboard.layer.as_mut() {
-                            let mut clipboard = self.pages.keyboard.slot_clipboard;
-                            let effect = apply_slot_action_many(
-                                layer,
-                                &scope,
-                                SlotAction::Clear,
-                                &mut clipboard,
-                            );
-                            self.pages.keyboard.slot_clipboard = clipboard;
-                            match effect {
-                                SlotEffect::Changed(text) => self.note(true, text),
-                                SlotEffect::Nothing(text) => self.note(false, text),
-                                SlotEffect::Copied(slot) => {
-                                    self.note(true, format!("tecla {slot} copiada"))
-                                }
-                                SlotEffect::Select(slot) => self.select_slot(slot),
-                            }
-                        }
-                    }
-                }
                 if UsageCode::from_slot(current).is_none() && slot.is_some() {
                     ui.add_space(4.0);
                     ui.label(
@@ -2413,302 +2565,212 @@ impl GuiApp {
         }
         ui.add_space(10.0);
 
-        // ------------------------------------------- combo de 3 teclas
+        // ------------------------------------------- Combo key (até 3 chars)
         {
             let kb = &mut self.pages.keyboard;
-            egui::CollapsingHeader::new(
-                RichText::new("Combo de 3 teclas (grade do layout)").size(theme.type_scale.body),
-            )
-            .id_salt("combo-tres-teclas")
-            .default_open(false)
-            .show(ui, |ui| {
-                ui.label(
-                    RichText::new(
-                        "escolha 2 ou 3 teclas na grade; as já escolhidas ficam em destaque e a \
-                         quarta fica bloqueada. Uma tecla na grade vira tecla simples (o \
-                         fornecedor grava [00 00 uso 00]); tecla repetida e código fora de \
-                         0x04..=0xE7 são recusados pelo codec.",
-                    )
-                    .size(theme.type_scale.small)
-                    .color(p.text_muted),
-                );
-                ui.horizontal_wrapped(|ui| {
-                    let mut remove: Option<u8> = None;
-                    for key in kb.combo.keys() {
-                        let name = usage::slot_label(KeySlot::Hid { usage: *key });
+            egui::Frame::new()
+                .fill(p.surface_sunken)
+                .stroke(Stroke::new(1.0_f32, p.border))
+                .corner_radius(theme.radius.md())
+                .inner_margin(egui::Margin::symmetric(10, 6))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new("Combo key")
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted)
+                                .strong(),
+                        );
+                        ui.label(
+                            RichText::new(format!("{} de 3 caracteres", kb.combo.len()))
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                        ui.separator();
+                        let mut remove: Option<u8> = None;
+                        for key in kb.combo.keys() {
+                            let name = usage::slot_label(KeySlot::Hid { usage: *key });
+                            if ui
+                                .button(format!("{name}  ✕"))
+                                .on_hover_text("tirar do combo")
+                                .clicked()
+                            {
+                                remove = Some(*key);
+                            }
+                        }
+                        if let Some(usage) = remove {
+                            kb.combo.remove(usage);
+                        }
                         if ui
-                            .button(format!("{name}  ✕"))
-                            .on_hover_text("remover do combo")
+                            .add_enabled(!kb.combo.is_empty(), egui::Button::new("limpar"))
                             .clicked()
                         {
-                            remove = Some(*key);
+                            kb.combo.clear();
                         }
-                    }
-                    if kb.combo.is_empty() {
-                        ui.label(
-                            RichText::new("nenhuma tecla ainda")
-                                .size(theme.type_scale.small)
-                                .color(p.text_faint),
-                        );
-                    } else {
-                        ui.label(
-                            RichText::new(format!("{} de 3", kb.combo.len()))
-                                .size(theme.type_scale.small)
-                                .color(p.text_muted),
-                        );
-                    }
-                    if let Some(usage) = remove {
-                        kb.combo.remove(usage);
-                    }
-                    if ui
-                        .add_enabled(!kb.combo.is_empty(), egui::Button::new("limpar"))
-                        .clicked()
-                    {
-                        kb.combo.clear();
-                    }
-                });
-                let before = kb.combo;
-                crate::combo_editor::combo_picker(ui, &theme, &mut kb.combo);
-                if kb.combo != before {
-                    kb.combo_error = None;
-                }
-                match kb.combo.choice() {
-                    Ok(choice) => {
-                        ui.label(
-                            RichText::new(choice.label_pt())
-                                .size(theme.type_scale.small)
-                                .color(p.accent_text),
-                        );
-                        if matches!(choice, crate::combo_editor::ComboChoice::Single(_)) {
-                            ui.label(
-                                RichText::new(
-                                    "uma tecla na grade é tecla simples: o fornecedor grava \
-                                     [00 00 uso 00], não um combo de um",
-                                )
-                                .size(theme.type_scale.micro)
-                                .color(p.text_muted),
-                            );
-                        }
-                        let button =
-                            if matches!(choice, crate::combo_editor::ComboChoice::Single(_)) {
-                                "Usar como tecla simples"
-                            } else {
-                                "Usar combo nesta tecla"
-                            };
-                        if ui.button(button).clicked() {
-                            kb.choice = match choice {
-                                crate::combo_editor::ComboChoice::Single(usage) => {
-                                    UsageCode::Hid(usage)
-                                }
-                                crate::combo_editor::ComboChoice::Combo(combo) => {
-                                    UsageCode::combo(combo)
-                                }
-                            };
-                            kb.combo_error = None;
-                        }
-                    }
-                    Err(refusal) => {
-                        ui.label(
-                            RichText::new(format!("combo recusado: {refusal}"))
-                                .size(theme.type_scale.small)
-                                .color(if kb.combo.is_empty() {
-                                    p.text_muted
+                        match kb.combo.choice() {
+                            Ok(choice) => {
+                                let label = match &choice {
+                                    crate::combo_editor::ComboChoice::Single(usage) => {
+                                        usage::slot_label(KeySlot::Hid { usage: *usage })
+                                    }
+                                    crate::combo_editor::ComboChoice::Combo(combo) => {
+                                        let names: Vec<String> = combo
+                                            .keys()
+                                            .iter()
+                                            .map(|usage| {
+                                                usage::slot_label(KeySlot::Hid { usage: *usage })
+                                            })
+                                            .collect();
+                                        format!("combo {}", names.join(" + "))
+                                    }
+                                };
+                                ui.label(
+                                    RichText::new(label)
+                                        .size(theme.type_scale.small)
+                                        .color(p.accent_text),
+                                );
+                                let button = if matches!(
+                                    choice,
+                                    crate::combo_editor::ComboChoice::Single(_)
+                                ) {
+                                    "Usar como tecla simples"
                                 } else {
-                                    p.warn
-                                }),
-                        );
-                    }
-                }
-                if let Some(error) = &kb.combo_error {
-                    ui.label(
-                        RichText::new(error)
-                            .size(theme.type_scale.small)
-                            .color(p.danger),
-                    );
-                }
-            });
-        }
-        ui.add_space(10.0);
-
-        // ------------------------------------------- teclas avançadas
-        {
-            let profile = self.profile;
-            let frame_slot = slot.unwrap_or(0);
-            let kb = &mut self.pages.keyboard;
-            egui::CollapsingHeader::new(
-                RichText::new("Teclas avançadas (DKS, MT, TGL, Fn Lock, Restore Key, System Key, Extended)")
-                    .size(theme.type_scale.body),
-            )
-            .id_salt("teclas-avancadas")
-            .default_open(false)
-            .show(ui, |ui| {
-                ui.label(
-                    RichText::new(
-                        "teclas parametrizadas do firmware: camada 0-3, alvo de 1 byte do \
-                         catálogo e janela de tempo. A prévia mostra os 4 bytes e o frame; \
-                         escolher aqui só troca o rascunho, como qualquer keycode.",
-                    )
-                    .size(theme.type_scale.small)
-                    .color(p.text_muted),
-                );
-                let kind = kb.advanced.kind;
-                ui.horizontal_wrapped(|ui| {
-                    for option in AdvancedKind::ALL {
-                        ui.selectable_value(&mut kb.advanced.kind, option, option.label());
-                    }
-                });
-                let hint = kb.advanced.kind.target_hint();
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    if kind.needs_layer() {
-                        ui.label(
-                            RichText::new("camada (0-3)")
-                                .size(theme.type_scale.small)
-                                .color(p.text_muted),
-                        );
-                        ui.add(
-                            egui::DragValue::new(&mut kb.advanced.layer)
-                                .range(0..=3)
-                                .speed(1),
-                        );
-                    }
-                    if kind.needs_target() {
-                        ui.label(
-                            RichText::new("alvo (keycode do catálogo)")
-                                .size(theme.type_scale.small)
-                                .color(p.text_muted),
-                        );
-                        ui.add(
-                            egui::TextEdit::singleline(&mut kb.advanced.target)
-                                .hint_text(hint)
-                                .desired_width(180.0),
-                        );
-                    }
-                    if kind.needs_time() {
-                        ui.label(
-                            RichText::new("tempo (10-1000 ms, passo 10)")
-                                .size(theme.type_scale.small)
-                                .color(p.text_muted),
-                        );
-                        ui.add(
-                            egui::DragValue::new(&mut kb.advanced.time_ms)
-                                .range(10..=1000)
-                                .speed(10),
-                        );
-                    }
-                });
-                match kb.advanced.bytes() {
-                    Ok(bytes) => {
-                        ui.label(
-                            RichText::new(format!(
-                                "4 bytes  {:02x} {:02x} {:02x} {:02x}",
-                                bytes[0], bytes[1], bytes[2], bytes[3]
-                            ))
-                            .monospace()
-                            .size(theme.type_scale.small)
-                            .color(p.text),
-                        );
-                        ui.label(
-                            RichText::new(format!(
-                                "frame  {}",
-                                frame::hex(&frame::slot_frame(profile, frame_slot, bytes, true))
-                            ))
-                            .monospace()
-                            .size(theme.type_scale.micro)
-                            .color(p.text_muted),
-                        );
-                        if slot.is_none() {
+                                    "Usar combo nesta tecla"
+                                };
+                                if ui.button(button).clicked() {
+                                    kb.choice = match choice {
+                                        crate::combo_editor::ComboChoice::Single(usage) => {
+                                            UsageCode::Hid(usage)
+                                        }
+                                        crate::combo_editor::ComboChoice::Combo(combo) => {
+                                            UsageCode::combo(combo)
+                                        }
+                                    };
+                                    kb.combo_error = None;
+                                }
+                            }
+                            Err(refusal) => {
+                                if kb.combo.is_empty() {
+                                    ui.label(
+                                        RichText::new(
+                                            "escolha até 3 caracteres na grade abaixo",
+                                        )
+                                        .size(theme.type_scale.small)
+                                        .color(p.text_faint),
+                                    );
+                                } else {
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "combo recusado: {}",
+                                            combo_refusal_text(
+                                                &refusal.to_string(),
+                                                crate::debug::enabled()
+                                            )
+                                        ))
+                                        .size(theme.type_scale.small)
+                                        .color(p.warn),
+                                    );
+                                }
+                            }
+                        }
+                        if let Some(error) = &kb.combo_error {
                             ui.label(
-                                RichText::new(
-                                    "nenhuma tecla selecionada: a prévia usa a tecla 0, mas \
-                                     nada entra no rascunho até escolher uma",
-                                )
-                                .size(theme.type_scale.small)
-                                .color(p.warn),
+                                RichText::new(combo_refusal_text(error, crate::debug::enabled()))
+                                    .size(theme.type_scale.small)
+                                    .color(p.danger),
                             );
                         }
-                    }
-                    Err(error) => {
-                        ui.label(
-                            RichText::new(error.to_string())
-                                .size(theme.type_scale.small)
-                                .color(p.danger),
-                        );
-                    }
-                }
-                ui.horizontal(|ui| {
-                    let can_use = slot.is_some();
-                    if ui
-                        .add_enabled(
-                            can_use,
-                            egui::Button::new(RichText::new("Usar tecla avançada").size(
-                                theme.type_scale.button,
-                            )),
-                        )
-                        .on_hover_text("põe os 4 bytes no rascunho da tecla selecionada; o Confirmar decide o envio")
-                        .clicked()
-                    {
-                        if let Ok(bytes) = kb.advanced.accept() {
-                            kb.choice = UsageCode::Advanced(bytes);
-                            kb.keycode_error = None;
-                        }
-                    }
-                    if let Some(error) = &kb.advanced.error {
-                        ui.label(
-                            RichText::new(error)
-                                .size(theme.type_scale.small)
-                                .color(p.danger),
-                        );
-                    }
+                    });
                 });
-            });
         }
-        ui.add_space(10.0);
+        ui.add_space(4.0);
 
         // ------------------------------------------------ wide Basic Characters
-        ui.label(
-            RichText::new("Caracteres básicos")
-                .font(FontId::new(
-                    theme.type_scale.heading,
-                    FontFamily::Name(theme.fonts.strong.into()),
-                ))
-                .color(p.text),
-        );
-        ui.label(
-            RichText::new("letras, dígitos e símbolos")
+        // One line for the caption: the grid below it is the tallest thing in
+        // the card, and a second caption line was a row of caps the window did
+        // not have. The hint stays, inline, in the muted ink.
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            ui.label(
+                RichText::new("Caracteres básicos")
+                    .size(theme.type_scale.body)
+                    .color(p.text)
+                    .strong(),
+            );
+            ui.label(
+                RichText::new(
+                    "clique num caractere para pôr no Combo key; com um só, vira tecla simples",
+                )
                 .size(theme.type_scale.small)
                 .color(p.text_muted),
-        );
-        ui.add_space(6.0);
-        egui::Grid::new("grade-caracteres")
-            .num_columns(grid_columns(ui.available_width()))
-            .spacing(Vec2::new(4.0, 4.0))
-            .show(ui, |ui| {
-                let columns = grid_columns(ui.available_width());
-                let mut column = 0;
-                for group in ["Letras", "Dígitos", "Símbolos"] {
-                    for option in usage::CATALOG.iter().filter(|o| o.group == group) {
-                        if widgets::keycap(
-                            ui,
-                            &theme,
-                            option.label,
-                            self.pages.keyboard.choice == option.code,
-                        )
-                        .clicked()
-                        {
-                            self.pages.keyboard.choice = option.code;
-                        }
-                        column += 1;
-                        if column == columns {
-                            ui.end_row();
-                            column = 0;
-                        }
+            );
+        });
+        ui.add_space(2.0);
+        // The grid takes exactly the room the card has left: six columns and
+        // every row visible, cells shrunk just enough to fit instead of a
+        // seventh-of-a-row hanging under the status bar.
+        let columns = grid_columns(ui.available_width());
+        let rows = basic_char_rows(columns);
+        let card_bottom = self
+            .pages
+            .keyboard
+            .layout_fit
+            .editor_bottom
+            .min(ui.clip_rect().bottom());
+        let budget = (card_bottom - ui.cursor().top() - CHAR_GRID_FOOTER).max(0.0);
+        let cell = basic_cell_height(budget, rows, 3.0);
+        self.pages.keyboard.layout_fit.grid_rows = rows;
+        self.pages.keyboard.layout_fit.grid_cell = cell;
+        let options: Vec<&usage::UsageOption> = ["Letras", "Dígitos", "Símbolos"]
+            .iter()
+            .flat_map(|group| usage::CATALOG.iter().filter(move |o| &o.group == group))
+            .collect();
+        let mut pick: Option<u8> = None;
+        // Rows laid out by hand instead of `Grid`: a `Grid` pads the row it
+        // ends on, which was exactly the extra 24 px that put the last row
+        // under the status bar. Here the height is `rows × cell + spacing`, and
+        // the row spacing is set here so the theme's 12 px gap cannot creep in.
+        ui.spacing_mut().item_spacing = Vec2::new(4.0, 3.0);
+        for row in options.chunks(columns) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(4.0, 3.0);
+                for option in row {
+                    let usage = match option.code {
+                        UsageCode::Hid(usage) => Some(usage),
+                        _ => None,
+                    };
+                    let in_combo = usage
+                        .map(|usage| self.pages.keyboard.combo.contains(usage))
+                        .unwrap_or(false);
+                    if widgets::keycap_dual_sized(
+                        ui,
+                        &theme,
+                        option.label,
+                        grid_shift(option.label),
+                        in_combo,
+                        cell,
+                    )
+                    .on_hover_text("põe no Combo key, no rascunho da tecla selecionada")
+                    .clicked()
+                    {
+                        pick = usage;
                     }
                 }
-                if column != 0 {
-                    ui.end_row();
-                }
             });
+        }
+        if let Some(usage) = pick {
+            let kb = &mut self.pages.keyboard;
+            if kb.combo.contains(usage) {
+                kb.combo.remove(usage);
+            } else {
+                match kb.combo.push(usage) {
+                    Ok(()) => kb.combo_error = None,
+                    Err(error) => kb.combo_error = Some(error.to_string()),
+                }
+            }
+        }
+        self.pages.keyboard.layout_fit.grid_bottom = ui.cursor().top();
         ui.add_space(10.0);
         // ------------------------------------------- extended characters
         // The vendor's second panel (`拓展字符` / Extended Characters,
@@ -2765,12 +2827,152 @@ impl GuiApp {
                 });
         });
     }
-    /// The advanced inventory: the keys the 65 % block does not draw and the
-    /// matrix slots that have no cap, where they used to live beside the
-    /// keyboard. Only reachable with the advanced switch on.
+    /// The advanced-key form: DKS, MT, TGL, Fn Lock, Restore Key, System Key and
+    /// Extended, all of them the firmware's parameterised keycodes. Choosing
+    /// one only fills the draft; the Confirmar still decides the write.
+    pub(crate) fn advanced_key_form(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let slot = self.pages.keyboard.selected_slot;
+        let profile = self.profile;
+        let frame_slot = slot.unwrap_or(0);
+        let kb = &mut self.pages.keyboard;
+        ui.label(
+            RichText::new(if crate::debug::enabled() {
+                "teclas parametrizadas do firmware: camada 0-3, alvo de 1 byte do \
+                 catálogo e janela de tempo. A prévia mostra os 4 bytes e o frame; \
+                 escolher aqui só troca o rascunho, como qualquer keycode."
+            } else {
+                "teclas parametrizadas do firmware: camada 0-3, alvo no catálogo e janela \
+                 de tempo; escolher aqui só troca o rascunho, como qualquer tecla."
+            })
+            .size(theme.type_scale.small)
+            .color(p.text_muted),
+        );
+        ui.add_space(4.0);
+        let kind = kb.advanced.kind;
+        ui.horizontal_wrapped(|ui| {
+            for option in AdvancedKind::ALL {
+                ui.selectable_value(&mut kb.advanced.kind, option, option.label());
+            }
+        });
+        let hint = kb.advanced.kind.target_hint();
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            if kind.needs_layer() {
+                ui.label(
+                    RichText::new("camada (0-3)")
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+                ui.add(
+                    egui::DragValue::new(&mut kb.advanced.layer)
+                        .range(0..=3)
+                        .speed(1),
+                );
+            }
+            if kind.needs_target() {
+                ui.label(
+                    RichText::new("alvo (keycode do catálogo)")
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut kb.advanced.target)
+                        .hint_text(hint)
+                        .desired_width(180.0),
+                );
+            }
+            if kind.needs_time() {
+                ui.label(
+                    RichText::new("tempo (10-1000 ms, passo 10)")
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+                ui.add(
+                    egui::DragValue::new(&mut kb.advanced.time_ms)
+                        .range(10..=1000)
+                        .speed(10),
+                );
+            }
+        });
+        match kb.advanced.bytes() {
+            Ok(bytes) => {
+                if crate::debug::enabled() {
+                    ui.label(
+                        RichText::new(format!(
+                            "4 bytes  {:02x} {:02x} {:02x} {:02x}",
+                            bytes[0], bytes[1], bytes[2], bytes[3]
+                        ))
+                        .monospace()
+                        .size(theme.type_scale.small)
+                        .color(p.text),
+                    );
+                    ui.label(
+                        RichText::new(format!(
+                            "frame  {}",
+                            frame::hex(&frame::slot_frame(profile, frame_slot, bytes, true))
+                        ))
+                        .monospace()
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                    );
+                }
+                if slot.is_none() {
+                    ui.label(
+                        RichText::new(
+                            "nenhuma tecla selecionada: a prévia usa a tecla 0, mas \
+                             nada entra no rascunho até escolher uma",
+                        )
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                    );
+                }
+            }
+            Err(error) => {
+                ui.label(
+                    RichText::new(error.to_string())
+                        .size(theme.type_scale.small)
+                        .color(p.danger),
+                );
+            }
+        }
+        ui.horizontal(|ui| {
+            let can_use = slot.is_some();
+            if ui
+                .add_enabled(
+                    can_use,
+                    egui::Button::new(
+                        RichText::new("Usar tecla avançada").size(theme.type_scale.button),
+                    ),
+                )
+                .on_hover_text(
+                    "põe os 4 bytes no rascunho da tecla selecionada; o Confirmar decide o envio",
+                )
+                .clicked()
+            {
+                if let Ok(bytes) = kb.advanced.accept() {
+                    kb.choice = UsageCode::Advanced(bytes);
+                    kb.keycode_error = None;
+                }
+            }
+            if let Some(error) = &kb.advanced.error {
+                ui.label(
+                    RichText::new(error)
+                        .size(theme.type_scale.small)
+                        .color(p.danger),
+                );
+            }
+        });
+    }
+
+    /// The advanced tab: the parameterised key types first — the feature the
+    /// vendor's "Advanced Key Settings" is about — then the keys the block does
+    /// not draw and the matrix. SnapKey/MDS is not in the vendor bundle at all,
+    /// so it only appears in the diagnostic layer, at the bottom.
     pub(crate) fn advanced_editor(&mut self, ui: &mut egui::Ui) {
-        self.snapkey_editor(ui);
-        ui.add_space(12.0);
+        self.advanced_key_form(ui);
+        ui.add_space(14.0);
         let theme = self.theme;
         let p = theme.palette;
         ui.label(
@@ -2809,6 +3011,29 @@ impl GuiApp {
         );
         ui.add_space(4.0);
         self.matrix_strip(ui);
+        // SnapKey/MDS belongs to the diagnostic layer only: the vendor bundle
+        // does not contain either name, so it is never in the clean screen.
+        if crate::debug::enabled() {
+            ui.add_space(14.0);
+            ui.label(
+                RichText::new("Diagnóstico · SnapKey / MDS")
+                    .font(FontId::new(
+                        theme.type_scale.heading,
+                        FontFamily::Name(theme.fonts.strong.into()),
+                    ))
+                    .color(p.text_muted),
+            );
+            ui.label(
+                RichText::new(
+                    "grupo de duas teclas: nenhuma ocorrência no bundle do fornecedor; \
+                     painel de diagnóstico, não um ajuste da tela",
+                )
+                .size(theme.type_scale.small)
+                .color(p.text_faint),
+            );
+            ui.add_space(4.0);
+            self.snapkey_editor(ui);
+        }
     }
     /// The session read-out: what the last write did and where the grid came
     /// from. This is the same report the old right-hand panel ended with.
@@ -2986,9 +3211,13 @@ impl GuiApp {
     }
     pub(crate) fn keymap_page(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
+        let p = theme.palette;
         let mut want_read = false;
         let mut want_capture = false;
         let mut want_custom = false;
+        let mut want_reset = false;
+        let mut want_calibration = false;
+        let mut pick_profile: Option<u8> = None;
         // Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z) walk the pending edit. They are
         // consumed before any TextEdit can take them, so the keycode field does
         // not undo its own characters.
@@ -3016,6 +3245,7 @@ impl GuiApp {
         }
         // The page scrolls vertically: on a 1024 px window the keyboard plus
         // the editor does not fit, and a clipped grid was the bug.
+        let page_bottom = ui.clip_rect().bottom();
         egui::ScrollArea::vertical()
             .id_salt("pagina-teclado")
             .auto_shrink([false, false])
@@ -3035,10 +3265,9 @@ impl GuiApp {
                 // the bottom of the clip rect. `available_height()` here is
                 // infinite and must never size the two halves.
                 let band = (ui.clip_rect().bottom() - ui.cursor().top()).max(0.0);
-                let legend_width = 164.0;
-                let width_cap = ((ui.available_width() - legend_width - theme.spacing.lg)
-                    .clamp(360.0, 700.0))
-                .min(700.0);
+                let legend_width = 200.0;
+                let width_cap = (ui.available_width() - legend_width - theme.spacing.lg)
+                    .clamp(360.0, 960.0);
                 let pad = theme.spacing.md;
                 let canvas = self.pages.keyboard.layout();
                 let natural = plate_height(width_cap, canvas.width, canvas.height, pad);
@@ -3054,91 +3283,223 @@ impl GuiApp {
                         pad,
                     ))
                     .clamp(360.0_f32.min(width_cap), width_cap);
-                // Keyboard on the left, the state legend in a vertical column on its
-                // right, drawn straight on the workspace like the vendor app — no
-                // extra card around them.
+                // Keyboard on the left, the action rail on its right, drawn
+                // straight on the workspace like the vendor app — no extra card
+                // around them. The rail is exactly as tall as the column the
+                // plate draws (plate + its strip): that height already belongs
+                // to the row, so a rail that fills it cannot push the tabs and
+                // the editor below the window.
+                let mut rail_controls_bottom = 0.0_f32;
+                let mut rail_limit = 0.0_f32;
+                let row_top = ui.cursor().top();
                 ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
+                    let column = ui.vertical(|ui| {
                         ui.set_width(keyboard_width);
                         self.keyboard(ui, None, keyboard_width);
                     });
                     ui.add_space(theme.spacing.lg);
-                    // The legend is a long column — every switch name the record
-                    // publishes — and it used to stretch this row to 1359 px,
-                    // which pushed the tab strip and the editor below the
-                    // window. It gets the plate's height and scrolls on its own.
-                    egui::ScrollArea::vertical()
-                        .id_salt("legenda-teclado")
-                        .max_height(split.keyboard)
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            // The scroll area inherits the row's horizontal
-                            // layout, so the column is built explicitly here;
-                            // otherwise the legend lays itself out sideways and
-                            // the page grows a few thousand pixels wide.
-                            ui.vertical(|ui| {
-                                ui.set_width(legend_width);
-                                if widgets::primary_button_enabled(
-                                    ui,
-                                    &theme,
-                                    read_button_enabled(self.is_demo(), self.job.is_some()),
-                                    "Ler da placa",
-                                    if self.is_demo() {
-                                        "modo demonstração: a grade já é o exemplo \
-                                         embutido; sem a placa conectada não há o que ler"
+                    let rail_height = column
+                        .response
+                        .rect
+                        .height()
+                        .max(split.keyboard + CANVAS_STRIP_HEIGHT);
+                    // Absolute bottom of the rail's area: the controls have to
+                    // end above this line, and the legend lives below it.
+                    rail_limit = row_top + rail_height;
+                    // The controls come first and are short enough to fit; only
+                    // the state legend, which is as long as the model's record,
+                    // may scroll inside the rail. The rail is boxed to its own
+                    // width so its scrollbar sits next to the controls instead
+                    // of at the far right edge of the page, where it read as a
+                    // page scrollbar.
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(legend_width + 12.0, rail_height),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            egui::ScrollArea::vertical()
+                                .id_salt("legenda-teclado")
+                                .max_height(rail_height)
+                                .auto_shrink([false, true])
+                                .show(ui, |ui| {
+                                // The scroll area inherits the row's horizontal
+                                // layout, so the column is built explicitly here;
+                                // otherwise the legend lays itself out sideways and
+                                // the page grows a few thousand pixels wide.
+                                ui.vertical(|ui| {
+                                    ui.set_width(legend_width);
+                                    // Perfil: the vendor's rail has a dropdown, not a
+                                    // segmented strip in the top bar.
+                                    ui.label(
+                                        RichText::new("Perfil")
+                                            .size(theme.type_scale.micro)
+                                            .color(p.text_muted)
+                                            .strong(),
+                                    )
+                                    .on_hover_text(self.profile_count().reason);
+                                    let profile_labels = self.profile_count().labels();
+                                    egui::ComboBox::from_id_salt("perfil-rail")
+                                        .width(legend_width)
+                                        .selected_text(
+                                            RichText::new(format!("Perfil {}", self.profile + 1))
+                                                .size(theme.type_scale.small),
+                                        )
+                                        .show_ui(ui, |ui| {
+                                            for (index, label) in profile_labels.iter().enumerate() {
+                                                if ui
+                                                    .selectable_label(
+                                                        self.profile as usize == index,
+                                                        format!("Perfil {label}"),
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    pick_profile = Some(index as u8);
+                                                }
+                                            }
+                                        });
+                                    ui.add_space(4.0);
+                                    // Reset Key: the vendor's button under the
+                                    // profile, grey until a key is selected.
+                                    let layer_ref = self.pages.keyboard.layer.as_ref();
+                                    let can_reset =
+                                        reset_key_enabled(layer_ref, self.pages.keyboard.selected_slot)
+                                            || (layer_ref.is_some()
+                                                && !self.pages.keyboard.selection.is_empty()
+                                                && layer_ref
+                                                    .map(|layer| {
+                                                        self.pages
+                                                            .keyboard
+                                                            .selection
+                                                            .slots()
+                                                            .any(|slot| {
+                                                                layer.slots.get(slot as usize)
+                                                                    != layer.original.get(slot as usize)
+                                                            })
+                                                    })
+                                                    .unwrap_or(false));
+                                    if ui
+                                        .add_enabled(
+                                            can_reset,
+                                            egui::Button::new(
+                                                RichText::new("Reset Key")
+                                                    .size(theme.type_scale.small)
+                                                    .color(if can_reset {
+                                                        p.accent_text
+                                                    } else {
+                                                        p.text_faint
+                                                    }),
+                                            )
+                                            .min_size(Vec2::new(legend_width, 24.0))
+                                            .fill(if can_reset {
+                                                p.accent_soft
+                                            } else {
+                                                Color32::TRANSPARENT
+                                            })
+                                            .stroke(Stroke::new(
+                                                1.0_f32,
+                                                if can_reset { p.accent } else { p.border },
+                                            )),
+                                        )
+                                        .on_disabled_hover_text(
+                                            "selecione uma tecla: Reset Key devolve o valor que a \
+                                             placa leu",
+                                        )
+                                        .on_hover_text(
+                                            "devolve a tecla (ou o grupo) ao valor lido; nada é \
+                                             enviado até o Confirmar",
+                                        )
+                                        .clicked()
+                                    {
+                                        want_reset = true;
+                                    }
+                                    ui.add_space(2.0);
+                                    // Calibração de travel: the vendor's mint button
+                                    // in the rail, opening the page that already
+                                    // exists instead of hiding it in the sidebar.
+                                    if ui
+                                        .add(
+                                            egui::Button::new(
+                                                RichText::new("Calibração de travel")
+                                                    .size(theme.type_scale.small),
+                                            )
+                                            .min_size(Vec2::new(legend_width, 24.0))
+                                            .fill(p.accent_soft)
+                                            .stroke(Stroke::new(1.0_f32, p.accent)),
+                                        )
+                                        .on_hover_text("abre a calibração de curso (travel, lift e RT)")
+                                        .clicked()
+                                    {
+                                        want_calibration = true;
+                                    }
+                                    ui.add_space(6.0);
+                                    // The three reads share one row of short
+                                    // buttons: stacked, the last one fell under the
+                                    // fold. The short label says which map is read
+                                    // and the hover keeps the whole reason.
+                                    let read_enabled =
+                                        read_button_enabled(self.is_demo(), self.job.is_some());
+                                    let cell = ((legend_width - 8.0) / 3.0).max(0.0);
+                                    let read_reason = if self.is_demo() {
+                                        "modo demonstração: a grade já é o exemplo embutido; \
+                                         sem a placa conectada não há o que ler"
                                     } else {
                                         "uma leitura já está em andamento"
-                                    },
-                                )
-                                .clicked()
-                                {
-                                    want_read = true;
-                                }
-                                ui.add_space(4.0);
-                                // The vendor's `Read from Custom Layer` is the
-                                // same keymap read; this button declares that
-                                // instead of pretending a second map exists.
-                                if widgets::primary_button_enabled(
-                                    ui,
-                                    &theme,
-                                    read_button_enabled(self.is_demo(), self.job.is_some()),
-                                    "Ler da camada Custom",
-                                    "a leitura da camada Custom é a mesma do keymap: \
-                                     o transporte não devolve outro bloco",
-                                )
-                                .clicked()
-                                {
-                                    want_custom = true;
-                                }
-                                if crate::debug::enabled() {
-                                    ui.label(
-                                        RichText::new(self.pages.keyboard.custom_layer.line())
-                                            .size(theme.type_scale.micro)
-                                            .color(theme.palette.text_faint),
-                                    );
-                                }
-                                ui.add_space(4.0);
-                                if ui
-                                    .add(
-                                        egui::Button::new(
-                                            RichText::new(if crate::debug::enabled() {
-                                                "Captura real (troca a placa e liga o dry-run)"
-                                            } else {
-                                                "Carregar exemplo local (liga o dry-run)"
-                                            })
-                                            .size(theme.type_scale.small),
-                                        )
-                                        .min_size(Vec2::new(0.0, 24.0)),
-                                    )
-                                    .clicked()
-                                {
-                                    want_capture = true;
-                                }
-                                ui.add_space(6.0);
-                                self.keyboard_legend(ui);
+                                    };
+                                    ui.horizontal(|ui| {
+                                        // Three short buttons share the rail's
+                                        // 200 px: tight spacing and padding, or
+                                        // the last one runs past the rail.
+                                        ui.spacing_mut().item_spacing.x = 4.0;
+                                        ui.spacing_mut().button_padding = Vec2::new(3.0, 2.0);
+                                        if rail_read_button(
+                                            ui,
+                                            &theme,
+                                            read_enabled,
+                                            cell,
+                                            "↓ placa",
+                                            read_reason,
+                                        ) {
+                                            want_read = true;
+                                        }
+                                        if rail_read_button(
+                                            ui,
+                                            &theme,
+                                            read_enabled,
+                                            cell,
+                                            "↓ custom",
+                                            "a leitura da camada Custom é a mesma do keymap: o \
+                                             transporte não devolve outro bloco",
+                                        ) {
+                                            want_custom = true;
+                                        }
+                                        if rail_read_button(
+                                            ui,
+                                            &theme,
+                                            true,
+                                            cell,
+                                            "↓ exemplo",
+                                            "troca a placa pela captura real embutida e liga o \
+                                             dry-run; pede confirmação antes de trocar",
+                                        ) {
+                                            want_capture = true;
+                                        }
+                                    });
+                                    if crate::debug::enabled() {
+                                        ui.label(
+                                            RichText::new(self.pages.keyboard.custom_layer.line())
+                                                .size(theme.type_scale.micro)
+                                                .color(theme.palette.text_faint),
+                                        );
+                                    }
+                                    rail_controls_bottom = ui.cursor().top();
+                                    ui.add_space(6.0);
+                                    self.keyboard_legend(ui);
+                                });
                             });
-                        });
+                        },
+                    );
                 });
+                self.pages.keyboard.layout_fit.rail_bottom = rail_controls_bottom;
+                self.pages.keyboard.layout_fit.rail_limit = rail_limit;
 
                 ui.add_space(6.0);
                 // What is left of the window after the row that was just drawn:
@@ -3146,6 +3507,12 @@ impl GuiApp {
                 // the bottom bar with no dead gap and nothing below the fold.
                 let remaining = (ui.clip_rect().bottom() - ui.cursor().top()).max(0.0);
                 self.editor_tabs(ui, (remaining - KEYMAP_TAB_CHROME).max(EDITOR_MIN_HEIGHT));
+                // What the page actually used against what it was given: a
+                // positive number is exactly the clipping the operator saw, and
+                // it is the number the fit test asserts on.
+                self.pages.keyboard.layout_fit.page_overflow =
+                    ui.cursor().top() - page_bottom;
+                self.pages.keyboard.layout_fit.page_bottom = page_bottom;
             });
 
         if want_read {
@@ -3166,6 +3533,31 @@ impl GuiApp {
                 ConfirmAction::DemoCapture,
                 confirm_view_demo_capture(),
             ));
+        }
+        if let Some(profile) = pick_profile {
+            self.set_profile(profile);
+        }
+        if want_calibration {
+            self.tab = Tab::Calibration;
+        }
+        if want_reset {
+            let mut slots: Vec<u8> = self.pages.keyboard.selection.slots().collect();
+            if slots.is_empty() {
+                slots.extend(self.pages.keyboard.selected_slot);
+            }
+            if let Some(layer) = self.pages.keyboard.layer.as_mut() {
+                let mut clipboard = self.pages.keyboard.slot_clipboard;
+                let effect = apply_slot_action_many(layer, &slots, SlotAction::Restore, &mut clipboard);
+                self.pages.keyboard.slot_clipboard = clipboard;
+                match effect {
+                    SlotEffect::Changed(text) => self.note(true, format!("Reset Key: {text}")),
+                    SlotEffect::Nothing(text) => self.note(false, text),
+                    SlotEffect::Copied(slot) => {
+                        self.note(true, format!("tecla {slot} copiada"))
+                    }
+                    SlotEffect::Select(slot) => self.select_slot(slot),
+                }
+            }
         }
     }
     /// The switch-type block of the legend: the toggle, the type the record
@@ -3226,24 +3618,26 @@ impl GuiApp {
                     ui.add_space(1.0);
                 }
                 self.pages.keyboard.switch_choice = choice;
-                // The real names the record publishes, translated only where the
-                // supplier dictionary names the same switch.
-                ui.add_space(2.0);
-                ui.label(
-                    RichText::new("nomes do registro")
-                        .size(theme.type_scale.micro)
-                        .color(p.text_faint),
-                );
-                for name in &catalog.types {
-                    let kind = switch_type::classify(name);
-                    let text = switch_type::legend_label_for(Some(name), kind);
-                    ui.label(RichText::new(text).size(theme.type_scale.micro).color(
-                        if kind.known() {
-                            kind.color()
-                        } else {
-                            p.text_muted
-                        },
-                    ));
+                if crate::debug::enabled() {
+                    // The real names the record publishes, translated only where
+                    // the supplier dictionary names the same switch.
+                    ui.add_space(2.0);
+                    ui.label(
+                        RichText::new("nomes do registro")
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                    );
+                    for name in &catalog.types {
+                        let kind = switch_type::classify(name);
+                        let text = switch_type::legend_label_for(Some(name), kind);
+                        ui.label(RichText::new(text).size(theme.type_scale.micro).color(
+                            if kind.known() {
+                                kind.color()
+                            } else {
+                                p.text_muted
+                            },
+                        ));
+                    }
                 }
                 match switch_type::tint_for(&catalog, choice) {
                     Some(kind) => {
@@ -3270,18 +3664,23 @@ impl GuiApp {
             }
         }
         self.switch_catalog_browser(ui, &theme);
-        ui.add_space(4.0);
-        widgets::switch(
-            ui,
-            &theme,
-            &mut self.pages.keyboard.show_cap_numbers,
-            "travel/RT no cap",
-        )
-        .on_hover_text(
-            "mostra no cap o travel de acionamento e o ponto de RT da última leitura \
-             magnética; sem leitura, nenhum número aparece",
-        );
-        if let Some(slot) = self.pages.keyboard.selected_slot {
+        // The per-key type and the travel/RT numbers are diagnostic: neither is
+        // stored by the firmware, so neither is offered as an adjustment.
+        if crate::debug::enabled() {
+            ui.add_space(4.0);
+            widgets::switch(
+                ui,
+                &theme,
+                &mut self.pages.keyboard.show_cap_numbers,
+                "travel/RT no cap",
+            )
+            .on_hover_text(
+                "mostra no cap o travel de acionamento e o ponto de RT da última leitura \
+                 magnética; sem leitura, nenhum número aparece",
+            );
+        }
+        if crate::debug::enabled() {
+            if let Some(slot) = self.pages.keyboard.selected_slot {
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!("tipo da tecla {slot}"))
@@ -3328,6 +3727,7 @@ impl GuiApp {
                 .size(theme.type_scale.micro)
                 .color(p.text_faint),
             );
+            }
         }
         ui.add_space(4.0);
     }
@@ -3434,22 +3834,31 @@ impl GuiApp {
         let theme = self.theme;
         let p = theme.palette;
         ui.label(
-            RichText::new("Estados")
+            RichText::new("Teclas")
                 .size(theme.type_scale.micro)
                 .color(p.text_muted)
                 .strong(),
         );
         ui.add_space(2.0);
-        widgets::legend_chip(ui, &theme, p.key_bg, p.key_border_idle, "repouso");
-        widgets::legend_chip(ui, &theme, p.key_bg_selected, p.text, "selecionada");
+        widgets::legend_chip(ui, &theme, p.key_bg_dirty, p.key_bg_dirty, "Tecla alterada");
         widgets::legend_chip(
             ui,
             &theme,
             p.key_bg_forbidden,
             p.key_border_forbidden,
-            "desabilitada",
+            "Tecla desabilitada",
         );
-        widgets::legend_chip(ui, &theme, p.key_bg_dirty, p.key_bg_dirty, "alterada");
+        let switch_swatch = self
+            .active_switch_kind()
+            .map(|kind| kind.color())
+            .unwrap_or(p.key_border_idle);
+        widgets::legend_chip(
+            ui,
+            &theme,
+            switch_swatch,
+            switch_swatch,
+            "Tipo de switch",
+        );
         ui.add_space(6.0);
         self.switch_legend(ui);
         if self.is_demo() && crate::debug::enabled() {
@@ -3549,7 +3958,10 @@ impl GuiApp {
         // the content (a key click). The keyboard does the same job without a
         // mouse: `+`/`-` change the level, the arrows move the plate and
         // `Ctrl+0` recentres.
-        if plate_response.hovered() {
+        // Canvas gestures belong to the diagnostic layer: the vendor screen is a
+        // static keyboard, with no zoom, no pan and no shortcut hint under it.
+        let diagnose = crate::debug::enabled();
+        if diagnose && plate_response.hovered() {
             let wheel = ui.input(|input| input.raw_scroll_delta.y);
             if wheel.abs() > 0.5 {
                 self.pages.keyboard.canvas_zoom.wheel(wheel);
@@ -3564,8 +3976,8 @@ impl GuiApp {
                 }
             }
         }
-        let space_held = ui.input(|input| input.key_down(egui::Key::Space));
-        if plate_response.dragged() {
+        let space_held = diagnose && ui.input(|input| input.key_down(egui::Key::Space));
+        if diagnose && plate_response.dragged() {
             self.pages
                 .keyboard
                 .canvas_pan
@@ -3612,6 +4024,7 @@ impl GuiApp {
                 let visual = KeyVisual {
                     label: cap.legend,
                     sub: None,
+                    shift: physical_legends(cap.legend).1,
                     fn_label: None,
                     look: KeyLook::Rest,
                     dim: true,
@@ -3644,7 +4057,11 @@ impl GuiApp {
             };
             let selected = self.pages.keyboard.selection.contains(slot)
                 || self.pages.keyboard.selected_slot == Some(slot);
-            let label = usage::slot_label(value);
+            // The cap prints the physical legend of the key, with its shift
+            // legend in the corner — never the assigned function, which the
+            // original shows only in the slot bar. The slot number is diagnostic.
+            let (cap_label, cap_shift) = physical_legends(cap.legend);
+            let label = cap_label.to_string();
             let fn_text = fn_slots
                 .and_then(|slots| slots.get(slot as usize).copied())
                 .map(fnpage::func_label);
@@ -3668,7 +4085,8 @@ impl GuiApp {
             let (travel, rt) = keygrid::cap_settings_labels(travel_mm, rt_mm);
             let visual = KeyVisual {
                 label: &label,
-                sub: Some(slot.to_string()),
+                sub: diagnose.then(|| slot.to_string()),
+                shift: cap_shift,
                 fn_label: overlay,
                 look,
                 dim: false,
@@ -3756,11 +4174,8 @@ impl GuiApp {
                 });
                 if response.hovered() {
                     let mut text = format!("tecla {} · {}", slot, cap.name);
-                    if cap.legend != label {
-                        text.push_str(&format!(" ({})", cap.legend));
-                    }
                     text.push('\n');
-                    text.push_str(&label);
+                    text.push_str(&usage::slot_label(value));
                     if let Some(fn_text) = &fn_text {
                         text.push_str(&format!("\nFn: {fn_text}"));
                     }
@@ -3887,29 +4302,31 @@ impl GuiApp {
                     ui.close_menu();
                 }
                 ui.separator();
-                if ui
-                    .add_enabled(
-                        self.pages.keyboard.canvas_zoom.level() < canvas::Zoom::MAX_LEVEL,
-                        egui::Button::new("Aumentar o zoom  (+)"),
-                    )
-                    .clicked()
-                {
-                    self.pages.keyboard.canvas_zoom.zoom_in();
-                    ui.close_menu();
-                }
-                if ui
-                    .add_enabled(
-                        self.pages.keyboard.canvas_zoom.level() > 1,
-                        egui::Button::new("Diminuir o zoom  (−)"),
-                    )
-                    .clicked()
-                {
-                    self.pages.keyboard.canvas_zoom.zoom_out();
-                    ui.close_menu();
-                }
-                if ui.button("Recentrar  (Ctrl+0)").clicked() {
-                    self.pages.keyboard.canvas_pan.reset();
-                    ui.close_menu();
+                if diagnose {
+                    if ui
+                        .add_enabled(
+                            self.pages.keyboard.canvas_zoom.level() < canvas::Zoom::MAX_LEVEL,
+                            egui::Button::new("Aumentar o zoom  (+)"),
+                        )
+                        .clicked()
+                    {
+                        self.pages.keyboard.canvas_zoom.zoom_in();
+                        ui.close_menu();
+                    }
+                    if ui
+                        .add_enabled(
+                            self.pages.keyboard.canvas_zoom.level() > 1,
+                            egui::Button::new("Diminuir o zoom  (−)"),
+                        )
+                        .clicked()
+                    {
+                        self.pages.keyboard.canvas_zoom.zoom_out();
+                        ui.close_menu();
+                    }
+                    if ui.button("Recentrar  (Ctrl+0)").clicked() {
+                        self.pages.keyboard.canvas_pan.reset();
+                        ui.close_menu();
+                    }
                 }
             });
         }
@@ -3968,37 +4385,42 @@ impl GuiApp {
         let history = &self.pages.keyboard.history;
         let (can_undo, can_redo) = (history.can_undo(), history.can_redo());
         let pan_offset = self.pages.keyboard.canvas_pan.offset;
+        let diagnose = crate::debug::enabled();
         let mut undo = false;
         let mut redo = false;
         let mut recentre = false;
         let mut pick_layout = None;
         ui.horizontal_wrapped(|ui| {
-            egui::ComboBox::from_id_salt("layout-modelo")
-                .width(340.0)
-                .selected_text(if crate::debug::enabled() {
-                    self.pages.keyboard.layout().label()
-                } else {
-                    "Layout 65%".to_string()
-                })
-                .show_ui(ui, |ui| {
-                    for (index, layout) in crate::layouts::LAYOUTS.iter().enumerate() {
-                        if ui
-                            .selectable_label(self.pages.keyboard.layout == index, layout.label())
-                            .clicked()
-                        {
-                            pick_layout = Some(index);
+            // The layout picker, the zoom bar and the shortcut hint are the
+            // diagnostic layer: the vendor's plate is static, with no strip
+            // under it. Undo/redo stay, because they act on the draft.
+            if diagnose {
+                egui::ComboBox::from_id_salt("layout-modelo")
+                    .width(340.0)
+                    .selected_text(self.pages.keyboard.layout().label())
+                    .show_ui(ui, |ui| {
+                        for (index, layout) in crate::layouts::LAYOUTS.iter().enumerate() {
+                            if ui
+                                .selectable_label(
+                                    self.pages.keyboard.layout == index,
+                                    layout.label(),
+                                )
+                                .clicked()
+                            {
+                                pick_layout = Some(index);
+                            }
                         }
-                    }
-                })
-                .response
-                .on_hover_text(
-                    "tabela de teclas do fornecedor (posição, tamanho e knob do SVG do modelo); \
-                     os slots editáveis continuam sendo os da placa lida — tecla sem slot no \
-                     keymap não é editável",
-                );
-            ui.add_space(8.0);
-            canvas::zoom_bar(ui, theme, &mut self.pages.keyboard.canvas_zoom);
-            ui.add_space(8.0);
+                    })
+                    .response
+                    .on_hover_text(
+                        "tabela de teclas do fornecedor (posição, tamanho e knob do SVG do modelo); \
+                         os slots editáveis continuam sendo os da placa lida — tecla sem slot no \
+                         keymap não é editável",
+                    );
+                ui.add_space(8.0);
+                canvas::zoom_bar(ui, theme, &mut self.pages.keyboard.canvas_zoom);
+                ui.add_space(8.0);
+            }
             undo = ui
                 .add_enabled(can_undo, egui::Button::new("Desfazer · Ctrl+Z").small())
                 .on_hover_text("volta a edição pendente um passo; nada é enviado à placa")
@@ -4006,13 +4428,15 @@ impl GuiApp {
             redo = ui
                 .add_enabled(can_redo, egui::Button::new("Refazer · Ctrl+Y").small())
                 .clicked();
-            ui.label(
-                RichText::new("+ / − zoom · setas movem · Ctrl+0 recentra")
-                    .size(theme.type_scale.micro)
-                    .color(theme.palette.text_faint),
-            );
-            if pan_offset != Vec2::ZERO {
-                recentre = ui.button("Recentrar").clicked();
+            if diagnose {
+                ui.label(
+                    RichText::new("+ / − zoom · setas movem · Ctrl+0 recentra")
+                        .size(theme.type_scale.micro)
+                        .color(theme.palette.text_faint),
+                );
+                if pan_offset != Vec2::ZERO {
+                    recentre = ui.button("Recentrar").clicked();
+                }
             }
         });
         if undo {
@@ -4522,15 +4946,85 @@ mod canvas_tests {
     }
 
     #[test]
-    fn the_slot_editor_draws_the_guided_disable_flow_not_just_the_menu_item() {
+    fn the_disable_key_page_carries_the_guided_flow_not_just_the_menu_item() {
         let source = include_str!("keyboard.rs")
             .split("#[cfg(test)]")
             .next()
             .unwrap_or("");
-        assert!(source.contains("Desabilitar tecla (passo a passo)"));
+        assert!(source.contains("fn disable_key_page"));
+        assert!(source.contains("CustomSub::DisableKey => self.disable_key_page(ui)"));
         assert!(source.contains("Confirmar limpeza"));
         assert!(source.contains("disabled_item_line"));
         assert!(source.contains("disable_armed"));
+        // The flow left the slot bar: it is not drawn as an accordion any more.
+        assert!(!source.contains("Desabilitar tecla (passo a passo)"));
+    }
+
+    #[test]
+    fn reset_key_needs_a_loaded_layer_and_a_selected_key() {
+        let layer = LayerView::from_bytes(Source::Capture, 0, &layout::real_read());
+        assert!(!reset_key_enabled(None, Some(7)), "sem mapa, nada a restaurar");
+        assert!(!reset_key_enabled(Some(&layer), None), "sem tecla, botão cinza");
+        // A selected key enables the button even before the draft diverges: the
+        // vendor's button is grey only when no key is chosen.
+        assert!(reset_key_enabled(Some(&layer), Some(7)));
+        // And the action itself only changes a key that diverges.
+        let mut draft = layer.clone();
+        draft.slots[7] = KeySlot::None;
+        let mut clipboard = None;
+        let effect = apply_slot_action_many(&mut draft, &[7], SlotAction::Restore, &mut clipboard);
+        assert!(
+            matches!(effect, SlotEffect::Changed(ref text) if text.contains("tecla 7")),
+            "{effect:?}"
+        );
+        assert_eq!(draft.slots[7], layer.slots[7]);
+    }
+
+    #[test]
+    fn every_assignable_function_is_a_value_the_slot_write_already_carries() {
+        let entries = GuiApp::assignable_functions();
+        assert!(entries.len() > 10, "a lista de funções veio curta: {}", entries.len());
+        for (group, name, code) in entries {
+            assert!(!name.is_empty(), "{group}: nome vazio");
+            let bytes = code.bytes();
+            assert!(
+                bytes != [0, 0, 0, 0],
+                "{group} · {name} carrega o slot transparente"
+            );
+            // Every entry round-trips through the same 4-byte slot the single
+            // key write uses; none of them invents a new frame.
+            assert_eq!(bytes.len(), 4);
+        }
+    }
+
+    /// The clean screen, as source: the pieces that must exist in the layout and
+    /// the protocol text that must not leak outside the diagnostic gate.
+    #[test]
+    fn the_keyboard_layout_matches_the_vendor_sections() {
+        let source = include_str!("keyboard.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        // Combo Keys is the first page, with the vendor's own warning.
+        assert!(source.contains("\"Combo Keys\""));
+        assert!(source.contains("Combo key: máximo 3 caracteres"));
+        // Reset Key and the travel shortcut live in the rail.
+        assert!(source.contains("\"Reset Key\""));
+        assert!(source.contains("\"Calibração de travel\""));
+        // The three legend names of the original.
+        assert!(source.contains("\"Tecla alterada\""));
+        assert!(source.contains("\"Tecla desabilitada\""));
+        assert!(source.contains("\"Tipo de switch\""));
+        // The advanced tab leads with the parameterised key types, and the
+        // SnapKey panel is behind the diagnostic gate.
+        assert!(source.contains("fn advanced_editor"));
+        let advanced = source
+            .split("pub(crate) fn advanced_editor")
+            .nth(1)
+            .unwrap_or("");
+        let first_form = advanced.find("self.advanced_key_form(ui)").unwrap_or(usize::MAX);
+        let snapkey = advanced.find("self.snapkey_editor(ui)").unwrap_or(usize::MAX);
+        assert!(first_form < snapkey, "o formulário avançado vem antes do SnapKey");
     }
 
     #[test]
@@ -4976,12 +5470,13 @@ mod page_height_tests {
             split.editor > split.keyboard,
             "no 960 o painel tem de ficar com a maior metade: {split:?}"
         );
-        // Both halves plus the tab strip are exactly the band: no clipped panel
-        // and no dead gap under it.
-        let total = split.keyboard + KEYMAP_TAB_CHROME + split.editor;
+        // The plate, the strip the column carries under it, the tab strip and
+        // the panel are exactly the band: no clipped panel and no dead gap.
+        let total =
+            split.keyboard + CANVAS_STRIP_HEIGHT + KEYMAP_TAB_CHROME + split.editor;
         assert!(
             (total - band(960.0)).abs() < 0.01,
-            "teclado + abas + painel = {total}, faixa = {}",
+            "chapa + faixa do canvas + abas + painel = {total}, faixa = {}",
             band(960.0)
         );
     }

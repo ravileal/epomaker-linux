@@ -23,6 +23,13 @@ pub(crate) struct RawTestContext {
     pub profile: u8,
     /// The installed theme, so the panel draws with the window's own values.
     pub theme: Theme,
+    /// Polling rate the mouse configuration carries, when it was read.
+    pub polling_hz: Option<u32>,
+    /// `(dpi, slot 1-based, slot count)`: the stage the configuration keeps.
+    pub dpi: Option<(u16, u8, u8)>,
+    /// `true` when the DPI/polling came from the board, `false` when the page
+    /// only has the local draft.
+    pub pointer_read: bool,
 }
 
 pub(crate) struct RawTestPage {
@@ -295,10 +302,16 @@ impl RawTestPage {
                                 .color(p.text),
                         );
                         ui.label(
-                            RichText::new(format!("0x{:03x} ({})", event.code, event.code))
-                                .family(FontFamily::Monospace)
-                                .size(theme.type_scale.mono)
-                                .color(p.text_muted),
+                            RichText::new(
+                                crate::rawinput::evdev_symbol(event.code, event.relative)
+                                    .map(|symbol| format!("{symbol} · 0x{:03x}", event.code))
+                                    .unwrap_or_else(|| {
+                                        format!("0x{:03x} ({})", event.code, event.code)
+                                    }),
+                            )
+                            .family(FontFamily::Monospace)
+                            .size(theme.type_scale.mono)
+                            .color(p.text_muted),
                         );
                         ui.label(
                             RichText::new(event.action_pt())

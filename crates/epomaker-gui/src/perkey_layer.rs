@@ -49,24 +49,30 @@ pub fn normalised_name(name: &str) -> &str {
 
 /// O rótulo curto que cabe na tecla desenhada. Sem glifo fora da fonte
 /// embutida: só ASCII e as palavras que o resto da interface já usa.
+///
+/// O desenho do cartão de luz segue o original: `Backspace` por extenso, as
+/// quatro setas como glifos e a barra de espaço sem texto (a tecla larga se
+/// explica pelo tamanho). A fonte proporcional cai para a face do egui quando
+/// o subset latino não tem o glifo, então `↑ ↓ ← →` desenham.
 pub fn legend(name: &'static str) -> &'static str {
     match name {
         "Escape" => "Esc",
-        "Backspace" => "Back",
+        "Backspace" => "Backspace",
         "CapsLock" => "Caps",
         "ShiftLeft" | "ShiftRight" => "Shift",
         "ControlLeft" => "Ctrl",
         "MetaLeft" => "Win",
         "AltLeft" | "AltRight" => "Alt",
-        "ArrowUp" => "Cima",
-        "ArrowDown" => "Baixo",
-        "ArrowLeft" => "Esq",
-        "ArrowRight" => "Dir",
+        "ArrowUp" => "↑",
+        "ArrowDown" => "↓",
+        "ArrowLeft" => "←",
+        "ArrowRight" => "→",
         "PageUp" => "PgUp",
         "PageDown" => "PgDn",
         "Delete" => "Del",
         "Enter" => "Enter",
-        "Space" => "Space",
+        "Space" => "",
+
         "Tab" => "Tab",
         "Fn" => "Fn",
         "BracketLeft" => "[",

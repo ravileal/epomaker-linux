@@ -361,7 +361,6 @@ mod tests {
         assert!(open.range_line().contains("não publica faixa"));
     }
 
-    use super::*;
     use ch585_codec::REPORT_LEN;
 
     struct FakeMouse {

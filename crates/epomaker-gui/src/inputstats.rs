@@ -369,6 +369,86 @@ fn jitter_step(last: &mut Option<i32>, value: i32) -> Option<u64> {
     step
 }
 
+/// Rate measured from the kernel's own report timestamps.
+///
+/// The mouse sends one report per poll; consecutive motion events therefore
+/// arrive at the polling interval. `hz` is `1000 / mean interval` and `jitter`
+/// the standard deviation of those intervals — both derived from evdev, not
+/// from a sensor register.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ReportRate {
+    /// Intervals that entered the mean (one less than the event count).
+    pub samples: u32,
+    /// Mean interval in ms.
+    pub mean_interval_ms: f64,
+    /// Derived report rate in Hz.
+    pub hz: f64,
+    /// Standard deviation of the intervals, in ms.
+    pub jitter_ms: f64,
+}
+
+impl ReportRate {
+    pub fn hz_label(&self) -> String {
+        if self.samples == 0 {
+            "—".to_string()
+        } else {
+            format!("{:.0} Hz", self.hz)
+        }
+    }
+
+    pub fn interval_label(&self) -> String {
+        if self.samples == 0 {
+            "—".to_string()
+        } else {
+            format!("{:.2} ms", self.mean_interval_ms)
+        }
+    }
+
+    pub fn jitter_label(&self) -> String {
+        if self.samples == 0 {
+            "—".to_string()
+        } else {
+            format!("{:.2} ms", self.jitter_ms)
+        }
+    }
+}
+
+/// Measure the report interval over motion events (`REL_X`/`REL_Y`), optionally
+/// only those at or after `since_ms` (the 5-second test).
+pub fn report_rate(events: &[RawEvent], since_ms: Option<i64>) -> ReportRate {
+    let mut stamps: Vec<i64> = events
+        .iter()
+        .filter(|event| event.relative && (event.code == 0 || event.code == 1))
+        .filter(|event| since_ms.is_none_or(|since| event.at_ms >= since))
+        .map(|event| event.at_ms)
+        .collect();
+    stamps.sort_unstable();
+    stamps.dedup();
+    if stamps.len() < 2 {
+        return ReportRate::default();
+    }
+    let gaps: Vec<f64> = stamps
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0]) as f64)
+        .filter(|gap| *gap > 0.0)
+        .collect();
+    if gaps.is_empty() {
+        return ReportRate::default();
+    }
+    let mean = gaps.iter().sum::<f64>() / gaps.len() as f64;
+    let variance = gaps
+        .iter()
+        .map(|gap| (gap - mean).powi(2))
+        .sum::<f64>()
+        / gaps.len() as f64;
+    ReportRate {
+        samples: gaps.len() as u32,
+        mean_interval_ms: mean,
+        hz: if mean > 0.0 { 1000.0 / mean } else { 0.0 },
+        jitter_ms: variance.sqrt(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -397,6 +477,32 @@ mod tests {
             at_ms,
             synthetic: false,
         }
+    }
+
+    #[test]
+    fn the_report_rate_is_the_mean_interval_between_motion_reports() {
+        // 1000 Hz = um relatório por ms; 8 eventos → 7 intervalos de 1 ms.
+        let events: Vec<RawEvent> = (0..8).map(|ms| rel(0, 5, 1_000 + ms)).collect();
+        let rate = report_rate(&events, None);
+        assert_eq!(rate.samples, 7);
+        assert!((rate.mean_interval_ms - 1.0).abs() < 1e-9);
+        assert!((rate.hz - 1000.0).abs() < 0.001, "{}", rate.hz);
+        assert_eq!(rate.hz_label(), "1000 Hz");
+
+        // Intervalos irregulares: média 2 ms (500 Hz) e jitter > 0.
+        let jittered = vec![rel(0, 1, 0), rel(1, 1, 1), rel(0, 1, 4), rel(1, 1, 5)];
+        let rate = report_rate(&jittered, None);
+        assert_eq!(rate.samples, 3);
+        assert!((rate.mean_interval_ms - 5.0 / 3.0).abs() < 1e-9);
+        assert!(rate.jitter_ms > 0.0);
+
+        // Menos de dois relatórios não inventa taxa.
+        assert_eq!(report_rate(&[], None).samples, 0);
+        assert_eq!(report_rate(&[rel(0, 1, 10)], None).hz_label(), "—");
+
+        // A janela do teste de 5 s descarta o que veio antes.
+        let rate = report_rate(&events, Some(1_003));
+        assert_eq!(rate.samples, 4);
     }
 
     #[test]

@@ -214,6 +214,9 @@ impl AdvancedForm {
     }
 
     /// The exact frame the confirmation will send for this profile/slot.
+    /// Only the tests ask for the hex string; the dialog builds the plan and the
+    /// frame carries its own hex.
+    #[cfg(test)]
     pub(crate) fn frame_hex(
         &self,
         profile: u8,

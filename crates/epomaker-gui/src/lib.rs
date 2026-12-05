@@ -65,6 +65,7 @@ pub mod mouse_diagram;
 pub mod mouse_guide;
 pub mod mouse_magnetic;
 pub mod mouse_page;
+pub mod model_limits;
 pub mod mouse_sleep;
 pub mod mousetest_page;
 pub mod notice;

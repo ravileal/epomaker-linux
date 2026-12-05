@@ -439,30 +439,34 @@ pub fn panel(
 
 /// Big title of the welcome screen.
 pub const WELCOME_TITLE: &str = "Bem-vindo ao EPOMAKER Driver";
-/// One muted line under the title.
-pub const WELCOME_LEAD: &str = "Procurando o seu dispositivo no HID do sistema. Só a lista de \
-     interfaces é lida: nenhum transporte é aberto e nenhuma página é lida.";
+/// One muted line under the title. The state line below it is the only place
+/// that says what the search is doing, so this one does not repeat it.
+pub const WELCOME_LEAD: &str = "Escolha o seu dispositivo quando ele aparecer.";
+
+/// The version line the vendor prints in the corner of the search screen.
+pub fn welcome_version_line() -> String {
+    format!("V: {}", env!("CARGO_PKG_VERSION"))
+}
 
 /// What the welcome screen is doing, derived from the same phase the panel uses.
 pub fn welcome_line(phase: &DiscoveryPhase) -> String {
     match phase {
-        DiscoveryPhase::Idle => "Pronto para procurar: a busca só enumera o HID.".to_string(),
-        DiscoveryPhase::Scanning => {
-            "Procurando dispositivos… (enumerando o HID; nenhum IO aberto)".to_string()
-        }
+        DiscoveryPhase::Idle => "Procura pronta para começar.".to_string(),
+        DiscoveryPhase::Scanning => SEARCHING_LABEL.to_string(),
         DiscoveryPhase::Ready { boards: 0 } => {
-            "Busca concluída: nenhum dispositivo compatível encontrado. O que fazer está abaixo."
-                .to_string()
+            "Busca concluída: nenhum dispositivo compatível encontrado.".to_string()
         }
-        DiscoveryPhase::Ready { boards } => format!(
-            "{boards} dispositivo(s) encontrado(s) no HID. Escolher um abre a aba Teclado; \
-             nenhuma página é lida agora."
-        ),
+        DiscoveryPhase::Ready { boards } => {
+            format!("{boards} dispositivo(s) encontrado(s).")
+        }
         DiscoveryPhase::Failed { reason } => {
-            format!("A busca falhou: {reason}. Nada foi aberto; a lista anterior foi mantida.")
+            format!("A busca falhou: {reason}.")
         }
     }
 }
+
+/// A única frase de estado da busca: é ela que muda, não o lead.
+pub const SEARCHING_LABEL: &str = "Procurando dispositivos…";
 
 /// The hint shown on every row button of the welcome list.
 pub const WELCOME_PICK_HINT: &str =
@@ -476,8 +480,11 @@ pub enum WelcomeAction {
     Refresh,
 }
 
-/// Draw the welcome/first screen. Returns the row the operator picked (or a
-/// refresh request); it never opens a transport.
+/// Draw the welcome/first screen as the vendor's splash: the whole window is
+/// one dark surface, the logo and the spinner sit in the middle, and the list
+/// of what the HID enumerated only appears once the search finished. The
+/// version sits in the bottom-right corner, exactly where `00-welcome-searching`
+/// prints `V: 3.2.31`. It never opens a transport.
 pub fn welcome_panel(
     ui: &mut egui::Ui,
     theme: &Theme,
@@ -486,91 +493,121 @@ pub fn welcome_panel(
 ) -> Option<WelcomeAction> {
     let p = theme.palette;
     let mut action = None;
-    ui.vertical_centered(|ui| {
-        ui.add_space(theme.spacing.xl);
-        ui.label(
-            egui::RichText::new("EPOMAKER")
-                .font(egui::FontId::new(
-                    theme.type_scale.device,
-                    egui::FontFamily::Name(theme.fonts.strong.into()),
-                ))
-                .color(p.accent),
-        );
-        ui.label(
-            egui::RichText::new(WELCOME_TITLE)
-                .size(theme.type_scale.title)
-                .color(p.text),
-        );
-        ui.label(
-            egui::RichText::new(WELCOME_LEAD)
-                .size(theme.type_scale.small)
-                .color(p.text_muted),
-        );
-        ui.add_space(theme.spacing.md);
-        ui.horizontal(|ui| {
-            crate::widgets::pill(ui, theme, phase.word(), phase.tone());
+    let rect = ui.max_rect();
+    ui.painter()
+        .rect_filled(rect, egui::CornerRadius::ZERO, p.surface_inverse);
+    let searching = matches!(phase, DiscoveryPhase::Scanning | DiscoveryPhase::Idle);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink2(egui::vec2(56.0, 40.0))), |ui| {
+        ui.vertical_centered(|ui| {
+            ui.set_max_width(760.0);
+            ui.add_space((rect.height() * 0.16).max(36.0));
+            // The wordmark is the logo: the crate ships no bitmap, so the
+            // product name in the brand face is what "logo" means here.
+            ui.label(
+                egui::RichText::new("EPOMAKER")
+                    .font(egui::FontId::new(
+                        theme.type_scale.device,
+                        egui::FontFamily::Name(theme.fonts.strong.into()),
+                    ))
+                    .color(p.accent),
+            );
+            ui.add_space(6.0);
+            ui.label(
+                egui::RichText::new(WELCOME_TITLE)
+                    .size(theme.type_scale.title)
+                    .color(p.key_text),
+            );
+            ui.add_space(6.0);
+            ui.label(
+                egui::RichText::new(WELCOME_LEAD)
+                    .size(theme.type_scale.small)
+                    .color(p.key_text_muted),
+            );
+            ui.add_space(28.0);
+            if searching {
+                ui.add(egui::Spinner::new().size(22.0).color(p.accent));
+                ui.add_space(10.0);
+            }
             ui.label(
                 egui::RichText::new(welcome_line(phase))
-                    .size(theme.type_scale.small)
-                    .color(p.text_muted),
+                    .size(theme.type_scale.body)
+                    .color(p.key_text),
             );
-        });
-        if ui
-            .add_enabled(
-                !matches!(phase, DiscoveryPhase::Scanning),
-                egui::Button::new("Procurar dispositivos"),
-            )
-            .on_hover_text("enumera o HID de novo; nada é aberto nem lido")
-            .clicked()
-        {
-            action = Some(WelcomeAction::Refresh);
-        }
-    });
-    ui.add_space(theme.spacing.md);
-    ui.separator();
-    if phase.hides_rows() {
-        overlay(ui, theme, phase);
-        return action;
-    }
-    if boards.is_empty() {
-        empty_card(ui, theme);
-        return action;
-    }
-    ui.label(
-        egui::RichText::new(summary(boards))
-            .size(theme.type_scale.small)
-            .color(p.text_muted),
-    );
-    ui.add_space(theme.spacing.xs);
-    for row in rows(boards) {
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
+            ui.add_space(18.0);
+            if !searching && phase.hides_rows() {
+                let reason = phase.line();
                 ui.label(
-                    egui::RichText::new(row.title())
-                        .size(theme.type_scale.body)
-                        .color(p.text),
+                    egui::RichText::new(reason)
+                        .size(theme.type_scale.small)
+                        .color(p.key_text_muted),
                 );
-                ui.label(
-                    egui::RichText::new(row.note())
-                        .size(theme.type_scale.micro)
-                        .color(p.text_muted),
-                );
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add_enabled(
-                        row.selectable(),
-                        egui::Button::new(egui::RichText::new("Abrir na aba Teclado").small()),
-                    )
-                    .on_hover_text(WELCOME_PICK_HINT)
-                    .clicked()
-                {
-                    action = Some(WelcomeAction::Pick(row.index));
+                return;
+            }
+            if searching {
+                return;
+            }
+            if boards.is_empty() {
+                for step in EMPTY.steps.iter() {
+                    ui.label(
+                        egui::RichText::new(*step)
+                            .size(theme.type_scale.small)
+                            .color(p.key_text_muted),
+                    );
+                }
+                ui.add_space(14.0);
+                if ui.button("Procurar dispositivos").clicked() {
+                    action = Some(WelcomeAction::Refresh);
+                }
+                return;
+            }
+            for row in rows(boards) {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(
+                            egui::RichText::new(row.title())
+                                .size(theme.type_scale.body)
+                                .color(p.key_text),
+                        );
+                        ui.label(
+                            egui::RichText::new(row.note())
+                                .size(theme.type_scale.micro)
+                                .color(p.key_text_muted),
+                        );
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add_enabled(
+                                row.selectable(),
+                                egui::Button::new(
+                                    egui::RichText::new("Abrir na aba Teclado").small(),
+                                ),
+                            )
+                            .on_hover_text(WELCOME_PICK_HINT)
+                            .clicked()
+                        {
+                            action = Some(WelcomeAction::Pick(row.index));
+                        }
+                    });
+                });
+                ui.add_space(6.0);
+            }
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                if ui.button("Procurar dispositivos").clicked() {
+                    action = Some(WelcomeAction::Refresh);
                 }
             });
         });
-        ui.separator();
-    }
+        // Version in the corner: the vendor prints it there on the search
+        // screen, and it is the only version a first launch can show.
+        ui.painter().text(
+            rect.right_bottom() - egui::vec2(18.0, 12.0),
+            egui::Align2::RIGHT_BOTTOM,
+            welcome_version_line(),
+            egui::FontId::monospace(theme.type_scale.micro),
+            p.key_text_muted,
+        );
+    });
     action
 }
 
@@ -670,17 +707,48 @@ mod tests {
 
     #[test]
     fn the_welcome_line_follows_the_search_phase() {
-        assert!(welcome_line(&DiscoveryPhase::Scanning).contains("Procurando"));
+        // Uma frase de estado só, e é ela que muda com a busca.
+        assert_eq!(
+            welcome_line(&DiscoveryPhase::Scanning),
+            SEARCHING_LABEL,
+            "a frase da busca é exatamente a do original"
+        );
+        assert_eq!(SEARCHING_LABEL, "Procurando dispositivos…");
         let found = welcome_line(&DiscoveryPhase::Ready { boards: 2 });
         assert!(found.contains("2 dispositivo(s)"));
-        assert!(found.contains("aba Teclado"));
+        assert!(!found.contains("aba Teclado"), "o botão já diz para onde vai");
         let empty = welcome_line(&DiscoveryPhase::Ready { boards: 0 });
         assert!(empty.contains("nenhum dispositivo compatível"));
         let failed = welcome_line(&DiscoveryPhase::Failed {
             reason: "HID negado".to_string(),
         });
         assert!(failed.contains("HID negado"));
-        assert!(failed.contains("Nada foi aberto"));
+    }
+
+    #[test]
+    fn the_lead_does_not_repeat_the_state_line() {
+        // A repetição tripla que a auditoria mediu: o lead, a linha da fase e o
+        // resumo diziam "nenhum IO aberto". Só a dica do botão continua a
+        // dizer, uma vez, porque é ali que a escolha acontece.
+        for text in [WELCOME_LEAD, SEARCHING_LABEL] {
+            assert!(
+                !text.to_lowercase().contains("nenhum io"),
+                "{text}"
+            );
+            assert!(!text.contains("aberto"), "{text}");
+        }
+        assert_eq!(
+            WELCOME_PICK_HINT.matches("nenhum IO").count(),
+            1,
+            "uma vez só, na dica do botão"
+        );
+    }
+
+    #[test]
+    fn the_welcome_footer_carries_the_version() {
+        let line = welcome_version_line();
+        assert_eq!(line, format!("V: {}", env!("CARGO_PKG_VERSION")));
+        assert!(line.starts_with("V: "));
     }
 
     #[test]

@@ -794,7 +794,7 @@ mod tests {
     #[test]
     fn cancelling_leaves_the_board_untouched() {
         let plan = plan();
-        let mut io = MockIo::default();
+        let io = MockIo::default();
         // What "Cancelar" does: drop the plan, never call confirmed().
         drop(plan);
         assert_eq!(io.sent.len(), 0);

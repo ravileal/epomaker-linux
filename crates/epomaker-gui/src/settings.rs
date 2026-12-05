@@ -170,7 +170,9 @@ impl SettingValue {
     pub fn label(&self) -> String {
         match self {
             SettingValue::Profile(profile) => format!("perfil {}", profile + 1),
-            SettingValue::Byte(value) => format!("{value}"),
+            // O único campo byte do modelo é o debounce: o rótulo leva a
+            // unidade para o "antes" do diálogo não sair como "antes 4".
+            SettingValue::Byte(value) => format!("{value} ms"),
             SettingValue::Sleep(sleep) => format!(
                 "{}/{}/{}/{} min",
                 sleep.time_bt, sleep.time_24, sleep.deep_bt, sleep.deep_24

@@ -21,9 +21,9 @@ pub(crate) const OUT_OF_SCOPE: [(&str, &str); 3] = [
     ),
     (
         "Aparência clara/escura",
-        "não há seletor de tema: o app oficial tem só o tema claro (DESIGN.md §9 diz que não \
-         existe tema escuro), e esta janela implementa exatamente essa paleta. Um seletor aqui \
-         seria um botão que não muda nada, então ele não aparece.",
+        "não há seletor de tema: o app oficial tem só o tema claro (não existe tema escuro), \
+         e esta janela implementa exatamente essa paleta. Um seletor aqui seria um botão que \
+         não muda nada, então ele não aparece.",
     ),
 ];
 
@@ -59,10 +59,10 @@ impl GuiApp {
             |ui| {
                 ui.label(
                     RichText::new(
-                        "Configurador desktop para as placas que este workspace já sabe \
-                         endereçar, construído só sobre os caminhos provados no hardware. \
-                         O que não foi provado aparece marcado e atrás do switch \"avançado\", \
-                         nunca escondido.",
+                        "Configurador desktop para as placas que este app já sabe endereçar, \
+                         construído só sobre os caminhos provados no hardware. O que não foi \
+                         provado aparece marcado e atrás do switch \"avançado\", nunca \
+                         escondido.",
                     )
                     .size(theme.type_scale.body)
                     .color(p.text),
@@ -72,8 +72,13 @@ impl GuiApp {
                     .num_columns(2)
                     .spacing([24.0, 8.0])
                     .show(ui, |ui| {
-                        let mut rows: Vec<(&str, &str)> =
-                            vec![("versão do app", env!("CARGO_PKG_VERSION"))];
+                        let mut rows: Vec<(&str, &str)> = vec![
+                            ("versão do app", env!("CARGO_PKG_VERSION")),
+                            (
+                                "versão de firmware",
+                                crate::settings_page::FIRMWARE_NOT_PUBLISHED,
+                            ),
+                        ];
                         if debug {
                             rows.push(("interface", "egui 0.31 + eframe (glow)"));
                             rows.push(("fonte de UI", theme.fonts.ui));
@@ -100,6 +105,11 @@ impl GuiApp {
                             ui.end_row();
                         }
                     });
+                ui.label(
+                    RichText::new(crate::settings_page::FIRMWARE_ABSENT_REASON)
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                );
             },
         );
         ui.add_space(theme.spacing.xl);
@@ -311,29 +321,18 @@ impl GuiApp {
             "Sistema e limites",
             Some("o que a janela faz com a sessão do desktop — e o que ela recusa"),
             |ui| {
-                let mut minimize = system.minimize_on_close;
-                if ui
-                    .checkbox(&mut minimize, "minimizar ao fechar (o X esconde a janela)")
-                    .on_hover_text("Sair, no menu Mais, fecha de verdade")
-                    .changed()
-                {
-                    let _ = system.set_minimize_on_close(minimize);
-                }
-                let mut autostart = system.autostart;
-                let auto_tip = match &system.autostart_path {
-                    Some(path) => format!(
-                        "escreve/remove {} — um .desktop do usuário, nada mais",
-                        path.display()
-                    ),
-                    None => "sem XDG_CONFIG_HOME nem HOME: não há onde escrever".to_string(),
-                };
-                if ui
-                    .checkbox(&mut autostart, "iniciar com a sessão (autostart XDG)")
-                    .on_hover_text(auto_tip)
-                    .changed()
-                {
-                    let _ = system.set_autostart(autostart);
-                }
+                // Os dois switches de inicialização mudaram para Ajustes
+                // ("Opções de inicialização"), onde o original os põe; aqui
+                // fica só o que é desta página.
+                ui.label(
+                    RichText::new(
+                        "iniciar com o sistema e minimizar ao fechar ficam em Ajustes, em \
+                         \"Opções de inicialização\"",
+                    )
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+                );
+                ui.add_space(theme.spacing.xs);
                 let notify_ready = system.notifications_available();
                 let mut notifications = system.notifications;
                 let response = ui.add_enabled(
@@ -439,5 +438,34 @@ impl AboutPage {
         app.about_tab(ui);
         std::mem::swap(&mut app.pages.about, self);
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_clean_about_text_cites_no_document_and_no_workspace() {
+        // A versão limpa é texto de produto: sem caminho de documento interno e
+        // sem "workspace", que só existe para quem constrói o app.
+        for (name, reason) in OUT_OF_SCOPE {
+            for text in [name, reason] {
+                assert!(!text.contains("DESIGN.md"), "{text}");
+                assert!(!text.to_lowercase().contains("workspace"), "{text}");
+            }
+        }
+        assert!(OUT_OF_SCOPE
+            .iter()
+            .all(|(_, reason)| reason.contains("não") || reason.contains("sem")));
+    }
+
+    #[test]
+    fn the_firmware_line_states_the_absence_instead_of_a_number() {
+        assert_eq!(
+            crate::settings_page::FIRMWARE_NOT_PUBLISHED,
+            "não publicado pelo modelo"
+        );
+        assert!(crate::settings_page::FIRMWARE_ABSENT_REASON.contains("nenhuma foi provada"));
     }
 }

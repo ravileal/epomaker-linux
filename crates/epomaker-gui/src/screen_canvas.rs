@@ -30,7 +30,7 @@ pub const MIN_DELAY_MS: u8 = 1;
 /// Maior atraso que o byte do frame aceita.
 pub const MAX_DELAY_MS: u8 = 255;
 /// Atraso com que um quadro novo nasce.
-pub const DEFAULT_DELAY_MS: u8 = 40;
+pub const DEFAULT_DELAY_MS: u8 = 50;
 /// Teto de quadros da prancheta (o painel publica 50; 64 dá margem).
 pub const MAX_FRAMES: usize = 64;
 /// Limite de caracteres do nome de uma obra de tela: o mesmo do
@@ -800,6 +800,20 @@ impl ScreenCanvas {
         let applied = ms.clamp(u16::from(MIN_DELAY_MS), u16::from(MAX_DELAY_MS)) as u8;
         frame.delay_ms = applied;
         Some(applied)
+    }
+
+    /// Um atraso para a sequência inteira: é o que a classe LCD publica
+    /// (`isSupportPerFrameDelay:false`). Devolve `true` quando algum quadro mudou.
+    pub fn set_uniform_delay(&mut self, ms: u16) -> bool {
+        let applied = ms.clamp(u16::from(MIN_DELAY_MS), u16::from(MAX_DELAY_MS)) as u8;
+        let mut changed = false;
+        for frame in &mut self.frames {
+            if frame.delay_ms != applied {
+                frame.delay_ms = applied;
+                changed = true;
+            }
+        }
+        changed
     }
 
     /// Apaga o quadro atual (preto), mantendo o atraso.

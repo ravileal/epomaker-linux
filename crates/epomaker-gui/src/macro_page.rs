@@ -5,11 +5,55 @@
 use crate::prelude::*;
 use crate::widgets::canvas;
 use royuan_codec::keymap::PlaybackMode;
+use royuan_codec::macro_edit::{MacroEvent, MACRO_SLOTS};
 
 /// Os três modos do seletor de reprodução (`循环 / 自动 / 按下`), na ordem do
 /// fornecedor. `Press` é o `按下播放` / press-to-play documentado.
 pub const PLAYBACK_MODES: [PlaybackMode; 3] =
     [PlaybackMode::LOOP, PlaybackMode::AUTO, PlaybackMode::PRESS];
+
+/// Repetições mínimas do `Loop Count` (`nr.MIN_LOOP_COUNT`, `bundle.pretty.js:1141`).
+pub const LOOP_MIN: u16 = 1;
+/// Repetições máximas do modelo (`nr.MAX_LOOP_COUNT`, `bundle.pretty.js:1142`).
+pub const LOOP_MAX: u16 = 255;
+/// Intervalo máximo de um passo (`nr.MAX_INTERVAL`, `bundle.pretty.js:1145`).
+pub const INTERVAL_MAX_MS: u16 = 65_535;
+/// Intervalo que o fornecedor usa como padrão (`nr.DEFAULT_INTERVAL`,
+/// `bundle.pretty.js:1146`): o valor do passo novo com o intervalo fixo desligado.
+pub const INTERVAL_DEFAULT_MS: u16 = 50;
+/// Nome padrão de um macro novo (`macro.newMacro`, `bundle.pretty.js:4771`).
+pub const NEW_MACRO_NAME: &str = "Novo macro";
+
+/// Um passo como a lista desenha: uma tecla e o intervalo que a segue.
+///
+/// O texto do editor continua sendo a fonte: o passo é derivado dos eventos
+/// (`MacroEvent::Key` mais os `MacroEvent::Delay` que vêm logo depois), e toda
+/// edição reescreve o texto com os mesmos tokens `press/release` e `delay(N)`
+/// que o codec já lê. Nenhum evento novo nasce aqui.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct MacroStep {
+    pub(crate) usage: u8,
+    pub(crate) mods: u8,
+    pub(crate) down: bool,
+    /// Soma dos `delay(N)` que seguem esta tecla no texto.
+    pub(crate) delay_ms: u16,
+}
+
+/// O passo do fornecedor que este editor ainda não sabe montar, com o motivo.
+///
+/// `macro.coordinate` e `macro.mouse` existem no menu do original
+/// (`bundle.pretty.js:23636-23648`), mas o nosso codec só codifica tecla e
+/// espera: o menu mostra a opção desabilitada em vez de inventar um evento.
+pub const UNMODELLED_STEPS: [(&str, &str); 2] = [
+    (
+        "Coordinate (coordenada)",
+        "o original tem este passo, o nosso ainda não: o formato do macro só codifica tecla e espera",
+    ),
+    (
+        "Mouse (mouse)",
+        "o original tem este passo, o nosso ainda não: o formato do macro só codifica tecla e espera",
+    ),
+];
 
 /// O rótulo que a tela mostra para cada modo.
 ///
@@ -86,6 +130,17 @@ pub(crate) struct MacroEditor {
     /// Desfazer/refazer dos passos de texto deste editor: o texto e a lista de
     /// passos antes de cada inserção, com teto.
     pub(crate) history: canvas::History<(String, Vec<macros::TextStep>)>,
+    /// `Fixed Interval` do fornecedor: o mesmo `ms` em todo passo novo e, depois
+    /// de confirmar, nos passos que já existem.
+    pub(crate) fixed_interval: bool,
+    /// O valor do campo do `Fixed Interval`, em ms.
+    pub(crate) fixed_ms: u16,
+    /// Confirmação inline do `Clear` (mesmo teor do fornecedor), desenhada na
+    /// própria página porque limpar passos não é uma escrita na placa.
+    pub(crate) pending_clear: bool,
+    /// Intervalo fixo esperando a confirmação para reescrever os passos que já
+    /// existem.
+    pub(crate) pending_fixed_ms: Option<u16>,
 }
 
 pub(crate) struct MacroPage {
@@ -100,6 +155,10 @@ pub(crate) struct MacroPage {
     pub(crate) pager: canvas::Pager,
     /// Gravador in-app: keydown/keyup da janela viram press/release.
     pub(crate) recorder: canvas::Recorder,
+    /// Captura de UMA tecla para o `Add Step` do fornecedor, no mesmo fluxo do
+    /// gravador; `step_capture_at` é a posição onde o par press/release entra.
+    pub(crate) step_capture: canvas::Recorder,
+    pub(crate) step_capture_at: Option<usize>,
 }
 
 // ---------------------------------------------------------------------------
@@ -135,7 +194,6 @@ pub fn unreleased_warning(kind: &epomaker_backup::macro_balance::MacroBalanceKin
 /// `debug` picks the wire spelling: the diagnostic mode prints the modifier
 /// bitmask in hex, the product mode names the held modifiers.
 pub fn event_label(event: &royuan_codec::macro_edit::MacroEvent, debug: bool) -> String {
-    use royuan_codec::macro_edit::MacroEvent;
     match event {
         MacroEvent::Key {
             usage,
@@ -183,6 +241,224 @@ fn modifier_names(mods: u8) -> String {
         .join(" + ")
 }
 
+// ---------------------------------------------------------------------------
+// Passos: o texto continua a fonte, a lista é a visão do fornecedor
+// ---------------------------------------------------------------------------
+
+/// The steps of a macro as the vendor's event list draws them: one row per
+/// key, carrying the delay that follows it.
+///
+/// A `MacroEvent::Delay` folds into the key before it — exactly how the wire
+/// stores it (`Macro::expand`) — so the row's milliseconds are one number even
+/// when the text spells them as a separate `delay(N)` token.
+pub(crate) fn steps_of(mac: &Macro) -> Vec<MacroStep> {
+    let mut steps: Vec<MacroStep> = Vec::new();
+    for event in &mac.events {
+        match *event {
+            MacroEvent::Key {
+                usage,
+                mods,
+                down,
+                delay_ms,
+            } => steps.push(MacroStep {
+                usage,
+                mods,
+                down,
+                delay_ms,
+            }),
+            MacroEvent::Delay { ms } => {
+                if let Some(last) = steps.last_mut() {
+                    last.delay_ms = last.delay_ms.saturating_add(ms);
+                }
+            }
+        }
+    }
+    steps
+}
+
+/// Rebuild the event list from the step view: each key plus one `delay(N)`
+/// token when it has an interval, the spelling [`Macro::to_text`] already
+/// produces. A delay that belonged to no key is not carried over — such a text
+/// is not a valid draft anyway.
+fn rebuilt_macro(mac: &Macro, steps: &[MacroStep]) -> Macro {
+    let mut events = Vec::new();
+    let mut next = 0;
+    for event in &mac.events {
+        if !matches!(*event, MacroEvent::Key { .. }) {
+            continue;
+        }
+        let Some(step) = steps.get(next) else {
+            break;
+        };
+        next += 1;
+        events.push(MacroEvent::Key {
+            usage: step.usage,
+            mods: step.mods,
+            down: step.down,
+            delay_ms: 0,
+        });
+        if step.delay_ms != 0 {
+            events.push(MacroEvent::delay(step.delay_ms));
+        }
+    }
+    // Extra steps (an insertion always keeps the count in step) still render.
+    for step in steps.get(next..).unwrap_or_default() {
+        events.push(MacroEvent::Key {
+            usage: step.usage,
+            mods: step.mods,
+            down: step.down,
+            delay_ms: 0,
+        });
+        if step.delay_ms != 0 {
+            events.push(MacroEvent::delay(step.delay_ms));
+        }
+    }
+    Macro {
+        name: mac.name.clone(),
+        repeat: mac.repeat,
+        events,
+    }
+}
+
+fn text_with_steps(text: &str, steps: &[MacroStep]) -> Result<String, String> {
+    let (slot, mac) =
+        Macro::parse_text(text.trim()).map_err(|error| format!("sintaxe: {error}"))?;
+    Ok(rebuilt_macro(&mac, steps).to_text(slot))
+}
+
+/// Set the interval of one step, rewriting only that step's `delay(N)`.
+pub(crate) fn step_delay_text(text: &str, step: usize, ms: u16) -> Result<String, String> {
+    let (_, mac) = Macro::parse_text(text.trim()).map_err(|error| format!("sintaxe: {error}"))?;
+    let mut steps = steps_of(&mac);
+    let Some(found) = steps.get_mut(step) else {
+        return Err(format!("o passo {} não existe na lista", step + 1));
+    };
+    found.delay_ms = ms.min(INTERVAL_MAX_MS);
+    text_with_steps(text, &steps)
+}
+
+/// Insert a press/release pair for `usage` at `at` (0 = before the first step,
+/// `steps` = after the last one), the pair separated by `interval_ms`.
+pub(crate) fn insert_key_steps_text(
+    text: &str,
+    at: usize,
+    usage: u8,
+    mods: u8,
+    interval_ms: u16,
+) -> Result<String, String> {
+    let (_, mac) = Macro::parse_text(text.trim()).map_err(|error| format!("sintaxe: {error}"))?;
+    let mut steps = steps_of(&mac);
+    let at = at.min(steps.len());
+    steps.insert(
+        at,
+        MacroStep {
+            usage,
+            mods,
+            down: true,
+            delay_ms: interval_ms.min(INTERVAL_MAX_MS),
+        },
+    );
+    steps.insert(
+        at + 1,
+        MacroStep {
+            usage,
+            mods,
+            down: false,
+            delay_ms: 0,
+        },
+    );
+    text_with_steps(text, &steps)
+}
+
+/// Rewrite every existing step with the same interval.
+pub(crate) fn fixed_interval_text(text: &str, ms: u16) -> Result<String, String> {
+    let (_, mac) = Macro::parse_text(text.trim()).map_err(|error| format!("sintaxe: {error}"))?;
+    let mut steps = steps_of(&mac);
+    for step in &mut steps {
+        step.delay_ms = ms.min(INTERVAL_MAX_MS);
+    }
+    text_with_steps(text, &steps)
+}
+
+/// Set the `Loop Count` (`repeat`) of the draft, inside the model's bounds.
+pub(crate) fn repeat_text(text: &str, repeat: u16) -> Result<String, String> {
+    let (slot, mut mac) =
+        Macro::parse_text(text.trim()).map_err(|error| format!("sintaxe: {error}"))?;
+    mac.repeat = repeat.clamp(LOOP_MIN, LOOP_MAX);
+    Ok(mac.to_text(slot))
+}
+
+/// The `Clear` of the vendor: the step list empties and the slot stays. The
+/// text keeps the header (`macro(N) name=… repeat=… empty`) so the next step
+/// can still parse it, and the draft is invalid until a step comes back —
+/// which is what disables Save with a visible reason.
+pub(crate) fn cleared_text(text: &str) -> Result<String, String> {
+    let (slot, mac) =
+        Macro::parse_text(text.trim()).map_err(|error| format!("sintaxe: {error}"))?;
+    Ok(Macro::new(mac.name, mac.repeat).to_text(slot))
+}
+
+/// The `repeat` the text carries, even when it is not a valid draft yet.
+pub(crate) fn parsed_repeat(text: &str) -> u16 {
+    Macro::parse_text(text.trim())
+        .map(|(_, mac)| mac.repeat)
+        .unwrap_or(LOOP_MIN)
+}
+
+/// `+ New Macro`: the smallest draft that saves — a closed press/release pair
+/// with the vendor's default interval, no fixture involved.
+pub(crate) fn new_macro_text(slot: usize) -> String {
+    format!(
+        "macro({slot}) name=\"{NEW_MACRO_NAME}\": press(A) delay({INTERVAL_DEFAULT_MS}) release(A)"
+    )
+}
+
+/// Why the `Save` button is disabled, in the order the operator can fix it.
+/// The page shows this sentence next to the button, not only on hover.
+pub(crate) fn save_block_reason(
+    demo: bool,
+    busy: bool,
+    gen2: bool,
+    source: &Source,
+    has_draft: bool,
+    steps: usize,
+) -> Option<&'static str> {
+    if demo {
+        return Some("modo demonstração: nenhuma placa conectada");
+    }
+    if busy {
+        return Some("uma operação está em andamento: espere terminar");
+    }
+    if !gen2 {
+        return Some("esta versão do teclado não aceita gravação de macro");
+    }
+    if source != &Source::Device {
+        return Some("este macro ainda não foi lido da placa: abra-o pela lista antes de salvar");
+    }
+    if steps == 0 {
+        return Some("sem passos: grave ou adicione uma tecla");
+    }
+    if !has_draft {
+        return Some("corrija o texto do macro antes de salvar");
+    }
+    None
+}
+
+/// The row's label, without the interval: the ms field is its own column.
+pub(crate) fn step_label(step: &MacroStep, debug: bool) -> String {
+    let name = royuan_codec::macro_edit::key_name(step.usage);
+    let verb = if step.down { "pressionar" } else { "soltar" };
+    let mut text = format!("{verb} {name}");
+    if step.mods != 0 {
+        if debug {
+            text.push_str(&format!(" (mods 0x{:02x})", step.mods));
+        } else {
+            text.push_str(&format!(" (com {})", modifier_names(step.mods)));
+        }
+    }
+    text
+}
+
 /// O conjunto de macros é o "scheme" do fornecedor: uma gravação conferida
 /// salva o esquema global, com este slot dentro dele.
 pub fn scheme_saved(slot: u8, slots: usize) -> String {
@@ -210,6 +486,8 @@ impl Default for MacroPage {
             macro_outcome: None,
             pager: canvas::Pager::new(8),
             recorder: canvas::Recorder::default(),
+            step_capture: canvas::Recorder::default(),
+            step_capture_at: None,
         }
     }
 }
@@ -235,6 +513,10 @@ impl GuiApp {
             text_steps: Vec::new(),
             text_error: None,
             history: canvas::History::new(16),
+            fixed_interval: false,
+            fixed_ms: INTERVAL_DEFAULT_MS,
+            pending_clear: false,
+            pending_fixed_ms: None,
         });
         self.pages.keyboard.sample_loaded = true;
         self.note(
@@ -259,11 +541,294 @@ impl GuiApp {
             text_steps: Vec::new(),
             text_error: None,
             history: canvas::History::new(16),
+            fixed_interval: false,
+            fixed_ms: INTERVAL_DEFAULT_MS,
+            pending_clear: false,
+            pending_fixed_ms: None,
         });
     }
+    /// `+ New Macro` do fornecedor: um slot livre, nome padrão e o menor texto
+    /// que salva.
+    ///
+    /// Não depende da fixture: quando a lista veio da placa, o slot livre é o
+    /// próprio resultado da leitura e o editor nasce com a fonte `Device`. Sem
+    /// essa leitura, o macro é um rascunho local e a página diz por que salvar
+    /// está desabilitado.
+    pub(crate) fn new_macro(&mut self) {
+        let mut used: Vec<usize> = self
+            .pages
+            .macro_page
+            .macro_rows
+            .iter()
+            .map(|row| row.index)
+            .collect();
+        if let Some(editor) = &self.pages.macro_page.macro_editor {
+            used.push(editor.slot);
+        }
+        let Some(slot) = (0..MACRO_SLOTS).find(|slot| !used.contains(slot)) else {
+            self.note(
+                false,
+                format!("os {MACRO_SLOTS} macros estão ocupados: apague um antes de criar outro"),
+            );
+            return;
+        };
+        let text = new_macro_text(slot);
+        let draft = match macros::draft_from_text(&text) {
+            Ok(draft) => draft,
+            Err(error) => {
+                self.note(false, format!("não consegui montar o macro novo: {error}"));
+                return;
+            }
+        };
+        let source = match self.pages.macro_page.macro_source.as_ref() {
+            Some(Source::Device) => Source::Device,
+            _ => Source::Capture,
+        };
+        self.pages.macro_page.macro_editor = Some(MacroEditor {
+            slot,
+            name: NEW_MACRO_NAME.to_string(),
+            draft: Some(draft),
+            error: None,
+            before_text: String::new(),
+            before_bytes: [0u8; 256],
+            free_slot: true,
+            source,
+            text,
+            playback: PlaybackMode::LOOP,
+            text_step: String::new(),
+            text_steps: Vec::new(),
+            text_error: None,
+            history: canvas::History::new(16),
+            fixed_interval: false,
+            fixed_ms: INTERVAL_DEFAULT_MS,
+            pending_clear: false,
+            pending_fixed_ms: None,
+        });
+        self.note(
+            true,
+            format!(
+                "macro novo no slot {slot}: pressionar e soltar A com {INTERVAL_DEFAULT_MS} ms; nada foi enviado"
+            ),
+        );
+    }
+
+    /// Commit a candidate text only when the codec accepts it as a draft, so a
+    /// step edit never leaves the editor invalid for a reason the operator did
+    /// not choose.
+    fn commit_macro_text(&mut self, candidate: String) -> Result<(), String> {
+        let draft = macros::draft_from_text(&candidate)?;
+        let Some(editor) = self.pages.macro_page.macro_editor.as_mut() else {
+            return Err("nenhum macro aberto".to_string());
+        };
+        let before = (editor.text.clone(), editor.text_steps.clone());
+        editor.history.record(before);
+        editor.text = candidate;
+        editor.draft = Some(draft);
+        editor.error = None;
+        editor.text_error = None;
+        Ok(())
+    }
+
+    /// Adopt a text even when it is not a valid draft (the `Clear` case): the
+    /// list empties and validation supplies the reason Save is disabled.
+    fn adopt_macro_text(&mut self, candidate: String) {
+        let Some(editor) = self.pages.macro_page.macro_editor.as_mut() else {
+            return;
+        };
+        let before = (editor.text.clone(), editor.text_steps.clone());
+        editor.history.record(before);
+        editor.text = candidate;
+        editor.text_steps.clear();
+        editor.text_error = None;
+        self.validate_macro_editor();
+    }
+
+    /// The per-step ms field: rewrites that step's `delay(N)` in the text.
+    pub(crate) fn set_macro_step_delay(&mut self, step: usize, ms: u16) {
+        let Some(text) = self
+            .pages
+            .macro_page
+            .macro_editor
+            .as_ref()
+            .map(|editor| editor.text.clone())
+        else {
+            return;
+        };
+        match step_delay_text(&text, step, ms) {
+            Ok(candidate) => {
+                if let Err(error) = self.commit_macro_text(candidate) {
+                    self.note(false, format!("intervalo recusado: {error}"));
+                }
+            }
+            Err(error) => self.note(false, format!("intervalo não aplicado: {error}")),
+        }
+    }
+
+    /// Insert the captured key as a press/release pair — the `Add Step` of the
+    /// vendor. `at` is the row the pair starts on; `usize::MAX` appends.
+    pub(crate) fn insert_macro_key_step(&mut self, at: usize, usage: u8, mods: u8) {
+        let Some((text, fixed, fixed_ms)) = self
+            .pages
+            .macro_page
+            .macro_editor
+            .as_ref()
+            .map(|editor| (editor.text.clone(), editor.fixed_interval, editor.fixed_ms))
+        else {
+            return;
+        };
+        let interval = if fixed { fixed_ms } else { INTERVAL_DEFAULT_MS };
+        let at = match Macro::parse_text(text.trim()) {
+            Ok((_, mac)) => at.min(steps_of(&mac).len()),
+            Err(_) => at,
+        };
+        match insert_key_steps_text(&text, at, usage, mods, interval) {
+            Ok(candidate) => match self.commit_macro_text(candidate) {
+                Ok(()) => self.note(
+                    true,
+                    format!(
+                        "passos {}/{} inseridos: pressionar e soltar {} com {interval} ms entre eles",
+                        at + 1,
+                        at + 2,
+                        royuan_codec::macro_edit::key_name(usage)
+                    ),
+                ),
+                Err(error) => self.note(false, format!("passo recusado: {error}")),
+            },
+            Err(error) => self.note(false, format!("passo não inserido: {error}")),
+        }
+    }
+
+    /// Apply the `Fixed Interval` to the steps that already exist, after the
+    /// page asked for confirmation.
+    pub(crate) fn apply_fixed_interval_to_steps(&mut self, ms: u16) {
+        let Some(text) = self
+            .pages
+            .macro_page
+            .macro_editor
+            .as_ref()
+            .map(|editor| editor.text.clone())
+        else {
+            return;
+        };
+        if let Ok((_, mac)) = Macro::parse_text(text.trim()) {
+            if steps_of(&mac).is_empty() {
+                self.note(
+                    true,
+                    "sem passos ainda: o intervalo fixo vale para os próximos",
+                );
+                return;
+            }
+        }
+        match fixed_interval_text(&text, ms) {
+            Ok(candidate) => match self.commit_macro_text(candidate) {
+                Ok(()) => self.note(
+                    true,
+                    format!("intervalo fixo de {ms} ms aplicado a todos os passos"),
+                ),
+                Err(error) => self.note(false, format!("intervalo fixo recusado: {error}")),
+            },
+            Err(error) => self.note(false, format!("intervalo fixo não aplicado: {error}")),
+        }
+    }
+
+    /// `Clear Events`: empty the step list without deleting the slot.
+    pub(crate) fn clear_macro_steps(&mut self) {
+        let Some(text) = self
+            .pages
+            .macro_page
+            .macro_editor
+            .as_ref()
+            .map(|editor| editor.text.clone())
+        else {
+            return;
+        };
+        match cleared_text(&text) {
+            Ok(candidate) => {
+                self.adopt_macro_text(candidate);
+                self.note(
+                    true,
+                    "passos limpos: o macro que está na placa continua lá até salvar de novo",
+                );
+            }
+            Err(error) => self.note(false, format!("não consegui limpar os passos: {error}")),
+        }
+    }
+
+    /// The `Loop Count` field: writes the draft's `repeat`.
+    pub(crate) fn set_macro_repeat(&mut self, repeat: u16) {
+        let Some(text) = self
+            .pages
+            .macro_page
+            .macro_editor
+            .as_ref()
+            .map(|editor| editor.text.clone())
+        else {
+            return;
+        };
+        match repeat_text(&text, repeat) {
+            Ok(candidate) => {
+                if let Err(error) = self.commit_macro_text(candidate) {
+                    self.note(false, format!("repetições não aplicadas: {error}"));
+                }
+            }
+            Err(error) => self.note(false, format!("repetições não aplicadas: {error}")),
+        }
+    }
+
+    /// Start the one-key capture of `Add Step`. `at` is the row the new pair
+    /// starts on; `usize::MAX` appends.
+    pub(crate) fn start_macro_step_capture(&mut self, at: usize, now: f64) {
+        if self.pages.macro_page.recorder.is_active()
+            || self.pages.macro_page.step_capture.is_active()
+        {
+            self.note(
+                false,
+                "já existe uma captura em andamento: pare-a antes de adicionar um passo",
+            );
+            return;
+        }
+        self.pages.macro_page.step_capture.start(now);
+        self.pages.macro_page.step_capture_at = Some(at);
+    }
+
+    pub(crate) fn cancel_macro_step_capture(&mut self) {
+        self.pages.macro_page.step_capture.clear();
+        self.pages.macro_page.step_capture_at = None;
+    }
+
+    /// Drain this frame's keys into the one-key capture and insert the pair as
+    /// soon as a press arrives. Esc cancels before the key becomes a step.
+    fn poll_macro_step_capture(&mut self, ui: &egui::Ui) {
+        if !self.pages.macro_page.step_capture.is_active()
+            || self.pages.macro_page.macro_editor.is_none()
+        {
+            return;
+        }
+        let escape =
+            ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        if escape {
+            self.cancel_macro_step_capture();
+            self.note(true, "captura do passo cancelada");
+            return;
+        }
+        canvas::recorder::capture(ui, &mut self.pages.macro_page.step_capture);
+        let press = self
+            .pages
+            .macro_page
+            .step_capture
+            .events()
+            .iter()
+            .copied()
+            .find(|event| event.down);
+        if let Some(key) = press {
+            let at = self.pages.macro_page.step_capture_at.unwrap_or(usize::MAX);
+            self.cancel_macro_step_capture();
+            self.insert_macro_key_step(at, key.usage, key.mods);
+        }
+    }
+
     /// Insert the 1..=3-character text step into the open macro.
     ///
-    /// The step is an authored event of this editor: it is shown as its own row
     /// and expands to press/release records on the wire (there is no text
     /// opcode). The vendor's 248-unit budget is checked before the text
     /// changes, so a refusal leaves the editor untouched.
@@ -589,6 +1154,9 @@ impl GuiApp {
         if self.pages.macro_page.recorder.is_active() {
             canvas::recorder::capture(ui, &mut self.pages.macro_page.recorder);
         }
+        // A captura de UMA tecla do `Add Step` lê os eventos antes do desenho,
+        // como o gravador: o par press/release entra assim que a tecla desce.
+        self.poll_macro_step_capture(ui);
         let debug = crate::debug::enabled();
         ui.label(
             RichText::new(if debug {
@@ -627,7 +1195,18 @@ impl GuiApp {
                 .unwrap_or(false);
         let mut want_read = false;
         let mut want_sample = false;
+        let mut want_new = false;
         ui.horizontal(|ui| {
+            if ui
+                .add_enabled(self.advanced && self.job.is_none(), egui::Button::new("+ New Macro (novo macro)"))
+                .on_hover_text(
+                    "abre um macro vazio num slot livre, com nome padrão e um par pressionar/soltar",
+                )
+                .on_disabled_hover_text("ligue \"avançado\" para criar um macro")
+                .clicked()
+            {
+                want_new = true;
+            }
             if ui
                 .add_enabled(can_read, egui::Button::new("Ler macros da placa"))
                 .on_disabled_hover_text(if self.is_demo() {
@@ -666,6 +1245,9 @@ impl GuiApp {
         }
         if want_sample {
             self.load_sample();
+        }
+        if want_new {
+            self.new_macro();
         }
 
         if self.advanced {
@@ -769,7 +1351,7 @@ impl GuiApp {
                 );
                 if editor.free_slot {
                     ui.label(
-                        RichText::new("slot livre: este texto ainda não está na placa")
+                        RichText::new("rascunho: este texto ainda não está na placa")
                             .small()
                             .color(p.warn),
                     );
@@ -777,14 +1359,161 @@ impl GuiApp {
                     ui.label(RichText::new("lido da placa").small().color(p.text_muted));
                 }
             });
+
             let recording = self.pages.macro_page.recorder.is_active();
+            let capturing = self.pages.macro_page.step_capture.is_active();
+            let steps = editor
+                .draft
+                .as_ref()
+                .map(|draft| steps_of(&draft.macro_))
+                .unwrap_or_default();
+            let repeat = parsed_repeat(&editor.text);
+            let gen2 = self
+                .board()
+                .map(|board| board.family_key == Some("gen2"))
+                .unwrap_or(false);
+            let save_reason = save_block_reason(
+                self.is_demo(),
+                self.job.is_some(),
+                gen2,
+                &editor.source,
+                editor.draft.is_some(),
+                steps.len(),
+            );
+            let can_save = save_reason.is_none();
+
+            // A linha superior do fornecedor: Loop Count e os modos de reprodução.
+            let mut picked: Option<PlaybackMode> = None;
+            let mut wanted_repeat: Option<u16> = None;
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new("Loop Count (repetições)")
+                        .size(theme.type_scale.small)
+                        .color(p.text_muted),
+                );
+                let mut shown = repeat;
+                let loop_mode = editor.playback == PlaybackMode::LOOP;
+                let response = ui.add_enabled(
+                    loop_mode,
+                    egui::DragValue::new(&mut shown)
+                        .range(LOOP_MIN..=LOOP_MAX)
+                        .speed(0.2),
+                );
+                if response.changed() {
+                    wanted_repeat = Some(shown);
+                }
+                if !loop_mode {
+                    let _ = response.on_disabled_hover_text(
+                        "o Loop Count só vale no modo Loop Execution (repetir N vezes)",
+                    );
+                }
+                ui.separator();
+                for mode in PLAYBACK_MODES {
+                    if ui
+                        .selectable_label(editor.playback == mode, playback_label(mode))
+                        .clicked()
+                    {
+                        picked = Some(mode);
+                    }
+                }
+            });
+
+            // A toolbar única, na ordem do fornecedor, acima da lista de passos.
             let mut start_recording = false;
+            let mut start_step_capture: Option<usize> = None;
+            let mut want_clear = false;
+            let mut toggle_fixed = false;
+            let mut fixed_ms_edit: Option<u16> = None;
+            let mut want_save = false;
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(
+                        !recording && !capturing,
+                        egui::Button::new("Start Recording (gravar)"),
+                    )
+                    .on_disabled_hover_text("pare a captura em andamento primeiro")
+                    .clicked()
+                {
+                    start_recording = true;
+                }
+                ui.menu_button("Add (adicionar passo)", |ui| {
+                    if ui.button("Key (tecla)").clicked() {
+                        start_step_capture = Some(steps.len());
+                        ui.close_menu();
+                    }
+                    for (label, reason) in UNMODELLED_STEPS {
+                        let _ = ui
+                            .add_enabled(false, egui::Button::new(label))
+                            .on_disabled_hover_text(reason);
+                    }
+                });
+                if ui
+                    .add_enabled(!capturing, egui::Button::new("Clear (limpar)"))
+                    .on_hover_text(
+                        "esvazia os passos do editor; o macro que está na placa só muda quando você salvar",
+                    )
+                    .clicked()
+                {
+                    want_clear = true;
+                }
+                let mut fixed = editor.fixed_interval;
+                if ui
+                    .checkbox(&mut fixed, "Fixed Interval (intervalo fixo)")
+                    .on_hover_text(
+                        "o mesmo intervalo em todo passo novo; depois de confirmar, também nos passos que já existem",
+                    )
+                    .changed()
+                {
+                    toggle_fixed = true;
+                }
+                let mut ms = editor.fixed_ms;
+                if ui
+                    .add_enabled(
+                        editor.fixed_interval,
+                        egui::DragValue::new(&mut ms)
+                            .range(0..=INTERVAL_MAX_MS)
+                            .suffix(" ms")
+                            .speed(1.0),
+                    )
+                    .on_disabled_hover_text("ligue o intervalo fixo para editar o valor")
+                    .changed()
+                {
+                    fixed_ms_edit = Some(ms);
+                }
+                if widgets::primary_button_enabled(
+                    ui,
+                    &theme,
+                    can_save,
+                    "Save (salvar)",
+                    save_reason.unwrap_or(""),
+                )
+                .clicked()
+                {
+                    want_save = true;
+                }
+            });
+            // A nota vermelha do fornecedor, junto do botão que ela cobra.
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(
+                        "Sem Save, nada vai para a placa: a macro só é gravada quando você confirmar o envio.",
+                    )
+                    .small()
+                    .color(p.danger),
+                );
+                if let Some(reason) = save_reason {
+                    ui.label(
+                        RichText::new(format!("Save desabilitado — {reason}"))
+                            .small()
+                            .color(p.warn),
+                    );
+                }
+            });
+
             let mut stop_recording = false;
             let mut cancel_recording = false;
-            let mut insert_text = false;
             if recording {
-                // The text editor is not drawn during a capture: a keystroke
-                // would be both recorded and typed into the field.
                 ui.horizontal(|ui| {
                     widgets::pill(ui, &theme, "gravando", PillTone::Danger);
                     ui.label(
@@ -819,115 +1548,161 @@ impl GuiApp {
                     .small()
                     .color(p.warn),
                 );
-            } else {
-                let mut text = editor.text.clone();
-                let response = ui.add(
-                    egui::TextEdit::multiline(&mut text)
-                        .code_editor()
-                        .desired_rows(2)
-                        .desired_width(f32::INFINITY),
-                );
-                if response.changed() {
-                    if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
-                        live.text = text;
-                    }
-                    self.validate_macro_editor();
-                }
-                ui.horizontal(|ui| {
-                    if ui
-                        .button("Gravar macro (captura no app)")
-                        .on_hover_text(
-                            "grava keydown/keyup desta janela e escreve press/delay/release no \
-                             editor; depois você revisa e salva pelo diálogo de sempre",
-                        )
-                        .clicked()
-                    {
-                        start_recording = true;
-                    }
-                });
-                // Macro de texto: o evento próprio do editor. O fio não tem
-                // opcode de texto, então o passo expande em press/release na
-                // hora de salvar; o orçamento de 248 unidades vale igual.
-                ui.horizontal(|ui| {
+            }
+            let mut cancel_capture = false;
+            if capturing {
+                ui.horizontal_wrapped(|ui| {
+                    widgets::pill(ui, &theme, "Input…", PillTone::Warn);
                     ui.label(
-                        RichText::new("macro de texto (1 a 3 caracteres)")
-                            .size(theme.type_scale.small)
-                            .color(p.text_muted),
-                    );
-                    if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut live.text_step)
-                                .hint_text("Oi!")
-                                .char_limit(macros::TEXT_STEP_MAX_CHARS)
-                                .desired_width(78.0),
-                        );
-                    }
-                    if ui
-                        .button("Inserir texto")
-                        .on_hover_text(
-                            "acrescenta o texto como um passo do macro; expande em press/release \
-                             (com Shift quando o caractere pede) e respeita o orçamento do fornecedor",
+                        RichText::new(
+                            "pressione a tecla do passo novo; ela entra como pressionar e soltar \
+                             pronto para usar. Esc cancela.",
                         )
-                        .clicked()
-                    {
-                        insert_text = true;
+                        .small()
+                        .color(p.text_muted),
+                    );
+                    if ui.button("Cancelar captura").clicked() {
+                        cancel_capture = true;
                     }
                 });
             }
-            if insert_text {
-                self.insert_macro_text();
-            }
-            if start_recording {
-                let now = ui.input(|input| input.time);
-                self.pages.macro_page.recorder.start(now);
-                self.note(
-                    true,
-                    "gravando: as teclas desta janela entram como press/release com o intervalo real",
-                );
-            }
-            if cancel_recording {
-                self.pages.macro_page.recorder.clear();
-                self.note(true, "gravação cancelada: o texto do editor não mudou");
-            }
-            if stop_recording {
-                let line = self
-                    .pages
-                    .macro_page
-                    .recorder
-                    .to_text(editor.slot, "Gravação");
-                self.pages.macro_page.recorder.stop();
-                match line {
-                    Some(line) => {
-                        if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
-                            live.text = line;
-                        }
-                        self.validate_macro_editor();
-                        self.note(
-                            true,
-                            "captura aplicada ao editor: revise o texto e salve pelo diálogo de sempre",
-                        );
+
+            // As duas confirmações desta página: limpar os passos e espalhar o
+            // intervalo fixo pelos passos que já existem. Nenhuma das duas
+            // escreve na placa.
+            let mut confirm_clear = false;
+            let mut cancel_clear = false;
+            if editor.pending_clear {
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("Clear macro events (limpar os passos)")
+                            .strong()
+                            .color(p.danger),
+                    );
+                    ui.label(
+                        RichText::new(
+                            "apaga todos os passos deste macro; o que está na placa continua lá \
+                             até você salvar de novo.",
+                        )
+                        .small()
+                        .color(p.warn),
+                    );
+                    if widgets::primary_button(ui, &theme, "Limpar").clicked() {
+                        confirm_clear = true;
                     }
-                    None => self.note(
-                        false,
-                        "nenhuma tecla capturada: a gravação ficou vazia e o editor não mudou",
-                    ),
+                    if ui.button("Cancelar").clicked() {
+                        cancel_clear = true;
+                    }
+                });
+            }
+            let mut confirm_fixed: Option<u16> = None;
+            let mut cancel_fixed = false;
+            if let Some(ms) = editor.pending_fixed_ms {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("Fixed Interval (intervalo fixo)").strong());
+                    ui.label(
+                        RichText::new(format!(
+                            "aplicar {ms} ms aos {} passos que já existem?",
+                            steps.len()
+                        ))
+                        .small()
+                        .color(p.warn),
+                    );
+                    if widgets::primary_button(ui, &theme, "Aplicar").clicked() {
+                        confirm_fixed = Some(ms);
+                    }
+                    if ui.button("Cancelar").clicked() {
+                        cancel_fixed = true;
+                    }
+                });
+            }
+
+            // A lista de passos: uma linha por evento, com o intervalo em ms.
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("Action Event List (lista de passos)")
+                        .size(theme.type_scale.body),
+                );
+                ui.label(
+                    RichText::new(format!("{} passo(s)", steps.len()))
+                        .small()
+                        .color(p.text_muted),
+                );
+            });
+            if steps.is_empty() {
+                ui.label(
+                    RichText::new(
+                        "No actions, please start recording (nenhum passo: grave ou use Add)",
+                    )
+                    .small()
+                    .color(p.text_muted),
+                );
+            } else {
+                let editable = !recording && !capturing;
+                let mut delay_edits: Vec<(usize, u16)> = Vec::new();
+                let mut insert_after: Option<usize> = None;
+                egui::Grid::new("macro-passos")
+                    .num_columns(4)
+                    .striped(true)
+                    .spacing([12.0, 3.0])
+                    .show(ui, |ui| {
+                        for header in ["passo", "ação", "intervalo", ""] {
+                            ui.label(RichText::new(header).small().color(p.text_muted));
+                        }
+                        ui.end_row();
+                        for (index, step) in steps.iter().enumerate() {
+                            ui.label(
+                                RichText::new(format!("{:>2}", index + 1))
+                                    .small()
+                                    .monospace(),
+                            );
+                            ui.label(RichText::new(step_label(step, debug)).small());
+                            let mut ms = step.delay_ms;
+                            if ui
+                                .add_enabled(
+                                    editable,
+                                    egui::DragValue::new(&mut ms)
+                                        .range(0..=INTERVAL_MAX_MS)
+                                        .suffix(" ms")
+                                        .speed(1.0),
+                                )
+                                .changed()
+                            {
+                                delay_edits.push((index, ms));
+                            }
+                            if ui
+                                .add_enabled(editable, egui::Button::new("+").small())
+                                .on_hover_text(
+                                    "Insert a step after this one (inserir um passo depois deste)",
+                                )
+                                .clicked()
+                            {
+                                insert_after = Some(index + 1);
+                            }
+                            ui.end_row();
+                        }
+                    });
+                for (index, ms) in delay_edits {
+                    self.set_macro_step_delay(index, ms);
+                }
+                if let Some(at) = insert_after {
+                    let now = ui.input(|input| input.time);
+                    self.start_macro_step_capture(at, now);
                 }
             }
-            let editor = self.pages.macro_page.macro_editor.clone().unwrap_or(editor);
-            ui.label(
-                RichText::new(
-                    "formato: macro(N) name=\"…\" repeat=…: press(A, mods=lctrl) delay(30) release(A)",
-                )
-                .small()
-                .color(p.text_muted),
-            );
 
             if let Some(error) = &editor.error {
-                ui.label(
-                    RichText::new(format!("texto inválido — {error}"))
-                        .small()
-                        .color(p.danger),
-                );
+                // Uma lista vazia por escolha (Clear) não é erro de texto: a
+                // própria lista diz "No actions" e o Save diz o motivo.
+                if !steps.is_empty() || Macro::parse_text(editor.text.trim()).is_err() {
+                    ui.label(
+                        RichText::new(format!("texto inválido — {error}"))
+                            .small()
+                            .color(p.danger),
+                    );
+                }
             }
             if let Some(error) = &editor.text_error {
                 ui.label(
@@ -936,24 +1711,97 @@ impl GuiApp {
                         .color(p.danger),
                 );
             }
-            if !editor.text_steps.is_empty() {
-                let steps: Vec<String> = editor
-                    .text_steps
-                    .iter()
-                    .map(|step| {
-                        format!(
-                            "“{}” ({} registro(s) no fio)",
-                            step.text,
-                            step.events().len()
+
+            // O texto continua existindo como visão avançada: a lista e ele
+            // mostram a mesma coisa, e o codec aceita de volta o que ele mesmo
+            // escreve.
+            let mut insert_text = false;
+            ui.add_space(4.0);
+            egui::CollapsingHeader::new("Visão avançada (texto do macro)")
+                .id_salt("macro-texto")
+                .default_open(false)
+                .show(ui, |ui| {
+                    if recording || capturing {
+                        ui.label(
+                            RichText::new(
+                                "captura em andamento: o texto volta a ser editável quando você parar",
+                            )
+                            .small()
+                            .color(p.warn),
+                        );
+                        return;
+                    }
+                    let mut text = editor.text.clone();
+                    let response = ui.add(
+                        egui::TextEdit::multiline(&mut text)
+                            .code_editor()
+                            .desired_rows(2)
+                            .desired_width(f32::INFINITY),
+                    );
+                    if response.changed() {
+                        if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                            live.text = text;
+                        }
+                        self.validate_macro_editor();
+                    }
+                    ui.label(
+                        RichText::new(
+                            "formato: macro(N) name=\"…\" repeat=…: press(A, mods=lctrl) delay(30) release(A)",
                         )
-                    })
-                    .collect();
-                ui.label(
-                    RichText::new(format!("passos de texto: {}", steps.join(" · ")))
-                        .size(theme.type_scale.micro)
+                        .small()
                         .color(p.text_muted),
-                );
-            }
+                    );
+                    // Macro de texto: o evento próprio do editor. O fio não
+                    // tem opcode de texto, então o passo expande em
+                    // press/release na hora de salvar.
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new("macro de texto (1 a 3 caracteres)")
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                        if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut live.text_step)
+                                    .hint_text("Oi!")
+                                    .char_limit(macros::TEXT_STEP_MAX_CHARS)
+                                    .desired_width(78.0),
+                            );
+                        }
+                        if ui
+                            .button("Inserir texto")
+                            .on_hover_text(
+                                "acrescenta o texto como um passo do macro; expande em press/release \
+                                 e respeita o orçamento do fornecedor",
+                            )
+                            .clicked()
+                        {
+                            insert_text = true;
+                        }
+                    });
+                    if !editor.text_steps.is_empty() {
+                        let text_steps: Vec<String> = editor
+                            .text_steps
+                            .iter()
+                            .map(|step| {
+                                format!(
+                                    "“{}” ({} registro(s) no fio)",
+                                    step.text,
+                                    step.events().len()
+                                )
+                            })
+                            .collect();
+                        ui.label(
+                            RichText::new(format!(
+                                "passos de texto: {}",
+                                text_steps.join(" · ")
+                            ))
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                        );
+                    }
+                });
+
             if let Some(draft) = &editor.draft {
                 if crate::debug::enabled() {
                     ui.label(
@@ -1009,26 +1857,6 @@ impl GuiApp {
                         );
                     }
                 }
-                // Rótulo de cada passo (o "Press event" do fornecedor), na
-                // ordem em que vai para o fio.
-                let events: Vec<String> = draft
-                    .macro_
-                    .events
-                    .iter()
-                    .map(|event| event_label(event, debug))
-                    .collect();
-                if !events.is_empty() {
-                    let shown = events.len().min(8);
-                    let mut line = events[..shown].join(" · ");
-                    if events.len() > shown {
-                        line.push_str(&format!(" · (+{} evento(s))", events.len() - shown));
-                    }
-                    ui.label(
-                        RichText::new(format!("eventos: {line}"))
-                            .size(theme.type_scale.micro)
-                            .color(p.text_muted),
-                    );
-                }
                 if debug {
                     egui::CollapsingHeader::new(format!(
                         "frames de página ({} · header [0x0B, slot, page, 56, last, 0, 0, ck])",
@@ -1047,6 +1875,111 @@ impl GuiApp {
                 }
             }
 
+            if let Some(mode) = picked {
+                if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                    live.playback = mode;
+                }
+            }
+            if let Some(repeat) = wanted_repeat {
+                self.set_macro_repeat(repeat);
+            }
+            if toggle_fixed {
+                if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                    live.fixed_interval = !live.fixed_interval;
+                    if live.fixed_interval && !steps.is_empty() {
+                        live.pending_fixed_ms = Some(live.fixed_ms);
+                    }
+                }
+            }
+            if let Some(ms) = fixed_ms_edit {
+                if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                    live.fixed_ms = ms;
+                    if live.fixed_interval && !steps.is_empty() {
+                        live.pending_fixed_ms = Some(ms);
+                    }
+                }
+            }
+            if want_clear {
+                if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                    live.pending_clear = true;
+                }
+            }
+            if confirm_clear {
+                if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                    live.pending_clear = false;
+                }
+                self.clear_macro_steps();
+            }
+            if cancel_clear {
+                if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                    live.pending_clear = false;
+                }
+            }
+            if let Some(ms) = confirm_fixed {
+                if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                    live.pending_fixed_ms = None;
+                }
+                self.apply_fixed_interval_to_steps(ms);
+            }
+            if cancel_fixed {
+                if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                    live.pending_fixed_ms = None;
+                }
+            }
+            if insert_text {
+                self.insert_macro_text();
+            }
+            if start_recording {
+                let now = ui.input(|input| input.time);
+                self.pages.macro_page.recorder.start(now);
+                self.note(
+                    true,
+                    "gravando: as teclas desta janela entram como press/release com o intervalo real",
+                );
+            }
+            if cancel_recording {
+                self.pages.macro_page.recorder.clear();
+                self.note(true, "gravação cancelada: o texto do editor não mudou");
+            }
+            if stop_recording {
+                let line = self
+                    .pages
+                    .macro_page
+                    .recorder
+                    .to_text(editor.slot, "Gravação");
+                self.pages.macro_page.recorder.stop();
+                match line {
+                    Some(line) => {
+                        if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
+                            live.text = line;
+                        }
+                        self.validate_macro_editor();
+                        self.note(
+                            true,
+                            "captura aplicada ao editor: revise o texto e salve pelo diálogo de sempre",
+                        );
+                    }
+                    None => self.note(
+                        false,
+                        "nenhuma tecla capturada: a gravação ficou vazia e o editor não mudou",
+                    ),
+                }
+            }
+            if let Some(at) = start_step_capture {
+                let now = ui.input(|input| input.time);
+                self.start_macro_step_capture(at, now);
+                self.note(
+                    true,
+                    "Add Step: pressione a tecla que entra como passo; Esc cancela",
+                );
+            }
+            if cancel_capture {
+                self.cancel_macro_step_capture();
+                self.note(true, "captura do passo cancelada");
+            }
+
+            let editor = self.pages.macro_page.macro_editor.clone().unwrap_or(editor);
+
             // Modo de reprodução: o byte 1 do slot 0x09 que liga a tecla a este
             // macro. O seletor do fornecedor vive na página de macro
             // (`currentSelectedMacro.type`) e é o mesmo campo.
@@ -1060,24 +1993,15 @@ impl GuiApp {
                     })
                     .size(theme.type_scale.body),
                 );
-                let mut playback = editor.playback;
-                let mut picked = false;
-                ui.horizontal_wrapped(|ui| {
-                    for mode in PLAYBACK_MODES {
-                        if ui
-                            .selectable_label(playback == mode, playback_label(mode))
-                            .clicked()
-                        {
-                            playback = mode;
-                            picked = true;
-                        }
-                    }
-                });
-                if picked {
-                    if let Some(live) = self.pages.macro_page.macro_editor.as_mut() {
-                        live.playback = playback;
-                    }
-                }
+                let playback = editor.playback;
+                ui.label(
+                    RichText::new(format!(
+                        "reprodução escolhida: {}",
+                        playback_label(playback)
+                    ))
+                    .small()
+                    .color(p.text_muted),
+                );
                 match playback_slot(playback, editor.slot as u8) {
                     Ok(bytes) => {
                         if debug {
@@ -1156,15 +2080,6 @@ impl GuiApp {
                 }
             }
 
-            let gen2 = self
-                .board()
-                .map(|board| board.family_key == Some("gen2"))
-                .unwrap_or(false);
-            let can_save = self.advanced
-                && editor.draft.is_some()
-                && !self.is_demo()
-                && self.job.is_none()
-                && gen2;
             let can_delete = self.advanced
                 && !editor.free_slot
                 && !self.is_demo()
@@ -1175,43 +2090,25 @@ impl GuiApp {
                     .macro_rows
                     .iter()
                     .any(|row| row.index == editor.slot);
-            let mut want_save = false;
             let mut want_delete = false;
             let mut want_close = false;
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 if ui
-                    .add_enabled(can_save, egui::Button::new("Salvar no slot…"))
-                    .on_hover_text(
-                        "Salvar configuração: grava este macro no slot da placa e relê para \
-                         conferir.",
-                    )
-                    .on_disabled_hover_text(if self.is_demo() {
-                        "modo demonstração: nenhuma placa conectada"
-                    } else if !gen2 {
-                        if crate::debug::enabled() {
-                            "esta versão salva com as páginas do gen2 (0x0B)"
-                        } else {
-                            "esta versão do teclado não aceita gravação de macro"
-                        }
-                    } else {
-                        "precisa de um texto válido, de avançado ligado e de uma placa gen2"
-                    })
-                    .clicked()
-                {
-                    want_save = true;
-                }
-                if ui
                     .add_enabled(can_delete, egui::Button::new("Apagar macro…"))
                     .on_hover_text("Apagar o macro deste slot depois da confirmação.")
                     .on_disabled_hover_text(
-                        "só para um slot que veio da placa; apagar não tem frame no fornecedor",
+                        "só para um macro que veio da placa; apagar não tem frame no fornecedor",
                     )
                     .clicked()
                 {
                     want_delete = true;
                 }
-                if ui.button("Fechar editor").clicked() {
+                if ui
+                    .button("Fechar editor")
+                    .on_hover_text("fecha o editor; o texto não muda de lugar")
+                    .clicked()
+                {
                     want_close = true;
                 }
             });
@@ -1456,5 +2353,236 @@ mod tests {
             "{PRESS_TO_PLAY_ALIAS}"
         );
         assert!(playback_label(PlaybackMode::PRESS).contains("Press to Play"));
+    }
+
+    // -- a lista de passos ------------------------------------------------
+
+    /// O exemplo do editor: `press(C) delay(40) release(C)`.
+    fn sample_macro(slot: usize) -> Macro {
+        Macro::parse_text(&macros::example_text(slot))
+            .expect("o exemplo é válido")
+            .1
+    }
+
+    #[test]
+    fn a_step_is_one_row_with_the_delay_that_follows_it() {
+        let steps = steps_of(&sample_macro(3));
+        assert_eq!(steps.len(), 2);
+        assert!(steps[0].down && !steps[1].down);
+        assert_eq!(steps[0].usage, 0x06);
+        assert_eq!(steps[0].delay_ms, 40, "o delay(40) pertence ao passo 1");
+        assert_eq!(steps[1].delay_ms, 0);
+        assert_eq!(step_label(&steps[0], false), "pressionar C (com Ctrl)");
+        assert_eq!(step_label(&steps[1], false), "soltar C (com Ctrl)");
+        assert!(
+            !step_label(&steps[0], false).contains("ms"),
+            "o intervalo tem coluna própria"
+        );
+    }
+
+    #[test]
+    fn editing_a_step_ms_rewrites_only_that_delay_and_the_draft_agrees() {
+        let text = macros::example_text(1);
+        let edited = step_delay_text(&text, 0, 120).expect("passo 1");
+        assert!(edited.contains("delay(120)"), "{edited}");
+        assert!(!edited.contains("delay(40)"), "{edited}");
+        let draft = macros::draft_from_text(&edited).expect("continua válido");
+        let steps = steps_of(&draft.macro_);
+        assert_eq!(steps.len(), 2);
+        assert_eq!(steps[0].delay_ms, 120);
+        assert_eq!(steps[1].delay_ms, 0);
+        // O texto continua sendo a fonte: a lista foi reconstruída do mesmo
+        // blob que o codec gravaria.
+        assert_eq!(
+            draft.macro_.encode_slot(),
+            Macro::parse_text(&edited).unwrap().1.encode_slot()
+        );
+        let error = step_delay_text(&text, 9, 10).expect_err("não existe passo 10");
+        assert!(error.contains("passo 10"), "{error}");
+    }
+
+    #[test]
+    fn add_step_inserts_a_press_release_pair_around_the_interval() {
+        let text = new_macro_text(4);
+        let edited = insert_key_steps_text(&text, 2, 0x17, 0, 30).expect("insere");
+        let (slot, mac) = Macro::parse_text(&edited).expect("parse");
+        assert_eq!(slot, 4);
+        let steps = steps_of(&mac);
+        assert_eq!(steps.len(), 4);
+        assert_eq!(steps[2].usage, 0x17);
+        assert!(steps[2].down);
+        assert_eq!(steps[2].delay_ms, 30);
+        assert_eq!(steps[3].usage, 0x17);
+        assert!(!steps[3].down);
+        assert!(
+            balance_warning(&mac.encode_slot().unwrap()).is_none(),
+            "o par fecha: nada de tecla presa"
+        );
+        // O '+' de uma linha insere logo depois dela.
+        let after_first = insert_key_steps_text(&text, 1, 0x05, 0, 10).expect("depois do 1");
+        let steps = steps_of(&Macro::parse_text(&after_first).unwrap().1);
+        assert_eq!(steps.len(), 4);
+        assert_eq!(steps[1].usage, 0x05);
+        assert!(steps[1].down);
+        assert_eq!(steps[1].delay_ms, 10);
+        assert_eq!(steps[2].usage, 0x05);
+        assert!(!steps[2].down);
+    }
+
+    #[test]
+    fn fixed_interval_rewrites_every_existing_step() {
+        let text = macros::example_text(2);
+        let edited = fixed_interval_text(&text, 250).expect("aplica");
+        let steps = steps_of(&Macro::parse_text(&edited).unwrap().1);
+        assert_eq!(steps.len(), 2);
+        assert!(steps.iter().all(|step| step.delay_ms == 250), "{edited}");
+        // 0 ms é o mínimo do fornecedor e não deixa token de espera.
+        let none = fixed_interval_text(&text, 0).expect("0 ms");
+        assert!(!none.contains("delay("), "{none}");
+        let top = fixed_interval_text(&text, INTERVAL_MAX_MS).expect("máximo");
+        assert!(top.contains(&format!("delay({INTERVAL_MAX_MS})")), "{top}");
+    }
+
+    #[test]
+    fn clear_empties_the_steps_but_keeps_the_header_and_the_macro() {
+        let text = macros::example_text(5);
+        let cleared = cleared_text(&text).expect("limpa");
+        assert!(cleared.starts_with("macro(5)"), "{cleared}");
+        assert!(cleared.contains("empty"), "{cleared}");
+        let (_, mac) = Macro::parse_text(&cleared).expect("o cabeçalho continua legível");
+        assert!(steps_of(&mac).is_empty());
+        // Não é um rascunho salvável — é isso que desabilita o Save com motivo.
+        let error = macros::draft_from_text(&cleared).expect_err("sem teclas não há save");
+        assert!(error.contains("nenhuma tecla"), "{error}");
+    }
+
+    #[test]
+    fn loop_count_is_the_drafts_repeat_inside_the_model_bounds() {
+        let text = macros::example_text(0);
+        assert_eq!(parsed_repeat(&text), 1);
+        let seven = repeat_text(&text, 7).expect("repeat");
+        assert!(seven.contains("repeat=7"), "{seven}");
+        assert_eq!(parsed_repeat(&seven), 7);
+        // 1 é o padrão omitido; o piso e o teto são os do fornecedor.
+        assert!(!repeat_text(&text, 1).unwrap().contains("repeat="));
+        assert_eq!(parsed_repeat(&repeat_text(&text, 0).unwrap()), LOOP_MIN);
+        assert_eq!(parsed_repeat(&repeat_text(&text, 900).unwrap()), LOOP_MAX);
+        assert_eq!((LOOP_MIN, LOOP_MAX), (1, 255));
+    }
+
+    #[test]
+    fn new_macro_is_a_valid_draft_without_the_fixture() {
+        let text = new_macro_text(7);
+        assert!(text.starts_with("macro(7)"), "{text}");
+        assert!(text.contains(NEW_MACRO_NAME), "{text}");
+        let draft = macros::draft_from_text(&text).expect("válido");
+        assert_eq!(draft.slot, 7);
+        assert_eq!(draft.macro_.name, NEW_MACRO_NAME);
+        assert_eq!(draft.macro_.repeat, 1);
+        let steps = steps_of(&draft.macro_);
+        assert_eq!(steps.len(), 2);
+        assert_eq!(steps[0].delay_ms, INTERVAL_DEFAULT_MS);
+        assert!(balance_warning(&draft.macro_.encode_slot().unwrap()).is_none());
+    }
+
+    #[test]
+    fn the_save_reason_names_the_first_thing_to_fix() {
+        let device = Source::Device;
+        let capture = Source::Capture;
+        assert!(save_block_reason(false, false, true, &device, true, 2).is_none());
+        assert_eq!(
+            save_block_reason(true, false, true, &device, true, 2),
+            Some("modo demonstração: nenhuma placa conectada")
+        );
+        assert_eq!(
+            save_block_reason(false, true, true, &device, true, 2),
+            Some("uma operação está em andamento: espere terminar")
+        );
+        assert_eq!(
+            save_block_reason(false, false, false, &device, true, 2),
+            Some("esta versão do teclado não aceita gravação de macro")
+        );
+        assert!(save_block_reason(false, false, true, &capture, true, 2)
+            .unwrap()
+            .contains("não foi lido da placa"));
+        assert!(save_block_reason(false, false, true, &device, false, 0)
+            .unwrap()
+            .contains("sem passos"));
+        assert!(save_block_reason(false, false, true, &device, false, 3)
+            .unwrap()
+            .contains("corrija o texto"));
+    }
+
+    #[test]
+    fn mouse_and_coordinate_are_declared_unsupported_not_invented() {
+        assert_eq!(UNMODELLED_STEPS.len(), 2);
+        assert!(UNMODELLED_STEPS[0].0.contains("Coordinate"));
+        assert!(UNMODELLED_STEPS[1].0.contains("Mouse"));
+        for (_, reason) in UNMODELLED_STEPS {
+            assert!(reason.contains("o original tem"), "{reason}");
+            assert!(reason.contains("tecla e espera"), "{reason}");
+        }
+        // E o codec continua recusando coordenada quando ela aparece num slot.
+        let mut slot = [0u8; 256];
+        slot[0] = 1;
+        slot[2] = royuan_codec::macro_edit::COORDINATE_MOTION;
+        slot[3] = 0x80;
+        assert!(Macro::decode(&slot, "x").is_err());
+    }
+
+    #[test]
+    fn a_new_macro_takes_a_free_slot_and_clear_empties_it() {
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        app.pages.macro_page.macro_rows.push(MacroRow {
+            index: 0,
+            name: "Zero".to_string(),
+            events: 2,
+            wire_bytes: 10,
+            text: macros::example_text(0),
+            bytes: [0u8; 256],
+        });
+        app.new_macro();
+        let editor = app
+            .pages
+            .macro_page
+            .macro_editor
+            .as_ref()
+            .expect("macro novo");
+        assert_eq!(editor.slot, 1, "o slot 0 já tem macro");
+        assert_eq!(editor.name, NEW_MACRO_NAME);
+        assert!(editor.draft.is_some(), "nasce salvável");
+        assert!(editor.free_slot);
+
+        app.clear_macro_steps();
+        let editor = app.pages.macro_page.macro_editor.as_ref().expect("editor");
+        assert!(editor.text.contains("empty"), "{}", editor.text);
+        assert!(
+            editor.draft.is_none(),
+            "lista vazia não é rascunho salvável"
+        );
+        assert_eq!(
+            app.pages.macro_page.macro_rows.len(),
+            1,
+            "limpar não apaga o macro da lista"
+        );
+
+        // Add Step volta a preencher a lista limpa, com o intervalo do fornecedor.
+        app.insert_macro_key_step(usize::MAX, 0x17, 0);
+        let editor = app.pages.macro_page.macro_editor.as_ref().expect("editor");
+        let steps = steps_of(&editor.draft.as_ref().expect("válido").macro_);
+        assert_eq!(steps.len(), 2);
+        assert_eq!(steps[0].delay_ms, INTERVAL_DEFAULT_MS);
+
+        // Com o intervalo fixo ligado, o passo novo já nasce com o valor.
+        if let Some(live) = app.pages.macro_page.macro_editor.as_mut() {
+            live.fixed_interval = true;
+            live.fixed_ms = 90;
+        }
+        app.insert_macro_key_step(0, 0x04, 0);
+        let editor = app.pages.macro_page.macro_editor.as_ref().expect("editor");
+        let steps = steps_of(&editor.draft.as_ref().expect("válido").macro_);
+        assert_eq!(steps.len(), 4);
+        assert_eq!(steps[0].usage, 0x04);
+        assert_eq!(steps[0].delay_ms, 90);
     }
 }

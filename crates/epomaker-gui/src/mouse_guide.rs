@@ -50,17 +50,23 @@ impl MouseCard {
 }
 
 /// One vendor route resolved to a tab plus a section of that tab.
+///
+/// `Tab` is `pub(crate)` (it is the app's own navigation enum), so the route and
+/// its fields live at the same visibility instead of advertising a type the
+/// crate cannot name outside.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RouteTarget {
-    pub tab: Tab,
-    pub card: MouseCard,
+pub(crate) struct RouteTarget {
+    pub(crate) tab: Tab,
+    pub(crate) card: MouseCard,
 }
 
 /// Resolve a vendor route name to the place that really holds the control.
 ///
 /// Only the two routes the coverage list measured are accepted; anything else
-/// is `None` instead of guessing a tab.
-pub fn route_target(route: &str) -> Option<RouteTarget> {
+/// is `None` instead of guessing a tab. The page navigates by the enum itself,
+/// so the name resolver is what the route tests drive.
+#[cfg(test)]
+pub(crate) fn route_target(route: &str) -> Option<RouteTarget> {
     match route.trim() {
         "pointer" | "指针设置" => Some(RouteTarget {
             tab: Tab::Mouse,
@@ -76,7 +82,7 @@ pub fn route_target(route: &str) -> Option<RouteTarget> {
 
 /// One line for the banner: where the route landed and that it is the same
 /// screen, not a new tab.
-pub fn route_line(target: RouteTarget) -> String {
+pub(crate) fn route_line(target: RouteTarget) -> String {
     format!(
         "rota para {} · aba {} · cartão \"{}\" (a tela é a mesma; não existe aba separada)",
         target.card.anchor(),

@@ -119,6 +119,21 @@ pub fn debounce_scale() -> Scale<u8> {
     )
 }
 
+/// Debounce inside the ceiling the model block publishes (`keyDebounceMax`):
+/// the three points are spread over `1..=max`, so "Alta" never asks for a value
+/// the model does not take. The 255 ms supplier-wide range is not used when the
+/// model narrows it.
+pub fn debounce_scale_for(max: u8) -> Scale<u8> {
+    let max = max.max(3);
+    let middle = (max / 2).clamp(2, max - 1);
+    scale(
+        "debounce",
+        "ms",
+        [(Level::Low, 1u8), (Level::Medium, middle), (Level::High, max)],
+        |value| format!("{value} ms"),
+    )
+}
+
 /// Report rate from the rates the catalogue publishes for the pair, ascending:
 /// low = the slowest published rate, high = the fastest. `None` when the pair
 /// publishes fewer than two distinct rates — there is no scale to offer.

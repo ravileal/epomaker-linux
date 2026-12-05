@@ -367,6 +367,34 @@ pub fn rel_name(code: u16) -> Option<&'static str> {
     })
 }
 
+/// The evdev symbol the raw table shows next to the number, so the operator
+/// does not have to translate `0x110` by hand. Only the codes the kernel names
+/// for pointer input; anything else stays numeric.
+pub fn evdev_symbol(code: u16, relative: bool) -> Option<&'static str> {
+    if relative {
+        return Some(match code {
+            0 => "REL_X",
+            1 => "REL_Y",
+            6 => "REL_HWHEEL",
+            8 => "REL_WHEEL",
+            11 => "REL_WHEEL_HI_RES",
+            12 => "REL_HWHEEL_HI_RES",
+            _ => return None,
+        });
+    }
+    Some(match code {
+        0x110 => "BTN_LEFT",
+        0x111 => "BTN_RIGHT",
+        0x112 => "BTN_MIDDLE",
+        0x113 => "BTN_SIDE",
+        0x114 => "BTN_EXTRA",
+        0x115 => "BTN_FORWARD",
+        0x116 => "BTN_BACK",
+        0x117 => "BTN_TASK",
+        _ => return None,
+    })
+}
+
 /// `hh:mm:ss.mmm` from an epoch timestamp, UTC.
 pub fn clock_label(seconds: i64, micros: i64) -> String {
     let day = seconds.rem_euclid(86_400);

@@ -28,7 +28,7 @@ pub const MAX_DELAY_MS: u8 = 255;
 /// Menor atraso válido de um quadro (0 = imagem estática no fio).
 pub const MIN_DELAY_MS: u8 = 1;
 /// Atraso com que um quadro novo nasce.
-pub const DEFAULT_DELAY_MS: u8 = 40;
+pub const DEFAULT_DELAY_MS: u8 = 50;
 /// Tetos de memória do editor: o painel medido aceita 50 quadros; 64 dá
 /// margem sem deixar a prévia alocar sem limite.
 pub const MAX_FRAMES: usize = 64;

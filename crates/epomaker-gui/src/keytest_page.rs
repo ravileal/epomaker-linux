@@ -1,110 +1,330 @@
-//! The keyboard test screen: raw evdev events from the selected board, plus
-//! the counters that turn the stream into a measurement.
+//! The keyboard test screen: the board's own keyboard drawn on screen, lit by
+//! the raw evdev event of each key, plus the three counters the vendor app
+//! shows (APM, tested keys, total actions).
 //!
 //! Read-only by construction: the page owns a [`RawTestPage`], which opens the
 //! node `O_RDONLY` and carries no plan, no gate and no frame. The empty state
 //! names exactly what is missing instead of showing a fake key. The counters
-//! (APM, total actions, tested keys, current profile, last value) are derived
-//! from the same events the table shows — clearing the log resets them.
+//! are derived from the same events the table shows — clearing the log resets
+//! them.
 
 #[allow(unused_imports)]
 use crate::prelude::*;
 use crate::inputstats;
+use crate::perkey_layer;
 use crate::rawinput::{self, InputKind};
 use crate::rawtest_page::{RawTestContext, RawTestPage};
 
+/// Código evdev de cada tecla desenhada do HE65 V2: o desenho acende pela
+/// posição física que o kernel reporta, não pelo que a tecla faz no mapa.
+///
+/// A tecla Fn não aparece: ela é resolvida no firmware do teclado e não chega
+/// como evento `EV_KEY`, então não há código para acender.
+pub const EVDEV_SLOTS: &[(u16, u8)] = &[
+    // Linha dos números
+    (1, 1),
+    (2, 7),
+    (3, 13),
+    (4, 19),
+    (5, 25),
+    (6, 31),
+    (7, 37),
+    (8, 43),
+    (9, 49),
+    (10, 55),
+    (11, 61),
+    (12, 67),
+    (13, 73),
+    (14, 79),
+    // Fileira Q
+    (15, 2),
+    (16, 8),
+    (17, 14),
+    (18, 20),
+    (19, 26),
+    (20, 32),
+    (21, 38),
+    (22, 44),
+    (23, 50),
+    (24, 56),
+    (25, 62),
+    (26, 68),
+    (27, 74),
+    (43, 80),
+    (111, 86),
+    // Fileira A
+    (58, 3),
+    (30, 9),
+    (31, 15),
+    (32, 21),
+    (33, 27),
+    (34, 33),
+    (35, 39),
+    (36, 45),
+    (37, 51),
+    (38, 57),
+    (39, 63),
+    (40, 69),
+    (28, 81),
+    (104, 87),
+    // Fileira Z
+    (42, 4),
+    (44, 16),
+    (45, 22),
+    (46, 28),
+    (47, 34),
+    (48, 40),
+    (49, 46),
+    (50, 52),
+    (51, 58),
+    (52, 64),
+    (53, 70),
+    (54, 76),
+    (103, 82),
+    (109, 88),
+    // Barra de espaço
+    (29, 5),
+    (125, 11),
+    (56, 17),
+    (57, 41),
+    (100, 65),
+    (105, 77),
+    (108, 83),
+    (106, 89),
+];
+
+/// O slot desenhado que um código evdev acende.
+pub fn slot_for_code(code: u16) -> Option<u8> {
+    EVDEV_SLOTS
+        .iter()
+        .find(|(candidate, _)| *candidate == code)
+        .map(|(_, slot)| *slot)
+}
+
+/// O código evdev de um slot desenhado.
+pub fn code_for_slot(slot: u8) -> Option<u16> {
+    EVDEV_SLOTS
+        .iter()
+        .find(|(_, candidate)| *candidate == slot)
+        .map(|(code, _)| *code)
+}
+
 pub(crate) struct KeyTestPage {
     pub(crate) page: RawTestPage,
+    /// O nó da placa já foi escolhido e a escuta já começou sozinha.
+    auto_started: bool,
 }
 
 impl Default for KeyTestPage {
     fn default() -> Self {
         Self {
             page: RawTestPage::new(InputKind::Keyboard),
+            auto_started: false,
         }
     }
 }
 
 impl KeyTestPage {
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui, ctx: &RawTestContext) {
-        let intro = if crate::debug::enabled() {
-            "Pressione uma tecla na placa e veja o evento cru: posição física, código evdev, \
-             ação, o perfil selecionado e o instante do kernel. Esta página não monta frame, não \
-             abre o transporte de escrita e não tem botão de enviar."
-        } else {
-            "Pressione uma tecla na placa e veja o evento cru: posição física, código evdev, \
-             ação, o perfil selecionado e o instante do kernel. Esta página não envia nada para \
-             a placa e não tem botão de enviar."
-        };
-        self.page.ui(ui, ctx, "Teste de teclado", intro, "Escutar teclado");
+        let intro = "Pressione uma tecla na placa: o desenho acende a posição física e o evento \
+                     cru aparece abaixo. Esta página não envia nada para a placa e não tem botão \
+                     de enviar.";
+        // Abrir a página é o pedido para testar: escolhe o nó da placa e começa
+        // a escutar sem exigir dois cliques antes do primeiro evento.
+        self.auto_listen(ctx);
+        self.keyboard_card(ui, ctx);
+        // As três métricas do fornecedor vêm logo abaixo do teclado: são o que
+        // a tela responde, e ficam visíveis sem rolar.
         self.counters(ui, ctx);
+        self.page.ui(ui, ctx, "Teste de teclado", intro, "Escutar teclado");
     }
 
-    /// APM, actions, tested keys, current profile and the last input value.
+    /// Escolhe o primeiro nó da placa e começa a escutar, uma vez por página.
+    fn auto_listen(&mut self, ctx: &RawTestContext) {
+        if self.auto_started || ctx.demo || !ctx.has_board {
+            return;
+        }
+        if !self.page.panel.scanned {
+            self.page.panel.scan(ctx.vendor, ctx.product);
+        }
+        if self.page.panel.nodes.is_empty() || self.page.panel.is_listening() {
+            return;
+        }
+        if self.page.panel.selected.is_none() {
+            self.page.panel.selected = Some(self.page.panel.nodes[0].path.clone());
+        }
+        if self.page.panel.start().is_ok() {
+            self.auto_started = true;
+        }
+    }
+
+    /// Códigos com o último evento em "pressionada".
+    fn pressed_codes(&self) -> Vec<u16> {
+        let mut pressed: Vec<u16> = Vec::new();
+        for event in &self.page.panel.events {
+            if event.relative {
+                continue;
+            }
+            match event.value {
+                1 | 2 => {
+                    if !pressed.contains(&event.code) {
+                        pressed.push(event.code);
+                    }
+                }
+                0 => pressed.retain(|code| *code != event.code),
+                _ => {}
+            }
+        }
+        pressed
+    }
+
+    /// Códigos já pressionados nesta sessão.
+    fn tested_codes(&self) -> Vec<u16> {
+        let mut tested: Vec<u16> = Vec::new();
+        for event in &self.page.panel.events {
+            if !event.relative && event.value == 1 && !tested.contains(&event.code) {
+                tested.push(event.code);
+            }
+        }
+        tested
+    }
+
+    /// O teclado do modelo, com a tecla acesa pelo código evdev do evento.
+    fn keyboard_card(&mut self, ui: &mut egui::Ui, ctx: &RawTestContext) {
+        let theme = ctx.theme;
+        let p = theme.palette;
+        let pressed = self.pressed_codes();
+        let tested = self.tested_codes();
+        widgets::card(
+            ui,
+            &theme,
+            "Teclado",
+            Some("acende pela posição física do evento cru · nada é enviado"),
+            |ui| {
+                let width = ui.available_width().min(900.0);
+                let metrics = keygrid::Metrics::for_width(width);
+                let (rect, _) =
+                    ui.allocate_exact_size(Vec2::new(width, metrics.height()), Sense::hover());
+                let painter = ui.painter_at(rect);
+                for key in keygrid::KEYS {
+                    let code = code_for_slot(key.slot);
+                    let is_pressed = code.is_some_and(|code| pressed.contains(&code));
+                    let is_tested = code.is_some_and(|code| tested.contains(&code));
+                    let look = if is_pressed {
+                        KeyLook::Pressed
+                    } else if is_tested {
+                        KeyLook::Tested
+                    } else {
+                        KeyLook::Rest
+                    };
+                    keygrid::draw_key(
+                        &painter,
+                        &theme,
+                        &metrics,
+                        metrics.rect(rect.min, key),
+                        &KeyVisual {
+                            label: perkey_layer::legend(key.name),
+                            sub: None,
+                            shift: None,
+                            fn_label: None,
+                            look,
+                            dim: false,
+                            switch: None,
+                            travel: None,
+                            rt: None,
+                        },
+                    );
+                }
+                ui.add_space(theme.spacing.xs);
+                ui.horizontal(|ui| {
+                    widgets::pill(ui, &theme, "acesa agora", PillTone::Info);
+                    widgets::pill(ui, &theme, "já testada", PillTone::Ok);
+                    ui.label(
+                        RichText::new(format!(
+                            "{} tecla(s) acesa(s) de {} desenhadas; a tecla Fn não chega \
+                             como evento",
+                            tested.len().min(EVDEV_SLOTS.len()),
+                            EVDEV_SLOTS.len()
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                    );
+                });
+            },
+        );
+        ui.add_space(theme.spacing.sm);
+    }
+
+    /// As três métricas do fornecedor em destaque: APM, teclas testadas e total
+    /// de ações. O resto (modo, último valor) fica na linha de diagnóstico.
     fn counters(&mut self, ui: &mut egui::Ui, ctx: &RawTestContext) {
         let theme = ctx.theme;
         let p = theme.palette;
-        let stats = inputstats::key_stats(
-            &self.page.panel.events,
-            rawinput::wall_clock_ms(),
-        );
+        let stats = inputstats::key_stats(&self.page.panel.events, rawinput::wall_clock_ms());
         ui.add_space(theme.spacing.md);
         let mut reset = false;
+        let debug = crate::debug::enabled();
         widgets::card(
             ui,
             &theme,
             "Contadores",
             Some("derivados do mesmo fluxo evdev · nada é inventado sem evento"),
             |ui| {
-                egui::Grid::new("keytest-counters")
-                    .num_columns(2)
-                    .spacing([28.0, 6.0])
-                    .show(ui, |ui| {
-                        for (label, value) in [
-                            (
-                                "APM (últimos 60 s)",
-                                format!("{}", stats.apm),
-                            ),
-                            ("Total Actions · total de ações", format!("{}", stats.actions)),
-                            (
-                                "Tested Keys · teclas testadas",
-                                format!("{} ({})", stats.tested_count(), names_of(&stats.tested)),
-                            ),
-                            ("Current Mode · modo atual", stats.mode_label()),
-                            (
-                                "Input Value · valor de entrada",
-                                stats
-                                    .last
-                                    .as_ref()
-                                    .map(|(name, value)| format!("{name} = {value}"))
-                                    .unwrap_or_else(|| "—".to_string()),
-                            ),
-                        ] {
-                            ui.label(
-                                RichText::new(label)
-                                    .size(theme.type_scale.small)
-                                    .color(p.text_muted),
-                            );
+                ui.horizontal(|ui| {
+                    for (label, value) in [
+                        ("APM", format!("{}", stats.apm)),
+                        ("Teclas testadas", format!("{}", stats.tested_count())),
+                        ("Total de ações", format!("{}", stats.actions)),
+                    ] {
+                        ui.vertical(|ui| {
                             ui.label(
                                 RichText::new(value)
-                                    .family(FontFamily::Monospace)
-                                    .size(theme.type_scale.mono)
+                                    .size(theme.type_scale.heading)
                                     .color(p.text),
                             );
-                            ui.end_row();
-                        }
-                    });
+                            ui.label(
+                                RichText::new(label)
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_muted),
+                            );
+                        });
+                        ui.add_space(theme.spacing.xl);
+                    }
+                });
+                ui.add_space(theme.spacing.xs);
+                ui.label(
+                    RichText::new(format!(
+                        "testadas: {}",
+                        names_of(&stats.tested)
+                    ))
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+                );
+                if debug {
+                    ui.add_space(theme.spacing.xs);
+                    ui.label(
+                        RichText::new(format!(
+                            "modo atual: {} · último valor: {}",
+                            stats.mode_label(),
+                            stats
+                                .last
+                                .as_ref()
+                                .map(|(name, value)| format!("{name} = {value}"))
+                                .unwrap_or_else(|| "—".to_string())
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                    );
+                }
                 ui.add_space(theme.spacing.xs);
                 ui.label(
                     RichText::new(
                         "APM conta apenas presses (valor 1) na janela de 60 s que termina agora. \
-                         O modo é o perfil da barra do topo gravado no evento, não uma leitura do \
-                         kernel. Zerar contadores limpa o log desta sessão.",
+                         Zerar contadores limpa o log desta sessão.",
                     )
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
                 );
-                ui.add_space(theme.spacing.xs);
                 if ui
                     .add_enabled(
                         !self.page.panel.events.is_empty(),
@@ -119,6 +339,7 @@ impl KeyTestPage {
         );
         if reset {
             self.page.panel.clear();
+            self.auto_started = false;
         }
     }
 }
@@ -136,6 +357,9 @@ fn names_of(codes: &[u16]) -> String {
         .collect();
     if codes.len() > 6 {
         names.push("…".to_string());
+    }
+    if names.is_empty() {
+        return "—".to_string();
     }
     names.join(", ")
 }
@@ -186,7 +410,33 @@ mod tests {
     fn the_counter_label_names_the_tested_keys() {
         assert_eq!(names_of(&[30, 31]), "A, S");
         assert_eq!(names_of(&[999]), "0x3e7");
+        assert_eq!(names_of(&[]), "—");
         let many: Vec<u16> = (30..40).collect();
         assert!(names_of(&many).ends_with('…'));
+    }
+
+    #[test]
+    fn every_drawn_key_has_one_evdev_code_and_vice_versa() {
+        // Cada tecla desenhada que o kernel reporta tem exatamente um código, e
+        // cada código da tabela aponta para um slot que existe no desenho.
+        assert_eq!(EVDEV_SLOTS.len(), 65);
+        let mut slots: Vec<u8> = EVDEV_SLOTS.iter().map(|(_, slot)| *slot).collect();
+        slots.sort_unstable();
+        slots.dedup();
+        assert_eq!(slots.len(), EVDEV_SLOTS.len(), "slot repetido na tabela");
+        for (code, slot) in EVDEV_SLOTS {
+            assert!(
+                keygrid::key_for_slot(*slot).is_some(),
+                "slot {slot} não é desenhado (código {code})"
+            );
+            assert_eq!(slot_for_code(*code), Some(*slot));
+            assert_eq!(code_for_slot(*slot), Some(*code));
+        }
+        // A tecla Fn não tem código evdev e por isso não acende.
+        let fn_key = keygrid::KEYS
+            .iter()
+            .find(|key| key.name == "Fn")
+            .expect("o desenho tem Fn");
+        assert_eq!(code_for_slot(fn_key.slot), None);
     }
 }

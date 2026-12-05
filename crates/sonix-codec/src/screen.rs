@@ -29,9 +29,11 @@
 //!
 //! What the artifacts do not establish, and this module therefore does not
 //! invent: the destination layer on a write (the app validates `layerIndex`
-//! against 1..=5 but the `0x25` header only carries frame/page fields), the
-//! `0x2B` effect value vocabulary, and any read-back of language/brightness
-//! (opcode `0xA2` exists in the enum but no caller in the artifacts).
+//! against 1..=5 but the `0x25` header only carries frame/page fields — the
+//! layer byte lives in the `0xA5` partial-update frame, which is not modelled
+//! here), and the `0x2B` effect value vocabulary. Language and brightness read
+//! back through `0xA7`/`0xAE` (`readScreenByte`) as the vendor app does; the
+//! requests are built from the vendor call, not confirmed on a board.
 
 use serde::{Deserialize, Serialize};
 
@@ -62,6 +64,16 @@ pub const CMD_SET_SCREEN_BRIGHTNESS: u8 = 0x2E;
 
 /// Effect read-back (`GET_OLEDEFFECT`), reply command.
 pub const CMD_GET_OLED_EFFECT: u8 = 0xAB;
+
+/// Language read (`GET_OLEDLANGUAGE`). The vendor's `readScreenByte(167)`:
+/// `re/vendor/index-DOA6YhL7.js` (`getScreenLanguage`), gated by
+/// `supportsLanguageReadback` for the model.
+pub const CMD_GET_OLED_LANGUAGE: u8 = 0xA7;
+
+/// Brightness read (`GET_SCREENBRIGHTNESS`). The vendor's `readScreenByte(174)`
+/// (`re/vendor/index-DOA6YhL7.js`, `getScreenBrightness`), gated by
+/// `brightness.supportsReadback`; the reply is 0..=100.
+pub const CMD_GET_SCREEN_BRIGHTNESS: u8 = 0xAE;
 
 /// Clear-screen trigger. The vendor enum names both 44 and 172; the bytes the
 /// app actually sends are 172 (`GET_FLASHCHIPERASE` in the screen service).
@@ -155,6 +167,57 @@ impl ScreenPanel {
         height: 142,
         max_frames: 50,
         layers: 5,
+    };
+
+    /// 320 × 170, 250 frames, 1 layer (`re/vendor/index-DOA6YhL7.js:73`;
+    /// `bundle.pretty.js:70340` class).
+    pub const PANEL_320X170: Self = Self {
+        width: 320,
+        height: 170,
+        max_frames: 250,
+        layers: 1,
+    };
+
+    /// 160 × 96, 250 frames, 1 layer (`re/vendor/index-DOA6YhL7.js:73`).
+    pub const PANEL_160X96: Self = Self {
+        width: 160,
+        height: 96,
+        max_frames: 250,
+        layers: 1,
+    };
+
+    /// 96 × 160 (rotated 90° model), 80 frames, 1 layer
+    /// (`re/vendor/index-DOA6YhL7.js:73`).
+    pub const PANEL_96X160: Self = Self {
+        width: 96,
+        height: 160,
+        max_frames: 80,
+        layers: 1,
+    };
+
+    /// 240 × 135 LCD class: 40 frames, 3 layers, delay 20..=1000 ms and **no**
+    /// per-frame delay (`re/vendor/index-DOA6YhL7.js:81`).
+    pub const PANEL_240X135: Self = Self {
+        width: 240,
+        height: 135,
+        max_frames: 40,
+        layers: 3,
+    };
+
+    /// 240 × 136 LCD class: same limits as [`Self::PANEL_240X135`].
+    pub const PANEL_240X136: Self = Self {
+        width: 240,
+        height: 136,
+        max_frames: 40,
+        layers: 3,
+    };
+
+    /// 320 × 240 LCD class: same limits as [`Self::PANEL_240X135`].
+    pub const PANEL_320X240: Self = Self {
+        width: 320,
+        height: 240,
+        max_frames: 40,
+        layers: 3,
     };
 
     /// Validate a custom panel.
@@ -591,6 +654,69 @@ pub fn effect_query_packet() -> [u8; PACKET_LEN] {
     sealed(packet)
 }
 
+/// `0xA7` — language read request.
+///
+/// The vendor sends `[0xA7, 0, 0, 0, 0, 0, 0]` and takes byte 1 of the reply as
+/// the language code (`re/vendor/index-DOA6YhL7.js`, `readScreenByte(167)` →
+/// `getScreenLanguage`). A model without `supportsLanguageReadback` never calls
+/// it, so the caller must gate the request on the catalogue flag.
+pub fn language_query_packet() -> [u8; PACKET_LEN] {
+    let mut packet = [0u8; PACKET_LEN];
+    packet[0] = CMD_GET_OLED_LANGUAGE;
+    sealed(packet)
+}
+
+/// `0xAE` — brightness read request; byte 1 of the reply is 0..=100
+/// (`readScreenByte(174)` → `getScreenBrightness`).
+pub fn brightness_query_packet() -> [u8; PACKET_LEN] {
+    let mut packet = [0u8; PACKET_LEN];
+    packet[0] = CMD_GET_SCREEN_BRIGHTNESS;
+    sealed(packet)
+}
+
+/// Byte 1 of a read reply, after the vendor's own validity checks: the reply
+/// must be a full report, must echo the opcode, and must not be the request
+/// played back byte for byte (`readScreenByte` rejects `i.every((e,t)=>e===n[t])`).
+pub fn decode_screen_reply(report: &[u8], request: &[u8; PACKET_LEN]) -> Result<u8> {
+    if report.len() < PACKET_LEN {
+        return Err(Error::ShortBuffer {
+            needed: PACKET_LEN,
+            got: report.len(),
+        });
+    }
+    let command = request[0];
+    if report[0] != command {
+        return Err(Error::ScreenContract(format!(
+            "reply is not for 0x{command:02X}: 0x{:02X}",
+            report[0]
+        )));
+    }
+    if report[..PACKET_LEN] == request[..] {
+        return Err(Error::ScreenContract(format!(
+            "0x{command:02X} came back as its own request (echo); the panel did not answer"
+        )));
+    }
+    Ok(report[1])
+}
+
+/// Decode a language read reply.
+pub fn decode_language_reply(report: &[u8], request: &[u8; PACKET_LEN]) -> Result<ScreenLanguage> {
+    ScreenLanguage::from_code(decode_screen_reply(report, request)?)
+}
+
+/// Decode a brightness read reply; `0..=MAX_BRIGHTNESS`.
+pub fn decode_brightness_reply(report: &[u8], request: &[u8; PACKET_LEN]) -> Result<u8> {
+    let level = decode_screen_reply(report, request)?;
+    if level > MAX_BRIGHTNESS {
+        return Err(Error::OutOfRange {
+            field: "screen brightness reply",
+            value: u32::from(level),
+            max: u32::from(MAX_BRIGHTNESS),
+        });
+    }
+    Ok(level)
+}
+
 /// `0xAC` — clear-screen trigger, `re/vendor/bundle.pretty.js:43389`.
 pub fn clear_screen_packet() -> [u8; PACKET_LEN] {
     let mut packet = [0u8; PACKET_LEN];
@@ -838,5 +964,66 @@ mod tests {
         assert!(ScreenPanel::new(0, 172, 27, 5).is_err());
         assert!(ScreenPanel::new(320, 172, 0, 5).is_err());
         assert!(ScreenPanel::new(320, 172, 27, 0).is_err());
+    }
+
+    #[test]
+    fn the_published_panels_carry_their_own_frame_and_layer_limits() {
+        for (panel, frames, layers) in [
+            (ScreenPanel::PANEL_320X170, 250, 1),
+            (ScreenPanel::PANEL_160X96, 250, 1),
+            (ScreenPanel::PANEL_96X160, 80, 1),
+            (ScreenPanel::PANEL_240X135, 40, 3),
+            (ScreenPanel::PANEL_240X136, 40, 3),
+            (ScreenPanel::PANEL_320X240, 40, 3),
+            (ScreenPanel::KEYBOARD_320X172, 50, 5),
+            (ScreenPanel::HIT_320X172, 27, 5),
+        ] {
+            assert_eq!(panel.max_frames, frames, "{}x{}", panel.width, panel.height);
+            assert_eq!(panel.layers, layers, "{}x{}", panel.width, panel.height);
+        }
+    }
+
+    #[test]
+    fn the_read_requests_are_the_vendor_read_screen_byte_frames() {
+        let language = language_query_packet();
+        assert_eq!(language[0], 0xA7);
+        assert_eq!(language[1..7], [0; 6]);
+        assert_eq!(language[7], checksum(&language[..7]));
+        let brightness = brightness_query_packet();
+        assert_eq!(brightness[0], 0xAE);
+        assert_eq!(brightness[7], checksum(&brightness[..7]));
+    }
+
+    #[test]
+    fn a_read_reply_needs_its_opcode_a_value_and_is_not_the_request_echoed() {
+        let request = language_query_packet();
+        let mut report = [0u8; PACKET_LEN];
+        report[0] = 0xA7;
+        report[1] = 2;
+        assert_eq!(
+            decode_language_reply(&report, &request).unwrap(),
+            ScreenLanguage::Japanese
+        );
+        report[1] = 3;
+        assert!(decode_language_reply(&report, &request).is_err());
+
+        let brightness_request = brightness_query_packet();
+        let mut brightness = [0u8; PACKET_LEN];
+        brightness[0] = 0xAE;
+        brightness[1] = 60;
+        assert_eq!(
+            decode_brightness_reply(&brightness, &brightness_request).unwrap(),
+            60
+        );
+        brightness[1] = 101;
+        assert!(decode_brightness_reply(&brightness, &brightness_request).is_err());
+
+        // The request played back byte for byte is a refusal, not a value.
+        assert!(decode_language_reply(&request, &request).is_err());
+        // Wrong opcode.
+        let mut wrong = [0u8; PACKET_LEN];
+        wrong[0] = 0xAE;
+        wrong[1] = 1;
+        assert!(decode_language_reply(&wrong, &request).is_err());
     }
 }

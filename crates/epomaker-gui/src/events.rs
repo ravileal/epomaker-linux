@@ -254,6 +254,8 @@ impl GuiApp {
                 self.note(false, format!("leitura Fn falhou: {error}"));
             }
             Msg::Mouse(Ok(snapshot)) => {
+                // A placa respondeu: é daqui que o cartão tira o "conectado".
+                self.note_board_answer();
                 let unsupported = snapshot.unsupported.len();
                 let answered = mouse::Field::ALL.len() - unsupported;
                 self.ensure_mouse_view();
@@ -412,6 +414,7 @@ impl GuiApp {
                 ));
             }
             Msg::Settings(Ok(snapshot)) => {
+                self.note_board_answer();
                 let unsupported = snapshot.unsupported.len();
                 self.ensure_settings_view();
                 if let Some(view) = self.pages.settings.settings_view.as_mut() {
@@ -526,6 +529,7 @@ impl GuiApp {
             Msg::MouseSleep(Ok(values)) => {
                 // O frame carrega segundos; a tela edita segundos. Nenhuma
                 // conversão para minutos no caminho de leitura.
+                self.note_board_answer();
                 self.pages.settings.sleep_24_seconds = values.wireless;
                 self.pages.settings.sleep_bt_seconds = values.bluetooth;
                 self.note(
@@ -1402,6 +1406,7 @@ impl GuiApp {
 
     /// Hand the frame to the keyboard raw test and take its state back.
     pub(crate) fn show_keytest(&mut self, ui: &mut egui::Ui) {
+        let (polling_hz, dpi, pointer_read) = self.pointer_summary();
         let ctx = crate::rawtest_page::RawTestContext {
             has_board: self.board().is_some(),
             demo: self.is_demo(),
@@ -1409,6 +1414,9 @@ impl GuiApp {
             product: self.board().map(|board| board.product_id).unwrap_or(0),
             profile: self.profile,
             theme: self.theme,
+            polling_hz,
+            dpi,
+            pointer_read,
         };
         let mut page = std::mem::take(&mut self.pages.keytest);
         page.ui(ui, &ctx);
@@ -1417,6 +1425,7 @@ impl GuiApp {
 
     /// Hand the frame to the mouse raw test and take its state back.
     pub(crate) fn show_mousetest(&mut self, ui: &mut egui::Ui) {
+        let (polling_hz, dpi, pointer_read) = self.pointer_summary();
         let ctx = crate::rawtest_page::RawTestContext {
             has_board: self.board().is_some(),
             demo: self.is_demo(),
@@ -1424,6 +1433,9 @@ impl GuiApp {
             product: self.board().map(|board| board.product_id).unwrap_or(0),
             profile: self.profile,
             theme: self.theme,
+            polling_hz,
+            dpi,
+            pointer_read,
         };
         let mut page = std::mem::take(&mut self.pages.mousetest);
         page.ui(ui, &ctx);

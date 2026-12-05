@@ -48,10 +48,12 @@
 //!   codec e só é oferecida depois de uma leitura bem-sucedida.
 //!
 //! The single card of the `Light` tab is the official layout: the keyboard on
-//! top, a divider, then `Efeito de luz` (the 5×4 vendor grid) on the left and
-//! `Editar luz` (colour, brightness, speed, play mode, the selected key) on the
-//! right, with the plan/confirm bar and `Restaurar padrão` in the footer. No
-//! scroll at 1440×960.
+//! top at the original's width (about 835 px in 1440×960), a divider, then
+//! `Light Effect` (the 5×4 vendor grid) on the left and `Light Edit` (colour,
+//! brightness, speed, play mode) on the right, with the one `Confirmar` and the
+//! disabled `AI` badge in the card footer. `Restaurar padrão` sits outside the
+//! card, right-aligned, and the per-key section lives in the `Light Edit` tab.
+//! No scroll at 1440×960.
 
 #[allow(unused_imports)]
 use crate::prelude::*;
@@ -384,15 +386,32 @@ fn effect_label_job(
     job
 }
 
-/// Os blocos do cartão único da aba Light, na ordem em que a tela os desenha:
-/// teclado, depois as duas colunas, depois o rodapé. A constante é o contrato
-/// que o teste de layout confere.
+/// Os títulos do cartão, na ordem em que a tela os desenha. As duas colunas
+/// usam SÓ o rótulo do original (`Light Effect`, `Light Edit`): antes havia
+/// "Efeito de luz" com "Light Effect" como subtítulo, e o título duplicado
+/// empurrava a coluna. `Cor da tecla` mora em `Light Edit`; `Restaurar padrão`
+/// é o link fora do cartão.
 pub const LIGHT_TAB_SECTIONS: [&str; 4] = [
-    "Efeito de luz",
-    "Editar luz",
+    "Light Effect",
+    "Light Edit",
     "Cor da tecla",
     "Restaurar padrão",
 ];
+
+/// Por que o selo circular `AI` fica desabilitado. O fornecedor tem "AI灯效
+/// (Beta)" e renderiza o efeito no servidor dele; esta GUI não tem gerador, e
+/// um selo que não gera nada prometeria o que não faz.
+pub const LIGHT_AI_REASON: &str = "o fornecedor tem um gerador de efeito por AI (Beta) no \
+                                   aplicativo dele; esta GUI não tem gerador — o selo não gera \
+                                   nada e fica apenas como referência do original";
+
+/// Corpo do keycap no esquema escuro do original: amostrado em `#3E3E3E` na
+/// captura (`02-lighting.png`), não a lavagem mint que a primeira versão
+/// pintava. A cor do efeito não entra no corpo da tecla.
+pub const LIGHT_KEYCAP_BODY: Color32 = Color32::from_rgb(62, 62, 62);
+/// Legenda do keycap: lavanda clara sobre o charcoal (o original usa texto
+/// quase branco com um toque de lilás).
+pub const LIGHT_KEYCAP_LEGEND: Color32 = Color32::from_rgb(0xE6, 0xE1, 0xF5);
 
 /// Por que `Restaurar padrão` continua recusando — a recusa não some, ela passa
 /// a morar no rodapé direito, com o motivo acessível no botão.
@@ -448,8 +467,9 @@ impl LayerAvailability {
         matches!(self, LayerAvailability::Available)
     }
 
-    /// O `Plano por tecla` exige placa **e** uma leitura bem-sucedida. Quando
-    /// `false`, o botão é desenhado desabilitado e não há caminho de escrita.
+    /// O `Confirmar cor da tecla` (em `Light Edit`) exige placa **e** uma
+    /// leitura bem-sucedida. Quando `false`, o botão é desenhado desabilitado e
+    /// não há caminho de escrita.
     pub fn plan_enabled(&self, board_present: bool) -> bool {
         board_present && self.edit_enabled()
     }
@@ -522,16 +542,26 @@ pub enum KeyTouch {
     NoLed(&'static str),
 }
 
-/// Altura do rodapé do cartão: a barra de ação à esquerda e o `Restaurar
-/// padrão` à direita, na mesma linha.
-pub const LIGHT_FOOTER_HEIGHT: f32 = 30.0;
+/// Altura do rodapé do cartão: o único `Confirmar` e o selo `AI`, na mesma
+/// linha. `Restaurar padrão` NÃO mora aqui — ele fica fora do cartão, como no
+/// original.
+pub const LIGHT_FOOTER_HEIGHT: f32 = 34.0;
 /// Vão entre as duas colunas — a divisória vertical cai no meio dele.
 pub const LIGHT_COLUMN_GAP: f32 = 22.0;
-/// Fração da largura útil que `Efeito de luz` ocupa; o original mede 60:40.
+/// Fração da largura útil que `Light Effect` ocupa; o original mede 60:40.
 pub const LIGHT_EFFECT_RATIO: f32 = 0.58;
-/// Altura que as duas colunas precisam: quatro células de 34 px, os vãos, a
-/// coluna direita inteira (cor, dois níveis, modo, editor da tecla) e o aviso.
-pub const LIGHT_COLUMNS_MIN_HEIGHT: f32 = 396.0;
+/// Altura que as duas colunas precisam: quatro células de 34 px, os vãos e a
+/// coluna direita inteira (cor, dois níveis e modo). O editor por tecla saiu
+/// daqui e vive em `Light Edit`, então a coluna encurtou.
+pub const LIGHT_COLUMNS_MIN_HEIGHT: f32 = 226.0;
+/// Fração da largura útil que o teclado desenhado ocupa. Em 1440×960 a área
+/// útil é 1119 px, então 0,746 × 1119 = 835 px — a largura do teclado do
+/// original (o nosso estava preso em 640 px). A altura sai da proporção do
+/// SVG do fornecedor (746×236), nunca de um número solto.
+pub const LIGHT_KEYBOARD_WIDTH_RATIO: f32 = 0.746;
+/// Teto de segurança para janelas muito largas: o teclado para de crescer em
+/// 1000 px, senão em tela 4K ele engole o cartão inteiro.
+pub const LIGHT_KEYBOARD_MAX_WIDTH: f32 = 1000.0;
 /// A área útil do cartão na janela de 1440×960, medida na captura do original:
 /// 1440 − 265 (rail) − 32 (margens) − 24 (padding do cartão) de largura, e a
 /// altura que sobra entre o cabeçalho da página e a barra de status.
@@ -546,30 +576,31 @@ pub struct LightingLayout {
     pub keyboard: Rect,
     /// A divisória horizontal logo abaixo do teclado.
     pub divider_y: f32,
-    /// A coluna esquerda (`Efeito de luz`).
+    /// A coluna esquerda (`Light Effect`).
     pub left: Rect,
-    /// A coluna direita (`Editar luz`).
+    /// A coluna direita (`Light Edit`).
     pub right: Rect,
-    /// Barra de ação do rodapé (plano / confirmar).
+    /// Rodapé do cartão: o único `Confirmar` e o selo `AI`.
     pub actions: Rect,
-    /// `Restaurar padrão`, no rodapé direito.
-    pub restore: Rect,
     /// A divisória que separa as colunas do rodapé.
     pub footer_divider_y: f32,
-    /// Onde o cartão termina.
+    /// Onde o cartão termina. `Restaurar padrão` é desenhado ABAIXO daqui,
+    /// fora do cartão, como no original.
     pub bottom: f32,
 }
 
-/// Reparte a área útil em teclado, duas colunas e rodapé. O teclado nunca
-/// cresce além da proporção medida (746×236) nem da largura da área; o rodapé
-/// fica sempre na base, então uma janela mais baixa encurta as colunas em vez de
-/// empurrar o rodapé para fora.
+/// Reparte a área útil em teclado, duas colunas e rodapé. O teclado cresce até
+/// [`LIGHT_KEYBOARD_WIDTH_RATIO`] da largura útil (835 px em 1440×960) e a
+/// altura sai da proporção do SVG; o rodapé fica sempre na base, então uma
+/// janela mais baixa encurta as colunas em vez de empurrar o rodapé para fora.
 pub fn lighting_layout(area: Rect) -> LightingLayout {
-    let kb_w = area.width().min(640.0).max(120.0);
+    let kb_w = (area.width() * LIGHT_KEYBOARD_WIDTH_RATIO)
+        .clamp(240.0, LIGHT_KEYBOARD_MAX_WIDTH)
+        .min(area.width());
     let kb_h = (kb_w * keygrid::SVG_HEIGHT / keygrid::SVG_WIDTH).min(area.height() * 0.45);
     // O cartão ocupa a altura que precisa, não a altura toda: abaixo dele a
-    // página ainda tem as outras subtelas (e, no modo diagnóstico, as cartas
-    // de protocolo). Numa janela mais baixa ele é o que encolhe.
+    // página ainda tem o `Restaurar padrão` (fora do cartão) e, no modo
+    // diagnóstico, as cartas de protocolo. Numa janela mais baixa ele encolhe.
     let needed = kb_h + 8.0 + 8.0 + LIGHT_COLUMNS_MIN_HEIGHT + LIGHT_FOOTER_HEIGHT + 8.0;
     let area = Rect::from_min_size(
         area.min,
@@ -596,10 +627,6 @@ pub fn lighting_layout(area: Rect) -> LightingLayout {
     );
     let actions = Rect::from_min_max(
         egui::pos2(area.left(), footer_top),
-        egui::pos2(area.left() + area.width() * 0.58, area.bottom()),
-    );
-    let restore = Rect::from_min_max(
-        egui::pos2(actions.right(), footer_top),
         area.max,
     );
     LightingLayout {
@@ -608,7 +635,6 @@ pub fn lighting_layout(area: Rect) -> LightingLayout {
         left,
         right,
         actions,
-        restore,
         footer_divider_y: footer_top - 5.0,
         bottom: area.bottom(),
     }
@@ -622,7 +648,7 @@ pub fn lighting_fits(area: Rect) -> bool {
         && layout.right.height() >= LIGHT_COLUMNS_MIN_HEIGHT
         && layout.right.width() >= 300.0
         && !layout.left.intersects(layout.right)
-        && layout.restore.top() >= layout.left.bottom()
+        && layout.actions.top() >= layout.left.bottom()
         && layout.bottom <= area.bottom() + 0.5
 }
 
@@ -815,11 +841,21 @@ pub struct LightPlaybackOption {
     pub label: String,
 }
 
-/// Product names for the playback nibble, by (`family`, option). The vendor
-/// keeps them in the MODEL's `option_arr`, which the registry does not export
-/// yet; the table is empty and every clean label falls back to `Padrão`.
-/// When the registry starts publishing the array, the rows go here — the
-/// clean UI never shows the raw index instead of a name.
+/// Product names for the playback nibble, by (`family`, option).
+///
+/// The vendor does **not** keep a static table: the selector is filled from
+/// `option_arr`, built at runtime as `option_arr: L.options ?? []` from the
+/// model's light-type entry (`re/analysis/js/index.beauty.js`, `灯光设置`), and
+/// those entries carry effect *options* (direction/pattern: `向右`, `向左`,
+/// `图案1`, `upright`/`separate`/`intersect` for `LightMusicFollow2`), never a
+/// nibble→play-mode name list. The HE65 V2 light modules
+/// (`re/analysis/he65v2/js/raw/base_1ce4de03.pretty.js`) encode `option << 4`
+/// for `LightMusicFollow2/3` and `LightUserPicture` without naming the values.
+/// The `Music` the original screenshot shows is that runtime `option_arr`
+/// value; no bundle file proves which nibble it belongs to, so the table stays
+/// empty and the clean UI says `Padrão` instead of inventing a name. A family
+/// whose names become provable adds its rows here — the clean UI never shows
+/// the raw index in place of a name.
 pub const LIGHT_PLAYBACK_NAMES: &[(&str, u8, &str)] = &[];
 
 /// The product name of a playback option, when the model publishes one.
@@ -1739,6 +1775,35 @@ pub fn colour_swatches(ui: &mut egui::Ui, theme: &Theme, rgb: &mut [u8; 3]) -> b
     picked
 }
 
+/// A two-choice control with real button chrome, like the original's
+/// `Shining` / `Custom Color`: the selected one is mint with white text, the
+/// other is a sunken grey button. Both use the same width.
+pub fn choice_button(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    label: &str,
+    selected: bool,
+    width: f32,
+) -> egui::Response {
+    let p = theme.palette;
+    let (fill, stroke, ink) = if selected {
+        (p.accent, p.accent, Color32::WHITE)
+    } else {
+        (p.surface_sunken, p.border, p.text_muted)
+    };
+    ui.add(
+        egui::Button::new(
+            RichText::new(label)
+                .size(theme.type_scale.small)
+                .color(ink),
+        )
+        .fill(fill)
+        .stroke(Stroke::new(1.0_f32, stroke))
+        .corner_radius(theme.radius.sm())
+        .min_size(Vec2::new(width, 26.0)),
+    )
+}
+
 /// The per-model `sled.brightnessLevels` the vendor bundle declares, keyed by
 /// USB pair. Empty entries are not listed: a missing pair means "the register
 /// is the whole byte", never a guessed maximum.
@@ -2354,7 +2419,7 @@ impl LightPage {
         (
             true,
             format!(
-                "tecla {} selecionada: escolha a cor na coluna Editar luz",
+                "tecla {} selecionada: escolha a cor na aba Light Edit",
                 perkey_layer::legend(key.name)
             ),
         )
@@ -2390,17 +2455,7 @@ impl LightPage {
     ) -> Option<LightRequest> {
         let mut request = None;
         self.tab_bar(ui, theme);
-        ui.add_space(4.0);
-        ui.label(
-            RichText::new(
-                "Light é o cartão único do original: teclado, efeito, brilho, velocidade, modo, \
-                 cor e a cor de cada tecla; Light Edit guarda a opção, as flags, a luz lateral e \
-                 o power save; My Works é a biblioteca de efeitos em disco.",
-            )
-            .small()
-            .color(theme.palette.text_muted),
-        );
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         match self.tab {
             LightTab::Light => self.light_tab(ui, theme, board, app_dry_run, &mut request),
             LightTab::Edit => self.edit_tab(ui, theme, board, app_dry_run, &mut request),
@@ -2409,22 +2464,50 @@ impl LightPage {
         request
     }
 
-    /// The three sub-tabs, always on screen.
+    /// The three sub-tabs, always on screen. The active one keeps the text
+    /// colour and gets a teal underline; no filled pill, which is what the
+    /// original draws and what the clean UI reads as one row of labels.
     fn tab_bar(&mut self, ui: &mut egui::Ui, theme: &Theme) {
         let p = theme.palette;
-        ui.horizontal(|ui| {
-            for tab in LightTab::ALL {
-                let selected = self.tab == tab;
-                let text = RichText::new(tab.title())
-                    .size(theme.type_scale.button)
-                    .color(if selected { p.text } else { p.text_muted });
-                let response = ui.selectable_label(selected, text);
-                if response.clicked() {
-                    self.tab = tab;
+        let width = ui.available_width();
+        let bar = ui
+            .horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 22.0;
+                for tab in LightTab::ALL {
+                    let selected = self.tab == tab;
+                    let text = RichText::new(tab.title())
+                        .size(theme.type_scale.button)
+                        .color(if selected { p.text } else { p.text_muted });
+                    let response = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
+                    if selected {
+                        // Sublinhado teal de 2 px, do tamanho exato do rótulo.
+                        let rect = response.rect;
+                        ui.painter().line_segment(
+                            [
+                                egui::pos2(rect.left(), rect.bottom() + 3.0),
+                                egui::pos2(rect.right(), rect.bottom() + 3.0),
+                            ],
+                            Stroke::new(2.0_f32, p.accent),
+                        );
+                    }
+                    if response.hovered() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                    if response.clicked() {
+                        self.tab = tab;
+                    }
+                    response.on_hover_text(tab.hint());
                 }
-                response.on_hover_text(tab.hint());
-            }
-        });
+            })
+            .response
+            .rect;
+        // A hairline under the whole strip, como no original; a aba ativa fica
+        // acima dela com o próprio sublinhado.
+        let y = bar.bottom() + 6.0;
+        ui.painter().line_segment(
+            [egui::pos2(bar.left(), y), egui::pos2(bar.left() + width, y)],
+            Stroke::new(1.0_f32, p.border),
+        );
     }
 
     /// The board line shared by Light and Light Edit. Returns the ROYUAN family
@@ -2439,44 +2522,49 @@ impl LightPage {
         let p = theme.palette;
         let family = Self::family_of(board);
         let debug = crate::debug::enabled();
-        ui.horizontal(|ui| {
-            match board {
-                Some(board) => {
-                    // The USB id, the family pill and the opcode pill are
-                    // diagnostics; the clean line names the device only.
-                    let line = if debug {
-                        format!("placa {} · {}", board.usb(), board.model)
-                    } else {
-                        format!("placa · {}", crate::app::display_board_name(&board.model, debug))
-                    };
-                    ui.label(RichText::new(line).small().color(p.text_muted));
-                    match family {
-                        Some(family) => {
-                            if debug {
+        // A linha "placa · HE65 V2" saiu da UI limpa: ela repetia o cartão de
+        // dispositivo e empurrava o teclado para baixo. O USB, a família e o
+        // opcode continuam existindo — atrás da flag de diagnóstico.
+        if debug {
+            ui.horizontal(|ui| {
+                match board {
+                    Some(board) => {
+                        ui.label(
+                            RichText::new(format!("placa {} · {}", board.usb(), board.model))
+                                .small()
+                                .color(p.text_muted),
+                        );
+                        match family {
+                            Some(family) => {
                                 widgets::pill(ui, theme, family.name(), PillTone::Info);
                                 widgets::pill(ui, theme, "0x07 SET_LEDPARAM", PillTone::Warn);
                             }
-                        }
-                        None => {
-                            widgets::pill(ui, theme, "família não suportada", PillTone::Danger);
+                            None => {
+                                widgets::pill(ui, theme, "família não suportada", PillTone::Danger);
+                            }
                         }
                     }
+                    None => {
+                        widgets::pill(ui, theme, "nenhuma placa", PillTone::Warn);
+                    }
                 }
-                None => {
-                    widgets::pill(ui, theme, "nenhuma placa", PillTone::Warn);
+                if app_dry_run || self.draft.dry_run {
+                    widgets::pill(ui, theme, "dry-run", PillTone::Info);
                 }
-            }
-            if debug && (app_dry_run || self.draft.dry_run) {
-                widgets::pill(ui, theme, "dry-run", PillTone::Info);
-            }
-        });
-        ui.add_space(theme.spacing.sm);
+            });
+            ui.add_space(theme.spacing.sm);
+        }
+        // Só o ESTADO que impede a escrita aparece na UI limpa, e com o motivo:
+        // sem placa ou sem família ROYUAN, os controles ficam desabilitados e a
+        // linha diz por quê. Com placa e família, nada ocupa o topo.
         match (board, family) {
             (None, _) => {
                 ui.label(
                     RichText::new("nenhuma placa selecionada: escolha um dispositivo no painel")
+                        .small()
                         .color(p.warn),
                 );
+                ui.add_space(4.0);
             }
             (Some(_), None) => {
                 ui.label(
@@ -2489,6 +2577,7 @@ impl LightPage {
                     .small()
                     .color(p.warn),
                 );
+                ui.add_space(4.0);
             }
             _ => {}
         }
@@ -2500,10 +2589,12 @@ impl LightPage {
     }
 
     /// The `Light` tab: **one** card, the keyboard on top, a divider, then the
-    /// official two columns — `Efeito de luz` (5×4 vendor grid) and
-    /// `Editar luz` (cor, brilho, velocidade, modo, tecla selecionada) — and the
-    /// action bar with `Restaurar padrão` in the footer. The geometry comes from
-    /// [`lighting_layout`], so the 1440×960 fit is testable without a window.
+    /// official two columns — `Light Effect` (5×4 vendor grid) and `Light Edit`
+    /// (cor, brilho, velocidade, modo) — and, inside the card's footer, the
+    /// single `Confirmar` plus the disabled `AI` badge. `Restaurar padrão` is
+    /// drawn outside the card, right-aligned, where the original puts it. The
+    /// geometry comes from [`lighting_layout`], so the 1440×960 fit is testable
+    /// without a window.
     fn light_tab(
         &mut self,
         ui: &mut egui::Ui,
@@ -2601,6 +2692,14 @@ impl LightPage {
                             }
                         }
                     });
+                    // O diagnóstico da camada por tecla continua declarado na
+                    // página: a geometria do `0x0C`/`0x8C` é o que o desenho
+                    // por tecla usa. Só existe com a flag ligada.
+                    ui.label(
+                        RichText::new(layer_geometry())
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                    );
                 },
             );
         }
@@ -2669,10 +2768,10 @@ impl LightPage {
             // ---- coluna direita: os controles ---------------------------
             ui.scope_builder(
                 egui::UiBuilder::new().max_rect(layout.right),
-                |ui| self.light_edit_column(ui, theme, field_family, board, request),
+                |ui| self.light_edit_column(ui, theme, field_family),
             );
 
-            // ---- rodapé: plano/confirmar e restaurar padrão --------------
+            // ---- rodapé do cartão: um Confirmar e o selo AI --------------
             ui.painter().line_segment(
                 [
                     egui::pos2(body.left(), layout.footer_divider_y),
@@ -2682,18 +2781,18 @@ impl LightPage {
             );
             ui.scope_builder(
                 egui::UiBuilder::new().max_rect(layout.actions),
-                |ui| self.light_action_bar(ui, theme, board, app_dry_run, request),
-            );
-            ui.scope_builder(
-                egui::UiBuilder::new().max_rect(layout.restore),
-                |ui| self.restore_button(ui, theme),
+                |ui| self.light_footer(ui, theme, family, app_dry_run, request),
             );
         });
-        ui.add_space(theme.spacing.sm);
+        // `Restaurar padrão` fica FORA do cartão, no rodapé direito — o lugar
+        // que o original desenha — com a recusa de sempre no motivo acessível.
+        ui.add_space(6.0);
+        self.restore_button(ui, theme);
     }
 
-    /// O teclado do topo: cada tecla com a cor própria da camada (quando o
-    /// rascunho tem uma) e o resto com a lavagem do efeito. Devolve o LED
+    /// O teclado do topo: keycaps charcoal do original e a cor do efeito (ou a
+    /// cor própria do LED, quando a camada foi lida) numa faixa de LED na base
+    /// de cada tecla — o corpo nunca recebe a cor do efeito. Devolve o LED
     /// clicado, que é o índice medido da tabela do `0x8A`.
     fn lighting_keyboard(&mut self, ui: &mut egui::Ui, theme: &Theme) -> Option<KeyTouch> {
         let p = theme.palette;
@@ -2707,15 +2806,20 @@ impl LightPage {
             let key_rect = metrics.rect(rect.min, key);
             let slot = perkey_layer::led_slot_for_key(key);
             let own = slot.and_then(|slot| self.layer_paint(slot.slot));
-            let fill = match own {
-                Some(rgb) => Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
-                None => wash.gamma_multiply(0.55),
-            };
             let selected = slot
                 .map(|slot| self.draft.layer.selected() == Some(slot.slot))
                 .unwrap_or(false);
-            painter.rect_filled(key_rect, theme.radius.sm(), p.key_bg);
-            painter.rect_filled(key_rect.shrink(1.5), theme.radius.sm(), fill);
+            // Corpo charcoal; a cor do efeito/camada vai para o LED, não para o cap.
+            painter.rect_filled(key_rect, theme.radius.sm(), LIGHT_KEYCAP_BODY);
+            let led = match own {
+                Some(rgb) => Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
+                None => wash,
+            };
+            let led_rect = Rect::from_min_max(
+                egui::pos2(key_rect.left() + 4.0, key_rect.bottom() - 6.0),
+                egui::pos2(key_rect.right() - 4.0, key_rect.bottom() - 2.5),
+            );
+            painter.rect_filled(led_rect, 1.5, led);
             let stroke = if selected {
                 Stroke::new(2.0_f32, p.accent)
             } else if slot.is_none() {
@@ -2724,17 +2828,12 @@ impl LightPage {
                 Stroke::new(1.0_f32, p.key_border_idle)
             };
             painter.rect_stroke(key_rect, theme.radius.sm(), stroke, StrokeKind::Inside);
-            let ink = if own.is_some() {
-                ink_for(own.unwrap_or([0, 0, 0]), true)
-            } else {
-                p.text
-            };
             painter.text(
                 key_rect.center(),
                 Align2::CENTER_CENTER,
                 perkey_layer::legend(key.name),
                 metrics.legend(),
-                ink,
+                LIGHT_KEYCAP_LEGEND,
             );
             if let Some(slot) = slot {
                 let response = ui.interact(
@@ -2773,7 +2872,7 @@ impl LightPage {
         let knob = keygrid::knob();
         if knob.r > 0.0 {
             let knob_rect = metrics.knob_rect(rect.min, &knob);
-            painter.circle_filled(knob_rect.center(), knob_rect.width() * 0.5, p.key_bg);
+            painter.circle_filled(knob_rect.center(), knob_rect.width() * 0.5, LIGHT_KEYCAP_BODY);
             painter.circle_stroke(
                 knob_rect.center(),
                 knob_rect.width() * 0.5,
@@ -2783,7 +2882,7 @@ impl LightPage {
         clicked
     }
 
-    /// A cor da lavagem: a cor personalizada (ou o branco do Shining), atenuada
+/// A cor da lavagem: a cor personalizada (ou o branco do Shining), atenuada
     /// pelo nível de brilho. Não é a distribuição real por tecla — é o que o
     /// efeito faz no quadro inteiro.
     fn effect_wash(&self) -> [u8; 3] {
@@ -2801,7 +2900,7 @@ impl LightPage {
         }
     }
 
-    /// Coluna esquerda: `Efeito de luz`, a grade 5×4 do fornecedor.
+    /// Coluna esquerda: `Light Effect`, a grade 5×4 do fornecedor.
     fn light_effect_column(
         &mut self,
         ui: &mut egui::Ui,
@@ -2810,18 +2909,13 @@ impl LightPage {
         width: f32,
     ) {
         let p = theme.palette;
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(LIGHT_TAB_SECTIONS[0])
-                    .size(theme.type_scale.heading)
-                    .color(p.text),
-            );
-            ui.label(
-                RichText::new("Light Effect")
-                    .size(theme.type_scale.small)
-                    .color(p.text_faint),
-            );
-        });
+        // Um único título, no rótulo do original: nada de "Efeito de luz" com
+        // "Light Effect" como subtítulo.
+        ui.label(
+            RichText::new(LIGHT_TAB_SECTIONS[0])
+                .size(theme.type_scale.heading)
+                .color(p.text),
+        );
         ui.add_space(theme.spacing.sm);
         let _ = self.effect_grid(ui, theme, family, width);
         if crate::debug::enabled() {
@@ -2837,44 +2931,34 @@ impl LightPage {
         }
     }
 
-    /// Coluna direita: `Editar luz`, na ordem do original.
-    fn light_edit_column(
-        &mut self,
-        ui: &mut egui::Ui,
-        theme: &Theme,
-        family: Family,
-        board: Option<&BoardInfo>,
-        request: &mut Option<LightRequest>,
-    ) {
+    /// Coluna direita: `Light Edit`, na ordem do original — cor, brilho,
+    /// velocidade e modo. O editor por tecla saiu daqui: ele é diagnóstico de
+    /// camada e vive na aba `Light Edit`.
+    fn light_edit_column(&mut self, ui: &mut egui::Ui, theme: &Theme, family: Family) {
         let p = theme.palette;
         // A coluna direita é a mais alta do cartão; o espaçamento vertical é o
         // do original (linhas curtas, sem respiro grande) para tudo caber.
         ui.spacing_mut().item_spacing.y = 3.0;
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(LIGHT_TAB_SECTIONS[1])
-                    .size(theme.type_scale.heading)
-                    .color(p.text),
-            );
-            ui.label(
-                RichText::new("Light Edit")
-                    .size(theme.type_scale.small)
-                    .color(p.text_faint),
-            );
-        });
+        ui.label(
+            RichText::new(LIGHT_TAB_SECTIONS[1])
+                .size(theme.type_scale.heading)
+                .color(p.text),
+        );
         ui.add_space(theme.spacing.sm);
 
-        // Cor: Shining (flags 8) ou a cor do pacote (flags 7 + RGB).
-        ui.label(RichText::new("Cor").small().color(p.text_muted));
+        // Cor: Shining (flags 8) ou a cor do pacote (flags 7 + RGB). Dois
+        // botões do mesmo tamanho, com chrome de botão — o ativo é mint com
+        // texto branco; o inativo é cinza.
+        ui.vertical_centered(|ui| {
+            ui.label(RichText::new("Cor").small().color(p.text_muted));
+        });
+        let button_w = ((ui.available_width() - 8.0) * 0.5).max(90.0);
         ui.horizontal(|ui| {
-            if ui
-                .selectable_label(self.draft.random_color, "Shining")
-                .clicked()
-            {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            if choice_button(ui, theme, "Shining", self.draft.random_color, button_w).clicked() {
                 self.draft.random_color = true;
             }
-            if ui
-                .selectable_label(!self.draft.random_color, "Cor personalizada")
+            if choice_button(ui, theme, "Custom Color", !self.draft.random_color, button_w)
                 .clicked()
             {
                 self.draft.random_color = false;
@@ -2905,13 +2989,14 @@ impl LightPage {
             });
         }
 
-        // Brilho 0..4 com os extremos nomeados.
+        // Brilho 0..4: título centralizado, extremos separados em palavra e
+        // número, sem valor dentro da trilha.
         self.level_slider(
             ui,
             theme,
             "Brilho",
-            "Escuro/0",
-            "Brilho/4",
+            "Dark",
+            "Bright",
             self.draft.brightness,
             "luz-brilho",
             |draft, value| draft.set_field(family, LightField::Brightness, u16::from(value)),
@@ -2922,8 +3007,8 @@ impl LightPage {
             ui,
             theme,
             "Velocidade",
-            "Lento/0",
-            "Rápido/4",
+            "Slow",
+            "Fast",
             self.draft.speed,
             "luz-velocidade",
             |draft, value| draft.set_field(family, LightField::Speed, u16::from(value)),
@@ -2967,14 +3052,11 @@ impl LightPage {
                 }
             }
         });
-
-        ui.add_space(theme.spacing.sm);
-        ui.separator();
-        ui.add_space(theme.spacing.sm);
-        self.key_editor(ui, theme, board, request);
     }
 
-    /// Um nível 0..4 com o rótulo dos extremos, o mesmo valor que vai ao frame.
+    /// Um nível 0..4 no desenho do original: título centralizado em cima,
+    /// extremos separados à esquerda e à direita (palavra e número em duas
+    /// linhas) e nenhum valor dentro da trilha.
     #[allow(clippy::too_many_arguments)]
     fn level_slider(
         &mut self,
@@ -2988,33 +3070,57 @@ impl LightPage {
         apply: impl FnOnce(&mut LightDraft, u8) -> Result<u8, LightError>,
     ) {
         let p = theme.palette;
-        ui.label(RichText::new(title).small().color(p.text_muted));
+        ui.vertical_centered(|ui| {
+            ui.label(RichText::new(title).small().color(p.text_muted));
+        });
+        let max = BRIGHTNESS_LEVEL_MAX.to_string();
         let mut level = value.min(BRIGHTNESS_LEVEL_MAX);
-        let width = (ui.available_width() - 24.0).clamp(120.0, 340.0);
-        ui.spacing_mut().slider_width = width;
-        let response = ui
-            .push_id(salt, |ui| {
-                ui.add(
-                    egui::Slider::new(&mut level, 0..=BRIGHTNESS_LEVEL_MAX).show_value(true),
-                )
-            })
-            .inner;
-        if response.changed()
-        {
+        let mut changed = None;
+        ui.horizontal(|ui| {
+            let extreme = |ui: &mut egui::Ui, word: &str, number: &str| {
+                ui.allocate_ui_with_layout(
+                    Vec2::new(46.0, 32.0),
+                    Layout::top_down(Align::Center),
+                    |ui| {
+                        ui.label(
+                            RichText::new(word)
+                                .size(theme.type_scale.micro)
+                                .color(p.text_muted),
+                        );
+                        ui.label(
+                            RichText::new(number)
+                                .size(theme.type_scale.micro)
+                                .color(p.text_faint),
+                        );
+                    },
+                );
+            };
+            extreme(ui, low, "0");
+            let width = (ui.available_width() - 52.0).clamp(80.0, 420.0);
+            ui.spacing_mut().slider_width = width;
+            let response = ui
+                .push_id(salt, |ui| {
+                    ui.add(
+                        egui::Slider::new(&mut level, 0..=BRIGHTNESS_LEVEL_MAX).show_value(false),
+                    )
+                })
+                .inner;
+            if response.changed() {
+                changed = Some(level);
+            }
+            extreme(ui, high, &max);
+        });
+        if let Some(level) = changed {
             if let Err(error) = apply(&mut self.draft, level) {
                 self.notice = Some((false, error.to_string()));
             }
         }
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(low).size(theme.type_scale.micro).color(p.text_faint));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(RichText::new(high).size(theme.type_scale.micro).color(p.text_faint));
-            });
-        });
     }
 
-    /// `Cor da tecla`: o editor da tecla selecionada no teclado, mais a leitura
-    /// da camada (`0x8C`) que o plano precisa como base.
+    /// `Cor da tecla` (na aba `Light Edit`): o editor da tecla selecionada no
+    /// teclado, mais a leitura da camada (`0x8C`) que o plano precisa como base.
+    /// A contagem "54 de 66" só aparece com a flag de diagnóstico; na UI limpa
+    /// ficam o estado e o motivo medido.
     fn key_editor(
         &mut self,
         ui: &mut egui::Ui,
@@ -3025,32 +3131,41 @@ impl LightPage {
         let p = theme.palette;
         let availability = self.layer_availability();
         let editable = availability.edit_enabled();
+        let lock = power_save_lock(self.power_save.as_ref());
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(LIGHT_TAB_SECTIONS[2])
-                    .size(theme.type_scale.small)
-                    .color(p.text),
-            );
-            let summary = if editable {
-                format!(
-                    "{} pintada(s) · {} de {} teclas editáveis",
-                    self.draft.layer.len(),
-                    perkey_layer::editable_keys().len(),
-                    keygrid::KEYS.len()
-                )
-            } else {
-                format!(
-                    "{} · {} de {} teclas com LED medido",
-                    availability.state_label(),
-                    perkey_layer::editable_keys().len(),
-                    keygrid::KEYS.len()
-                )
+            if ui
+                .add_enabled(board.is_some(), egui::Button::new("Ler da placa"))
+                .on_disabled_hover_text("a leitura 0x8C precisa de uma placa selecionada")
+                .on_hover_text(LAYER_ECHO_REASON)
+                .clicked()
+            {
+                *request = Some(LightRequest::ReadLayer);
+            }
+            let plan_enabled = availability.plan_enabled(board.is_some()) && lock.is_none();
+            let plan_hint = match (lock, availability.plan_refusal()) {
+                (Some(reason), _) => reason.to_string(),
+                (None, Some(refusal)) => refusal,
+                (None, None) => LIGHT_LAYER_HW_WARNING.to_string(),
             };
-            ui.label(
-                RichText::new(summary)
-                    .size(theme.type_scale.micro)
-                    .color(p.text_muted),
-            );
+            if ui
+                .add_enabled(plan_enabled, egui::Button::new("Confirmar cor da tecla"))
+                .on_disabled_hover_text(plan_hint)
+                .on_hover_text(
+                    "monta as 7 páginas da camada e abre o diálogo; nada sai antes da confirmação",
+                )
+                .clicked()
+            {
+                *request = Some(LightRequest::PlanLayer);
+            }
+            if editable {
+                if let Some(reading) = &self.layer_reading {
+                    ui.label(
+                        RichText::new(reading.describe())
+                            .size(theme.type_scale.micro)
+                            .color(p.ok),
+                    );
+                }
+            }
         });
         if editable {
             match self.draft.layer.selected() {
@@ -3130,24 +3245,6 @@ impl LightPage {
                     .color(p.warn),
             );
         }
-        ui.horizontal(|ui| {
-            if ui
-                .add_enabled(board.is_some(), egui::Button::new("Ler da placa"))
-                .on_disabled_hover_text("a leitura 0x8C precisa de uma placa selecionada")
-                .clicked()
-            {
-                *request = Some(LightRequest::ReadLayer);
-            }
-            if editable {
-                if let Some(reading) = &self.layer_reading {
-                    ui.label(
-                        RichText::new(reading.describe())
-                            .size(theme.type_scale.micro)
-                            .color(p.ok),
-                    );
-                }
-            }
-        });
         if let Some(outcome) = &self.layer_outcome {
             ui.label(
                 RichText::new(format!("último envio: {}", outcome.describe()))
@@ -3157,6 +3254,21 @@ impl LightPage {
         }
         if crate::debug::enabled() {
             ui.label(
+                RichText::new(layer_geometry())
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+            );
+            ui.label(
+                RichText::new(format!(
+                    "{} pintada(s) · {} de {} teclas com LED medido",
+                    self.draft.layer.len(),
+                    perkey_layer::editable_keys().len(),
+                    keygrid::KEYS.len()
+                ))
+                .size(theme.type_scale.micro)
+                .color(p.text_faint),
+            );
+            ui.label(
                 RichText::new(LIGHT_LAYER_HW_WARNING)
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
@@ -3164,74 +3276,110 @@ impl LightPage {
         }
     }
 
-    /// Rodapé esquerdo: a barra de ação — plano global e plano da camada.
-    fn light_action_bar(
+    /// Rodapé do cartão: a prévia declarada à esquerda e, à direita, o único
+    /// `Confirmar` e o selo `AI`. Não existe mais `Plano`/`Plano por tecla`
+    /// aqui — a aplicação é um Confirmar só, e o plano por tecla mora em
+    /// `Light Edit`.
+    fn light_footer(
         &mut self,
         ui: &mut egui::Ui,
         theme: &Theme,
-        board: Option<&BoardInfo>,
+        family: Option<Family>,
         app_dry_run: bool,
         request: &mut Option<LightRequest>,
     ) {
         let p = theme.palette;
-        let debug = crate::debug::enabled();
         let lock = power_save_lock(self.power_save.as_ref());
-        let availability = self.layer_availability();
-        let layer_enabled = availability.plan_enabled(board.is_some());
-        let layer_hover = match (lock, availability.plan_refusal()) {
-            (Some(reason), _) => reason.to_string(),
-            (None, Some(refusal)) => refusal,
-            (None, None) => LIGHT_LAYER_HW_WARNING.to_string(),
+        let dry = app_dry_run || self.draft.dry_run;
+        let enabled = family.is_some() && lock.is_none();
+        let hint = match lock {
+            Some(reason) => reason.to_string(),
+            None if family.is_none() => {
+                "selecione uma placa da família ROYUAN: o frame 0x07 não é montado sem ela"
+                    .to_string()
+            }
+            None => "abre o diálogo com o frame exato; nada é enviado antes da confirmação"
+                .to_string(),
         };
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            if ui
-                .add_enabled(lock.is_none(), egui::Button::new("Plano"))
-                .on_disabled_hover_text(lock.unwrap_or(""))
-                .clicked()
-            {
-                *request = Some(LightRequest::Plan);
-            }
-            if ui
-                .add_enabled(
-                    lock.is_none() && layer_enabled,
-                    egui::Button::new("Plano por tecla"),
-                )
-                .on_disabled_hover_text(&layer_hover)
-                .clicked()
-            {
-                *request = Some(LightRequest::PlanLayer);
-            }
-            let note = match (debug, app_dry_run || self.draft.dry_run) {
-                (true, true) => {
-                    "dry-run: o plano mostra o frame; o Confirmar abre aqui, sem sair da tela"
-                }
-                (true, false) => "o plano mostra o frame; o Confirmar abre aqui, sem sair da tela",
-                (false, true) => {
-                    "prévia: nada é enviado; o Confirmar abre aqui, sem sair da tela"
-                }
-                (false, false) => {
-                    "o plano mostra o que será enviado; o Confirmar abre aqui, sem sair da tela"
-                }
+            let note = if dry {
+                "prévia: nada é enviado; a cor no teclado é a lavagem do efeito"
+            } else {
+                "a cor no teclado é a lavagem do efeito; nada é enviado antes do Confirmar"
             };
             ui.label(
                 RichText::new(note)
                     .size(theme.type_scale.micro)
                     .color(p.text_muted),
             );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                self.ai_badge(ui, theme);
+                ui.add_space(10.0);
+                let button = egui::Button::new(
+                    RichText::new("Confirmar")
+                        .size(theme.type_scale.button)
+                        .color(Color32::BLACK),
+                )
+                .fill(p.accent)
+                .stroke(Stroke::new(1.0_f32, p.accent))
+                .corner_radius(theme.radius.sm())
+                .min_size(Vec2::new(104.0, 28.0));
+                let response = ui
+                    .add_enabled(enabled, button)
+                    .on_disabled_hover_text(&hint)
+                    .on_hover_text(&hint);
+                if response.clicked() {
+                    *request = Some(LightRequest::Plan);
+                }
+            });
         });
     }
 
-    /// Rodapé direito: `Restaurar padrão` com o ícone circular. A recusa é a
-    /// mesma de sempre, agora no lugar que o original desenha.
+    /// O selo circular `AI` do canto do cartão: desenhado como no original,
+    /// mas **desabilitado**. O fornecedor gera o efeito no servidor dele
+    /// ("AI灯效 (Beta)"); nós não temos gerador, então o selo não promete
+    /// geração — o hover diz o motivo e o clique não faz nada.
+    fn ai_badge(&self, ui: &mut egui::Ui, theme: &Theme) {
+        let (rect, response) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
+        let painter = ui.painter();
+        painter.circle_filled(
+            egui::pos2(rect.center().x - 3.0, rect.center().y + 2.0),
+            13.0,
+            Color32::from_rgb(0x40, 0x7C, 0xC8),
+        );
+        painter.circle_filled(
+            egui::pos2(rect.center().x + 3.0, rect.center().y - 2.0),
+            13.0,
+            Color32::from_rgb(0x8A, 0x5C, 0xE0),
+        );
+        painter.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            "AI",
+            egui::FontId::proportional(theme.type_scale.small),
+            Color32::WHITE,
+        );
+        if response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::NotAllowed);
+        }
+        response.on_hover_text(LIGHT_AI_REASON);
+    }
+
+    /// `Restaurar padrão` no rodapé direito, **fora** do cartão, com o ícone
+    /// circular do original. Continua recusando — não existe frame de reset
+    /// provado — e o motivo completo fica no hover e no aviso do clique.
     fn restore_button(&mut self, ui: &mut egui::Ui, theme: &Theme) {
         let p = theme.palette;
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let response = ui
-                .add(egui::Button::new(
-                    RichText::new(LIGHT_TAB_SECTIONS[3])
-                        .size(theme.type_scale.small)
-                        .color(p.text_muted),
-                ))
+                .add(
+                    egui::Button::new(
+                        RichText::new(LIGHT_TAB_SECTIONS[3])
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
+                    )
+                    .frame(false),
+                )
                 .on_hover_text(LIGHT_RESTORE_REFUSAL);
             // Ícone circular de reset, desenhado (sem glifo emprestado).
             let rect = Rect::from_center_size(
@@ -3301,15 +3449,16 @@ impl LightPage {
                 });
             }
             // Hover e seleção mudam só COR e BORDA. A caixa não se mexe.
+            // O selecionado é o do original: fundo mint e texto BRANCO.
             let fill = if cell_box.selected {
-                p.accent_soft
+                p.accent
             } else if response.hovered() && cell.available() {
                 p.key_bg_hover
             } else {
                 p.surface_raised
             };
             let stroke = if cell_box.selected {
-                Stroke::new(2.0_f32, p.accent)
+                Stroke::new(2.0_f32, p.accent_hover)
             } else if response.hovered() {
                 Stroke::new(1.5_f32, p.border_strong)
             } else {
@@ -3318,7 +3467,7 @@ impl LightPage {
             let ink = if !cell.available() {
                 p.text_faint
             } else if cell_box.selected {
-                p.text
+                Color32::WHITE
             } else {
                 p.text_muted
             };
@@ -3842,37 +3991,9 @@ impl LightPage {
         widgets::card(
             ui,
             theme,
-            "Cor por tecla",
-            crate::debug::only(crate::debug::enabled(), &layer_geometry()),
-            |ui| {
-                ui.label(
-                    RichText::new(
-                        "A camada por tecla agora mora na aba Light: o teclado do topo mostra a \
-                         cor de cada tecla e a coluna Editar luz pinta a tecla escolhida. Esta \
-                         aba guarda só o que não é controle do fornecedor.",
-                    )
-                    .small()
-                    .color(p.text_muted),
-                );
-                if crate::debug::enabled() {
-                    let editable = perkey_layer::editable_keys().len();
-                    let missing = perkey_layer::keys_without_led();
-                    ui.label(
-                        RichText::new(format!(
-                            "{editable} teclas endereçadas pela tabela medida do 0x8A; {} \
-                             desenhadas ficam fora dela ({})",
-                            missing.len(),
-                            missing
-                                .iter()
-                                .map(|key| perkey_layer::legend(key.name))
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        ))
-                        .size(theme.type_scale.micro)
-                        .color(p.text_faint),
-                    );
-                }
-            },
+            LIGHT_TAB_SECTIONS[2],
+            Some("lida da placa; sem leitura bem-sucedida o editor fica desabilitado com o motivo"),
+            |ui| self.key_editor(ui, theme, board, request),
         );
     }
 
@@ -4169,19 +4290,6 @@ pub fn effect_label(family: Family, id: u8) -> String {
     }
 }
 
-/// Ink that stays readable on a painted cap.
-fn ink_for(rgb: [u8; 3], painted: bool) -> Color32 {
-    if !painted {
-        return Color32::from_black_alpha(150);
-    }
-    let luma = 0.299 * f32::from(rgb[0]) + 0.587 * f32::from(rgb[1]) + 0.114 * f32::from(rgb[2]);
-    if luma > 140.0 {
-        Color32::from_black_alpha(200)
-    } else {
-        Color32::from_white_alpha(220)
-    }
-}
-
 /// A drawn thumbnail for one saved effect: the colour dimmed to the saved
 /// brightness, or the seven-swatch palette stripes when the work is Shining.
 /// No image file is stored — the preview is painted from the document.
@@ -4288,9 +4396,13 @@ pub(crate) fn confirm_view_light(plan: &LightPlan) -> ConfirmView {
     )
     .dry_run(plan.dry_run)
     .dry_run_note("dry-run ligado: este frame NÃO será enviado");
-    if plan.dry_run {
-        view = view.note("Simular só desenha o frame; nada sai do processo.");
-    }
+    // A nota de prévia saiu da barra da UI limpa e mora aqui, no diálogo que
+    // mostra o frame: nada é enviado antes do Confirmar.
+    view = view.note(if plan.dry_run {
+        "prévia: nada é enviado antes do Confirmar. Simular só desenha o frame."
+    } else {
+        "prévia: nada é enviado antes do Confirmar — este diálogo mostra o frame exato."
+    });
     view
 }
 
@@ -4400,16 +4512,33 @@ impl GuiApp {
             let page = &mut self.pages.light;
             let own_scroll = page.tab != LightTab::Light;
             let dry = app_dry;
+            // Cada sub-aba ocupa a MESMA área da página. No app só uma é
+            // desenhada por quadro, então isto não muda a tela; na varredura de
+            // diagnóstico (que desenha as três em sequência no mesmo `Ui`)
+            // garante que o conteúdo de `Light Edit` não seja cortado pelo que
+            // a aba anterior já consumiu.
+            //
+            // A área começa onde o cabeçalho da página terminou, não no topo do
+            // painel: `max_rect()` fazia a barra de sub-abas (Light / Light Edit
+            // / My Works) ser pintada por cima do título "Iluminação".
+            //
+            // `new_child` and not `scope_builder`: the child paints in the area
+            // without advancing the parent cursor, so the diagnostic sweep that
+            // draws the three sub-tabs in one `Ui` puts all of them in the same
+            // box (with `scope_builder` the second tab started below the first
+            // and its labels were clipped away).
+            let area = egui::Rect::from_min_max(ui.cursor().min, ui.max_rect().max);
+            let mut body_ui = ui.new_child(egui::UiBuilder::new().max_rect(area));
             if own_scroll {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
+                    .show(&mut body_ui, |ui| {
                         ui.set_width(ui.available_width());
                         page.body(ui, &theme, board.as_ref(), dry)
                     })
                     .inner
             } else {
-                page.body(ui, &theme, board.as_ref(), dry)
+                page.body(&mut body_ui, &theme, board.as_ref(), dry)
             }
         };
         if let Some((ok, text)) = self.pages.light.take_notice() {
@@ -4775,7 +4904,7 @@ mod tests {
     use crate::app::{demo_board, demo_mouse_board};
     use std::collections::BTreeSet;
 
-    fn draft() -> LightDraft {
+        fn draft() -> LightDraft {
         LightDraft::default()
     }
 
@@ -5275,13 +5404,29 @@ mod tests {
         assert!(layout.left.height() >= LIGHT_COLUMNS_MIN_HEIGHT);
         assert!(layout.right.height() >= LIGHT_COLUMNS_MIN_HEIGHT);
         assert!(layout.actions.top() >= layout.left.bottom(), "rodapé abaixo das colunas");
-        assert!(layout.restore.left() >= layout.actions.right(), "restaurar no canto direito");
+        assert!(
+            layout.actions.right() >= layout.right.right() - 0.5,
+            "o rodapé (Confirmar + AI) vai até a borda direita do cartão"
+        );
         assert!(layout.bottom <= area.bottom(), "nada passa do rodapé");
+        // O teclado cresceu para a proporção do original e começa no topo do
+        // cartão: 0,746 × 1119 ≈ 835 px, sem linha de placa acima.
+        let kb_w = layout.keyboard.width();
+        assert!(
+            (kb_w - 835.0).abs() <= 2.0,
+            "teclado deve medir 835 px em 1440, mediu {kb_w}"
+        );
+        assert_eq!(layout.keyboard.top(), area.top(), "o teclado começa no topo");
         // A mesma função numa janela mais estreita continua com duas colunas.
         let narrow = Rect::from_min_size(egui::pos2(0.0, 0.0), Vec2::new(900.0, 636.0));
         let layout = lighting_layout(narrow);
         assert!(!layout.left.intersects(layout.right));
         assert!(layout.right.width() >= 240.0);
+        assert!(
+            layout.keyboard.width() > 600.0,
+            "em 900 px o teclado não volta ao teto antigo de 640: {}",
+            layout.keyboard.width()
+        );
     }
 
     // -------------------------------------------------------- page defaults
@@ -5968,13 +6113,77 @@ mod tests {
     }
 
     /// O contrato de rótulos do cartão único, na ordem do original: as duas
-    /// colunas e o rodapé.
+    /// colunas com o rótulo do fornecedor (sem duplicação PT/EN), a seção por
+    /// tecla em Light Edit e o link de restaurar.
     #[test]
     fn a_aba_light_usa_os_rotulos_do_original() {
-        assert_eq!(LIGHT_TAB_SECTIONS[0], "Efeito de luz");
-        assert_eq!(LIGHT_TAB_SECTIONS[1], "Editar luz");
+        assert_eq!(LIGHT_TAB_SECTIONS[0], "Light Effect");
+        assert_eq!(LIGHT_TAB_SECTIONS[1], "Light Edit");
         assert_eq!(LIGHT_TAB_SECTIONS[2], "Cor da tecla");
         assert_eq!(LIGHT_TAB_SECTIONS[3], "Restaurar padrão");
+        // Nenhum título tem o par PT/EN: cada coluna é UMA string.
+        for title in LIGHT_TAB_SECTIONS {
+            assert!(!title.contains(" / "), "{title}");
+        }
+    }
+
+    /// O selo AI não promete geração: o motivo diz que não há gerador.
+    #[test]
+    fn o_selo_ai_diz_que_nao_ha_gerador() {
+        assert!(LIGHT_AI_REASON.contains("não tem gerador"), "{}", LIGHT_AI_REASON);
+        assert!(LIGHT_AI_REASON.contains("AI"));
+        // Restaurar continua recusando, agora com o motivo no link do rodapé.
+        assert!(LIGHT_RESTORE_REFUSAL.contains("Nada foi enviado"));
+    }
+
+    /// O desenho do cartão segue o original: corpo charcoal e legenda clara;
+    /// a cor do efeito vai para o LED, nunca para o corpo.
+    #[test]
+    fn o_keycap_e_charcoal_com_legenda_clara() {
+        assert_eq!(LIGHT_KEYCAP_BODY, Color32::from_rgb(62, 62, 62));
+        let luma = |c: Color32| 0.299 * f32::from(c.r()) + 0.587 * f32::from(c.g()) + 0.114 * f32::from(c.b());
+        assert!(luma(LIGHT_KEYCAP_LEGEND) > 200.0, "legenda clara");
+        assert!(luma(LIGHT_KEYCAP_BODY) < 80.0, "corpo escuro");
+    }
+
+    /// As legendas do teclado do original: `Backspace` por extenso, setas como
+    /// glifo e a spacebar sem texto.
+    #[test]
+    fn as_legendas_do_teclado_seguem_o_original() {
+        assert_eq!(perkey_layer::legend("Backspace"), "Backspace");
+        assert_eq!(perkey_layer::legend("ArrowUp"), "↑");
+        assert_eq!(perkey_layer::legend("ArrowDown"), "↓");
+        assert_eq!(perkey_layer::legend("ArrowLeft"), "←");
+        assert_eq!(perkey_layer::legend("ArrowRight"), "→");
+        assert_eq!(perkey_layer::legend("Space"), "");
+        // O resto continua com o rótulo curto de sempre.
+        assert_eq!(perkey_layer::legend("Escape"), "Esc");
+        assert_eq!(perkey_layer::legend("Digit1"), "1");
+    }
+
+    /// Item 10: não há nome de nibble provado no bundle, então a UI limpa diz
+    /// `Padrão` e a tabela continua vazia — sem inventar "Music" num índice.
+    #[test]
+    fn o_modo_de_reproducao_nao_inventa_nome_sem_prova() {
+        assert!(LIGHT_PLAYBACK_NAMES.is_empty());
+        assert_eq!(playback_product_name(Family::Gen2, 0), None);
+        assert_eq!(playback_option_label(Family::Gen2, 0, None, false), "Padrão");
+        // Com debug, o índice e a família aparecem para diagnóstico.
+        assert!(playback_option_label(Family::Gen2, 0, None, true).contains("opção 0"));
+        // E o seletor limpo oferece UMA entrada, nunca "opção N".
+        let options = light_playback_options(Family::Gen2, false);
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].label, "Padrão");
+    }
+
+    /// O diálogo carrega a nota de prévia que saiu da barra da UI limpa.
+    #[test]
+    fn a_nota_de_previa_vive_no_dialogo() {
+        let plan = LightPlan::prepare(Some(&demo_board()), &draft(), None, true).expect("plano");
+        let view = confirm_view_light(&plan);
+        let note = view.note.unwrap_or_default();
+        assert!(note.contains("prévia"), "{note}");
+        assert!(note.contains("nada é enviado"), "{note}");
     }
 
     #[test]
@@ -6210,8 +6419,17 @@ mod tests {
             .next()
             .unwrap_or("");
         assert!(source.contains("egui::Slider::new(&mut level, 0..=BRIGHTNESS_LEVEL_MAX"));
-        for label in ["Escuro/0", "Brilho/4", "Lento/0", "Rápido/4"] {
+        assert!(
+            source.contains(".show_value(false)"),
+            "o valor não pode ficar dentro da trilha"
+        );
+        assert!(!source.contains(".show_value(true)"));
+        for label in ["\"Dark\"", "\"Bright\"", "\"Slow\"", "\"Fast\""] {
             assert!(source.contains(label), "falta o extremo {label}");
+        }
+        // O extremo é só a palavra: nada de repetir o título ("Brilho/4").
+        for stale in ["Escuro/0", "Brilho/4", "Lento/0", "Rápido/4"] {
+            assert!(!source.contains(stale), "extremo antigo {stale} continua");
         }
         let mut form = draft();
         form.set_field(Family::Gen2, LightField::Speed, 3).expect("0..=4");

@@ -703,7 +703,12 @@ impl GuiApp {
         if let Ok(tab) = std::env::var("EPOMAKER_GUI_EDITOR_TAB") {
             self.pages.keyboard.editor_tab = match tab.as_str() {
                 "magnetic" | "switch" | "magnetica" => EditorTab::Magnetic,
-                "travel" | "viagem" => EditorTab::Travel,
+                // Travel is a sub-section of the magnetic tab now.
+                "travel" | "viagem" => {
+                    self.pages.magnetic.field =
+                        Some(royuan_codec::magnetic::MagneticField::Travel);
+                    EditorTab::Magnetic
+                }
                 "avancado" | "advanced" => EditorTab::Advanced,
                 "outras" | "other" => EditorTab::Other,
                 _ => EditorTab::Custom,
@@ -714,8 +719,8 @@ impl GuiApp {
             self.pages.keyboard.custom_sub = match sub.as_str() {
                 "scheme" | "key-scheme" => CustomSub::KeyScheme,
                 "functions" | "fn" => CustomSub::Functions,
-                "dual" | "dual-key" => CustomSub::DualKey,
-                _ => CustomSub::CustomKeys,
+                "disable" | "disable-key" => CustomSub::DisableKey,
+                _ => CustomSub::ComboKeys,
             };
         }
         // Chaves Magnéticas: demo loads the labelled fixture, and the screenshot
@@ -740,6 +745,35 @@ impl GuiApp {
             if let Ok(id) = effect.parse::<u8>() {
                 self.pages.light.draft.effect = id;
             }
+        }
+        // Capturas da tela de busca e das sub-páginas do mouse: o estado é
+        // fixado para a foto sair igual todas as vezes.
+        // Captura do diálogo de recusa do reset, aberto sem clique.
+        if std::env::var_os("EPOMAKER_GUI_FACTORY_RESET").is_some() {
+            self.factory_reset_open = true;
+        }
+        if std::env::var("EPOMAKER_GUI_WELCOME").as_deref() == Ok("searching") {
+            self.welcome_open = true;
+            self.discovery_phase = crate::discovery::DiscoveryPhase::Scanning;
+        }
+        if let Ok(section) = std::env::var("EPOMAKER_GUI_MOUSE_SECTION") {
+            self.pages.mouse.section = match section.as_str() {
+                "performance" | "desempenho" => crate::mouse_page::MouseSection::Performance,
+                "remap" | "remapeamento" => crate::mouse_page::MouseSection::Remap,
+                "magnetic" | "magnetico" | "magnético" => crate::mouse_page::MouseSection::Magnetic,
+                "calibration" | "calibracao" | "calibração" => {
+                    crate::mouse_page::MouseSection::Calibration
+                }
+                _ => crate::mouse_page::MouseSection::Pointer,
+            };
+        }
+        // Teste de teclado e de mouse: uma rodada sintética entra no mesmo log,
+        // marcada como sintética, para a captura mostrar as duas telas.
+        if std::env::var("EPOMAKER_GUI_RAWTEST").as_deref() == Ok("sample") {
+            self.pages.keytest.page.simulate = true;
+            crate::simulation::inject(&mut self.pages.keytest.page.panel);
+            self.pages.mousetest.page.simulate = true;
+            crate::simulation::inject(&mut self.pages.mousetest.page.panel);
         }
         // Deterministic editor state: which usage the dropdown holds.
         if let Ok(choice) = std::env::var("EPOMAKER_GUI_CHOICE") {
@@ -998,10 +1032,9 @@ impl GuiApp {
         self.note(
             true,
             if crate::debug::enabled() {
-                "demonstração do mouse: valores de exemplo locais (fixture), nenhum HID foi aberto; \
-                 toda escrita aqui é dry-run"
+                "mouse de demonstração: fixture local, nenhum HID aberto; toda escrita é dry-run"
             } else {
-                "demonstração do mouse: valores de exemplo locais"
+                "mouse de demonstração carregado"
             },
         );
     }
@@ -1475,6 +1508,8 @@ impl GuiApp {
     pub(crate) fn control_strip(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
+        // One compact line: the two mode switches. The profile lives in the
+        // keymap rail as a dropdown, where the vendor app puts it.
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 const ADVANCED_TIP: &str =
@@ -1483,26 +1518,6 @@ impl GuiApp {
                     .on_hover_text(ADVANCED_TIP);
                 ui.add_space(theme.spacing.md);
                 widgets::switch(ui, &theme, &mut self.dry_run, "dry-run");
-                ui.add_space(theme.spacing.lg);
-                let profile_count = self.profile_count();
-                let profile_labels = profile_count.labels();
-                let profile_refs: Vec<&str> = profile_labels.iter().map(String::as_str).collect();
-                if let Some(index) = widgets::segmented_h(
-                    ui,
-                    &theme,
-                    "perfil-strip",
-                    &profile_refs,
-                    (self.profile as usize).min(profile_refs.len().saturating_sub(1)),
-                    22.0,
-                ) {
-                    self.set_profile(index as u8);
-                }
-                ui.label(
-                    RichText::new("Perfil")
-                        .size(theme.type_scale.micro)
-                        .color(p.text_muted),
-                )
-                .on_hover_text(profile_count.reason);
             });
         });
         ui.add_space(2.0);
@@ -1681,6 +1696,22 @@ impl GuiApp {
     pub(crate) fn profile_count(&self) -> crate::profile_presets::ProfileCount {
         match self.board() {
             Some(board) => {
+                // O bloco do modelo manda: o registro resolve o par para cinco
+                // modelos, e cada um declara o seu profileCount. O HE65 V2
+                // declara 3, então a régua não oferece um quarto perfil que a
+                // placa não tem.
+                if let Some(limits) =
+                    crate::model_limits::for_pair(board.vendor_id, board.product_id)
+                {
+                    return crate::profile_presets::ProfileCount {
+                        declared: vec![limits.profile_count],
+                        count: limits.profile_count,
+                        reason: format!(
+                            "o modelo publica {} perfis onboard ({})",
+                            limits.profile_count, limits.source
+                        ),
+                    };
+                }
                 crate::profile_presets::profile_count_for_usb(board.vendor_id, board.product_id)
             }
             None => crate::profile_presets::profile_count_from_counts([]),
@@ -1810,67 +1841,51 @@ impl GuiApp {
                     });
             });
     }
-    /// The bottom card: what the selected board actually is, in the vendor
-    /// card's language — big name, a mint keyboard thumbnail, a model badge.
+    /// The bottom card: exactly what the vendor card shows — the device icon
+    /// and the model name. No badge, no HID list button, no claim of a
+    /// connection the app cannot prove: "conectado" only appears after the
+    /// board answered a read, and before that the line says "selecionado".
     pub(crate) fn device_card(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
         let board = self.board();
-        let (name, detail, _model, _usb) = match (&board, self.selection) {
-            (Some(board), _) => match board.model.split_once(" — ") {
-                Some((name, tail)) => (
-                    short_model(name),
-                    if self.debug {
-                        tail.to_string()
+        let answered = self.last_board_answer.is_some();
+        let (name, detail, icon) = match (&board, self.selection) {
+            (Some(board), _) => {
+                let name = short_model(board.model.split(" — ").next().unwrap_or(&board.model));
+                let detail = if self.debug {
+                    if answered {
+                        "conectado · a placa já respondeu uma leitura".to_string()
                     } else {
-                        "conectado".to_string()
-                    },
-                    short_model(name),
-                    board.usb(),
-                ),
-                None => (
-                    short_model(&board.model),
-                    if self.debug {
-                        board.family.clone()
-                    } else {
-                        "conectado".to_string()
-                    },
-                    short_model(&board.model),
-                    board.usb(),
-                ),
-            },
+                        "selecionado (HID) · nenhuma leitura ainda".to_string()
+                    }
+                } else if answered {
+                    "conectado".to_string()
+                } else {
+                    "selecionado (HID)".to_string()
+                };
+                let icon = if board.is_mouse() {
+                    Icon::Mouse
+                } else {
+                    Icon::Keyboard
+                };
+                (name, detail, icon)
+            }
             (None, Some(Selection::Demo)) => (
                 "HE65 V2".to_string(),
-                if self.debug {
-                    "captura real · nenhum HID aberto".to_string()
-                } else {
-                    "exemplo local".to_string()
-                },
-                "HE65 V2".to_string(),
-                "3151:5030".to_string(),
+                "exemplo local".to_string(),
+                Icon::Keyboard,
             ),
             (None, Some(Selection::MouseDemo)) => (
                 "CH585".to_string(),
-                if self.debug {
-                    "fixture · valores de exemplo".to_string()
-                } else {
-                    "exemplo local".to_string()
-                },
-                "CH585".to_string(),
-                "—".to_string(),
+                "exemplo local".to_string(),
+                Icon::Mouse,
             ),
             _ => (
                 "Nenhum".to_string(),
                 "nenhuma placa selecionada".to_string(),
-                "—".to_string(),
-                "—".to_string(),
+                Icon::Keyboard,
             ),
-        };
-        // The badge names the form factor, not the model a second time.
-        let badge = if board.as_ref().map(|b| b.is_mouse()).unwrap_or(false) {
-            "mouse"
-        } else {
-            "layout 65%"
         };
         egui::Frame::new()
             .fill(p.surface_inverse)
@@ -1878,11 +1893,11 @@ impl GuiApp {
             .corner_radius(theme.radius.md())
             .inner_margin(egui::Margin::same(12))
             .show(ui, |ui| {
-                ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                    ui.set_width(ui.available_width());
-                    // Big name on the left, the model badge and the mint mark
-                    // on one quiet line under the divider. Both lines truncate
-                    // instead of pushing the card past the 225 px rail.
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let (icon_rect, _) =
+                        ui.allocate_exact_size(Vec2::new(24.0, 24.0), Sense::hover());
+                    widgets::draw_icon(ui.painter(), icon, icon_rect, p.accent);
                     ui.vertical(|ui| {
                         ui.add(
                             egui::Label::new(
@@ -1904,65 +1919,6 @@ impl GuiApp {
                             .truncate(),
                         );
                     });
-                    ui.add_space(8.0);
-                    let (divider, _) = ui
-                        .allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-                    ui.painter()
-                        .rect_filled(divider, CornerRadius::ZERO, p.inverse_border);
-                    ui.add_space(6.0);
-                    // One quiet line: the model badge on the left, the mint
-                    // keyboard mark on the right. All the technical detail
-                    // (USB, interfaces, catalogue records) lives in Sobre.
-                    ui.horizontal(|ui| {
-                        let pill = Rect::from_min_size(
-                            ui.cursor().min,
-                            Vec2::new(
-                                widgets::estimate_width(badge, theme.type_scale.small) + 22.0,
-                                22.0,
-                            ),
-                        );
-                        ui.advance_cursor_after_rect(pill);
-                        ui.painter()
-                            .rect_filled(pill, CornerRadius::same(11), p.accent);
-                        ui.painter().text(
-                            pill.center(),
-                            Align2::CENTER_CENTER,
-                            badge,
-                            FontId::new(
-                                theme.type_scale.small,
-                                FontFamily::Name(theme.fonts.strong.into()),
-                            ),
-                            p.text,
-                        );
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let (thumb, _) =
-                                ui.allocate_exact_size(Vec2::new(34.0, 26.0), Sense::hover());
-                            widgets::draw_icon(ui.painter(), Icon::Keyboard, thumb, p.accent);
-                        });
-                    });
-                    ui.add_space(8.0);
-                    // Descoberta HID sem tela de conexão: a lista do que a
-                    // camada de sessão já enumerou, com par e família. The
-                    // button is measured to the card's inner width, so the
-                    // text can never push the card past the rail.
-                    if ui
-                        .add_sized(
-                            [ui.available_width(), 26.0],
-                            egui::Button::new(
-                                RichText::new(format!("Dispositivos HID ({})…", self.boards.len()))
-                                    .size(theme.type_scale.small),
-                            )
-                            .fill(p.surface)
-                            .stroke(Stroke::new(1.0_f32, p.inverse_border)),
-                        )
-                        .on_hover_text(
-                            "lista o que o HID enumerou: par, família e modelo; selecionar não \
-                             abre IO nem lê página",
-                        )
-                        .clicked()
-                    {
-                        self.discovery_open = true;
-                    }
                 });
             });
     }
@@ -2445,8 +2401,13 @@ impl eframe::App for GuiApp {
         // layer owns the pointer for the frame, so nothing behind it is clicked.
         self.window_size_dialog(ctx);
         self.pause_inactive_raw_tests();
-        self.nav_panel(ctx);
-        self.more_menu(ctx);
+        // A tela de boas-vindas é o splash de tela cheia do original: sem
+        // sidebar, sem barra "Mais" e sem rodapé de status nesse estado.
+        let welcome = self.welcome_open;
+        if !welcome {
+            self.nav_panel(ctx);
+            self.more_menu(ctx);
+        }
 
         let theme = self.theme;
         // One borderless line at the very foot of the content area — the old
@@ -2463,23 +2424,49 @@ impl eframe::App for GuiApp {
                 top: 0,
                 bottom: 4,
             });
-        egui::TopBottomPanel::bottom("rodape")
-            .exact_height(30.0)
-            .frame(footer_frame)
-            .show(ctx, |ui| self.inline_status(ui));
+        if !welcome {
+            // O rodapé de Ajustes, com "Restaurar padrões de fábrica" no canto
+            // direito, como o original: fica fixo, não no fim de uma rolagem.
+            if self.tab == Tab::Settings {
+                egui::TopBottomPanel::bottom("ajustes-rodape")
+                    .exact_height(40.0)
+                    .frame(
+                        egui::Frame::new()
+                            .fill(theme.palette.app_bg)
+                            .inner_margin(egui::Margin {
+                                left: 16,
+                                right: 16,
+                                top: 4,
+                                bottom: 4,
+                            }),
+                    )
+                    .show(ctx, |ui| self.factory_reset_footer(ui));
+            }
+            egui::TopBottomPanel::bottom("rodape")
+                .exact_height(30.0)
+                .frame(footer_frame)
+                .show(ctx, |ui| self.inline_status(ui));
+        }
         let frame = egui::Frame::new()
-            .fill(if self.tab == Tab::Keymap {
+            .fill(if welcome {
+                // The search screen is one dark surface edge to edge.
+                theme.palette.surface_inverse
+            } else if self.tab == Tab::Keymap {
                 // The keyboard page sits on one white workspace, like the
                 // vendor app; the other sections keep the tinted shell.
                 theme.palette.surface
             } else {
                 theme.palette.app_bg
             })
-            .inner_margin(egui::Margin {
-                left: 16,
-                right: 16,
-                top: 10,
-                bottom: 8,
+            .inner_margin(if welcome {
+                egui::Margin::ZERO
+            } else {
+                egui::Margin {
+                    left: 16,
+                    right: 16,
+                    top: 10,
+                    bottom: 8,
+                }
             });
         egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
             if self.welcome_open {

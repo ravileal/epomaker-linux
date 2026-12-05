@@ -2,8 +2,27 @@
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use crate::model_limits::ModelLimits;
 use crate::profile_presets;
 use crate::qualitative;
+
+/// Teto do temporizador em minutos: o fio carrega segundos num u16 (65.535 s),
+/// então 1092 min é o maior valor que ainda cabe — e 0 significa "nunca".
+pub const SLEEP_MINUTES_MAX: u16 = u16::MAX / 60;
+
+/// O que o cartão `Upgrade` diz sobre o firmware: o modelo não publica uma
+/// leitura de versão, e nenhuma foi provada na bancada. A frase é a resposta,
+/// não um placeholder.
+pub const FIRMWARE_NOT_PUBLISHED: &str = "não publicado pelo modelo";
+/// Por que a linha de firmware não traz um número.
+pub const FIRMWARE_ABSENT_REASON: &str = "o modelo não publica uma leitura de versão de firmware e \
+     nenhuma foi provada na bancada; a linha não inventa um número";
+/// Por que `Verificar atualizações` está desabilitado.
+pub const UPDATE_CHECK_DISABLED: &str = "indisponível: este app não tem canal de atualização \
+     publicado — a versão é a que foi compilada";
+/// Por que `Atualizar firmware` está desabilitado.
+pub const FIRMWARE_UPGRADE_REFUSED: &str = "desabilitado por risco: um erro na gravação deixa a \
+     placa sem firmware (brick); nenhuma atualização foi provada";
 
 /// The four keyboard settings, loaded and drafted the same way as the mouse.
 #[derive(Clone, Debug)]
@@ -265,13 +284,13 @@ pub(crate) const SETTING_FIELDS: [SettingFieldSpec; 6] = [
     SettingFieldSpec {
         kind: settings::SettingKind::Profile,
         field: "perfil ativo",
-        range: "0..=7 (exibido 1..=8)",
+        range: "0..=7 (exibido 1..=perfis do modelo)",
         note: "perfil do keymap",
     },
     SettingFieldSpec {
         kind: settings::SettingKind::Debounce,
         field: "debounce",
-        range: "1..=255 ms",
+        range: "1..=255 ms · teto do modelo quando publicado",
         note: "tempo de debounce",
     },
     SettingFieldSpec {
@@ -1316,6 +1335,193 @@ impl GuiApp {
         }
     }
 
+    /// O cartão `Upgrade`: a versão deste build, a versão de firmware que a
+    /// placa publica (ou a ausência declarada) e os dois botões do original.
+    ///
+    /// Nenhum dos dois botões atualiza de verdade: o app não tem canal de
+    /// atualização, e um caminho de gravação de firmware errado deixa a placa
+    /// sem firmware. Os dois ficam desabilitados com o motivo à vista, ao lado
+    /// do botão, não só no tooltip.
+    pub(crate) fn upgrade_card(&mut self, ui: &mut egui::Ui, board: &BoardInfo) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let limits = crate::model_limits::for_pair(board.vendor_id, board.product_id);
+        widgets::card(
+            ui,
+            &theme,
+            "Upgrade",
+            Some("as versões que esta janela conhece e o que ela recusa atualizar"),
+            |ui| {
+                egui::Grid::new("settings-upgrade")
+                    .num_columns(3)
+                    .spacing([20.0, 8.0])
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new("Versão do app")
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                        ui.label(
+                            RichText::new(env!("CARGO_PKG_VERSION"))
+                                .family(FontFamily::Monospace)
+                                .size(theme.type_scale.mono)
+                                .color(p.text),
+                        );
+                        ui.label(
+                            RichText::new("somente leitura: é a versão deste build")
+                                .size(theme.type_scale.micro)
+                                .color(p.text_faint),
+                        );
+                        ui.end_row();
+                        ui.label(
+                            RichText::new("Versão de firmware")
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
+                        );
+                        ui.label(
+                            RichText::new(FIRMWARE_NOT_PUBLISHED)
+                                .size(theme.type_scale.small)
+                                .color(p.warn),
+                        );
+                        ui.label(
+                            RichText::new(FIRMWARE_ABSENT_REASON)
+                                .size(theme.type_scale.micro)
+                                .color(p.text_faint),
+                        );
+                        ui.end_row();
+                    });
+                ui.add_space(theme.spacing.xs);
+                // O motivo fica ao lado do botão, na mesma linha: um botão
+                // cinza sem explicação é o que a auditoria apontou.
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_enabled(false, egui::Button::new("Verificar atualizações"))
+                        .on_disabled_hover_text(UPDATE_CHECK_DISABLED);
+                    ui.label(
+                        RichText::new(UPDATE_CHECK_DISABLED)
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                    );
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_enabled(false, egui::Button::new("Atualizar firmware"))
+                        .on_disabled_hover_text(FIRMWARE_UPGRADE_REFUSED);
+                    ui.label(
+                        RichText::new(FIRMWARE_UPGRADE_REFUSED)
+                            .size(theme.type_scale.micro)
+                            .color(p.warn),
+                    );
+                });
+                if self.debug {
+                    ui.add_space(theme.spacing.xs);
+                    ui.label(
+                        RichText::new(format!(
+                            "modelo: {} · {} · perfis {} · debounce até {} ms",
+                            board.model,
+                            limits.map(|limits| limits.source).unwrap_or("bloco do modelo não tabelado"),
+                            self.profile_count().count,
+                            limits.map(|limits| limits.key_debounce_max).unwrap_or(255)
+                        ))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                    );
+                }
+            },
+        );
+    }
+
+    /// O cartão `Opções de inicialização`, movido do Sobre: os dois switches do
+    /// original, com rótulo curto à esquerda e o estado no próprio controle.
+    pub(crate) fn startup_card(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let system = &mut self.system;
+        let mut autostart = system.autostart;
+        let mut minimize = system.minimize_on_close;
+        let auto_tip = match &system.autostart_path {
+            Some(path) => format!(
+                "escreve/remove {} — um .desktop do usuário, nada mais",
+                path.display()
+            ),
+            None => "sem XDG_CONFIG_HOME nem HOME: não há onde escrever".to_string(),
+        };
+        let mut autostart_changed = false;
+        let mut minimize_changed = false;
+        widgets::card(
+            ui,
+            &theme,
+            "Opções de inicialização",
+            Some("valem para esta instalação; nada aqui grava no teclado"),
+            |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    autostart_changed =
+                        widgets::switch(ui, &theme, &mut autostart, "Iniciar com o sistema")
+                            .on_hover_text(auto_tip)
+                            .changed();
+                    ui.add_space(theme.spacing.xl);
+                    minimize_changed = widgets::switch(
+                        ui,
+                        &theme,
+                        &mut minimize,
+                        "Minimizar ao fechar, sem sair do programa",
+                    )
+                    .on_hover_text(crate::sysmenu::TRAY_ABSENT)
+                    .changed();
+                });
+                if self.system.save_error.is_some() || self.system.last.is_some() {
+                    ui.add_space(theme.spacing.xs);
+                }
+            },
+        );
+        if autostart_changed {
+            let _ = self.system.set_autostart(autostart);
+        }
+        if minimize_changed {
+            let _ = self.system.set_minimize_on_close(minimize);
+        }
+        if let Some(error) = &self.system.save_error {
+            ui.label(
+                RichText::new(format!("o switch não foi salvo: {error}"))
+                    .size(theme.type_scale.micro)
+                    .color(p.danger),
+            );
+        }
+        if let Some((ok, text)) = &self.system.last {
+            ui.label(
+                RichText::new(text)
+                    .size(theme.type_scale.micro)
+                    .color(if *ok { p.text_muted } else { p.danger }),
+            );
+        }
+    }
+
+    /// `Restaurar padrões de fábrica` no rodapé direito, como no original. O
+    /// botão abre a recusa medida — não grava nada no mapa nem na iluminação.
+    pub(crate) fn factory_reset_footer(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let debug = self.debug;
+        ui.add_space(theme.spacing.md);
+        let mut clicked = false;
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            clicked = ui
+                .button("Restaurar padrões de fábrica")
+                .on_hover_text(format!(
+                    "{} — {}",
+                    crate::sysmenu::factory_reset_refused(debug),
+                    crate::sysmenu::safe_reset_path(debug)
+                ))
+                .clicked();
+            ui.label(
+                RichText::new("recusado por decisão — o motivo abre no diálogo")
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
+            );
+        });
+        if clicked {
+            self.factory_reset_open = true;
+        }
+    }
+
     pub(crate) fn settings_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
@@ -1348,6 +1554,16 @@ impl GuiApp {
             ui.label(RichText::new("nenhuma placa selecionada").color(p.text_muted));
             return;
         };
+        // O cartão Upgrade e os dois switches da sessão abrem a aba, como no
+        // original: são leitura e preferência local, não escrita na placa, então
+        // não ficam atrás do switch "avançado".
+        // Como no original: Upgrade à esquerda, opções de inicialização à
+        // direita, na mesma faixa — a tabela de ajustes começa mais acima.
+        ui.columns(2, |cols| {
+            self.upgrade_card(&mut cols[0], &board);
+            self.startup_card(&mut cols[1]);
+        });
+        ui.add_space(theme.spacing.md);
         if board.is_mouse() {
             self.mouse_sleep_section(ui, &board);
             return;
@@ -1369,19 +1585,16 @@ impl GuiApp {
             return;
         };
         if !self.advanced {
-            ui.label(
-                RichText::new(
-                    "Esta tela está atrás do switch \"avançado\": nenhum frame de ajuste foi \
-                     provado em hardware. Marque-o no topo para ler, editar e escrever.",
-                )
-                .small()
-                .color(p.warn),
-            );
+            // A tabela lê e edita o rascunho sem o switch; o que fica atrás dele
+            // é a escrita, como no original, que abre a tela pronta.
+            ui.horizontal(|ui| {
+                widgets::pill(ui, &theme, "leitura apenas", PillTone::Muted)
+                    .on_hover_text(
+                        "a escrita de ajuste fica atrás do switch \"avançado\": nenhum frame \
+                         foi provado em hardware",
+                    );
+            });
             ui.add_space(6.0);
-            // A conexão continua visível: as leituras são GETs e a escrita diz
-            // por que está travada.
-            self.wireless_card(ui, &board, family);
-            return;
         }
 
         self.ensure_settings_view();
@@ -1391,7 +1604,8 @@ impl GuiApp {
         let mut read_clicked = false;
         let mut action: Option<SettingKnob> = None;
         let dry = self.dry_run || self.is_demo();
-        let can_write = view.read_any() && self.job.is_none();
+        // A leitura é livre; a escrita é o que fica atrás do switch.
+        let can_write = self.advanced && view.read_any() && self.job.is_none();
 
         ui.horizontal(|ui| {
             read_clicked = ui
@@ -1432,6 +1646,12 @@ impl GuiApp {
         let allowed_rates = self.cached_rates(board.vendor_id, board.product_id);
         let rate_supported = family == royuan_codec::Family::Gen2;
         let profile_total = self.profile_count().count;
+        // Os três limites que o bloco do modelo publica; sem bloco, a faixa
+        // larga do fornecedor continua valendo.
+        let limits = crate::model_limits::for_pair(board.vendor_id, board.product_id);
+        let debounce_max = limits.map(|limits| limits.key_debounce_max).unwrap_or(255);
+        let debounce_range = 1..=debounce_max.max(1);
+        let system_switch = limits.map(|limits| limits.system_switch).unwrap_or(true);
         // One row width map for the whole table: every cell caps itself, so the
         // opcode and the action button keep their column at 1440 and at 1024.
         let widths = settings_row_widths(ui.available_width(), self.debug);
@@ -1456,7 +1676,7 @@ impl GuiApp {
                         view.draft.profile =
                             (shown - 1).clamp(0, i32::from(profile_total) - 1) as u8;
                     }
-                    if profile_total >= 4 {
+                    if profile_total >= 3 {
                         if let Some(picked) = qualitative::buttons(
                             ui,
                             &qualitative::profile_scale_for(profile_total),
@@ -1477,21 +1697,33 @@ impl GuiApp {
                 );
                 ui.end_row();
 
-                // --- debounce
-                widths.label_cell(ui, "debounce", &view, &SettingKnob::Debounce(0));
+                // --- Key Response Time (debounce)
+                widths.label_cell(
+                    ui,
+                    "Key Response Time (debounce)",
+                    &view,
+                    &SettingKnob::Debounce(0),
+                );
                 widths.controls_cell(ui, |ui| {
                     ui.add(
                         egui::DragValue::new(&mut view.draft.debounce)
-                            .range(1..=255)
+                            .range(debounce_range.clone())
                             .speed(1)
                             .suffix(" ms"),
                     );
                     if let Some(picked) = qualitative::buttons(
                         ui,
-                        &qualitative::debounce_scale(),
+                        &qualitative::debounce_scale_for(debounce_max),
                         view.draft.debounce,
                     ) {
                         view.draft.debounce = picked;
+                    }
+                    if debounce_max < 255 {
+                        ui.label(
+                            RichText::new(format!("teto do modelo: {debounce_max} ms"))
+                                .size(theme.type_scale.micro)
+                                .color(p.text_faint),
+                        );
                     }
                 });
                 widths.opcode(ui, p.text_muted, "0x06 SET_DEBOUNCE");
@@ -1513,22 +1745,36 @@ impl GuiApp {
                     &SettingKnob::SleepTime(SleepTime::vendor_default()),
                 );
                 widths.controls_cell(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                    for (label, field) in [
-                        ("BT", &mut view.draft.sleep.time_bt),
-                        ("2.4G", &mut view.draft.sleep.time_24),
-                        ("repouso BT", &mut view.draft.sleep.deep_bt),
-                        ("repouso 2.4G", &mut view.draft.sleep.deep_24),
-                    ] {
-                        ui.label(RichText::new(label).small().color(p.text_muted));
-                        ui.add(
-                            egui::DragValue::new(field)
-                                .range(1..=65_535)
-                                .speed(1)
-                                .suffix(" min"),
-                        );
-                    }
-                    });
+                    // Dois pares por linha, cada rótulo colado ao seu campo:
+                    // o quarto par não cai sozinho na linha de baixo sem nome.
+                    let sleep = &mut view.draft.sleep;
+                    let pair = |ui: &mut egui::Ui, label: &str, field: &mut u16| {
+                        ui.horizontal(|ui| {
+                            ui.add_sized(
+                                [92.0, 18.0],
+                                egui::Label::new(
+                                    RichText::new(label).small().color(p.text_muted),
+                                )
+                                .truncate(),
+                            );
+                            ui.add_sized(
+                                [86.0, 20.0],
+                                egui::DragValue::new(field)
+                                    .range(0..=SLEEP_MINUTES_MAX)
+                                    .speed(1)
+                                    .suffix(" min"),
+                            );
+                        });
+                    };
+                    pair(ui, "BT (normal)", &mut sleep.time_bt);
+                    pair(ui, "2.4G (normal)", &mut sleep.time_24);
+                    pair(ui, "BT (repouso)", &mut sleep.deep_bt);
+                    pair(ui, "2.4G (repouso)", &mut sleep.deep_24);
+                    ui.label(
+                        RichText::new("0 = nunca dormir · faixa 0..=1092 min (65.535 s no fio)")
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
+                    );
                 });
                 widths.opcode(ui, p.text_muted, "0x11 SET_SLEEPTIME");
                 widths.write_cell(
@@ -1544,7 +1790,10 @@ impl GuiApp {
                 // --- auto OS
                 widths.label_cell(ui, "auto-OS", &view, &SettingKnob::AutoOs(false));
                 widths.controls_cell(ui, |ui| {
-                    ui.checkbox(&mut view.draft.auto_os, "ligado");
+                    let mut auto_os = view.draft.auto_os;
+                    if widgets::switch(ui, &theme, &mut auto_os, "ligado").changed() {
+                        view.draft.auto_os = auto_os;
+                    }
                 });
                 widths.opcode(ui, p.text_muted, "0x17 SET_AUTOOS");
                 widths.write_cell(
@@ -1565,17 +1814,29 @@ impl GuiApp {
                     &SettingKnob::KbOption(settings::default_kboption()),
                 );
                 widths.controls_cell(ui, |ui| {
+                    // "System" é o nome do fornecedor; o nosso vai entre
+                    // parênteses. A troca por software só existe se o bloco do
+                    // modelo a declarar — o HE65 V2 troca pelo atalho Fn.
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new("SO").small().color(p.text_muted));
-                        for (os, text) in [
-                            (Os::Win, "Win"),
-                            (Os::Mac, "Mac"),
-                            (Os::Ios, "iOS"),
-                            (Os::Android, "Android"),
-                        ] {
-                            ui.selectable_value(&mut view.draft.kboption.system, os, text);
-                        }
+                        ui.label(RichText::new("System (SO)").small().color(p.text_muted));
+                        ui.add_enabled_ui(system_switch, |ui| {
+                            for (os, text) in [
+                                (Os::Win, "Win"),
+                                (Os::Mac, "Mac"),
+                                (Os::Ios, "iOS"),
+                                (Os::Android, "Android"),
+                            ] {
+                                ui.selectable_value(&mut view.draft.kboption.system, os, text);
+                            }
+                        });
                     });
+                    if !system_switch {
+                        ui.label(
+                            RichText::new(ModelLimits::SYSTEM_SWITCH_PHYSICAL_HINT)
+                                .size(theme.type_scale.micro)
+                                .color(p.warn),
+                        );
+                    }
                     ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new("Fn").small().color(p.text_muted));
                         ui.add(
@@ -1615,7 +1876,7 @@ impl GuiApp {
                     let candidate = view.draft.rate.or_else(|| allowed_rates.first().copied());
                     widths.label_cell(
                         ui,
-                        "report rate do teclado (Keyboard report rate)",
+                        "Polling Rate (report rate do teclado)",
                         &view,
                         &SettingKnob::ReportRate(
                             candidate.unwrap_or(royuan_codec::read::ReportRate::Hz1000),
@@ -1673,7 +1934,7 @@ impl GuiApp {
                     // row says so instead of hiding the field.
                     widths.label_cell(
                         ui,
-                        "report rate do teclado (Keyboard report rate)",
+                        "Polling Rate (report rate do teclado)",
                         &view,
                         &SettingKnob::ReportRate(royuan_codec::read::ReportRate::Hz1000),
                     );
@@ -2213,6 +2474,57 @@ mod row_width_tests {
                 widths.label
             );
         }
+    }
+
+    /// O cartão Upgrade nomeia a ausência do firmware e o risco do OTA; nada
+    /// aqui promete uma atualização que não existe.
+    #[test]
+    fn the_upgrade_card_declares_the_absent_firmware_and_the_brick_risk() {
+        assert_eq!(FIRMWARE_NOT_PUBLISHED, "não publicado pelo modelo");
+        assert!(FIRMWARE_ABSENT_REASON.contains("não publica"));
+        assert!(UPDATE_CHECK_DISABLED.contains("canal de atualização"));
+        assert!(FIRMWARE_UPGRADE_REFUSED.contains("brick"));
+        // Texto de produto: nem opcode, nem vocabulário de protocolo.
+        for text in [
+            FIRMWARE_NOT_PUBLISHED,
+            FIRMWARE_ABSENT_REASON,
+            UPDATE_CHECK_DISABLED,
+            FIRMWARE_UPGRADE_REFUSED,
+        ] {
+            assert!(!text.contains("0x"), "{text}");
+            assert!(!text.to_lowercase().contains("frame"), "{text}");
+            assert!(!text.contains("workspace"), "{text}");
+            assert!(!text.contains("DESIGN.md"), "{text}");
+        }
+    }
+
+    /// O teto do sleep em minutos cabe nos 65.535 s que o fio carrega, e o 0
+    /// continua significando "nunca dormir".
+    #[test]
+    fn the_sleep_row_caps_at_the_seconds_the_wire_can_carry() {
+        assert_eq!(SLEEP_MINUTES_MAX, 1092);
+        assert!(u32::from(SLEEP_MINUTES_MAX) * 60 <= u32::from(u16::MAX));
+        assert!(
+            (u32::from(SLEEP_MINUTES_MAX) + 1) * 60 > u32::from(u16::MAX),
+            "1092 é o maior minuto que ainda cabe"
+        );
+    }
+
+    /// O debounce usa o teto do bloco do modelo, e os atalhos ficam dentro
+    /// dele: "Alta" nunca pede 20 ms num modelo que aceita 10.
+    #[test]
+    fn the_debounce_ceiling_comes_from_the_model_block() {
+        let limits = crate::model_limits::for_pair(0x3151, 0x5030).expect("HE65 V2");
+        assert_eq!(limits.debounce_range(), 1..=10);
+        let scale = crate::qualitative::debounce_scale_for(limits.key_debounce_max);
+        for point in &scale.points {
+            assert!(
+                limits.debounce_range().contains(&point.value),
+                "atalho {} fora de 1..=10",
+                point.value
+            );
+        }
+        assert_eq!(scale.pick(crate::qualitative::Level::High), 10);
     }
 
     /// A collapsed or absurd width must not produce negative cells.

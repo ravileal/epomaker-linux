@@ -584,14 +584,142 @@ pub fn set_timing(frames: usize, delay_ms: u8) -> SetTiming {
     SetTiming { frames, delay_ms }
 }
 
-/// Published geometries, exactly the codec presets. 320×172 appears twice;
-/// the keyboard preset (50 frames) wins, like the CLI does.
-pub const PANELS: [ScreenPanel; 4] = [
-    ScreenPanel::KEYBOARD_320X172,
-    ScreenPanel::KEYBOARD_240X240,
-    ScreenPanel::KEYBOARD_394X142,
-    ScreenPanel::HIT_320X172,
+/// One published panel: the geometry the catalogue publishes plus the limits
+/// the vendor config attaches to that class.
+///
+/// Sources: `re/vendor/index-DOA6YhL7.js:73` (geometries and frame caps) and
+/// `:81` (the LCD class: `minFrameDelay:20`, `maxFrameDelay:1000`,
+/// `isSupportPerFrameDelay:false`). The limits are per class, never inferred
+/// from the image size: a 240×135 board is LCD-limited even if the file is
+/// smaller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PanelProfile {
+    pub panel: ScreenPanel,
+    /// Smallest delay the class accepts, in ms (`minFrameDelay`).
+    pub min_delay_ms: u16,
+    /// Largest delay the class publishes, in ms (`maxFrameDelay`).
+    pub max_delay_ms: u16,
+    /// Delay a new frame is born with (`oledDefaultFrameDelay`, 50 default).
+    pub default_delay_ms: u8,
+    /// `isSupportPerFrameDelay`: when false, the whole set shares one delay.
+    pub per_frame_delay: bool,
+    /// What the vendor calls this class ("OLED" / "LCD").
+    pub class: &'static str,
+}
+
+/// The published panels, in the order the vendor lists them.
+pub const PANEL_PROFILES: [PanelProfile; 10] = [
+    PanelProfile {
+        panel: ScreenPanel::KEYBOARD_320X172,
+        min_delay_ms: 1,
+        max_delay_ms: 255,
+        default_delay_ms: 50,
+        per_frame_delay: true,
+        class: "OLED",
+    },
+    PanelProfile {
+        panel: ScreenPanel::HIT_320X172,
+        min_delay_ms: 1,
+        max_delay_ms: 255,
+        default_delay_ms: 50,
+        per_frame_delay: true,
+        class: "OLED",
+    },
+    PanelProfile {
+        panel: ScreenPanel::PANEL_320X170,
+        min_delay_ms: 1,
+        max_delay_ms: 255,
+        default_delay_ms: 50,
+        per_frame_delay: true,
+        class: "OLED",
+    },
+    PanelProfile {
+        panel: ScreenPanel::PANEL_160X96,
+        min_delay_ms: 1,
+        max_delay_ms: 255,
+        default_delay_ms: 50,
+        per_frame_delay: true,
+        class: "OLED",
+    },
+    PanelProfile {
+        panel: ScreenPanel::PANEL_96X160,
+        min_delay_ms: 1,
+        max_delay_ms: 255,
+        default_delay_ms: 50,
+        per_frame_delay: true,
+        class: "OLED",
+    },
+    PanelProfile {
+        panel: ScreenPanel::PANEL_240X135,
+        min_delay_ms: 20,
+        max_delay_ms: 1000,
+        default_delay_ms: 100,
+        per_frame_delay: false,
+        class: "LCD",
+    },
+    PanelProfile {
+        panel: ScreenPanel::PANEL_240X136,
+        min_delay_ms: 20,
+        max_delay_ms: 1000,
+        default_delay_ms: 100,
+        per_frame_delay: false,
+        class: "LCD",
+    },
+    PanelProfile {
+        panel: ScreenPanel::PANEL_320X240,
+        min_delay_ms: 20,
+        max_delay_ms: 1000,
+        default_delay_ms: 100,
+        per_frame_delay: false,
+        class: "LCD",
+    },
+    PanelProfile {
+        panel: ScreenPanel::KEYBOARD_394X142,
+        min_delay_ms: 1,
+        max_delay_ms: 255,
+        default_delay_ms: 50,
+        per_frame_delay: true,
+        class: "OLED",
+    },
+    PanelProfile {
+        panel: ScreenPanel::KEYBOARD_240X240,
+        min_delay_ms: 1,
+        max_delay_ms: 255,
+        default_delay_ms: 50,
+        per_frame_delay: true,
+        class: "OLED",
+    },
 ];
+
+/// Highest delay the `0x25` header byte can carry.
+///
+/// The vendor validates `delay` against `maxFrameDelay` (up to 1000 ms on the
+/// LCD class) and then writes it into `n[3]` of the chunk header
+/// (`re/vendor/bundle.pretty.js:43592`), which truncates above 255. Until the
+/// 16-bit field is proven, the wire ceiling is this byte and the tab says so.
+pub const WIRE_DELAY_MAX_MS: u16 = 255;
+
+/// The profile for a geometry, refusing anything the catalogue does not publish.
+pub fn profile_for(width: u32, height: u32) -> Result<PanelProfile, String> {
+    let (Ok(width), Ok(height)) = (u16::try_from(width), u16::try_from(height)) else {
+        return Err(format!(
+            "{width}x{height}: dimensões fora do contrato de tela \
+             (320x172, 320x170, 240x240, 240x135, 240x136, 320x240, 160x96, \
+             96x160 ou 394x142); nada foi enviado"
+        ));
+    };
+    PANEL_PROFILES
+        .iter()
+        .find(|profile| profile.panel.width == width && profile.panel.height == height)
+        .copied()
+        .ok_or_else(|| {
+            format!(
+                "{width}x{height}: o contrato do codec não publica essa geometria \
+                 (320x172, 320x170, 240x240, 240x135, 240x136, 320x240, 160x96, \
+                 96x160, 394x142); nada foi enviado"
+            )
+        })
+}
 
 /// Pages one frame occupies: `ceil(width * height * bpp / 56)`.
 pub fn pages_for(panel: ScreenPanel, format: PixelFormat) -> usize {
@@ -601,30 +729,135 @@ pub fn pages_for(panel: ScreenPanel, format: PixelFormat) -> usize {
 /// Resolve a panel from an image's pixel size. Anything outside the published
 /// geometries is refused before a single HID byte exists.
 pub fn panel_for(width: u32, height: u32) -> Result<ScreenPanel, String> {
-    let (Ok(width), Ok(height)) = (u16::try_from(width), u16::try_from(height)) else {
-        return Err(format!(
-            "{width}x{height}: dimensões fora do contrato de tela \
-             (320x172, 240x240 ou 394x142); nada foi enviado"
-        ));
-    };
-    PANELS
+    profile_for(width, height).map(|profile| profile.panel)
+}
+
+/// The profile of a panel already resolved (used by the cards to show the
+/// class limits without re-reading the catalogue).
+pub fn profile_of(panel: ScreenPanel) -> Option<PanelProfile> {
+    PANEL_PROFILES
         .iter()
-        .find(|panel| panel.width == width && panel.height == height)
-        .copied()
-        .map(|panel| {
-            if panel.width == 320 && panel.height == 172 {
-                ScreenPanel::KEYBOARD_320X172
-            } else {
-                panel
-            }
+        .find(|profile| {
+            profile.panel.width == panel.width
+                && profile.panel.height == panel.height
+                && profile.panel.max_frames == panel.max_frames
         })
-        .ok_or_else(|| {
-            format!(
-                "{width}x{height}: o contrato do codec só aceita 320x172, 240x240 ou \
-                 394x142; nada foi enviado"
-            )
+        .copied()
+        .or_else(|| {
+            // 320×172 has two presets; the keyboard one is what `panel_for`
+            // resolves, so the class limits of that geometry are the same.
+            PANEL_PROFILES
+                .iter()
+                .find(|profile| {
+                    profile.panel.width == panel.width && profile.panel.height == panel.height
+                })
+                .copied()
         })
 }
+
+/// The delay bounds a frame of this panel may carry on the wire, already
+/// clamped to the byte: `(max(min, 1), min(max, 255))`.
+pub fn delay_bounds(profile: PanelProfile) -> (u8, u8) {
+    let min = profile.min_delay_ms.clamp(1, u16::from(u8::MAX)) as u8;
+    let max = profile.max_delay_ms.min(WIRE_DELAY_MAX_MS).max(u16::from(min)) as u8;
+    (min, max)
+}
+
+/// Why a published maximum cannot be written, for the line under the field.
+///
+/// `None` on classes whose max fits the byte. The text names the panel range,
+/// the byte ceiling and that the 16-bit field is pending proof — the tab must
+/// not imply a 1000 ms frame will be sent.
+pub fn delay_ceiling_note(profile: PanelProfile) -> Option<String> {
+    if profile.max_delay_ms <= WIRE_DELAY_MAX_MS {
+        return None;
+    }
+    Some(format!(
+        "faixa publicada do painel: {}..={} ms · o byte do cabeçalho 0x25 leva 1..={} ms; \
+         acima disso fica pendente de prova (o fornecedor valida até {} ms e trunca o byte) \
+         — nada acima de {} ms é enviado",
+        profile.min_delay_ms,
+        profile.max_delay_ms,
+        WIRE_DELAY_MAX_MS,
+        profile.max_delay_ms,
+        WIRE_DELAY_MAX_MS
+    ))
+}
+
+/// The truncation line: how many frames the published cap keeps and how many
+/// are dropped, in the operator's language.
+pub fn truncate_note(total: usize, cap: u16) -> String {
+    let kept = total.min(usize::from(cap));
+    let dropped = total.saturating_sub(kept);
+    if dropped == 0 {
+        format!("{total} quadro(s): dentro do teto de {cap}")
+    } else {
+        format!(
+            "{total} quadros passam do teto de {cap}: enviar os {kept} primeiros descarta \
+             {dropped} quadro(s)"
+        )
+    }
+}
+
+/// Why the layer selector exists but the layer does not travel yet.
+///
+/// The `0x25` chunk header has no layer byte: the vendor sends `layerIndex - 1`
+/// as the last byte of the `0xA5` partial-update request
+/// (`re/vendor/index-DOA6YhL7.js`, `f.push(c-1)`), which this app does not send.
+/// The selector therefore records the choice and the card prints this reason
+/// instead of implying a write to layer N.
+pub const LAYER_WIRE_NOTE: &str = "A camada escolhida fica no plano, mas ainda não viaja no \
+     fio: os blocos de imagem não carregam a camada. O fornecedor manda o índice junto da \
+     atualização por região, que esta versão não envia — então o envio não escolhe camada e \
+     fica limitado à camada ativa até a prova desse caminho.";
+
+/// The same limit with the opcodes, for the debug gate only.
+pub const LAYER_WIRE_NOTE_DEBUG: &str = "A camada escolhida fica no plano, mas ainda não viaja \
+     no fio: os blocos 0x25 não têm byte de camada. O fornecedor manda layerIndex-1 no frame \
+     0xA5 de atualização por região, que esta versão não envia.";
+
+/// The layer limit, with opcodes only when the gate is on.
+pub fn layer_wire_note(debug: bool) -> &'static str {
+    if debug {
+        LAYER_WIRE_NOTE_DEBUG
+    } else {
+        LAYER_WIRE_NOTE
+    }
+}
+
+/// Whether the resolution is one the codec publishes (the selector/card tests
+/// use it; the plan functions enforce it again before writing).
+pub fn frame_delay_supported(panel: ScreenPanel, delay_ms: u8) -> bool {
+    profile_of(panel).is_none_or(|profile| {
+        let (min, max) = delay_bounds(profile);
+        (min..=max).contains(&delay_ms)
+    })
+}
+
+/// Refuse a delay outside the panel's published class range. `animated` allows
+/// 0 for a single static frame, as `static_image` does.
+pub fn check_frame_delay(
+    panel: ScreenPanel,
+    delay_ms: u8,
+    animated: bool,
+) -> Result<(), String> {
+    if !animated && delay_ms == 0 {
+        return Ok(());
+    }
+    let Some(profile) = profile_of(panel) else {
+        return Ok(());
+    };
+    let (min, max) = delay_bounds(profile);
+    if delay_ms < min || delay_ms > max {
+        return Err(format!(
+            "atraso {delay_ms} ms fora da faixa do painel {}×{} (classe {}, {min}..={max} ms); \
+             nada foi enviado",
+            panel.width, panel.height, profile.class
+        ));
+    }
+    Ok(())
+}
+
 
 /// Check a packed pixel buffer against the panel contract.
 pub fn validate_payload(
@@ -938,6 +1171,31 @@ pub fn plan_for_pixels(
     origin: String,
     dry_run: bool,
 ) -> Result<ScreenPlan, String> {
+    plan_for_pixels_on_layer(
+        vendor_id, product_id, model, width, height, rgb, format, 1, origin, dry_run,
+    )
+}
+
+/// [`plan_for_pixels`] writing to an explicit 1-based layer.
+///
+/// The layer is validated against the panel (`1..=layers`) and stored on the
+/// [`ScreenImage`], so the confirmation dialog names it. The `0x25` chunk header
+/// carries no layer byte — the vendor sends `layerIndex - 1` inside the `0xA5`
+/// partial-update frame, which this app does not send yet, so
+/// [`layer_wire_note`] states that limit next to the selector.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_for_pixels_on_layer(
+    vendor_id: u16,
+    product_id: u16,
+    model: &str,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+    format: PixelFormat,
+    layer: u8,
+    origin: String,
+    dry_run: bool,
+) -> Result<ScreenPlan, String> {
     let panel = panel_for(width, height)?;
     let expected_rgb = rgb_buffer_len(width, height).map_err(|error| error.to_string())?;
     if rgb.len() != expected_rgb {
@@ -948,12 +1206,12 @@ pub fn plan_for_pixels(
     }
     let payload = pack(rgb, format);
     validate_payload(panel, format, payload.len())?;
-    let image = ScreenImage::static_image(panel, format, 1, payload)
+    let image = ScreenImage::static_image(panel, format, layer, payload)
         .map_err(|error| format!("codec recusou a imagem: {error}"))?;
     let packets = image.encode().map_err(|error| error.to_string())?;
     Ok(assemble(
         ScreenKind::Image,
-        format!("imagem estática {width}x{height}"),
+        format!("imagem estática {width}x{height} · camada {layer} de {}", panel.layers),
         vendor_id,
         product_id,
         model,
@@ -980,6 +1238,26 @@ pub fn plan_for_frames(
     height: u32,
     frames: &[(Vec<u8>, u8)],
     format: PixelFormat,
+    origin: String,
+    dry_run: bool,
+) -> Result<ScreenPlan, String> {
+    plan_for_frames_on_layer(
+        vendor_id, product_id, model, width, height, frames, format, 1, origin, dry_run,
+    )
+}
+
+/// [`plan_for_frames`] writing to an explicit 1-based layer, with the panel's
+/// own delay floor enforced.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_for_frames_on_layer(
+    vendor_id: u16,
+    product_id: u16,
+    model: &str,
+    width: u32,
+    height: u32,
+    frames: &[(Vec<u8>, u8)],
+    format: PixelFormat,
+    layer: u8,
     origin: String,
     dry_run: bool,
 ) -> Result<ScreenPlan, String> {
@@ -1011,6 +1289,7 @@ pub fn plan_for_frames(
                 "quadro {index}: atraso 0 ms no fio significa imagem estática; use 1..=255"
             ));
         }
+        check_frame_delay(panel, *delay_ms, frames.len() > 1)?;
         let payload = pack(rgb, format);
         validate_payload(panel, format, payload.len())?;
         built.push(ScreenFrame {
@@ -1024,10 +1303,10 @@ pub fn plan_for_frames(
     // não existe — e o plano diz isso em vez de mandar um delay inventado.
     let image = if built.len() == 1 {
         let frame = built.pop().expect("um quadro");
-        ScreenImage::static_image(panel, format, 1, frame.pixels)
+        ScreenImage::static_image(panel, format, layer, frame.pixels)
             .map_err(|error| format!("codec recusou a imagem: {error}"))?
     } else {
-        ScreenImage::animation(panel, format, 1, built)
+        ScreenImage::animation(panel, format, layer, built)
             .map_err(|error| format!("codec recusou a animação: {error}"))?
     };
     let packets = image.encode().map_err(|error| error.to_string())?;
@@ -1156,12 +1435,42 @@ pub fn plan_for_animation_with(
     dry_run: bool,
     control: Control<'_>,
 ) -> Result<(ScreenPlan, Vec<PathBuf>), PlanError> {
+    plan_for_animation_with_on_layer(
+        vendor_id, product_id, model, dir, format, delay_ms, 1, None, dry_run, control,
+    )
+}
+
+/// [`plan_for_animation_with`] with an explicit layer and an optional frame
+/// cap: `limit` keeps the first N files and the plan headline says so, which is
+/// the truncation the operator asked for after the "passa do teto" warning.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_for_animation_with_on_layer(
+    vendor_id: u16,
+    product_id: u16,
+    model: &str,
+    dir: &Path,
+    format: PixelFormat,
+    delay_ms: u8,
+    layer: u8,
+    limit: Option<usize>,
+    dry_run: bool,
+    control: Control<'_>,
+) -> Result<(ScreenPlan, Vec<PathBuf>), PlanError> {
     if delay_ms == 0 {
         return Err(PlanError::Refused(
             "delay 0 ms: o byte 3 usa 0 para imagem estática; use 1..=255 na animação".to_string(),
         ));
     }
-    let files = animation_files(dir)?;
+    let mut files = animation_files(dir)?;
+    let listed = files.len();
+    if let Some(limit) = limit {
+        files.truncate(limit);
+    }
+    if files.is_empty() {
+        return Err(PlanError::Refused(
+            "o teto de quadros deixaria o conjunto vazio; nada foi enviado".to_string(),
+        ));
+    }
     let total = files.len();
     let mut frames = Vec::with_capacity(total);
     let mut panel: Option<ScreenPanel> = None;
@@ -1193,6 +1502,7 @@ pub fn plan_for_animation_with(
         }
         let payload = pack(&loaded.rgb, format);
         validate_payload(frame_panel, format, payload.len()).map_err(PlanError::Refused)?;
+        check_frame_delay(frame_panel, delay_ms, true).map_err(PlanError::Refused)?;
         frames.push(ScreenFrame {
             pixels: payload,
             delay_ms,
@@ -1212,14 +1522,28 @@ pub fn plan_for_animation_with(
     if control.cancelled() {
         return Err(PlanError::Canceled);
     }
-    let image = ScreenImage::animation(panel, format, 1, frames)
+    let image = ScreenImage::animation(panel, format, layer, frames)
         .map_err(|error| PlanError::Refused(format!("codec recusou a animação: {error}")))?;
     let packets = image
         .encode()
         .map_err(|error| PlanError::Refused(error.to_string()))?;
+    let headline = if listed > image.frames.len() {
+        format!(
+            "animação de {} quadros · truncada de {listed} pelo teto de {} · camada {layer} de {}",
+            image.frames.len(),
+            panel.max_frames,
+            panel.layers
+        )
+    } else {
+        format!(
+            "animação de {} quadros · camada {layer} de {}",
+            image.frames.len(),
+            panel.layers
+        )
+    };
     let plan = assemble(
         ScreenKind::Animation,
-        format!("animação de {} quadros", image.frames.len()),
+        headline,
         vendor_id,
         product_id,
         model,
@@ -1600,6 +1924,47 @@ pub fn run_plan_with(
     })
 }
 
+/// One read of the panel's own byte, the vendor's `readScreenByte`: one
+/// request, one reply, no write. The reply must echo the opcode and must not be
+/// the request played back (see [`sonix_codec::screen::decode_screen_reply`]).
+fn read_screen_byte(
+    vendor_id: u16,
+    product_id: u16,
+    packet: [u8; REPORT_LEN],
+) -> Result<u8, String> {
+    let mut sink = HidSink::open(vendor_id, product_id)?;
+    sink.send(&packet)?;
+    let reply = sink.recv()?;
+    sonix_codec::screen::decode_screen_reply(&reply, &packet)
+        .map_err(|error| format!("leitura 0x{:02X}: {error}", packet[0]))
+}
+
+/// Read the panel language (`0xA7`). Read-only.
+pub fn read_screen_language(vendor_id: u16, product_id: u16) -> Result<ScreenLanguage, String> {
+    let reply = read_screen_byte(
+        vendor_id,
+        product_id,
+        sonix_codec::screen::language_query_packet(),
+    )?;
+    ScreenLanguage::from_code(reply)
+        .map_err(|error| format!("idioma devolvido pela tela: {error}"))
+}
+
+/// Read the panel brightness (`0xAE`), 0..=100. Read-only.
+pub fn read_screen_brightness(vendor_id: u16, product_id: u16) -> Result<u8, String> {
+    let level = read_screen_byte(
+        vendor_id,
+        product_id,
+        sonix_codec::screen::brightness_query_packet(),
+    )?;
+    if level > MAX_BRIGHTNESS {
+        return Err(format!(
+            "brilho devolvido pela tela: {level} fora de 0..={MAX_BRIGHTNESS}"
+        ));
+    }
+    Ok(level)
+}
+
 /// The `--plan` text the CLI would print, rebuilt from the same packets. The
 /// tab shows it in a scroll area so the operator can compare with
 /// `epomaker screen … --plan`.
@@ -1689,13 +2054,16 @@ mod tests {
         assert_eq!(plan.packets[2_948][6], (165_120usize - 2_948 * 56) as u8);
     }
 
-    /// Anything outside the three published geometries is refused with a
-    /// message that says nothing was sent.
+    /// Anything outside the published geometries is refused with a message
+    /// that says nothing was sent; the newly published LCD/OLED sizes resolve.
     #[test]
     fn tamanho_fora_do_contrato_e_recusado_antes_de_qualquer_byte() {
-        for (width, height) in [(300u32, 200u32), (320, 240), (0, 0), (500, 500)] {
+        for (width, height) in [(300u32, 200u32), (0, 0), (500, 500)] {
             let error = panel_for(width, height).expect_err("deveria recusar");
             assert!(error.contains("nada foi enviado"), "{error}");
+        }
+        for (width, height) in [(320u32, 170u32), (240, 135), (320, 240), (160, 96)] {
+            assert!(panel_for(width, height).is_ok(), "{width}x{height} publicado");
         }
         let panel = panel_for(320, 172).expect("preset");
         let short = validate_payload(panel, PixelFormat::Rgb565, 100).expect_err("curto demais");
@@ -2432,5 +2800,67 @@ mod gif_and_frame_tests {
         assert!(plan_for_frames(0x3151, 0x5002, "RT85", 320, 172, &zero, PixelFormat::Rgb565, "x".into(), true).is_err());
         let short = vec![(vec![0u8; 10], 40u8)];
         assert!(plan_for_frames(0x3151, 0x5002, "RT85", 320, 172, &short, PixelFormat::Rgb565, "x".into(), true).is_err());
+    }
+
+    #[test]
+    fn every_published_panel_resolves_with_its_class_limits() {
+        for (width, height, frames, layers, per_frame, max_delay) in [
+            (320u32, 172u32, 50u16, 5u8, true, 255u16),
+            (320, 170, 250, 1, true, 255),
+            (240, 135, 40, 3, false, 1000),
+            (240, 136, 40, 3, false, 1000),
+            (320, 240, 40, 3, false, 1000),
+            (160, 96, 250, 1, true, 255),
+            (96, 160, 80, 1, true, 255),
+            (240, 240, 50, 5, true, 255),
+            (394, 142, 50, 5, true, 255),
+        ] {
+            let profile = profile_for(width, height).unwrap_or_else(|error| panic!("{width}x{height}: {error}"));
+            assert_eq!(profile.panel.max_frames, frames, "{width}x{height}");
+            assert_eq!(profile.panel.layers, layers, "{width}x{height}");
+            assert_eq!(profile.per_frame_delay, per_frame, "{width}x{height}");
+            assert_eq!(profile.max_delay_ms, max_delay, "{width}x{height}");
+        }
+        // Um tamanho fora do contrato continua sendo recusado, com o nome.
+        let error = profile_for(300, 200).unwrap_err();
+        assert!(error.contains("300x200"), "{error}");
+        assert!(error.contains("nada foi enviado"), "{error}");
+    }
+
+    #[test]
+    fn the_lcd_class_publishes_1000_ms_but_the_wire_byte_caps_at_255() {
+        let lcd = profile_for(240, 135).expect("painel LCD");
+        assert_eq!(delay_bounds(lcd), (20, 255));
+        let note = delay_ceiling_note(lcd).expect("nota do teto");
+        assert!(note.contains("20..=1000"), "{note}");
+        assert!(note.contains("1..=255"), "{note}");
+        assert!(note.contains("pendente de prova"), "{note}");
+        // A classe OLED cabe no byte: sem nota.
+        assert!(delay_ceiling_note(profile_for(320, 172).unwrap()).is_none());
+        // A faixa prende o mínimo do painel e recusa abaixo dele.
+        let panel = panel_for(240, 135).unwrap();
+        assert!(check_frame_delay(panel, 10, true).is_err());
+        assert!(check_frame_delay(panel, 20, true).is_ok());
+        assert!(check_frame_delay(panel, 0, false).is_ok());
+    }
+
+    #[test]
+    fn the_truncation_line_says_how_many_frames_go_out() {
+        let note = truncate_note(300, 250);
+        assert!(note.contains("300 quadros"), "{note}");
+        assert!(note.contains("250 primeiros"), "{note}");
+        assert!(note.contains("50 quadro"), "{note}");
+        let inside = truncate_note(10, 50);
+        assert!(inside.contains("dentro do teto"), "{inside}");
+    }
+
+    #[test]
+    fn the_plan_carries_the_chosen_layer_and_refuses_it_above_the_panel() {
+        let rgb = vec![0u8; 320 * 172 * 3];
+        let plan = plan_for_pixels_on_layer(0x3151, 0x5030, "HE65 V2", 320, 172, &rgb, PixelFormat::Rgb565, 3, "teste".into(), true).expect("plano");
+        assert!(plan.headline.contains("camada 3 de 5"), "{}", plan.headline);
+        assert!(plan_for_pixels_on_layer(0x3151, 0x5030, "HE65 V2", 320, 172, &rgb, PixelFormat::Rgb565, 6, "teste".into(), true).is_err());
+        assert!(!LAYER_WIRE_NOTE.contains("0x"), "{}", LAYER_WIRE_NOTE);
+        assert!(LAYER_WIRE_NOTE_DEBUG.contains("0xA5"));
     }
 }

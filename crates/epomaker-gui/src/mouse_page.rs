@@ -312,6 +312,11 @@ pub(crate) const SENSOR_FIELDS: [Field; 7] = [
 
 /// The seven rows of the performance panel: key response, angle tune, always
 /// fire, wheel release, kill mode, the 8K real toggle and the onboard profile.
+///
+/// The panel paints its rows one by one (each one has its own widget), so the
+/// list is the partition oracle the tests hold them to, not a second source of
+/// rows the UI could drift from.
+#[cfg(test)]
 pub(crate) const PERFORMANCE_FIELDS: [Field; 7] = [
     Field::KeyResponse,
     Field::AngleTune,
@@ -518,18 +523,23 @@ pub(crate) fn mouse_write_allowed(view: &MouseView, field: Field, base_enabled: 
 /// the whole fourteen-row table fits the window.
 pub(crate) fn field_label(ui: &mut egui::Ui, title: &str, view: &MouseView, field: Field) {
     let before = mouse_before_text(view, field);
-    let tag = if view.source == Source::Capture {
-        "exemplo local"
+    // A fixture é um estado da tela (a tarja do topo), não um carimbo em cada
+    // campo: com o gate limpo a linha mostra só o nome e o valor lido.
+    let text = if crate::debug::enabled() {
+        let tag = if view.source == Source::Capture {
+            "exemplo local"
+        } else if view.before(field).is_some() {
+            "lido da placa"
+        } else {
+            "não lido"
+        };
+        format!("{title}  ·  antes: {before}  ·  {tag}")
     } else if view.before(field).is_some() {
-        "lido da placa"
+        format!("{title}  ·  antes: {before}")
     } else {
-        "não lido"
+        title.to_string()
     };
-    ui.label(
-        RichText::new(format!("{title}  ·  antes: {before}  ·  {tag}"))
-            .small()
-            .strong(),
-    );
+    ui.label(RichText::new(text).small().strong());
 }
 
 pub(crate) fn write_cell(
@@ -636,7 +646,136 @@ pub(crate) fn mouse_outcome_ui(
     }
 }
 
+/// O parágrafo de engenharia que saiu da tela: fica no tooltip do título da
+/// sub-página, não como texto de produto.
+pub const MOUSE_PAGE_HELP: &str = "DPI (até 8 estágios), polling, motion sync, lift-off, \
+     debounce, correção de linha, ripple, resposta da tecla, ângulo, tiro contínuo, roda, kill \
+     mode, 8K real, LED do receptor e perfil onboard. Cada escrita relê o bloco antes e depois";
+
+/// Por que os botões de escrita estão desabilitados sem o switch.
+pub const WRITE_GATED_HINT: &str = "a leitura está livre; escrita e simulação ficam atrás do \
+     switch \"avançado\", porque nenhuma delas foi provada em hardware";
+
+/// Os presets de ângulo do fornecedor, dentro da janela ±45°.
+pub const ANGLE_PRESETS: [i8; 5] = [-30, -15, 0, 15, 30];
+
+/// O gauge circular do ângulo: arrastar dentro do mostrador escolhe o valor, e
+/// a agulha sai do mesmo byte `0x18` que o slider antigo escrevia. Devolve o
+/// novo valor quando o ponteiro mudou alguma coisa.
+pub(crate) fn angle_gauge(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    angle: i8,
+    min: i8,
+    max: i8,
+) -> Option<i8> {
+    let p = theme.palette;
+    let size = 120.0;
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click_and_drag());
+    let centre = rect.center();
+    let radius = size * 0.40;
+    let to_screen = |degrees: f32| -std::f32::consts::FRAC_PI_2 + degrees.to_radians();
+    // O arco do mostrador: uma linha por passo, do mínimo ao máximo.
+    let steps = 40;
+    let span = f32::from(max) - f32::from(min);
+    for step in 0..steps {
+        let t0 = step as f32 / steps as f32;
+        let t1 = (step + 1) as f32 / steps as f32;
+        let a0 = to_screen(f32::from(min) + span * t0);
+        let a1 = to_screen(f32::from(min) + span * t1);
+        ui.painter().line_segment(
+            [
+                centre + Vec2::angled(a0) * radius,
+                centre + Vec2::angled(a1) * radius,
+            ],
+            Stroke::new(2.0_f32, p.border),
+        );
+    }
+    // O zero fica marcado, e a agulha aponta o valor atual.
+    let zero = to_screen(0.0);
+    ui.painter().line_segment(
+        [
+            centre + Vec2::angled(zero) * (radius - 8.0),
+            centre + Vec2::angled(zero) * (radius + 4.0),
+        ],
+        Stroke::new(1.0_f32, p.text_faint),
+    );
+    let needle = to_screen(f32::from(angle));
+    ui.painter().line_segment(
+        [centre, centre + Vec2::angled(needle) * (radius - 6.0)],
+        Stroke::new(2.5_f32, p.accent),
+    );
+    ui.painter().circle_filled(centre, 3.0, p.accent);
+    ui.painter().text(
+        centre + Vec2::new(0.0, radius * 0.55),
+        Align2::CENTER_CENTER,
+        format!("{angle}°"),
+        FontId::proportional(theme.type_scale.small),
+        p.text,
+    );
+
+    let mut next = angle;
+    if response.dragged() || response.clicked() {
+        if let Some(pointer) = response.interact_pointer_pos() {
+            let delta = pointer - centre;
+            let degrees = delta.y.atan2(delta.x).to_degrees() + 90.0;
+            let degrees = if degrees > 180.0 {
+                degrees - 360.0
+            } else {
+                degrees
+            };
+            next = (degrees.round() as i32).clamp(i32::from(min), i32::from(max)) as i8;
+        }
+    }
+    if next != angle {
+        Some(next)
+    } else {
+        None
+    }
+}
+
+/// As cinco páginas do fornecedor (`ui.json`, rotas 11-15), na ordem em que
+/// elas aparecem lá: ponteiro (DPI + ângulo), desempenho, remapeamento,
+/// magnético e calibração.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MouseSection {
+    Pointer,
+    Performance,
+    Remap,
+    Magnetic,
+    Calibration,
+}
+
+impl MouseSection {
+    pub const ALL: [MouseSection; 5] = [
+        MouseSection::Pointer,
+        MouseSection::Performance,
+        MouseSection::Remap,
+        MouseSection::Magnetic,
+        MouseSection::Calibration,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            MouseSection::Pointer => "Ponteiro",
+            MouseSection::Performance => "Desempenho",
+            MouseSection::Remap => "Remapeamento",
+            MouseSection::Magnetic => "Magnético",
+            MouseSection::Calibration => "Calibração",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        MouseSection::ALL
+            .iter()
+            .position(|section| *section == self)
+            .unwrap_or(0)
+    }
+}
+
 pub(crate) struct MousePage {
+    /// Sub-página aberta; o fornecedor separa as cinco e abre a do ponteiro.
+    pub(crate) section: MouseSection,
     pub(crate) mouse_view: Option<MouseView>,
     pub(crate) last_mouse: Option<(MousePlan, MouseOutcome)>,
     /// Diagram built from the model's declared button count; `None` until the
@@ -659,6 +798,7 @@ pub(crate) struct MousePage {
 impl Default for MousePage {
     fn default() -> Self {
         Self {
+            section: MouseSection::Pointer,
             mouse_view: None,
             last_mouse: None,
             diagram: None,
@@ -699,6 +839,27 @@ impl GuiApp {
             view
         });
     }
+    /// DPI/slot e taxa de polling que o cabeçalho do teste mostra.
+    ///
+    /// `(polling_hz, (dpi, slot 1-based, count), lido_da_placa)`: campo não
+    /// respondido pela placa fica no rascunho local e `lido_da_placa` diz que
+    /// não veio do dispositivo.
+    pub(crate) fn pointer_summary(&self) -> (Option<u32>, Option<(u16, u8, u8)>, bool) {
+        let Some(view) = self.pages.mouse.mouse_view.as_ref() else {
+            return (None, None, false);
+        };
+        let polling = view.loaded.polling.unwrap_or(view.draft.polling);
+        let dpi_block = view.loaded.dpi.unwrap_or(view.draft.dpi);
+        let slot = dpi_block.current.min(7) as usize;
+        let dpi = (
+            dpi_block.slots[slot].x,
+            dpi_block.current + 1,
+            dpi_block.count.max(1),
+        );
+        let read = view.loaded.polling.is_some() && view.loaded.dpi.is_some();
+        (Some(polling.hz()), Some(dpi), read)
+    }
+
     /// Teste ao vivo do magnético: percurso medido pelo evdev e o assistente
     /// "pressione até o fundo". Nada é enviado; o HID não é aberto.
     pub(crate) fn mag_live_card(&mut self, ui: &mut egui::Ui) {
@@ -830,9 +991,9 @@ impl GuiApp {
             self.note(
                 true,
                 if crate::debug::enabled() {
-                    "demonstração do mouse: valores de exemplo locais (fixture); nenhum HID foi aberto"
+                    "demonstração do mouse carregada; a tarja da aba diz o que é exemplo"
                 } else {
-                    "demonstração do mouse: valores de exemplo locais"
+                    "demonstração do mouse carregada"
                 },
             );
             return;
@@ -1310,30 +1471,80 @@ impl GuiApp {
         self.pages.mouse.wizard = wizard;
     }
 
+    /// A sub-página de calibração: os níveis de lift-off que o sensor declara e
+    /// o que está no rascunho. Sem sensor declarado, a tela diz o motivo em vez
+    /// de inventar uma altura.
+    pub(crate) fn mouse_calibration_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        board: &BoardInfo,
+        view: &MouseView,
+    ) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let sensor = view.sensor;
+        widgets::card(
+            ui,
+            &theme,
+            "Calibração de curso",
+            Some("altura de desligamento (lift-off) que o sensor declara"),
+            |ui| {
+                match sensor {
+                    Some(profile) if !profile.lift_levels.is_empty() => {
+                        egui::Grid::new("mouse-calibracao")
+                            .num_columns(2)
+                            .spacing([24.0, 6.0])
+                            .show(ui, |ui| {
+                                for (index, mm) in profile.lift_levels.iter().enumerate() {
+                                    let current = view.draft.lift_off == index as u8;
+                                    ui.label(
+                                        RichText::new(format!("nível {index}"))
+                                            .size(theme.type_scale.small)
+                                            .color(p.text_muted),
+                                    );
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "{mm} mm{}",
+                                            if current { " · no rascunho" } else { "" }
+                                        ))
+                                        .size(theme.type_scale.small)
+                                        .color(if current { p.accent_text } else { p.text }),
+                                    );
+                                    ui.end_row();
+                                }
+                            });
+                    }
+                    _ => {
+                        ui.label(
+                            RichText::new(
+                                "o registro não declara o sensor deste mouse, então não há \
+                                 níveis de lift-off para calibrar; nenhuma altura é inventada",
+                            )
+                            .size(theme.type_scale.small)
+                            .color(p.warn),
+                        );
+                    }
+                }
+                ui.add_space(theme.spacing.xs);
+                ui.label(
+                    RichText::new(format!(
+                        "modelo {} · a calibração de curso do teclado fica na aba Calibração",
+                        crate::app::short_model(
+                            board.model.split(" — ").next().unwrap_or(&board.model)
+                        )
+                    ))
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
+                );
+            },
+        );
+        ui.add_space(theme.spacing.sm);
+    }
+
     pub(crate) fn mouse_tab(&mut self, ui: &mut egui::Ui) {
         let debug = crate::debug::enabled();
         let theme = self.theme;
         let p = theme.palette;
-        ui.label(
-            RichText::new(if debug {
-                "DPI (até 8 estágios), taxa de polling, resposta da tecla, \
-                 sincronia de movimento, ajuste de ângulo, tiro contínuo, altura de \
-                 desligamento, debounce, liberação da roda, correção de linha, controle de \
-                 ondulação, modo de resposta máxima, LED do receptor e perfil onboard. Cada \
-                 escrita: um GET do bloco, um frame, 100 ms, releitura e comparação."
-            } else {
-                "DPI (até 8 estágios), taxa de polling, resposta da tecla, \
-                 sincronia de movimento, ajuste de ângulo, tiro contínuo, altura de \
-                 desligamento, debounce, liberação da roda, correção de linha, controle de \
-                 ondulação, modo de resposta máxima, LED do receptor e perfil onboard. Cada \
-                 escrita relê o bloco antes e depois, para não gravar um valor diferente do \
-                 que você escolheu."
-            })
-            .small()
-            .color(p.text_muted),
-        );
-        ui.add_space(4.0);
-
         let Some(board) = self.board() else {
             ui.label(RichText::new("nenhuma placa selecionada").color(p.text_muted));
             return;
@@ -1348,19 +1559,41 @@ impl GuiApp {
             );
             return;
         }
-        if !self.advanced {
-            ui.label(
-                RichText::new(
-                    "Esta tela está atrás do switch \"avançado\": nenhum frame do mouse foi \
-                     provado em hardware. Marque-o no topo para ler, editar e escrever.",
-                )
-                .small()
-                .color(p.warn),
-            );
-            return;
-        }
-
         self.ensure_mouse_view();
+
+        // Cinco páginas como no fornecedor, e a tela abre pronta em leitura: o
+        // switch "avançado" só libera o que escreve, nunca esconde a tela.
+        let labels: Vec<&str> = MouseSection::ALL
+            .iter()
+            .map(|section| section.label())
+            .collect();
+        let mut section = self.pages.mouse.section;
+        if let Some(index) = widgets::tab_strip(ui, &theme, &labels, section.index()) {
+            section = MouseSection::ALL[index];
+            self.pages.mouse.section = section;
+        }
+        ui.add_space(theme.spacing.xs);
+        ui.horizontal(|ui| {
+            let line = match section {
+                MouseSection::Pointer => "DPI por estágio e ângulo do sensor.",
+                MouseSection::Performance => {
+                    "polling, motion sync, lift-off, debounce e resposta da tecla."
+                }
+                MouseSection::Remap => "os botões do mouse, um por um.",
+                MouseSection::Magnetic => "chaves magnéticas do mouse ao vivo.",
+                MouseSection::Calibration => "calibração de curso e altura de desligamento.",
+            };
+            ui.label(
+                RichText::new(line)
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+            )
+            .on_hover_text(MOUSE_PAGE_HELP);
+            if !self.advanced {
+                widgets::pill(ui, &theme, "leitura apenas", PillTone::Muted)
+                    .on_hover_text(WRITE_GATED_HINT);
+            }
+        });
         // Rota do fornecedor (指针/性能): o banner nomeia o cartão real; não
         // existe aba própria e o clique só dispensa o aviso.
         if let Some(card) = self.pages.mouse.route_focus {
@@ -1377,12 +1610,32 @@ impl GuiApp {
             });
             ui.add_space(theme.spacing.xs);
         }
-        self.mouse_diagram_card(ui);
+        ui.add_space(theme.spacing.xs);
+        if section == MouseSection::Remap {
+            self.mouse_diagram_card(ui);
+        }
         let Some(mut view) = self.pages.mouse.mouse_view.take() else {
             return;
         };
+        // A fixture é um estado da tela, não de cada campo: uma tarja só, no
+        // topo, e nenhuma repetição ao lado dos valores.
+        if view.source == Source::Capture {
+            ui.horizontal(|ui| {
+                widgets::pill(ui, &theme, "valores de exemplo", PillTone::Warn);
+                ui.label(
+                    RichText::new(
+                        "fixture local: não foram lidos desta placa; a escrita em demonstração \
+                         só simula",
+                    )
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
+                );
+            });
+            ui.add_space(theme.spacing.xs);
+        }
         // Presets competitivos: preenchem o rascunho com campos que existem;
         // cada linha ainda passa pelo write_cell/Confirmar.
+        if section == MouseSection::Performance {
         let tune_sensor = view.sensor;
         ui.horizontal_wrapped(|ui| {
             ui.label(
@@ -1425,11 +1678,14 @@ impl GuiApp {
                     .color(p.text_muted),
             );
         }
+        }
         let mut action: Option<Field> = None;
         let mut read_clicked = false;
         let dry = self.dry_run || self.is_demo();
-        let can_write = view.read_any() && self.job.is_none();
+        // A leitura é sempre possível; a escrita é o que fica atrás do switch.
+        let can_write = self.advanced && view.read_any() && self.job.is_none();
 
+        if section == MouseSection::Pointer {
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new("sensor do modelo:")
@@ -1493,6 +1749,7 @@ impl GuiApp {
                 );
             }
         });
+        }
 
         ui.horizontal(|ui| {
             if ui
@@ -1509,26 +1766,19 @@ impl GuiApp {
             {
                 read_clicked = true;
             }
-            let (source, loaded) = match (&view.source, view.read_any()) {
-                (Source::Device, true) => ("placa (HID)", true),
-                (Source::Device, false) => ("—", false),
-                (Source::Capture, _) => ("fixture local (exemplo, não lido da placa)", true),
-            };
-            ui.label(
-                RichText::new(format!("fonte: {source}"))
-                    .small()
-                    .color(if loaded { p.text_muted } else { p.warn }),
-            );
-            if self.is_demo() {
+            // A fixture já está marcada uma vez, na tarja do topo: aqui só a
+            // leitura da placa merece uma palavra.
+            if view.source == Source::Device && view.read_any() {
                 ui.label(
-                    RichText::new("demo: escrever abre o diálogo e simula; nada é enviado")
+                    RichText::new("fonte: placa (HID)")
                         .small()
-                        .color(p.warn),
+                        .color(p.text_muted),
                 );
             }
         });
         ui.add_space(4.0);
         // Restaurar padrão do ponteiro: só o que o fornecedor documenta.
+        if section == MouseSection::Pointer {
         ui.horizontal_wrapped(|ui| {
             if ui
                 .button("Restaurar padrão do sensor…")
@@ -1570,6 +1820,7 @@ impl GuiApp {
                 }
             });
         }
+        }
         ui.add_space(4.0);
         let policy = if board
             .mouse
@@ -1599,6 +1850,7 @@ impl GuiApp {
             crate::dpi_editor::published_default_dpi(board.vendor_id, board.product_id).as_deref(),
             &dpi_scope,
         );
+        if section == MouseSection::Pointer {
         ui.label(
             RichText::new(dpi_reset.describe())
                 .size(theme.type_scale.micro)
@@ -1632,13 +1884,15 @@ impl GuiApp {
                 ));
             }
         }
+        }
         egui::Grid::new("mouse-ajustes")
             .num_columns(4)
             .striped(true)
             .spacing([16.0, 8.0])
             .show(ui, |ui| {
+                if section == MouseSection::Pointer {
                 ui.label(
-                    RichText::new("Painel do sensor · DPI por estágio, polling, motion sync, lift-off, debounce, correção de linha e ripple")
+                    RichText::new("Ponteiro · DPI por estágio e ângulo do sensor")
                         .small()
                         .strong()
                         .color(p.text),
@@ -1752,7 +2006,9 @@ impl GuiApp {
                 );
                 write_cell(ui, &view, Field::Dpi, can_write, dry, &mut action);
                 ui.end_row();
+                }
 
+                if section == MouseSection::Performance {
                 // --- polling
                 field_label(
                     ui,
@@ -1934,9 +2190,11 @@ impl GuiApp {
                 );
                 write_cell(ui, &view, Field::Ripple, can_write, dry, &mut action);
                 ui.end_row();
+                }
 
+                if section == MouseSection::Performance {
                 ui.label(
-                    RichText::new("Painel de desempenho · resposta da tecla, ângulo, tiro contínuo, roda, kill mode e perfil onboard")
+                    RichText::new("Desempenho · polling, resposta da tecla, roda, kill mode e perfil")
                         .small()
                         .strong()
                         .color(p.text),
@@ -1970,7 +2228,9 @@ impl GuiApp {
                 );
                 write_cell(ui, &view, Field::KeyResponse, can_write, dry, &mut action);
                 ui.end_row();
+                }
 
+                if section == MouseSection::Pointer {
                 // --- angle tune
                 field_label(
                     ui,
@@ -2007,21 +2267,53 @@ impl GuiApp {
                                     .color(p.text_muted),
                             );
                         }
+                        // Mostrador do original: arrastar, digitar e presets.
+                        // O byte 0x18 é o mesmo do slider que estava aqui.
                         ui.horizontal(|ui| {
                             let (min, max) = view.angle_window.bounds();
-                            ui.add(
-                                egui::Slider::new(&mut view.draft.angle_tune, min..=max)
-                                    .suffix("°")
-                                    .text("ângulo"),
-                            );
-                            if ui
-                                .button("Resetar ângulo")
-                                .on_hover_text("grava 0 no mesmo 0x18; não existe comando de reset do sensor")
-                                .clicked()
+                            if let Some(angle) =
+                                angle_gauge(ui, &theme, view.draft.angle_tune, min, max)
                             {
-                                view.draft.angle_tune = 0;
-                                view.angle_window = AngleRange::Standard;
+                                view.draft.angle_tune = clamp_angle(view.angle_window, angle);
                             }
+                            ui.vertical(|ui| {
+                                ui.add(
+                                    egui::DragValue::new(&mut view.draft.angle_tune)
+                                        .range(min..=max)
+                                        .speed(1)
+                                        .suffix("°"),
+                                );
+                                ui.horizontal_wrapped(|ui| {
+                                    for preset in ANGLE_PRESETS {
+                                        let inside = preset >= min && preset <= max;
+                                        if ui
+                                            .add_enabled(
+                                                inside,
+                                                egui::Button::new(
+                                                    RichText::new(format!("{preset}°")).small(),
+                                                ),
+                                            )
+                                            .on_disabled_hover_text(
+                                                "fora da janela atual do mostrador",
+                                            )
+                                            .clicked()
+                                        {
+                                            view.draft.angle_tune = preset;
+                                        }
+                                    }
+                                });
+                                if ui
+                                    .button("Zerar ângulo")
+                                    .on_hover_text(
+                                        "grava 0 no mesmo 0x18; não existe comando de reset do \
+                                         sensor",
+                                    )
+                                    .clicked()
+                                {
+                                    view.draft.angle_tune = 0;
+                                    view.angle_window = AngleRange::Standard;
+                                }
+                            });
                         });
                     });
                 });
@@ -2040,7 +2332,9 @@ impl GuiApp {
                     &mut action,
                 );
                 ui.end_row();
+                }
 
+                if section == MouseSection::Performance {
                 // --- always fire
                 field_label(
                     ui,
@@ -2113,18 +2407,10 @@ impl GuiApp {
                     &view,
                     Field::True8k,
                 );
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut view.draft.true_8k, "ligado").on_hover_text(
-                        crate::mouse_guide::max_performance_help(crate::debug::enabled()),
-                    );
-                    ui.label(
-                        RichText::new(crate::mouse_guide::max_performance_help(
-                            crate::debug::enabled(),
-                        ))
-                        .size(theme.type_scale.micro)
-                        .color(p.text_muted),
-                    );
-                });
+                // A explicação do 8K é tooltip, não parágrafo na linha.
+                ui.checkbox(&mut view.draft.true_8k, "ligado").on_hover_text(
+                    crate::mouse_guide::max_performance_help(crate::debug::enabled()),
+                );
                 ui.label(
                     RichText::new(if debug { "0x0D SET_24G_TRUE_8K · registro: 8K real no link 2.4 GHz" } else { "" })
                         .monospace()
@@ -2156,7 +2442,7 @@ impl GuiApp {
                 write_cell(ui, &view, Field::Profile, can_write, dry, &mut action);
                 ui.end_row();
                 ui.label(
-                    RichText::new("LED do receptor (fora dos dois painéis)")
+                    RichText::new("LED do receptor")
                         .small()
                         .strong()
                         .color(p.text),
@@ -2200,20 +2486,11 @@ impl GuiApp {
                 );
                 write_cell(ui, &view, Field::ReceiverLed, can_write, dry, &mut action);
                 ui.end_row();
+                }
 
             });
 
         ui.add_space(6.0);
-        if view.source == Source::Capture {
-            ui.label(
-                RichText::new(
-                    "os valores acima são um exemplo local (fixture), não uma leitura desta \
-                     placa; a escrita em demo só simula.",
-                )
-                .small()
-                .color(p.warn),
-            );
-        }
         if !view.read_any() {
             ui.label(
                 RichText::new("nada lido ainda: use \"Ler do mouse\" antes de escrever.")
@@ -2228,9 +2505,14 @@ impl GuiApp {
                     .color(p.warn),
             );
         }
+        if section == MouseSection::Calibration {
+            self.mouse_calibration_card(ui, &board, &view);
+        }
         mouse_outcome_ui(ui, &theme, self.pages.mouse.last_mouse.as_ref());
-        self.mag_live_card(ui);
-        self.mouse_magnetic_card(ui);
+        if section == MouseSection::Magnetic {
+            self.mag_live_card(ui);
+            self.mouse_magnetic_card(ui);
+        }
 
         self.pages.mouse.mouse_view = Some(view);
         if read_clicked {
@@ -2372,5 +2654,41 @@ mod tests {
         assert_eq!(angle_window_label(AngleRange::Super), "Super Mode (±90°)");
         assert!(!AngleRange::Standard.contains(60));
         assert!(AngleRange::Super.contains(60));
+    }
+
+    #[test]
+    fn the_five_sections_are_the_vendor_pages_in_order() {
+        let labels: Vec<&str> = MouseSection::ALL
+            .iter()
+            .map(|section| section.label())
+            .collect();
+        assert_eq!(
+            labels,
+            ["Ponteiro", "Desempenho", "Remapeamento", "Magnético", "Calibração"]
+        );
+        for (index, section) in MouseSection::ALL.iter().enumerate() {
+            assert_eq!(section.index(), index);
+        }
+        let page = MousePage::default();
+        assert_eq!(page.section, MouseSection::Pointer, "abre no ponteiro");
+    }
+
+    #[test]
+    fn the_angle_presets_stay_inside_the_standard_window() {
+        for preset in ANGLE_PRESETS {
+            assert!(
+                AngleRange::Standard.contains(preset),
+                "preset {preset} fora de ±45°"
+            );
+        }
+        assert!(ANGLE_PRESETS.contains(&0));
+    }
+
+    #[test]
+    fn the_engineering_paragraph_moved_to_the_tooltip() {
+        assert!(MOUSE_PAGE_HELP.contains("DPI"));
+        assert!(WRITE_GATED_HINT.contains("switch"));
+        // O texto de produto da sub-página é uma linha, não o parágrafo antigo.
+        assert!(MOUSE_PAGE_HELP.len() > 120, "o tooltip guarda o parágrafo inteiro");
     }
 }

@@ -518,6 +518,10 @@ pub enum KeyLook {
     Disabled,
     /// The Fn layer has a value for this key and the Fn overlay is on.
     FnLayer,
+    /// The key is held right now, according to the raw event stream.
+    Pressed,
+    /// The key was already pressed in this test session.
+    Tested,
 }
 
 /// One key as the painter sees it.
@@ -526,6 +530,9 @@ pub struct KeyVisual<'a> {
     pub label: &'a str,
     /// Small legend bottom-left (slot id).
     pub sub: Option<String>,
+    /// Shift legend top-right of the cap (`!` for `1`, `@` for `2`). Drawn
+    /// from the physical legend of the key, not from its assigned function.
+    pub shift: Option<&'a str>,
     /// Secondary legend top-left, in the accent: the Fn value.
     pub fn_label: Option<&'a str>,
     pub look: KeyLook,
@@ -579,6 +586,10 @@ pub fn draw_key(painter: &Painter, theme: &Theme, metrics: &Metrics, rect: Rect,
             p.text,
         ),
         KeyLook::FnLayer => (p.key_bg_fn, p.key_bg_fn, 1.0, p.key_text),
+        // Teste de teclado: aceso enquanto está pressionada, e um tom suave
+        // depois de solta para a tecla já testada continuar visível.
+        KeyLook::Pressed => (p.accent, p.accent_text, 1.0, p.key_text),
+        KeyLook::Tested => (p.accent_soft, p.accent, 1.0, p.text),
     };
     let bevel = if matches!(
         visual.look,
@@ -666,6 +677,18 @@ pub fn draw_key(painter: &Painter, theme: &Theme, metrics: &Metrics, rect: Rect,
             label,
             metrics.legend(),
             text_color,
+        );
+    }
+
+    // The shift legend of the physical key, top-right, in the small font: the
+    // original keycap prints `2@`, `3#` on the cap itself.
+    if let Some(shift) = visual.shift {
+        painter.text(
+            egui::pos2(rect.right() - 3.0, rect.top() + 3.0),
+            Align2::RIGHT_TOP,
+            shift,
+            metrics.small_legend(),
+            if visual.dim { p.text_muted } else { ink },
         );
     }
 

@@ -570,7 +570,10 @@ mod tests {
         ("screen_canvas.rs", Some(2)),
         ("calibration_page.rs", Some(3)),
         ("light_page.rs", Some(21)),
-        ("mouse_guide.rs", Some(2)),
+        // The vendor route names (指针设置/性能设置) live in the resolver the
+        // route tests drive; the page itself navigates by `MouseCard`, so the
+        // file draws no CJK of its own.
+        ("mouse_guide.rs", Some(0)),
         ("mouse_diagram.rs", Some(1)),
     ];
 

@@ -168,6 +168,23 @@ impl GuiApp {
             .small()
             .color(p.text_muted),
         );
+        // O original não tem aba Backup: backup e restauração moram em
+        // "Local Configuration". A separação foi avaliada e mantida porque este
+        // arquivo é um backup de regiões e a outra página guarda esquemas
+        // nomeados — dois formatos, dois botões, um atalho entre eles.
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(
+                    "os esquemas nomeados e a exportação ficam em Configurações locais",
+                )
+                .size(theme.type_scale.micro)
+                .color(p.text_faint),
+            );
+            if ui.small_button("Abrir Configurações locais").clicked() {
+                self.tab = Tab::LocalSettings;
+                self.dismiss_welcome();
+            }
+        });
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             ui.label("arquivo:");
@@ -176,8 +193,19 @@ impl GuiApp {
                     .desired_width(ui.available_width() - 90.0),
             );
         });
+        // O motivo fica ao lado do botão desabilitado, não só no tooltip: um
+        // botão cinza sem explicação é a divergência que o original não tem.
+        let backup_block = if self.is_demo() {
+            Some("modo demonstração: não há HID aberto para ler as regiões")
+        } else if self.selection.is_none() {
+            Some("nenhuma placa selecionada")
+        } else if self.job.is_some() {
+            Some("espere o trabalho atual terminar")
+        } else {
+            None
+        };
         ui.horizontal(|ui| {
-            let can = self.selection.is_some() && !self.is_demo() && self.job.is_none();
+            let can = backup_block.is_none();
             if ui
                 .add_enabled(can, egui::Button::new("Fazer backup"))
                 .on_hover_text(
@@ -187,11 +215,11 @@ impl GuiApp {
             {
                 self.start_backup();
             }
-            if self.is_demo() && debug {
+            if let Some(reason) = backup_block {
                 ui.label(
-                    RichText::new("modo captura real: sem HID para ler")
-                        .small()
-                        .color(p.warn),
+                    RichText::new(reason)
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
                 );
             }
         });
@@ -235,15 +263,28 @@ impl GuiApp {
                     .desired_width(ui.available_width() - 90.0),
             );
         });
-        if ui
-            .add_enabled(
-                !self.pages.backup.restore_path.trim().is_empty() && self.job.is_none(),
-                egui::Button::new("Ler plano"),
-            )
-            .clicked()
-        {
-            self.start_preview();
-        }
+        let preview_block = if self.pages.backup.restore_path.trim().is_empty() {
+            Some("informe o caminho de um backup para ler o plano")
+        } else if self.job.is_some() {
+            Some("espere o trabalho atual terminar")
+        } else {
+            None
+        };
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(preview_block.is_none(), egui::Button::new("Ler plano"))
+                .clicked()
+            {
+                self.start_preview();
+            }
+            if let Some(reason) = preview_block {
+                ui.label(
+                    RichText::new(reason)
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                );
+            }
+        });
         if let Some(preview) = &self.pages.backup.preview {
             ui.add_space(6.0);
             ui.label(RichText::new(format!("arquivo: {}", preview.path.display())).monospace());
@@ -286,17 +327,35 @@ impl GuiApp {
                     .small()
                     .color(p.warn),
             );
-            if ui
+            let restore_block = if !self.advanced {
+                Some("o switch \"avançado\" é o que libera a escrita na placa")
+            } else if writable == 0 {
+                Some("o arquivo não tem região que esta placa aceite escrever")
+            } else if self.is_demo() {
+                Some("modo demonstração: a escrita só simula, não restaura")
+            } else if self.job.is_some() {
+                Some("espere o trabalho atual terminar")
+            } else {
+                None
+            };
+            let clicked = ui
                 .add_enabled(
-                    self.advanced && writable > 0 && !self.is_demo() && self.job.is_none(),
+                    restore_block.is_none(),
                     egui::Button::new(format!("Restaurar {writable} região(ões)…")),
                 )
                 .on_hover_text(
                     "Restaurar a placa: reescreve as regiões gravadas no arquivo e relê cada \
                      uma para conferir.",
                 )
-                .clicked()
-            {
+                .clicked();
+            if let Some(reason) = restore_block {
+                ui.label(
+                    RichText::new(reason)
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                );
+            }
+            if clicked {
                 let preview = preview.clone();
                 self.confirm = Some(Confirmed::new(
                     ConfirmAction::Restore {
