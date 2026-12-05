@@ -406,10 +406,28 @@ pub const ABSENT_FEATURES: [AbsentFeature; 3] = [
     },
     AbsentFeature {
         vendor_label: "倒计时 (Countdown)",
-        reason: "ausente: o '倒计时' do fornecedor é um keycode de tecla (10 24 00 00), não um \
-                 comando de tela; não existe opcode de contagem regressiva no mapa",
+        reason: "ausente: a contagem regressiva do fornecedor é um keycode de tecla \
+                 (10 24 00 00), não um comando de tela; não existe opcode de contagem \
+                 regressiva no mapa",
     },
 ];
+
+/// The three lookup keys, by name: the screens ask for the gap they mean instead
+/// of repeating the vendor's Chinese literal. They are keys, never drawn text —
+/// what reaches the screen is `reason`.
+pub fn absent_play_mode() -> Option<&'static AbsentFeature> {
+    ABSENT_FEATURES.first()
+}
+
+/// The `循环播放` gap: no opcode starts or stops the loop.
+pub fn absent_loop() -> Option<&'static AbsentFeature> {
+    ABSENT_FEATURES.get(1)
+}
+
+/// The `倒计时` gap: the vendor's countdown is a keycode, not a screen command.
+pub fn absent_countdown() -> Option<&'static AbsentFeature> {
+    ABSENT_FEATURES.get(2)
+}
 
 /// The absence record for a vendor label, if the label is one of the measured
 /// gaps. Used by the tab and by the refusal test.
@@ -1249,11 +1267,15 @@ impl SimpleCommand {
     }
 }
 
+/// The language of the panel's own text, named in PT-BR: the interface is
+/// Portuguese and the embedded face has no Han/kana glyphs, so the endonym
+/// (`中文`, `日本語`) would draw as boxes. The tag is what the `0x2C` frame
+/// carries, so it stays visible.
 pub fn language_label(language: ScreenLanguage) -> &'static str {
     match language {
-        ScreenLanguage::Chinese => "中文 (zh)",
-        ScreenLanguage::English => "English (en)",
-        ScreenLanguage::Japanese => "日本語 (ja)",
+        ScreenLanguage::Chinese => "Chinês (zh)",
+        ScreenLanguage::English => "Inglês (en)",
+        ScreenLanguage::Japanese => "Japonês (ja)",
     }
 }
 

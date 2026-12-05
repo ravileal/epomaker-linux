@@ -183,21 +183,25 @@ pub fn macro_bind(
 ///
 /// A lacuna que existia ("não há tela por arma") foi fechada na aba Recuo;
 /// este texto só evita que o operador procure a tabela no lugar errado.
-pub const RECOIL_POINTER_NOTE: &str = "弹方案 (recuo por arma) tem tela própria na aba \
-    Recuo: 16 slots (枪械1..16), método 4 (sensível) / 6 (segurar) / 7 (alternar), até \
+/// The vendor calls the feature `弹方案` (recoil plan) and its slots `枪械1..16`
+/// (guns 1–16); both names stay in this comment and in the codec, because the
+/// drawn note is PT-BR and the embedded face has no Han glyphs.
+pub const RECOIL_POINTER_NOTE: &str = "Recuo por arma tem tela própria na aba Recuo: \
+    16 slots (armas 1..16), método 4 (sensível) / 6 (segurar) / 7 (alternar), até \
     74 tiros por arma — o limite é a leitura de 0x89, 4 páginas — e o vínculo botão→recuo \
     pela função 22 [16, método, arma, 0]. Esta aba grava uma função por botão; a tabela \
     em si se edita na aba Recuo.";
 
 /// O ponteiro do recuo com o portão de diagnóstico aplicado: desligado, o
 /// mesmo destino sem o opcode e sem o número da função.
-pub fn recoil_pointer_note(debug: bool) -> &'static str {
+pub fn recoil_pointer_note(debug: bool) -> String {
     if debug {
-        return RECOIL_POINTER_NOTE;
+        return RECOIL_POINTER_NOTE.to_string();
     }
     "O recuo por arma tem tela própria na aba Recuo: 16 armas, três métodos \
      (sensível, segurar, alternar) e até 74 tiros por arma. Esta aba grava uma \
      função por botão; a tabela em si se edita na aba Recuo."
+        .to_string()
 }
 
 #[cfg(test)]
@@ -267,7 +271,7 @@ mod tests {
         assert!(!clean.contains("0x89"), "{clean}");
         assert!(clean.contains("aba Recuo"));
         assert!(note.contains("aba Recuo"), "{note}");
-        assert!(note.contains("枪械1..16"), "{note}");
+        assert!(note.contains("armas 1..16"), "{note}");
         assert!(note.contains("74 tiros"), "{note}");
         assert!(note.contains("função 22"), "{note}");
         assert!(note.contains("[16, método, arma, 0]"), "{note}");

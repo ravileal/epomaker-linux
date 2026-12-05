@@ -400,7 +400,7 @@ impl GuiApp {
                 }
                 // A contagem regressiva já é declarada ausente na aba Tela; a
                 // evidência fica citada aqui porque a pergunta volta.
-                if let Some(absent) = crate::screen::absent_feature("倒计时") {
+                if let Some(absent) = crate::screen::absent_countdown() {
                     if crate::debug::enabled() {
                         ui.add_space(theme.spacing.xs);
                         ui.label(

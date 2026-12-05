@@ -23,6 +23,7 @@ pub mod app;
 pub mod artlib;
 pub mod backup_page;
 pub mod calibration_page;
+pub mod cjk;
 pub mod click_assist;
 pub mod clicksound;
 pub mod combo_editor;

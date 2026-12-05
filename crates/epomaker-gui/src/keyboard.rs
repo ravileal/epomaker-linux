@@ -69,7 +69,7 @@ impl EditorTab {
         match self {
             EditorTab::Custom => "Teclas",
             EditorTab::Magnetic => "Chaves Magnéticas",
-            EditorTab::Travel => "行程 (Travel)",
+            EditorTab::Travel => "Travel",
             EditorTab::Advanced => "Teclas Avançadas",
             EditorTab::Other => "Outras Configurações",
         }
@@ -338,7 +338,7 @@ pub(crate) fn read_button_enabled(is_demo: bool, job_busy: bool) -> bool {
 
 /// As ações do menu do slot, no lugar do arrastar/selecionar do fornecedor.
 ///
-/// O menu abre pelo botão "⋮" ao lado do seletor (o clique direito continua
+/// O menu abre pelo botão "⋯" ao lado do seletor (o clique direito continua
 /// suprimido sobre o teclado: nenhum menu do sistema abre no canvas). Nenhuma
 /// ação envia nada — todas mexem só no rascunho; a escrita continua sendo o
 /// "Confirmar" e o diálogo único.
@@ -1118,7 +1118,7 @@ impl GuiApp {
         if self.fn_slot() == Some(slot) {
             self.note(
                 false,
-                "a tecla Fn da placa não é remapeável (regra do fornecedor: Fn按键无法修改); \
+                "a tecla Fn da placa não é remapeável (regra do fornecedor); \
                  use outra tecla para uma função Fn",
             );
             return;
@@ -1279,7 +1279,7 @@ impl GuiApp {
                         // the field pinned to the actuation travel; the full
                         // selector stays in Chaves Magnéticas.
                         ui.label(
-                            RichText::new("行程设置 · Travel")
+                            RichText::new(crate::cjk::text("Travel · 行程设置"))
                                 .font(FontId::new(
                                     theme.type_scale.heading,
                                     FontFamily::Name(theme.fonts.strong.into()),
@@ -1493,9 +1493,9 @@ impl GuiApp {
                         royuan_codec::keymap::PlaybackMode::PRESS,
                     ] {
                         let label = match mode.wire() {
-                            0 => "Loop (循环)",
-                            1 => "Auto (自动)",
-                            _ => "Press / touch_repeat (按下)",
+                            0 => "Loop",
+                            1 => "Auto",
+                            _ => "Press / touch_repeat",
                         };
                         ui.selectable_value(&mut self.pages.keyboard.scheme_playback, mode, label);
                     }
@@ -1994,7 +1994,7 @@ impl GuiApp {
                     let mut select_all = false;
                     let mut clear_selection = false;
                     let clipboard = self.pages.keyboard.slot_clipboard;
-                    ui.menu_button("⋮", |ui| {
+                    ui.menu_button("⋯", |ui| {
                         ui.label(
                             RichText::new(match slot {
                                 Some(slot) if selection_len > 1 => {
@@ -2239,7 +2239,7 @@ impl GuiApp {
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut kb.keycode_query)
-                            .hint_text("volume, bluetooth, fn, 鼠标左键")
+                            .hint_text("volume, bluetooth, fn, mouse left")
                             .desired_width(260.0),
                     );
                 });
@@ -2696,7 +2696,7 @@ impl GuiApp {
             ui.label(
                 RichText::new(
                     "navegação, modificadores, setas, F1–F24 e teclado numérico — o \
-                     conjunto 拓展字符 do fornecedor",
+                     conjunto estendido do fornecedor",
                 )
                 .size(theme.type_scale.small)
                 .color(p.text_muted),
@@ -3204,10 +3204,7 @@ impl GuiApp {
                 );
                 for name in &catalog.types {
                     let kind = switch_type::classify(name);
-                    let text = format!(
-                        "{} · {name}",
-                        switch_type::legend_label_for(Some(name), kind)
-                    );
+                    let text = switch_type::legend_label_for(Some(name), kind);
                     ui.label(RichText::new(text).size(theme.type_scale.micro).color(
                         if kind.known() {
                             kind.color()
@@ -3360,17 +3357,9 @@ impl GuiApp {
                     );
                     for entry in visible {
                         ui.label(
-                            RichText::new(format!(
-                                "{}  ·  {}{}",
-                                entry.name_en,
-                                entry.key,
-                                entry
-                                    .name_cn
-                                    .map(|cn| format!("  ·  {cn}"))
-                                    .unwrap_or_default()
-                            ))
-                            .size(theme.type_scale.micro)
-                            .color(p.text),
+                            RichText::new(switch_catalog::display_line(entry))
+                                .size(theme.type_scale.micro)
+                                .color(p.text),
                         );
                     }
                 }
@@ -3395,19 +3384,7 @@ impl GuiApp {
                 );
                 for row in switch_catalog::board_vs_catalog(&catalog.types) {
                     ui.label(
-                        RichText::new(format!(
-                            "{}  →  {}  ·  {}",
-                            row.declared,
-                            row.catalog_name.unwrap_or("sem nome no catálogo"),
-                            if row.in_catalog {
-                                match row.manufacturer {
-                                    Some(maker) => format!("catálogo · {maker}"),
-                                    None => "catálogo · fabricante não declarado".to_string(),
-                                }
-                            } else {
-                                "declarado pela placa, fora das 20 entradas".to_string()
-                            }
-                        ))
+                        RichText::new(switch_catalog::declared_line(&row))
                         .size(theme.type_scale.micro)
                         .color(if row.in_catalog {
                             p.text
@@ -3672,7 +3649,7 @@ impl GuiApp {
                 if response.clicked() {
                     clicked = Some(slot);
                 }
-                // The floating menu on the cap: the same actions the "⋮" strip
+                // The floating menu on the cap: the same actions the "⋯" strip
                 // offers, plus the two selection commands the vendor puts in
                 // the canvas menu.
                 let original_value = layer.original[slot as usize];

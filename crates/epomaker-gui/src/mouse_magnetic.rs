@@ -774,7 +774,7 @@ pub fn confirm_view(plan: &MouseMagneticPlan) -> ConfirmView {
         "10 ms antes e 100 ms depois de cada frame · releitura do 0x9F e comparação dos \
          cinco níveis do lado",
     )
-    .note("Níveis (档位), não milímetros: o vendor não publica tabela nível→mm.")
+    .note("Níveis, não milímetros: o vendor não publica tabela nível→mm.")
     .warning(
         "Não verificado em hardware: a escrita do eixo magnético do mouse (0x42..0x48) \
          nunca foi provada nesta placa.",

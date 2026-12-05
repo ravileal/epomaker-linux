@@ -450,7 +450,7 @@ pub(crate) fn draw(
                     .color(p.text_muted),
             );
             if ui
-                .button("Ponteiro (指针设置)…")
+                .button("Ponteiro…")
                 .on_hover_text("abre a aba Mouse e aponta o bloco DPI/polling/LOD")
                 .clicked()
             {
@@ -458,7 +458,7 @@ pub(crate) fn draw(
                 ui.close_menu();
             }
             if ui
-                .button("Desempenho (性能设置)…")
+                .button("Desempenho…")
                 .on_hover_text("abre a aba Mouse e aponta o Painel de desempenho")
                 .clicked()
             {

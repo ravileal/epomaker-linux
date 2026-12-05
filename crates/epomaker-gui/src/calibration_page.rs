@@ -154,6 +154,13 @@ pub const SENSITIVITY_PRESETS: [SensitivityPreset; 3] = [
 impl SensitivityPreset {
     pub const ALL: [SensitivityPreset; 3] = SENSITIVITY_PRESETS;
 
+    /// O nome do fornecedor como a tela pode desenhá-lo: o parêntese chinês
+    /// (`新手配置`) só aparece quando há fonte CJK; sem ela vale o nome EN, que
+    /// a fonte embarcada cobre.
+    pub fn display_vendor_name(&self, fallback_font: bool) -> String {
+        crate::cjk::render(self.vendor_name, fallback_font)
+    }
+
     pub fn label(self) -> &'static str {
         self.name
     }
@@ -1558,9 +1565,11 @@ impl GuiApp {
                         .color(p.text),
                 );
                 ui.label(
-                    RichText::new(self.pages.calibration.preset.vendor_name)
-                        .size(theme.type_scale.micro)
-                        .color(p.text_muted),
+                    RichText::new(self.pages.calibration.preset.display_vendor_name(
+                        crate::cjk::available(),
+                    ))
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
                 );
                 ui.label(
                     RichText::new(TRIGGER_LOCK_NOTICE)

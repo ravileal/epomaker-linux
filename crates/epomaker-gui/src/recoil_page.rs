@@ -116,7 +116,7 @@ impl std::fmt::Display for RecoilEditError {
             ),
             RecoilEditError::GunOutOfRange(index) => write!(
                 f,
-                "arma {index} fora de 0..={}: o mouse expõe {GUN_SLOTS} slots (枪械1..16)",
+                "arma {index} fora de 0..={}: o mouse expõe {GUN_SLOTS} slots (armas 1..16)",
                 GUN_SLOTS - 1
             ),
             RecoilEditError::MethodOutOfRange(code) => write!(
@@ -694,12 +694,12 @@ impl GuiApp {
         let debug = crate::debug::enabled();
         ui.label(
             RichText::new(if debug {
-                "A tabela do fornecedor tem 16 slots (枪械1..16). Cada tiro é uma tripla \
+                "A tabela do fornecedor tem 16 slots (armas 1..16). Cada tiro é uma tripla \
                  atraso/x/y; a curva abaixo é a prévia acumulada. O 75º tiro é recusado porque \
                  a leitura de 0x89 só devolve 4 páginas (74 tiros) — o que não volta não pode \
                  ser conferido."
             } else {
-                "A tabela do fornecedor tem 16 slots (枪械1..16). Cada tiro é uma tripla \
+                "A tabela do fornecedor tem 16 slots (armas 1..16). Cada tiro é uma tripla \
                  atraso/x/y; a curva abaixo é a prévia acumulada. O limite de 74 tiros é o que \
                  a placa consegue devolver na conferência."
             })
@@ -954,7 +954,7 @@ impl GuiApp {
                             }
                             let handle = ui.add(
                                 egui::Label::new(
-                                    RichText::new("⠿")
+                                    RichText::new("☰")
                                         .monospace()
                                         .size(theme.type_scale.body)
                                         .color(if selected { p.accent } else { p.text_muted }),

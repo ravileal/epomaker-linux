@@ -241,9 +241,13 @@ pub fn card(ui: &mut Ui, theme: &Theme, last: Option<(Tone, String)>) {
                     ui.end_row();
                     for row in CATALOGUE {
                         ui.label(
-                            RichText::new(format!("{} ({})", row.vendor, row.vendor_cn))
-                                .small()
-                                .monospace(),
+                            RichText::new(format!(
+                                "{}{}",
+                                row.vendor,
+                                crate::cjk::vendor(row.vendor_cn)
+                            ))
+                            .small()
+                            .monospace(),
                         );
                         widgets::pill(ui, theme, row.tone.label(), row.tone.pill());
                         ui.label(

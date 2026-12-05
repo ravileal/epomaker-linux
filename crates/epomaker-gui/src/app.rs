@@ -695,6 +695,7 @@ impl GuiApp {
         if let Ok(tab) = std::env::var("EPOMAKER_GUI_EDITOR_TAB") {
             self.pages.keyboard.editor_tab = match tab.as_str() {
                 "magnetic" | "switch" | "magnetica" => EditorTab::Magnetic,
+                "travel" | "viagem" => EditorTab::Travel,
                 "avancado" | "advanced" => EditorTab::Advanced,
                 "outras" | "other" => EditorTab::Other,
                 _ => EditorTab::Custom,
@@ -2027,7 +2028,7 @@ impl GuiApp {
             }
             Tab::Mouse => "CH585: 14 ajustes, um frame por escrita, releitura comparada.",
             Tab::Recoil => {
-                "Recuo por arma: 16 slots (枪械1..16), triplas atraso/x/y editáveis e \
+                "Recuo por arma: 16 slots (armas 1..16), triplas atraso/x/y editáveis e \
                  arrastáveis, 74 tiros no máximo porque é o que a leitura devolve; o envio \
                  (0x09 por página + SET_BUTTON tipo 22) só sai pela confirmação."
             }

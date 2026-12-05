@@ -227,9 +227,9 @@ pub fn atmosphere_note() -> String {
             effect.key(),
             effect.id(Family::Gen2)
         ),
-        None => "“Ultimate Lighting Atmosphere” (极致光效氛围) é texto de marketing do \
-                 fornecedor, não uma identidade de efeito: as 26 do codec são todas \
-                 Light* e nenhuma é atmosfera — a tela não inventa o modo"
+        None => "“Ultimate Lighting Atmosphere” é texto de marketing do fornecedor, \
+                 não uma identidade de efeito: as 26 do codec são todas Light* e nenhuma \
+                 é atmosfera — a tela não inventa o modo"
             .to_string(),
     }
 }
@@ -2301,7 +2301,7 @@ impl LightPage {
                     if crate::debug::enabled() {
                         ui.label(
                             RichText::new(
-                                "Shining (炫彩) é o nibble 8 dos flags do LEDPARAM, não um modo: a \
+                                "Shining é o nibble 8 dos flags do LEDPARAM, não um modo: a \
                                  placa percorre a própria tabela de cores e o RGB do pacote não é \
                                  usado.",
                             )

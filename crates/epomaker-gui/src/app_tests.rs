@@ -232,7 +232,7 @@ mod tests {
             [
                 "Teclas",
                 "Chaves Magnéticas",
-                "行程 (Travel)",
+                "Travel",
                 "Teclas Avançadas",
                 "Outras Configurações",
             ]

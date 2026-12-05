@@ -2090,14 +2090,14 @@ impl GuiApp {
                             .color(p.text),
                         );
                     });
-                    if let Some(absent) = screen::absent_feature("屏幕播放方式") {
+                    if let Some(absent) = screen::absent_play_mode() {
                         ui.label(
                             RichText::new(absent.reason)
                                 .size(theme.type_scale.micro)
                                 .color(p.warn),
                         );
                     }
-                    if let Some(absent) = screen::absent_feature("循环播放") {
+                    if let Some(absent) = screen::absent_loop() {
                         ui.label(
                             RichText::new(absent.reason)
                                 .size(theme.type_scale.micro)
@@ -2186,7 +2186,7 @@ impl GuiApp {
                     ui.label(RichText::new(error).size(theme.type_scale.small).color(p.danger));
                 }
                 ui.add_space(theme.spacing.sm);
-                if let Some(absent) = screen::absent_feature("倒计时") {
+                if let Some(absent) = screen::absent_countdown() {
                     if crate::debug::enabled() {
                         ui.label(
                             RichText::new(format!("contagem regressiva · {}", absent.reason))
@@ -2822,7 +2822,7 @@ impl GuiApp {
                 // ------------------------------------------ quadros
                 ui.horizontal_wrapped(|ui| {
                     if ui
-                        .add_enabled(len < max_frames, egui::Button::new("＋ quadro"))
+                        .add_enabled(len < max_frames, egui::Button::new("+ quadro"))
                         .on_disabled_hover_text(format!("a prancheta guarda até {max_frames}"))
                         .clicked()
                     {
@@ -3092,7 +3092,7 @@ impl GuiApp {
                     ui.label(
                         RichText::new(
                             "A obra está sem quadro nenhum (Apagar todos os quadros). Nada é \
-                             desenhado nem enviado até existir um quadro: use ＋ quadro ou \
+                             desenhado nem enviado até existir um quadro: use + quadro ou \
                              Restaurar quadro.",
                         )
                         .small()
@@ -4082,7 +4082,7 @@ impl GuiApp {
                     if ui
                         .add_enabled(
                             layer_count < crate::perkey::MAX_LAYERS,
-                            egui::Button::new("＋ camada"),
+                            egui::Button::new("+ camada"),
                         )
                         .on_hover_text("empilha uma camada vazia acima da atual")
                         .clicked()
@@ -4259,7 +4259,7 @@ impl GuiApp {
                         (usize::from(panel.max_frames)).min(crate::perkey::MAX_FRAMES);
                     let can_add = self.pages.screen.perkey.len() < ceiling;
                     if ui
-                        .add_enabled(can_add, egui::Button::new("＋ quadro"))
+                        .add_enabled(can_add, egui::Button::new("+ quadro"))
                         .on_hover_text("novo quadro apagado depois do atual")
                         .on_disabled_hover_text(format!(
                             "o painel aceita {} quadro(s)", panel.max_frames

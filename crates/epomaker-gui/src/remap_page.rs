@@ -1297,7 +1297,7 @@ impl GuiApp {
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.pages.remap.keycode_query)
-                            .hint_text("volume · calculadora · 鼠标左键")
+                            .hint_text("volume · calculadora · mouse left")
                             .desired_width(220.0),
                     );
                 });
@@ -1921,7 +1921,7 @@ impl GuiApp {
             .inner_margin(egui::Margin::symmetric(12, 10))
             .show(ui, |ui| {
                 ui.label(
-                    RichText::new("Macro por botão (键方案)")
+                    RichText::new(crate::cjk::text("Macro por botão (键方案)"))
                         .size(theme.type_scale.small)
                         .color(p.text)
                         .strong(),

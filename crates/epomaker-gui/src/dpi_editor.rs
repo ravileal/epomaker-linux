@@ -21,8 +21,8 @@ use royuan_codec::dpi::{
 /// `ModelConfig`, então a frase abaixo é a declaração única — a mesma que o
 /// painel do sensor mostra como "mantido, com motivo".
 pub const DPI_DEFAULT_NOT_PUBLISHED: &str =
-    "o 重置 do fornecedor reescreve a lista pelo `defaultDPI` do modelo, e o registro deste par \
-     não publica essa lista";
+    "o reset do fornecedor reescreve a lista pelo `defaultDPI` do modelo, e o registro deste \
+     par não publica essa lista";
 
 /// O que o reset de DPI fez, ou por que não fez.
 #[derive(Clone, Debug, PartialEq, Eq)]

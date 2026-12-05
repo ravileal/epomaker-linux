@@ -406,6 +406,13 @@ impl Theme {
             FontFamily::Name(FONT_STRONG.into()),
             vec![FONT_STRONG.to_owned(), FONT_UI.to_owned()],
         );
+
+        // The embedded face is a Latin subset: without a CJK face behind it the
+        // vendor's Chinese (switch names, presets) draws as boxes. A face read
+        // from the machine goes last in every family — Latin stays ours, Han
+        // comes from the fallback — and when the machine has none the drawing
+        // code falls back to the PT/EN name through `cjk::text`.
+        crate::cjk::install_fallback(&mut fonts);
         fonts
     }
 

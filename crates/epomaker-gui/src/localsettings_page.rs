@@ -450,7 +450,8 @@ impl LocalSettingsPage {
                     if ui
                         .button(RichText::new(self.save_method.label_pt()).small())
                         .on_hover_text(
-                            "自动保存: ligado grava a cada mudança; desligado espera o botão \"Salvar agora\"",
+                            "Salvamento automático: ligado grava a cada mudança; desligado \
+                             espera o botão \"Salvar agora\"",
                         )
                         .clicked()
                     {
@@ -459,8 +460,9 @@ impl LocalSettingsPage {
                     if ui
                         .button(RichText::new(self.apply_mode.label_pt()).small())
                         .on_hover_text(
-                            "立即应用到键盘: o modo imediato envia o plano validado sem o clique \
-                             extra — nunca com dry-run, avançado desligado ou job em andamento",
+                            "Aplicação imediata: o modo imediato envia o plano validado sem o \
+                             clique extra — nunca com dry-run, avançado desligado ou job em \
+                             andamento",
                         )
                         .clicked()
                     {

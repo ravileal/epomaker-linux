@@ -1021,6 +1021,84 @@ pub fn catalog_name_for_cn(name: &str) -> Option<&'static str> {
         .map(|entry| entry.name_en)
 }
 
+/// The name to draw for a vendor Chinese name: the dictionary name when it is
+/// not itself Chinese, else the catalogue key (`switchType12`) — an ASCII
+/// handle the user can cross-reference. Empty only when the name is unknown to
+/// the catalogue and no CJK face is installed; callers then draw their own
+/// declaration.
+pub fn drawable_name_for_cn(name: &str, fallback_font: bool) -> String {
+    let english = catalog_name_for_cn(name).map(|english| crate::cjk::render(english, fallback_font));
+    if let Some(english) = english {
+        if !english.is_empty() {
+            return english;
+        }
+    }
+    SWITCHES
+        .iter()
+        .find(|entry| entry.name_cn == Some(name.trim()))
+        .map(|entry| entry.key)
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// One line of the supplier catalogue browser: display name, production code
+/// and the Chinese name when a fallback face can draw it.
+pub fn display_line(entry: &CatalogSwitch) -> String {
+    display_line_with(entry, crate::cjk::available())
+}
+
+/// [`display_line`] with the fallback stated, so the test can ask for the
+/// machine that has no CJK face.
+pub fn display_line_with(entry: &CatalogSwitch, fallback_font: bool) -> String {
+    let name = crate::cjk::render(entry.name_en, fallback_font);
+    let name = if name.is_empty() {
+        entry.key.to_string()
+    } else {
+        name
+    };
+    let customer = match entry.name_cn {
+        Some(cn) if fallback_font && crate::cjk::has_cjk(cn) => format!("  ·  {cn}"),
+        _ => String::new(),
+    };
+    format!("{name}  ·  {}{customer}", entry.key)
+}
+
+/// One line of "what the board declares": the record's own name, the catalogue
+/// translation when there is one, and the origin. Drawn text, so the record's
+/// Chinese goes through the sanitizer.
+pub fn declared_line(row: &DeclaredSwitch) -> String {
+    declared_line_with(row, crate::cjk::available())
+}
+
+/// [`declared_line`] with the fallback stated.
+pub fn declared_line_with(row: &DeclaredSwitch, fallback_font: bool) -> String {
+    let declared = crate::cjk::render(&row.declared, fallback_font);
+    let declared = if declared.is_empty() {
+        drawable_name_for_cn(&row.declared, fallback_font)
+    } else {
+        declared
+    };
+    let declared = if declared.is_empty() {
+        "switch sem nome em PT/EN".to_string()
+    } else {
+        declared
+    };
+    let name = row
+        .catalog_name
+        .map(|name| crate::cjk::render(name, fallback_font))
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "sem nome no catálogo".to_string());
+    let origin = if row.in_catalog {
+        match row.manufacturer {
+            Some(maker) => format!("catálogo · {maker}"),
+            None => "catálogo · fabricante não declarado".to_string(),
+        }
+    } else {
+        "declarado pela placa, fora das 20 entradas".to_string()
+    };
+    format!("{declared}  →  {name}  ·  {origin}")
+}
+
 /// One declared name, matched against the supplier catalogue.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeclaredSwitch {

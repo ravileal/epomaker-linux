@@ -110,12 +110,12 @@ pub fn assign_rule(target: SchemeTarget, playback: PlaybackMode) -> Result<(), S
     match target {
         SchemeTarget::Knob => Err(
             "Knobs cannot be set to “Press to Play” type schemes: o knob não recebe \
-             o modo 按下/touch_repeat; escolha Loop ou Auto"
+             o modo press/touch_repeat; escolha Loop ou Auto"
                 .to_string(),
         ),
         SchemeTarget::WheelUp | SchemeTarget::WheelDown => Err(
             "Mouse wheel up down forbidden to set \"touch_repeat\" type scheme: a roda \
-             não recebe o modo 按下/touch_repeat; escolha Loop ou Auto"
+             não recebe o modo press/touch_repeat; escolha Loop ou Auto"
                 .to_string(),
         ),
         SchemeTarget::Key(_) => Ok(()),

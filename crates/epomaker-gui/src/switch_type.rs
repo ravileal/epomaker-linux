@@ -269,13 +269,42 @@ pub fn legend_label(kind: SwitchKind) -> String {
 
 /// The legend line for one declared name: the supplier's real name when the
 /// dictionary publishes it, else the generic kind label. Never invents a name.
+///
+/// The name that comes out is drawable text: the record's Chinese is replaced
+/// by the catalogue's English name, then by the catalogue key, and only then by
+/// the kind label — so a machine with no CJK face shows `Magneto King Switch
+/// (magnético)` or `switchType12 (magnético)`, never a box.
 pub fn legend_label_for(name: Option<&str>, kind: SwitchKind) -> String {
-    match name.and_then(crate::switch_catalog::catalog_name_for_cn) {
-        Some(english) => format!("{english} ({})", kind.label()),
-        None => match name {
-            Some(name) => format!("{name} · {}", kind.label()),
-            None => legend_label(kind),
-        },
+    legend_label_for_with(name, kind, crate::cjk::available())
+}
+
+/// [`legend_label_for`] with the fallback stated, for the test that pins the
+/// machine without a CJK face.
+pub fn legend_label_for_with(name: Option<&str>, kind: SwitchKind, fallback_font: bool) -> String {
+    let english = name
+        .and_then(crate::switch_catalog::catalog_name_for_cn)
+        .map(|english| crate::cjk::render(english, fallback_font))
+        .filter(|english| !english.is_empty());
+    if let Some(english) = english {
+        return format!("{english} ({})", kind.label());
+    }
+    match name {
+        Some(name) => {
+            // With a face that draws Han the declared name is already legible;
+            // without one it becomes the catalogue name, then the catalogue key.
+            let direct = crate::cjk::render(name, fallback_font);
+            let drawn = if direct.is_empty() {
+                crate::switch_catalog::drawable_name_for_cn(name, fallback_font)
+            } else {
+                direct
+            };
+            if drawn.is_empty() {
+                legend_label(kind)
+            } else {
+                format!("{drawn} · {}", kind.label())
+            }
+        }
+        None => legend_label(kind),
     }
 }
 
@@ -349,20 +378,46 @@ mod tests {
     #[test]
     fn the_legend_uses_the_real_name_when_the_dictionary_has_it() {
         assert_eq!(
-            legend_label_for(Some("磁玉"), SwitchKind::Magnetic),
+            legend_label_for_with(Some("磁玉"), SwitchKind::Magnetic, true),
             "Magnetic Jade (magnético)"
         );
         assert_eq!(
-            legend_label_for(Some("磁玉pro"), SwitchKind::Magnetic),
+            legend_label_for_with(Some("磁玉pro"), SwitchKind::Magnetic, true),
             "Jade Pro (magnético)"
         );
         // A name with no published translation keeps the declared text and the
         // kind; it is never renamed into a switch the vendor did not name.
         assert_eq!(
-            legend_label_for(Some("不存在的轴"), SwitchKind::Unknown),
-            "不存在的轴 · não classificado"
+            legend_label_for_with(Some("未知轴"), SwitchKind::Unknown, true),
+            "未知轴 · não classificado"
         );
-        assert_eq!(legend_label_for(None, SwitchKind::Optical), "óptico (optical)");
+        assert_eq!(
+            legend_label_for_with(None, SwitchKind::Optical, true),
+            "óptico (optical)"
+        );
+    }
+
+    /// The same legend without a CJK face: the Chinese becomes the catalogue
+    /// name, then the catalogue key, then the kind — never a `□`.
+    #[test]
+    fn the_legend_never_draws_cjk_without_a_fallback_face() {
+        assert_eq!(
+            legend_label_for_with(Some("磁玉"), SwitchKind::Magnetic, false),
+            "Magnetic Jade (magnético)"
+        );
+        assert_eq!(
+            legend_label_for_with(Some("未知轴"), SwitchKind::Unknown, false),
+            "não classificado (unknown)"
+        );
+        // A known switch with no English dictionary entry falls back to its
+        // catalogue key, so the operator still knows which switch it is.
+        let documented = crate::switch_catalog::SWITCHES
+            .iter()
+            .find(|entry| entry.name_cn.is_some() && entry.name_en == entry.name_cn.unwrap())
+            .expect("o catálogo guarda nomes só em chinês");
+        let line = legend_label_for_with(documented.name_cn, SwitchKind::Unknown, false);
+        assert!(!crate::cjk::has_cjk(&line), "{line}");
+        assert!(line.contains(documented.key), "{line}");
     }
 
     #[test]

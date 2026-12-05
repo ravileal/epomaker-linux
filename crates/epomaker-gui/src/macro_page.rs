@@ -12,18 +12,24 @@ pub const PLAYBACK_MODES: [PlaybackMode; 3] =
     [PlaybackMode::LOOP, PlaybackMode::AUTO, PlaybackMode::PRESS];
 
 /// O rótulo que a tela mostra para cada modo.
+///
+/// PT/EN, sem o texto do fornecedor: o nome chinês de cada modo (`循环`,
+/// `自动`, `按下`) fica na documentação do codec, e a tela desenha só o nome
+/// que a fonte embarcada cobre.
 pub fn playback_label(mode: PlaybackMode) -> &'static str {
     match mode.wire() {
-        0 => "Loop (循环)",
-        1 => "Auto (自动)",
-        _ => "Press (按下 / Press to Play)",
+        0 => "Loop",
+        1 => "Auto",
+        _ => "Press (Press to Play)",
     }
 }
 
-/// O alias documentado: `按下播放` é o mesmo valor `2`, não um quarto modo.
+/// O alias documentado: `按下播放` (o nome do fornecedor para o modo `2`) é o
+/// mesmo valor, não um quarto modo. O nome chinês fica aqui e no codec; a nota
+/// desenhada é PT-BR porque a fonte embarcada não tem glifos Han.
 pub const PRESS_TO_PLAY_ALIAS: &str =
-    "Press to Play é o alias de 按下 (`MacroMode::PRESS_TO_PLAY`): mesmo byte 2, \
-     não um modo separado";
+    "Press to Play é o alias do modo press (`MacroMode::PRESS_TO_PLAY`): mesmo \
+     byte 2, não um modo separado";
 
 /// O slot `0x09` que liga `index` ao macro no modo escolhido.
 ///
