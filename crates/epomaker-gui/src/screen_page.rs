@@ -3295,7 +3295,7 @@ impl GuiApp {
                 self.note(
                     true,
                     format!(
-                        "obra gravada em {} ({:016x}); create-only: nada foi sobrescrito",
+                        "obra gravada em {} ({:016x}); cópia nova: nada foi sobrescrito",
                         path.display(),
                         doc.hash
                     ),
@@ -4226,8 +4226,8 @@ impl GuiApp {
                     if ui
                         .add_enabled(!busy, egui::Button::new("Salvar obra"))
                         .on_hover_text(
-                            "grava os pixels numa obra nova: create-only, com hash; o mesmo nome \
-                             nunca é sobrescrito",
+                            "grava os pixels numa obra nova: cria arquivo novo, com hash; o mesmo \
+                             nome nunca é sobrescrito",
                         )
                         .clicked()
                     {
@@ -4540,7 +4540,7 @@ impl GuiApp {
                 self.note(
                     true,
                     format!(
-                        "obra da prancheta gravada em {} ({:016x}); create-only: nada foi \
+                        "obra da prancheta gravada em {} ({:016x}); cópia nova: nada foi \
                          sobrescrito",
                         path.display(),
                         doc.hash
@@ -4987,8 +4987,8 @@ impl GuiApp {
                     if ui
                         .add_enabled(!busy, egui::Button::new("Salvar obra"))
                         .on_hover_text(
-                            "grava os quadros e as camadas numa obra nova em disco: create-only, \
-                             com hash; o mesmo nome nunca é sobrescrito",
+                            "grava os quadros e as camadas numa obra nova em disco: cria arquivo \
+                             novo, com hash; o mesmo nome nunca é sobrescrito",
                         )
                         .clicked()
                     {

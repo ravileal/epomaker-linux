@@ -2237,6 +2237,112 @@ mod tests {
     use super::*;
     use crate::magnetic_page::MagneticRead;
 
+    /// The right edge of the card surface painted by the real shell at the
+    /// acceptance window. Cards are the only large rects filled with
+    /// `palette.surface`; the central panel behind them uses `app_bg`.
+    fn painted_card_right(tab: crate::app::Tab) -> f32 {
+        let mut app = crate::app::GuiApp::for_test();
+        app.selection = Some(crate::app::Selection::Demo);
+        app.tab = tab;
+        let ctx = egui::Context::default();
+        app.theme.install(&ctx);
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut right = 0.0;
+        // Three frames settle the shared scroll area; the last one is measured.
+        for _ in 0..3 {
+            ctx.begin_pass(egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1440.0, 960.0),
+                )),
+                ..Default::default()
+            });
+            eframe::App::update(&mut app, &ctx, &mut frame);
+            let output = ctx.end_pass();
+            right = 0.0;
+            for clipped in &output.shapes {
+                collect_surface_right(&clipped.shape, app.theme.palette.surface, &mut right);
+            }
+        }
+        right
+    }
+
+    fn collect_surface_right(shape: &egui::Shape, surface: egui::Color32, right: &mut f32) {
+        match shape {
+            egui::Shape::Rect(fill) if fill.fill == surface && fill.rect.width() > 200.0 => {
+                *right = right.max(fill.rect.right());
+            }
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_surface_right(shape, surface, right);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// P3 T19: the shared scrollbar used to appear only on the taller page, so
+    /// its 16 px gutter narrowed Calibração while a short page such as Backup
+    /// kept the full width — switching tabs made the cards jump. The useful
+    /// right edge must be the same on both, with no horizontal overflow.
+    #[test]
+    fn calibration_and_settings_cards_share_the_right_margin() {
+        let calibration = painted_card_right(crate::app::Tab::Calibration);
+        let settings = painted_card_right(crate::app::Tab::Settings);
+        let light = painted_card_right(crate::app::Tab::Light);
+        let short_page = painted_card_right(crate::app::Tab::Backup);
+        assert!(
+            calibration > 0.0 && settings > 0.0 && light > 0.0 && short_page > 0.0,
+            "nenhum card foi medido"
+        );
+        assert!(
+            (calibration - settings).abs() <= 3.0,
+            "card de Calibração termina em {calibration:.1}, o de Ajustes em {settings:.1}"
+        );
+        assert!(
+            (calibration - light).abs() <= 3.0,
+            "Iluminação termina em {light:.1}, Calibração em {calibration:.1}: gutter divergente"
+        );
+        assert!(
+            (calibration - short_page).abs() <= 3.0,
+            "gutter depende da altura da página: Calibração {calibration:.1}, Backup {short_page:.1}"
+        );
+        for (name, right) in [
+            ("Calibração", calibration),
+            ("Ajustes", settings),
+            ("Iluminação", light),
+            ("Backup", short_page),
+        ] {
+            assert!(right <= 1431.0, "card de {name} vaza para {right:.1}");
+        }
+    }
+
+    /// P3 C1: "create-only" is an implementation detail, not operator copy.
+    /// It may stay in technical comments, but not in a painted screen string.
+    #[test]
+    fn the_create_only_jargon_does_not_reach_the_screens() {
+        for (name, source) in [
+            ("app.rs", include_str!("app.rs")),
+            ("backup_page.rs", include_str!("backup_page.rs")),
+            ("magnetic_page.rs", include_str!("magnetic_page.rs")),
+            ("screen_page.rs", include_str!("screen_page.rs")),
+        ] {
+            let painted: String = source
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(
+                !painted.contains("create-only"),
+                "{name}: jargão técnico ainda em string de tela"
+            );
+        }
+        assert!(include_str!("app.rs").contains("nova e importar pela confirmação"));
+        assert!(include_str!("backup_page.rs").contains("exportação em cópia nova."));
+        assert!(include_str!("magnetic_page.rs").contains("arquivo .csv (cria arquivo novo)"));
+        assert!(include_str!("screen_page.rs").contains("cópia nova: nada foi sobrescrito"));
+    }
+
     #[test]
     fn the_screen_draws_only_the_english_vendor_name() {
         for preset in SensitivityPreset::ALL {

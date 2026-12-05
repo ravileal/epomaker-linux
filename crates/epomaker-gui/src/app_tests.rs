@@ -242,8 +242,15 @@ mod tests {
         let subs: Vec<&str> = CustomSub::ALL.iter().map(|sub| sub.label()).collect();
         assert_eq!(
             subs,
-            ["Combo Keys", "Key Scheme", "Functions", "Disable Key"]
+            [
+                "Combo de teclas",
+                "Esquema de teclas",
+                "Funções",
+                "Desabilitar tecla"
+            ]
         );
+        // A primeira sub-aba do fornecedor segue sendo a de combos; só o rótulo
+        // mudou para pt-BR, o termo do fornecedor ficou no tooltip.
         // Combo Keys is the page the editor opens on, as in the vendor app.
         assert_eq!(KeyboardPage::default().custom_sub, CustomSub::ComboKeys);
     }

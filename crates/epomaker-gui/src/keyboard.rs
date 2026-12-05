@@ -94,7 +94,19 @@ impl CustomSub {
         CustomSub::DisableKey,
     ];
 
+    /// The visible label, in the language of the rest of the interface.
     pub(crate) fn label(self) -> &'static str {
+        match self {
+            CustomSub::ComboKeys => "Combo de teclas",
+            CustomSub::KeyScheme => "Esquema de teclas",
+            CustomSub::Functions => "Funções",
+            CustomSub::DisableKey => "Desabilitar tecla",
+        }
+    }
+
+    /// The vendor's own term, kept on the tooltip rather than lost with the
+    /// translation: the clean screen still declares the mapping it mirrors.
+    pub(crate) fn vendor_label(self) -> &'static str {
         match self {
             CustomSub::ComboKeys => "Combo Keys",
             CustomSub::KeyScheme => "Key Scheme",
@@ -102,6 +114,28 @@ impl CustomSub {
             CustomSub::DisableKey => "Disable Key",
         }
     }
+}
+
+/// The visible label of the two parameterised keys whose vendor term was still
+/// English in the clean screen. Every other kind keeps its existing label and
+/// `AdvancedKind::label()` remains the vendor term on the tooltip.
+fn advanced_kind_label(kind: AdvancedKind) -> &'static str {
+    match kind {
+        AdvancedKind::RestoreKey => "Restaurar tecla lida",
+        AdvancedKind::Extended => "Estendido",
+        _ => kind.label(),
+    }
+}
+
+/// The keyboard rail's scroll area, configured once so the bar is painted only
+/// for content that really overflows. The explicit visibility matters: the
+/// left navigation rail uses `AlwaysVisible` and the two must not drift.
+fn keyboard_rail_scroll(id: &'static str, max_height: f32) -> egui::ScrollArea {
+    egui::ScrollArea::vertical()
+        .id_salt(id)
+        .max_height(max_height)
+        .auto_shrink([false, true])
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
 }
 
 /// One loaded layer plus the values it had when it was read.
@@ -1628,6 +1662,7 @@ impl GuiApp {
                         if response.clicked() {
                             self.pages.keyboard.custom_sub = sub;
                         }
+                        response.on_hover_text(sub.vendor_label());
                     }
                 });
             });
@@ -2036,13 +2071,14 @@ impl GuiApp {
         let theme = self.theme;
         let p = theme.palette;
         ui.label(
-            RichText::new("Disable Key")
+            RichText::new("Desabilitar tecla")
                 .font(FontId::new(
                     theme.type_scale.heading,
                     FontFamily::Name(theme.fonts.strong.into()),
                 ))
                 .color(p.text),
-        );
+        )
+        .on_hover_text("Disable Key");
         ui.add_space(2.0);
         ui.label(
             RichText::new(
@@ -2868,7 +2904,8 @@ impl GuiApp {
         let kind = kb.advanced.kind;
         ui.horizontal_wrapped(|ui| {
             for option in AdvancedKind::ALL {
-                ui.selectable_value(&mut kb.advanced.kind, option, option.label());
+                ui.selectable_value(&mut kb.advanced.kind, option, advanced_kind_label(option))
+                    .on_hover_text(option.label());
             }
         });
         let hint = kb.advanced.kind.target_hint();
@@ -3338,11 +3375,7 @@ impl GuiApp {
                         egui::Layout::top_down(egui::Align::Min),
                         |ui| {
                             ui.set_max_width(rail_width);
-                            egui::ScrollArea::vertical()
-                                .id_salt("legenda-teclado")
-                                .max_height(rail_height)
-                                .auto_shrink([false, true])
-                                .show(ui, |ui| {
+                            keyboard_rail_scroll("legenda-teclado", rail_height).show(ui, |ui| {
                                 // The scroll area inherits the row's horizontal
                                 // layout, so the column is built explicitly here;
                                 // otherwise the legend lays itself out sideways and
@@ -3410,7 +3443,7 @@ impl GuiApp {
                                         .add_enabled(
                                             can_reset,
                                             egui::Button::new(
-                                                RichText::new("Reset Key")
+                                                RichText::new("Restaurar tecla")
                                                     .size(theme.type_scale.small)
                                                     .color(if can_reset {
                                                         p.accent_text
@@ -3434,8 +3467,8 @@ impl GuiApp {
                                              placa leu",
                                         )
                                         .on_hover_text(
-                                            "devolve a tecla (ou o grupo) ao valor lido; nada é \
-                                             enviado até o Confirmar",
+                                            "Reset Key: devolve a tecla (ou o grupo) ao valor lido; \
+                                             nada é enviado até o Confirmar",
                                         )
                                         .clicked()
                                     {
@@ -3589,7 +3622,9 @@ impl GuiApp {
                 let effect = apply_slot_action_many(layer, &slots, SlotAction::Restore, &mut clipboard);
                 self.pages.keyboard.slot_clipboard = clipboard;
                 match effect {
-                    SlotEffect::Changed(text) => self.note(true, format!("Reset Key: {text}")),
+                    SlotEffect::Changed(text) => {
+                        self.note(true, format!("Restaurar tecla: {text}"))
+                    }
                     SlotEffect::Nothing(text) => self.note(false, text),
                     SlotEffect::Copied(slot) => {
                         self.note(true, format!("tecla {slot} copiada"))
@@ -4563,19 +4598,27 @@ impl GuiApp {
             .size(theme.type_scale.small)
             .color(p.text_muted),
         );
+        ui.label(
+            RichText::new(
+                "legenda: · transparente = posição sem função nesta camada; o travessão nos \
+                 rótulos marca um valor ausente",
+            )
+            .size(theme.type_scale.small)
+            .color(p.text_muted),
+        );
         ui.add_space(theme.spacing.sm);
         ui.horizontal_wrapped(|ui| {
             for slot in layout::unmapped_slots() {
                 let value = layer.slots[slot as usize];
                 let label = usage::slot_label(value);
                 let short = if label == "transparente" {
-                    "—".to_string()
+                    "transparente".to_string()
                 } else {
                     cap(&label, 1.0, 20.0)
                 };
                 let selected = self.pages.keyboard.selection.contains(slot)
                     || self.pages.keyboard.selected_slot == Some(slot);
-                let text = RichText::new(format!("{slot:3} {short}"))
+                let text = RichText::new(format!("{slot:3} · {short}"))
                     .monospace()
                     .size(theme.type_scale.micro);
                 let mut button = egui::Button::new(text).min_size(Vec2::new(62.0, 24.0));
@@ -5206,11 +5249,14 @@ mod canvas_tests {
             .split("#[cfg(test)]")
             .next()
             .unwrap_or("");
-        // Combo Keys is the first page, with the vendor's own warning.
+        // O primeiro item da navegação é o de combos, agora em pt-BR; o termo
+        // do fornecedor sobrevive só no tooltip.
+        assert!(source.contains("\"Combo de teclas\""));
         assert!(source.contains("\"Combo Keys\""));
         assert!(source.contains("Combo key: máximo 3 caracteres"));
-        // Reset Key and the travel shortcut live in the rail.
-        assert!(source.contains("\"Reset Key\""));
+        // O botão de restaurar e o atalho de calibração vivem no rail.
+        assert!(source.contains("\"Restaurar tecla\""));
+        assert!(source.contains("\"Reset Key:"));
         assert!(source.contains("\"Calibração de travel\""));
         // The three legend names of the original.
         assert!(source.contains("\"Tecla alterada\""));
@@ -5440,6 +5486,193 @@ mod canvas_tests {
         assert_eq!(page.canvas_pan.offset, Vec2::ZERO);
         assert!(page.history.is_empty());
         assert!(!page.skip_history);
+    }
+
+    /// The whole keyboard page, unlike `painted_key_texts`, includes the
+    /// navigation rail and the editor sub-pages — the copy the user actually
+    /// reads at 1440×960.
+    fn keyboard_app() -> GuiApp {
+        let mut app = GuiApp::for_test();
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Keymap;
+        app.pages.keyboard.layer = Some(LayerView::from_bytes(
+            Source::Capture,
+            0,
+            &layout::real_read(),
+        ));
+        app
+    }
+
+    fn paint_keyboard_texts(app: &mut GuiApp, window: egui::Vec2) -> Vec<String> {
+        let ctx = egui::Context::default();
+        app.theme.install(&ctx);
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window));
+        let mut out = Vec::new();
+        for _ in 0..3 {
+            ctx.begin_pass(input.clone());
+            egui::CentralPanel::default().show(&ctx, |ui| app.show_keyboard(ui));
+            let full = ctx.end_pass();
+            out.clear();
+            for clipped in &full.shapes {
+                collect_key_text(&clipped.shape, &mut out);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn keyboard_nav_and_action_labels_are_portuguese_on_paint() {
+        let mut app = keyboard_app();
+        app.pages.keyboard.editor_tab = EditorTab::Custom;
+        for (sub, pt, vendor) in [
+            (CustomSub::ComboKeys, "Combo de teclas", "Combo Keys"),
+            (CustomSub::KeyScheme, "Esquema de teclas", "Key Scheme"),
+            (CustomSub::Functions, "Funções", "Functions"),
+            (CustomSub::DisableKey, "Desabilitar tecla", "Disable Key"),
+        ] {
+            app.pages.keyboard.custom_sub = sub;
+            let texts = paint_keyboard_texts(&mut app, egui::vec2(1440.0, 960.0));
+            assert!(
+                texts.iter().any(|text| text == pt),
+                "{sub:?}: rótulo pt-BR {pt:?} ausente: {texts:?}"
+            );
+            assert!(
+                !texts.iter().any(|text| text == vendor),
+                "{sub:?}: termo do fornecedor {vendor:?} vazou para a pintura: {texts:?}"
+            );
+        }
+
+        app.pages.keyboard.editor_tab = EditorTab::Advanced;
+        let texts = paint_keyboard_texts(&mut app, egui::vec2(1440.0, 960.0));
+        for pt in ["Restaurar tecla", "Restaurar tecla lida", "Estendido"] {
+            assert!(
+                texts.iter().any(|text| text == pt),
+                "ação avançada {pt:?} ausente na pintura: {texts:?}"
+            );
+        }
+        for vendor in ["Reset Key", "Restore Key", "Extended (HID estendido)"] {
+            assert!(
+                !texts.iter().any(|text| text == vendor),
+                "termo do fornecedor {vendor:?} vazou para a pintura: {texts:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn matrix_chips_name_the_transparent_state_and_never_end_in_a_lone_dash() {
+        let mut app = keyboard_app();
+        app.pages.keyboard.editor_tab = EditorTab::Advanced;
+        let texts = paint_keyboard_texts(&mut app, egui::vec2(1440.0, 960.0));
+        let chips: Vec<&String> = texts
+            .iter()
+            .filter(|text| {
+                let text = text.trim_start();
+                text.chars().next().is_some_and(|c| c.is_ascii_digit()) && text.contains('·')
+            })
+            .collect();
+        assert!(chips.len() >= 8, "a matriz pintou poucos chips: {chips:?}");
+        let lone_dash: Vec<&&String> = chips
+            .iter()
+            .filter(|text| text.trim_end().ends_with('—'))
+            .collect();
+        assert!(
+            lone_dash.is_empty(),
+            "chip com travessão solto: {lone_dash:?}"
+        );
+        assert!(
+            chips.iter().any(|text| text.contains("· transparente")),
+            "nenhum chip diz o estado transparente: {chips:?}"
+        );
+        assert!(
+            texts
+                .iter()
+                .any(|text| text.contains("legenda") && text.contains("transparente")),
+            "a legenda curta da matriz não foi pintada: {texts:?}"
+        );
+    }
+
+    /// egui paints a solid scrollbar as two rects: the track in
+    /// `extreme_bg_color` and the handle in the inactive `fg_stroke`. Counting
+    /// the track is counting the affordance that used to show on a short rail.
+    fn count_rail_scroll_tracks(shapes: &[egui::epaint::ClippedShape]) -> usize {
+        fn count(shape: &egui::Shape, out: &mut usize) {
+            match shape {
+                egui::Shape::Rect(rect) => {
+                    let width = rect.rect.width();
+                    if rect.fill == Color32::from_rgb(0xF1, 0xF1, 0xF1)
+                        && (8.0..10.0).contains(&width)
+                        && rect.rect.height() >= 24.0
+                    {
+                        *out += 1;
+                    }
+                }
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        count(shape, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = 0;
+        for clipped in shapes {
+            count(&clipped.shape, &mut out);
+        }
+        out
+    }
+
+    fn paint_rail_scroll(lines: usize, id: &'static str) -> usize {
+        let ctx = egui::Context::default();
+        let app = keyboard_app();
+        app.theme.install(&ctx);
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1440.0, 960.0),
+        ));
+        let mut bars = 0;
+        for frame in 0..10 {
+            input.time = Some(frame as f64 * 0.1);
+            ctx.begin_pass(input.clone());
+            egui::CentralPanel::default().show(&ctx, |ui| {
+                ui.set_max_width(320.0);
+                keyboard_rail_scroll(id, 160.0).show(ui, |ui| {
+                    ui.vertical(|ui| {
+                        for line in 0..lines {
+                            ui.label(format!("linha {line}"));
+                        }
+                    });
+                });
+            });
+            bars = count_rail_scroll_tracks(&ctx.end_pass().shapes);
+        }
+        bars
+    }
+
+    #[test]
+    fn keyboard_rail_scrollbar_only_paints_when_the_content_overflows() {
+        // A configuração do rail não pode derivar para `AlwaysVisible`, como a
+        // navegação à esquerda: ela é explícita na tela de teclado.
+        let source = include_str!("keyboard.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        assert!(
+            source.contains("ScrollBarVisibility::VisibleWhenNeeded"),
+            "a scroll area do rail perdeu a visibilidade explícita"
+        );
+        assert!(
+            source.contains("keyboard_rail_scroll(\"legenda-teclado\", rail_height)"),
+            "a tela não usa a scroll area medida"
+        );
+        // ANTES: a barra aparecia com o rail quase vazio. DEPOIS: o mesmo
+        // ScrollArea só pinta a trilha quando o conteúdo passa da altura.
+        let short_bars = paint_rail_scroll(2, "rail-curto-teste");
+        assert_eq!(short_bars, 0, "conteúdo curto pintou {short_bars} trilhas");
+
+        let long_bars = paint_rail_scroll(40, "rail-longo-teste");
+        assert!(long_bars >= 1, "conteúdo longo não pintou a trilha da barra");
     }
 }
 

@@ -386,14 +386,14 @@ fn effect_label_job(
     job
 }
 
-/// Os títulos do cartão, na ordem em que a tela os desenha. As duas colunas
-/// usam SÓ o rótulo do original (`Light Effect`, `Light Edit`): antes havia
-/// "Efeito de luz" com "Light Effect" como subtítulo, e o título duplicado
-/// empurrava a coluna. `Cor da tecla` mora em `Light Edit`; `Restaurar padrão`
-/// é o link no rodapé do cartão.
+/// Os títulos do cartão, na ordem em que a tela os desenha. A coluna da
+/// esquerda usa o rótulo do original (`Light Effect`) e a da direita é
+/// `Cor e brilho`: `Light Edit` fica só na aba, sem título duplicado.
+/// `Cor da tecla` mora na aba `Light Edit`; `Restaurar padrão` é o link no
+/// rodapé do cartão.
 pub const LIGHT_TAB_SECTIONS: [&str; 4] = [
     "Light Effect",
-    "Light Edit",
+    "Cor e brilho",
     "Cor da tecla",
     "Restaurar padrão",
 ];
@@ -2946,7 +2946,7 @@ impl LightPage {
         }
     }
 
-    /// Coluna direita: `Light Edit`, na ordem do original — cor, brilho,
+    /// Coluna direita: `Cor e brilho`, na ordem do original — cor, brilho,
     /// velocidade e modo. O editor por tecla saiu daqui: ele é diagnóstico de
     /// camada e vive na aba `Light Edit`.
     fn light_edit_column(&mut self, ui: &mut egui::Ui, theme: &Theme, family: Family) {
@@ -4059,7 +4059,7 @@ impl LightPage {
         match effectlib::work_dir() {
             Ok(dir) => {
                 ui.label(
-                    RichText::new(format!("pasta: {} (create-only, com hash)", dir.display()))
+                    RichText::new(format!("pasta: {} (cópia nova, com hash)", dir.display()))
                         .small()
                         .color(p.text_faint),
                 );
@@ -6301,19 +6301,33 @@ mod tests {
         }
     }
 
-    /// O contrato de rótulos do cartão único, na ordem do original: as duas
-    /// colunas com o rótulo do fornecedor (sem duplicação PT/EN), a seção por
-    /// tecla em Light Edit e o link de restaurar.
+    /// O contrato de rótulos do cartão único, na ordem do original: a coluna
+    /// esquerda com o rótulo do fornecedor, a direita com `Cor e brilho`
+    /// (distinta da aba `Light Edit`), a seção por tecla e o link de restaurar.
     #[test]
     fn a_aba_light_usa_os_rotulos_do_original() {
         assert_eq!(LIGHT_TAB_SECTIONS[0], "Light Effect");
-        assert_eq!(LIGHT_TAB_SECTIONS[1], "Light Edit");
+        assert_eq!(LIGHT_TAB_SECTIONS[1], "Cor e brilho");
         assert_eq!(LIGHT_TAB_SECTIONS[2], "Cor da tecla");
         assert_eq!(LIGHT_TAB_SECTIONS[3], "Restaurar padrão");
+        // "Light Edit" é só a aba; nenhuma coluna repete esse rótulo.
+        assert_eq!(LightTab::Edit.title(), "Light Edit");
+        assert_ne!(LIGHT_TAB_SECTIONS[1], LightTab::Edit.title());
+        assert_eq!(
+            LIGHT_TAB_SECTIONS
+                .iter()
+                .filter(|title| **title == "Light Edit")
+                .count(),
+            0,
+            "título duplicado entre aba e coluna"
+        );
         // Nenhum título tem o par PT/EN: cada coluna é UMA string.
         for title in LIGHT_TAB_SECTIONS {
             assert!(!title.contains(" / "), "{title}");
         }
+        // A nota da pasta das obras também não usa jargão de gravação.
+        let source = include_str!("light_page.rs");
+        assert!(!source.contains("\"pasta: {} (create-only, com hash)\""));
     }
 
     /// O selo AI não promete geração: o motivo diz que não há gerador.

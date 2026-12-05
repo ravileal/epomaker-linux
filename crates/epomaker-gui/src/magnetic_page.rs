@@ -2175,7 +2175,7 @@ impl GuiApp {
             ui.add(
                 egui::TextEdit::singleline(&mut csv_path)
                     .desired_width(250.0)
-                    .hint_text("arquivo .csv (create-only)"),
+                    .hint_text("arquivo .csv (cria arquivo novo)"),
             );
             if ui
                 .button("Exportar CSV")

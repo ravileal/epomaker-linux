@@ -2134,7 +2134,7 @@ impl GuiApp {
             }
             Tab::LocalSettings => {
                 "Arquivos .epbak e .json no disco do usuário: listar, conferir, exportar em cópia \
-                 create-only e importar pela confirmação — dry-run é o padrão."
+                 nova e importar pela confirmação — dry-run é o padrão."
             }
             Tab::About => "Versão, fontes e o inventário honesto do que ainda não foi provado.",
         };
@@ -2576,19 +2576,37 @@ impl eframe::App for GuiApp {
             }
             self.content_header(ui);
             ui.add_space(theme.spacing.md);
-            // A aba Light cabe inteira em 1440×960: ela recebe a altura real do
-            // painel (o cartão do original não tem rolagem). As outras abas, e
-            // as outras subtelas de Iluminação, seguem na rolagem normal.
-            if self.tab == Tab::Light {
-                self.show_light(ui);
-                return;
-            }
+            // P3 T19: reserve the scrollbar gutter on every content tab. With
+            // automatic visibility the bar appeared only on the taller page
+            // (Calibração), narrowing its cards by 16 px and making the content
+            // jump when switching to Ajustes/Iluminação. AlwaysVisible keeps
+            // the useful right edge at the same x regardless of page height.
+            // Iluminação fits at 1440×960, so this reserves the gutter without
+            // adding any scrolling to it; its own sub-tabs keep their scroll.
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
+                .scroll_bar_visibility(
+                    egui::scroll_area::ScrollBarVisibility::AlwaysVisible,
+                )
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     match self.tab {
-                        Tab::Keymap | Tab::Light => {}
+                        Tab::Keymap => {}
+                        Tab::Light => {
+                            // show_light builds its child area from the parent
+                            // max_rect, which already carries the scrollbar's
+                            // two inner margins; give back those 4 px so its
+                            // card lands on the same x as the other tabs.
+                            let outer = ui.max_rect();
+                            let inner = ui.spacing().scroll.bar_inner_margin;
+                            let area = egui::Rect::from_min_max(
+                                outer.min,
+                                egui::pos2(outer.right() - 2.0 * inner, outer.max.y),
+                            );
+                            let mut light_ui =
+                                ui.new_child(egui::UiBuilder::new().max_rect(area));
+                            self.show_light(&mut light_ui)
+                        }
                         Tab::Macro => self.show_macro_page(ui),
                         Tab::Fn => self.show_fn_page(ui),
                         Tab::Mouse => self.show_mouse(ui),

@@ -463,7 +463,7 @@ pub const WELCOME_LEAD: &str = "Escolha o seu dispositivo quando ele aparecer.";
 
 /// The version line the vendor prints in the corner of the search screen.
 pub fn welcome_version_line() -> String {
-    format!("V: {}", env!("CARGO_PKG_VERSION"))
+    format!("Versão {}", env!("CARGO_PKG_VERSION"))
 }
 
 /// What the welcome screen is doing, derived from the same phase the panel uses.
@@ -778,8 +778,9 @@ mod tests {
     #[test]
     fn the_welcome_footer_carries_the_version() {
         let line = welcome_version_line();
-        assert_eq!(line, format!("V: {}", env!("CARGO_PKG_VERSION")));
-        assert!(line.starts_with("V: "));
+        assert_eq!(line, format!("Versão {}", env!("CARGO_PKG_VERSION")));
+        assert!(line.starts_with("Versão "));
+        assert!(!line.contains("V: "), "a versão não usa mais o prefixo V:");
     }
 
     #[test]

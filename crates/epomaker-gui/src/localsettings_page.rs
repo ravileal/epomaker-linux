@@ -273,7 +273,7 @@ impl LocalSettingsPage {
                 self.note(
                     true,
                     format!(
-                        "exportado para {} ({} bytes, cópia create-only)",
+                        "exportado para {} ({} bytes, cópia nova)",
                         report.path.display(),
                         report.bytes
                     ),
@@ -1089,7 +1089,7 @@ impl GuiApp {
 
         ui.horizontal(|ui| {
             widgets::pill(ui, &theme, "local, sem nuvem", PillTone::Info);
-            widgets::pill(ui, &theme, "exportar = create-only", PillTone::Muted);
+            widgets::pill(ui, &theme, "exportar = cópia nova", PillTone::Muted);
             if dry_run && crate::debug::enabled() {
                 widgets::pill(ui, &theme, "dry-run padrão", PillTone::Info);
             }
@@ -1508,6 +1508,17 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    /// A cópia exportada é descrita em linguagem de operador, não pelo termo
+    /// técnico do gravador: a frase antiga não pode voltar ao texto visível.
+    #[test]
+    fn a_copia_exportada_nao_usa_o_termo_create_only() {
+        let source = include_str!("localsettings_page.rs");
+        assert!(!source.contains("\"cópia create-only\""));
+        assert!(!source.contains("\"exportar = create-only\""));
+        assert!(source.contains("\"exportado para {} ({} bytes, cópia nova)\""));
+        assert!(source.contains("\"exportar = cópia nova\""));
     }
 
     #[test]

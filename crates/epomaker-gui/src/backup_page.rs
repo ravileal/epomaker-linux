@@ -258,7 +258,7 @@ impl GuiApp {
                             RichText::new(
                                 "Nenhum backup nesta sessão. Continue em Configurações \
                                  locais: lá ficam o diretório, os arquivos já gravados e a \
-                                 exportação create-only.",
+                                 exportação em cópia nova.",
                             )
                             .size(theme.type_scale.small)
                             .color(p.text_muted),

@@ -1457,7 +1457,7 @@ impl GuiApp {
                         .size(theme.type_scale.mono)
                         .color(p.text),
                     Some((
-                        "somente leitura: é a versão deste build".to_string(),
+                        "somente leitura: versão compilada neste build".to_string(),
                         p.text_faint,
                     )),
                 );
@@ -2832,5 +2832,17 @@ mod layout_tests {
             probe.switch_right[0],
             probe.switch_right[1]
         );
+    }
+}
+
+#[cfg(test)]
+mod copy_tests {
+    /// A versão do app é a do build, não uma leitura da placa (essa tem a
+    /// linha própria de firmware). A frase antiga não pode voltar.
+    #[test]
+    fn a_versao_do_app_e_a_compilada_neste_build() {
+        let source = include_str!("settings_page.rs");
+        assert!(!source.contains("\"somente leitura: é a versão deste build\""));
+        assert!(source.contains("\"somente leitura: versão compilada neste build\""));
     }
 }

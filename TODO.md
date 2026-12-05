@@ -59,19 +59,19 @@ espaçamento morto ficam listados no fim para a próxima passada.
 - [x] T18. Calibração: "Enviar RT/anti-…" truncado; aviso repete "antes de editar por tecla";
       string chinesa "新手配置" vaza; disabled mint a 50% com cara de ativo.
       Prova: `proofs/luz/calib-preset-row.png`.
-- [ ] T19. Largura útil inconsistente entre irmãs (Calibração 16 px menor; Mouse 850 vs 1150).
+- [x] T19. Largura útil inconsistente entre irmãs (Calibração 16 px menor; Mouse 850 vs 1150).
       Prova: `proofs/luz/edge-compare.png`.
 
 ## P3 — próxima passada (documentado, fora desta)
 
-- [ ] C1. Copy técnica: "V: 0.1.0", "create-only", "somente leitura: é a versão deste build".
-- [ ] C2. Idioma misto EN/PT em nav e ações do teclado (vendor parity declarada).
-- [ ] C3. Títulos duplicados ("Teste de mouse", "LED do receptor", "Light Edit").
+- [x] C1. Copy técnica: "V: 0.1.0", "create-only", "somente leitura: é a versão deste build".
+- [x] C2. Idioma misto EN/PT em nav e ações do teclado (vendor parity declarada).
+- [x] C3. Títulos duplicados ("Teste de mouse", "LED do receptor", "Light Edit").
 - [x] C4. Índice colado ("1Esc") e cabeçalho "tecla/sel." fora de ordem.
 - [x] C5. Separador decimal misto (2,000 mm vs 2.00 mm).
 - [x] C6. Dois DragValue "2.00 mm" idênticos no magnético.
-- [ ] C7. "0 —" sem legenda na matriz.
-- [ ] C8. Scrollbar visível sem overflow.
+- [x] C7. "0 —" sem legenda na matriz.
+- [x] C8. Scrollbar visível sem overflow.
 
 ## Frentes de execução (subagentes, arquivos disjuntos)
 
@@ -117,3 +117,16 @@ Nota L2.2: `settings_page.rs::factory_reset_footer` ficou sem uso (o único cami
 - `PillTone::Info`: branco sobre `info` escurecido (`#3F6FB5`) mede 5,06:1; `p.text` mede 2,12:1. Desvio aceito do spec: mantido branco.
 - Reviewers: lane 1 8/8, lane 2 7/7 após `clear_color`, lane 3 8/8, lane 4 13/13 após arremates.
 - Capturas finais: `/tmp/visual-review/ui-ship/`; comparativos antes/depois em `/tmp/visual-review/compare/`.
+
+## Rodada P3 (2026-12-05) — done
+
+| Lane | Spec | Owner paths | Itens |
+|---|---|---|---|
+| 5 | `spec/5-polimento-copy.md` | `discovery.rs`, `localsettings_page.rs`, `settings_page.rs`, `about_page.rs`, `light_page.rs` | C1, C3 |
+| 6 | `spec/6-polimento-teclado.md` | `keyboard.rs`, `app_tests.rs` | C2, C7, C8 |
+| 7 | `spec/7-polimento-margem.md` | `calibration_page.rs`, `app.rs` | T19 |
+
+### Fechamento P3
+- 9/9 itens P3 fechados; reviewer 6/6 PASS (T19 após gutter da Iluminação).
+- 944 testes verdes; margem de Calibração/Ajustes/Iluminação/Backup em 1412 ±2 px.
+- Sem "create-only" visível; um único "Light Edit" renderizado; nenhum "—" solto na matriz.
