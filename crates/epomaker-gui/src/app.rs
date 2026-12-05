@@ -661,6 +661,7 @@ impl GuiApp {
             "EPOMAKER_GUI_TAB",
             "EPOMAKER_GUI_EDITOR_TAB",
             "EPOMAKER_GUI_CONFIRM",
+            "EPOMAKER_GUI_EFFECT",
         ]
         .iter()
         .any(|key| std::env::var_os(key).is_some());
@@ -731,6 +732,13 @@ impl GuiApp {
         if let Ok(slot) = std::env::var("EPOMAKER_GUI_SELECT") {
             if let Ok(slot) = slot.parse::<u8>() {
                 self.select_slot(slot);
+            }
+        }
+        // Screenshot path for the light grid: start with one effect selected so
+        // two captures can prove the cells do not move when the selection does.
+        if let Ok(effect) = std::env::var("EPOMAKER_GUI_EFFECT") {
+            if let Ok(id) = effect.parse::<u8>() {
+                self.pages.light.draft.effect = id;
             }
         }
         // Deterministic editor state: which usage the dropdown holds.

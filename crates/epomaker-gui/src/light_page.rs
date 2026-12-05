@@ -303,6 +303,87 @@ pub const VENDOR_EFFECT_GRID: [&str; 20] = [
 /// Quantas colunas a grade do fornecedor desenha; 20 nomes / 5 = 4 linhas.
 pub const VENDOR_GRID_COLUMNS: usize = 5;
 
+/// Altura fixa de toda célula da grade. Nenhum rótulo de efeito muda este
+/// valor: o texto quebra em até duas linhas dentro dele.
+pub const VENDOR_CELL_HEIGHT: f32 = 34.0;
+
+/// Espaçamento entre células, igual nos dois eixos.
+pub const VENDOR_GRID_SPACING: f32 = 6.0;
+
+/// Um retângulo da grade 5×4. `selected` é o ÚNICO campo que a seleção muda;
+/// `rect` depende só da origem e da largura da coluna.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EffectCellBox {
+    pub rect: Rect,
+    pub selected: bool,
+}
+
+/// Largura de uma célula para uma coluna de `width`: a conta é feita uma vez,
+/// arredondada para baixo, e vale para as 20.
+pub fn vendor_cell_width(width: f32) -> f32 {
+    let columns = VENDOR_GRID_COLUMNS as f32;
+    ((width - VENDOR_GRID_SPACING * (columns - 1.0)) / columns)
+        .floor()
+        .max(1.0)
+}
+
+/// Os 20 retângulos fixos da grade do fornecedor.
+///
+/// A largura de célula é calculada UMA vez como
+/// `(largura - 4 · espaçamento) / 5`, arredondada para baixo; todas as 20 têm
+/// a mesma altura ([`VENDOR_CELL_HEIGHT`]). Nome do efeito, seleção e hover não
+/// entram nesta conta — é o contrato que o teste de geometria confere.
+pub fn vendor_grid_boxes(
+    origin: egui::Pos2,
+    width: f32,
+    cells: &[EffectCell],
+    selected: Option<u8>,
+) -> Vec<EffectCellBox> {
+    let cell_w = vendor_cell_width(width);
+    cells
+        .iter()
+        .enumerate()
+        .map(|(index, cell)| {
+            let row = (index / VENDOR_GRID_COLUMNS) as f32;
+            let column = (index % VENDOR_GRID_COLUMNS) as f32;
+            let min = origin
+                + egui::vec2(
+                    column * (cell_w + VENDOR_GRID_SPACING),
+                    row * (VENDOR_CELL_HEIGHT + VENDOR_GRID_SPACING),
+                );
+            EffectCellBox {
+                rect: Rect::from_min_size(min, egui::vec2(cell_w, VENDOR_CELL_HEIGHT)),
+                selected: selected.is_some() && cell.id == selected,
+            }
+        })
+        .collect()
+}
+
+/// Tamanho total do bloco da grade, para reservar o espaço antes de desenhar.
+pub fn vendor_grid_size(cell_w: f32) -> Vec2 {
+    let columns = VENDOR_GRID_COLUMNS as f32;
+    let rows = (VENDOR_EFFECT_GRID.len() / VENDOR_GRID_COLUMNS) as f32;
+    Vec2::new(
+        columns * cell_w + (columns - 1.0) * VENDOR_GRID_SPACING,
+        rows * VENDOR_CELL_HEIGHT + (rows - 1.0) * VENDOR_GRID_SPACING,
+    )
+}
+
+/// O job de texto de uma célula: quebra no máximo em duas linhas e elide o
+/// resto com `…`. A largura só recorta o texto; a caixa continua fixa.
+fn effect_label_job(
+    text: &str,
+    font: FontId,
+    ink: Color32,
+    max_width: f32,
+) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::simple(text.to_owned(), font, ink, max_width);
+    job.wrap.max_rows = 2;
+    job.wrap.break_anywhere = true;
+    job.wrap.overflow_character = Some('…');
+    job
+}
+
 /// Os blocos do cartão único da aba Light, na ordem em que a tela os desenha:
 /// teclado, depois as duas colunas, depois o rodapé. A constante é o contrato
 /// que o teste de layout confere.
@@ -590,6 +671,15 @@ impl EffectCell {
         }
     }
 
+    /// The product tooltip: the two names only, with no wire id or codec key.
+    /// The diagnostic [`Self::hover`] stays behind the debug gate.
+    pub fn product_hover(&self) -> String {
+        match self.effect {
+            Some(effect) => format!("{} — {}", self.vendor, effect_pt(effect)),
+            None => format!("{}: indisponível nesta placa", self.vendor),
+        }
+    }
+
     /// Resolve a cell from the identity **and** the id that would go on the
     /// wire, so a table that hands over the wrong family's id (for example the
     /// base id 25 of `LightUserColor`, which yc500 sends as 66) is caught here
@@ -716,23 +806,72 @@ pub const GRID_KEYS: usize = 66;
 /// The nibble is `0..=15` (`LED_OPTION_MAX`). The vendor's exact label for an
 /// index lives in the per-light-type `options` array of the device model
 /// (`option_arr`, `index.beauty.js:7673`), which the registry does not export;
-/// this selector therefore names the family and the index, never an invented
-/// effect. The vendor clamps the picked index to `option_arr.len() - 1`, a
-/// model-data bound the codec cannot see.
+/// when a name is published it is used here, and the clean UI falls back to
+/// `Padrão` instead of showing the index. The debug UI keeps the index and the
+/// family because that is the diagnostic reading.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LightPlaybackOption {
     pub id: u8,
     pub label: String,
 }
 
-/// The 16 option nibble values the family's `SET_LEDPARAM` accepts, in order.
-pub fn light_playback_options(family: Family) -> Vec<LightPlaybackOption> {
-    (0..=LED_OPTION_MAX)
-        .map(|id| LightPlaybackOption {
-            id,
-            label: format!("opção {id} · {}", family.name()),
+/// Product names for the playback nibble, by (`family`, option). The vendor
+/// keeps them in the MODEL's `option_arr`, which the registry does not export
+/// yet; the table is empty and every clean label falls back to `Padrão`.
+/// When the registry starts publishing the array, the rows go here — the
+/// clean UI never shows the raw index instead of a name.
+pub const LIGHT_PLAYBACK_NAMES: &[(&str, u8, &str)] = &[];
+
+/// The product name of a playback option, when the model publishes one.
+pub fn playback_product_name(family: Family, option: u8) -> Option<&'static str> {
+    LIGHT_PLAYBACK_NAMES
+        .iter()
+        .find(|(name, id, _)| *name == family.name() && *id == option)
+        .map(|(_, _, label)| *label)
+}
+
+/// The label of one playback mode: the product name in the clean UI (or
+/// `Padrão` when no name is published); the index and the family only with the
+/// debug flag on.
+pub fn playback_option_label(
+    family: Family,
+    option: u8,
+    product: Option<&str>,
+    debug: bool,
+) -> String {
+    if debug {
+        format!("opção {option} · {}", family.name())
+    } else {
+        product.unwrap_or("Padrão").to_string()
+    }
+}
+
+/// The entries the `灯光播放模式` selector offers.
+///
+/// With debug on, all 16 nibbles with the family suffix (the diagnostic
+/// reading). With it off, only modes that have a product name; when the model
+/// publishes none, a single `Padrão` entry — never `opção N`.
+pub fn light_playback_options(family: Family, debug: bool) -> Vec<LightPlaybackOption> {
+    let mut options: Vec<LightPlaybackOption> = (0..=LED_OPTION_MAX)
+        .filter_map(|id| {
+            let product = playback_product_name(family, id);
+            if debug || product.is_some() {
+                Some(LightPlaybackOption {
+                    id,
+                    label: playback_option_label(family, id, product, debug),
+                })
+            } else {
+                None
+            }
         })
-        .collect()
+        .collect();
+    if options.is_empty() {
+        options.push(LightPlaybackOption {
+            id: 0,
+            label: "Padrão".to_string(),
+        });
+    }
+    options
 }
 
 /// Set the playback option through the codec, refusing 16+ instead of letting
@@ -2797,12 +2936,20 @@ impl LightPage {
                     .small()
                     .color(p.text_muted),
             );
-            let options = light_playback_options(family);
+            let debug = crate::debug::enabled();
+            let options = light_playback_options(family, debug);
             let current = options
                 .iter()
                 .find(|option| option.id == self.draft.option)
                 .map(|option| option.label.clone())
-                .unwrap_or_else(|| format!("opção {}", self.draft.option));
+                .unwrap_or_else(|| {
+                    playback_option_label(
+                        family,
+                        self.draft.option,
+                        playback_product_name(family, self.draft.option),
+                        debug,
+                    )
+                });
             let mut picked = self.draft.option;
             egui::ComboBox::from_id_salt("luz-modo-reproducao")
                 .selected_text(current)
@@ -3119,43 +3266,78 @@ impl LightPage {
                 );
             }
         }
-        let spacing = 6.0;
-        let cell_w =
-            ((width - spacing * (VENDOR_GRID_COLUMNS as f32 - 1.0) - 2.0)
-                / VENDOR_GRID_COLUMNS as f32)
-                .floor()
-                .max(84.0);
-        let cell_h = 34.0;
+        // A geometria sai da largura da coluna e de mais nada: a mesma conta
+        // para as 20 células, uma vez por quadro. O texto não participa dela.
+        let cell_w = vendor_cell_width(width);
+        let (block, _) = ui.allocate_exact_size(vendor_grid_size(cell_w), Sense::hover());
+        let boxes = vendor_grid_boxes(
+            block.min,
+            width,
+            &cells,
+            if family.is_some() {
+                Some(self.draft.effect)
+            } else {
+                None
+            },
+        );
+        let font = FontId::proportional(theme.type_scale.micro);
         let mut picked = None;
-        for row in cells.chunks(VENDOR_GRID_COLUMNS) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = spacing;
-                for cell in row {
-                    let selected = match (family, cell.id) {
-                        (Some(_), Some(id)) => self.draft.effect == id,
-                        _ => false,
-                    };
-                    let button = egui::Button::new(
-                        RichText::new(cell.vendor)
-                            .size(theme.type_scale.micro)
-                            .color(if selected { p.text } else { p.text_muted }),
-                    )
-                    .fill(if selected { p.accent_soft } else { p.surface_raised });
-                    let response = ui
-                        .add_enabled_ui(cell.available(), |ui| {
-                            ui.add_sized(Vec2::new(cell_w, cell_h), button)
-                        })
-                        .inner;
-                    let response = match &cell.disabled {
-                        Some(reason) => response.on_disabled_hover_text(reason),
-                        None => response.on_hover_text(cell.hover()),
-                    };
-                    if response.clicked() {
-                        picked = cell.id;
-                    }
-                }
-            });
-            ui.add_space(spacing);
+        for (index, (cell, cell_box)) in cells.iter().zip(&boxes).enumerate() {
+            let rect = cell_box.rect;
+            let response = ui.interact(rect, ui.id().with(("luz-grade", index)), Sense::click());
+            if response.hovered() {
+                ui.ctx().set_cursor_icon(if cell.available() {
+                    egui::CursorIcon::PointingHand
+                } else {
+                    egui::CursorIcon::NotAllowed
+                });
+            }
+            // Hover e seleção mudam só COR e BORDA. A caixa não se mexe.
+            let fill = if cell_box.selected {
+                p.accent_soft
+            } else if response.hovered() && cell.available() {
+                p.key_bg_hover
+            } else {
+                p.surface_raised
+            };
+            let stroke = if cell_box.selected {
+                Stroke::new(2.0_f32, p.accent)
+            } else if response.hovered() {
+                Stroke::new(1.5_f32, p.border_strong)
+            } else {
+                Stroke::new(1.0_f32, p.border)
+            };
+            let ink = if !cell.available() {
+                p.text_faint
+            } else if cell_box.selected {
+                p.text
+            } else {
+                p.text_muted
+            };
+            ui.painter()
+                .rect_filled(rect, theme.radius.sm(), fill);
+            ui.painter()
+                .rect_stroke(rect, theme.radius.sm(), stroke, StrokeKind::Inside);
+            // Até duas linhas com reticências, dentro do retângulo fixo: o
+            // galley é recortado, nunca estica a célula.
+            let text_width = (rect.width() - 8.0).max(1.0);
+            let job = effect_label_job(cell.vendor, font.clone(), ink, text_width);
+            // Alinhamento é manual (galley esquerda + centro da caixa): o
+            // `halign` do LayoutJob produz min.x negativo e desloca o texto.
+            let galley = ui.painter().layout_job(job);
+            let text_pos = rect.center() - galley.size() * 0.5;
+            ui.painter().galley(text_pos, galley, ink);
+            let response = match &cell.disabled {
+                Some(reason) => response.on_hover_text(reason),
+                None => response.on_hover_text(if crate::debug::enabled() {
+                    cell.hover()
+                } else {
+                    cell.product_hover()
+                }),
+            };
+            if response.clicked() && cell.available() {
+                picked = cell.id;
+            }
         }
         picked
     }
@@ -5503,10 +5685,51 @@ mod tests {
         assert!(error.contains("16"), "{error}");
         assert_eq!(param.option, before, "recusa não muda o campo");
 
-        let options = light_playback_options(Family::Gen2);
-        assert_eq!(options.len(), 16, "0..=15");
+        let options = light_playback_options(Family::Gen2, true);
+        assert_eq!(options.len(), 16, "0..=15 no modo diagnóstico");
         assert_eq!(options.first().map(|option| option.id), Some(0));
         assert_eq!(options.last().map(|option| option.id), Some(15));
+    }
+
+    #[test]
+    fn modo_de_reproducao_limpo_mostra_o_nome_ou_padrao_e_nao_a_familia() {
+        // Sem debug, nenhum rótulo carrega a família nem o índice cru.
+        let clean = light_playback_options(Family::Gen2, false);
+        assert_eq!(clean.len(), 1, "sem nome publicado, só o padrão");
+        assert_eq!(clean[0].id, 0);
+        assert_eq!(clean[0].label, "Padrão");
+        for family in [Family::Gen2, Family::Yc500] {
+            for option in light_playback_options(family, false) {
+                assert!(
+                    !option.label.contains(family.name()) && !option.label.contains("opção"),
+                    "rótulo limpo vazou diagnóstico: {}",
+                    option.label
+                );
+            }
+        }
+        // Nome do produto, quando o registro publicar, tem precedência.
+        assert_eq!(
+            playback_option_label(Family::Gen2, 0, Some("Ciclo suave"), false),
+            "Ciclo suave"
+        );
+        assert_eq!(
+            playback_option_label(Family::Gen2, 7, None, false),
+            "Padrão",
+            "registro sem nome cai no padrão, nunca em “opção 7”"
+        );
+        // Com debug, volta o rótulo atual com a família.
+        assert_eq!(
+            playback_option_label(Family::Gen2, 0, None, true),
+            "opção 0 · gen2"
+        );
+        assert_eq!(
+            playback_option_label(Family::Yc500, 3, Some("Ciclo suave"), true),
+            "opção 3 · yc500",
+            "o modo diagnóstico é o índice e a família, como antes"
+        );
+        let debug = light_playback_options(Family::Yc500, true);
+        assert_eq!(debug.len(), 16);
+        assert_eq!(debug[0].label, "opção 0 · yc500");
     }
 
     // ------------------------------------------------- grade do fornecedor
@@ -5532,6 +5755,106 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_geometria_da_grade_e_identica_com_e_sem_selecao() {
+        let cells = vendor_grid(Family::Gen2);
+        let origin = egui::pos2(17.0, 23.0);
+        let width = 640.0;
+        let none = vendor_grid_boxes(origin, width, &cells, None);
+        let wave = vendor_grid_boxes(origin, width, &cells, Some(4));
+        let cross = vendor_grid_boxes(origin, width, &cells, Some(16));
+        assert_eq!(none.len(), 20);
+        assert_eq!(wave.len(), 20);
+        assert_eq!(cross.len(), 20);
+
+        // Nenhuma seleção muda posição ou tamanho: só o flag `selected`.
+        for index in 0..20 {
+            assert_eq!(
+                none[index].rect, wave[index].rect,
+                "seleção de Wave mexeu na célula {index}"
+            );
+            assert_eq!(
+                none[index].rect, cross[index].rect,
+                "seleção de Colorful Cross mexeu na célula {index}"
+            );
+            assert_eq!(none[index].rect.size(), wave[index].rect.size());
+            assert!(!none[index].selected, "sem seleção, nada marcado");
+        }
+        assert!(wave[0].selected, "Wave é a primeira célula (id 4)");
+        assert!(cross[12].selected, "Colorful Cross é a 13ª (id 16)");
+        assert_eq!(wave.iter().filter(|b| b.selected).count(), 1);
+        assert_eq!(cross.iter().filter(|b| b.selected).count(), 1);
+
+        // Cinco colunas alinhadas: o x de cada coluna é o mesmo nas 4 linhas.
+        let cell_w = vendor_cell_width(width);
+        assert!(cell_w >= 1.0);
+        for column in 0..VENDOR_GRID_COLUMNS {
+            let x = none[column].rect.min.x;
+            for row in 1..4 {
+                assert_eq!(
+                    none[row * VENDOR_GRID_COLUMNS + column].rect.min.x,
+                    x,
+                    "coluna {column} desalinhou na linha {row}"
+                );
+            }
+        }
+        // 20 caixas do mesmo tamanho, dentro da largura da coluna.
+        for cell in &none {
+            assert_eq!(cell.rect.width(), cell_w);
+            assert_eq!(cell.rect.height(), VENDOR_CELL_HEIGHT);
+        }
+        assert!(none[19].rect.max.x <= origin.x + width + 0.01);
+        let block = vendor_grid_size(cell_w);
+        assert!((block.x - (none[19].rect.max.x - origin.x)).abs() < 0.01);
+        // Altura do bloco é a mesma independente da seleção.
+        assert_eq!(
+            vendor_grid_boxes(origin, width, &cells, Some(22))[19].rect.max.y,
+            none[19].rect.max.y
+        );
+    }
+
+    #[test]
+    fn o_rotulo_da_celula_elide_em_no_maximo_duas_linhas_sem_estourar_a_caixa() {
+        let ctx = egui::Context::default();
+        let font = FontId::proportional(11.0);
+        let mut narrow_rows = 0;
+        let mut narrow_elided = false;
+        let mut narrow_width = 0.0;
+        let mut wide_rows = 0;
+        let mut wide_height = 0.0;
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            let narrow = ctx.fonts(|f| {
+                f.layout_job(effect_label_job(
+                    "Traceless Snowstep",
+                    font.clone(),
+                    Color32::BLACK,
+                    40.0,
+                ))
+            });
+            narrow_rows = narrow.rows.len();
+            narrow_elided = narrow.elided;
+            narrow_width = narrow.rect.width();
+            let wide = ctx.fonts(|f| {
+                f.layout_job(effect_label_job(
+                    "Traceless Snowstep",
+                    font.clone(),
+                    Color32::BLACK,
+                    114.0,
+                ))
+            });
+            wide_rows = wide.rows.len();
+            wide_height = wide.rect.height();
+        });
+        assert!(narrow_rows <= 2, "nunca mais de duas linhas: {narrow_rows}");
+        assert!(narrow_elided, "o que não cabe é elidido com …");
+        assert!(narrow_width <= 40.5, "o texto respeita a largura: {narrow_width}");
+        assert!(wide_rows <= 2, "nunca mais de duas linhas: {wide_rows}");
+        assert!(
+            wide_height <= VENDOR_CELL_HEIGHT,
+            "duas linhas cabem na altura fixa: {wide_height} > {VENDOR_CELL_HEIGHT}"
+        );
     }
 
     #[test]
@@ -5628,6 +5951,10 @@ mod tests {
                 );
                 // O tooltip mantém o id, mas depois dos nomes legíveis.
                 assert!(cell.hover().contains("· id "), "{}", cell.hover());
+                // O tooltip do produto não carrega id nem key do codec.
+                let product = cell.product_hover();
+                assert!(product.starts_with(cell.vendor), "{product}");
+                assert!(!product.contains("id "), "tooltip limpo vazou id: {product}");
             }
         }
     }
