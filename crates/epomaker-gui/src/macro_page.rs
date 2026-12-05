@@ -319,14 +319,14 @@ impl GuiApp {
         if self.is_demo() {
             self.note(
                 false,
-                "modo captura real: nenhum HID aberto, então os macros não foram lidos",
+                "modo demonstração: nenhum dispositivo aberto, então os macros não foram lidos",
             );
             return;
         }
         if !board.supports_slot_write() {
             self.note(
                 false,
-                "esta placa não expõe a coleção 0xFFFF/2; leitura de macro recusada",
+                "esta placa não expõe a região de macros; leitura recusada",
             );
             return;
         }
@@ -549,12 +549,17 @@ impl GuiApp {
         if self.pages.macro_page.recorder.is_active() {
             canvas::recorder::capture(ui, &mut self.pages.macro_page.recorder);
         }
+        let debug = crate::debug::enabled();
         ui.label(
-            RichText::new(
+            RichText::new(if debug {
                 "Lista lida por GET_MACRO 0x8B; abrir um slot mostra o texto no formato do \
                  macro_edit (press/release/delay), com sintaxe e limite de 256 bytes conferidos \
-                 antes de qualquer oferta de salvar.",
-            )
+                 antes de qualquer oferta de salvar."
+            } else {
+                "A lista vem da placa; abrir um item mostra o texto no formato de edição \
+                 (pressionar, soltar, espera), com a sintaxe e o limite de tamanho conferidos \
+                 antes de qualquer oferta de salvar."
+            })
             .small()
             .color(p.text_muted),
         );
@@ -586,7 +591,7 @@ impl GuiApp {
             if ui
                 .add_enabled(can_read, egui::Button::new("Ler macros da placa"))
                 .on_disabled_hover_text(if self.is_demo() {
-                    "modo captura real não tem HID para enviar 0x8B"
+                    "modo demonstração: sem a placa conectada não há macros para ler"
                 } else {
                     "precisa de avançado ligado e de uma placa com a coleção 0xFFFF/2"
                 })
@@ -606,7 +611,7 @@ impl GuiApp {
             }
             if self.is_demo() {
                 ui.label(
-                    RichText::new("modo captura real: sem HID, a lista fica vazia")
+                    RichText::new("modo demonstração: sem a placa conectada, a lista fica vazia")
                         .small()
                         .color(p.warn),
                 );
@@ -1102,7 +1107,7 @@ impl GuiApp {
                          conferir.",
                     )
                     .on_disabled_hover_text(if self.is_demo() {
-                        "modo captura real: o HID não está aberto"
+                        "modo demonstração: nenhuma placa conectada"
                     } else if !gen2 {
                         "esta versão salva com as páginas do gen2 (0x0B)"
                     } else {

@@ -1258,14 +1258,15 @@ impl GuiApp {
                     widgets::pill(ui, &theme, "nada foi gravado", PillTone::Muted);
                 });
                 ui.add_space(theme.spacing.sm);
+                let debug = crate::debug::enabled();
                 ui.label(
-                    RichText::new(sysmenu::FACTORY_RESET_REFUSED)
+                    RichText::new(sysmenu::factory_reset_refused(debug))
                         .size(theme.type_scale.small)
                         .color(p.text),
                 );
                 ui.add_space(theme.spacing.sm);
                 ui.label(
-                    RichText::new(sysmenu::SAFE_RESET_PATH)
+                    RichText::new(sysmenu::safe_reset_path(debug))
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                 );
@@ -1604,7 +1605,11 @@ impl GuiApp {
             StrokeKind::Inside,
         );
         let usb_tip = if demo {
-            "USB: o par 3151:5030 é USB; nesta sessão a grade vem da captura, sem HID aberto"
+            if crate::debug::enabled() {
+                "USB: o par 3151:5030 é USB; nesta sessão a grade vem da captura, sem HID aberto"
+            } else {
+                "USB: nesta sessão a grade vem do exemplo local, sem a placa conectada"
+            }
         } else {
             "wired: é este o caminho que a janela fala"
         };
@@ -2709,6 +2714,29 @@ pub(crate) fn proven_card_header(vendor: u16, product: u16) -> (&'static str, &'
     }
 }
 
+/// Title and subtitle of the Sobre "proven" card with the diagnostic gate
+/// applied: off, the board is named without the USB pair.
+pub(crate) fn proven_card_header_gated(
+    vendor: u16,
+    product: u16,
+    debug: bool,
+) -> (&'static str, &'static str) {
+    if debug {
+        return proven_card_header(vendor, product);
+    }
+    if proven_pair(vendor, product) {
+        (
+            "Provado nesta placa",
+            "rodado na HE65 V2, não só escrito",
+        )
+    } else {
+        (
+            "Provado na bancada de referência",
+            "nesta placa não foi medido; os itens abaixo vêm da bancada de referência",
+        )
+    }
+}
+
 /// Catalogue confidence in plain words.
 pub(crate) fn confidence_label(confidence: epomaker_registry::Confidence) -> &'static str {
     match confidence {
@@ -3214,16 +3242,28 @@ pub(crate) fn confirm_view_restore(preview: &RestorePreview, keymap_only: bool) 
     view
 }
 
+/// The confirmation the "switch to the embedded capture" item opens.
+///
+/// The capture marker, the USB pair and the HID wording are diagnostics: with
+/// the gate off the dialog names the action and the board, nothing more.
 pub(crate) fn confirm_view_demo_capture() -> ConfirmView {
-    ConfirmView::new(
-        "Trocar para a captura real embutida",
-        "Trocar para a captura",
-    )
-    .note(
-        "Trocar para a captura real embutida substitui a placa selecionada \
-         pela HE65 V2 3151:5030 (captura, sem HID) e liga o dry-run. \
-         Nenhum frame é enviado e a seleção atual é perdida.",
-    )
+    let debug = crate::debug::enabled();
+    if debug {
+        ConfirmView::new(
+            "Trocar para a captura real embutida",
+            "Trocar para a captura",
+        )
+        .note(
+            "Trocar para a captura real embutida substitui a placa selecionada \
+             pela HE65 V2 3151:5030 (captura, sem HID) e liga o dry-run. \
+             Nenhum frame é enviado e a seleção atual é perdida.",
+        )
+    } else {
+        ConfirmView::new("Trocar para a captura de referência", "Trocar para a captura").note(
+            "Usar a captura de referência substitui a placa selecionada pela HE65 V2 \
+             e liga a simulação. Nenhum frame é enviado e a seleção atual é perdida.",
+        )
+    }
 }
 
 #[cfg(test)]

@@ -168,7 +168,11 @@ impl SleepEditor {
             self.min,
             self.max,
             if self.from_model {
-                "publicada pelo modelo em sleepTimers"
+                if crate::debug::enabled() {
+                    "publicada pelo modelo em sleepTimers"
+                } else {
+                    "publicada pelo modelo"
+                }
             } else {
                 "o modelo não publica faixa; vale o limite do fornecedor 0..=65535"
             }

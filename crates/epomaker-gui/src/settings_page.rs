@@ -1974,10 +1974,16 @@ impl GuiApp {
             );
         }
         for reason in &view.unsupported {
+            // The codec's refusal names the opcode it lacks; with the gate off
+            // the row says the same thing without the wire name.
             ui.label(
-                RichText::new(format!("recusado · {reason}"))
-                    .small()
-                    .color(p.warn),
+                RichText::new(if debug {
+                    format!("recusado · {reason}")
+                } else {
+                    "recusado · este modelo não expõe este ajuste".to_string()
+                })
+                .small()
+                .color(p.warn),
             );
         }
 
@@ -2022,13 +2028,20 @@ impl GuiApp {
                     );
                     return;
                 }
+                // GET/SET are the wire columns: with the gate off the table
+                // lists the field, its range and whether it was read.
+                let columns: &[&str] = if debug {
+                    &["campo", "faixa/unidade", "GET", "SET", "estado"]
+                } else {
+                    &["campo", "faixa/unidade", "estado"]
+                };
                 egui::Grid::new("settings-parametros")
-                    .num_columns(5)
+                    .num_columns(columns.len())
                     .striped(true)
                     .spacing([14.0, 6.0])
                     .show(ui, |ui| {
-                        for header in ["campo", "faixa/unidade", "GET", "SET", "estado"] {
-                            ui.label(RichText::new(header).small().strong());
+                        for header in columns {
+                            ui.label(RichText::new(*header).small().strong());
                         }
                         ui.end_row();
                         for spec in rows {
@@ -2044,18 +2057,20 @@ impl GuiApp {
                                     .size(theme.type_scale.micro)
                                     .color(p.text_muted),
                             );
-                            ui.label(
-                                RichText::new(code(knob.get_opcode(family)))
-                                    .monospace()
-                                    .size(theme.type_scale.micro)
-                                    .color(p.text_muted),
-                            );
-                            ui.label(
-                                RichText::new(code(knob.set_opcode(family)))
-                                    .monospace()
-                                    .size(theme.type_scale.micro)
-                                    .color(p.info),
-                            );
+                            if debug {
+                                ui.label(
+                                    RichText::new(code(knob.get_opcode(family)))
+                                        .monospace()
+                                        .size(theme.type_scale.micro)
+                                        .color(p.text_muted),
+                                );
+                                ui.label(
+                                    RichText::new(code(knob.set_opcode(family)))
+                                        .monospace()
+                                        .size(theme.type_scale.micro)
+                                        .color(p.info),
+                                );
+                            }
                             let read = setting_snapshot_value(&view.loaded, spec.kind).is_some();
                             ui.label(
                                 RichText::new(if read { "lido" } else { "não lido" })
@@ -2066,11 +2081,15 @@ impl GuiApp {
                         }
                     });
                 ui.label(
-                    RichText::new(
+                    RichText::new(if debug {
                         "os seis campos são exatamente os do modelo (perfil, debounce, sleep, \
                          auto-OS, KB option e report rate); um GET/SET ausente na família aparece \
-                         como —, nunca como um opcode inventado",
-                    )
+                         como —, nunca como um opcode inventado"
+                    } else {
+                        "os seis campos são exatamente os do modelo (perfil, debounce, sleep, \
+                         auto-OS, opção de teclado e taxa de reporte); um campo ausente no \
+                         modelo aparece como —"
+                    })
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
                 );

@@ -557,6 +557,7 @@ impl GuiApp {
     ) {
         let theme = self.theme;
         let p = theme.palette;
+        let debug = crate::debug::enabled();
         let mut panel = std::mem::take(&mut self.pages.settings.wireless);
         let mut want_read_slot = false;
         let mut want_status = false;
@@ -637,38 +638,42 @@ impl GuiApp {
                             .speed(1),
                     );
                 });
-                ui.horizontal_wrapped(|ui| {
-                    match panel.bytes() {
-                        Ok(bytes) => ui.label(
-                            RichText::new(format!("bytes 0x0E: {}", frame::hex(&bytes)))
+                // The wire preview (payload bytes, read-back and the codec's
+                // refusal) is diagnostic: it is drawn only with the gate on.
+                if debug {
+                    ui.horizontal_wrapped(|ui| {
+                        match panel.bytes() {
+                            Ok(bytes) => ui.label(
+                                RichText::new(format!("bytes 0x0E: {}", frame::hex(&bytes)))
+                                    .monospace()
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_muted),
+                            ),
+                            Err(error) => ui.label(
+                                RichText::new(format!("recusado: {error}"))
+                                    .size(theme.type_scale.micro)
+                                    .color(p.danger),
+                            ),
+                        };
+                        let before_text = match panel.before_for(panel.profile, panel.slot) {
+                            Some(bytes) => format!("antes: {}", frame::hex(&bytes)),
+                            None => "antes: — (leia o slot)".to_string(),
+                        };
+                        ui.label(
+                            RichText::new(before_text)
                                 .monospace()
                                 .size(theme.type_scale.micro)
                                 .color(p.text_muted),
-                        ),
-                        Err(error) => ui.label(
-                            RichText::new(format!("recusado: {error}"))
-                                .size(theme.type_scale.micro)
-                                .color(p.danger),
-                        ),
-                    };
-                    let before_text = match panel.before_for(panel.profile, panel.slot) {
-                        Some(bytes) => format!("antes: {}", frame::hex(&bytes)),
-                        None => "antes: — (leia o slot)".to_string(),
-                    };
-                    ui.label(
-                        RichText::new(before_text)
-                            .monospace()
-                            .size(theme.type_scale.micro)
-                            .color(p.text_muted),
-                    );
-                });
+                        );
+                    });
+                }
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
                     let can_read = !self.is_demo() && self.job.is_none();
                     if ui
                         .add_enabled(can_read, egui::Button::new("Ler slot"))
                         .on_disabled_hover_text(if self.is_demo() {
-                            "modo demo: sem HID para a GET_KEYMATRIX"
+                            "modo demonstração: sem a placa conectada"
                         } else {
                             "espere o trabalho atual terminar"
                         })
@@ -678,9 +683,12 @@ impl GuiApp {
                     }
                     let can_status = !self.is_demo() && self.job.is_none();
                     if ui
-                        .add_enabled(can_status, egui::Button::new("Ler status (0x8F)"))
+                        .add_enabled(
+                            can_status,
+                            egui::Button::new(if debug { "Ler status (0x8F)" } else { "Ler status" }),
+                        )
                         .on_disabled_hover_text(if self.is_demo() {
-                            "modo demo: sem HID para o 0x8F"
+                            "modo demonstração: sem a placa conectada"
                         } else {
                             "espere o trabalho atual terminar"
                         })
@@ -696,10 +704,12 @@ impl GuiApp {
                     };
                     if ui
                         .add_enabled(ready, egui::Button::new(label))
-                        .on_disabled_hover_text(
+                        .on_disabled_hover_text(if debug {
                             "ligue o switch \"avançado\": os bytes 0x0E nunca foram provados no \
-                             hardware",
-                        )
+                             hardware"
+                        } else {
+                            "ligue o switch \"avançado\" para preparar esta troca"
+                        })
                         .clicked()
                     {
                         want_plan = true;
@@ -715,17 +725,25 @@ impl GuiApp {
                                 .to_string()
                         });
                         ui.label(
-                            RichText::new(format!(
-                                "status 0x8F: byte de conexão {} · {name}",
-                                status.mode_code()
-                            ))
+                            RichText::new(if debug {
+                                format!(
+                                    "status 0x8F: byte de conexão {} · {name}",
+                                    status.mode_code()
+                                )
+                            } else {
+                                format!("conexão atual: {name}")
+                            })
                             .size(theme.type_scale.micro)
                             .color(p.text_muted),
                         );
                     }
                     Some(Err(error)) => {
                         ui.label(
-                            RichText::new(format!("0x8F não respondeu: {error}"))
+                            RichText::new(if debug {
+                                format!("0x8F não respondeu: {error}")
+                            } else {
+                                "a leitura de status não respondeu nesta sessão".to_string()
+                            })
                                 .size(theme.type_scale.micro)
                                 .color(p.warn),
                         );
@@ -770,14 +788,24 @@ impl GuiApp {
                     widgets::pill(ui, &theme, "ausente", PillTone::Muted);
                 });
                 ui.label(
-                    RichText::new(true_8k_refusal(family))
-                        .size(theme.type_scale.micro)
-                        .color(p.warn),
+                    RichText::new(if debug {
+                        true_8k_refusal(family)
+                    } else {
+                        "8K real no 2.4 GHz: este modelo não oferece; o controle fica \
+                         visível e desligado"
+                            .to_string()
+                    })
+                    .size(theme.type_scale.micro)
+                    .color(p.warn),
                 );
                 ui.label(
-                    RichText::new(channel_switch_refusal(family, 1))
-                        .size(theme.type_scale.micro)
-                        .color(p.text_faint),
+                    RichText::new(if debug {
+                        channel_switch_refusal(family, 1)
+                    } else {
+                        "troca de canal por tecla: este modelo não oferece".to_string()
+                    })
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
                 );
 
                 if let Some((plan, outcome)) = &panel.last {

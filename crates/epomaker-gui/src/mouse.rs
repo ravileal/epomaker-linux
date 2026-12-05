@@ -548,10 +548,11 @@ fn build_frame(
         (Field::AngleTune, MouseValue::Angle(angle)) => {
             let profile = sensor.ok_or_else(|| sensor_error(context, Field::AngleTune))?;
             if !profile.angle_tune {
-                return Err(format!(
-                    "angle tune: {} declara angleTune: false",
-                    profile.name
-                ));
+                return Err(if crate::debug::enabled() {
+                    format!("angle tune: {} declara angleTune: false", profile.name)
+                } else {
+                    format!("ajuste de ângulo: {} não oferece este ajuste", profile.name)
+                });
             }
             let frame =
                 sensor::set_angle_tune_in(*angle, ch585_codec::sensor::AngleRange::Super)

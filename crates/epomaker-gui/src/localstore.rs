@@ -272,7 +272,11 @@ pub fn import_availability(
             if !has_board {
                 Err("selecione a placa de destino no painel antes de importar".to_string())
             } else if demo {
-                Err("modo captura real: sem HID para importar nesta sessão".to_string())
+                Err(if crate::debug::enabled() {
+                    "modo captura real: sem HID para importar nesta sessão".to_string()
+                } else {
+                    "nenhuma placa conectada nesta sessão: não há para onde importar".to_string()
+                })
             } else {
                 Ok(())
             }
@@ -405,8 +409,15 @@ mod tests {
         assert!(import_availability(BackupFormat::Region, true, false).is_ok());
         let error = import_availability(BackupFormat::Region, false, false).unwrap_err();
         assert!(error.contains("selecione a placa"));
+        // The diagnostic wording is behind the gate; the product wording is not.
+        crate::debug::pin_for_test(true);
         let error = import_availability(BackupFormat::Region, true, true).unwrap_err();
-        assert!(error.contains("modo captura"));
+        assert!(error.contains("modo captura"), "{error}");
+        crate::debug::pin_for_test(false);
+        let error = import_availability(BackupFormat::Region, true, true).unwrap_err();
+        assert!(error.contains("nenhuma placa conectada"), "{error}");
+        assert!(!error.contains("modo captura"), "{error}");
+        crate::debug::unpin_for_test();
         let error = import_availability(BackupFormat::Sealed, true, false).unwrap_err();
         assert!(error.contains("caminho por região"));
         let error = import_availability(BackupFormat::Unknown, true, false).unwrap_err();

@@ -489,7 +489,7 @@ pub(crate) fn knob_zones_for_pair(
 /// aparece numerada na página, apontando para os controles que esta janela tem.
 pub(crate) const DISABLE_STEPS: [&str; 3] = [
     "1. Selecione a tecla na grade ao lado — ou um grupo, com Shift+clique ou o retângulo.",
-    "2. Clique em \"Desabilitar a tecla\" e confirme: a função do slot fica vazia no rascunho.",
+    "2. Clique em \"Desabilitar a tecla\" e confirme: a função da tecla fica vazia no rascunho.",
     "3. Desabilitada, a tecla não dispara; \"Restaurar o valor lido\" devolve o valor que a placa devolveu.",
 ];
 
@@ -1932,13 +1932,13 @@ impl GuiApp {
                         });
                     ui.add_space(12.0);
                     ui.label(
-                        RichText::new("keycode")
+                        RichText::new("código da tecla")
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     let response = ui.add(
                         egui::TextEdit::singleline(&mut self.pages.keyboard.keycode_input)
-                            .hint_text("0x3a")
+                            .hint_text("ex.: 3a")
                             .desired_width(74.0),
                     );
                     if response.changed() {
@@ -1954,7 +1954,7 @@ impl GuiApp {
                     let escape = ui.input(|input| input.key_pressed(egui::Key::Escape));
                     match inline_key(response.lost_focus(), response.has_focus(), enter, escape) {
                         Some(InlineKey::Confirm) => {
-                            self.note(true, "Enter no campo de keycode: mesma ação do Confirmar");
+                            self.note(true, "Enter no campo do código da tecla: mesma ação do Confirmar");
                             self.open_confirm_for_slot();
                         }
                         Some(InlineKey::Cancel) => {
@@ -2787,7 +2787,13 @@ impl GuiApp {
             Some(layer) => (
                 match layer.source {
                     Source::Device => "lido da placa (HID)",
-                    Source::Capture => "captura real embutida",
+                    Source::Capture => {
+                        if self.debug {
+                            "captura real embutida"
+                        } else {
+                            "exemplo local embutido"
+                        }
+                    }
                 },
                 profile_label(Some(layer.profile)),
             ),
@@ -3046,8 +3052,8 @@ impl GuiApp {
                                     read_button_enabled(self.is_demo(), self.job.is_some()),
                                     "Ler da placa",
                                     if self.is_demo() {
-                                        "modo captura real: a grade já é a captura \
-                                         embutida; não há HID para ler"
+                                        "modo demonstração: a grade já é o exemplo \
+                                         embutido; sem a placa conectada não há o que ler"
                                     } else {
                                         "uma leitura já está em andamento"
                                     },
@@ -3371,9 +3377,11 @@ impl GuiApp {
                 ui.add_space(4.0);
                 let Some(catalog) = self.switch_catalog().cloned() else {
                     ui.label(
-                        RichText::new(
-                            "o registro deste modelo não declara switchTypes: nada a comparar",
-                        )
+                        RichText::new(if crate::debug::enabled() {
+                            "o registro deste modelo não declara switchTypes: nada a comparar"
+                        } else {
+                            "o registro deste modelo não declara classes de switch: nada a comparar"
+                        })
                         .size(theme.type_scale.micro)
                         .color(p.text_faint),
                     );
@@ -3472,7 +3480,13 @@ impl GuiApp {
                 Some(layer) => (
                     match layer.source {
                         Source::Device => "lido da placa",
-                        Source::Capture => "captura real",
+                        Source::Capture => {
+                            if self.debug {
+                                "captura real"
+                            } else {
+                                "exemplo local"
+                            }
+                        }
                     },
                     profile_label(Some(layer.profile)),
                 ),

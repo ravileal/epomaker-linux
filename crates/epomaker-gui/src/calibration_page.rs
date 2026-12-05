@@ -2102,7 +2102,11 @@ impl GuiApp {
                     enabled,
                     &format!("Calibrar {}…", next.label()),
                     if self.is_demo() {
-                        "fixture local: use a captura real de uma placa para simular a calibração"
+                        if crate::debug::enabled() {
+                            "fixture local: use a captura real de uma placa para simular a calibração"
+                        } else {
+                            "exemplo local: conecte a placa para calibrar de verdade"
+                        }
                     } else if !bad.is_empty() {
                         "há valor fora de faixa na leitura; corrija antes de calibrar"
                     } else {

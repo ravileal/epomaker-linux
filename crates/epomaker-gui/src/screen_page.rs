@@ -177,6 +177,50 @@ pub fn countdown_declaration() -> &'static str {
     COUNTDOWN_DECLARATION
 }
 
+/// The model line of the "Tela do dispositivo" card.
+///
+/// With the gate off the card names the product: "EPOMAKER HE65 V2 — captura
+/// real" reads "HE65 V2". With it on the catalogue string comes back whole.
+pub(crate) fn card_model_line(model: &str, debug: bool) -> String {
+    if debug {
+        model.to_string()
+    } else {
+        crate::app::display_board_name(model, false)
+    }
+}
+
+/// Why this board has no screen, in product language.
+///
+/// With the gate on the measured catalogue sentence is drawn verbatim (USB
+/// pair, vendor class flag and all); with it off the answer names no API and
+/// no pair — the operator only needs to know the model publishes no panel.
+pub(crate) fn no_screen_reason(catalogue: Option<&str>, debug: bool) -> String {
+    if debug {
+        return catalogue
+            .unwrap_or("o catálogo não declara tela")
+            .to_string();
+    }
+    "o catálogo desta placa não declara tela: o modelo selecionado não publica um painel"
+        .to_string()
+}
+
+/// The paragraph under the reason: the product half is always drawn, the
+/// protocol tail (vendor panel flag, the CLI-only screen sync) only with the
+/// gate on.
+pub(crate) fn no_screen_paragraph(debug: bool) -> String {
+    let mut text = String::from(
+        "Por isso esta aba não oferece imagem, animação nem comando: nenhum botão aparece, \
+         em vez de um botão que talvez pinte uma tela que a placa não tem.",
+    );
+    if debug {
+        text.push_str(
+            " O mesmo vale para o painel OLED e a cor de tela do `screen-sync`, que \
+             continuam só na CLI.",
+        );
+    }
+    text
+}
+
 /// Onde a imagem carregada fica no canvas livre da tela: tamanho em pixels do
 /// painel e deslocamento do canto superior esquerdo.
 ///
@@ -1372,6 +1416,7 @@ impl GuiApp {
         ui.add_space(theme.spacing.sm);
 
         if board.screen.is_none() {
+            let debug = crate::debug::enabled();
             widgets::card(
                 ui,
                 &theme,
@@ -1379,30 +1424,24 @@ impl GuiApp {
                 Some("medido no catálogo desta placa"),
                 |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(widgets::strong(&theme, &board.model, theme.type_scale.body));
+                        ui.label(widgets::strong(
+                            &theme,
+                            &card_model_line(&board.model, debug),
+                            theme.type_scale.body,
+                        ));
                         widgets::pill(ui, &theme, "sem tela declarada", PillTone::Danger);
                     });
                     ui.add_space(theme.spacing.sm);
                     ui.label(
-                        RichText::new(
-                            board
-                                .screen_reason
-                                .clone()
-                                .unwrap_or_else(|| "o catálogo não declara tela".to_string()),
-                        )
-                        .size(theme.type_scale.small)
-                        .color(p.warn),
+                        RichText::new(no_screen_reason(board.screen_reason.as_deref(), debug))
+                            .size(theme.type_scale.small)
+                            .color(p.warn),
                     );
                     ui.add_space(theme.spacing.sm);
                     ui.label(
-                        RichText::new(
-                            "Por isso esta aba não oferece imagem, animação nem comando: \
-                             nenhum botão aparece, em vez de um botão que talvez pinte uma \
-                             tela que a placa não tem. O mesmo vale para o painel OLED e a \
-                             cor de tela do `screen-sync`, que continuam só na CLI.",
-                        )
-                        .size(theme.type_scale.small)
-                        .color(p.text_muted),
+                        RichText::new(no_screen_paragraph(debug))
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
                     );
                 },
             );
@@ -2657,9 +2696,11 @@ impl GuiApp {
                 ui.horizontal_wrapped(|ui| {
                     widgets::pill(ui, &theme, crate::screen_canvas::UNVERIFIED_WARNING, PillTone::Danger);
                     ui.label(
-                        RichText::new(
-                            "nada é enviado sem o Confirmar; esta prancheta não abre HID",
-                        )
+                        RichText::new(if crate::debug::enabled() {
+                            "nada é enviado sem o Confirmar; esta prancheta não abre HID"
+                        } else {
+                            "nada é enviado sem o Confirmar: a prancheta só altera o rascunho"
+                        })
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );

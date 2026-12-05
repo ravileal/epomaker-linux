@@ -183,12 +183,21 @@ pub fn macro_bind(
 ///
 /// A lacuna que existia ("não há tela por arma") foi fechada na aba Recuo;
 /// este texto só evita que o operador procure a tabela no lugar errado.
-pub fn recoil_pointer_note() -> &'static str {
-    "弹方案 (recuo por arma) tem tela própria na aba Recuo: 16 slots (枪械1..16), \
-     método 4 (sensível) / 6 (segurar) / 7 (alternar), até 74 tiros por arma — o limite \
-     é a leitura de 0x89, 4 páginas — e o vínculo botão→recuo pela função 22 \
-     [16, método, arma, 0]. Esta aba grava uma função por botão; a tabela em si se \
-     edita na aba Recuo."
+pub const RECOIL_POINTER_NOTE: &str = "弹方案 (recuo por arma) tem tela própria na aba \
+    Recuo: 16 slots (枪械1..16), método 4 (sensível) / 6 (segurar) / 7 (alternar), até \
+    74 tiros por arma — o limite é a leitura de 0x89, 4 páginas — e o vínculo botão→recuo \
+    pela função 22 [16, método, arma, 0]. Esta aba grava uma função por botão; a tabela \
+    em si se edita na aba Recuo.";
+
+/// O ponteiro do recuo com o portão de diagnóstico aplicado: desligado, o
+/// mesmo destino sem o opcode e sem o número da função.
+pub fn recoil_pointer_note(debug: bool) -> &'static str {
+    if debug {
+        return RECOIL_POINTER_NOTE;
+    }
+    "O recuo por arma tem tela própria na aba Recuo: 16 armas, três métodos \
+     (sensível, segurar, alternar) e até 74 tiros por arma. Esta aba grava uma \
+     função por botão; a tabela em si se edita na aba Recuo."
 }
 
 #[cfg(test)]
@@ -252,7 +261,11 @@ mod tests {
 
     #[test]
     fn the_recoil_note_points_at_the_screen_and_names_the_new_limit() {
-        let note = recoil_pointer_note();
+        let note = recoil_pointer_note(true);
+        let clean = recoil_pointer_note(false);
+        assert!(note.contains("0x89"));
+        assert!(!clean.contains("0x89"), "{clean}");
+        assert!(clean.contains("aba Recuo"));
         assert!(note.contains("aba Recuo"), "{note}");
         assert!(note.contains("枪械1..16"), "{note}");
         assert!(note.contains("74 tiros"), "{note}");

@@ -682,8 +682,9 @@ impl RawPanel {
     pub fn empty_reason(&self, has_board: bool, demo: bool) -> Option<String> {
         if demo {
             return Some(
-                "Modo captura real: nenhum HID aberto, então não há nó evdev desta placa para \
-                 escutar. Conecte a placa, selecione-a no painel e volte aqui."
+                "Modo demonstração: nenhum dispositivo aberto nesta sessão, então não há \
+                 eventos ao vivo para escutar. Conecte a placa, selecione-a no painel e \
+                 volte aqui."
                     .to_string(),
             );
         }
@@ -909,7 +910,7 @@ mod tests {
         let reason = panel.empty_reason(false, false).unwrap();
         assert!(reason.contains("Nenhuma placa selecionada"));
         let reason = panel.empty_reason(true, true).unwrap();
-        assert!(reason.contains("Modo captura real"));
+        assert!(reason.contains("Modo demonstração"));
         panel.scanned = true;
         let reason = panel.empty_reason(true, false).unwrap();
         assert!(reason.contains("Nenhum nó evdev mouse"));

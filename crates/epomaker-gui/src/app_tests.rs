@@ -2523,7 +2523,12 @@ mod tests {
             Tab::Backup => app.show_backup(ui),
             Tab::LocalSettings => app.show_localsettings(ui),
             Tab::About => app.show_about(ui),
-            _ => {}
+            Tab::Keymap => app.show_keyboard(ui),
+            Tab::Mouse => app.show_mouse(ui),
+            Tab::KeyTest => app.show_keytest(ui),
+            Tab::MouseTest => app.show_mousetest(ui),
+            Tab::Macro => app.show_macro_page(ui),
+            Tab::Settings => app.show_settings(ui),
         }
     }
 
@@ -2537,6 +2542,155 @@ mod tests {
         });
         app.advanced = true;
         app
+    }
+
+    /// Every literal that betrays the implementation: capture markers, the
+    /// vendor class flags, opcode names, wire hex, keymap "slot" vocabulary and
+    /// the vendor API spellings. With the gate off none of them may reach a
+    /// painted frame, on any page or in the confirmation dialog.
+    const IMPLEMENTATION_LITERALS: &[&str] = &[
+        "captura real",
+        "isSupportOLED",
+        "noDefaultKeycode",
+        "keycode:",
+        "slot ",
+        "SET_",
+        "GET_",
+        "0x",
+        "other.",
+        "defaultDPI",
+        "dpiStepRanges",
+        "sleepTimers",
+        "mouseLayout",
+        "angleTune",
+        "targetKeyTypes",
+        "switchTypes",
+        "bundle.pretty.js",
+        "screen-sync",
+        "macro_edit",
+    ];
+
+    fn assert_no_implementation_literal(page: &str, texts: &[String]) {
+        for text in texts {
+            for literal in IMPLEMENTATION_LITERALS {
+                assert!(
+                    !text.contains(literal),
+                    "{page}: \"{literal}\" ainda aparece com a flag desligada em {text:?}"
+                );
+            }
+        }
+    }
+
+    /// The sweep the screenshot asked for: every tab painted with the gate off
+    /// carries no implementation literal, and the Tela card for a board with no
+    /// panel names the model in product language.
+    #[test]
+    fn no_implementation_literal_survives_the_gate_off() {
+        let ctx = egui::Context::default();
+        let theme = Theme::official();
+        theme.install(&ctx);
+        crate::debug::pin_for_test(false);
+
+        for tab in Tab::NAV {
+            let mut app = page_app(tab);
+            // `for_test` publishes the off value, so the pin goes after it.
+            crate::debug::pin_for_test(false);
+            let texts = painted_texts(&ctx, &mut |ui| draw_page(&mut app, tab, ui));
+            assert_no_implementation_literal(tab.label(), &texts);
+
+            if tab == Tab::Screen {
+                // The board the screenshot caught: the HE65 V2 has no panel, so
+                // the tab draws the measured refusal instead of the editor.
+                let mut app = page_app(tab);
+                app.selection = Some(Selection::Demo);
+                let texts = painted_texts(&ctx, &mut |ui| {
+                    app.tab = tab;
+                    app.show_screen(ui);
+                });
+                assert_no_implementation_literal("Tela (HE65)", &texts);
+                assert!(
+                    texts.iter().any(|text| text.contains("HE65 V2")),
+                    "o cartão precisa nomear o modelo: {texts:?}"
+                );
+            }
+        }
+
+        let mut app = GuiApp::for_test();
+        crate::debug::pin_for_test(false);
+        app.confirm = Some(Confirmed::new(
+            ConfirmAction::DemoCapture,
+            confirm_view_demo_capture(),
+        ));
+        let texts = painted_texts(&ctx, &mut |ui| crate::confirm::show(&mut app, ui.ctx()));
+        assert_no_implementation_literal("confirmar", &texts);
+
+        crate::debug::unpin_for_test();
+    }
+
+    /// The other half of the gate: with it on, the Tela card and the capture
+    /// dialog come back with the measured text, whole.
+    #[test]
+    fn the_screen_card_returns_the_measured_text_with_the_gate_on() {
+        let ctx = egui::Context::default();
+        let theme = Theme::official();
+        theme.install(&ctx);
+        let mut app = GuiApp::for_test();
+        // `for_test` publishes the off value, so the pin goes after it.
+        crate::debug::pin_for_test(true);
+        app.selection = Some(Selection::Demo);
+        app.advanced = true;
+        let texts = painted_texts(&ctx, &mut |ui| {
+            app.tab = Tab::Screen;
+            app.show_screen(ui);
+        });
+        for expected in [
+            "EPOMAKER HE65 V2 — captura real",
+            "3151:5030",
+            "isSupportOLED=false",
+            "só na CLI",
+        ] {
+            assert!(
+                texts.iter().any(|text| text.contains(expected)),
+                "com a flag ligada falta {expected:?}: {texts:?}"
+            );
+        }
+
+        let mut app = GuiApp::for_test();
+        crate::debug::pin_for_test(true);
+        app.confirm = Some(Confirmed::new(
+            ConfirmAction::DemoCapture,
+            confirm_view_demo_capture(),
+        ));
+        let texts = painted_texts(&ctx, &mut |ui| crate::confirm::show(&mut app, ui.ctx()));
+        assert!(
+            texts.iter().any(|text| text.contains("captura real")),
+            "o diálogo perdeu o texto medido: {texts:?}"
+        );
+
+        crate::debug::unpin_for_test();
+    }
+
+    /// The pure helpers behind the Tela card: the same strings without a paint.
+    #[test]
+    fn the_screen_card_helpers_keep_the_catalogue_text_only_with_the_gate_on() {
+        let model = "EPOMAKER HE65 V2 — captura real";
+        assert_eq!(crate::screen_page::card_model_line(model, false), "HE65 V2");
+        assert_eq!(crate::screen_page::card_model_line(model, true), model);
+
+        let catalogue = "o catálogo não declara tela para 3151:5030: a classe do HE65 V2/G84 \
+                         HE publica isSupportOLED=false e a prosa não nomeia painel";
+        let off = crate::screen_page::no_screen_reason(Some(catalogue), false);
+        assert!(!off.contains("3151"), "{off}");
+        assert!(!off.contains("isSupportOLED"), "{off}");
+        assert_eq!(crate::screen_page::no_screen_reason(Some(catalogue), true), catalogue);
+
+        let off = crate::screen_page::no_screen_paragraph(false);
+        assert!(!off.contains("CLI"), "{off}");
+        assert!(!off.contains("screen-sync"), "{off}");
+        assert!(off.contains("nenhum botão aparece"), "{off}");
+        let on = crate::screen_page::no_screen_paragraph(true);
+        assert!(on.contains("só na CLI"), "{on}");
+        assert!(on.contains("screen-sync"), "{on}");
     }
 
     /// The sweep: every page declares its protocol legends in

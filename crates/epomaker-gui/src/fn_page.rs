@@ -286,12 +286,23 @@ impl GuiApp {
         };
         if self.is_demo() {
             self.pages.fn_page.fn_attempted = true;
-            self.pages.fn_page.fn_reason = Some(
+            self.pages.fn_page.fn_reason = Some(if self.debug {
                 "modo captura real: nenhum HID aberto, então 0x90 não foi enviado; a grade \
                  mostra a base com a coluna Fn marcada \"não lido\""
-                    .to_string(),
+                    .to_string()
+            } else {
+                "nenhuma placa conectada, então a camada Fn não foi lida; a grade mostra \
+                 a base com a coluna Fn marcada \"não lido\""
+                    .to_string()
+            });
+            self.note(
+                false,
+                if self.debug {
+                    "0x90 não foi enviado: modo captura real"
+                } else {
+                    "a camada Fn não foi lida: nenhuma placa conectada"
+                },
             );
-            self.note(false, "0x90 não foi enviado: modo captura real");
             return;
         }
         if !board.supports_slot_write() {
@@ -347,8 +358,8 @@ impl GuiApp {
                  [0x90, os, perfil, 0xFF, página]. A grade põe a Fn ao lado da base; \
                  um slot zerado na Fn cai para a tecla da base e aparece como —."
             } else {
-                "A camada Fn é lida do teclado; a grade põe a Fn ao lado da base, e um slot \
-                 zerado na Fn cai para a tecla da base e aparece como —."
+                "A camada Fn é lida do teclado; a grade põe a Fn ao lado da base, e uma tecla \
+                 vazia na Fn cai para a tecla da base e aparece como —."
             })
             .small()
             .color(p.text_muted),

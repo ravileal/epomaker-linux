@@ -51,6 +51,32 @@ pub const SAFE_RESET_PATH: &str = "o caminho seguro é por tecla e por preset: R
     (keycode do fornecedor, no formulário avançado) devolve uma tecla ao padrão com releitura \
     comparada, e os presets/esquemas nomeados reaplicam valores lidos, um frame por campo";
 
+/// A recusa do reset de fábrica com o portão de diagnóstico aplicado.
+///
+/// Ligado, o texto medido volta inteiro (inclusive o nome que o app do
+/// fornecedor devolve). Desligado, a recusa continua dita por inteiro sem
+/// citar API do fornecedor.
+pub fn factory_reset_refused(debug: bool) -> &'static str {
+    if debug {
+        return FACTORY_RESET_REFUSED;
+    }
+    "reset de fábrica do mapa/iluminação · recusado: não existe conjunto de padrões \
+     de fábrica para layouts e camadas inteiras — o app do fornecedor só oferece \
+     \"resetar tudo\"; refazer o mapa e a iluminação inteiros seria uma escrita de \
+     região que esta janela nunca provou, e uma interrupção no meio deixaria a camada \
+     pela metade, sem leitura por tecla que a recupere"
+}
+
+/// O caminho seguro da recusa, com o mesmo portão.
+pub fn safe_reset_path(debug: bool) -> &'static str {
+    if debug {
+        return SAFE_RESET_PATH;
+    }
+    "o caminho seguro é por tecla e por preset: \"Restaurar tecla\" no formulário \
+     avançado devolve uma tecla ao padrão com releitura comparada, e os presets e \
+     esquemas nomeados reaplicam valores lidos, um frame por campo"
+}
+
 /// Nome do arquivo XDG que liga o app na sessão.
 pub const AUTOSTART_FILE: &str = "epomaker-gui.desktop";
 

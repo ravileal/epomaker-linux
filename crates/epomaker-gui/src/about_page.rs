@@ -86,7 +86,7 @@ impl GuiApp {
                             ),
                             (
                                 "caminho verificado",
-                                "um slot por vez, com releitura comparada",
+                                "uma tecla por vez, com releitura comparada",
                             ),
                         ];
                         for (key, value) in rows {
@@ -236,8 +236,10 @@ impl GuiApp {
             ui.add_space(theme.spacing.xl);
         }
         let (proven_title, proven_subtitle) = match &board {
-            Some(board) => proven_card_header(board.vendor_id, board.product_id),
-            None => proven_card_header(0, 0),
+            Some(board) => {
+                proven_card_header_gated(board.vendor_id, board.product_id, debug)
+            }
+            None => proven_card_header_gated(0, 0, debug),
         };
         let proven_here = board
             .as_ref()
@@ -254,7 +256,7 @@ impl GuiApp {
             } else {
                 [
                     "leitura do mapa de teclas",
-                    "escrita de um slot com releitura de conferência",
+                    "escrita de uma tecla com releitura de conferência",
                     "backup completo em arquivo, com a recusa anotada",
                     "leitura dos ajustes do teclado",
                 ]
@@ -303,6 +305,7 @@ impl GuiApp {
     pub(crate) fn system_settings_card(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
+        let debug = crate::debug::enabled();
         let system = &mut self.system;
         let mut open_factory_reset = false;
         widgets::card(
@@ -374,7 +377,7 @@ impl GuiApp {
                 for line in [
                     crate::sysmenu::TRAY_ABSENT,
                     crate::sysmenu::PREVIEW_STATES_ABSENT,
-                    crate::sysmenu::FACTORY_RESET_REFUSED,
+                    crate::sysmenu::factory_reset_refused(debug),
                 ] {
                     ui.label(
                         RichText::new(line)
@@ -384,7 +387,7 @@ impl GuiApp {
                     ui.add_space(4.0);
                 }
                 ui.label(
-                    RichText::new(crate::sysmenu::SAFE_RESET_PATH)
+                    RichText::new(crate::sysmenu::safe_reset_path(debug))
                         .size(theme.type_scale.micro)
                         .color(p.text_muted),
                 );

@@ -1604,7 +1604,7 @@ impl GuiApp {
                     can_read,
                     "Ler da placa",
                     if self.is_demo() {
-                        "modo captura real: os valores abaixo são um exemplo local, não há HID"
+                        "modo demonstração: os valores abaixo são um exemplo local, sem a placa conectada"
                     } else {
                         "uma leitura já está em andamento"
                     },

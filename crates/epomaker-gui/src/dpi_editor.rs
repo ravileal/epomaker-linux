@@ -52,13 +52,18 @@ impl DpiReset {
     pub fn describe(&self) -> String {
         match self {
             DpiReset::Applied { stages } => format!(
-                "reset de DPI: {} estágio(s) do `defaultDPI` do modelo ({}) · nada foi enviado",
+                "reset de DPI: {} estágio(s) do {} ({}) · nada foi enviado",
                 stages.len(),
                 stages
                     .iter()
                     .map(|stage| stage.to_string())
                     .collect::<Vec<_>>()
-                    .join(", ")
+                    .join(", "),
+                if crate::debug::enabled() {
+                    "`defaultDPI` do modelo"
+                } else {
+                    "padrão do modelo"
+                }
             ),
             DpiReset::Declared { reason } => format!("reset de DPI: {reason}"),
         }
@@ -176,7 +181,11 @@ impl DpiScope {
     pub fn describe(&self, dpi: u32) -> String {
         let step = self.step_for(dpi);
         let origin = if self.ranges_declared > 0 {
-            "dpiStepRanges do modelo"
+            if crate::debug::enabled() {
+                "dpiStepRanges do modelo"
+            } else {
+                "faixa de passos do modelo"
+            }
         } else if self.step_from_record {
             "passo do registro × sensor"
         } else {
@@ -297,7 +306,12 @@ mod tests {
         assert_eq!(scope.step_for(10_000), 100);
         assert!(scope.validate(10_050).is_err());
         assert!(scope.validate(10_100).is_ok());
+        crate::debug::pin_for_test(true);
         assert!(scope.describe(10_100).contains("dpiStepRanges"));
+        crate::debug::pin_for_test(false);
+        let clean = scope.describe(10_100);
+        assert!(!clean.contains("dpiStepRanges"), "{clean}");
+        crate::debug::unpin_for_test();
     }
 
     #[test]
@@ -360,7 +374,9 @@ mod tests {
         assert!(published_default_dpi(0x3151, 0x503A).is_none());
         let declared = reset_dpi(None, &scope);
         assert!(!declared.is_applied());
+        crate::debug::pin_for_test(true);
         assert!(declared.describe().contains("defaultDPI"), "{}", declared.describe());
+        crate::debug::unpin_for_test();
         // Lista publicada e válida: aplica os estágios, sem grampear.
         let applied = reset_dpi(Some(&[800, 1_600, 3_200]), &scope);
         assert_eq!(
@@ -373,7 +389,9 @@ mod tests {
         // Fora do passo: recusa com índice e valor, nada aplicado.
         let off = reset_dpi(Some(&[800, 1_675]), &scope);
         assert!(!off.is_applied());
+        crate::debug::pin_for_test(true);
         assert!(off.describe().contains("defaultDPI[1]"), "{}", off.describe());
+        crate::debug::unpin_for_test();
         assert!(reset_dpi(Some(&[]), &scope)
             .describe()
             .contains("vazio"));

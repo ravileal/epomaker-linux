@@ -225,7 +225,11 @@ impl MouseDiagramModel {
         let mut model = Self::from_count(Some(max));
         model.declared = counts.clone();
         model.reason = if counts.len() == 1 {
-            format!("o modelo declara {max} botões físicos (mouseLayout)")
+            if crate::debug::enabled() {
+                format!("o modelo declara {max} botões físicos (mouseLayout)")
+            } else {
+                format!("o modelo declara {max} botões físicos")
+            }
         } else {
             format!(
                 "o par resolve para modelos com {}..{max} botões; o diagrama desenha o maior \

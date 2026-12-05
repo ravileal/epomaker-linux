@@ -385,6 +385,25 @@ pub fn function_label(function: ButtonFunction) -> String {
     function.label()
 }
 
+/// The label the clean UI prints for a button function.
+///
+/// The codec names the fire key by its HID target ("tecla de tiro 0x04
+/// (50 ms × 50)"); with the gate off the interval and the repeat stay and the
+/// usage code goes.
+pub(crate) fn display_function_label(function: ButtonFunction, debug: bool) -> String {
+    let label = function_label(function);
+    if debug {
+        return label;
+    }
+    if let ButtonFunction::FireKey {
+        delay_ms, repeat, ..
+    } = function
+    {
+        return format!("tecla de tiro ({delay_ms} ms × {repeat})");
+    }
+    label
+}
+
 /// A grade completa do catálogo, cada entrada com a função de botão que os
 /// mesmos quatro bytes representam.
 pub fn keycode_buttons() -> Vec<(&'static Keycode, ButtonFunction)> {
@@ -1467,7 +1486,11 @@ impl GuiApp {
                     {
                         select = Some(index);
                     }
-                    ui.label(RichText::new(function.label()).small().color(p.text));
+                    ui.label(
+                        RichText::new(display_function_label(function, debug))
+                            .small()
+                            .color(p.text),
+                    );
                     if debug {
                         let frame_text = set_frame(profile, index as u8, &function)
                             .map(|frame| frame::hex(&frame[..10]))
@@ -1552,10 +1575,14 @@ impl GuiApp {
         }
         let current = self.pages.remap.selected;
         ui.label(
-            RichText::new(format!(
-                "{} · escolha a função (vocabulário do backend) ou digite o nome da CLI",
-                button_name(current)
-            ))
+            RichText::new(if debug {
+                format!(
+                    "{} · escolha a função (vocabulário do backend) ou digite o nome da CLI",
+                    button_name(current)
+                )
+            } else {
+                format!("{} · escolha a função para este botão", button_name(current))
+            })
             .small()
             .color(p.text_muted),
         );
@@ -1564,7 +1591,7 @@ impl GuiApp {
                 .pages
                 .remap
                 .selected_draft()
-                .map(|function| function.label())
+                .map(|function| display_function_label(function, debug))
                 .unwrap_or_else(|| "—".to_string());
             egui::ComboBox::from_id_salt("funcao-botao")
                 .selected_text(RichText::new(selected_label).small())
@@ -1573,7 +1600,10 @@ impl GuiApp {
                     for function in presets() {
                         let picked = self.pages.remap.selected_draft() == Some(function);
                         if ui
-                            .selectable_label(picked, RichText::new(function.label()).small())
+                            .selectable_label(
+                                picked,
+                                RichText::new(display_function_label(function, debug)).small(),
+                            )
                             .clicked()
                         {
                             if let Err(message) = self.pages.remap.assign(current, function) {
@@ -1753,7 +1783,7 @@ impl GuiApp {
                                             .unwrap_or_else(|error| error)
                                     )
                                 } else {
-                                    function.label().to_string()
+                                    display_function_label(function, debug)
                                 })
                                 .monospace()
                                 .size(theme.type_scale.micro)
@@ -1791,7 +1821,7 @@ impl GuiApp {
                     );
                 }
                 ui.label(
-                    RichText::new(click_assist::recoil_pointer_note())
+                    RichText::new(click_assist::recoil_pointer_note(crate::debug::enabled()))
                         .size(theme.type_scale.small)
                         .color(p.warn),
                 );

@@ -51,7 +51,11 @@ impl GuiApp {
             self.publish(crate::notice::Notice::refused(
                 crate::notice::Domain::Backup,
                 crate::notice::NoticeCode::Unsupported,
-                "modo captura real não tem HID para ler o backup",
+                if self.debug {
+                    "modo captura real não tem HID para ler o backup"
+                } else {
+                    "nenhuma placa conectada nesta sessão: não há de onde ler o backup"
+                },
             ));
             return;
         }
