@@ -2900,8 +2900,13 @@ mod tests {
         theme.install(&ctx);
         let mut app = GuiApp::for_test();
         app.enter_mouse_demo();
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1440.0, 960.0));
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        };
         for _ in 0..4 {
-            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            let _ = ctx.run(input.clone(), |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     app.mouse_diagram_card(ui);
                 });
