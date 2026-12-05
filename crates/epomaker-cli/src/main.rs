@@ -8,7 +8,7 @@
 use std::process::ExitCode;
 
 use epomaker_cli::{
-    identify as ident, probe, read_plan as rplan, royuan_region, watch as watch_client,
+    identify as ident, perkey_cmd, probe, read_plan as rplan, royuan_region, watch as watch_client,
 };
 use epomaker_hid::{op, Relay, Transport, REPORT_LEN};
 use epomaker_ops::BoardFamily;
@@ -117,6 +117,23 @@ USAGE:
                     [--plan|--yes] [--family F]
                                   read and write SET_LEDPARAM (mode, speed,
                                   brightness, colour) with one frame
+    epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]
+    epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]
+    epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]
+    epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]
+                                  the per-key colour layer: LOAD_CUSTOM_LAYER
+                                  (0x8C) reads exactly seven pages (126 × 3
+                                  bytes) and names every slot the HE65 V2 table
+                                  knows; --set plans the SAVE_CUSTOM_LAYER
+                                  (0x0C) frames with opcode, pages, checksum and
+                                  a byte diff against the layer just read, and
+                                  only writes with --yes; --verify re-reads the
+                                  seven pages and restores the in-memory
+                                  snapshot on divergence (ok/restaurado/falhou);
+                                  --restore rewrites from a --out file;
+                                  --one-key-probe does read/write/re-read/restore
+                                  in one run. Every write is preceded by a full
+                                  read; no write without --yes.
     epomaker effects [gen2|yc500|all]
                                   the vendor's mode and side-light tables: wire
                                   id, vendor key, EN and ZH label per family
@@ -282,6 +299,7 @@ fn main() -> ExitCode {
         "via-export" => profile_ops::export_cli(&args[1..]),
         "settings" => settings_cmd_cli(&args[1..]),
         "lighting" => lighting_cmd_cli(&args[1..]),
+        "light" => light_cli(&args[1..]),
         "effects" => effects_cmd::effects_cli(&args[1..]),
         "sled" => royuan_cmd(&args[1..], effects_cmd::sled_cli),
         "magnetic" => magnetic_cli::cli(&args[1..]),
@@ -788,6 +806,68 @@ fn cfg_exit(outcome: profile_cmd::Outcome) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(3)
+    }
+}
+
+/// `light perkey`: a camada de cor por tecla, com leitura mínima e prova de
+/// volta. O subcomando é obrigatório — `light` sozinho imprime o help.
+fn light_cli(args: &[String]) -> ExitCode {
+    match args.first().map(String::as_str) {
+        Some("perkey") => perkey_cli(&args[1..]),
+        _ => {
+            eprintln!(
+                "usage: epomaker light perkey VID PID [--get|--set|--restore|--one-key-probe] \
+                 [...]\n\n{}",
+                perkey_cmd::HELP
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn perkey_cli(args: &[String]) -> ExitCode {
+    if has_flag(args, "--help") || has_flag(args, "-h") {
+        print!("{}", perkey_cmd::HELP);
+        return ExitCode::SUCCESS;
+    }
+    let parsed = match perkey_cmd::parse(args) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            eprintln!("erro: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let family = match royuan_family(parsed.vid, parsed.pid, args) {
+        Ok(family) => family,
+        Err(error) => return fail(error),
+    };
+    match perkey_cmd::run_device(&parsed, family) {
+        Ok(outcome) => perkey_exit(outcome),
+        Err(error) => {
+            eprintln!("erro: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Plano sai 0 (nada foi enviado); escrita conferida sai 0 só com veredito
+/// `ok`; `restaurado` e `falhou` saem 1, e o probe idem.
+fn perkey_exit(outcome: perkey_cmd::Outcome) -> ExitCode {
+    if outcome.planned {
+        return ExitCode::SUCCESS;
+    }
+    if let Some(ok) = outcome.probe_ok {
+        return if ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
+    match outcome.verdict {
+        None | Some(perkey_cmd::Verdict::Ok) => ExitCode::SUCCESS,
+        Some(perkey_cmd::Verdict::Restored) | Some(perkey_cmd::Verdict::Failed) => {
+            ExitCode::FAILURE
+        }
     }
 }
 

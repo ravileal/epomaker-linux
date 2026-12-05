@@ -11,6 +11,7 @@
 
 pub mod identify;
 pub mod magnetic_cmd;
+pub mod perkey_cmd;
 pub mod probe;
 pub mod read_plan;
 pub mod royuan_region;
