@@ -108,6 +108,36 @@ pub struct SensitivityPreset {
 /// Maior RT stab que o byte 4 do `SET_KBOPTION` aceita (5 × 25 ms).
 pub const MAX_RT_STAB_MS: u8 = 125;
 
+/// Collapse runs of whitespace (the vendor gate string carries six literal
+/// spaces between "Sensitive" and "gravam") so a label reads as one sentence.
+pub(crate) fn normalized_space(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The "Ler o curso atual" button: primary mint only when it can act. When it
+/// cannot, it is an ordinary disabled button — the old primary-at-50% read as
+/// an enabled control.
+pub(crate) fn read_course_button(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    enabled: bool,
+    hover: &str,
+) -> bool {
+    if enabled {
+        return widgets::primary_button_enabled(
+            ui,
+            theme,
+            true,
+            "Ler o curso atual",
+            hover,
+        )
+        .clicked();
+    }
+    ui.add_enabled(false, egui::Button::new("Ler o curso atual"))
+        .on_disabled_hover_text(hover)
+        .clicked()
+}
+
 /// O aviso do fornecedor sobre o preset travar o ajuste fino do gatilho.
 ///
 /// Texto EN original: "Note: This configuration cannot adjust the trigger
@@ -154,11 +184,12 @@ pub const SENSITIVITY_PRESETS: [SensitivityPreset; 3] = [
 impl SensitivityPreset {
     pub const ALL: [SensitivityPreset; 3] = SENSITIVITY_PRESETS;
 
-    /// O nome do fornecedor como a tela pode desenhá-lo: o parêntese chinês
-    /// (`新手配置`) só aparece quando há fonte CJK; sem ela vale o nome EN, que
-    /// a fonte embarcada cobre.
-    pub fn display_vendor_name(&self, fallback_font: bool) -> String {
-        crate::cjk::render(self.vendor_name, fallback_font)
+    /// O nome do fornecedor como a tela desenha: só o nome EN. O texto chinês
+    /// (`新手配置`) fica no dado do fornecedor, não na tela — mesmo quando a
+    /// máquina tem face CJK — porque a interface é PT/EN e o parêntese inglês
+    /// já nomeia o preset.
+    pub fn display_vendor_name(&self, _fallback_font: bool) -> String {
+        crate::cjk::render(self.vendor_name, false)
     }
 
     pub fn label(self) -> &'static str {
@@ -1462,7 +1493,7 @@ impl GuiApp {
                     "Esta tela só existe para um teclado com eixo magnético; a placa \
                      selecionada não é uma.",
                 )
-                .color(p.warn),
+                .color(p.text_muted),
             );
             return;
         }
@@ -1472,19 +1503,16 @@ impl GuiApp {
         }
 
         ui.horizontal(|ui| {
-            if widgets::primary_button_enabled(
+            if read_course_button(
                 ui,
                 &theme,
                 !self.is_demo() && self.job.is_none(),
-                "Ler o curso atual",
                 if self.is_demo() {
                     "modo fixture: a tabela já é o exemplo local; não há HID para ler"
                 } else {
                     "uma leitura já está em andamento"
                 },
-            )
-            .clicked()
-            {
+            ) {
                 self.read_calibration_board();
             }
             if self.is_demo() {
@@ -1492,7 +1520,7 @@ impl GuiApp {
                     ui.label(
                         RichText::new("fixture local: valores de exemplo, nenhum HID aberto")
                             .small()
-                            .color(p.warn),
+                            .color(p.text_muted),
                     );
                 }
             }
@@ -1581,24 +1609,25 @@ impl GuiApp {
                         read_rt = true;
                     }
                 });
+                let mode_line = match self.pages.calibration.mode {
+                    Some(KeyMagnetismMode::Custom) => {
+                        "modo atual: Custom — a edição por tecla está liberada".to_string()
+                    }
+                    Some(mode) => crate::magnetic_page::custom_mode_gate(Some(mode))
+                        .err()
+                        .unwrap_or_default(),
+                    None => crate::magnetic_page::custom_mode_gate(None)
+                        .err()
+                        .unwrap_or_default(),
+                };
                 ui.label(
-                    RichText::new(match self.pages.calibration.mode {
-                        Some(KeyMagnetismMode::Custom) => {
-                            "modo atual: Custom — a edição por tecla está liberada".to_string()
-                        }
-                        Some(mode) => crate::magnetic_page::custom_mode_gate(Some(mode))
-                            .err()
-                            .unwrap_or_default(),
-                        None => crate::magnetic_page::custom_mode_gate(None)
-                            .err()
-                            .unwrap_or_default(),
-                    })
-                    .size(theme.type_scale.small)
-                    .color(if self.pages.calibration.mode == Some(KeyMagnetismMode::Custom) {
-                        p.info
-                    } else {
-                        p.warn
-                    }),
+                    RichText::new(normalized_space(&mode_line))
+                        .size(theme.type_scale.small)
+                        .color(if self.pages.calibration.mode == Some(KeyMagnetismMode::Custom) {
+                            p.info
+                        } else {
+                            p.text_muted
+                        }),
                 );
                 ui.label(
                     RichText::new(self.pages.calibration.preset.summary())
@@ -1615,7 +1644,7 @@ impl GuiApp {
                 ui.label(
                     RichText::new(TRIGGER_LOCK_NOTICE)
                         .size(theme.type_scale.small)
-                        .color(p.warn),
+                        .color(p.text_muted),
                 );
                 if debug {
                     ui.label(
@@ -1652,7 +1681,7 @@ impl GuiApp {
                              campos de uma vez."
                         })
                         .size(theme.type_scale.micro)
-                        .color(p.warn),
+                        .color(p.text_muted),
                     );
                 }
             },
@@ -1702,7 +1731,7 @@ impl GuiApp {
                         ui,
                         &theme,
                         self.job.is_none(),
-                        "Enviar RT/anti…",
+                        "Enviar RT/anti-toque",
                         "espere o trabalho atual terminar",
                     )
                     .on_hover_text(
@@ -2002,7 +2031,7 @@ impl GuiApp {
                     "A leitura não devolveu nenhum valor de curso: esta placa não respondeu \
                      ao bloco magnético, então não há o que calibrar por aqui.",
                 )
-                .color(p.warn),
+                .color(p.text_muted),
             );
             return;
         }
@@ -2141,7 +2170,7 @@ impl GuiApp {
                             next.opcode()
                         ))
                         .small()
-                        .color(p.warn),
+                        .color(p.text_muted),
                     );
                 }
                 ui.add_space(4.0);
@@ -2207,6 +2236,53 @@ impl GuiApp {
 mod tests {
     use super::*;
     use crate::magnetic_page::MagneticRead;
+
+    #[test]
+    fn the_screen_draws_only_the_english_vendor_name() {
+        for preset in SensitivityPreset::ALL {
+            // Even with a CJK face installed, the screen shows the EN name.
+            let shown = preset.display_vendor_name(true);
+            assert!(!crate::cjk::has_cjk(&shown), "{shown}");
+            assert!(!shown.trim().is_empty(), "{shown}");
+            assert!(preset.vendor_name.contains(shown.as_str()), "{shown}");
+        }
+    }
+
+    #[test]
+    fn the_gate_sentence_collapses_the_six_literal_spaces() {
+        let gate = crate::magnetic_page::custom_mode_gate(Some(
+            royuan_codec::magnetism_ctl::KeyMagnetismMode::Gaming,
+        ))
+        .unwrap_err();
+        assert!(gate.contains("      "), "o dado de origem mudou: {gate}");
+        let shown = normalized_space(&gate);
+        assert!(!shown.contains("  "), "{shown}");
+        assert!(shown.contains("Sensitive gravam"), "{shown}");
+    }
+
+    #[test]
+    fn the_rt_button_names_the_whole_object() {
+        let source = include_str!("calibration_page.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        assert!(source.contains("\"Enviar RT/anti-toque\""), "rótulo truncado");
+        assert!(!source.contains("Enviar RT/anti…"), "sobrou o rótulo com …");
+    }
+
+    #[test]
+    fn the_disabled_read_course_button_uses_the_disabled_style() {
+        let source = include_str!("calibration_page.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        assert!(
+            source.contains("add_enabled(false, egui::Button::new(\"Ler o curso atual\"))"),
+            "o botão desabilitado ainda é o primário mint a 50%"
+        );
+        // E o caminho habilitado continua sendo o primário.
+        assert!(source.contains("widgets::primary_button_enabled("));
+    }
 
     #[test]
     fn the_rt_flag_round_trips_per_usb_pair_and_absent_is_none() {

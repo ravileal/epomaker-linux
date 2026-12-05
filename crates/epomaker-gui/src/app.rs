@@ -1257,7 +1257,7 @@ impl GuiApp {
                 bottom: 2,
             });
         egui::TopBottomPanel::top("menu-mais")
-            .exact_height(32.0)
+            .exact_height(36.0)
             .frame(frame)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -1284,6 +1284,115 @@ impl GuiApp {
             });
     }
 
+    /// Whether the global switch strip belongs to this state: every page but
+    /// the welcome splash. The keyboard page no longer draws its own strip, so
+    /// the shell must paint it there too; only the splash has no bar at all.
+    pub(crate) fn shows_control_strip(&self) -> bool {
+        !self.welcome_open
+    }
+
+    /// The global `control_strip` (avançado + dry-run) directly under the
+    /// "Mais" bar, for every page including the keyboard. One `TopBottomPanel`
+    /// places it in the shell, so Macro/Fn/Tela/Ajustes/Teclado stop telling
+    /// the operator to "turn it on up top" without a switch on screen.
+    pub(crate) fn show_control_strip(&mut self, ctx: &egui::Context) {
+        if !self.shows_control_strip() {
+            return;
+        }
+        let theme = self.theme;
+        let frame = egui::Frame::new()
+            .fill(theme.palette.app_bg)
+            .inner_margin(egui::Margin {
+                left: 16,
+                right: 16,
+                top: 2,
+                bottom: 2,
+            });
+        egui::TopBottomPanel::top("faixa-controle")
+            .exact_height(30.0)
+            .frame(frame)
+            .show_separator_line(false)
+            .show(ctx, |ui| {
+                // The panel is declared 30 px tall, but `Frame::show` sizes its
+                // fill from the content. The strip content is shorter than 30,
+                // so without stretching it the leftover showed the window clear
+                // colour as a dark band under the strip. Fill the whole panel.
+                ui.set_min_height(ui.available_height());
+                self.control_strip(ui);
+            });
+    }
+
+    /// The settings footer bar: "Restaurar padrões de fábrica" right-aligned
+    /// with the full button chrome inside the 56 px panel (6 px of bottom
+    /// slack). The old footer added 12 px above the button and cut its lower
+    /// border at y≈960; here the button is placed directly.
+    pub(crate) fn factory_reset_footer_bar(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let p = theme.palette;
+        let debug = self.debug;
+        let mut clicked = false;
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            clicked = ui
+                .button("Restaurar padrões de fábrica")
+                .on_hover_text(format!(
+                    "{} — {}",
+                    crate::sysmenu::factory_reset_refused(debug),
+                    crate::sysmenu::safe_reset_path(debug)
+                ))
+                .clicked();
+            ui.label(
+                RichText::new("recusado por decisão — o motivo abre no diálogo")
+                    .size(theme.type_scale.micro)
+                    .color(p.text_muted),
+            );
+        });
+        if clicked {
+            self.factory_reset_open = true;
+        }
+    }
+
+    /// The fixed foot of the shell: the Settings factory-reset footer (56 px,
+    /// full chrome) and the 30 px status line. Both are panels, so they never
+    /// scroll and never move with the page content.
+    pub(crate) fn show_bottom_panels(&mut self, ctx: &egui::Context) {
+        let theme = self.theme;
+        // One borderless line at the very foot of the content area — the old
+        // 44 px status bar is gone, the text just lives here.
+        let footer_frame = egui::Frame::new()
+            .fill(if self.tab == Tab::Keymap {
+                theme.palette.surface
+            } else {
+                theme.palette.app_bg
+            })
+            .inner_margin(egui::Margin {
+                left: 16,
+                right: 16,
+                top: 0,
+                bottom: 4,
+            });
+        // O rodapé de Ajustes, com "Restaurar padrões de fábrica" no canto
+        // direito, como o original: fica fixo, não no fim de uma rolagem.
+        if self.tab == Tab::Settings {
+            egui::TopBottomPanel::bottom("ajustes-rodape")
+                .exact_height(56.0)
+                .frame(
+                    egui::Frame::new()
+                        .fill(theme.palette.app_bg)
+                        .inner_margin(egui::Margin {
+                            left: 16,
+                            right: 16,
+                            top: 6,
+                            bottom: 6,
+                        }),
+                )
+                .show(ctx, |ui| self.factory_reset_footer_bar(ui));
+        }
+        egui::TopBottomPanel::bottom("rodape")
+            .exact_height(30.0)
+            .frame(footer_frame)
+            .show(ctx, |ui| self.inline_status(ui));
+    }
+
     /// A recusa do reset de fábrica, em tela: o motivo medido e o caminho
     /// seguro (Restore Key por tecla e presets). Nenhum botão daqui grava no
     /// mapa ou na iluminação; os dois atalhos só levam à tela que já existe.
@@ -1296,7 +1405,9 @@ impl GuiApp {
         let mut close = false;
         let mut restore_key = false;
         let mut presets = false;
+        confirm::scrim(ctx, "reset-fabrica");
         egui::Window::new("Reset de fábrica do mapa/iluminação — recusado")
+            .order(Order::Foreground)
             .collapsible(false)
             .resizable(false)
             .default_width(560.0)
@@ -1372,7 +1483,9 @@ impl GuiApp {
         let p = theme.palette;
         let mut discard = false;
         let mut keep = false;
+        confirm::scrim(ctx, "sair-sem-gravar");
         egui::Window::new("Sair sem gravar?")
+            .order(Order::Foreground)
             .collapsible(false)
             .resizable(false)
             .default_width(420.0)
@@ -1914,7 +2027,7 @@ impl GuiApp {
                             egui::Label::new(
                                 RichText::new(&detail)
                                     .size(theme.type_scale.small)
-                                    .color(p.key_text_muted),
+                                    .color(DEVICE_DETAIL_INK),
                             )
                             .truncate(),
                         );
@@ -2303,40 +2416,43 @@ impl GuiApp {
         let theme = self.theme;
         let p = theme.palette;
         let mut choice = None;
-        let response = egui::Modal::new(egui::Id::new("janela-pequena-dialogo")).show(ctx, |ui| {
-            ui.set_width(520.0);
-            ui.label(
-                RichText::new("A janela está pequena")
-                    .size(theme.type_scale.heading)
-                    .color(p.text),
-            );
-            ui.label(
-                RichText::new(format!(
-                    "O tamanho atual é {}×{}; abaixo de {}×{} alguns painéis ficam \
+        confirm::scrim(ctx, "janela-pequena");
+        let response = egui::Modal::new(egui::Id::new("janela-pequena-dialogo"))
+            .backdrop_color(Color32::TRANSPARENT)
+            .show(ctx, |ui| {
+                ui.set_width(520.0);
+                ui.label(
+                    RichText::new("A janela está pequena")
+                        .size(theme.type_scale.heading)
+                        .color(p.text),
+                );
+                ui.label(
+                    RichText::new(format!(
+                        "O tamanho atual é {}×{}; abaixo de {}×{} alguns painéis ficam \
                      cortados ou rolam. Ajuste a janela e confira, ou continue mesmo assim.",
-                    size.x.max(0.0) as u32,
-                    size.y.max(0.0) as u32,
-                    MIN_WINDOW.0 as u32,
-                    MIN_WINDOW.1 as u32
-                ))
-                .size(theme.type_scale.small)
-                .color(p.text_muted),
-            );
-            if let Some(message) = &self.window_size_check {
-                ui.label(RichText::new(message).small().color(p.danger));
-            }
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if widgets::primary_button(ui, &theme, WindowSizeChoice::CheckWindow.label())
-                    .clicked()
-                {
-                    choice = Some(WindowSizeChoice::CheckWindow);
+                        size.x.max(0.0) as u32,
+                        size.y.max(0.0) as u32,
+                        MIN_WINDOW.0 as u32,
+                        MIN_WINDOW.1 as u32
+                    ))
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+                );
+                if let Some(message) = &self.window_size_check {
+                    ui.label(RichText::new(message).small().color(p.danger));
                 }
-                if ui.button(WindowSizeChoice::StillContinue.label()).clicked() {
-                    choice = Some(WindowSizeChoice::StillContinue);
-                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if widgets::primary_button(ui, &theme, WindowSizeChoice::CheckWindow.label())
+                        .clicked()
+                    {
+                        choice = Some(WindowSizeChoice::CheckWindow);
+                    }
+                    if ui.button(WindowSizeChoice::StillContinue.label()).clicked() {
+                        choice = Some(WindowSizeChoice::StillContinue);
+                    }
+                });
             });
-        });
         // Clicking the backdrop is not a silent dismissal: the vendor dialog
         // has only its two exits, so it stays until one is chosen.
         let _ = response;
@@ -2378,6 +2494,18 @@ impl GuiApp {
 }
 
 impl eframe::App for GuiApp {
+    /// Paint the window clear with the shell background, never the eframe
+    /// default `rgba(12,12,12,180)` (which composites to #090909). Any gap a
+    /// panel leaves unpainted now shows the page tint instead of a dark ruler.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        let fill = if self.welcome_open {
+            self.theme.palette.surface_inverse
+        } else {
+            self.theme.palette.app_bg
+        };
+        fill.to_normalized_gamma_f32()
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.ctx = Some(ctx.clone());
         if ctx.input(|input| input.viewport().close_requested()) {
@@ -2407,45 +2535,12 @@ impl eframe::App for GuiApp {
         if !welcome {
             self.nav_panel(ctx);
             self.more_menu(ctx);
+            self.show_control_strip(ctx);
         }
 
         let theme = self.theme;
-        // One borderless line at the very foot of the content area — the old
-        // 44 px status bar is gone, the text just lives here.
-        let footer_frame = egui::Frame::new()
-            .fill(if self.tab == Tab::Keymap {
-                theme.palette.surface
-            } else {
-                theme.palette.app_bg
-            })
-            .inner_margin(egui::Margin {
-                left: 16,
-                right: 16,
-                top: 0,
-                bottom: 4,
-            });
         if !welcome {
-            // O rodapé de Ajustes, com "Restaurar padrões de fábrica" no canto
-            // direito, como o original: fica fixo, não no fim de uma rolagem.
-            if self.tab == Tab::Settings {
-                egui::TopBottomPanel::bottom("ajustes-rodape")
-                    .exact_height(40.0)
-                    .frame(
-                        egui::Frame::new()
-                            .fill(theme.palette.app_bg)
-                            .inner_margin(egui::Margin {
-                                left: 16,
-                                right: 16,
-                                top: 4,
-                                bottom: 4,
-                            }),
-                    )
-                    .show(ctx, |ui| self.factory_reset_footer(ui));
-            }
-            egui::TopBottomPanel::bottom("rodape")
-                .exact_height(30.0)
-                .frame(footer_frame)
-                .show(ctx, |ui| self.inline_status(ui));
+            self.show_bottom_panels(ctx);
         }
         let frame = egui::Frame::new()
             .fill(if welcome {
@@ -2566,6 +2661,9 @@ pub(crate) const NAV_WIDTH: f32 = 265.0;
 #[allow(dead_code)]
 pub(crate) const WORDMARK_HEIGHT: f32 = 66.0;
 pub(crate) const DEVICE_CARD_HEIGHT: f32 = 200.0;
+/// The "selecionado (HID)" line on the dark card: #C8C8C8 on #464646 keeps
+/// ≥4.5:1. It used to be #AEAEAE (4.27:1), which failed the normal-text bar.
+pub(crate) const DEVICE_DETAIL_INK: Color32 = Color32::from_rgb(0xC8, 0xC8, 0xC8);
 #[allow(dead_code)]
 pub(crate) const RAIL_BOTTOM_MARGIN: f32 = 12.0;
 
@@ -3279,3 +3377,261 @@ pub(crate) fn confirm_view_demo_capture() -> ConfirmView {
 #[cfg(test)]
 #[path = "app_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod shell_tests {
+    use super::*;
+
+    #[derive(Clone, Debug)]
+    enum Paint {
+        Rect {
+            rect: egui::Rect,
+            fill: Color32,
+            stroke: Stroke,
+        },
+        Text {
+            rect: egui::Rect,
+            text: String,
+            color: Color32,
+        },
+    }
+
+    fn text_color(text: &egui::epaint::TextShape) -> Color32 {
+        if let Some(color) = text.override_text_color {
+            return color;
+        }
+        text.galley
+            .job
+            .sections
+            .last()
+            .map(|section| section.format.color)
+            .unwrap_or(text.fallback_color)
+    }
+
+    fn walk_shapes(shape: &egui::Shape, out: &mut Vec<Paint>) {
+        match shape {
+            egui::Shape::Rect(rect) => out.push(Paint::Rect {
+                rect: rect.rect,
+                fill: rect.fill,
+                stroke: rect.stroke,
+            }),
+            egui::Shape::Text(text) => out.push(Paint::Text {
+                rect: egui::Rect::from_min_size(text.pos, text.galley.size()),
+                text: text.galley.text().to_string(),
+                color: text_color(text),
+            }),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    walk_shapes(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn paint(ctx: &egui::Context, mut build: impl FnMut(&egui::Context)) -> Vec<Paint> {
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1440.0, 960.0),
+        ));
+        let mut output = None;
+        for _ in 0..2 {
+            ctx.begin_pass(input.clone());
+            build(ctx);
+            output = Some(ctx.end_pass());
+        }
+        let mut paints = Vec::new();
+        for clipped in &output.unwrap().shapes {
+            walk_shapes(&clipped.shape, &mut paints);
+        }
+        paints
+    }
+
+    fn texts(paints: &[Paint]) -> Vec<String> {
+        paints
+            .iter()
+            .filter_map(|paint| match paint {
+                Paint::Text { text, .. } => Some(text.clone()),
+                Paint::Rect { .. } => None,
+            })
+            .collect()
+    }
+
+    fn text_rect(paints: &[Paint], needle: &str) -> Option<egui::Rect> {
+        paints.iter().find_map(|paint| match paint {
+            Paint::Text { rect, text, .. } if text == needle => Some(*rect),
+            _ => None,
+        })
+    }
+
+    fn text_color_of(paints: &[Paint], needle: &str) -> Option<Color32> {
+        paints.iter().find_map(|paint| match paint {
+            Paint::Text { text, color, .. } if text == needle => Some(*color),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn the_global_strip_is_painted_on_every_page_but_welcome() {
+        let ctx = egui::Context::default();
+        let theme = Theme::official();
+        theme.install(&ctx);
+        let pages = [
+            Tab::Keymap,
+            Tab::Macro,
+            Tab::Fn,
+            Tab::Screen,
+            Tab::Recoil,
+            Tab::Remap,
+            Tab::Mouse,
+            Tab::Settings,
+            Tab::Backup,
+            Tab::LocalSettings,
+            Tab::About,
+            Tab::Light,
+            Tab::Calibration,
+            Tab::KeyTest,
+            Tab::MouseTest,
+        ];
+        for tab in pages {
+            let mut app = GuiApp::for_test();
+            app.selection = Some(Selection::Demo);
+            app.welcome_open = false;
+            app.tab = tab;
+            let paints = paint(&ctx, |ctx| {
+                app.nav_panel(ctx);
+                app.more_menu(ctx);
+                app.show_control_strip(ctx);
+            });
+            let painted = texts(&paints);
+            assert!(
+                painted.iter().any(|text| text == "avançado"),
+                "{tab:?} não pintou o switch avançado: {painted:?}"
+            );
+            assert!(
+                painted.iter().any(|text| text == "dry-run"),
+                "{tab:?} não pintou o switch dry-run: {painted:?}"
+            );
+        }
+
+        // The welcome splash has no bar at all: only it may omit the strip.
+        let mut welcome = GuiApp::for_test();
+        welcome.welcome_open = true;
+        welcome.tab = Tab::Macro;
+        let paints = paint(&ctx, |ctx| welcome.show_control_strip(ctx));
+        assert!(
+            !texts(&paints).iter().any(|text| text == "avançado"),
+            "a tela de boas-vindas não tem barra nem strip"
+        );
+    }
+
+    /// The dark band under "Mais"/strip was the eframe clear colour showing
+    /// through an unpainted panel gap. The clear must be the shell background,
+    /// so no #090909/#000 ruler can appear between the strip and the content.
+    #[test]
+    fn the_window_clear_is_the_shell_background_not_the_eframe_dark() {
+        let theme = Theme::official();
+        let ctx = egui::Context::default();
+        theme.install(&ctx);
+        let style = ctx.style();
+
+        let mut app = GuiApp::for_test();
+        app.welcome_open = false;
+        let clear = eframe::App::clear_color(&app, &style.visuals);
+        assert_eq!(clear, theme.palette.app_bg.to_normalized_gamma_f32());
+        let eframe_dark =
+            Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32();
+        assert_ne!(
+            clear, eframe_dark,
+            "o clear do eframe ainda vira a faixa #090909 sob o strip"
+        );
+
+        // The splash is a dark surface edge to edge; its clear follows it.
+        app.welcome_open = true;
+        assert_eq!(
+            eframe::App::clear_color(&app, &style.visuals),
+            theme
+                .palette
+                .surface_inverse
+                .to_normalized_gamma_f32()
+        );
+    }
+
+    /// In 1440×960 the fixed Settings footer must keep the whole factory-reset
+    /// button (border included) above y = 954.
+    #[test]
+    fn the_settings_factory_reset_button_fits_in_960() {
+        let ctx = egui::Context::default();
+        let theme = Theme::official();
+        theme.install(&ctx);
+        let mut app = GuiApp::for_test();
+        app.selection = Some(Selection::Demo);
+        app.welcome_open = false;
+        app.tab = Tab::Settings;
+        let paints = paint(&ctx, |ctx| app.show_bottom_panels(ctx));
+        let label = "Restaurar padrões de fábrica";
+        let label_rect = text_rect(&paints, label).expect("o rótulo do botão não foi pintado");
+        let button = paints
+            .iter()
+            .find_map(|paint| match paint {
+                Paint::Rect { rect, fill, .. }
+                    if rect.contains(label_rect.center())
+                        && rect.height() < 40.0
+                        && rect.height() > 10.0
+                        && *fill == theme.palette.surface_sunken =>
+                {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .expect("o fundo do botão não foi encontrado");
+        assert!(
+            button.bottom() <= 954.0,
+            "o botão termina em {:.1} e estoura o limite de 954: {button:?}",
+            button.bottom()
+        );
+        assert!(
+            label_rect.bottom() <= button.bottom(),
+            "o texto do botão passa da borda: texto {label_rect:?}, botão {button:?}"
+        );
+        assert!(
+            button.top() >= 900.0 && button.bottom() <= 960.0,
+            "o botão saiu da janela: {button:?}"
+        );
+    }
+
+    #[test]
+    fn the_selected_hid_line_uses_the_c8_ink_at_four_and_a_half_to_one() {
+        let ctx = egui::Context::default();
+        let theme = Theme::official();
+        theme.install(&ctx);
+        let mut app = GuiApp::for_test();
+        app.selection = Some(Selection::Demo);
+        app.debug = false;
+        let paints = paint(&ctx, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| app.device_card(ui));
+        });
+        let ink = text_color_of(&paints, "selecionado (HID)")
+            .expect("a linha 'selecionado (HID)' não foi pintada");
+        assert_eq!(ink, DEVICE_DETAIL_INK);
+        assert_eq!(ink, Color32::from_rgb(0xC8, 0xC8, 0xC8));
+
+        fn channel(value: u8) -> f32 {
+            let value = value as f32 / 255.0;
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        }
+        fn luminance(color: Color32) -> f32 {
+            0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
+        }
+        let ratio = (luminance(ink) + 0.05) / (luminance(theme.palette.surface_inverse) + 0.05);
+        assert!(
+            ratio >= 4.5,
+            "contraste {ratio:.2}:1 abaixo de 4,5:1 sobre #464646"
+        );
+    }
+}

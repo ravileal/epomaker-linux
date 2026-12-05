@@ -6,10 +6,33 @@
 //! and one `pending` slot on the shell — no screen keeps its own `pending_*`
 //! plan.
 
-use egui::{Align2, RichText, Vec2};
+use egui::{Align2, Color32, Order, RichText, Sense, Vec2};
 
 use crate::app::{ConfirmAction, GuiApp};
 use crate::widgets;
+
+/// The modal scrim: a full-screen dark `Area` in front of the page that eats
+/// every click which is not on the dialog itself. Each modal draws it before
+/// its own window, and the window is raised to [`Order::Foreground`] too, so
+/// it paints after (above) the scrim.
+pub fn scrim(ctx: &egui::Context, id: &str) -> egui::Response {
+    let screen = ctx.screen_rect();
+    egui::Area::new(egui::Id::new(("modal-scrim", id)))
+        .order(Order::Foreground)
+        .fixed_pos(screen.min)
+        .fade_in(false)
+        .interactable(true)
+        .show(ctx, |ui| {
+            let (rect, response) = ui.allocate_exact_size(screen.size(), Sense::click());
+            ui.painter().rect_filled(
+                rect,
+                egui::CornerRadius::ZERO,
+                Color32::from_black_alpha(90),
+            );
+            response
+        })
+        .inner
+}
 
 /// A piece of text the dialog shows, with the emphasis it needs.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -208,7 +231,10 @@ pub fn show(app: &mut GuiApp, ctx: &egui::Context) {
     let debug = crate::debug::enabled();
     let mut action: Option<ConfirmAction> = None;
 
+    scrim(ctx, "confirmar-escrita");
+
     egui::Window::new("Confirmar escrita")
+        .order(Order::Foreground)
         .collapsible(false)
         .resizable(true)
         .default_width(620.0)
@@ -338,5 +364,108 @@ mod tests {
         // A sentence that merely contains a hex word is not a payload.
         assert!(!looks_like_hex("tema claro 0x28"));
         assert!(looks_like_hex("AC AA AA 55 55"));
+    }
+
+    // ------------------------------------------------------------- scrim
+
+    fn scrim_rects(ctx: &egui::Context) -> Vec<egui::Rect> {
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(800.0, 600.0),
+        ));
+        let mut output = None;
+        for _ in 0..2 {
+            ctx.begin_pass(input.clone());
+            scrim(ctx, "teste");
+            output = Some(ctx.end_pass());
+        }
+        fn walk(shape: &egui::Shape, out: &mut Vec<egui::Rect>) {
+            match shape {
+                egui::Shape::Rect(rect) if rect.fill.a() == 90 => out.push(rect.rect),
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        walk(shape, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut rects = Vec::new();
+        for clipped in &output.unwrap().shapes {
+            walk(&clipped.shape, &mut rects);
+        }
+        rects
+    }
+
+    #[test]
+    fn the_scrim_covers_the_whole_screen() {
+        let ctx = egui::Context::default();
+        let rects = scrim_rects(&ctx);
+        assert_eq!(rects.len(), 1, "o scrim precisa de um retângulo só");
+        assert_eq!(
+            rects[0],
+            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0)),
+            "o scrim não cobre ctx.screen_rect()"
+        );
+    }
+
+    /// A click on a widget behind the dialog must not reach it. The control
+    /// run (same frames, no scrim) proves the harness delivers the click.
+    fn clicks_with(scrim_on: bool) -> usize {
+        let ctx = egui::Context::default();
+        let pos = egui::pos2(200.0, 160.0);
+        let mut clicks = 0;
+        let base = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(800.0, 600.0),
+            )),
+            ..Default::default()
+        };
+        for frame in 0..4 {
+            let mut input = base.clone();
+            input.events = match frame {
+                2 => vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        modifiers: egui::Modifiers::default(),
+                    },
+                ],
+                3 => vec![egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::default(),
+                }],
+                _ => Vec::new(),
+            };
+            ctx.begin_pass(input);
+            egui::CentralPanel::default().show(&ctx, |ui| {
+                let response = ui.put(
+                    egui::Rect::from_min_size(egui::pos2(150.0, 130.0), egui::vec2(100.0, 60.0)),
+                    egui::Button::new("alvo"),
+                );
+                if response.clicked() {
+                    clicks += 1;
+                }
+            });
+            if scrim_on {
+                scrim(&ctx, "teste");
+            }
+            let _ = ctx.end_pass();
+        }
+        clicks
+    }
+
+    #[test]
+    fn a_click_behind_the_scrim_does_not_reach_the_page() {
+        let without = clicks_with(false);
+        assert_eq!(without, 1, "sem scrim o clique de controle precisa chegar");
+        let with = clicks_with(true);
+        assert_eq!(with, 0, "o scrim não consumiu o clique de trás");
     }
 }

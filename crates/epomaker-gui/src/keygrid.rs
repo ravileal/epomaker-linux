@@ -559,6 +559,16 @@ pub fn cap_settings_labels(
     (travel_mm.map(fmt), rt_mm.map(fmt))
 }
 
+/// A cap number as the screen prints it: two decimals, decimal comma. Three
+/// decimals do not fit a 1u cap at the 10 px floor; the precise value remains
+/// in the magnetic table and the CSV.
+pub fn cap_number_text(value: &str, decimals: usize) -> String {
+    match value.parse::<f32>() {
+        Ok(mm) => format!("{mm:.decimals$}").replace('.', ","),
+        Err(_) => value.to_string(),
+    }
+}
+
 /// A faixa de cor do tipo de switch, dentro da tecla. `None` quando a tecla
 /// não tem tipo: o desenho não pinta nada além do cap normal.
 pub fn switch_strip(rect: Rect, switch: Option<SwitchKind>) -> Option<(Rect, Color32)> {
@@ -570,27 +580,55 @@ pub fn switch_strip(rect: Rect, switch: Option<SwitchKind>) -> Option<(Rect, Col
     Some((strip, kind.color()))
 }
 
+/// The fill and ink of one key state. Every pair clears 4.5:1 (see the tests):
+/// the ink is the body text on every light cap, white only on the dark Fn red.
+pub fn key_colors(theme: &Theme, look: KeyLook) -> (Color32, Color32) {
+    let p = theme.palette;
+    match look {
+        KeyLook::Rest => (p.key_bg, p.text),
+        KeyLook::Hover => (p.key_bg_hover, p.text),
+        KeyLook::Selected => (p.key_bg_selected, p.text),
+        KeyLook::Dirty => (p.key_bg_dirty, p.text),
+        KeyLook::Disabled => (p.key_bg_forbidden, p.text),
+        KeyLook::FnLayer => (p.key_bg_fn, p.key_text),
+        // Teste de teclado: aceso enquanto está pressionada, e um tom suave
+        // depois de solta para a tecla já testada continuar visível.
+        KeyLook::Pressed => (p.accent, p.text),
+        KeyLook::Tested => (p.accent_soft, p.text),
+    }
+}
+
+/// The border colour and width of one key state.
+fn key_stroke(theme: &Theme, look: KeyLook) -> (Color32, f32) {
+    let p = theme.palette;
+    match look {
+        KeyLook::Rest => (p.key_border_idle, 1.0),
+        KeyLook::Hover => (p.accent_hover, 1.0),
+        KeyLook::Selected => (p.text, 2.0),
+        KeyLook::Dirty => (p.key_bg_dirty, 1.0),
+        KeyLook::Disabled => (p.key_border_forbidden, 1.0),
+        KeyLook::FnLayer => (p.key_bg_fn, 1.0),
+        KeyLook::Pressed => (p.accent_text, 1.0),
+        KeyLook::Tested => (p.accent, 1.0),
+    }
+}
+
+/// The secondary legend on a cap: `#5F5F5F` on the light caps (4.7:1 on the
+/// resting grey), the body ink on the altered mint (4.6:1) and white on Fn.
+pub fn key_sub_ink(theme: &Theme, look: KeyLook) -> Color32 {
+    let p = theme.palette;
+    match look {
+        KeyLook::Dirty | KeyLook::Selected | KeyLook::Pressed => p.text,
+        KeyLook::FnLayer => p.key_text,
+        _ => Color32::from_rgb(0x5F, 0x5F, 0x5F),
+    }
+}
+
 /// Paint one key cap. The look is unchanged from the rest of the app; only the
 /// rect it receives now comes from the vendor geometry.
 pub fn draw_key(painter: &Painter, theme: &Theme, metrics: &Metrics, rect: Rect, visual: &KeyVisual) {
-    let p = theme.palette;
-    let (fill, stroke, stroke_width, ink): (Color32, Color32, f32, Color32) = match visual.look {
-        KeyLook::Rest => (p.key_bg, p.key_border_idle, 1.0, p.text),
-        KeyLook::Hover => (p.key_bg_hover, p.accent_hover, 1.0, p.text),
-        KeyLook::Selected => (p.key_bg_selected, p.text, 2.0, p.text),
-        KeyLook::Dirty => (p.key_bg_dirty, p.key_bg_dirty, 1.0, p.key_text),
-        KeyLook::Disabled => (
-            p.key_bg_forbidden,
-            p.key_border_forbidden,
-            1.0,
-            p.text,
-        ),
-        KeyLook::FnLayer => (p.key_bg_fn, p.key_bg_fn, 1.0, p.key_text),
-        // Teste de teclado: aceso enquanto está pressionada, e um tom suave
-        // depois de solta para a tecla já testada continuar visível.
-        KeyLook::Pressed => (p.accent, p.accent_text, 1.0, p.key_text),
-        KeyLook::Tested => (p.accent_soft, p.accent, 1.0, p.text),
-    };
+    let (fill, ink) = key_colors(theme, visual.look);
+    let (stroke, stroke_width) = key_stroke(theme, visual.look);
     let bevel = if matches!(
         visual.look,
         KeyLook::Rest | KeyLook::Hover | KeyLook::Selected | KeyLook::Disabled
@@ -630,110 +668,114 @@ pub fn draw_key(painter: &Painter, theme: &Theme, metrics: &Metrics, rect: Rect,
     }
 
     let text_color = if visual.dim {
-        p.text_muted
+        key_sub_ink(theme, visual.look)
     } else {
         ink
     };
-    let sub_color = if visual.dim {
-        p.text_muted
-    } else if matches!(
-        visual.look,
-        KeyLook::Rest | KeyLook::Hover | KeyLook::Selected | KeyLook::Disabled
-    ) {
-        p.text_muted
-    } else {
-        p.key_text_muted
-    };
+    let sub_color = key_sub_ink(theme, visual.look);
 
+    let numbers = visual.travel.is_some() || visual.rt.is_some();
+    // The numbers are a hover/selection read-out: printing them on all 66 caps
+    // turned every legend into three overlapping lines. This is the option the
+    // spec allows ("só na tecla selecionada/hover").
+    let show_numbers = numbers && matches!(visual.look, KeyLook::Selected | KeyLook::Hover);
+    // A 1u cap is ~35 px tall: the two 10 px lines leave no room for the main
+    // legend, so that cap shows the values alone instead of stacking three.
+    let hide_legends = show_numbers && rect.width() < 70.0;
     let label = fit(visual.label, rect.width() - 6.0, &metrics.legend());
-    if visual.fn_label.is_some() {
-        // Two legends: the Fn value on top, the base value under it.
-        painter.text(
-            egui::pos2(rect.center().x, rect.center().y + rect.height() * 0.16),
-            Align2::CENTER_CENTER,
-            label,
-            metrics.legend(),
-            text_color,
-        );
-        painter.text(
-            egui::pos2(rect.left() + 4.0, rect.top() + 3.0),
-            Align2::LEFT_TOP,
-            fit(
-                visual.fn_label.unwrap_or(""),
-                rect.width() - 8.0,
-                &metrics.small_legend(),
-            ),
-            metrics.small_legend(),
-            if matches!(visual.look, KeyLook::Selected) {
-                p.accent_hover
+    if !hide_legends {
+        if visual.fn_label.is_some() {
+            // Two legends: the Fn value on top, the base value under it.
+            painter.text(
+                egui::pos2(
+                    rect.center().x,
+                    rect.center().y + rect.height() * 0.16 - if show_numbers { 10.0 } else { 0.0 },
+                ),
+                Align2::CENTER_CENTER,
+                label,
+                metrics.legend(),
+                text_color,
+            );
+            painter.text(
+                egui::pos2(rect.left() + 4.0, rect.top() + 3.0),
+                Align2::LEFT_TOP,
+                fit(
+                    visual.fn_label.unwrap_or(""),
+                    rect.width() - 8.0,
+                    &metrics.small_legend(),
+                ),
+                metrics.small_legend(),
+                ink,
+            );
+        } else {
+            painter.text(
+                egui::pos2(
+                    rect.center().x,
+                    rect.center().y - if show_numbers { 10.0 } else { 0.0 },
+                ),
+                Align2::CENTER_CENTER,
+                label,
+                metrics.legend(),
+                text_color,
+            );
+        }
+
+        // The shift legend of the physical key, top-right, in the small font:
+        // the original keycap prints `2@`, `3#` on the cap itself.
+        if let Some(shift) = visual.shift {
+            painter.text(
+                egui::pos2(rect.right() - 3.0, rect.top() + 3.0),
+                Align2::RIGHT_TOP,
+                shift,
+                metrics.small_legend(),
+                text_color,
+            );
+        }
+
+        if let Some(sub) = &visual.sub {
+            // The switch strip owns the bottom edge; the slot id sits above it
+            // so neither the colour nor the number is hidden.
+            let bottom = if visual.switch.map(|kind| kind.known()).unwrap_or(false) {
+                rect.bottom() - 10.0
             } else {
-                p.accent
-            },
-        );
-    } else {
-        painter.text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            label,
-            metrics.legend(),
-            text_color,
-        );
+                rect.bottom() - 2.0
+            };
+            painter.text(
+                egui::pos2(rect.right() - 3.0, bottom),
+                Align2::RIGHT_BOTTOM,
+                sub,
+                metrics.small_legend(),
+                sub_color,
+            );
+        }
     }
 
-    // The shift legend of the physical key, top-right, in the small font: the
-    // original keycap prints `2@`, `3#` on the cap itself.
-    if let Some(shift) = visual.shift {
-        painter.text(
-            egui::pos2(rect.right() - 3.0, rect.top() + 3.0),
-            Align2::RIGHT_TOP,
-            shift,
-            metrics.small_legend(),
-            if visual.dim { p.text_muted } else { ink },
-        );
-    }
-
-    if let Some(sub) = &visual.sub {
-        // The switch strip owns the bottom edge; the slot id sits above it so
-        // neither the colour nor the number is hidden.
-        let bottom = if visual.switch.map(|kind| kind.known()).unwrap_or(false) {
-            rect.bottom() - 10.0
-        } else {
-            rect.bottom() - 2.0
-        };
-        painter.text(
-            egui::pos2(rect.right() - 3.0, bottom),
-            Align2::RIGHT_BOTTOM,
-            sub,
-            metrics.small_legend(),
-            sub_color,
-        );
-    }
-
-    // Travel and RT straight from the magnetic reading: bottom-left and
-    // top-right, in the same small font as the slot id. The cap does not
-    // invent a value when no reading exists — the caller passes `None`.
-    if let Some(travel) = &visual.travel {
-        let bottom = if visual.switch.map(|kind| kind.known()).unwrap_or(false) {
-            rect.bottom() - 10.0
-        } else {
-            rect.bottom() - 2.0
-        };
-        painter.text(
-            egui::pos2(rect.left() + 3.0, bottom),
-            Align2::LEFT_BOTTOM,
-            format!("T {travel}"),
-            metrics.small_legend(),
-            p.accent_text,
-        );
-    }
-    if let Some(rt) = &visual.rt {
-        painter.text(
-            egui::pos2(rect.right() - 3.0, rect.top() + 3.0),
-            Align2::RIGHT_TOP,
-            format!("RT {rt}"),
-            metrics.small_legend(),
-            p.ok,
-        );
+    // Travel and RT straight from the magnetic reading, stacked in the cap: T on
+    // the first line, RT on the second. Only the hovered/selected cap shows them
+    // (the spec's alternative), always at 10 px and clipped to the cap, so no
+    // number spills into the neighbour or onto the shift symbol.
+    if show_numbers {
+        let painter = painter.with_clip_rect(rect);
+        let font = FontId::proportional(10.0_f32.max(metrics.small_legend().size));
+        let decimals = if rect.width() < 48.0 { 1 } else { 2 };
+        if let Some(travel) = &visual.travel {
+            painter.text(
+                egui::pos2(rect.center().x, rect.bottom() - 18.0),
+                Align2::CENTER_CENTER,
+                format!("T {}", cap_number_text(travel, decimals)),
+                font.clone(),
+                ink,
+            );
+        }
+        if let Some(rt) = &visual.rt {
+            painter.text(
+                egui::pos2(rect.center().x, rect.bottom() - 6.0),
+                Align2::CENTER_CENTER,
+                format!("RT {}", cap_number_text(rt, decimals)),
+                font,
+                ink,
+            );
+        }
     }
 }
 
@@ -1277,10 +1319,177 @@ mod tests {
     }
 
     #[test]
+    fn every_key_look_clears_four_point_five_to_one_for_its_ink_and_sublegend() {
+        use crate::theme::{contrast_ratio, MIN_TEXT_CONTRAST};
+        let theme = Theme::official();
+        for look in [
+            KeyLook::Rest,
+            KeyLook::Hover,
+            KeyLook::Selected,
+            KeyLook::Dirty,
+            KeyLook::Disabled,
+            KeyLook::FnLayer,
+            KeyLook::Pressed,
+            KeyLook::Tested,
+        ] {
+            let (fill, ink) = key_colors(&theme, look);
+            let ratio = contrast_ratio(ink, fill);
+            assert!(
+                ratio >= MIN_TEXT_CONTRAST,
+                "{look:?}: tinta {ink:?} sobre {fill:?} mede {ratio:.2}:1"
+            );
+            let sub = key_sub_ink(&theme, look);
+            let sub_ratio = contrast_ratio(sub, fill);
+            assert!(
+                sub_ratio >= MIN_TEXT_CONTRAST,
+                "{look:?}: sublegenda {sub:?} sobre {fill:?} mede {sub_ratio:.2}:1"
+            );
+        }
+        // The old pairs this fix replaces: white on the altered mint (2.5:1),
+        // white on the selected mint (1.4:1), white on the light Fn red (3.4:1).
+        let p = theme.palette;
+        assert!(contrast_ratio(Color32::WHITE, p.key_bg_dirty) < MIN_TEXT_CONTRAST);
+        assert!(contrast_ratio(Color32::WHITE, p.key_bg_selected) < MIN_TEXT_CONTRAST);
+        assert!(contrast_ratio(Color32::WHITE, p.key_bg) < MIN_TEXT_CONTRAST);
+    }
+
+    fn painted_text(visual: &KeyVisual, rect: Rect) -> Vec<(String, Rect)> {
+        let ctx = egui::Context::default();
+        let theme = Theme::official();
+        let metrics = Metrics::for_width(SVG_WIDTH);
+        let mut out = Vec::new();
+        for _ in 0..2 {
+            ctx.begin_pass(egui::RawInput::default());
+            egui::CentralPanel::default().show(&ctx, |ui| {
+                let painter = ui.painter().clone();
+                draw_key(&painter, &theme, &metrics, rect, visual);
+            });
+            let output = ctx.end_pass();
+            out.clear();
+            for clipped in &output.shapes {
+                collect_text_rects(&clipped.shape, &mut out);
+            }
+        }
+        out
+    }
+
+    fn collect_text_rects(shape: &egui::Shape, out: &mut Vec<(String, Rect)>) {
+        match shape {
+            egui::Shape::Text(text) => out.push((
+                text.galley.text().to_string(),
+                Rect::from_min_size(text.pos, text.galley.size()),
+            )),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_text_rects(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn travel_and_rt_only_paint_when_the_caller_passes_them_and_stay_inside_the_cap() {
+        let rect = Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(80.0, 60.0));
+        let (travel, rt) = cap_settings_labels(Some(1.2), Some(0.04));
+        let base = KeyVisual {
+            label: "Esc",
+            sub: None,
+            shift: Some("!"),
+            fn_label: None,
+            look: KeyLook::Selected,
+            dim: false,
+            switch: None,
+            travel: None,
+            rt: None,
+        };
+        let off = painted_text(&base, rect);
+        assert!(
+            !off.iter().any(|(text, _)| text.starts_with("T ") || text.starts_with("RT ")),
+            "sem números ligados, nada de T/RT: {off:?}"
+        );
+        let on = KeyVisual {
+            travel,
+            rt,
+            ..base
+        };
+        let painted = painted_text(&on, rect);
+        let mut number_rects = Vec::new();
+        for prefix in ["T ", "RT "] {
+            let (text, text_rect) = painted
+                .iter()
+                .find(|(text, _)| text.starts_with(prefix))
+                .unwrap_or_else(|| panic!("{prefix} não pintado: {painted:?}"));
+            assert!(rect.contains_rect(*text_rect), "{text} vaza do cap: {text_rect:?}");
+            assert!(
+                text.contains(','),
+                "{text} não usa a vírgula decimal do resto da tela"
+            );
+            assert!(
+                text_rect.height() >= 10.0,
+                "{text} saiu abaixo dos 10 px: {text_rect:?}"
+            );
+            assert!(
+                text_rect.top() >= rect.bottom() - 30.0,
+                "{text} não está na faixa inferior: {text_rect:?}"
+            );
+            number_rects.push(*text_rect);
+        }
+        // The two values are stacked, never printed over each other, and the
+        // shift symbol keeps its own corner.
+        assert!(
+            !number_rects[0].intersects(number_rects[1]),
+            "T e RT se sobrepõem: {number_rects:?}"
+        );
+        for (text, text_rect) in &painted {
+            if text.starts_with("T ") || text.starts_with("RT ") {
+                assert!(
+                    text_rect.top() > rect.top() + 12.0,
+                    "{text} invadiu o canto do shift"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_narrow_selected_cap_shows_only_the_two_legible_numbers() {
+        let rect = Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(40.0, 40.0));
+        let (travel, rt) = cap_settings_labels(Some(1.2), Some(0.04));
+        let visual = KeyVisual {
+            label: "1",
+            sub: None,
+            shift: Some("!"),
+            fn_label: None,
+            look: KeyLook::Selected,
+            dim: false,
+            switch: None,
+            travel,
+            rt,
+        };
+        let painted = painted_text(&visual, rect);
+        assert!(
+            !painted.iter().any(|(text, _)| text == "1"),
+            "num cap de 40 px a legenda principal não cabe junto de T/RT"
+        );
+        for prefix in ["T ", "RT "] {
+            let (text, text_rect) = painted
+                .iter()
+                .find(|(text, _)| text.starts_with(prefix))
+                .unwrap_or_else(|| panic!("{prefix} não pintado: {painted:?}"));
+            assert!(rect.contains_rect(*text_rect), "{text} vaza: {text_rect:?}");
+            assert!(text_rect.height() >= 10.0, "{text} abaixo de 10 px");
+        }
+        assert_eq!(painted.len(), 2, "só as duas linhas de valores: {painted:?}");
+    }
+
+    #[test]
     fn the_cap_shows_travel_and_rt_with_the_wire_step() {
         let (travel, rt) = cap_settings_labels(Some(1.2), Some(0.04));
         assert_eq!(travel.as_deref(), Some("1.200"));
         assert_eq!(rt.as_deref(), Some("0.040"));
+        assert_eq!(cap_number_text("1.200", 2), "1,20");
+        assert_eq!(cap_number_text("0.040", 2), "0,04");
+        assert_eq!(cap_number_text("1.605", 1), "1,6");
         let (none_travel, none_rt) = cap_settings_labels(None, None);
         assert!(none_travel.is_none());
         assert!(none_rt.is_none());

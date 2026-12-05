@@ -1851,11 +1851,13 @@ impl GuiApp {
         }
 
         if !self.advanced {
+            let mut enable_advanced = false;
+            let mut open_keyboard = false;
             widgets::card(
                 ui,
                 &theme,
                 "Atrás do switch \"avançado\"",
-                Some("não verificado em hardware"),
+                Some("não verificado em hardware · a ação fica no topo do vazio"),
                 |ui| {
                     ui.label(
                         RichText::new(
@@ -1866,8 +1868,39 @@ impl GuiApp {
                         .size(theme.type_scale.small)
                         .color(p.warn),
                     );
+                    ui.add_space(theme.spacing.sm);
+                    ui.horizontal(|ui| {
+                        enable_advanced =
+                            widgets::primary_button(ui, &theme, "Ligar avançado").clicked();
+                        if ui
+                            .button("Abrir Teclado")
+                            .on_hover_text(
+                                "a barra do topo libera as telas; o Teclado mostra o mesmo \
+                                 switch ligado",
+                            )
+                            .clicked()
+                        {
+                            open_keyboard = true;
+                        }
+                    });
+                    ui.add_space(theme.spacing.sm);
+                    ui.label(
+                        RichText::new(
+                            "O que o switch libera: imagem RGB565 (0x25), animação e comandos \
+                             simples. Nada é enviado até você escolher um arquivo e confirmar.",
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
+                    );
                 },
             );
+            if enable_advanced {
+                self.advanced = true;
+            }
+            if open_keyboard {
+                self.tab = Tab::Keymap;
+                self.dismiss_welcome();
+            }
             return;
         }
 
@@ -5772,5 +5805,122 @@ mod undo_tests {
         assert_eq!(form.delay_ms, 50, "oledDefaultFrameDelay é 50");
         assert!(!form.playing);
         assert!(form.preview_texture.is_none());
+    }
+}
+
+/// The "atrás do switch avançado" card must offer the switch as an action and
+/// actually flip it: the test paints the page, clicks the button in a real egui
+/// pass, and checks the state before/during/after.
+#[cfg(test)]
+mod advanced_cta_tests {
+    use super::*;
+
+    fn collect(shape: &egui::Shape, out: &mut Vec<(String, Rect)>) {
+        match shape {
+            egui::Shape::Text(text) => out.push((
+                text.galley.text().to_string(),
+                Rect::from_min_size(text.pos, text.galley.size()),
+            )),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn pass(
+        ctx: &egui::Context,
+        app: &mut GuiApp,
+        events: Vec<egui::Event>,
+    ) -> Vec<(String, Rect)> {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(1136.0, 960.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        ctx.begin_pass(input);
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ctx, |ui| app.screen_tab(ui));
+        let output = ctx.end_pass();
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            collect(&clipped.shape, &mut texts);
+        }
+        texts
+    }
+
+    #[test]
+    fn the_locked_screen_offers_the_advanced_cta_and_the_click_flips_it() {
+        let mut app = GuiApp::for_test();
+        app.debug = false;
+        app.selection = Some(Selection::ScreenDemo);
+        app.tab = Tab::Screen;
+        app.advanced = false;
+        let ctx = egui::Context::default();
+        app.theme.install(&ctx);
+
+        // ANTES: a CTA existe e o estado está desligado.
+        let _ = pass(&ctx, &mut app, Vec::new());
+        let texts = pass(&ctx, &mut app, Vec::new());
+        let (_, cta_rect) = texts
+            .iter()
+            .find(|(text, _)| text == "Ligar avançado")
+            .map(|(text, rect)| (text.clone(), *rect))
+            .expect("a CTA \"Ligar avançado\" não foi pintada");
+        assert!(
+            texts.iter().any(|(text, _)| text == "Abrir Teclado"),
+            "a ação secundária não foi pintada"
+        );
+        assert!(!app.advanced, "o estado começa desligado");
+
+        // DURANTE: pressão no botão (o estado ainda é o de origem).
+        let pos = cta_rect.center();
+        let _ = pass(
+            &ctx,
+            &mut app,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+        assert!(!app.advanced, "o clique só vale na soltura");
+
+        // DEPOIS: soltura no mesmo ponto liga o switch.
+        let _ = pass(
+            &ctx,
+            &mut app,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+        assert!(app.advanced, "o clique na CTA não ligou o switch");
+
+        // O quadro seguinte já desenha o conteúdo liberado, sem a CTA.
+        let texts = pass(&ctx, &mut app, Vec::new());
+        assert!(
+            !texts.iter().any(|(text, _)| text == "Ligar avançado"),
+            "a CTA continuou na tela depois de ligar o switch"
+        );
+        assert!(
+            texts.iter().any(|(text, _)| text == "Imagem na tela"),
+            "o conteúdo avançado não apareceu depois do clique"
+        );
     }
 }

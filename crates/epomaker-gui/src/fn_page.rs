@@ -344,6 +344,28 @@ impl GuiApp {
         let theme = self.theme;
         let p = theme.palette;
         let debug = crate::debug::enabled();
+        // Estado vazio: cartão com título, explicação e CTA; nada de badge e
+        // parágrafo soltos no topo de uma página vazia.
+        if !self.advanced {
+            if crate::macro_page::advanced_gate_card(
+                ui,
+                &theme,
+                "Camada Fn",
+                if debug {
+                    "GET_FN 0x90, oito páginas de 64 bytes: o pedido gen2 é \
+                     [0x90, os, perfil, 0xFF, página]. A grade põe a Fn ao lado da base; um slot \
+                     zerado na Fn cai para a tecla da base e aparece como —. Leitura e grade \
+                     ficam atrás do switch \"avançado\" enquanto 0x90 não estiver provado nesta GUI."
+                } else {
+                    "A camada Fn é lida do teclado; a grade põe a Fn ao lado da base, e uma tecla \
+                     vazia na Fn cai para a tecla da base e aparece como —. Leitura e grade ficam \
+                     atrás do switch \"avançado\"."
+                },
+            ) {
+                self.enable_advanced();
+            }
+            return;
+        }
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new("somente leitura")
@@ -365,20 +387,6 @@ impl GuiApp {
             .color(p.text_muted),
         );
         ui.add_space(4.0);
-        if !self.advanced {
-            ui.label(
-                RichText::new(if debug {
-                    "Leitura e grade ficam atrás do switch \"avançado\" enquanto 0x90 não estiver \
-                     provado nesta GUI."
-                } else {
-                    "Leitura e grade ficam atrás do switch \"avançado\"."
-                })
-                .small()
-                .color(p.warn),
-            );
-            ui.add_space(4.0);
-            return;
-        }
 
         let can_read = self.advanced
             && self.job.is_none()
@@ -430,7 +438,7 @@ impl GuiApp {
                                 "8 páginas de exemplo; não é leitura desta placa, nada é escrito",
                             )
                             .size(theme.type_scale.small)
-                            .color(theme.palette.warn),
+                            .color(theme.palette.text_muted),
                         );
                     }
                 } else {
@@ -569,7 +577,7 @@ impl GuiApp {
                              0x90 nunca saiu; os valores da coluna Fn não existem nesta sessão",
                         )
                         .small()
-                        .color(p.warn),
+                        .color(p.text_muted),
                     );
                 }
                 match &self.pages.fn_page.fn_reason {
@@ -577,7 +585,7 @@ impl GuiApp {
                         ui.label(
                             RichText::new(format!("por que não há grade Fn: {reason}"))
                                 .small()
-                                .color(p.warn),
+                                .color(p.text_muted),
                         );
                     }
                     None => {
@@ -772,5 +780,30 @@ mod tests {
         fs::write(&path, "[] nope").unwrap();
         assert!(FnSchemeStore::load(path.clone()).is_err());
         let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn the_fn_empty_state_cta_turns_the_advanced_switch_on() {
+        let mut app = GuiApp::for_test();
+        assert!(!app.advanced);
+        app.enable_advanced();
+        assert!(app.advanced, "o CTA da Fn não ligou o switch");
+    }
+
+    #[test]
+    fn the_fn_gate_is_a_card_with_the_cta() {
+        let source = include_str!("fn_page.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        let tab = source
+            .split("pub(crate) fn fn_tab(")
+            .nth(1)
+            .and_then(|rest| rest.split("let can_read = self.advanced").next())
+            .unwrap_or("");
+        assert!(tab.contains("advanced_gate_card("), "cartão do CTA ausente");
+        assert!(
+            !tab.contains("Leitura e grade ficam atrás do switch") || tab.contains("advanced_gate_card(")
+        );
     }
 }

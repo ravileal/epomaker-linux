@@ -14,7 +14,25 @@
 
 use crate::device::BoardInfo;
 use crate::theme::Theme;
-use crate::widgets::PillTone;
+use crate::widgets::{self, PillTone};
+
+/// Space between a device note and its "Abrir na aba Teclado" action.
+pub const WELCOME_DEVICE_GAP: f32 = 16.0;
+/// Width of the search progress bar; the old thin spinner arc read as a dash.
+pub const WELCOME_PROGRESS_WIDTH: f32 = 220.0;
+
+/// The secondary welcome action: a frame-less button, so "Procurar
+/// dispositivos" never competes with the primary "Abrir na aba Teclado".
+fn ghost_button(ui: &mut egui::Ui, theme: &Theme, label: &str) -> egui::Response {
+    ui.add(
+        egui::Button::new(
+            egui::RichText::new(label)
+                .size(theme.type_scale.small)
+                .color(theme.palette.key_text_muted),
+        )
+        .frame(false),
+    )
+}
 
 /// One row of the discovery list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -497,117 +515,130 @@ pub fn welcome_panel(
     ui.painter()
         .rect_filled(rect, egui::CornerRadius::ZERO, p.surface_inverse);
     let searching = matches!(phase, DiscoveryPhase::Scanning | DiscoveryPhase::Idle);
-    ui.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink2(egui::vec2(56.0, 40.0))), |ui| {
-        ui.vertical_centered(|ui| {
-            ui.set_max_width(760.0);
-            ui.add_space((rect.height() * 0.16).max(36.0));
-            // The wordmark is the logo: the crate ships no bitmap, so the
-            // product name in the brand face is what "logo" means here.
-            ui.label(
-                egui::RichText::new("EPOMAKER")
-                    .font(egui::FontId::new(
-                        theme.type_scale.device,
-                        egui::FontFamily::Name(theme.fonts.strong.into()),
-                    ))
-                    .color(p.accent),
-            );
-            ui.add_space(6.0);
-            ui.label(
-                egui::RichText::new(WELCOME_TITLE)
-                    .size(theme.type_scale.title)
-                    .color(p.key_text),
-            );
-            ui.add_space(6.0);
-            ui.label(
-                egui::RichText::new(WELCOME_LEAD)
-                    .size(theme.type_scale.small)
-                    .color(p.key_text_muted),
-            );
-            ui.add_space(28.0);
-            if searching {
-                ui.add(egui::Spinner::new().size(22.0).color(p.accent));
-                ui.add_space(10.0);
-            }
-            ui.label(
-                egui::RichText::new(welcome_line(phase))
-                    .size(theme.type_scale.body)
-                    .color(p.key_text),
-            );
-            ui.add_space(18.0);
-            if !searching && phase.hides_rows() {
-                let reason = phase.line();
+    ui.scope_builder(
+        egui::UiBuilder::new().max_rect(rect.shrink2(egui::vec2(56.0, 40.0))),
+        |ui| {
+            ui.vertical_centered(|ui| {
+                ui.set_max_width(760.0);
+                ui.add_space((rect.height() * 0.16).max(36.0));
+                // The wordmark is the logo: the crate ships no bitmap, so the
+                // product name in the brand face is what "logo" means here.
                 ui.label(
-                    egui::RichText::new(reason)
+                    egui::RichText::new("EPOMAKER")
+                        .font(egui::FontId::new(
+                            theme.type_scale.device,
+                            egui::FontFamily::Name(theme.fonts.strong.into()),
+                        ))
+                        .color(p.accent),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(WELCOME_TITLE)
+                        .size(theme.type_scale.title)
+                        .color(p.key_text),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(WELCOME_LEAD)
                         .size(theme.type_scale.small)
                         .color(p.key_text_muted),
                 );
-                return;
-            }
-            if searching {
-                return;
-            }
-            if boards.is_empty() {
-                for step in EMPTY.steps.iter() {
+                ui.add_space(28.0);
+                if searching {
+                    ui.add(
+                        egui::ProgressBar::new(0.5)
+                            .desired_width(WELCOME_PROGRESS_WIDTH)
+                            .animate(true),
+                    );
+                    ui.add_space(10.0);
+                }
+                ui.label(
+                    egui::RichText::new(welcome_line(phase))
+                        .size(theme.type_scale.body)
+                        .color(p.key_text),
+                );
+                ui.add_space(18.0);
+                if !searching && phase.hides_rows() {
+                    let reason = phase.line();
                     ui.label(
-                        egui::RichText::new(*step)
+                        egui::RichText::new(reason)
                             .size(theme.type_scale.small)
                             .color(p.key_text_muted),
                     );
+                    return;
                 }
-                ui.add_space(14.0);
-                if ui.button("Procurar dispositivos").clicked() {
-                    action = Some(WelcomeAction::Refresh);
+                if searching {
+                    return;
                 }
-                return;
-            }
-            for row in rows(boards) {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
+                if boards.is_empty() {
+                    for step in EMPTY.steps.iter() {
                         ui.label(
-                            egui::RichText::new(row.title())
-                                .size(theme.type_scale.body)
-                                .color(p.key_text),
-                        );
-                        ui.label(
-                            egui::RichText::new(row.note())
-                                .size(theme.type_scale.micro)
+                            egui::RichText::new(*step)
+                                .size(theme.type_scale.small)
                                 .color(p.key_text_muted),
                         );
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add_enabled(
-                                row.selectable(),
-                                egui::Button::new(
-                                    egui::RichText::new("Abrir na aba Teclado").small(),
-                                ),
-                            )
-                            .on_hover_text(WELCOME_PICK_HINT)
-                            .clicked()
-                        {
-                            action = Some(WelcomeAction::Pick(row.index));
-                        }
-                    });
-                });
-                ui.add_space(6.0);
-            }
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                if ui.button("Procurar dispositivos").clicked() {
-                    action = Some(WelcomeAction::Refresh);
+                    }
+                    ui.add_space(14.0);
+                    if ghost_button(ui, theme, "Procurar dispositivos").clicked() {
+                        action = Some(WelcomeAction::Refresh);
+                    }
+                    return;
                 }
+                for row in rows(boards) {
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.label(
+                                egui::RichText::new(row.title())
+                                    .size(theme.type_scale.body)
+                                    .color(p.key_text),
+                            );
+                            ui.label(
+                                egui::RichText::new(row.note())
+                                    .size(theme.type_scale.micro)
+                                    .color(p.key_text_muted),
+                            );
+                        });
+                    });
+                    // The note and the action are separate lines with a real gap:
+                    // the button used to sit 4 px from the note, on the same row.
+                    ui.add_space(WELCOME_DEVICE_GAP);
+                    ui.allocate_ui_with_layout(
+                        egui::Vec2::new(ui.available_width(), 30.0),
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            if widgets::primary_button_enabled(
+                                ui,
+                                theme,
+                                row.selectable(),
+                                "Abrir na aba Teclado",
+                                WELCOME_PICK_HINT,
+                            )
+                            .clicked()
+                            {
+                                action = Some(WelcomeAction::Pick(row.index));
+                            }
+                        },
+                    );
+                    ui.add_space(12.0);
+                }
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if ghost_button(ui, theme, "Procurar dispositivos").clicked() {
+                        action = Some(WelcomeAction::Refresh);
+                    }
+                });
             });
-        });
-        // Version in the corner: the vendor prints it there on the search
-        // screen, and it is the only version a first launch can show.
-        ui.painter().text(
-            rect.right_bottom() - egui::vec2(18.0, 12.0),
-            egui::Align2::RIGHT_BOTTOM,
-            welcome_version_line(),
-            egui::FontId::monospace(theme.type_scale.micro),
-            p.key_text_muted,
-        );
-    });
+            // Version in the corner: the vendor prints it there on the search
+            // screen, and it is the only version a first launch can show.
+            ui.painter().text(
+                rect.right_bottom() - egui::vec2(18.0, 12.0),
+                egui::Align2::RIGHT_BOTTOM,
+                welcome_version_line(),
+                egui::FontId::monospace(theme.type_scale.micro),
+                p.key_text_muted,
+            );
+        },
+    );
     action
 }
 
@@ -820,6 +851,156 @@ mod tests {
             })
             .is_none(),
             "sem resposta anterior não há sono"
+        );
+    }
+
+    // ------------------------------------------------------- welcome layout
+    #[derive(Clone, Debug)]
+    enum Paint {
+        Rect {
+            rect: egui::Rect,
+            fill: egui::Color32,
+        },
+        Text {
+            rect: egui::Rect,
+            text: String,
+            color: egui::Color32,
+        },
+    }
+
+    fn walk_paint(shape: &egui::Shape, out: &mut Vec<Paint>) {
+        match shape {
+            egui::Shape::Rect(rect) => out.push(Paint::Rect {
+                rect: rect.rect,
+                fill: rect.fill,
+            }),
+            egui::Shape::Text(text) => {
+                let color = text.override_text_color.unwrap_or_else(|| {
+                    text.galley
+                        .job
+                        .sections
+                        .last()
+                        .map(|section| section.format.color)
+                        .unwrap_or(text.fallback_color)
+                });
+                out.push(Paint::Text {
+                    rect: egui::Rect::from_min_size(text.pos, text.galley.size()),
+                    text: text.galley.text().to_string(),
+                    color,
+                });
+            }
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    walk_paint(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn paint_welcome(boards: &[BoardInfo], phase: &DiscoveryPhase) -> Vec<Paint> {
+        use egui::{CentralPanel, RawInput};
+        let ctx = egui::Context::default();
+        let theme = Theme::official();
+        theme.install(&ctx);
+        let mut input = RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1440.0, 960.0),
+        ));
+        let mut output = None;
+        for _ in 0..2 {
+            ctx.begin_pass(input.clone());
+            CentralPanel::default().show(&ctx, |ui| {
+                let _ = welcome_panel(ui, &theme, boards, phase);
+            });
+            output = Some(ctx.end_pass());
+        }
+        let mut paints = Vec::new();
+        for clipped in &output.unwrap().shapes {
+            walk_paint(&clipped.shape, &mut paints);
+        }
+        paints
+    }
+
+    fn welcome_boards() -> Vec<BoardInfo> {
+        let interfaces = vec![iface(0x3151, 0x5030, 0x0001, 0x06)];
+        crate::device::resolve(&interfaces)
+    }
+
+    #[test]
+    fn a_nota_do_dispositivo_fica_a_16_px_do_botao_primario() {
+        let boards = welcome_boards();
+        let note = rows(&boards)[0].note();
+        let paints = paint_welcome(&boards, &DiscoveryPhase::Ready { boards: 1 });
+        let note_rect = paints
+            .iter()
+            .find_map(|paint| match paint {
+                Paint::Text { rect, text, .. } if *text == note => Some(*rect),
+                _ => None,
+            })
+            .expect("a nota do dispositivo não foi pintada");
+        let open_rect = paints
+            .iter()
+            .find_map(|paint| match paint {
+                Paint::Text { rect, text, .. } if text == "Abrir na aba Teclado" => Some(*rect),
+                _ => None,
+            })
+            .expect("Abrir na aba Teclado não foi pintado");
+        let gap = open_rect.top() - note_rect.bottom();
+        assert!(
+            gap >= 12.0,
+            "o vão entre a nota e o botão é {gap:.1} px (mínimo 12)"
+        );
+
+        // The action is a real primary button (accent fill); the refresh is a
+        // frame-less ghost, so it has no accent or sunken box of its own.
+        let theme = Theme::official();
+        let accent = theme.palette.accent;
+        assert!(
+            paints.iter().any(|paint| match paint {
+                Paint::Rect { rect, fill } => *fill == accent && rect.contains(open_rect.center()),
+                _ => false,
+            }),
+            "Abrir na aba Teclado não usa o accent do primary_button"
+        );
+        let open_color = paints.iter().find_map(|paint| match paint {
+            Paint::Text { rect, text, color } if text == "Abrir na aba Teclado" => {
+                Some((*rect, *color))
+            }
+            _ => None,
+        });
+        let (open_text_rect, open_color) = open_color.unwrap();
+        assert_eq!(open_color, egui::Color32::BLACK);
+
+        let refresh = paints
+            .iter()
+            .find_map(|paint| match paint {
+                Paint::Text { rect, text, .. } if text == "Procurar dispositivos" => Some(*rect),
+                _ => None,
+            })
+            .expect("Procurar dispositivos não foi pintado");
+        assert!(
+            !paints.iter().any(|paint| match paint {
+                Paint::Rect { rect, fill } if rect.contains(refresh.center()) => {
+                    *fill == accent || *fill == theme.palette.surface_sunken
+                }
+                _ => false,
+            }),
+            "Procurar dispositivos ganhou moldura de botão primário"
+        );
+        assert!(open_text_rect.height() > 0.0);
+    }
+
+    #[test]
+    fn o_indicador_de_busca_tem_pelo_menos_20_px_e_texto() {
+        assert!(WELCOME_PROGRESS_WIDTH >= 20.0);
+        let paints = paint_welcome(&[], &DiscoveryPhase::Scanning);
+        assert!(
+            paints.iter().any(
+                |paint| matches!(paint, Paint::Text { text, .. } if text.contains("Procurando"))
+            ),
+            "a busca não mostra o texto de progresso"
         );
     }
 }

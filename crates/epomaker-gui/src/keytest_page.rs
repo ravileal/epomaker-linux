@@ -109,6 +109,14 @@ pub fn code_for_slot(slot: u8) -> Option<u16> {
         .map(|(code, _)| *code)
 }
 
+/// `(offset, width)` of the keyboard drawing inside an available card width:
+/// the drawing keeps its 900 px ceiling and is centred, instead of hugging the
+/// left edge of a 1128 px card.
+pub(crate) fn centered_keyboard_width(available: f32) -> (f32, f32) {
+    let width = available.min(900.0).max(1.0);
+    ((available - width).max(0.0) * 0.5, width)
+}
+
 pub(crate) struct KeyTestPage {
     pub(crate) page: RawTestPage,
     /// O nó da placa já foi escolhido e a escuta já começou sozinha.
@@ -117,8 +125,12 @@ pub(crate) struct KeyTestPage {
 
 impl Default for KeyTestPage {
     fn default() -> Self {
+        let mut page = RawTestPage::new(InputKind::Keyboard);
+        // A faixa de leitura abre a página, acima do teclado, como no teste de
+        // mouse; o corpo compartilhado não repete a mesma linha.
+        page.badges_hoisted = true;
         Self {
-            page: RawTestPage::new(InputKind::Keyboard),
+            page,
             auto_started: false,
         }
     }
@@ -132,11 +144,14 @@ impl KeyTestPage {
         // Abrir a página é o pedido para testar: escolhe o nó da placa e começa
         // a escutar sem exigir dois cliques antes do primeiro evento.
         self.auto_listen(ctx);
+        // Os badges de leitura abrem a página, na mesma ordem do teste de mouse.
+        self.page.badges(ui, &ctx.theme);
+        ui.add_space(ctx.theme.spacing.sm);
         self.keyboard_card(ui, ctx);
         // As três métricas do fornecedor vêm logo abaixo do teclado: são o que
         // a tela responde, e ficam visíveis sem rolar.
         self.counters(ui, ctx);
-        self.page.ui(ui, ctx, "Teste de teclado", intro, "Escutar teclado");
+        self.page.ui(ui, ctx, intro, "Escutar teclado");
     }
 
     /// Escolhe o primeiro nó da placa e começa a escutar, uma vez por página.
@@ -201,54 +216,65 @@ impl KeyTestPage {
             "Teclado",
             Some("acende pela posição física do evento cru · nada é enviado"),
             |ui| {
-                let width = ui.available_width().min(900.0);
-                let metrics = keygrid::Metrics::for_width(width);
-                let (rect, _) =
-                    ui.allocate_exact_size(Vec2::new(width, metrics.height()), Sense::hover());
-                let painter = ui.painter_at(rect);
-                for key in keygrid::KEYS {
-                    let code = code_for_slot(key.slot);
-                    let is_pressed = code.is_some_and(|code| pressed.contains(&code));
-                    let is_tested = code.is_some_and(|code| tested.contains(&code));
-                    let look = if is_pressed {
-                        KeyLook::Pressed
-                    } else if is_tested {
-                        KeyLook::Tested
-                    } else {
-                        KeyLook::Rest
-                    };
-                    keygrid::draw_key(
-                        &painter,
-                        &theme,
-                        &metrics,
-                        metrics.rect(rect.min, key),
-                        &KeyVisual {
-                            label: perkey_layer::legend(key.name),
-                            sub: None,
-                            shift: None,
-                            fn_label: None,
-                            look,
-                            dim: false,
-                            switch: None,
-                            travel: None,
-                            rt: None,
-                        },
-                    );
-                }
-                ui.add_space(theme.spacing.xs);
+                // O desenho fica centrado no cartão, na largura máxima do
+                // teclado; antes ele era alinhado à esquerda num cartão de
+                // 1128 px.
+                let (offset, width) = centered_keyboard_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    widgets::pill(ui, &theme, "acesa agora", PillTone::Info);
-                    widgets::pill(ui, &theme, "já testada", PillTone::Ok);
-                    ui.label(
-                        RichText::new(format!(
-                            "{} tecla(s) acesa(s) de {} desenhadas; a tecla Fn não chega \
-                             como evento",
-                            tested.len().min(EVDEV_SLOTS.len()),
-                            EVDEV_SLOTS.len()
-                        ))
-                        .size(theme.type_scale.micro)
-                        .color(p.text_faint),
-                    );
+                    ui.add_space(offset);
+                    ui.vertical(|ui| {
+                        ui.set_width(width);
+                        let metrics = keygrid::Metrics::for_width(width);
+                        let (rect, _) = ui.allocate_exact_size(
+                            Vec2::new(width, metrics.height()),
+                            Sense::hover(),
+                        );
+                        let painter = ui.painter_at(rect);
+                        for key in keygrid::KEYS {
+                            let code = code_for_slot(key.slot);
+                            let is_pressed = code.is_some_and(|code| pressed.contains(&code));
+                            let is_tested = code.is_some_and(|code| tested.contains(&code));
+                            let look = if is_pressed {
+                                KeyLook::Pressed
+                            } else if is_tested {
+                                KeyLook::Tested
+                            } else {
+                                KeyLook::Rest
+                            };
+                            keygrid::draw_key(
+                                &painter,
+                                &theme,
+                                &metrics,
+                                metrics.rect(rect.min, key),
+                                &KeyVisual {
+                                    label: perkey_layer::legend(key.name),
+                                    sub: None,
+                                    shift: None,
+                                    fn_label: None,
+                                    look,
+                                    dim: false,
+                                    switch: None,
+                                    travel: None,
+                                    rt: None,
+                                },
+                            );
+                        }
+                        ui.add_space(theme.spacing.xs);
+                        ui.horizontal(|ui| {
+                            widgets::pill(ui, &theme, "acesa agora", PillTone::Info);
+                            widgets::pill(ui, &theme, "já testada", PillTone::Ok);
+                            ui.label(
+                                RichText::new(format!(
+                                    "{} tecla(s) acesa(s) de {} desenhadas; a tecla Fn não chega \
+                                     como evento",
+                                    tested.len().min(EVDEV_SLOTS.len()),
+                                    EVDEV_SLOTS.len()
+                                ))
+                                .size(theme.type_scale.micro)
+                                .color(p.text_muted),
+                            );
+                        });
+                    });
                 });
             },
         );
@@ -367,6 +393,46 @@ fn names_of(codes: &[u16]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_keyboard_drawing_is_centred_in_the_card() {
+        let (offset, width) = centered_keyboard_width(1128.0);
+        assert_eq!(width, 900.0);
+        assert!((offset - 114.0).abs() < 0.01, "offset {offset}");
+        // Centro do desenho = centro da área disponível.
+        assert!(((offset + width / 2.0) - 1128.0 / 2.0).abs() < 0.01);
+        // Abaixo do teto, usa a largura toda sem deslocar.
+        assert_eq!(centered_keyboard_width(600.0), (0.0, 600.0));
+    }
+
+    #[test]
+    fn the_read_badges_open_the_page_above_the_keyboard() {
+        let source = include_str!("keytest_page.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        let body = source
+            .split("pub(crate) fn ui(")
+            .nth(1)
+            .and_then(|rest| rest.split("fn auto_listen").next())
+            .unwrap_or("");
+        let badges = body
+            .find("self.page.badges(ui, &ctx.theme)")
+            .expect("faixa de leitura ausente do topo");
+        let keyboard = body
+            .find("self.keyboard_card(ui, ctx)")
+            .expect("teclado ausente da página");
+        assert!(badges < keyboard, "a faixa de leitura não abre a página");
+        // O texto mora no corpo compartilhado e é desenhado uma vez: o corpo
+        // pula a linha quando a página a içou para o topo.
+        let shared = include_str!("rawtest_page.rs");
+        assert!(shared.contains("pub(crate) fn badges("));
+        assert!(shared.contains("badges_hoisted"));
+        assert!(
+            !source.contains("\"somente leitura\""),
+            "o texto da faixa foi duplicado na página"
+        );
+    }
 
     #[test]
     fn the_keyboard_page_is_read_only() {

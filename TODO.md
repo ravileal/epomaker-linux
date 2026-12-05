@@ -1,0 +1,119 @@
+# TODO — correção visual da GUI (2026-12-05)
+
+Origem: auditoria visual de 33 telas em 1440×960, capturadas em `/tmp/visual-review/ui/`
+(KWin virtual aninhado, build `cargo build -p epomaker-gui`), com provas ampliadas em
+`/tmp/visual-review/proofs/`. Quatro revisores independentes + passada do gestor.
+
+Escopo desta rodada: corrigir **P1 e P2** de renderização/layout/contraste; P3 de copy e
+espaçamento morto ficam listados no fim para a próxima passada.
+
+## P1 — bloqueiam leitura ou escondem conteúdo
+
+- [x] T1. Contraste sistêmico: `text_faint` (#D5D5D5, 1,4:1) em frases explicativas; `warn`/`danger`
+      (#FF5555/#FE4545, ~3:1) em avisos; `PillTone::Info` branco sobre #71A4F1 (2,54:1);
+      branco sobre mint (#74EBD5, 1,4:1) em selecionados; legenda das teclas (1,6:1 em tecla
+      alterada e 3,9:1 em repouso); "selecionado (HID)" 4,27:1 no card do dispositivo.
+      Prova: `proofs/luz/readonly-zoom.png`, `proofs/kb/S-Q-teal.png`, `proofs/mouse/26-legend-pills.png`,
+      `proofs/own/light-edit.png`.
+- [x] T2. Ajustes: card "Opções de inicialização" desenhado sobre "Upgrade"; a nota de firmware é
+      cortada em "de fir|mware". Prova: `proofs/shell/s14-overlap-word-350.png`.
+- [x] T3. Teclado: rail direito com largura menor que o conteúdo; scrollbar em x≈1152 corta o
+      select "Perfil" e o botão "Calibração de travel", e a 3ª/4ª linha da legenda "Teclas" é
+      cortada pela borda do card. Prova: `proofs/kb/A2-legend-clip.png`, `proofs/own/rightpanel.png`.
+- [x] T4. Switch "avançado" só existe na aba Teclado (`control_strip` chamado apenas em
+      `keyboard.rs:3256`), mas Macro/Fn/Tela dizem "ligue no topo" e ficam vazias sem ele.
+      Prova: `ui/11-macro.png`, `ui/12-fn.png`, `ui/15-screen.png`.
+- [x] T5. Chaves magnéticas: sublegendas T/RT a 6–8 px, invisíveis sobre tecla alterada, sobrepostas
+      ao símbolo shift em `[`/`]` e vazando do cap em Esc/Del. Prova: `proofs/kb/D-keycaps-06.png`.
+- [x] T6. Mouse/Remapeamento: "Iniciar assistente" desenhado sobre a linha "esquerdo → eixo
+      magnético…"; hotspot "10" escondido sob "11"; frase `model.reason` a 8 px atravessa o
+      diagrama e o botão. Prova: `proofs/mouse/23-diagram-locate.png`, `23-reason-cross.png`.
+- [x] T7. Becos sem saída visíveis: Remapeamento e Recuo mandam "selecione no seletor de
+      dispositivo" que não existe em tela nenhuma; o switch "avançado" citado não está na página.
+      Prova: `ui/20-remap.png`, `ui/19-recoil.png`.
+- [x] T8. Diálogos "Confirmar escrita" e "Reset de fábrica" sem scrim; fundo 100% claro e clicável
+      atrás. Prova: `proofs/kb/O-modal-28.png`.
+
+## P2 — layout e legibilidade
+
+- [x] T9. Rodapé de Ajustes: "Restaurar padrões de fábrica" cortado pela borda inferior
+      (`exact_height(40)` + `add_space(12)`). Prova: `proofs/luz/set-footer.png`.
+- [x] T10. Tabelas/listras não ocupam o card (Ajustes, Locais, Mouse, Teste de mouse): sobram
+      150–650 px à direita e a coluna "Simular" fica solta. Prova: `proofs/mouse/27-event-table.png`.
+- [x] T11. Scrollbar: pílula quase preta sem trilho, inset inconsistente entre páginas.
+      Prova: `proofs/kb/A3-scrollbar.png`, `proofs/shell/s14-bar-gutter-800.png`.
+- [x] T12. Régua preta de ~3 px sob a barra "Mais" em toda a largura (nenhum token é #000).
+      Prova: `proofs/mouse/26-top-strip.png`.
+- [x] T13. Iluminação: linha "Modo de reprodução" sobre a divisória do painel Light Edit;
+      "Restaurar padrão" órfão 96 px abaixo do card; selo "AI" desabilitado com cara de ativo.
+      Prova: `proofs/own/light-modo.png`, `proofs/luz/light-footer-area.png`.
+- [x] T14. Estados vazios sem cartão/CTA (Macro, Fn, Recuo, Remapeamento, Tela, Backup,
+      Outras configurações): texto solto no topo e 500–660 px de vazio. Prova: `ui/12-fn.png`.
+- [x] T15. Backup sem cards, campo "arquivo:" sem placeholder; Tela sem empty state.
+      Prova: `ui/16-backup.png`, `ui/15-screen.png`.
+- [x] T16. Welcome: nota do dispositivo a 4 px do botão; "Abrir" e "Procurar" com o mesmo peso.
+      Prova: `proofs/shell/w01-device-right-400.png`.
+- [x] T17. Mouse: barra "0/2" branca sobre mint e sobre o trilho; segundo card deixa nota fora do
+      card; checkbox ora ✓ sem caixa, ora círculo; "LED do receptor" duplicado.
+      Prova: `proofs/mouse/24-progress.png`.
+- [x] T18. Calibração: "Enviar RT/anti-…" truncado; aviso repete "antes de editar por tecla";
+      string chinesa "新手配置" vaza; disabled mint a 50% com cara de ativo.
+      Prova: `proofs/luz/calib-preset-row.png`.
+- [ ] T19. Largura útil inconsistente entre irmãs (Calibração 16 px menor; Mouse 850 vs 1150).
+      Prova: `proofs/luz/edge-compare.png`.
+
+## P3 — próxima passada (documentado, fora desta)
+
+- [ ] C1. Copy técnica: "V: 0.1.0", "create-only", "somente leitura: é a versão deste build".
+- [ ] C2. Idioma misto EN/PT em nav e ações do teclado (vendor parity declarada).
+- [ ] C3. Títulos duplicados ("Teste de mouse", "LED do receptor", "Light Edit").
+- [x] C4. Índice colado ("1Esc") e cabeçalho "tecla/sel." fora de ordem.
+- [x] C5. Separador decimal misto (2,000 mm vs 2.00 mm).
+- [x] C6. Dois DragValue "2.00 mm" idênticos no magnético.
+- [ ] C7. "0 —" sem legenda na matriz.
+- [ ] C8. Scrollbar visível sem overflow.
+
+## Frentes de execução (subagentes, arquivos disjuntos)
+
+| Lane | Spec | Owner paths |
+|---|---|---|
+| 1 | `spec/1-contraste-teclado.md` | `theme.rs`, `widgets.rs`, `keygrid.rs`, `keyboard.rs`, `magnetic_page.rs`, `advanced_form.rs` |
+| 2 | `spec/2-shell-iluminacao.md` | `app.rs`, `light_page.rs`, `confirm.rs`, `sysmenu.rs`, `discovery.rs` |
+| 3 | `spec/3-ajustes-telas.md` | `settings_page.rs`, `localsettings_page.rs`, `backup_page.rs`, `screen_page.rs`, `about_page.rs` |
+| 4 | `spec/4-mouse-testes.md` | `mouse_page.rs`, `mouse_diagram.rs`, `mousetest_page.rs`, `rawtest_page.rs`, `keytest_page.rs`, `calibration_page.rs`, `macro_page.rs`, `fn_page.rs`, `recoil_page.rs`, `remap_page.rs` |
+
+Regras: nenhum executor edita arquivo fora dos owner paths; não commitar; `cargo build -p
+epomaker-gui` verde; testes dos módulos tocados verdes; cada item fechado com prova em pixel
+(recaptura) ou teste. Reviewer read-only por lane depois do diff.
+
+Status 2026-12-05: as quatro lanes estão `in progress` (executores despachados em paralelo,
+sessões `ses_db87e5fb…`, `ses_db87e5f…`, `ses_db87e5fa9…`, `ses_db87e5fa9…`).
+
+## Lane 2 — spec `2-shell-iluminacao.md` (done 2026-12-05)
+
+- [x] L2.1 Switch global: `show_control_strip` no shell para todas as abas menos Teclado; teste em Macro/Fn/Tela/Ajustes/Light/Calibração.
+- [x] L2.2 Rodapé de Ajustes: 56 px, sem `add_space`, botão inteiro com `bottom <= 954` em 1440×960.
+- [x] L2.3 Régua preta: altura do painel "Mais" alinhada ao conteúdo (36 px); sem faixa preta em y≈32; caret desenhado com painter.
+- [x] L2.4 Scrim: helper em `Order::Foreground` aplicado nos 4 modais; clique atrás bloqueado.
+- [x] L2.5 Iluminação: tinta `accent_text` em Shining/Wave; "Modo de reprodução" acima da divisória; "Restaurar padrão" dentro do card; selo AI disabled; "Cor" à esquerda.
+- [x] L2.6 Welcome: 16 px entre nota e botão; "Abrir" primary; "Procurar" fantasma; barra de progresso de 220 px com texto.
+- [x] L2.7 Card do dispositivo: detalhe "selecionado (HID)" em `#C8C8C8` (≥4,5:1).
+- [x] L2.8 Build + 932 testes + recaptura lane2 (00,01,10,11,12,14,15,28,30,31).
+
+Nota L2.2: `settings_page.rs::factory_reset_footer` ficou sem uso (o único caminho é
+`app.rs::factory_reset_footer_bar`); o arquivo está na ban-list e não foi tocado.
+
+## Verificação final
+
+- [x] `cargo build -p epomaker-gui` e `cargo test -p epomaker-gui` verdes (937 tests).
+- [x] Recapturar as 33 telas e comparar antes/depois (`/tmp/visual-review/ui-ship/`).
+- [x] Reviewer por lane com veredito item a item, citando `arquivo:linha`.
+- [x] Commit único com paths explícitos e mensagem `fix(gui): ...`.
+
+## Fechamento 2026-12-05
+
+- T14: "Outras configurações" mantém card grande com pouco conteúdo — vai para P3.
+- T19: margem útil unificada em Ajustes/Iluminação/Locais/Mouse; Calibração ainda ~16 px curta — P3.
+- `PillTone::Info`: branco sobre `info` escurecido (`#3F6FB5`) mede 5,06:1; `p.text` mede 2,12:1. Desvio aceito do spec: mantido branco.
+- Reviewers: lane 1 8/8, lane 2 7/7 após `clear_color`, lane 3 8/8, lane 4 13/13 após arremates.
+- Capturas finais: `/tmp/visual-review/ui-ship/`; comparativos antes/depois em `/tmp/visual-review/compare/`.

@@ -709,41 +709,22 @@ impl GuiApp {
         ui.add_space(theme.spacing.sm);
 
         let Some(board) = self.board() else {
-            ui.add_space(theme.spacing.md);
-            ui.label(
-                RichText::new("Nenhum dispositivo selecionado")
-                    .strong()
-                    .color(p.text),
-            );
-            ui.label(
-                RichText::new(
-                    "A tela de recuo só monta plano para um mouse CH585 lido da placa. \
-                     Selecione o mouse no painel de dispositivos; sem ele nada é lido, nada é \
-                     enviado e nenhum frame é inventado.",
-                )
-                .small()
-                .color(p.text_muted),
-            );
+            if crate::remap_page::mouse_fixture_card(ui, &theme, None) {
+                self.open_mouse_fixture();
+            }
             return;
         };
         if !board.is_mouse() {
-            ui.add_space(theme.spacing.md);
-            ui.label(
-                RichText::new("Sem mouse presente")
-                    .strong()
-                    .color(p.warn),
+            let detail = format!(
+                "{} ({}) está selecionado, e o catálogo não o resolve como mouse CH585 — a \
+                 tabela de recuo é do mouse. Abra a aba Mouse com a fixture CH585: nada é lido \
+                 da placa e nenhum frame é inventado.",
+                board.model,
+                board.usb()
             );
-            ui.label(
-                RichText::new(format!(
-                    "{} ({}) está selecionado, e o catálogo não o resolve como mouse CH585 — \
-                     a tabela de recuo é do mouse. Nada a ler: esta tela não empresta o \
-                     rascunho de outro dispositivo.",
-                    board.model,
-                    board.usb()
-                ))
-                .small()
-                .color(p.text_muted),
-            );
+            if crate::remap_page::mouse_fixture_card(ui, &theme, Some(&detail)) {
+                self.open_mouse_fixture();
+            }
             return;
         }
 
@@ -845,11 +826,11 @@ impl GuiApp {
                             gun_label(gun),
                             gun_label(page.draft.gun())
                         ),
-                        p.warn,
+                        p.text_muted,
                     ),
                     _ => (
                         "rascunho local: leia a placa antes de gravar".to_string(),
-                        p.warn,
+                        p.text_muted,
                     ),
                 };
                 ui.label(RichText::new(text).size(theme.type_scale.small).color(tone));
@@ -1181,7 +1162,7 @@ impl GuiApp {
                     ui.label(
                         RichText::new("leia esta arma da placa antes de gravar")
                             .small()
-                            .color(p.warn),
+                            .color(p.text_muted),
                     );
                 }
                 if dry_run && debug {

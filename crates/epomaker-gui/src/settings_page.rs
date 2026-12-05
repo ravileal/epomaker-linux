@@ -24,6 +24,36 @@ pub const UPDATE_CHECK_DISABLED: &str = "indisponível: este app não tem canal 
 pub const FIRMWARE_UPGRADE_REFUSED: &str = "desabilitado por risco: um erro na gravação deixa a \
      placa sem firmware (brick); nenhuma atualização foi provada";
 
+/// Layout measurements the module's own tests read back from the last painted
+/// frame: the two opening cards, the table's right edge, the action cell and
+/// the two startup-switch tracks. Thread-local so a page painted on one test
+/// thread never sees another test's numbers.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct SettingsLayoutProbe {
+    pub(crate) left_card: Option<Rect>,
+    pub(crate) right_card: Option<Rect>,
+    pub(crate) table_right: f32,
+    pub(crate) action_right: f32,
+    pub(crate) switch_right: [f32; 2],
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static SETTINGS_LAYOUT: std::cell::RefCell<SettingsLayoutProbe> =
+        std::cell::RefCell::new(SettingsLayoutProbe::default());
+}
+
+#[cfg(test)]
+pub(crate) fn reset_layout_probe() {
+    SETTINGS_LAYOUT.with(|probe| *probe.borrow_mut() = SettingsLayoutProbe::default());
+}
+
+#[cfg(test)]
+pub(crate) fn layout_probe() -> SettingsLayoutProbe {
+    SETTINGS_LAYOUT.with(|probe| *probe.borrow())
+}
+
 /// The four keyboard settings, loaded and drafted the same way as the mouse.
 #[derive(Clone, Debug)]
 pub(crate) struct SettingValues {
@@ -395,7 +425,9 @@ pub(crate) fn settings_row_widths(available: f32, debug: bool) -> SettingsRowWid
     } else {
         0.0
     };
-    let rest = (available - SETTING_ACTION_WIDTH - opcode - SETTING_COLUMN_GAP * 3.0).max(0.0);
+    let columns = if debug { 4 } else { 3 };
+    let gaps = (columns - 1) as f32;
+    let rest = (available - SETTING_ACTION_WIDTH - opcode - SETTING_COLUMN_GAP * gaps).max(0.0);
     let short_label = rest < 520.0;
     let label_floor = if short_label { 150.0 } else { 220.0 };
     let label = (rest * 0.38).clamp(label_floor, 360.0).min(rest);
@@ -421,12 +453,28 @@ pub(crate) fn setting_row_label(title: &str, before: &str, tag: &str, short: boo
 }
 
 impl SettingsRowWidths {
-    /// A grid cell that can never draw past `width`, whatever it holds.
-    fn cell(&self, ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
+    /// A grid cell pinned to `width`, whatever it holds: the minimum widens a
+    /// short label back to the full column, so the striped row and the action
+    /// reach the card edge instead of collapsing to the text width.
+    fn cell(
+        &self,
+        ui: &mut egui::Ui,
+        width: f32,
+        align: Align,
+        add: impl FnOnce(&mut egui::Ui),
+    ) -> Rect {
+        let width = width.max(1.0);
         ui.vertical(|ui| {
-            ui.set_max_width(width.max(1.0));
-            add(ui);
-        });
+            ui.set_min_width(width);
+            ui.set_max_width(width);
+            if align == Align::Max {
+                ui.with_layout(Layout::top_down(Align::Max), add);
+            } else {
+                add(ui);
+            }
+        })
+        .response
+        .rect
     }
 
     /// A settings row's name plus the value it had when read.
@@ -452,14 +500,14 @@ impl SettingsRowWidths {
             // state and the local-example tag.
             title.split(" (").next().unwrap_or(title).trim().to_string()
         };
-        self.cell(ui, self.label, |ui| {
-            ui.label(RichText::new(text).small().strong());
+        self.cell(ui, self.label, Align::Min, |ui| {
+            ui.add(egui::Label::new(RichText::new(text).small().strong()).wrap());
         });
     }
 
     /// The editable controls of the row, wrapped inside their column.
     pub(crate) fn controls_cell(&self, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-        self.cell(ui, self.controls, add);
+        self.cell(ui, self.controls, Align::Min, add);
     }
 
     /// The protocol opcode of the row, never wider than its column. In the
@@ -468,7 +516,7 @@ impl SettingsRowWidths {
         if !self.debug {
             return;
         }
-        self.cell(ui, self.opcode, |ui| {
+        self.cell(ui, self.opcode, Align::Min, |ui| {
             ui.label(RichText::new(code).monospace().small().color(color));
         });
     }
@@ -492,7 +540,7 @@ impl SettingsRowWidths {
             "leia os ajustes antes; a escrita mostra o frame e espera confirmação"
         };
         let mut clicked = false;
-        self.cell(ui, self.action, |ui| {
+        let _cell = self.cell(ui, self.action, Align::Max, |ui| {
             // The label never wraps: a two-line "Simula/r" is the same defect
             // as a clipped "Sim…", only harder to notice.
             clicked = ui
@@ -504,6 +552,11 @@ impl SettingsRowWidths {
                 )
                 .on_disabled_hover_text(hover)
                 .clicked();
+        });
+        #[cfg(test)]
+        SETTINGS_LAYOUT.with(|probe| {
+            let mut probe = probe.borrow_mut();
+            probe.action_right = probe.action_right.max(_cell.right());
         });
         if clicked {
             *action = Some(knob);
@@ -1352,63 +1405,96 @@ impl GuiApp {
             "Upgrade",
             Some("as versões que esta janela conhece e o que ela recusa atualizar"),
             |ui| {
-                egui::Grid::new("settings-upgrade")
-                    .num_columns(3)
-                    .spacing([20.0, 8.0])
-                    .show(ui, |ui| {
-                        ui.label(
-                            RichText::new("Versão do app")
-                                .size(theme.type_scale.small)
-                                .color(p.text_muted),
-                        );
-                        ui.label(
-                            RichText::new(env!("CARGO_PKG_VERSION"))
-                                .family(FontFamily::Monospace)
-                                .size(theme.type_scale.mono)
-                                .color(p.text),
-                        );
-                        ui.label(
-                            RichText::new("somente leitura: é a versão deste build")
-                                .size(theme.type_scale.micro)
-                                .color(p.text_faint),
-                        );
-                        ui.end_row();
-                        ui.label(
-                            RichText::new("Versão de firmware")
-                                .size(theme.type_scale.small)
-                                .color(p.text_muted),
-                        );
-                        ui.label(
-                            RichText::new(FIRMWARE_NOT_PUBLISHED)
-                                .size(theme.type_scale.small)
-                                .color(p.warn),
-                        );
-                        ui.label(
-                            RichText::new(FIRMWARE_ABSENT_REASON)
-                                .size(theme.type_scale.micro)
-                                .color(p.text_faint),
-                        );
-                        ui.end_row();
+                // Two label/value rows, each pinned to the card's inner
+                // width: the note under the firmware line wraps inside its
+                // own column instead of widening the card into its neighbour.
+                let inner = ui.available_width();
+                let label_w = (inner * 0.34).clamp(96.0, 150.0);
+                let gap = 12.0;
+                let value_w = (inner - label_w - gap).max(80.0);
+                let detail_row = |ui: &mut egui::Ui,
+                                      label: &str,
+                                      value: RichText,
+                                      note: Option<(String, Color32)>| {
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        ui.vertical(|ui| {
+                            ui.set_min_width(label_w);
+                            ui.set_max_width(label_w);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(label)
+                                        .size(theme.type_scale.small)
+                                        .color(p.text_muted),
+                                )
+                                .wrap(),
+                            );
+                        });
+                        ui.add_space(gap);
+                        ui.vertical(|ui| {
+                            ui.set_min_width(value_w);
+                            ui.set_max_width(value_w);
+                            ui.add(egui::Label::new(value).wrap());
+                            if let Some((text, color)) = note {
+                                ui.add_space(2.0);
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(text)
+                                            .size(theme.type_scale.micro)
+                                            .color(color),
+                                    )
+                                    .wrap(),
+                                );
+                            }
+                        });
                     });
+                };
+                detail_row(
+                    ui,
+                    "Versão do app",
+                    RichText::new(env!("CARGO_PKG_VERSION"))
+                        .family(FontFamily::Monospace)
+                        .size(theme.type_scale.mono)
+                        .color(p.text),
+                    Some((
+                        "somente leitura: é a versão deste build".to_string(),
+                        p.text_faint,
+                    )),
+                );
+                ui.add_space(theme.spacing.xs);
+                detail_row(
+                    ui,
+                    "Versão de firmware",
+                    RichText::new(FIRMWARE_NOT_PUBLISHED)
+                        .size(theme.type_scale.small)
+                        .color(p.warn),
+                    Some((FIRMWARE_ABSENT_REASON.to_string(), p.text_faint)),
+                );
                 ui.add_space(theme.spacing.xs);
                 // O motivo fica ao lado do botão, na mesma linha: um botão
                 // cinza sem explicação é o que a auditoria apontou.
                 ui.horizontal_wrapped(|ui| {
                     ui.add_enabled(false, egui::Button::new("Verificar atualizações"))
                         .on_disabled_hover_text(UPDATE_CHECK_DISABLED);
-                    ui.label(
-                        RichText::new(UPDATE_CHECK_DISABLED)
-                            .size(theme.type_scale.micro)
-                            .color(p.text_muted),
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(UPDATE_CHECK_DISABLED)
+                                .size(theme.type_scale.micro)
+                                .color(p.text_muted),
+                        )
+                        .wrap(),
                     );
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.add_enabled(false, egui::Button::new("Atualizar firmware"))
                         .on_disabled_hover_text(FIRMWARE_UPGRADE_REFUSED);
-                    ui.label(
-                        RichText::new(FIRMWARE_UPGRADE_REFUSED)
-                            .size(theme.type_scale.micro)
-                            .color(p.warn),
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(FIRMWARE_UPGRADE_REFUSED)
+                                .size(theme.type_scale.micro)
+                                .color(p.warn),
+                        )
+                        .wrap(),
                     );
                 });
                 if self.debug {
@@ -1452,21 +1538,67 @@ impl GuiApp {
             "Opções de inicialização",
             Some("valem para esta instalação; nada aqui grava no teclado"),
             |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    autostart_changed =
-                        widgets::switch(ui, &theme, &mut autostart, "Iniciar com o sistema")
-                            .on_hover_text(auto_tip)
-                            .changed();
-                    ui.add_space(theme.spacing.xl);
-                    minimize_changed = widgets::switch(
-                        ui,
-                        &theme,
-                        &mut minimize,
-                        "Minimizar ao fechar, sem sair do programa",
-                    )
-                    .on_hover_text(crate::sysmenu::TRAY_ABSENT)
-                    .changed();
-                });
+                // Duas linhas de largura total: rótulo à esquerda (com wrap) e
+                // o trilho do switch encostado à direita, para as duas bordas
+                // direitas caírem no mesmo x.
+                let row_width = ui.available_width();
+                let switch_w = widgets::estimate_width("", theme.type_scale.small)
+                    + 4.0
+                    + theme.spacing.sm
+                    + 34.0;
+                let gap = 12.0;
+                let label_w = (row_width - switch_w - gap).max(80.0);
+                let switch_row = |ui: &mut egui::Ui,
+                                      value: &mut bool,
+                                      label: &str,
+                                      tip: &str,
+                                      _index: usize|
+                 -> bool {
+                    let before = *value;
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        ui.vertical(|ui| {
+                            ui.set_min_width(label_w);
+                            ui.set_max_width(label_w);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(label)
+                                        .size(theme.type_scale.small)
+                                        .family(FontFamily::Name(theme.fonts.strong.into())),
+                                )
+                                .wrap(),
+                            );
+                        });
+                        ui.add_space(gap);
+                        let used = label_w + gap;
+                        ui.add_space((row_width - used - switch_w).max(0.0));
+                        let response = widgets::switch(ui, &theme, value, "").on_hover_text(tip);
+                        #[cfg(not(test))]
+                        let _ = &response;
+                        #[cfg(test)]
+                        SETTINGS_LAYOUT.with(|probe| {
+                            probe.borrow_mut().switch_right[_index] = response.rect.right();
+                        });
+                    });
+                    *value != before
+                };
+                autostart_changed = ui
+                    .push_id("startup-autostart", |ui| {
+                        switch_row(ui, &mut autostart, "Iniciar com o sistema", &auto_tip, 0)
+                    })
+                    .inner;
+                ui.add_space(theme.spacing.sm);
+                minimize_changed = ui
+                    .push_id("startup-minimize", |ui| {
+                        switch_row(
+                            ui,
+                            &mut minimize,
+                            "Minimizar ao fechar, sem sair do programa",
+                            crate::sysmenu::TRAY_ABSENT,
+                            1,
+                        )
+                    })
+                    .inner;
                 if self.system.save_error.is_some() || self.system.last.is_some() {
                     ui.add_space(theme.spacing.xs);
                 }
@@ -1491,34 +1623,6 @@ impl GuiApp {
                     .size(theme.type_scale.micro)
                     .color(if *ok { p.text_muted } else { p.danger }),
             );
-        }
-    }
-
-    /// `Restaurar padrões de fábrica` no rodapé direito, como no original. O
-    /// botão abre a recusa medida — não grava nada no mapa nem na iluminação.
-    pub(crate) fn factory_reset_footer(&mut self, ui: &mut egui::Ui) {
-        let theme = self.theme;
-        let p = theme.palette;
-        let debug = self.debug;
-        ui.add_space(theme.spacing.md);
-        let mut clicked = false;
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            clicked = ui
-                .button("Restaurar padrões de fábrica")
-                .on_hover_text(format!(
-                    "{} — {}",
-                    crate::sysmenu::factory_reset_refused(debug),
-                    crate::sysmenu::safe_reset_path(debug)
-                ))
-                .clicked();
-            ui.label(
-                RichText::new("recusado por decisão — o motivo abre no diálogo")
-                    .size(theme.type_scale.micro)
-                    .color(p.text_muted),
-            );
-        });
-        if clicked {
-            self.factory_reset_open = true;
         }
     }
 
@@ -1559,9 +1663,36 @@ impl GuiApp {
         // não ficam atrás do switch "avançado".
         // Como no original: Upgrade à esquerda, opções de inicialização à
         // direita, na mesma faixa — a tabela de ajustes começa mais acima.
-        ui.columns(2, |cols| {
-            self.upgrade_card(&mut cols[0], &board);
-            self.startup_card(&mut cols[1]);
+        // Cada coluna tem a própria largura e um gutter de 24 px: o cartão
+        // esquerdo não mede mais que a coluna, então não invade o direito.
+        let total_width = ui.available_width();
+        let gutter = 24.0;
+        let column_width = ((total_width - gutter) / 2.0).max(1.0);
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let _left = ui
+                .vertical(|ui| {
+                    ui.set_min_width(column_width);
+                    ui.set_max_width(column_width);
+                    self.upgrade_card(ui, &board);
+                })
+                .response
+                .rect;
+            ui.add_space(gutter);
+            let _right = ui
+                .vertical(|ui| {
+                    ui.set_min_width(column_width);
+                    ui.set_max_width(column_width);
+                    self.startup_card(ui);
+                })
+                .response
+                .rect;
+            #[cfg(test)]
+            SETTINGS_LAYOUT.with(|probe| {
+                let mut probe = probe.borrow_mut();
+                probe.left_card = Some(_left);
+                probe.right_card = Some(_right);
+            });
         });
         ui.add_space(theme.spacing.md);
         if board.is_mouse() {
@@ -1654,9 +1785,17 @@ impl GuiApp {
         let system_switch = limits.map(|limits| limits.system_switch).unwrap_or(true);
         // One row width map for the whole table: every cell caps itself, so the
         // opcode and the action button keep their column at 1440 and at 1024.
-        let widths = settings_row_widths(ui.available_width(), self.debug);
+        // O fundo zebrado e a coluna de ação vão até 24 px da borda direita do
+        // card: a largura da tabela é a útil menos essa margem, não a largura
+        // que o conteúdo curto pediria.
+        let table_width = (ui.available_width() - 24.0).max(1.0);
+        let widths = settings_row_widths(table_width, self.debug);
+        #[cfg(test)]
+        SETTINGS_LAYOUT.with(|probe| {
+            probe.borrow_mut().table_right = ui.cursor().left() + table_width;
+        });
         egui::Grid::new("settings-ajustes")
-            .num_columns(4)
+            .num_columns(if self.debug { 4 } else { 3 })
             .striped(true)
             .spacing([16.0, 8.0])
             .show(ui, |ui| {
@@ -2536,5 +2675,162 @@ mod row_width_tests {
                 assert!(value >= 0.0 && value.is_finite(), "{available}: {widths:?}");
             }
         }
+    }
+}
+
+/// Layout proofs for the Ajustes opening band and the settings table: the
+/// module paints itself inside a real egui context and reads back the rects it
+/// drew, so a card that invades its neighbour or a table that stops short is a
+/// failing assertion, not a screenshot someone has to squint at.
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[derive(Clone, Copy)]
+    struct PaintedRect {
+        rect: Rect,
+        fill: Color32,
+        radius: u8,
+    }
+
+    fn collect(
+        shape: &egui::Shape,
+        texts: &mut Vec<(String, Rect)>,
+        rects: &mut Vec<PaintedRect>,
+    ) {
+        match shape {
+            egui::Shape::Text(text) => texts.push((
+                text.galley.text().to_string(),
+                Rect::from_min_size(text.pos, text.galley.size()),
+            )),
+            egui::Shape::Rect(rect) => rects.push(PaintedRect {
+                rect: rect.rect,
+                fill: rect.fill,
+                radius: rect.corner_radius.nw,
+            }),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect(shape, texts, rects);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn paint(
+        app: &mut GuiApp,
+        width: f32,
+        mut build: impl FnMut(&mut GuiApp, &mut egui::Ui),
+    ) -> (Vec<(String, Rect)>, Vec<PaintedRect>) {
+        let ctx = egui::Context::default();
+        app.theme.install(&ctx);
+        let mut texts = Vec::new();
+        let mut rects = Vec::new();
+        for _ in 0..2 {
+            ctx.begin_pass(egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(width, 960.0),
+                )),
+                ..Default::default()
+            });
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(&ctx, |ui| build(app, ui));
+            let output = ctx.end_pass();
+            texts.clear();
+            rects.clear();
+            for clipped in &output.shapes {
+                collect(&clipped.shape, &mut texts, &mut rects);
+            }
+        }
+        (texts, rects)
+    }
+
+    #[test]
+    fn the_cards_do_not_overlap_the_note_is_inside_and_the_table_reaches_the_edge() {
+        let mut app = GuiApp::for_test();
+        app.debug = false;
+        let content_width = 1136.0;
+        reset_layout_probe();
+        let (texts, rects) = paint(&mut app, content_width, |app, ui| app.settings_tab(ui));
+        let probe = layout_probe();
+
+        // --- the two opening cards: no overlap, real gutter.
+        let left = probe.left_card.expect("cartão Upgrade não foi desenhado");
+        let right = probe
+            .right_card
+            .expect("cartão Opções de inicialização não foi desenhado");
+        assert!(
+            !left.intersects(right),
+            "os cartões se sobrepõem: esquerdo {left:?}, direito {right:?}"
+        );
+        assert!(
+            (right.left() - (left.right() + 24.0)).abs() <= 1.0,
+            "gutter entre os cartões não é 24 px: {} -> {}",
+            left.right(),
+            right.left()
+        );
+        assert!(
+            left.width() > content_width * 0.4 && right.width() > content_width * 0.4,
+            "uma coluna ficou estreita demais: {} / {}",
+            left.width(),
+            right.width()
+        );
+
+        // --- the firmware note, whole, inside the left card.
+        let (note_text, note_rect) = texts
+            .iter()
+            .find(|(text, _)| text.starts_with("o modelo não publica uma leitura de versão"))
+            .expect("a nota do firmware não foi pintada");
+        assert!(
+            note_text.contains("nenhuma foi provada na bancada"),
+            "a nota saiu truncada: {note_text:?}"
+        );
+        assert!(
+            left.contains_rect(*note_rect),
+            "a nota {note_rect:?} escapa do cartão esquerdo {left:?}"
+        );
+
+        // --- the zebra band and the action column reach the card's right edge.
+        let p = app.theme.palette;
+        let stripe_right = rects
+            .iter()
+            .filter(|r| {
+                r.fill == p.surface_sunken && r.radius == 2 && r.rect.width() > content_width * 0.3
+            })
+            .map(|r| r.rect.right())
+            .fold(f32::MIN, f32::max);
+        assert!(
+            stripe_right.is_finite(),
+            "o fundo zebrado da tabela não foi pintado"
+        );
+        assert!(
+            (content_width - stripe_right - 22.0).abs() <= 2.0,
+            "a faixa zebrada termina em {stripe_right:.1}, a {:.1} px da borda",
+            content_width - stripe_right
+        );
+        assert!(
+            (probe.action_right - stripe_right).abs() <= 2.5,
+            "a coluna de ação termina em {:.1} e a faixa em {stripe_right:.1}",
+            probe.action_right
+        );
+        assert!(
+            texts.iter().any(|(text, _)| text == "Simular"),
+            "o botão Simular não foi pintado"
+        );
+
+        // --- the two startup switches end at the same x.
+        assert!(
+            probe.switch_right[0] > content_width * 0.5 && probe.switch_right[1] > content_width / 2.0,
+            "os switches do cartão direito não foram medidos: {:?}",
+            probe.switch_right
+        );
+        assert!(
+            (probe.switch_right[0] - probe.switch_right[1]).abs() <= 0.5,
+            "as bordas direitas dos switches diferem: {:.1} vs {:.1}",
+            probe.switch_right[0],
+            probe.switch_right[1]
+        );
     }
 }

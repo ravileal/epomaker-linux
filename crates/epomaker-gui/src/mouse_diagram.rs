@@ -249,50 +249,89 @@ impl MouseDiagramModel {
     }
 
     /// The hotspot rectangle inside the body, in screen points.
+    ///
+    /// The five standard buttons sit on the top half; every extra button gets a
+    /// slot in the bottom band, its width distributed over the available body
+    /// width. When the band cannot give each extra the minimum readable width
+    /// in one row, the extras wrap into two rows instead of piling on top of
+    /// each other (the old fixed 44 px + clamp hid the tenth button under the
+    /// eleventh).
     pub fn hotspot_rect(&self, part: MousePart, body: Rect) -> Rect {
         let mid = body.center().x;
         let top = body.top() + 8.0;
-        let bottom = body.bottom() - 8.0;
         let inset = 8.0;
+        // The wheel keeps a body big enough for its own label; the sides stop
+        // short of it, so the three never intersect.
+        const WHEEL_HALF: f32 = 24.0;
+        const SIDE_GAP: f32 = 4.0;
         match part {
             MousePart::Left => Rect::from_min_max(
                 Pos2::new(body.left() + inset, top),
-                Pos2::new(mid - 4.0, top + 64.0),
+                Pos2::new(mid - WHEEL_HALF - SIDE_GAP, top + 56.0),
             ),
             MousePart::Right => Rect::from_min_max(
-                Pos2::new(mid + 4.0, top),
-                Pos2::new(body.right() - inset, top + 64.0),
+                Pos2::new(mid + WHEEL_HALF + SIDE_GAP, top),
+                Pos2::new(body.right() - inset, top + 56.0),
             ),
             MousePart::Wheel => Rect::from_min_max(
-                Pos2::new(mid - 10.0, top),
-                Pos2::new(mid + 10.0, top + 48.0),
+                Pos2::new(mid - WHEEL_HALF, top),
+                Pos2::new(mid + WHEEL_HALF, top + 48.0),
             ),
             MousePart::Back => Rect::from_min_max(
-                Pos2::new(body.left() + inset, top + 76.0),
-                Pos2::new(body.left() + 62.0, top + 98.0),
+                Pos2::new(body.left() + inset, top + 60.0),
+                Pos2::new(body.left() + 62.0, top + 76.0),
             ),
             MousePart::Forward => Rect::from_min_max(
-                Pos2::new(body.left() + inset, top + 106.0),
-                Pos2::new(body.left() + 62.0, top + 128.0),
+                Pos2::new(body.left() + inset, top + 80.0),
+                Pos2::new(body.left() + 62.0, top + 96.0),
             ),
-            MousePart::Extra(index) => {
-                let extras: Vec<MousePart> = self
-                    .buttons
-                    .iter()
-                    .copied()
-                    .filter(|part| matches!(part, MousePart::Extra(_)))
-                    .collect();
-                let position = extras
-                    .iter()
-                    .position(|part| *part == MousePart::Extra(index))
-                    .unwrap_or(0);
-                let width = 44.0;
-                let gap = 4.0;
-                let x = body.left() + inset + position as f32 * (width + gap);
-                let x = x.min(body.right() - inset - width).max(body.left() + inset);
-                Rect::from_min_max(Pos2::new(x, bottom - 24.0), Pos2::new(x + width, bottom))
-            }
+            MousePart::Extra(index) => self.extra_hotspot(index, body),
         }
+    }
+
+    /// One extra-button slot, in the bottom band and laid out across the body.
+    pub fn extra_hotspot(&self, index: u8, body: Rect) -> Rect {
+        const INSET: f32 = 8.0;
+        const GAP: f32 = 4.0;
+        const MIN_WIDTH: f32 = 24.0;
+        const ROW_HEIGHT: f32 = 22.0;
+        const ROW_GAP: f32 = 2.0;
+        let extras: Vec<MousePart> = self
+            .buttons
+            .iter()
+            .copied()
+            .filter(|part| matches!(part, MousePart::Extra(_)))
+            .collect();
+        let position = extras
+            .iter()
+            .position(|part| *part == MousePart::Extra(index))
+            .unwrap_or(0);
+        let left = body.left() + INSET;
+        let available = (body.right() - INSET - left).max(MIN_WIDTH);
+        let count = extras.len().max(1);
+        let single_row_width = (available - GAP * (count - 1) as f32) / count as f32;
+        let per_row = if single_row_width >= MIN_WIDTH {
+            count
+        } else {
+            count.div_ceil(2)
+        };
+        let rows = count.div_ceil(per_row);
+        let total_height = rows as f32 * ROW_HEIGHT + (rows.saturating_sub(1)) as f32 * ROW_GAP;
+        let mut y = body.bottom() - INSET - total_height;
+        for row in 0..rows {
+            let start = row * per_row;
+            let row_count = per_row.min(count - start);
+            let width = (available - GAP * (row_count - 1) as f32) / row_count as f32;
+            if (start..start + row_count).contains(&position) {
+                let x = left + (position - start) as f32 * (width + GAP);
+                return Rect::from_min_size(Pos2::new(x, y), Vec2::new(width, ROW_HEIGHT));
+            }
+            y += ROW_HEIGHT + ROW_GAP;
+        }
+        Rect::from_min_size(
+            Pos2::new(left, body.bottom() - INSET - ROW_HEIGHT),
+            Vec2::new(available, ROW_HEIGHT),
+        )
     }
 }
 
@@ -370,13 +409,9 @@ pub fn show(
         ],
         Stroke::new(1.0_f32, p.border),
     );
-    painter.text(
-        Pos2::new(body.left() + 16.0, body.bottom() - 44.0),
-        Align2::LEFT_CENTER,
-        model.reason.clone(),
-        FontId::new(8.0, FontFamily::Proportional),
-        p.text_faint,
-    );
+    // The model reason is drawn once, below the diagram, by `mouse_page`.
+    // Painting it again at 8 px inside the body crossed the extra hotspots and
+    // the wizard button.
 
     let mut clicked = None;
     for part in &model.buttons {
@@ -711,6 +746,84 @@ mod tests {
         let fallback = MouseDiagramModel::from_count(None);
         assert_eq!(fallback.button_count(), 5);
         assert!(fallback.reason.contains("cinco botões padrão"));
+    }
+
+    #[test]
+    fn no_two_hotspots_intersect_at_any_body_width() {
+        for count in [3_u8, 5, 7, 9, 11, 12, 13, 16] {
+            let model = MouseDiagramModel::from_count(Some(count));
+            for width in [196.0_f32, 220.0, 276.0] {
+                let body = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(width, 160.0));
+                let rects: Vec<(MousePart, Rect)> = model
+                    .buttons
+                    .iter()
+                    .map(|part| (*part, model.hotspot_rect(*part, body)))
+                    .collect();
+                for (index, (part, rect)) in rects.iter().enumerate() {
+                    assert!(
+                        body.contains_rect(*rect),
+                        "{part:?} fora do corpo de {width} px"
+                    );
+                    for (other, other_rect) in &rects[index + 1..] {
+                        assert!(
+                            !rect.intersects(*other_rect),
+                            "{part:?} cruza {other:?} no corpo de {width} px"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_extra_button_from_five_to_twelve_has_its_own_slot() {
+        let model = MouseDiagramModel::from_count(Some(13));
+        let body = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(220.0, 160.0));
+        let mut seen: Vec<Rect> = Vec::new();
+        for index in 5..=12_u8 {
+            let part = MousePart::Extra(index);
+            assert!(model.contains(part), "botão {index} ausente do modelo");
+            let rect = model.hotspot_rect(part, body);
+            assert!(
+                rect.width() >= 24.0 && rect.height() >= 20.0,
+                "botão {index} sem largura legível: {rect:?}"
+            );
+            assert!(
+                !seen.iter().any(|other| other.intersects(rect)),
+                "botão {index} divide a área com outro hotspot"
+            );
+            seen.push(rect);
+        }
+        // The tenth button used to be clamped under the eleventh.
+        assert_ne!(
+            model.hotspot_rect(MousePart::Extra(10), body),
+            model.hotspot_rect(MousePart::Extra(11), body)
+        );
+    }
+
+    #[test]
+    fn the_wheel_hotspot_fits_its_own_label() {
+        let model = MouseDiagramModel::from_count(Some(5));
+        let body = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(196.0, 160.0));
+        let wheel = model.hotspot_rect(MousePart::Wheel, body);
+        assert!(wheel.width() >= 40.0, "roda estreita demais: {wheel:?}");
+    }
+
+    #[test]
+    fn the_reason_is_painted_once_below_the_diagram() {
+        let source = include_str!("mouse_diagram.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        let show = source
+            .split("pub fn show(")
+            .nth(1)
+            .and_then(|rest| rest.split("/// The press-a-button wizard").next())
+            .unwrap_or("");
+        assert!(
+            !show.contains("model.reason"),
+            "model.reason ainda é pintado dentro do corpo do mouse"
+        );
     }
 
     #[test]

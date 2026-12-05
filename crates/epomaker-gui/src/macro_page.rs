@@ -492,6 +492,29 @@ impl Default for MacroPage {
     }
 }
 
+/// Card de estado vazio para as abas atrás do switch "avançado": título,
+/// explicação e o botão que liga o switch. Devolve `true` no clique.
+pub(crate) fn advanced_gate_card(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    title: &str,
+    explanation: &str,
+) -> bool {
+    let mut enable = false;
+    widgets::card(ui, theme, title, None, |ui| {
+        ui.label(
+            RichText::new(explanation)
+                .size(theme.type_scale.small)
+                .color(theme.palette.text_muted),
+        );
+        ui.add_space(theme.spacing.sm);
+        if ui.button("Ligar avançado").clicked() {
+            enable = true;
+        }
+    });
+    enable
+}
+
 impl GuiApp {
     /// A local fixture, never device content: the editor needs something to
     /// show when no board is attached.
@@ -1117,6 +1140,11 @@ impl GuiApp {
         }
         self.pages.macro_page.macro_source = Some(Source::Device);
     }
+    /// CTA de estado vazio das abas Macro e Fn: liga o switch "avançado".
+    /// Fica numa função só para o teste afirmar o antes/depois do estado.
+    pub(crate) fn enable_advanced(&mut self) {
+        self.advanced = true;
+    }
     pub(crate) fn macro_tab(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let p = theme.palette;
@@ -1158,6 +1186,23 @@ impl GuiApp {
         // como o gravador: o par press/release entra assim que a tecla desce.
         self.poll_macro_step_capture(ui);
         let debug = crate::debug::enabled();
+        // Estado vazio: um cartão com título, explicação e o CTA que liga o
+        // switch. Nada de parágrafo solto no topo de 600 px de vazio.
+        if !self.advanced {
+            if advanced_gate_card(
+                ui,
+                &theme,
+                "Macros",
+                "A lista vem da placa; abrir um item mostra o texto no formato de edição \
+                 (pressionar, soltar, espera), com a sintaxe e o limite de tamanho conferidos \
+                 antes de qualquer oferta de salvar. Ler, criar, editar e apagar ficam atrás do \
+                 switch \"avançado\".",
+            ) {
+                self.enable_advanced();
+            }
+            return;
+        }
+
         ui.label(
             RichText::new(if debug {
                 "Lista lida por GET_MACRO 0x8B; abrir um slot mostra o texto no formato do \
@@ -1172,19 +1217,6 @@ impl GuiApp {
             .color(p.text_muted),
         );
         ui.add_space(4.0);
-
-        if !self.advanced {
-            ui.label(
-                RichText::new(
-                    "Esta aba está atrás do switch \"avançado\": marque-o no topo para ler, \
-                     editar ou apagar. Sem ele, só a explicação aparece.",
-                )
-                .small()
-                .color(p.warn),
-            );
-            ui.add_space(4.0);
-            return;
-        }
 
         let can_read = self.advanced
             && self.job.is_none()
@@ -1236,7 +1268,7 @@ impl GuiApp {
                 ui.label(
                     RichText::new("modo demonstração: sem a placa conectada, a lista fica vazia")
                         .small()
-                        .color(p.warn),
+                        .color(p.text_muted),
                 );
             }
         });
@@ -1353,7 +1385,7 @@ impl GuiApp {
                     ui.label(
                         RichText::new("rascunho: este texto ainda não está na placa")
                             .small()
-                            .color(p.warn),
+                            .color(p.text_muted),
                     );
                 } else {
                     ui.label(RichText::new("lido da placa").small().color(p.text_muted));
@@ -1500,7 +1532,7 @@ impl GuiApp {
                         "Sem Save, nada vai para a placa: a macro só é gravada quando você confirmar o envio.",
                     )
                     .small()
-                    .color(p.danger),
+                    .color(p.text_muted),
                 );
                 if let Some(reason) = save_reason {
                     ui.label(
@@ -1546,7 +1578,7 @@ impl GuiApp {
                          a gravação não vê mais nada",
                     )
                     .small()
-                    .color(p.warn),
+                    .color(p.text_muted),
                 );
             }
             let mut cancel_capture = false;
@@ -1727,7 +1759,7 @@ impl GuiApp {
                                 "captura em andamento: o texto volta a ser editável quando você parar",
                             )
                             .small()
-                            .color(p.warn),
+                            .color(p.text_muted),
                         );
                         return;
                     }
@@ -2197,7 +2229,7 @@ impl GuiApp {
                 }
             }
             Verdict::Canceled => {
-                ui.label(RichText::new("cancelado; nada foi confirmado").color(p.warn));
+                ui.label(RichText::new("cancelado; nada foi confirmado").color(p.text_muted));
             }
             Verdict::Failed(error) => {
                 ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
@@ -2584,5 +2616,32 @@ mod tests {
         assert_eq!(steps.len(), 4);
         assert_eq!(steps[0].usage, 0x04);
         assert_eq!(steps[0].delay_ms, 90);
+    }
+
+    #[test]
+    fn the_empty_state_cta_turns_the_advanced_switch_on() {
+        let mut app = GuiApp::for_test();
+        assert!(!app.advanced, "o estado inicial é desligado");
+        app.enable_advanced();
+        assert!(app.advanced, "o CTA \"Ligar avançado\" não ligou o switch");
+    }
+
+    #[test]
+    fn the_gate_card_is_the_empty_state_not_loose_text() {
+        let source = include_str!("macro_page.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        let tab = source
+            .split("pub(crate) fn macro_tab(")
+            .nth(1)
+            .and_then(|rest| rest.split("let can_read = self.advanced").next())
+            .unwrap_or("");
+        assert!(tab.contains("advanced_gate_card("), "cartão do CTA ausente");
+        assert!(tab.contains("\"Ligar avançado\"") || source.contains("\"Ligar avançado\""));
+        assert!(
+            !tab.contains("só a explicação aparece"),
+            "o texto solto do estado vazio voltou"
+        );
     }
 }

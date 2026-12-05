@@ -412,7 +412,7 @@ pub(crate) fn draw(
 ) -> MenuSignals {
     let p = theme.palette;
     let mut signals = MenuSignals::default();
-    ui.menu_button("Mais", |ui| {
+    let button = ui.menu_button("Mais  ", |ui| {
         ui.set_min_width(300.0);
         ui.label(
             RichText::new("as ações que ficavam espalhadas pelas abas")
@@ -555,6 +555,21 @@ pub(crate) fn draw(
             signals.quit = true;
         }
     });
+    // A caret, not a second tab: the glyph box that "▾" produced in the
+    // shipped face looked like a missing character, so it is drawn.
+    let caret = egui::pos2(
+        button.response.rect.right() - 9.0,
+        button.response.rect.center().y,
+    );
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![
+            caret + egui::vec2(-4.0, -2.0),
+            caret + egui::vec2(4.0, -2.0),
+            caret + egui::vec2(0.0, 3.0),
+        ],
+        p.text_muted,
+        egui::Stroke::NONE,
+    ));
     signals
 }
 

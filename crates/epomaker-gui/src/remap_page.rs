@@ -910,6 +910,32 @@ impl RemapPage {
     }
 }
 
+/// CTA de Recuo/Remapeamento sem mouse: um cartão diz o que falta e leva à aba
+/// Mouse com a fixture CH585. Devolve `true` no clique.
+pub(crate) fn mouse_fixture_card(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    detail: Option<&str>,
+) -> bool {
+    let mut open = false;
+    widgets::card(ui, theme, "Esta tela precisa de um mouse CH585", None, |ui| {
+        ui.label(
+            RichText::new(detail.unwrap_or(
+                "O recuo por arma e o remapeamento de botões são do mouse CH585. Abra a aba \
+                 Mouse com a fixture CH585: nada é lido da placa e toda escrita continua \
+                 simulação.",
+            ))
+            .size(theme.type_scale.small)
+            .color(theme.palette.text_muted),
+        );
+        ui.add_space(theme.spacing.sm);
+        if ui.button("Abrir Mouse (fixture CH585)").clicked() {
+            open = true;
+        }
+    });
+    open
+}
+
 impl GuiApp {
     pub(crate) fn ensure_remap_view(&mut self) {
         if self.pages.remap.map.is_some() {
@@ -1345,6 +1371,13 @@ impl GuiApp {
         }
     }
 
+    /// CTA de Recuo/Remapeamento: abre a aba Mouse e carrega a fixture CH585.
+    /// A transição fica num método só para o teste medir antes/depois.
+    pub(crate) fn open_mouse_fixture(&mut self) {
+        self.tab = Tab::Mouse;
+        self.enter_mouse_demo();
+    }
+
     /// The tab body.
     pub(crate) fn remap_tab(&mut self, ui: &mut egui::Ui) {
         // The CH585 fixture fills the page when the tab is opened in demo mode.
@@ -1369,23 +1402,22 @@ impl GuiApp {
         ui.add_space(6.0);
 
         let Some(board) = self.board() else {
-            ui.label(
-                RichText::new(
-                    "Nenhum mouse selecionado. Esta tela só existe para um CH585 que o catálogo \
-                     resolve como mouse; sem ele, não há 16 botões para listar.",
-                )
-                .color(p.text_muted),
-            );
+            if mouse_fixture_card(ui, &theme, None) {
+                self.open_mouse_fixture();
+            }
             return;
         };
         if !board.is_mouse() {
-            ui.label(
-                RichText::new(
-                    "A placa selecionada não é um mouse CH585: não há botões de mouse para \
-                     remapear. Selecione um mouse (ou a fixture CH585) no seletor de dispositivo.",
-                )
-                .color(p.warn),
+            let detail = format!(
+                "{} ({}) está selecionado e o catálogo não o resolve como mouse CH585, então \
+                 não há 16 botões para remapear. Abra a aba Mouse com a fixture CH585: nada é \
+                 lido da placa e toda escrita continua simulação.",
+                board.model,
+                board.usb()
             );
+            if mouse_fixture_card(ui, &theme, Some(&detail)) {
+                self.open_mouse_fixture();
+            }
             return;
         }
 
@@ -1823,7 +1855,7 @@ impl GuiApp {
                 ui.label(
                     RichText::new(click_assist::recoil_pointer_note(crate::debug::enabled()))
                         .size(theme.type_scale.small)
-                        .color(p.warn),
+                        .color(p.text_muted),
                 );
             });
 
@@ -2079,7 +2111,7 @@ impl GuiApp {
                     );
                 }
                 Verdict::Canceled => {
-                    ui.label(RichText::new("cancelado; nada foi confirmado").color(p.warn));
+                    ui.label(RichText::new("cancelado; nada foi confirmado").color(p.text_muted));
                 }
                 Verdict::Failed(error) => {
                     ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
@@ -2092,6 +2124,48 @@ impl GuiApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_mouse_cta_moves_from_the_empty_state_to_the_fixture() {
+        let mut app = GuiApp::for_test();
+        app.tab = Tab::Recoil;
+        // ANTES: sem mouse, sem fixture CH585, nenhum mapa.
+        assert_ne!(app.tab, Tab::Mouse);
+        assert!(!matches!(app.selection, Some(Selection::MouseDemo)));
+        assert!(app.pages.mouse.mouse_view.is_none());
+        assert!(app.pages.remap.drafts.is_none());
+        // CTA: abre Mouse e carrega a fixture CH585.
+        app.open_mouse_fixture();
+        // DEPOIS: aba Mouse, fixture carregada, escrita em simulação.
+        assert_eq!(app.tab, Tab::Mouse);
+        assert!(matches!(app.selection, Some(Selection::MouseDemo)));
+        assert!(app.is_demo());
+        let view = app.pages.mouse.mouse_view.as_ref().expect("fixture");
+        assert_eq!(view.source, Source::Capture);
+        assert!(app.dry_run, "a fixture não pode liberar escrita real");
+    }
+
+    #[test]
+    fn the_empty_states_do_not_send_the_operator_to_a_missing_selector() {
+        let remap = include_str!("remap_page.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        assert!(!remap.contains("seletor de dispositivo"), "beco sem saída");
+        assert!(
+            remap.contains("Abrir Mouse (fixture CH585)"),
+            "CTA da fixture ausente"
+        );
+        let recoil = include_str!("recoil_page.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        assert!(!recoil.contains("seletor de dispositivo"), "beco sem saída");
+        assert!(
+            recoil.contains("mouse_fixture_card("),
+            "Recuo não usa o cartão com CTA"
+        );
+    }
 
     #[test]
     fn the_function_selector_lists_the_buttons_that_already_use_it() {

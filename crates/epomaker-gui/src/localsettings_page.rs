@@ -96,6 +96,17 @@ pub(crate) fn delete_confirmed(armed: Option<u32>, id: u32) -> bool {
     armed == Some(id)
 }
 
+/// One cell of the local-file list pinned to `width`: the zebra stripe then
+/// reaches the card's inner edge even when the row's text is short.
+fn table_cell(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
+    let width = width.max(1.0);
+    ui.vertical(|ui| {
+        ui.set_min_width(width);
+        ui.set_max_width(width);
+        add(ui);
+    });
+}
+
 impl LocalSettingsPage {
     /// The page's one entry point, same swap as the other page modules: the
     /// existing `impl GuiApp` body sees `self.pages.localsettings`, and the
@@ -1162,63 +1173,91 @@ impl GuiApp {
                     );
                     return;
                 }
+                let avail = ui.available_width();
+                let spacing = 20.0;
+                // 24 px até a borda do card: a tabela para 12 px antes da área
+                // interna (que já tem 12 px de padding), a mesma margem útil da
+                // tabela de Ajustes.
+                let table_width = (avail - 12.0).max(160.0 + spacing * 3.0);
+                let inner = (table_width - spacing * 3.0).max(160.0);
+                let name_w = inner * 0.42;
+                let format_w = inner * 0.18;
+                let size_w = inner * 0.14;
+                let modified_w = (inner - name_w - format_w - size_w).max(60.0);
                 egui::Grid::new("locais-lista")
                     .num_columns(4)
                     .striped(true)
-                    .spacing([20.0, 6.0])
+                    .spacing([spacing, 6.0])
                     .show(ui, |ui| {
-                        for column in ["Arquivo", "Formato", "Tamanho", "Modificado"] {
-                            ui.label(
-                                RichText::new(column)
-                                    .size(theme.type_scale.micro)
-                                    .color(p.text_muted),
-                            );
+                        for (column, width) in [
+                            ("Arquivo", name_w),
+                            ("Formato", format_w),
+                            ("Tamanho", size_w),
+                            ("Modificado", modified_w),
+                        ] {
+                            table_cell(ui, width, |ui| {
+                                ui.label(
+                                    RichText::new(column)
+                                        .size(theme.type_scale.micro)
+                                        .color(p.text_muted),
+                                );
+                            });
                         }
                         ui.end_row();
                         for file in &page.files {
                             let selected = page.selected.as_ref() == Some(&file.path);
-                            if ui
-                                .selectable_label(selected, RichText::new(file.name()).monospace())
-                                .clicked()
-                            {
-                                pick = Some(file.path.clone());
-                            }
-                            ui.label(
-                                RichText::new(file.format.short_pt())
-                                    .size(theme.type_scale.small)
-                                    .color(if file.format == BackupFormat::Unknown {
-                                        p.warn
-                                    } else {
-                                        p.text_muted
-                                    }),
-                            );
-                            ui.label(
-                                RichText::new(format!("{} KB", (file.bytes + 1023) / 1024))
-                                    .size(theme.type_scale.small)
-                                    .color(p.text_muted),
-                            );
-                            ui.label(
-                                RichText::new(localstore::modified_label(file.modified))
-                                    .size(theme.type_scale.small)
-                                    .color(p.text_muted),
-                            );
+                            table_cell(ui, name_w, |ui| {
+                                if ui
+                                    .selectable_label(
+                                        selected,
+                                        RichText::new(file.name()).monospace(),
+                                    )
+                                    .clicked()
+                                {
+                                    pick = Some(file.path.clone());
+                                }
+                            });
+                            table_cell(ui, format_w, |ui| {
+                                ui.label(
+                                    RichText::new(file.format.short_pt())
+                                        .size(theme.type_scale.small)
+                                        .color(if file.format == BackupFormat::Unknown {
+                                            p.warn
+                                        } else {
+                                            p.text_muted
+                                        }),
+                                );
+                            });
+                            table_cell(ui, size_w, |ui| {
+                                ui.label(
+                                    RichText::new(format!("{} KB", (file.bytes + 1023) / 1024))
+                                        .size(theme.type_scale.small)
+                                        .color(p.text_muted),
+                                );
+                            });
+                            table_cell(ui, modified_w, |ui| {
+                                ui.label(
+                                    RichText::new(localstore::modified_label(file.modified))
+                                        .size(theme.type_scale.small)
+                                        .color(p.text_muted),
+                                );
+                            });
                             ui.end_row();
                         }
                     });
-            },
-        );
-        if let Some(path) = pick {
-            page.select(path);
-        }
-
-        if let Some(file) = page.selected_file().cloned() {
-            ui.add_space(theme.spacing.md);
-            widgets::card(
-                ui,
-                &theme,
-                "Arquivo selecionado",
-                Some(&file.path.display().to_string()),
-                |ui| {
+                // O detalhe do arquivo selecionado fica no mesmo card da
+                // lista: o card separado empurrava a ação de exportar para
+                // baixo do rodapé.
+                if let Some(file) = page.selected_file() {
+                    ui.add_space(theme.spacing.sm);
+                    ui.separator();
+                    ui.add_space(theme.spacing.xs);
+                    ui.label(
+                        RichText::new(file.path.display().to_string())
+                            .monospace()
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                    );
                     ui.label(
                         RichText::new(file.format.label_pt())
                             .size(theme.type_scale.small)
@@ -1231,9 +1270,14 @@ impl GuiApp {
                                 .color(if page.detail_ok { p.text_muted } else { p.danger }),
                         );
                     }
-                },
-            );
+                }
+            },
+        );
+        if let Some(path) = pick {
+            page.select(path);
+        }
 
+        if let Some(file) = page.selected_file().cloned() {
             ui.add_space(theme.spacing.md);
             widgets::card(
                 ui,
@@ -1280,6 +1324,9 @@ impl GuiApp {
                     {
                         page.export_selected();
                     }
+                    // A linha de ação inteira fica acima do rodapé do card:
+                    // o botão não é o último pixel antes da borda.
+                    ui.add_space(theme.spacing.sm);
                 },
             );
 
@@ -1618,5 +1665,147 @@ mod tests {
         // Armado para o 7: só o 7 passa; outro id não.
         assert!(delete_confirmed(Some(7), 7));
         assert!(!delete_confirmed(Some(7), 8));
+    }
+}
+
+/// Layout proofs for the local-file band: the page paints itself in a real egui
+/// context and the test reads the stripe and the export card back.
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[derive(Clone, Copy)]
+    struct PaintedRect {
+        rect: Rect,
+        fill: Color32,
+        stroke: Color32,
+        stroke_width: f32,
+        radius: u8,
+    }
+
+    fn collect(
+        shape: &egui::Shape,
+        texts: &mut Vec<(String, Rect)>,
+        rects: &mut Vec<PaintedRect>,
+    ) {
+        match shape {
+            egui::Shape::Text(text) => texts.push((
+                text.galley.text().to_string(),
+                Rect::from_min_size(text.pos, text.galley.size()),
+            )),
+            egui::Shape::Rect(rect) => rects.push(PaintedRect {
+                rect: rect.rect,
+                fill: rect.fill,
+                stroke: rect.stroke.color,
+                stroke_width: rect.stroke.width,
+                radius: rect.corner_radius.nw,
+            }),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect(shape, texts, rects);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn paint(
+        app: &mut GuiApp,
+        width: f32,
+        mut build: impl FnMut(&mut GuiApp, &mut egui::Ui),
+    ) -> (Vec<(String, Rect)>, Vec<PaintedRect>) {
+        let ctx = egui::Context::default();
+        app.theme.install(&ctx);
+        let mut texts = Vec::new();
+        let mut rects = Vec::new();
+        for _ in 0..2 {
+            ctx.begin_pass(egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(width, 960.0),
+                )),
+                ..Default::default()
+            });
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(&ctx, |ui| build(app, ui));
+            let output = ctx.end_pass();
+            texts.clear();
+            rects.clear();
+            for clipped in &output.shapes {
+                collect(&clipped.shape, &mut texts, &mut rects);
+            }
+        }
+        (texts, rects)
+    }
+
+    #[test]
+    fn the_file_band_reaches_the_card_edge_and_the_export_button_keeps_bottom_padding() {
+        let dir = std::env::temp_dir().join(format!(
+            "epomaker-gui-local-layout-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("3151-5030-1.json"), "{}").unwrap();
+
+        let mut app = GuiApp::for_test();
+        app.debug = false;
+        app.pages.localsettings.dir = dir.display().to_string();
+        app.pages.localsettings.schemas_loaded = true;
+        app.pages.localsettings.refresh();
+        assert!(app.pages.localsettings.selected.is_some());
+
+        let content_width = 1136.0;
+        let (texts, rects) = paint(&mut app, content_width, |app, ui| app.localsettings_tab(ui));
+        let p = app.theme.palette;
+
+        // --- the zebra band reaches the card's inner edge (12 px padding).
+        let stripe_right = rects
+            .iter()
+            .filter(|r| {
+                r.fill == p.surface_sunken && r.radius == 2 && r.rect.width() > content_width * 0.2
+            })
+            .map(|r| r.rect.right())
+            .fold(f32::MIN, f32::max);
+        assert!(
+            stripe_right.is_finite(),
+            "a faixa zebrada da lista não foi pintada"
+        );
+        assert!(
+            (content_width - stripe_right - 22.0).abs() <= 3.0,
+            "a faixa termina em {stripe_right:.1}, a {:.1} px da borda útil",
+            content_width - stripe_right
+        );
+
+        // --- the export action row sits above the card's bottom border.
+        let (_, button_rect) = texts
+            .iter()
+            .find(|(text, _)| text == "Exportar (cria arquivo novo)")
+            .expect("o botão de exportar não foi pintado");
+        let export_card = rects
+            .iter()
+            .filter(|r| {
+                r.fill == p.surface
+                    && r.stroke_width > 0.0
+                    && r.stroke == p.border
+                    && r.radius >= 8
+                    && r.rect.width() > content_width * 0.5
+                    && r.rect.contains(button_rect.center())
+            })
+            .max_by(|a, b| {
+                a.rect
+                    .height()
+                    .partial_cmp(&b.rect.height())
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .expect("o card Exportar cópia não foi pintado");
+        assert!(
+            export_card.rect.bottom() - button_rect.bottom() >= 20.0,
+            "o botão de exportar fica a {:.1} px da borda inferior do card",
+            export_card.rect.bottom() - button_rect.bottom()
+        );
+
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

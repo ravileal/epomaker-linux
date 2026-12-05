@@ -39,6 +39,22 @@ impl Default for AboutPage {
     }
 }
 
+/// A paragraph of prose capped at ~760 px (≈ 75 characters at the body size),
+/// so the About page does not run a 1000+ px line across the card.
+pub(crate) fn prose(ui: &mut egui::Ui, text: impl Into<String>, size: f32, color: Color32) {
+    let width = ui.available_width().min(760.0);
+    ui.allocate_ui_with_layout(
+        Vec2::new(width.max(1.0), 0.0),
+        Layout::top_down(Align::Min),
+        |ui| {
+            ui.set_max_width(760.0);
+            ui.add(
+                egui::Label::new(RichText::new(text.into()).size(size).color(color)).wrap(),
+            );
+        },
+    );
+}
+
 impl GuiApp {
     /// Sobre: version, stack, the fonts, what is proven and what is not.
     pub(crate) fn about_tab(&mut self, ui: &mut egui::Ui) {
@@ -57,15 +73,14 @@ impl GuiApp {
             "EPOMAKER para Linux",
             Some(&format!("versão {}", env!("CARGO_PKG_VERSION"))),
             |ui| {
-                ui.label(
-                    RichText::new(
-                        "Configurador desktop para as placas que este app já sabe endereçar, \
-                         construído só sobre os caminhos provados no hardware. O que não foi \
-                         provado aparece marcado e atrás do switch \"avançado\", nunca \
-                         escondido.",
-                    )
-                    .size(theme.type_scale.body)
-                    .color(p.text),
+                prose(
+                    ui,
+                    "Configurador desktop para as placas que este app já sabe endereçar, \
+                     construído só sobre os caminhos provados no hardware. O que não foi \
+                     provado aparece marcado e atrás do switch \"avançado\", nunca \
+                     escondido.",
+                    theme.type_scale.body,
+                    p.text,
                 );
                 ui.add_space(theme.spacing.md);
                 egui::Grid::new("sobre-stack")
@@ -105,10 +120,11 @@ impl GuiApp {
                             ui.end_row();
                         }
                     });
-                ui.label(
-                    RichText::new(crate::settings_page::FIRMWARE_ABSENT_REASON)
-                        .size(theme.type_scale.micro)
-                        .color(p.text_muted),
+                prose(
+                    ui,
+                    crate::settings_page::FIRMWARE_ABSENT_REASON,
+                    theme.type_scale.micro,
+                    p.text_muted,
                 );
             },
         );
@@ -139,11 +155,7 @@ impl GuiApp {
                     } else {
                         reason
                     };
-                    ui.label(
-                        RichText::new(reason)
-                            .size(theme.type_scale.small)
-                            .color(p.text_muted),
-                    );
+                    prose(ui, reason, theme.type_scale.small, p.text_muted);
                     ui.add_space(theme.spacing.sm);
                 }
             },
@@ -383,16 +395,18 @@ impl GuiApp {
                         ui.add_space(4.0);
                     }
                 }
-                ui.label(
-                    RichText::new(crate::sysmenu::factory_reset_refused(debug))
-                        .size(theme.type_scale.micro)
-                        .color(p.warn),
+                prose(
+                    ui,
+                    crate::sysmenu::factory_reset_refused(debug),
+                    theme.type_scale.micro,
+                    p.warn,
                 );
                 ui.add_space(4.0);
-                ui.label(
-                    RichText::new(crate::sysmenu::safe_reset_path(debug))
-                        .size(theme.type_scale.micro)
-                        .color(p.text_muted),
+                prose(
+                    ui,
+                    crate::sysmenu::safe_reset_path(debug),
+                    theme.type_scale.micro,
+                    p.text_muted,
                 );
                 ui.add_space(theme.spacing.sm);
                 if ui
@@ -467,5 +481,71 @@ mod tests {
             "não publicado pelo modelo"
         );
         assert!(crate::settings_page::FIRMWARE_ABSENT_REASON.contains("nenhuma foi provada"));
+    }
+}
+
+/// The About paragraphs are prose, not headlines: the test measures the painted
+/// galley and fails if a line runs wider than the 760 px measure.
+#[cfg(test)]
+mod measure_tests {
+    use super::*;
+
+    fn collect(shape: &egui::Shape, out: &mut Vec<(String, Rect)>) {
+        match shape {
+            egui::Shape::Text(text) => out.push((
+                text.galley.text().to_string(),
+                Rect::from_min_size(text.pos, text.galley.size()),
+            )),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn painted(app: &mut GuiApp, width: f32) -> Vec<(String, Rect)> {
+        let ctx = egui::Context::default();
+        app.theme.install(&ctx);
+        let mut texts = Vec::new();
+        for _ in 0..2 {
+            ctx.begin_pass(egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(width, 960.0),
+                )),
+                ..Default::default()
+            });
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(&ctx, |ui| app.about_tab(ui));
+            let output = ctx.end_pass();
+            texts.clear();
+            for clipped in &output.shapes {
+                collect(&clipped.shape, &mut texts);
+            }
+        }
+        texts
+    }
+
+    #[test]
+    fn the_about_paragraphs_keep_a_760_px_measure() {
+        let mut app = GuiApp::for_test();
+        app.debug = false;
+        let texts = painted(&mut app, 1136.0);
+        let (text, rect) = texts
+            .iter()
+            .find(|(text, _)| text.starts_with("Configurador desktop para as placas"))
+            .expect("o parágrafo de abertura não foi pintado");
+        assert!(
+            text.contains("nunca escondido"),
+            "o parágrafo saiu incompleto: {text:?}"
+        );
+        assert!(
+            rect.width() <= 760.5,
+            "o parágrafo mede {:.1} px, acima do limite de 760",
+            rect.width()
+        );
     }
 }

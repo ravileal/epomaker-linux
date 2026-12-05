@@ -39,7 +39,6 @@ impl MouseTestPage {
         self.page.ui(
             ui,
             ctx,
-            "Teste de mouse",
             "Mexa o mouse e clique num botão: a página mostra o eixo ou o botão, o código evdev, \
              o valor, o perfil selecionado e o instante do kernel. Sem mouse presente, o estado \
              vazio diz o que falta — nenhum evento é inventado.",
@@ -153,7 +152,7 @@ fn pointer_header(ui: &mut egui::Ui, ctx: &RawTestContext) {
             ui.label(
                 RichText::new("(rascunho local: a placa ainda não respondeu os dois campos)")
                     .size(theme.type_scale.micro)
-                    .color(p.warn),
+                    .color(p.text_muted),
             );
         }
     });

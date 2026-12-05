@@ -51,9 +51,9 @@
 //! top at the original's width (about 835 px in 1440×960), a divider, then
 //! `Light Effect` (the 5×4 vendor grid) on the left and `Light Edit` (colour,
 //! brightness, speed, play mode) on the right, with the one `Confirmar` and the
-//! disabled `AI` badge in the card footer. `Restaurar padrão` sits outside the
-//! card, right-aligned, and the per-key section lives in the `Light Edit` tab.
-//! No scroll at 1440×960.
+//! disabled `AI` badge in the card footer. `Restaurar padrão` sits in its own
+//! right-aligned row inside the card, and the per-key section lives in the
+//! `Light Edit` tab. No scroll at 1440×960.
 
 #[allow(unused_imports)]
 use crate::prelude::*;
@@ -390,7 +390,7 @@ fn effect_label_job(
 /// usam SÓ o rótulo do original (`Light Effect`, `Light Edit`): antes havia
 /// "Efeito de luz" com "Light Effect" como subtítulo, e o título duplicado
 /// empurrava a coluna. `Cor da tecla` mora em `Light Edit`; `Restaurar padrão`
-/// é o link fora do cartão.
+/// é o link no rodapé do cartão.
 pub const LIGHT_TAB_SECTIONS: [&str; 4] = [
     "Light Effect",
     "Light Edit",
@@ -404,6 +404,8 @@ pub const LIGHT_TAB_SECTIONS: [&str; 4] = [
 pub const LIGHT_AI_REASON: &str = "o fornecedor tem um gerador de efeito por AI (Beta) no \
                                    aplicativo dele; esta GUI não tem gerador — o selo não gera \
                                    nada e fica apenas como referência do original";
+/// O rótulo curto do selo desabilitado: não parece o botão mais ativo da tela.
+pub const LIGHT_AI_DISABLED_NOTE: &str = "em breve";
 
 /// Corpo do keycap no esquema escuro do original: amostrado em `#3E3E3E` na
 /// captura (`02-lighting.png`), não a lavagem mint que a primeira versão
@@ -543,17 +545,20 @@ pub enum KeyTouch {
 }
 
 /// Altura do rodapé do cartão: o único `Confirmar` e o selo `AI`, na mesma
-/// linha. `Restaurar padrão` NÃO mora aqui — ele fica fora do cartão, como no
+/// linha. `Restaurar padrão` mora logo abaixo, ainda dentro do cartão, como no
 /// original.
 pub const LIGHT_FOOTER_HEIGHT: f32 = 34.0;
+/// Altura da linha do `Restaurar padrão`, dentro do cartão, abaixo do rodapé.
+pub const LIGHT_RESTORE_HEIGHT: f32 = 26.0;
 /// Vão entre as duas colunas — a divisória vertical cai no meio dele.
 pub const LIGHT_COLUMN_GAP: f32 = 22.0;
 /// Fração da largura útil que `Light Effect` ocupa; o original mede 60:40.
 pub const LIGHT_EFFECT_RATIO: f32 = 0.58;
 /// Altura que as duas colunas precisam: quatro células de 34 px, os vãos e a
 /// coluna direita inteira (cor, dois níveis e modo). O editor por tecla saiu
-/// daqui e vive em `Light Edit`, então a coluna encurtou.
-pub const LIGHT_COLUMNS_MIN_HEIGHT: f32 = 226.0;
+/// daqui e vive em `Light Edit`, então a coluna encurtou; o respiro extra no
+/// pé mantém o select de "Modo de reprodução" acima da divisória do rodapé.
+pub const LIGHT_COLUMNS_MIN_HEIGHT: f32 = 252.0;
 /// Fração da largura útil que o teclado desenhado ocupa. Em 1440×960 a área
 /// útil é 1119 px, então 0,746 × 1119 = 835 px — a largura do teclado do
 /// original (o nosso estava preso em 640 px). A altura sai da proporção do
@@ -582,10 +587,11 @@ pub struct LightingLayout {
     pub right: Rect,
     /// Rodapé do cartão: o único `Confirmar` e o selo `AI`.
     pub actions: Rect,
+    /// A linha do `Restaurar padrão`, abaixo do rodapé e ainda dentro do cartão.
+    pub restore: Rect,
     /// A divisória que separa as colunas do rodapé.
     pub footer_divider_y: f32,
-    /// Onde o cartão termina. `Restaurar padrão` é desenhado ABAIXO daqui,
-    /// fora do cartão, como no original.
+    /// Onde o cartão termina.
     pub bottom: f32,
 }
 
@@ -599,19 +605,23 @@ pub fn lighting_layout(area: Rect) -> LightingLayout {
         .min(area.width());
     let kb_h = (kb_w * keygrid::SVG_HEIGHT / keygrid::SVG_WIDTH).min(area.height() * 0.45);
     // O cartão ocupa a altura que precisa, não a altura toda: abaixo dele a
-    // página ainda tem o `Restaurar padrão` (fora do cartão) e, no modo
-    // diagnóstico, as cartas de protocolo. Numa janela mais baixa ele encolhe.
-    let needed = kb_h + 8.0 + 8.0 + LIGHT_COLUMNS_MIN_HEIGHT + LIGHT_FOOTER_HEIGHT + 8.0;
-    let area = Rect::from_min_size(
-        area.min,
-        Vec2::new(area.width(), area.height().min(needed)),
-    );
+    // página ainda tem as cartas de protocolo do modo diagnóstico. Numa
+    // janela mais baixa ele encolhe.
+    let needed = kb_h
+        + 8.0
+        + 8.0
+        + LIGHT_COLUMNS_MIN_HEIGHT
+        + LIGHT_FOOTER_HEIGHT
+        + LIGHT_RESTORE_HEIGHT
+        + 8.0;
+    let area = Rect::from_min_size(area.min, Vec2::new(area.width(), area.height().min(needed)));
     let keyboard = Rect::from_min_size(
         egui::pos2(area.center().x - kb_w * 0.5, area.top()),
         Vec2::new(kb_w, kb_h),
     );
     let divider_y = keyboard.bottom() + 8.0;
-    let footer_top = (area.bottom() - LIGHT_FOOTER_HEIGHT).max(divider_y + 8.0);
+    let footer_top =
+        (area.bottom() - LIGHT_RESTORE_HEIGHT - LIGHT_FOOTER_HEIGHT).max(divider_y + 8.0);
     let columns = Rect::from_min_max(
         egui::pos2(area.left(), divider_y + 8.0),
         egui::pos2(area.right(), (footer_top - 8.0).max(divider_y + 9.0)),
@@ -627,7 +637,11 @@ pub fn lighting_layout(area: Rect) -> LightingLayout {
     );
     let actions = Rect::from_min_max(
         egui::pos2(area.left(), footer_top),
-        area.max,
+        egui::pos2(area.right(), footer_top + LIGHT_FOOTER_HEIGHT),
+    );
+    let restore = Rect::from_min_max(
+        egui::pos2(area.left() + 24.0, actions.bottom()),
+        egui::pos2(area.right() - 24.0, area.bottom()),
     );
     LightingLayout {
         keyboard,
@@ -635,6 +649,7 @@ pub fn lighting_layout(area: Rect) -> LightingLayout {
         left,
         right,
         actions,
+        restore,
         footer_divider_y: footer_top - 5.0,
         bottom: area.bottom(),
     }
@@ -1776,8 +1791,8 @@ pub fn colour_swatches(ui: &mut egui::Ui, theme: &Theme, rgb: &mut [u8; 3]) -> b
 }
 
 /// A two-choice control with real button chrome, like the original's
-/// `Shining` / `Custom Color`: the selected one is mint with white text, the
-/// other is a sunken grey button. Both use the same width.
+/// `Shining` / `Custom Color`: the selected one is mint with `p.text` ink
+/// (7,4:1), the other is a sunken grey button. Both use the same width.
 pub fn choice_button(
     ui: &mut egui::Ui,
     theme: &Theme,
@@ -1787,7 +1802,7 @@ pub fn choice_button(
 ) -> egui::Response {
     let p = theme.palette;
     let (fill, stroke, ink) = if selected {
-        (p.accent, p.accent, Color32::WHITE)
+        (p.accent, p.accent, p.text)
     } else {
         (p.surface_sunken, p.border, p.text_muted)
     };
@@ -2591,10 +2606,10 @@ impl LightPage {
     /// The `Light` tab: **one** card, the keyboard on top, a divider, then the
     /// official two columns — `Light Effect` (5×4 vendor grid) and `Light Edit`
     /// (cor, brilho, velocidade, modo) — and, inside the card's footer, the
-    /// single `Confirmar` plus the disabled `AI` badge. `Restaurar padrão` is
-    /// drawn outside the card, right-aligned, where the original puts it. The
-    /// geometry comes from [`lighting_layout`], so the 1440×960 fit is testable
-    /// without a window.
+    /// single `Confirmar` plus the disabled `AI` badge. `Restaurar padrão` sits
+    /// in its own right-aligned row at the card's foot, 24 px from the edge.
+    /// The geometry comes from [`lighting_layout`], so the 1440×960 fit is
+    /// testable without a window.
     fn light_tab(
         &mut self,
         ui: &mut egui::Ui,
@@ -2779,15 +2794,15 @@ impl LightPage {
                 ],
                 Stroke::new(1.0_f32, p.border),
             );
-            ui.scope_builder(
-                egui::UiBuilder::new().max_rect(layout.actions),
-                |ui| self.light_footer(ui, theme, family, app_dry_run, request),
-            );
+            ui.scope_builder(egui::UiBuilder::new().max_rect(layout.actions), |ui| {
+                self.light_footer(ui, theme, family, app_dry_run, request)
+            });
+
+            // ---- restaurar padrão: linha própria, dentro do cartão -------
+            ui.scope_builder(egui::UiBuilder::new().max_rect(layout.restore), |ui| {
+                self.restore_button(ui, theme)
+            });
         });
-        // `Restaurar padrão` fica FORA do cartão, no rodapé direito — o lugar
-        // que o original desenha — com a recusa de sempre no motivo acessível.
-        ui.add_space(6.0);
-        self.restore_button(ui, theme);
     }
 
     /// O teclado do topo: keycaps charcoal do original e a cor do efeito (ou a
@@ -2948,10 +2963,8 @@ impl LightPage {
 
         // Cor: Shining (flags 8) ou a cor do pacote (flags 7 + RGB). Dois
         // botões do mesmo tamanho, com chrome de botão — o ativo é mint com
-        // texto branco; o inativo é cinza.
-        ui.vertical_centered(|ui| {
-            ui.label(RichText::new("Cor").small().color(p.text_muted));
-        });
+        // tinta `p.text`; o inativo é cinza.
+        ui.label(RichText::new("Cor").small().color(p.text_muted));
         let button_w = ((ui.available_width() - 8.0) * 0.5).max(90.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -3336,36 +3349,48 @@ impl LightPage {
     }
 
     /// O selo circular `AI` do canto do cartão: desenhado como no original,
-    /// mas **desabilitado**. O fornecedor gera o efeito no servidor dele
-    /// ("AI灯效 (Beta)"); nós não temos gerador, então o selo não promete
-    /// geração — o hover diz o motivo e o clique não faz nada.
+    /// mas **desabilitado** e com opacidade/outline de disabled. O fornecedor
+    /// gera o efeito no servidor dele ("AI灯效 (Beta)"); nós não temos gerador,
+    /// então o selo não promete geração — o hover diz "em breve" e o clique não
+    /// faz nada.
     fn ai_badge(&self, ui: &mut egui::Ui, theme: &Theme) {
+        let p = theme.palette;
         let (rect, response) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
         let painter = ui.painter();
         painter.circle_filled(
             egui::pos2(rect.center().x - 3.0, rect.center().y + 2.0),
             13.0,
-            Color32::from_rgb(0x40, 0x7C, 0xC8),
+            p.surface_sunken,
+        );
+        painter.circle_stroke(
+            egui::pos2(rect.center().x - 3.0, rect.center().y + 2.0),
+            13.0,
+            Stroke::new(1.0_f32, p.border_strong),
         );
         painter.circle_filled(
             egui::pos2(rect.center().x + 3.0, rect.center().y - 2.0),
             13.0,
-            Color32::from_rgb(0x8A, 0x5C, 0xE0),
+            p.surface_sunken,
+        );
+        painter.circle_stroke(
+            egui::pos2(rect.center().x + 3.0, rect.center().y - 2.0),
+            13.0,
+            Stroke::new(1.0_f32, p.border),
         );
         painter.text(
             rect.center(),
             Align2::CENTER_CENTER,
             "AI",
             egui::FontId::proportional(theme.type_scale.small),
-            Color32::WHITE,
+            p.text_muted,
         );
         if response.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::NotAllowed);
         }
-        response.on_hover_text(LIGHT_AI_REASON);
+        response.on_hover_text(format!("{} — {LIGHT_AI_REASON}", LIGHT_AI_DISABLED_NOTE));
     }
 
-    /// `Restaurar padrão` no rodapé direito, **fora** do cartão, com o ícone
+    /// `Restaurar padrão` no rodapé direito, **dentro** do cartão, com o ícone
     /// circular do original. Continua recusando — não existe frame de reset
     /// provado — e o motivo completo fica no hover e no aviso do clique.
     fn restore_button(&mut self, ui: &mut egui::Ui, theme: &Theme) {
@@ -3449,7 +3474,9 @@ impl LightPage {
                 });
             }
             // Hover e seleção mudam só COR e BORDA. A caixa não se mexe.
-            // O selecionado é o do original: fundo mint e texto BRANCO.
+            // O selecionado é o do original, mas a tinta é a de contraste:
+            // `p.text` sobre o mint (7,4:1), nunca branco (1,4:1) nem o
+            // `accent_text` (3,3:1).
             let fill = if cell_box.selected {
                 p.accent
             } else if response.hovered() && cell.available() {
@@ -3467,7 +3494,7 @@ impl LightPage {
             let ink = if !cell.available() {
                 p.text_faint
             } else if cell_box.selected {
-                Color32::WHITE
+                p.text
             } else {
                 p.text_muted
             };
@@ -5426,6 +5453,168 @@ mod tests {
             layout.keyboard.width() > 600.0,
             "em 900 px o teclado não volta ao teto antigo de 640: {}",
             layout.keyboard.width()
+        );
+    }
+
+    // ------------------------------------------------------- shell cleanup
+    #[derive(Clone, Debug)]
+    enum Paint {
+        Rect {
+            rect: Rect,
+            fill: Color32,
+        },
+        Text {
+            rect: Rect,
+            text: String,
+            color: Color32,
+        },
+    }
+
+    fn walk_paint(shape: &egui::Shape, out: &mut Vec<Paint>) {
+        match shape {
+            egui::Shape::Rect(rect) => out.push(Paint::Rect {
+                rect: rect.rect,
+                fill: rect.fill,
+            }),
+            egui::Shape::Text(text) => {
+                let color = text.override_text_color.unwrap_or_else(|| {
+                    text.galley
+                        .job
+                        .sections
+                        .last()
+                        .map(|section| section.format.color)
+                        .unwrap_or(text.fallback_color)
+                });
+                out.push(Paint::Text {
+                    rect: Rect::from_min_size(text.pos, text.galley.size()),
+                    text: text.galley.text().to_string(),
+                    color,
+                });
+            }
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    walk_paint(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn paint_light(app: &mut GuiApp) -> Vec<Paint> {
+        use egui::{CentralPanel, RawInput};
+        let ctx = egui::Context::default();
+        let theme = Theme::official();
+        theme.install(&ctx);
+        let mut input = RawInput::default();
+        input.screen_rect = Some(Rect::from_min_size(
+            egui::Pos2::ZERO,
+            Vec2::new(1440.0, 960.0),
+        ));
+        let mut output = None;
+        for _ in 0..2 {
+            ctx.begin_pass(input.clone());
+            CentralPanel::default().show(&ctx, |ui| {
+                ui.set_width(1119.0);
+                app.show_light(ui);
+            });
+            output = Some(ctx.end_pass());
+        }
+        let mut paints = Vec::new();
+        for clipped in &output.unwrap().shapes {
+            walk_paint(&clipped.shape, &mut paints);
+        }
+        paints
+    }
+
+    fn card_rect(paints: &[Paint], contains: egui::Pos2) -> Rect {
+        paints
+            .iter()
+            .filter_map(|paint| match paint {
+                Paint::Rect { rect, fill }
+                    if *fill == Color32::WHITE
+                        && rect.height() > 300.0
+                        && rect.contains(contains) =>
+                {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .max_by(|a, b| a.area().partial_cmp(&b.area()).unwrap())
+            .expect("o cartão branco não foi pintado")
+    }
+
+    /// "Shining" and the selected "Wave" cell carry `p.text`, whose contrast
+    /// over the mint fill is at least 4,5:1 (7,4:1) — never white (1,4:1) and
+    /// never `accent_text` (3,3:1).
+    #[test]
+    fn o_selecionado_da_iluminacao_usa_tinta_de_contraste() {
+        let mut app = GuiApp::for_test();
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Light;
+        app.pages.light.tab = LightTab::Light;
+        let paints = paint_light(&mut app);
+        let accent = Theme::official().palette.accent;
+        let shining = paints
+            .iter()
+            .find_map(|paint| match paint {
+                Paint::Text { text, color, .. } if text == "Shining" => Some(*color),
+                _ => None,
+            })
+            .expect("o botão Shining não foi pintado");
+        assert!(
+            crate::theme::contrast_ratio(shining, accent) >= 4.5,
+            "Shining {shining:?} sobre o mint {accent:?} abaixo de 4,5:1"
+        );
+        let wave = paints
+            .iter()
+            .find_map(|paint| match paint {
+                Paint::Text { text, color, .. } if text.starts_with("Wave") => Some(*color),
+                _ => None,
+            })
+            .expect("a célula Wave não foi pintada");
+        assert!(
+            crate::theme::contrast_ratio(wave, accent) >= 4.5,
+            "a célula ativa Wave {wave:?} sobre o mint {accent:?} abaixo de 4,5:1"
+        );
+    }
+
+    /// "Restaurar padrão" is inside the card, right-aligned, and the
+    /// "Modo de reprodução" line stays above the footer divider.
+    #[test]
+    fn restaurar_padrao_fica_dentro_do_cartao_e_o_modo_acima_do_rodape() {
+        let mut app = GuiApp::for_test();
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Light;
+        app.pages.light.tab = LightTab::Light;
+        let paints = paint_light(&mut app);
+        let restore = paints
+            .iter()
+            .find_map(|paint| match paint {
+                Paint::Text { rect, text, .. } if text == LIGHT_TAB_SECTIONS[3] => Some(*rect),
+                _ => None,
+            })
+            .expect("Restaurar padrão não foi pintado");
+        let mode = paints
+            .iter()
+            .find_map(|paint| match paint {
+                Paint::Text { rect, text, .. } if text == "Modo de reprodução" => Some(*rect),
+                _ => None,
+            })
+            .expect("Modo de reprodução não foi pintado");
+        let card = card_rect(&paints, restore.center());
+        assert!(
+            card.contains_rect(restore),
+            "Restaurar padrão {restore:?} saiu do cartão {card:?}"
+        );
+        assert!(
+            restore.right() <= card.right() - 20.0,
+            "Restaurar padrão perdeu a margem de 24 px: {restore:?} / {card:?}"
+        );
+        let footer_top = card.bottom() - (LIGHT_FOOTER_HEIGHT + LIGHT_RESTORE_HEIGHT);
+        assert!(
+            mode.bottom() <= footer_top + 1.0,
+            "Modo de reprodução termina em {:.1}, na divisória do rodapé {footer_top:.1}",
+            mode.bottom()
         );
     }
 

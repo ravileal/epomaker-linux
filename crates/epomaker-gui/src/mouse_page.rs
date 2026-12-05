@@ -561,19 +561,94 @@ pub(crate) fn write_cell(
     };
     // A minimum width keeps "Simular" whole in the write column; the old
     // label ended in an ellipsis and the button clipped it to "Simu…".
-    let response = ui
-        .add_enabled(
-            enabled,
-            egui::Button::new(label).min_size(Vec2::new(88.0, 24.0)),
-        )
-        .on_disabled_hover_text(hover);
-    if response.clicked() {
-        *action = Some(field);
+    // A coluna de ação é a última do grid: o botão encosta na borda direita e
+    // o espaço restante é preenchido à esquerda, então a faixa zebrada e o
+    // botão chegam à borda interna (24 px) em vez de parar na largura do
+    // conteúdo.
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let response = ui
+            .add_enabled(
+                enabled,
+                egui::Button::new(label).min_size(Vec2::new(88.0, 24.0)),
+            )
+            .on_disabled_hover_text(hover);
+        if response.clicked() {
+            *action = Some(field);
+        }
+        fill_last_cell(ui);
+    });
+}
+
+/// Stretch a grid's last cell to the card edge, so the zebra band and the
+/// action column reach the inner border instead of the content width.
+pub(crate) fn fill_last_cell(ui: &mut egui::Ui) {
+    let rest = ui.available_width();
+    if rest > 0.0 {
+        ui.allocate_space(Vec2::new(rest, 0.0));
     }
 }
 
-pub(crate) fn checkbox(ui: &mut egui::Ui, enabled: bool, value: &mut bool, text: &str) {
-    ui.add_enabled(enabled, egui::Checkbox::new(value, text));
+pub(crate) fn checkbox(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    value: &mut bool,
+    text: &str,
+) -> egui::Response {
+    ui.add_enabled(enabled, egui::Checkbox::new(value, text))
+}
+
+/// Geometry of one mouse progress row: the label above the track, the mint
+/// fill inside it. Both progress bars (the wizard card and the live magnetic
+/// test) are drawn from this, so they share the same height and radius and no
+/// text lands on the track — the old `ProgressBar` text sat white over mint.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ProgressGeometry {
+    pub label: Rect,
+    pub track: Rect,
+    pub fill: Rect,
+}
+
+/// Split `area` into the label band and the track below it.
+pub(crate) fn progress_geometry(area: Rect, fraction: f32) -> ProgressGeometry {
+    const LABEL_HEIGHT: f32 = 16.0;
+    const TRACK_HEIGHT: f32 = 10.0;
+    const GAP: f32 = 4.0;
+    let label = Rect::from_min_size(area.min, Vec2::new(area.width(), LABEL_HEIGHT));
+    let track = Rect::from_min_size(
+        label.left_bottom() + Vec2::new(0.0, GAP),
+        Vec2::new(area.width(), TRACK_HEIGHT),
+    );
+    let filled = track.width() * fraction.clamp(0.0, 1.0);
+    let fill = Rect::from_min_size(track.min, Vec2::new(filled, track.height()));
+    ProgressGeometry { label, track, fill }
+}
+
+/// One progress row with the dark label outside the mint track.
+pub(crate) fn mouse_progress_bar(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    fraction: f32,
+    label: &str,
+) {
+    let p = theme.palette;
+    let area_height = 16.0 + 4.0 + 10.0;
+    let (area, _) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), area_height), Sense::hover());
+    let geometry = progress_geometry(area, fraction);
+    ui.painter().text(
+        geometry.label.left_center(),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(theme.type_scale.small),
+        p.text,
+    );
+    let radius = CornerRadius::same((geometry.track.height() * 0.5) as u8);
+    ui.painter()
+        .rect_filled(geometry.track, radius, p.surface_sunken);
+    if geometry.fill.width() > 0.5 {
+        ui.painter()
+            .rect_filled(geometry.fill, radius, p.accent);
+    }
 }
 
 pub(crate) fn mouse_outcome_ui(
@@ -638,7 +713,7 @@ pub(crate) fn mouse_outcome_ui(
             );
         }
         Verdict::Canceled => {
-            ui.label(RichText::new("cancelado; nada foi confirmado").color(p.warn));
+            ui.label(RichText::new("cancelado; nada foi confirmado").color(p.text_muted));
         }
         Verdict::Failed(error) => {
             ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
@@ -793,6 +868,10 @@ pub(crate) struct MousePage {
     pub(crate) tune_note: Option<String>,
     /// Teste ao vivo do magnético: percurso por tempo e assistente de fundo.
     pub(crate) mag_live: crate::mag_live::LiveMag,
+    /// Rects do bloco de explicação e do botão "Iniciar assistente" na última
+    /// passada, para o teste de layout provar que o botão não cobre o texto.
+    #[cfg(test)]
+    pub(crate) wizard_geometry: Option<(Rect, Rect)>,
 }
 
 impl Default for MousePage {
@@ -808,6 +887,8 @@ impl Default for MousePage {
             route_focus: None,
             tune_note: None,
             mag_live: crate::mag_live::LiveMag::default(),
+            #[cfg(test)]
+            wizard_geometry: None,
         }
     }
 }
@@ -924,9 +1005,11 @@ impl GuiApp {
                         .color(p.text),
                 );
                 let wizard = &self.pages.mouse.mag_live.wizard;
-                ui.add(
-                    egui::ProgressBar::new(wizard.progress() as f32 / 2.0)
-                        .text(format!("{}/2", wizard.progress())),
+                mouse_progress_bar(
+                    ui,
+                    &theme,
+                    wizard.progress() as f32 / 2.0,
+                    &format!("{}/2", wizard.progress()),
                 );
                 ui.label(
                     RichText::new(wizard.line())
@@ -1171,6 +1254,8 @@ impl GuiApp {
         let finished = wizard.finished;
         let demo = self.is_demo();
         let busy = self.job.is_some();
+        #[cfg(test)]
+        let mut wizard_geometry: Option<(Rect, Rect)> = None;
 
         widgets::card(
             ui,
@@ -1201,59 +1286,73 @@ impl GuiApp {
                                 .color(p.text)
                                 .strong(),
                         );
-                        ui.label(
+                        let _step_ui = ui.label(
                             RichText::new(format!(
                                 "etapa {step}/{total} · espera: {expected}"
                             ))
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                         );
-                        ui.add(
-                            egui::ProgressBar::new(wizard.fraction())
-                                .desired_height(8.0)
-                                .text(format!("{step}/{total}")),
+                        mouse_progress_bar(
+                            ui,
+                            &theme,
+                            wizard.fraction(),
+                            &format!("{step}/{total}"),
                         );
-                        ui.label(
+                        let _pressed_ui = ui.label(
                             RichText::new(&pressed_line)
                                 .size(theme.type_scale.small)
                                 .color(p.text),
                         );
-                        ui.label(
+                        let _target_ui = ui.label(
                             RichText::new(&target_line)
                                 .size(theme.type_scale.micro)
                                 .color(p.text_muted),
                         );
                         ui.add_space(4.0);
-                        ui.horizontal_wrapped(|ui| {
-                            if !wizard.open && !finished {
-                                let enabled = !demo && !busy;
-                                if ui
-                                    .add_enabled(
-                                        enabled,
-                                        egui::Button::new("Iniciar assistente"),
-                                    )
-                                    .on_disabled_hover_text(if demo {
-                                        "modo demo não abre evdev: os alvos continuam clicáveis no diagrama"
-                                    } else {
-                                        "uma leitura por vez"
-                                    })
-                                    .clicked()
-                                {
-                                    start = true;
-                                }
+                        // O botão fica em linha própria, depois da explicação:
+                        // antes ele era desenhado sobre a linha do alvo.
+                        if !wizard.open && !finished {
+                            let enabled = !demo && !busy;
+                            let response = ui
+                                .add_enabled(
+                                    enabled,
+                                    egui::Button::new("Iniciar assistente"),
+                                )
+                                .on_disabled_hover_text(if demo {
+                                    "modo demo não abre evdev: os alvos continuam clicáveis no diagrama"
+                                } else {
+                                    "uma leitura por vez"
+                                });
+                            #[cfg(test)]
+                            {
+                                // O bloco inteiro da explicação (título, etapa,
+                                // sob o dedo e alvo) tem de terminar acima do
+                                // botão: ele ganhou linha própria e não pode
+                                // voltar a cobrir o texto.
+                                let labels = _step_ui
+                                    .rect
+                                    .union(_pressed_ui.rect)
+                                    .union(_target_ui.rect);
+                                wizard_geometry = Some((labels, response.rect));
                             }
-                            if wizard.open && !finished {
+                            if response.clicked() {
+                                start = true;
+                            }
+                        }
+                        if wizard.open && !finished {
+                            ui.horizontal(|ui| {
                                 if ui.button("Pular botão").clicked() {
                                     skip = true;
                                 }
                                 if ui.button("Cancelar").clicked() {
                                     cancel = true;
                                 }
-                            }
-                            if listening {
-                                widgets::pill(ui, &theme, "escutando evdev", PillTone::Ok);
-                            }
-                        });
+                            });
+                        }
+                        if listening {
+                            widgets::pill(ui, &theme, "escutando evdev", PillTone::Ok);
+                        }
                         if demo {
                             ui.label(
                                 RichText::new(
@@ -1261,7 +1360,7 @@ impl GuiApp {
                                      diagrama para ver a que campo ele pertence",
                                 )
                                 .size(theme.type_scale.micro)
-                                .color(p.warn),
+                                .color(p.text_muted),
                             );
                         }
                     });
@@ -1298,6 +1397,10 @@ impl GuiApp {
                 }
             },
         );
+        #[cfg(test)]
+        {
+            self.pages.mouse.wizard_geometry = wizard_geometry;
+        }
         ui.add_space(4.0);
         self.pages.mouse.diagram_selected = selected;
         if start {
@@ -1410,11 +1513,7 @@ impl GuiApp {
                     .strong(),
                 );
                 ui.add_space(6.0);
-                ui.add(
-                    egui::ProgressBar::new(fraction)
-                        .animate(!finished)
-                        .text(format!("{step}/{total}")),
-                );
+                mouse_progress_bar(ui, &theme, fraction, &format!("{step}/{total}"));
                 ui.add_space(6.0);
                 ui.label(
                     RichText::new(&pressed_line)
@@ -1521,7 +1620,7 @@ impl GuiApp {
                                  níveis de lift-off para calibrar; nenhuma altura é inventada",
                             )
                             .size(theme.type_scale.small)
-                            .color(p.warn),
+                            .color(p.text_muted),
                         );
                     }
                 }
@@ -1555,7 +1654,7 @@ impl GuiApp {
                     "A aba Mouse só existe para uma placa que o catálogo resolve como mouse \
                      CH585; esta não é.",
                 )
-                .color(p.warn),
+                .color(p.text_muted),
             );
             return;
         }
@@ -2408,7 +2507,7 @@ impl GuiApp {
                     Field::True8k,
                 );
                 // A explicação do 8K é tooltip, não parágrafo na linha.
-                ui.checkbox(&mut view.draft.true_8k, "ligado").on_hover_text(
+                checkbox(ui, true, &mut view.draft.true_8k, "ligado").on_hover_text(
                     crate::mouse_guide::max_performance_help(crate::debug::enabled()),
                 );
                 ui.label(
@@ -2441,16 +2540,6 @@ impl GuiApp {
                 );
                 write_cell(ui, &view, Field::Profile, can_write, dry, &mut action);
                 ui.end_row();
-                ui.label(
-                    RichText::new("LED do receptor")
-                        .small()
-                        .strong()
-                        .color(p.text),
-                );
-                ui.label("");
-                ui.label("");
-                ui.label("");
-                ui.end_row();
                 // --- receiver LED
                 field_label(
                     ui,
@@ -2460,7 +2549,7 @@ impl GuiApp {
                 );
                 ui.vertical(|ui| {
                     ui.horizontal(|ui| {
-                        ui.checkbox(&mut view.draft.led.enabled, "ligado");
+                        checkbox(ui, true, &mut view.draft.led.enabled, "ligado");
                         ui.label(RichText::new("modo").small().color(p.text_muted));
                         ui.add(egui::DragValue::new(&mut view.draft.led.mode).range(0..=5));
                         ui.label(RichText::new("vel").small().color(p.text_muted));
@@ -2495,14 +2584,14 @@ impl GuiApp {
             ui.label(
                 RichText::new("nada lido ainda: use \"Ler do mouse\" antes de escrever.")
                     .small()
-                    .color(p.warn),
+                    .color(p.text_muted),
             );
         }
         for reason in &view.unsupported {
             ui.label(
                 RichText::new(format!("recusado · {reason}"))
                     .small()
-                    .color(p.warn),
+                    .color(p.text_muted),
             );
         }
         if section == MouseSection::Calibration {
@@ -2511,7 +2600,13 @@ impl GuiApp {
         mouse_outcome_ui(ui, &theme, self.pages.mouse.last_mouse.as_ref());
         if section == MouseSection::Magnetic {
             self.mag_live_card(ui);
-            self.mouse_magnetic_card(ui);
+            // O cartão do eixo magnético fecha a página dentro da moldura de
+            // cartão: a nota "não oferece zona morta superior" fica com o
+            // padding inferior do cartão, não solta abaixo dele.
+            let _ = widgets::card_frame(&theme).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                self.mouse_magnetic_card(ui);
+            });
         }
 
         self.pages.mouse.mouse_view = Some(view);
@@ -2690,5 +2785,143 @@ mod tests {
         assert!(WRITE_GATED_HINT.contains("switch"));
         // O texto de produto da sub-página é uma linha, não o parágrafo antigo.
         assert!(MOUSE_PAGE_HELP.len() > 120, "o tooltip guarda o parágrafo inteiro");
+    }
+
+    #[test]
+    fn every_mouse_checkbox_uses_the_same_widget() {
+        let source = include_str!("mouse_page.rs")
+            .split("mod tests {")
+            .next()
+            .unwrap_or("");
+        assert!(
+            !source.contains("ui.checkbox("),
+            "uma linha ainda desenha o checkbox por fora do helper"
+        );
+        assert_eq!(
+            source.matches("checkbox(").count(),
+            7,
+            "definição + os seis checkboxes das linhas do mouse"
+        );
+        assert!(
+            source.matches("\"LED do receptor\"").count() == 1,
+            "o rótulo do LED do receptor aparece mais de uma vez"
+        );
+    }
+
+    #[test]
+    fn the_progress_label_never_sits_on_the_track() {
+        let area = Rect::from_min_size(egui::Pos2::new(0.0, 0.0), Vec2::new(400.0, 30.0));
+        for fraction in [0.0_f32, 0.25, 0.5, 1.0] {
+            let geometry = progress_geometry(area, fraction);
+            assert!(
+                geometry.label.bottom() <= geometry.track.top(),
+                "rótulo invade o trilho em {fraction}"
+            );
+            assert!(geometry.track.contains_rect(geometry.fill), "{fraction}");
+            assert_eq!(geometry.track.height(), 10.0);
+            assert_eq!(geometry.track.height(), geometry.fill.height());
+        }
+        // O preenchimento acompanha a fração, sem passar do trilho.
+        assert_eq!(progress_geometry(area, 0.5).fill.width(), 200.0);
+        assert_eq!(progress_geometry(area, 1.5).fill.width(), 400.0);
+        assert_eq!(progress_geometry(area, -1.0).fill.width(), 0.0);
+    }
+
+    #[test]
+    fn both_progress_bars_use_the_shared_row() {
+        let source = include_str!("mouse_page.rs")
+            .split("mod tests {")
+            .next()
+            .unwrap_or("");
+        assert!(
+            !source.contains("egui::ProgressBar"),
+            "sobrou uma barra com texto por cima do trilho"
+        );
+        assert_eq!(
+            source.matches("mouse_progress_bar(").count(),
+            4,
+            "definição + os dois cartões + o diálogo devem usar a barra comum"
+        );
+    }
+
+    #[test]
+    fn the_table_action_cell_fills_the_card_edge() {
+        // A grade de duas colunas dentro de um cartão de 1128 px: a última
+        // célula tem de chegar à borda interna (a 24 px da borda externa).
+        let ctx = egui::Context::default();
+        let theme = Theme::official();
+        theme.install(&ctx);
+        let view = MouseView::empty();
+        let mut inner_edge = 0.0_f32;
+        let mut content_edge = 0.0_f32;
+        for _ in 0..4 {
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    widgets::card(ui, &theme, "t", None, |ui| {
+                        inner_edge = ui.max_rect().right();
+                        let mut action = None;
+                        egui::Grid::new("teste-coluna-acao")
+                            .num_columns(4)
+                            .striped(true)
+                            .spacing([16.0, 8.0])
+                            .show(ui, |ui| {
+                                ui.label("campo");
+                                ui.label("controle");
+                                ui.label("");
+                                write_cell(
+                                    ui,
+                                    &view,
+                                    Field::Dpi,
+                                    false,
+                                    false,
+                                    &mut action,
+                                );
+                                ui.end_row();
+                            });
+                        content_edge = ui.min_rect().right();
+                    });
+                });
+            });
+            ctx.request_repaint();
+        }
+        assert!(
+            (inner_edge - content_edge).abs() <= 1.0,
+            "zebra/ação param a {} px da borda interna",
+            inner_edge - content_edge
+        );
+    }
+
+    #[test]
+    fn the_assistant_button_gets_its_own_line_below_the_explanation() {
+        // O cartão real, em demo: o botão é desenhado (desabilitado) e os
+        // labels da explicação têm de terminar acima dele.
+        let ctx = egui::Context::default();
+        let theme = Theme::official();
+        theme.install(&ctx);
+        let mut app = GuiApp::for_test();
+        app.enter_mouse_demo();
+        for _ in 0..4 {
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    app.mouse_diagram_card(ui);
+                });
+            });
+            ctx.request_repaint();
+        }
+        let (labels, button) = app
+            .pages
+            .mouse
+            .wizard_geometry
+            .expect("o cartão não registrou o botão nem os labels");
+        assert!(labels.height() > 0.0, "labels sem altura: {labels:?}");
+        assert!(button.height() > 0.0, "botão sem altura: {button:?}");
+        assert!(
+            !button.intersects(labels),
+            "o botão cobre a explicação: {button:?} × {labels:?}"
+        );
+        assert!(
+            button.top() >= labels.bottom(),
+            "o botão não está em linha própria: {button:?} × {labels:?}"
+        );
     }
 }

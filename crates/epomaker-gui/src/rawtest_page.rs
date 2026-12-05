@@ -38,6 +38,9 @@ pub(crate) struct RawTestPage {
     pub sound: ClickSound,
     /// The simulation mode: synthetic rows instead of evdev. Off by default.
     pub simulate: bool,
+    /// `true` when the owning page already drew [`Self::badges`] at the top;
+    /// the shared body then skips the row instead of painting it twice.
+    pub(crate) badges_hoisted: bool,
 }
 
 impl RawTestPage {
@@ -46,7 +49,27 @@ impl RawTestPage {
             panel: RawPanel::new(kind),
             sound: ClickSound::load(),
             simulate: false,
+            badges_hoisted: false,
         }
+    }
+
+    /// The read-only badge row. The mouse page draws it inside the shared
+    /// header and the keyboard page draws it above its own keyboard card; both
+    /// use this function so the words and the order can never drift apart.
+    pub(crate) fn badges(&self, ui: &mut egui::Ui, theme: &Theme) {
+        ui.horizontal(|ui| {
+            widgets::pill(ui, theme, "somente leitura", PillTone::Info);
+            widgets::pill(ui, theme, "sem rota de escrita", PillTone::Muted);
+            if self.panel.is_listening() {
+                widgets::pill(ui, theme, "escutando", PillTone::Ok);
+            }
+            if self.simulate {
+                widgets::pill(ui, theme, "simulação · linhas sintéticas", PillTone::Warn);
+            }
+            if self.sound.enabled && self.sound.available() {
+                widgets::pill(ui, theme, "som de clique", PillTone::Info);
+            }
+        });
     }
 
     /// `title`/`intro`/`action` are the page's own words; everything else is
@@ -55,7 +78,6 @@ impl RawTestPage {
         &mut self,
         ui: &mut egui::Ui,
         ctx: &RawTestContext,
-        title: &str,
         intro: &str,
         action_label: &str,
     ) {
@@ -77,19 +99,9 @@ impl RawTestPage {
             self.panel.scan(ctx.vendor, ctx.product);
         }
 
-        ui.horizontal(|ui| {
-            widgets::pill(ui, &theme, "somente leitura", PillTone::Info);
-            widgets::pill(ui, &theme, "sem rota de escrita", PillTone::Muted);
-            if self.panel.is_listening() {
-                widgets::pill(ui, &theme, "escutando", PillTone::Ok);
-            }
-            if self.simulate {
-                widgets::pill(ui, &theme, "simulação · linhas sintéticas", PillTone::Warn);
-            }
-            if self.sound.enabled && self.sound.available() {
-                widgets::pill(ui, &theme, "som de clique", PillTone::Info);
-            }
-        });
+        if !self.badges_hoisted {
+            self.badges(ui, &theme);
+        }
         ui.add_space(theme.spacing.sm);
         ui.label(
             RichText::new(intro)
@@ -98,7 +110,7 @@ impl RawTestPage {
         );
         ui.add_space(theme.spacing.md);
 
-        self.controls(ui, &theme, ctx, title, action_label);
+        self.controls(ui, &theme, ctx, action_label);
 
         ui.add_space(theme.spacing.md);
         let empty = if self.simulate && !self.panel.events.is_empty() {
@@ -167,11 +179,12 @@ impl RawTestPage {
         ui: &mut egui::Ui,
         theme: &Theme,
         ctx: &RawTestContext,
-        title: &str,
         action_label: &str,
     ) {
         let p = theme.palette;
-        widgets::card(ui, theme, title, None, |ui| {
+        // O título do cartão não repete o título da página: a página é "Teste
+        // de teclado"/"Teste de mouse" e o cartão agrupa os controles.
+        widgets::card(ui, theme, "Eventos e controles", None, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new("nó evdev")
@@ -240,14 +253,18 @@ impl RawTestPage {
                     self.sound.play(simulation::presses(self.panel.kind));
                     ui.ctx().request_repaint();
                 }
-                if self.simulate {
-                    ui.label(
-                        RichText::new(simulation::description(self.panel.kind))
-                            .size(theme.type_scale.micro)
-                            .color(p.text_faint),
-                    );
-                }
             });
+            if self.simulate {
+                // A descrição ocupa a linha inteira do cartão; antes ela
+                // começava no meio da linha do switch e a continuação caía
+                // órfã na margem.
+                ui.add_space(theme.spacing.xs);
+                ui.label(
+                    RichText::new(simulation::description(self.panel.kind))
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                );
+            }
             ui.add_space(theme.spacing.xs);
             self.sound
                 .controls(ui, theme, self.simulate || !self.panel.events.is_empty());
@@ -329,11 +346,17 @@ impl RawTestPage {
                                 .size(theme.type_scale.mono)
                                 .color(p.text_muted),
                         );
-                        ui.label(
-                            RichText::new(if event.synthetic { "sim" } else { "evdev" })
-                                .size(theme.type_scale.micro)
-                                .color(if event.synthetic { p.warn } else { p.text_faint }),
-                        );
+                        // A última coluna preenche o resto do cartão: a
+                        // faixa zebrada vai até a borda, não para na largura
+                        // do conteúdo.
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(if event.synthetic { "sim" } else { "evdev" })
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_muted),
+                            );
+                            crate::mouse_page::fill_last_cell(ui);
+                        });
                         ui.end_row();
                     }
                 });

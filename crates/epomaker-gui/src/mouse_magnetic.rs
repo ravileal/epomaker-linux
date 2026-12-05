@@ -1205,7 +1205,7 @@ impl GuiApp {
                 }
             }
             if !self.advanced {
-                widgets::pill(ui, &theme, "avançado desligado: só simulação", PillTone::Warn);
+                widgets::pill(ui, &theme, "avançado desligado: só simulação", PillTone::Muted);
             }
         });
         if read_clicked {
@@ -1227,7 +1227,7 @@ impl GuiApp {
             ui.label(
                 RichText::new(reason)
                     .size(theme.type_scale.small)
-                    .color(p.warn),
+                    .color(p.text_muted),
             );
             self.calibration_card(ui, &None);
             return;
@@ -1544,7 +1544,7 @@ impl GuiApp {
                 ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
             }
             Verdict::Canceled => {
-                ui.label(RichText::new("cancelado; nada foi confirmado").color(p.warn));
+                ui.label(RichText::new("cancelado; nada foi confirmado").color(p.text_muted));
             }
         }
     }

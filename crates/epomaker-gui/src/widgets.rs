@@ -353,16 +353,7 @@ pub fn legend_chip(ui: &mut Ui, theme: &Theme, fill: Color32, stroke: Color32, l
 
 /// A rounded badge. `tone` picks the colour family.
 pub fn pill(ui: &mut Ui, theme: &Theme, text: &str, tone: PillTone) -> Response {
-    let (bg, fg) = match tone {
-        PillTone::Danger => (theme.palette.badge_danger_bg, Color32::WHITE),
-        PillTone::Warn => (theme.palette.surface_sunken, theme.palette.warn),
-        // White ink on the mint fill measures 2.3:1. The dark body ink on the
-        // same fill measures 4.6:1, and it is resolved here — the widget owns
-        // the fill, so the widget owns the ink that sits on it.
-        PillTone::Ok => (theme.palette.badge_ok_bg, theme.palette.text),
-        PillTone::Info => (theme.palette.info, Color32::WHITE),
-        PillTone::Muted => (theme.palette.surface_sunken, theme.palette.text_muted),
-    };
+    let (bg, fg) = pill_colors(theme, tone);
     let width = badge_width(theme, text).max(28.0);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 18.0), Sense::hover());
     ui.painter().rect_filled(rect, CornerRadius::same(9), bg);
@@ -377,6 +368,22 @@ pub fn pill(ui: &mut Ui, theme: &Theme, text: &str, tone: PillTone) -> Response 
         fg,
     );
     response
+}
+
+/// The fill/ink pair of a [`PillTone`], resolved once so tests can measure it.
+fn pill_colors(theme: &Theme, tone: PillTone) -> (Color32, Color32) {
+    match tone {
+        PillTone::Danger => (theme.palette.badge_danger_bg, Color32::WHITE),
+        PillTone::Warn => (theme.palette.surface_sunken, theme.palette.warn),
+        // White ink on the mint fill measures 2.3:1. The dark body ink on the
+        // same fill measures 4.6:1, and it is resolved here — the widget owns
+        // the fill, so the widget owns the ink that sits on it.
+        PillTone::Ok => (theme.palette.badge_ok_bg, theme.palette.text),
+        // The info token was darkened to #3F6FB5 for the 5.06:1 of its white
+        // ink; the body ink on it measures 2.1:1, so the pill keeps white.
+        PillTone::Info => (theme.palette.info, Color32::WHITE),
+        PillTone::Muted => (theme.palette.surface_sunken, theme.palette.text_muted),
+    }
 }
 
 /// Colour families for [`pill`].
@@ -891,6 +898,31 @@ mod tests {
             strong_body(&theme, "x"),
             strong(&theme, "x", theme.type_scale.body)
         );
+    }
+
+    #[test]
+    fn every_pill_tone_keeps_its_ink_above_four_point_five_to_one() {
+        let theme = Theme::official();
+        let tones = [
+            PillTone::Danger,
+            PillTone::Warn,
+            PillTone::Ok,
+            PillTone::Info,
+            PillTone::Muted,
+        ];
+        for tone in tones {
+            let (bg, fg) = pill_colors(&theme, tone);
+            let ratio = contrast_ratio(fg, bg);
+            assert!(
+                ratio >= MIN_TEXT_CONTRAST,
+                "{tone:?}: tinta {fg:?} sobre {bg:?} mede {ratio:.2}:1"
+            );
+        }
+        // The old white-on-#71A4F1 pair measured 2.54:1; the darkened token is
+        // the one that now carries the white ink.
+        let (info_bg, info_fg) = pill_colors(&theme, PillTone::Info);
+        assert_eq!(info_fg, Color32::WHITE);
+        assert!(contrast_ratio(info_bg, Color32::WHITE) >= MIN_TEXT_CONTRAST);
     }
 
     #[test]

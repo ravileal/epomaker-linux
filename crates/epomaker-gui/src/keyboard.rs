@@ -476,6 +476,11 @@ pub(crate) fn read_button_enabled(is_demo: bool, job_busy: bool) -> bool {
     !is_demo && !job_busy
 }
 
+/// The muted ink of a genuinely disabled control (`Reset Key`, the read chips).
+/// `text_faint` is now a 4.57:1 explanatory grey, so a disabled label no longer
+/// borrows it: the quieter `#A8A8A8` reads as inactive next to body text.
+pub(crate) const DISABLED_INK: Color32 = Color32::from_rgb(0xA8, 0xA8, 0xA8);
+
 /// One of the rail's short read buttons (`↓ placa`, `↓ custom`, `↓ exemplo`).
 ///
 /// The rail keeps its three reads on a single row so all of them stay above the
@@ -495,7 +500,7 @@ pub(crate) fn rail_read_button(
         egui::Button::new(
             RichText::new(label)
                 .size(theme.type_scale.micro)
-                .color(if enabled { p.text } else { p.text_faint }),
+                .color(if enabled { p.text } else { DISABLED_INK }),
         )
         .min_size(Vec2::new(width, 24.0))
         .fill(if enabled { p.accent_soft } else { Color32::TRANSPARENT })
@@ -997,6 +1002,16 @@ pub(crate) struct LayoutFit {
     /// Onde o cartão do editor termina: a grade é dimensionada contra esta
     /// linha, não contra o recorte da página.
     pub(crate) editor_bottom: f32,
+    /// Topo e direita da coluna do rail, e a maior borda direita que um filho
+    /// dela pintou. `rail_children_right <= rail_right` prova que nada escapa
+    /// do recorte da coluna.
+    pub(crate) rail_top: f32,
+    pub(crate) rail_left: f32,
+    pub(crate) rail_right: f32,
+    pub(crate) rail_children_right: f32,
+    /// Onde a última linha da legenda terminou: tem de ficar acima do fim da
+    /// área do rail para as quatro linhas aparecerem inteiras.
+    pub(crate) legend_bottom: f32,
 }
 
 /// What an undo step restores: the pending edit, not a write.
@@ -2066,7 +2081,7 @@ impl GuiApp {
         ui.label(
             RichText::new(disabled_item_line(self.pages.keyboard.layer.as_ref()))
                 .size(theme.type_scale.small)
-                .color(p.info),
+                .color(p.text_muted),
         );
         ui.add_space(6.0);
         if self.pages.keyboard.disable_armed {
@@ -3251,9 +3266,8 @@ impl GuiApp {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                // The dense strip (device, mode, profile, toggles) is the only chrome
-                // above the keyboard: one line, embedded in the content area.
-                self.control_strip(ui);
+                // The dense strip (device, mode, profile, toggles) belongs to the
+                // shell: it is drawn once for every tab, not only here.
                 ui.add_space(6.0);
 
                 // Keyboard on the left, the state legend in a vertical column on its
@@ -3265,9 +3279,15 @@ impl GuiApp {
                 // the bottom of the clip rect. `available_height()` here is
                 // infinite and must never size the two halves.
                 let band = (ui.clip_rect().bottom() - ui.cursor().top()).max(0.0);
-                let legend_width = 200.0;
-                let width_cap = (ui.available_width() - legend_width - theme.spacing.lg)
-                    .clamp(360.0, 960.0);
+                // The rail takes the width that is actually left after the
+                // plate: 200 px was narrower than the column the shell reserves
+                // (~492 px at 1440), so the scroll clip cut "Perfil" and
+                // "Calibração de travel". `min_rail` only sizes the keyboard
+                // first; the rail is then given the real remainder.
+                let content_width = ui.available_width();
+                let gap = theme.spacing.lg;
+                let min_rail = 200.0;
+                let width_cap = (content_width - min_rail - gap).clamp(360.0, 960.0);
                 let pad = theme.spacing.md;
                 let canvas = self.pages.keyboard.layout();
                 let natural = plate_height(width_cap, canvas.width, canvas.height, pad);
@@ -3283,6 +3303,7 @@ impl GuiApp {
                         pad,
                     ))
                     .clamp(360.0_f32.min(width_cap), width_cap);
+                let rail_width = (content_width - keyboard_width - gap).max(min_rail);
                 // Keyboard on the left, the action rail on its right, drawn
                 // straight on the workspace like the vendor app — no extra card
                 // around them. The rail is exactly as tall as the column the
@@ -3297,7 +3318,7 @@ impl GuiApp {
                         ui.set_width(keyboard_width);
                         self.keyboard(ui, None, keyboard_width);
                     });
-                    ui.add_space(theme.spacing.lg);
+                    ui.add_space(gap);
                     let rail_height = column
                         .response
                         .rect
@@ -3312,10 +3333,11 @@ impl GuiApp {
                     // width so its scrollbar sits next to the controls instead
                     // of at the far right edge of the page, where it read as a
                     // page scrollbar.
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(legend_width + 12.0, rail_height),
+                    let rail = ui.allocate_ui_with_layout(
+                        Vec2::new(rail_width, rail_height),
                         egui::Layout::top_down(egui::Align::Min),
                         |ui| {
+                            ui.set_max_width(rail_width);
                             egui::ScrollArea::vertical()
                                 .id_salt("legenda-teclado")
                                 .max_height(rail_height)
@@ -3324,9 +3346,17 @@ impl GuiApp {
                                 // The scroll area inherits the row's horizontal
                                 // layout, so the column is built explicitly here;
                                 // otherwise the legend lays itself out sideways and
-                                // the page grows a few thousand pixels wide.
+                                // the page grows a few thousand pixels wide. The
+                                // available width already excludes the scrollbar's
+                                // 12 px, so children stop before the bar.
+                                ui.set_max_width(ui.available_width());
                                 ui.vertical(|ui| {
-                                    ui.set_width(legend_width);
+                                    let rail_inner = ui.available_width().max(0.0);
+                                    // The rail shares the plate's height; a 4 px
+                                    // vertical rhythm (instead of egui's 8) lets
+                                    // the 4 legend rows fit above the clip.
+                                    ui.spacing_mut().item_spacing.y = 4.0;
+                                    ui.set_width(rail_inner);
                                     // Perfil: the vendor's rail has a dropdown, not a
                                     // segmented strip in the top bar.
                                     ui.label(
@@ -3338,7 +3368,7 @@ impl GuiApp {
                                     .on_hover_text(self.profile_count().reason);
                                     let profile_labels = self.profile_count().labels();
                                     egui::ComboBox::from_id_salt("perfil-rail")
-                                        .width(legend_width)
+                                        .width(rail_inner)
                                         .selected_text(
                                             RichText::new(format!("Perfil {}", self.profile + 1))
                                                 .size(theme.type_scale.small),
@@ -3385,10 +3415,10 @@ impl GuiApp {
                                                     .color(if can_reset {
                                                         p.accent_text
                                                     } else {
-                                                        p.text_faint
+                                                        DISABLED_INK
                                                     }),
                                             )
-                                            .min_size(Vec2::new(legend_width, 24.0))
+                                            .min_size(Vec2::new(rail_inner, 24.0))
                                             .fill(if can_reset {
                                                 p.accent_soft
                                             } else {
@@ -3421,7 +3451,7 @@ impl GuiApp {
                                                 RichText::new("Calibração de travel")
                                                     .size(theme.type_scale.small),
                                             )
-                                            .min_size(Vec2::new(legend_width, 24.0))
+                                            .min_size(Vec2::new(rail_inner, 24.0))
                                             .fill(p.accent_soft)
                                             .stroke(Stroke::new(1.0_f32, p.accent)),
                                         )
@@ -3437,7 +3467,7 @@ impl GuiApp {
                                     // and the hover keeps the whole reason.
                                     let read_enabled =
                                         read_button_enabled(self.is_demo(), self.job.is_some());
-                                    let cell = ((legend_width - 8.0) / 3.0).max(0.0);
+                                    let cell = ((rail_inner - 8.0) / 3.0).max(0.0);
                                     let read_reason = if self.is_demo() {
                                         "modo demonstração: a grade já é o exemplo embutido; \
                                          sem a placa conectada não há o que ler"
@@ -3493,10 +3523,19 @@ impl GuiApp {
                                     rail_controls_bottom = ui.cursor().top();
                                     ui.add_space(6.0);
                                     self.keyboard_legend(ui);
+                                    // Padding below the last legend row: without
+                                    // it the 4th line ("Tipo de switch") ended
+                                    // exactly on the clip edge.
+                                    ui.add_space(24.0);
+                                    self.pages.keyboard.layout_fit.rail_children_right =
+                                        ui.min_rect().right();
                                 });
                             });
                         },
                     );
+                    self.pages.keyboard.layout_fit.rail_top = rail.response.rect.top();
+                    self.pages.keyboard.layout_fit.rail_left = rail.response.rect.left();
+                    self.pages.keyboard.layout_fit.rail_right = rail.response.rect.right();
                 });
                 self.pages.keyboard.layout_fit.rail_bottom = rail_controls_bottom;
                 self.pages.keyboard.layout_fit.rail_limit = rail_limit;
@@ -3859,6 +3898,9 @@ impl GuiApp {
             switch_swatch,
             "Tipo de switch",
         );
+        // The 4th legend row ("Tipo de switch") ends here: the fit test wants
+        // it inside the rail's visible area, not the whole switch block below.
+        self.pages.keyboard.layout_fit.legend_bottom = ui.cursor().top();
         ui.add_space(6.0);
         self.switch_legend(ui);
         if self.is_demo() && crate::debug::enabled() {
@@ -3937,9 +3979,14 @@ impl GuiApp {
         };
         let width = ui.available_width().min(width_cap).max(360.0);
         let switch = self.active_switch_kind();
-        // Travel/RT numbers come from the magnetic reading, cloned once so the
-        // loop can borrow the page mutably for clicks.
-        let magnetic = self.pages.magnetic.reading.clone();
+        // Travel/RT numbers are a read-out of the magnetic editor screen: they
+        // only come from the reading while that sub-tab is open. A cached
+        // reading must not leak the numbers onto the other keyboard sub-tabs.
+        let magnetic = if self.pages.keyboard.editor_tab == EditorTab::Magnetic {
+            self.pages.magnetic.reading.clone()
+        } else {
+            None
+        };
         let knob_zones = self
             .board()
             .map(|board| knob_zones_for_pair(board.vendor_id, board.product_id))
@@ -4879,11 +4926,165 @@ mod canvas_tests {
         page
     }
 
+    fn paint_keymap_at(window: egui::Vec2) -> KeyboardPage {
+        let mut app = GuiApp::for_test();
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Keymap;
+        app.pages.keyboard.layer = Some(LayerView::from_bytes(
+            Source::Capture,
+            0,
+            &layout::real_read(),
+        ));
+        app.select_slot(41);
+        let ctx = egui::Context::default();
+        app.theme.install(&ctx);
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window));
+        for _ in 0..3 {
+            ctx.begin_pass(input.clone());
+            egui::TopBottomPanel::top("teste-topo")
+                .exact_height(46.0)
+                .show(&ctx, |_ui| {});
+            egui::TopBottomPanel::bottom("teste-rodape")
+                .exact_height(30.0)
+                .show(&ctx, |_ui| {});
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().inner_margin(egui::Margin {
+                    left: 16,
+                    right: 16,
+                    top: 10,
+                    bottom: 8,
+                }))
+                .show(&ctx, |ui| app.show_keyboard(ui));
+            let _ = ctx.end_pass();
+        }
+        app.pages.keyboard
+    }
+
+    #[test]
+    fn the_right_rail_takes_the_real_leftover_column_and_keeps_every_child_inside() {
+        let page = paint_keymap_at(egui::vec2(1440.0, 960.0));
+        let fit = page.layout_fit;
+        let rail_width = fit.rail_right - fit.rail_left;
+        assert!(
+            rail_width > 300.0,
+            "a coluna do rail ficou com {rail_width:.1} px, a largura fixa que cortava o rail"
+        );
+        assert!(
+            fit.rail_children_right >= fit.rail_left,
+            "filho pintado antes da coluna: {:.1} < {:.1}",
+            fit.rail_children_right,
+            fit.rail_left
+        );
+        assert!(
+            fit.rail_children_right <= fit.rail_right + 0.5,
+            "um filho do rail termina em {:.1}, depois da coluna em {:.1}",
+            fit.rail_children_right,
+            fit.rail_right
+        );
+        // The legend's 4th line sits inside the rail's clip, not on its edge.
+        assert!(fit.legend_bottom > fit.rail_top, "{fit:?}");
+        assert!(
+            fit.legend_bottom <= fit.rail_limit + 0.5,
+            "a legenda termina em {:.1}, além da área do rail {:.1}",
+            fit.legend_bottom,
+            fit.rail_limit
+        );
+    }
+
     /// Type one edit and record it the way `KeyboardPage::ui` does.
     fn edit(page: &mut KeyboardPage, choice: UsageCode) {
         let before = page.edit_state();
         page.choice = choice;
         page.history.record(before);
+    }
+
+    #[test]
+    fn cap_numbers_are_only_returned_when_the_toggle_is_on() {
+        use royuan_codec::magnetic::MagneticModel;
+        let reading = crate::magnetic_page::MagneticReading::fixture(MagneticModel::HE65_V2);
+        let mut page = page();
+        page.show_cap_numbers = false;
+        assert_eq!(page.travel_rt_for(Some(&reading), 7), (None, None));
+        page.show_cap_numbers = true;
+        let (travel, rt) = page.travel_rt_for(Some(&reading), 7);
+        assert!(travel.is_some(), "sem travel com a leitura e o toggle ligados");
+        assert!(rt.is_some(), "sem RT com a leitura e o toggle ligados");
+        assert_eq!(page.travel_rt_for(None, 7), (None, None), "sem leitura, nada");
+    }
+
+    /// Every text the keyboard grid paints, so a cap number can be found
+    /// without the rail/editor text of the whole page getting in the way.
+    fn painted_key_texts(app: &mut GuiApp, window: egui::Vec2) -> Vec<String> {
+        let ctx = egui::Context::default();
+        app.theme.install(&ctx);
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window));
+        let mut out = Vec::new();
+        for _ in 0..2 {
+            ctx.begin_pass(input.clone());
+            egui::CentralPanel::default().show(&ctx, |ui| {
+                app.keyboard(ui, None, window.x);
+            });
+            let output = ctx.end_pass();
+            out.clear();
+            for clipped in &output.shapes {
+                collect_key_text(&clipped.shape, &mut out);
+            }
+        }
+        out
+    }
+
+    fn collect_key_text(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(text) => out.push(text.galley.text().to_string()),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_key_text(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn magnetic_cap_numbers_stay_on_the_magnetic_editor_tab() {
+        use royuan_codec::magnetic::MagneticModel;
+        let mut app = GuiApp::for_test();
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Keymap;
+        app.pages.keyboard.layer = Some(LayerView::from_bytes(
+            Source::Capture,
+            0,
+            &layout::real_read(),
+        ));
+        app.pages.magnetic.load_fixture(MagneticModel::HE65_V2);
+        app.pages.keyboard.show_cap_numbers = true;
+        app.select_slot(7);
+
+        // ANTES: a leitura magnética em cache pintava T/RT na tecla
+        // selecionada em qualquer sub-aba. DEPOIS: só na aba magnética.
+        app.pages.keyboard.editor_tab = EditorTab::Custom;
+        let custom = painted_key_texts(&mut app, egui::vec2(1000.0, 720.0));
+        assert!(
+            !custom
+                .iter()
+                .any(|text| text.starts_with("T ") || text.starts_with("RT ")),
+            "a sub-aba Teclas personalizadas herdou T/RT da leitura magnética: {custom:?}"
+        );
+
+        // Controle positivo: na aba magnética a tecla 7 selecionada mostra os
+        // dois valores da fixture.
+        app.pages.keyboard.editor_tab = EditorTab::Magnetic;
+        let magnetic = painted_key_texts(&mut app, egui::vec2(1000.0, 720.0));
+        assert!(
+            magnetic.iter().any(|text| text.starts_with("T ")),
+            "sem T na aba magnética: {magnetic:?}"
+        );
+        assert!(
+            magnetic.iter().any(|text| text.starts_with("RT ")),
+            "sem RT na aba magnética: {magnetic:?}"
+        );
     }
 
     #[test]

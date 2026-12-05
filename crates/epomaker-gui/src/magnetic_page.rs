@@ -99,12 +99,46 @@ pub fn key_name(index: u16) -> String {
     }
 }
 
-/// `"2.50 mm"`, or `"—"` for a field the board left at zero.
+/// `"2,50 mm"`, or `"—"` for a field the board left at zero. The decimal comma
+/// is the screen's convention; the CSV keeps the dot because it is data.
 pub fn mm_text(mm: Option<f32>) -> String {
     match mm {
-        Some(mm) => format!("{mm:.2} mm"),
+        Some(mm) => format!("{mm:.2} mm").replace('.', ","),
         None => "—".to_string(),
     }
+}
+
+/// One number in the screen's decimal-comma form, without the unit.
+pub fn mm_number(mm: f32, decimals: usize) -> String {
+    format!("{mm:.decimals$}").replace('.', ",")
+}
+
+/// The two fixed columns of the magnetic table, in painting order. The header
+/// and every row walk this same array, so a header can never drift over the
+/// wrong cell again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TableColumn {
+    Select,
+    Key,
+}
+
+pub const TABLE_COLUMNS: [TableColumn; 2] = [TableColumn::Select, TableColumn::Key];
+
+pub fn table_column_label(column: TableColumn) -> &'static str {
+    match column {
+        TableColumn::Select => "sel.",
+        TableColumn::Key => "tecla",
+    }
+}
+
+/// Header of the trailing, read-only column: the value read from the board for
+/// the field under edit ("1,80 mm" or "sem valor"), next to the draft cells.
+/// Short like the other headers, so it keeps the column from widening.
+pub const READ_COLUMN_LABEL: &str = "lido";
+
+/// The first cell of a row: `"1 · Esc"`, never a glued `"1Esc"`.
+pub fn key_row_label(index: u16) -> String {
+    format!("{index} · {}", key_name(index))
 }
 
 /// The spreadsheet's fixed column order: the four groups the vendor's 磁轴设置
@@ -310,16 +344,18 @@ fn range_gate(field: MagneticField, mm: f32) -> Result<(), String> {
         // and the 0.005 mm grid; the generic label below stays for the others.
         if let Err(error) = travel_gate(mm, None) {
             return Err(format!(
-                "{}: {mm:.3} mm fora da faixa 0,10..=3,30 mm ou do passo (0,005): {error}",
-                field_short(field)
+                "{}: {} mm fora da faixa 0,10..=3,30 mm ou do passo (0,005): {error}",
+                field_short(field),
+                mm_number(mm, 3)
             ));
         }
         return Ok(());
     }
     if !range.contains(mm) {
         return Err(format!(
-            "{}: {mm:.2} mm está fora da faixa {} mm",
+            "{}: {} mm está fora da faixa {} mm",
             field_short(field),
+            mm_number(mm, 2),
             range.label()
         ));
     }
@@ -1022,11 +1058,11 @@ pub fn build_plan(
 /// The model label the dialog shows: the USB pair plus the block shape.
 fn model_name(reading: &MagneticReading) -> String {
     format!(
-        "{:04x}:{:04x} · {} slots · {:.2} mm",
+        "{:04x}:{:04x} · {} slots · {} mm",
         reading.vendor_id,
         reading.product_id,
         reading.model.keys,
-        reading.model.precision.mm_per_count()
+        mm_number(reading.model.precision.mm_per_count(), 2)
     )
 }
 
@@ -1756,13 +1792,8 @@ impl GuiApp {
                 egui::Slider::new(&mut bulk_value, range.min..=range.max)
                     .step_by(f64::from(step))
                     .fixed_decimals(2)
-                    .suffix(" mm"),
-            );
-            ui.add(
-                egui::DragValue::new(&mut bulk_value)
-                    .range(range.min..=range.max)
-                    .speed(f64::from(step))
-                    .fixed_decimals(2)
+                    .custom_formatter(|n, _| mm_number(n as f32, 2))
+                    .custom_parser(|s| s.replace(',', ".").trim_end_matches(" mm").trim().parse().ok())
                     .suffix(" mm"),
             );
             let count = selected.len();
@@ -1803,9 +1834,10 @@ impl GuiApp {
                             self.note(
                                 true,
                                 format!(
-                                    "{}: {} tecla(s) com {bulk_value:.2} mm no rascunho{}",
+                                    "{}: {} tecla(s) com {} no rascunho{}",
                                     field_short(field),
                                     outcome.changed,
+                                    mm_text(Some(bulk_value)),
                                     skipped_note(outcome.skipped)
                                 ),
                             );
@@ -1845,9 +1877,10 @@ impl GuiApp {
                         Ok(outcome) => self.note(
                             true,
                             format!(
-                                "{}: {} tecla(s) com {bulk_value:.2} mm no rascunho{}",
+                                "{}: {} tecla(s) com {} no rascunho{}",
                                 field_short(field),
                                 outcome.changed,
+                                mm_text(Some(bulk_value)),
                                 skipped_note(outcome.skipped)
                             ),
                         ),
@@ -1924,8 +1957,13 @@ impl GuiApp {
                     .striped(true)
                     .spacing([12.0, 3.0])
                     .show(ui, |ui| {
-                        ui.label(RichText::new("tecla").small().strong());
-                        ui.label(RichText::new("sel.").small().strong());
+                        for column in TABLE_COLUMNS {
+                            ui.label(
+                                RichText::new(table_column_label(column))
+                                    .small()
+                                    .strong(),
+                            );
+                        }
                         for candidate in &columns {
                             let marker = match sort {
                                 Some(sort) if sort.field == *candidate => {
@@ -1957,18 +1995,17 @@ impl GuiApp {
                                 });
                             }
                         }
-                        ui.label(RichText::new("").small());
+                        ui.label(
+                            RichText::new(READ_COLUMN_LABEL)
+                                .small()
+                                .strong(),
+                        )
+                        .on_hover_text(
+                            "valor lido da placa para o campo em edição; o rascunho fica nas \
+                             colunas à esquerda",
+                        );
                         ui.end_row();
                         for index in sorted_keys(&reading, sort) {
-                            let is_selected = selected.contains(&index);
-                            let mut check = is_selected;
-                            if ui.checkbox(&mut check, "").changed() {
-                                if check {
-                                    selected.insert(index);
-                                } else {
-                                    selected.remove(&index);
-                                }
-                            }
                             let value = reading.value(index, field);
                             let dirty = reading.model.fields().into_iter().any(|candidate| {
                                 let before = reading
@@ -1979,10 +2016,26 @@ impl GuiApp {
                                     draft.key(index).and_then(|key| key.get(candidate));
                                 !same_mm(before, after)
                             });
-                            let label = RichText::new(format!("{:3} {}", index, key_name(index)))
-                                .size(theme.type_scale.small)
-                                .color(if dirty { p.accent_text } else { p.text });
-                            ui.label(label);
+                            for column in TABLE_COLUMNS {
+                                match column {
+                                    TableColumn::Select => {
+                                        let mut check = selected.contains(&index);
+                                        if ui.checkbox(&mut check, "").changed() {
+                                            if check {
+                                                selected.insert(index);
+                                            } else {
+                                                selected.remove(&index);
+                                            }
+                                        }
+                                    }
+                                    TableColumn::Key => {
+                                        let label = RichText::new(key_row_label(index))
+                                            .size(theme.type_scale.small)
+                                            .color(if dirty { p.accent_text } else { p.text });
+                                        ui.label(label);
+                                    }
+                                }
+                            }
                             for candidate in &columns {
                                 let current = draft
                                     .key(index)
@@ -2002,7 +2055,14 @@ impl GuiApp {
                                             egui::DragValue::new(&mut shown)
                                                 .range(candidate_range.min..=candidate_range.max)
                                                 .speed(0.01)
-                                                .fixed_decimals(2)
+                                                .custom_formatter(|n, _| mm_number(n as f32, 2))
+                                                .custom_parser(|s| {
+                                                    s.replace(',', ".")
+                                                        .trim_end_matches(" mm")
+                                                        .trim()
+                                                        .parse()
+                                                        .ok()
+                                                })
                                                 .suffix(" mm"),
                                         );
                                         if response.changed() {
@@ -2847,6 +2907,135 @@ mod tests {
         let reading = MagneticReading::new(VID, PID, 0, MagneticModel::HE65_V2, read);
         assert_eq!(reading.value(126, MagneticField::Travel), None);
         assert_eq!(mm_text(reading.value(126, MagneticField::Travel)), "—");
+    }
+
+    #[test]
+    fn the_table_header_follows_the_cell_order_and_the_screen_uses_the_decimal_comma() {
+        assert_eq!(TABLE_COLUMNS, [TableColumn::Select, TableColumn::Key]);
+        assert_eq!(table_column_label(TABLE_COLUMNS[0]), "sel.");
+        assert_eq!(table_column_label(TABLE_COLUMNS[1]), "tecla");
+        // The header walks the same array the row does, so the checkbox sits
+        // under "sel." and the index/name under "tecla" — never the reverse.
+        let source = include_str!("magnetic_page.rs")
+            .split("\n#[cfg(test)]\nmod tests")
+            .next()
+            .unwrap_or("");
+        assert!(source.contains("for column in TABLE_COLUMNS"));
+        assert_eq!(mm_text(Some(2.0)), "2,00 mm");
+        assert_eq!(mm_text(Some(2.006)), "2,01 mm");
+        assert_eq!(mm_number(2.005, 3), "2,005");
+        assert_eq!(mm_text(None), "—");
+        assert_eq!(key_row_label(1), format!("1 · {}", key_name(1)));
+        assert!(!key_row_label(1).starts_with("1E"), "índice colado ao nome");
+    }
+
+    /// Every text the magnetic editor paints, with the rectangle it lands in.
+    fn painted_magnetic_texts(app: &mut GuiApp) -> Vec<(String, egui::Rect)> {
+        let ctx = egui::Context::default();
+        app.theme.install(&ctx);
+        let mut out = Vec::new();
+        for _ in 0..2 {
+            ctx.begin_pass(egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::Vec2::new(1136.0, 960.0),
+                )),
+                ..Default::default()
+            });
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(&ctx, |ui| app.magnetic_editor(ui));
+            let output = ctx.end_pass();
+            out.clear();
+            for clipped in &output.shapes {
+                collect_magnetic_text(&clipped.shape, &mut out);
+            }
+        }
+        out
+    }
+
+    fn collect_magnetic_text(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+        match shape {
+            egui::Shape::Text(text) => out.push((
+                text.galley.text().to_string(),
+                egui::Rect::from_min_size(text.pos, text.galley.size()),
+            )),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_magnetic_text(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn the_trailing_read_column_has_a_named_header_aligned_over_its_cells() {
+        let mut app = GuiApp::for_test();
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Keymap;
+        app.pages.magnetic.load_fixture(MagneticModel::HE65_V2);
+
+        let texts = painted_magnetic_texts(&mut app);
+        assert_eq!(READ_COLUMN_LABEL, "lido");
+
+        // ANTES: a coluna extra não tinha cabeçalho. DEPOIS: "lido" é pintado
+        // na linha de cabeçalho, não um rótulo vazio por cima dos números.
+        let header = texts
+            .iter()
+            .find(|(text, _)| text == READ_COLUMN_LABEL)
+            .map(|(_, rect)| *rect)
+            .expect("a coluna de leitura ficou sem cabeçalho");
+        let header_band = |rect: &egui::Rect| (rect.center().y - header.center().y).abs() <= 2.0;
+
+        // O cabeçalho extra é o último: fica à direita de "tecla" e de toda
+        // coluna ordenável, então não pode cair sobre a coluna de dados errada.
+        let key_header = texts
+            .iter()
+            .find(|(text, rect)| text == "tecla" && header_band(rect))
+            .map(|(_, rect)| *rect)
+            .expect("cabeçalho fixo \"tecla\" não pintado");
+        assert!(
+            header.left() > key_header.left(),
+            "o cabeçalho de leitura está antes de \"tecla\""
+        );
+        for field in table_fields(
+            app.pages
+                .magnetic
+                .reading
+                .as_ref()
+                .expect("fixture lida"),
+        ) {
+            let short = field_short(field);
+            let field_header = texts
+                .iter()
+                .find(|(text, rect)| text.starts_with(short) && header_band(rect))
+                .map(|(_, rect)| *rect)
+                .expect("coluna ordenável sem cabeçalho");
+            assert!(
+                header.left() > field_header.left(),
+                "o cabeçalho de leitura não é o último: {short} está à direita"
+            );
+        }
+
+        // Alinhamento medido: a primeira célula da coluna extra começa no mesmo
+        // x do cabeçalho e pinta o valor lido ("1,80 mm") ou "sem valor".
+        let (cell_text, cell_rect) = texts
+            .iter()
+            .filter(|(text, rect)| {
+                rect.top() > header.bottom()
+                    && (rect.left() - header.left()).abs() <= 1.0
+                    && (text.ends_with(" mm") || text == "sem valor")
+            })
+            .min_by(|a, b| a.1.top().partial_cmp(&b.1.top()).unwrap())
+            .map(|(text, rect)| (text.clone(), *rect))
+            .expect("a coluna de leitura não pintou nenhum valor sob o cabeçalho");
+        assert!(
+            (cell_rect.left() - header.left()).abs() <= 0.5,
+            "cabeçalho em x={:.1} e célula {cell_text:?} em x={:.1}: fora de alinhamento",
+            header.left(),
+            cell_rect.left()
+        );
     }
 
     #[test]

@@ -299,15 +299,15 @@ impl Theme {
                 border_strong: Color32::from_rgb(0x98, 0x98, 0x98),
                 text: Color32::from_rgb(0x3E, 0x3E, 0x3E),
                 text_muted: Color32::from_rgb(0x6B, 0x6B, 0x6B),
-                text_faint: Color32::from_rgb(0xD5, 0xD5, 0xD5),
+                text_faint: Color32::from_rgb(0x72, 0x72, 0x72),
                 accent: Color32::from_rgb(0x74, 0xEB, 0xD5),
                 accent_hover: Color32::from_rgb(0x58, 0xBA, 0xA8),
                 accent_soft: Color32::from_rgb(0xEA, 0xFB, 0xF7),
                 accent_text: Color32::from_rgb(0x2F, 0x7F, 0x72),
-                info: Color32::from_rgb(0x71, 0xA4, 0xF1),
+                info: Color32::from_rgb(0x3F, 0x6F, 0xB5),
                 ok: Color32::from_rgb(0x58, 0xBA, 0xA8),
-                warn: Color32::from_rgb(0xFF, 0x55, 0x55),
-                danger: Color32::from_rgb(0xFE, 0x45, 0x45),
+                warn: Color32::from_rgb(0xC6, 0x28, 0x28),
+                danger: Color32::from_rgb(0xB3, 0x26, 0x1E),
                 key_bg: Color32::from_rgb(0xDE, 0xDE, 0xDE),
                 key_bg_hover: Color32::from_rgb(0xEA, 0xEA, 0xEA),
                 key_border_idle: Color32::from_rgb(0xBD, 0xBD, 0xBD),
@@ -315,13 +315,13 @@ impl Theme {
                 key_border_forbidden: Color32::from_rgb(0xB5, 0xB0, 0x20),
                 key_bg_selected: Color32::from_rgb(0x74, 0xEB, 0xD5),
                 key_bg_dirty: Color32::from_rgb(0x58, 0xBA, 0xA8),
-                key_bg_fn: Color32::from_rgb(0xFE, 0x45, 0x45),
+                key_bg_fn: Color32::from_rgb(0xB3, 0x26, 0x1E),
                 key_border: Color32::from_rgb(0x98, 0x98, 0x98),
                 key_text: Color32::from_rgb(0xFF, 0xFF, 0xFF),
                 key_text_muted: Color32::from_rgb(0xD5, 0xD5, 0xD5),
                 surface_inverse: Color32::from_rgb(0x46, 0x46, 0x46),
                 inverse_border: Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 128),
-                badge_danger_bg: Color32::from_rgb(0xFE, 0x45, 0x45),
+                badge_danger_bg: Color32::from_rgb(0xB3, 0x26, 0x1E),
                 badge_ok_bg: Color32::from_rgb(0x58, 0xBA, 0xA8),
             },
             spacing: Spacing {
@@ -455,6 +455,7 @@ impl Theme {
         spacing.icon_spacing = self.spacing.xs;
         spacing.menu_width = 220.0;
         spacing.scroll.floating = false;
+        spacing.scroll.foreground_color = true;
         spacing.scroll.bar_width = 8.0;
         spacing.scroll.handle_min_length = 24.0;
         spacing.scroll.bar_inner_margin = 2.0;
@@ -475,7 +476,10 @@ impl Theme {
         visuals.window_shadow = self.shadows.card.to_egui();
         visuals.popup_shadow = self.shadows.card.to_egui();
         visuals.menu_corner_radius = self.radius.lg();
-        visuals.extreme_bg_color = p.surface_sunken;
+        // Scrollbar track. egui paints the solid track from `extreme_bg_color`,
+        // so the three surfaces that used to share this token get the measured
+        // `#F1F1F1` rail instead of the field grey.
+        visuals.extreme_bg_color = Color32::from_rgb(0xF1, 0xF1, 0xF1);
         visuals.faint_bg_color = p.surface_sunken;
         visuals.code_bg_color = p.surface_sunken;
         visuals.hyperlink_color = p.info;
@@ -510,6 +514,15 @@ impl Theme {
         // white card erases the label. White ink belongs to the widget that
         // paints its own mint fill (see `widgets::pill`), never to the style.
         active.fg_stroke = Stroke::new(1.0_f32, p.text);
+        // Scrollbar handle. egui's solid bar paints the track from
+        // `extreme_bg_color` and, with `foreground_color`, the handle from the
+        // widget's `fg_stroke`; buttons read their label from
+        // `override_text_color`, so only the bar picks up this grey. Without it
+        // the resting handle was the mint hover tint (invisible) and the
+        // hovered one white.
+        let mut inactive = rest;
+        inactive.fg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(0x98, 0x98, 0x98));
+        hovered.fg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(0x80, 0x80, 0x80));
         let mut open = rest;
         open.bg_fill = p.surface;
         open.weak_bg_fill = p.surface;
@@ -524,7 +537,7 @@ impl Theme {
             fg_stroke: Stroke::new(1.0_f32, p.text),
             expansion: 0.0,
         };
-        visuals.widgets.inactive = rest;
+        visuals.widgets.inactive = inactive;
         visuals.widgets.hovered = hovered;
         visuals.widgets.active = active;
         visuals.widgets.open = open;
@@ -589,15 +602,20 @@ mod tests {
         assert_eq!(p.surface_inverse, Color32::from_rgb(0x46, 0x46, 0x46));
         assert_eq!(p.text, Color32::from_rgb(0x3E, 0x3E, 0x3E));
         assert_eq!(p.text_muted, Color32::from_rgb(0x6B, 0x6B, 0x6B));
+        assert_eq!(p.text_faint, Color32::from_rgb(0x72, 0x72, 0x72));
         assert_eq!(p.accent, Color32::from_rgb(0x74, 0xEB, 0xD5));
         assert_eq!(p.accent_hover, Color32::from_rgb(0x58, 0xBA, 0xA8));
         assert_eq!(p.accent_text, Color32::from_rgb(0x2F, 0x7F, 0x72));
+        assert_eq!(p.info, Color32::from_rgb(0x3F, 0x6F, 0xB5));
         assert_eq!(p.ok, Color32::from_rgb(0x58, 0xBA, 0xA8));
-        assert_eq!(p.danger, Color32::from_rgb(0xFE, 0x45, 0x45));
+        assert_eq!(p.warn, Color32::from_rgb(0xC6, 0x28, 0x28));
+        assert_eq!(p.danger, Color32::from_rgb(0xB3, 0x26, 0x1E));
+        assert_eq!(p.badge_danger_bg, Color32::from_rgb(0xB3, 0x26, 0x1E));
         assert_eq!(p.key_bg, Color32::from_rgb(0xDE, 0xDE, 0xDE));
         assert_eq!(p.key_bg_forbidden, Color32::from_rgb(0xE8, 0xE3, 0x4A));
         assert_eq!(p.key_bg_selected, p.accent);
         assert_eq!(p.key_bg_dirty, Color32::from_rgb(0x58, 0xBA, 0xA8));
+        assert_eq!(p.key_bg_fn, Color32::from_rgb(0xB3, 0x26, 0x1E));
         assert_eq!(theme.type_scale.device, 24.0);
         assert_eq!(theme, Theme::default(), "default is the official theme");
     }
@@ -633,6 +651,28 @@ mod tests {
             [12.0, 14.0, 16.0, 18.0, 20.0]
         );
         assert!(t.micro <= t.body);
+    }
+
+    #[test]
+    fn the_scrollbar_uses_one_grey_handle_and_one_track_on_every_screen() {
+        let theme = Theme::official();
+        let style = theme.style();
+        let inactive = style.visuals.widgets.inactive;
+        assert_eq!(style.spacing.scroll.bar_width, 8.0);
+        assert_eq!(style.spacing.scroll.bar_outer_margin, 2.0);
+        assert_eq!(style.spacing.scroll.bar_inner_margin, 2.0);
+        assert!(!style.spacing.scroll.floating, "a barra sólida não flutua");
+        assert!(style.spacing.scroll.foreground_color, "a alça lê o fg_stroke");
+        assert_eq!(inactive.fg_stroke.color, Color32::from_rgb(0x98, 0x98, 0x98));
+        assert_eq!(style.visuals.extreme_bg_color, Color32::from_rgb(0xF1, 0xF1, 0xF1));
+        // The old handle was the near-black text ink and the old track the field
+        // grey: the pair this fix replaces.
+        assert_ne!(inactive.fg_stroke.color, Color32::from_rgb(0x3E, 0x3E, 0x3E));
+        assert_ne!(inactive.fg_stroke.color, Color32::from_rgb(0x2E, 0x2E, 0x2E));
+        assert!(
+            contrast_ratio(inactive.fg_stroke.color, style.visuals.extreme_bg_color) >= 2.0,
+            "alça e trilho se confundem"
+        );
     }
 
     #[test]
@@ -675,6 +715,13 @@ mod tests {
             ("texto muted / cartão", p.text_muted, p.surface),
             ("texto muted / fundo", p.text_muted, p.app_bg),
             ("texto muted / campo", p.text_muted, p.surface_sunken),
+            ("texto faint / cartão", p.text_faint, p.surface),
+            ("texto faint / fundo", p.text_faint, p.app_bg),
+            ("warn / cartão", p.warn, p.surface),
+            ("danger / cartão", p.danger, p.surface),
+            ("info / cartão", p.info, p.surface),
+            ("branco / info (pill)", Color32::WHITE, p.info),
+            ("branco / badge de perigo", Color32::WHITE, p.badge_danger_bg),
             ("accent_text / cartão", p.accent_text, p.surface),
             ("accent_text / fundo", p.accent_text, p.app_bg),
             ("tinta do botão pressionado / preenchimento", p.text, p.accent_hover),
