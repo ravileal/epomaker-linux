@@ -36,7 +36,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p assets
-          gh release download "$TAG" --pattern '*.deb' --pattern '*.rpm' --dir assets
+          gh release download "$TAG" --pattern '*.deb' --pattern '*.rpm' --pattern '*.apk' --dir assets
           ls -lh assets/
 
       - name: Build APT repository
@@ -78,6 +78,14 @@ jobs:
           cp assets/*.rpm public/rpm/packages/
           createrepo_c public/rpm
 
+      - name: Build APK repository
+        run: |
+          set -euxo pipefail
+          mkdir -p public/apk
+          cp assets/*.apk public/apk/
+          docker run --rm -v "$PWD/public/apk:/repo" alpine:3.20 sh -c "apk add --no-cache apk-tools >/dev/null && apk index -o /repo/APKINDEX.tar.gz /repo/*.apk"
+
+
       - name: Create index page
         run: |
           cat > public/index.html <<'HTML'
@@ -101,7 +109,7 @@ jobs:
             <h2>APT (Debian/Ubuntu)</h2>
             <pre><code>echo "deb [trusted=yes] https://ravileal.github.io/epomaker-linux/apt stable main" | sudo tee /etc/apt/sources.list.d/epomaker-linux.list
           sudo apt-get update
-          sudo apt-get install epomaker-cli epomaker-gui</code></pre>
+          sudo apt-get install epomaker epomaker-gui</code></pre>
 
             <h2>RPM (Fedora/RHEL/openSUSE)</h2>
             <pre><code>sudo tee /etc/yum.repos.d/epomaker-linux.repo &lt;&lt;'REPO'
@@ -113,9 +121,15 @@ jobs:
           repo_gpgcheck=0
           REPO
 
-          sudo dnf install epomaker-cli epomaker-gui</code></pre>
+          sudo dnf install epomaker epomaker-gui</code></pre>
 
-            <p>Source and releases: <a href="https://github.com/ravileal/epomaker-linux">github.com/ravileal/epomaker-linux</a></p>
+  
+            <h2>APK (Alpine)</h2>
+            <pre><code>echo "https://ravileal.github.io/epomaker-linux/apk" | sudo tee -a /etc/apk/repositories
+          sudo apk update --allow-untrusted
+          sudo apk add --allow-untrusted epomaker epomaker-gui</code></pre>
+            <p><strong>Note:</strong> APK repo/index is currently unsigned.</p>
+          <p>Source and releases: <a href="https://github.com/ravileal/epomaker-linux">github.com/ravileal/epomaker-linux</a></p>
           </body>
           </html>
           HTML
