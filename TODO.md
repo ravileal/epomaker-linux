@@ -146,3 +146,4 @@ Nota L2.2: `settings_page.rs::factory_reset_footer` ficou sem uso (o único cami
 ## Backlog
 
 - [ ] i18n: adicionar suporte a múltiplas línguas na GUI/CLI (catálogo de strings, seleção de idioma, fallback en-US).
+- [ ] Ajustar o ícone do executável/AppImage/desktop (substituir placeholder).
