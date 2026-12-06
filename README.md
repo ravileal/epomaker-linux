@@ -47,7 +47,13 @@ Support is in development for other devices in the **ROYUAN**, **VIA**, and **So
 
 ### Download
 
-Prebuilt binaries are published on the [Releases](https://github.com/ravileal/epomaker-linux/releases) page when available.
+Prebuilt artifacts are published on the [Releases](https://github.com/ravileal/epomaker-linux/releases) page:
+- Linux tarball (`.tar.gz`)
+- Debian/Ubuntu package (`.deb`)
+- Fedora/RPM package (`.rpm`)
+- Alpine package (`.apk`)
+- Arch Linux package (`.pkg.tar.zst`)
+- AppImage (`.AppImage`)
 
 ### Build from source
 
