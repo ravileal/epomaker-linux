@@ -8,9 +8,9 @@ module.exports = {
       }
     ],
     [
-      "@semantic-release/release-notes-generator",
+      "@semantic-release/exec",
       {
-        preset: "conventionalcommits"
+        generateNotesCmd: "./scripts/generate-release-notes.sh \"${lastRelease.gitTag}\" \"${nextRelease.version}\""
       }
     ],
     "@semantic-release/github"
