@@ -4086,9 +4086,27 @@ impl GuiApp {
         // swallowed for the whole plate.
         let zoom = self.pages.keyboard.canvas_zoom;
         let metrics = Metrics::for_canvas(width * zoom.scale(), layout.width);
+        // The vendor SVG leaves uneven blank margins (the 65% caps span
+        // x=1..735 of a 746 px canvas). Centring the raw canvas would leave
+        // that asymmetry as uneven padding, so centre the caps' own box:
+        // `origin` lands at plate centre minus (min+max)/2, giving `pad` on
+        // all four sides without touching Metrics, Zoom or Pan.
+        let cap_edges = layout
+            .keys
+            .iter()
+            .fold(None::<(Vec2, Vec2)>, |edges, cap| {
+                let lo = Vec2::new(cap.x, cap.y);
+                let hi = Vec2::new(cap.x + cap.w, cap.y + cap.h);
+                Some(match edges {
+                    Some((min, max)) => (min.min(lo), max.max(hi)),
+                    None => (lo, hi),
+                })
+            })
+            .unwrap_or((Vec2::ZERO, Vec2::new(layout.width, layout.height)));
+        let content = (cap_edges.0 + cap_edges.1) * base.scale;
         let view = canvas::Viewport::new(
             plate,
-            Vec2::new(layout.width, layout.height),
+            content,
             zoom,
             &mut self.pages.keyboard.canvas_pan,
         );
@@ -5017,6 +5035,156 @@ mod canvas_tests {
             let _ = ctx.end_pass();
         }
         app.pages.keyboard
+    }
+
+    /// Collect the filled rects egui actually painted. The plate and the caps
+    /// are then identified by colour, never by recomputing the geometry under
+    /// test, so a broken `Viewport` content size shows up in the measurements.
+    fn collect_filled_rect(shape: &egui::Shape, out: &mut Vec<(egui::Color32, egui::Rect)>) {
+        match shape {
+            egui::Shape::Rect(rect) if rect.fill.a() > 0 => out.push((rect.fill, rect.rect)),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_filled_rect(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Paint one extracted layout with the real keymap chrome at 1440x960 and
+    /// return the painted plate plus every painted cap-coloured rect.
+    fn paint_canvas_padding(layout_index: usize) -> (egui::Rect, Vec<egui::Rect>) {
+        let mut app = GuiApp::for_test();
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Keymap;
+        app.pages.keyboard.set_layout(layout_index);
+        app.pages.keyboard.layer = Some(LayerView::from_bytes(
+            Source::Capture,
+            0,
+            &layout::real_read(),
+        ));
+        let theme = app.theme;
+        let cap_fills: Vec<egui::Color32> = [
+            KeyLook::Rest,
+            KeyLook::Hover,
+            KeyLook::Selected,
+            KeyLook::Dirty,
+            KeyLook::Disabled,
+            KeyLook::FnLayer,
+            KeyLook::Pressed,
+            KeyLook::Tested,
+        ]
+        .iter()
+        .map(|look| keygrid::key_colors(&theme, *look).0)
+        .collect();
+        let ctx = egui::Context::default();
+        theme.install(&ctx);
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1440.0, 960.0),
+        ));
+        let (mut plate, mut caps) = (None, Vec::new());
+        for _ in 0..3 {
+            ctx.begin_pass(input.clone());
+            egui::TopBottomPanel::top("padding-topo")
+                .exact_height(46.0)
+                .show(&ctx, |_ui| {});
+            egui::TopBottomPanel::bottom("padding-rodape")
+                .exact_height(30.0)
+                .show(&ctx, |_ui| {});
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().inner_margin(egui::Margin {
+                    left: 16,
+                    right: 16,
+                    top: 10,
+                    bottom: 8,
+                }))
+                .show(&ctx, |ui| app.show_keyboard(ui));
+            let mut rects = Vec::new();
+            for clipped in &ctx.end_pass().shapes {
+                collect_filled_rect(&clipped.shape, &mut rects);
+            }
+            caps = rects
+                .iter()
+                .filter(|(fill, _)| cap_fills.contains(fill))
+                .map(|(_, rect)| *rect)
+                .collect();
+            // Other panels share the sunken fill; the plate is the large one
+            // that actually contains the painted caps.
+            plate = rects
+                .iter()
+                .filter(|(fill, rect)| {
+                    *fill == theme.palette.surface_sunken
+                        && rect.width() > 200.0
+                        && rect.height() > 80.0
+                })
+                .max_by_key(|(_, rect)| {
+                    caps.iter()
+                        .filter(|cap| rect.contains(cap.center()))
+                        .count()
+                })
+                .map(|(_, rect)| *rect);
+        }
+        (plate.expect("a placa do teclado não foi pintada"), caps)
+    }
+
+    /// One cause, one fix: `Viewport::new` gets the caps' extreme sum
+    /// (`min + max` per axis, scaled by the base metrics), which centres the
+    /// caps despite the SVG's uneven margins. Measured at zoom 1 on 65% and 75%.
+    #[test]
+    fn the_canvas_keeps_the_plate_padding_on_all_four_sides() {
+        for (name, model) in [
+            ("65%", "Keyboard_67_beat65"),
+            ("75%", "Keyboard_87_EPOMAKER_X87A_HE75Mag"),
+        ] {
+            let index = crate::layouts::LAYOUTS
+                .iter()
+                .position(|layout| layout.model == model)
+                .unwrap_or_else(|| panic!("layout {model} ausente"));
+            let (plate, painted) = paint_canvas_padding(index);
+            let caps: Vec<egui::Rect> = painted
+                .into_iter()
+                .filter(|cap| plate.contains(cap.center()))
+                .collect();
+            assert!(caps.len() > 40, "{name}: só {} capas pintadas", caps.len());
+            let first = caps
+                .iter()
+                .min_by(|a, b| a.left().total_cmp(&b.left()))
+                .unwrap();
+            let last = caps
+                .iter()
+                .max_by(|a, b| a.right().total_cmp(&b.right()))
+                .unwrap();
+            let top = caps
+                .iter()
+                .min_by(|a, b| a.top().total_cmp(&b.top()))
+                .unwrap();
+            let bottom = caps
+                .iter()
+                .max_by(|a, b| a.bottom().total_cmp(&b.bottom()))
+                .unwrap();
+            let left = first.left() - plate.left();
+            let right = plate.right() - last.right();
+            let top_pad = top.top() - plate.top();
+            let bottom_pad = plate.bottom() - bottom.bottom();
+            let where_ = format!(
+                "{name}: placa {plate:?}; capas {first:?} .. {last:?}, {top:?} .. {bottom:?}"
+            );
+            assert!(
+                (left - right).abs() <= 1.0,
+                "{where_}; esquerda {left:.1} px vs direita {right:.1} px"
+            );
+            assert!(
+                (top_pad - bottom_pad).abs() <= 1.0,
+                "{where_}; topo {top_pad:.1} px vs baixo {bottom_pad:.1} px"
+            );
+            assert!(
+                left >= 10.0 && right >= 10.0 && top_pad >= 10.0 && bottom_pad >= 10.0,
+                "{where_}; paddings {left:.1}/{right:.1}/{top_pad:.1}/{bottom_pad:.1} abaixo do mínimo"
+            );
+        }
     }
 
     #[test]

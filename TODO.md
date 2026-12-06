@@ -134,3 +134,7 @@ Nota L2.2: `settings_page.rs::factory_reset_footer` ficou sem uso (o único cami
 ## Bug P4 — grid de caracteres básicos (2026-12-05)
 
 - [x] P4. `keycap_dual_sized` aloca 44 px fixos e o rótulo "Non-US # and ~" vaza da capa, cobrindo a tecla vizinha. Corrigir com teste que falha antes e mede todo texto dentro da capa. Spec: `spec/8-grid-caracteres.md`.
+
+## Bug P5 — padding do canvas do teclado (2026-12-05)
+
+- [x] P5. `Viewport::new` recebe `layout.width/height` em pixels SVG, sem o `scale` do `Metrics`; o `extra` zera e o padding de 12 px sobra só à direita/baixo. Corrigir passando o tamanho escalado e pinar teste de padding nos 4 lados. Spec: `spec/9-padding-canvas-teclado.md`.
