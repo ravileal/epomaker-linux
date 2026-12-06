@@ -34,7 +34,7 @@ jobs:
             libxrandr-dev \
             libxinerama-dev \
             libgl1-mesa-dev \
-            libegl1-mesa-dev
+            libegl1-mesa-dev libpipewire-0.3-dev
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
