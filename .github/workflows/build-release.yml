@@ -47,22 +47,12 @@ jobs:
       - name: Install packaging tools
         run: |
           cargo install cargo-deb --locked
-          cargo install cargo-generate-rpm --locked
 
       - name: Package .deb packages
         run: |
           cargo deb --no-build --profile release -p epomaker-cli
           cargo deb --no-build --profile release -p epomaker-gui
 
-      - name: Package .rpm packages
-        run: |
-          mkdir -p crates/epomaker-cli/target/release crates/epomaker-gui/target/release
-          cp target/release/epomaker crates/epomaker-cli/target/release/
-          cp target/release/epomaker-gui crates/epomaker-gui/target/release/
-          (cd crates/epomaker-cli && cargo generate-rpm --profile release)
-          (cd crates/epomaker-gui && cargo generate-rpm --profile release)
-          mkdir -p target/generate-rpm
-          find crates -path '*/target/generate-rpm/*.rpm' -exec cp {} target/generate-rpm/ \;
 
       - name: Package binaries tarball
         run: |
@@ -73,7 +63,6 @@ jobs:
           gh release upload "${{ github.event.release.tag_name || inputs.tag }}" \
             epomaker-linux-x86_64.tar.gz \
             target/debian/*.deb \
-            target/generate-rpm/*.rpm \
             --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
