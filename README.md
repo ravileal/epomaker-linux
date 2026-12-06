@@ -55,6 +55,38 @@ Prebuilt artifacts are published on the [Releases](https://github.com/ravileal/e
 - Arch Linux package (`.pkg.tar.zst`)
 - AppImage (`.AppImage`)
 
+### Install from package repository (auto-updates)
+
+APT (Debian/Ubuntu):
+```bash
+echo "deb [trusted=yes] https://ravileal.github.io/epomaker-linux/apt stable main" | sudo tee /etc/apt/sources.list.d/epomaker-linux.list
+sudo apt-get update
+sudo apt-get install epomaker epomaker-gui
+```
+
+DNF / YUM / Zypper (Fedora/RHEL/openSUSE):
+```bash
+sudo tee /etc/yum.repos.d/epomaker-linux.repo <<'REPO'
+[epomaker-linux]
+name=epomaker-linux
+baseurl=https://ravileal.github.io/epomaker-linux/rpm
+enabled=1
+gpgcheck=0
+repo_gpgcheck=0
+REPO
+
+sudo dnf install epomaker epomaker-gui
+```
+
+APK (Alpine, unsigned for now):
+```bash
+echo "https://ravileal.github.io/epomaker-linux/apk" | sudo tee -a /etc/apk/repositories
+sudo apk update --allow-untrusted
+sudo apk add --allow-untrusted epomaker epomaker-gui
+```
+
+More details: [`docs/PACKAGE-REPO.md`](docs/PACKAGE-REPO.md).
+
 ### Build from source
 
 You need a Rust toolchain (edition 2021) and a few Linux system libraries for HID/audio/screen/GUI support. See [`docs/INSTALL.md`](docs/INSTALL.md) for distro-specific dependency packages, udev permissions, and troubleshooting.
