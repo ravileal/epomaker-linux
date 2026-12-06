@@ -82,6 +82,20 @@ jobs:
           nfpm package -f packaging/nfpm-gui.yaml -p deb -t .
           nfpm package -f packaging/nfpm-gui.yaml -p rpm -t .
 
+      - name: Package .apk and archlinux (CLI)
+        env:
+          VERSION: ${{ env.VERSION }}
+        run: |
+          nfpm package -f packaging/nfpm-cli.yaml -p apk -t .
+          nfpm package -f packaging/nfpm-cli.yaml -p archlinux -t .
+
+      - name: Package .apk and archlinux (GUI)
+        env:
+          VERSION: ${{ env.VERSION }}
+        run: |
+          nfpm package -f packaging/nfpm-gui.yaml -p apk -t .
+          nfpm package -f packaging/nfpm-gui.yaml -p archlinux -t .
+
       - name: Build AppImage (GUI)
         run: |
           set -euxo pipefail
@@ -112,6 +126,8 @@ jobs:
             epomaker-linux-x86_64.tar.gz \
             ./*.deb \
             ./*.rpm \
+            ./*.apk \
+            ./*.pkg.tar.* \
             ./epomaker-gui-x86_64.AppImage \
             --clobber
         env:

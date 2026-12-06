@@ -38,3 +38,9 @@ overrides:
   rpm:
     depends:
       - libudev
+  apk:
+    depends:
+      - libudev
+  archlinux:
+    depends:
+      - systemd-libs

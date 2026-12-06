@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.ravileal.epomaker-linux</id>
+  <name>Epomaker GUI</name>
+  <summary>Configure Epomaker keyboards on Linux</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.ravileal">
+    <name>Ravi Leal</name>
+  </developer>
+  <description>
+    <p>
+      Epomaker GUI is a desktop application for configuring Epomaker keyboards on Linux.
+      It provides device selection, a keymap grid, proven single-slot key writes, and
+      backup/restore support on top of the epomaker-linux HID tooling.
+    </p>
+  </description>
+  <launchable type="desktop-id">epomaker-gui.desktop</launchable>
+  <url type="homepage">https://github.com/ravileal/epomaker-linux</url>
+  <url type="bugtracker">https://github.com/ravileal/epomaker-linux/issues</url>
+  <provides>
+    <binary>epomaker-gui</binary>
+  </provides>
+  <categories>
+    <category>Settings</category>
+    <category>HardwareSettings</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+</component>

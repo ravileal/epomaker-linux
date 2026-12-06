@@ -38,3 +38,17 @@ overrides:
       - libxkbcommon
       - libwayland-client
       - glibc
+  apk:
+    depends:
+      - libudev
+      - mesa-gl
+      - libxkbcommon
+      - wayland-libs-client
+      - libx11
+  archlinux:
+    depends:
+      - systemd-libs
+      - mesa
+      - libxkbcommon
+      - wayland
+      - libx11
