@@ -56,6 +56,9 @@ jobs:
 
       - name: Package .rpm packages
         run: |
+          mkdir -p crates/epomaker-cli/target/release crates/epomaker-gui/target/release
+          cp target/release/epomaker crates/epomaker-cli/target/release/
+          cp target/release/epomaker-gui crates/epomaker-gui/target/release/
           (cd crates/epomaker-cli && cargo generate-rpm --profile release)
           (cd crates/epomaker-gui && cargo generate-rpm --profile release)
           mkdir -p target/generate-rpm

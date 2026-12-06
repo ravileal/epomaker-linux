@@ -39,14 +39,14 @@ depends = "$auto, libc6, libudev1, libgl1, libxkbcommon0, libwayland-client0"
 section = "utils"
 priority = "optional"
 assets = [
-    ["../../target/release/epomaker-gui", "usr/bin/", "755"],
+    ["target/release/epomaker-gui", "usr/bin/", "755"],
     ["../../packaging/70-epomaker.rules", "usr/lib/udev/rules.d/70-epomaker.rules", "644"],
 ]
 
 [package.metadata.generate-rpm]
 name = "epomaker-gui"
 assets = [
-    { source = "../../target/release/epomaker-gui", dest = "/usr/bin/epomaker-gui", mode = "755" },
+    { source = "target/release/epomaker-gui", dest = "/usr/bin/epomaker-gui", mode = "755" },
     { source = "../../packaging/70-epomaker.rules", dest = "/usr/lib/udev/rules.d/70-epomaker.rules", mode = "644", config = true },
 ]
 

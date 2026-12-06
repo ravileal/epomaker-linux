@@ -50,7 +50,7 @@ depends = "$auto, libudev1"
 section = "utils"
 priority = "optional"
 assets = [
-    ["../../target/release/epomaker", "usr/bin/", "755"],
+    ["target/release/epomaker", "usr/bin/", "755"],
     ["../../packaging/epomaker.1", "usr/share/man/man1/epomaker.1", "644"],
     ["../../packaging/70-epomaker.rules", "usr/lib/udev/rules.d/70-epomaker.rules", "644"],
     ["../../packaging/completions/epomaker.bash", "usr/share/bash-completion/completions/epomaker", "644"],
@@ -60,7 +60,7 @@ assets = [
 [package.metadata.generate-rpm]
 name = "epomaker"
 assets = [
-    { source = "../../target/release/epomaker", dest = "/usr/bin/epomaker", mode = "755" },
+    { source = "target/release/epomaker", dest = "/usr/bin/epomaker", mode = "755" },
     { source = "../../packaging/epomaker.1", dest = "/usr/share/man/man1/epomaker.1", mode = "644", doc = true },
     { source = "../../packaging/70-epomaker.rules", dest = "/usr/lib/udev/rules.d/70-epomaker.rules", mode = "644", config = true },
     { source = "../../packaging/completions/epomaker.bash", dest = "/usr/share/bash-completion/completions/epomaker", mode = "644" },
