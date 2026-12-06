@@ -1,5 +1,7 @@
 /target/
+**/target/
 /re/vendor/
 /re/analysis/
 *.pcap
 __pycache__/
+node_modules/
