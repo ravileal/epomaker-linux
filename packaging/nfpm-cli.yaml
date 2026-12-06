@@ -1,0 +1,40 @@
+name: epomaker
+arch: amd64
+platform: linux
+version: ${VERSION}
+section: utils
+priority: optional
+maintainer: "Ravi Leal <pauloravileal@outlook.com>"
+description: CLI tool for configuring Epomaker keyboards on Linux.
+homepage: https://github.com/ravileal/epomaker-linux
+license: MIT
+
+depends:
+  - libudev1
+
+contents:
+  - src: target/release/epomaker
+    dst: /usr/bin/epomaker
+    file_info:
+      mode: 0755
+  - src: packaging/epomaker.1
+    dst: /usr/share/man/man1/epomaker.1
+    file_info:
+      mode: 0644
+  - src: packaging/70-epomaker.rules
+    dst: /etc/udev/rules.d/70-epomaker.rules
+    file_info:
+      mode: 0644
+  - src: packaging/completions/epomaker.bash
+    dst: /usr/share/bash-completion/completions/epomaker
+    file_info:
+      mode: 0644
+  - src: packaging/completions/_epomaker
+    dst: /usr/share/zsh/site-functions/_epomaker
+    file_info:
+      mode: 0644
+
+overrides:
+  rpm:
+    depends:
+      - libudev

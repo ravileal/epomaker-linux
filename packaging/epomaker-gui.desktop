@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Epomaker GUI
+Comment=Configure Epomaker keyboards
+Exec=epomaker-gui
+Icon=epomaker-gui
+Type=Application
+Categories=Settings;Hardware;
+Terminal=false

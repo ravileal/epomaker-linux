@@ -22,6 +22,14 @@ jobs:
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
 
+      - name: Resolve version
+        run: |
+          TAG="${{ github.event.release.tag_name || inputs.tag }}"
+          VERSION="${TAG#release-}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Resolved TAG=$TAG VERSION=$VERSION"
+
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
@@ -36,7 +44,9 @@ jobs:
             libxrandr-dev \
             libxinerama-dev \
             libgl1-mesa-dev \
-            libegl1-mesa-dev libpipewire-0.3-dev libpulse-dev
+            libegl1-mesa-dev \
+            libpipewire-0.3-dev \
+            libpulse-dev
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -44,25 +54,65 @@ jobs:
       - name: Build release binaries
         run: cargo build --release -p epomaker-cli -p epomaker-gui
 
-      - name: Install packaging tools
-        run: |
-          cargo install cargo-deb --locked
-
-      - name: Package .deb packages
-        run: |
-          cargo deb --no-build --profile release -p epomaker-cli
-          cargo deb --no-build --profile release -p epomaker-gui
-
-
       - name: Package binaries tarball
         run: |
           tar -C target/release -czf epomaker-linux-x86_64.tar.gz epomaker epomaker-gui
+
+      - name: Install nfpm
+        run: |
+          NFPM_URL=$(curl -sSfL https://api.github.com/repos/goreleaser/nfpm/releases/latest \
+            | python3 -c "import sys,json; assets=json.load(sys.stdin)['assets']; print([a['browser_download_url'] for a in assets if a['name'].endswith('_Linux_x86_64.tar.gz')][0])")
+          echo "Downloading nfpm from: $NFPM_URL"
+          curl -sSfL "$NFPM_URL" -o /tmp/nfpm.tar.gz
+          tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm
+          sudo install -m 0755 /tmp/nfpm /usr/local/bin/nfpm
+          nfpm --version
+
+      - name: Package .deb and .rpm (CLI)
+        env:
+          VERSION: ${{ env.VERSION }}
+        run: |
+          nfpm package -f packaging/nfpm-cli.yaml -p deb -t .
+          nfpm package -f packaging/nfpm-cli.yaml -p rpm -t .
+
+      - name: Package .deb and .rpm (GUI)
+        env:
+          VERSION: ${{ env.VERSION }}
+        run: |
+          nfpm package -f packaging/nfpm-gui.yaml -p deb -t .
+          nfpm package -f packaging/nfpm-gui.yaml -p rpm -t .
+
+      - name: Build AppImage (GUI)
+        run: |
+          set -euxo pipefail
+          APPDIR=AppDir
+          rm -rf "$APPDIR"
+          mkdir -p "$APPDIR/usr/bin"
+          mkdir -p "$APPDIR/usr/share/applications"
+          mkdir -p "$APPDIR/usr/share/icons/hicolor/scalable/apps"
+          cp target/release/epomaker-gui "$APPDIR/usr/bin/epomaker-gui"
+          cp packaging/epomaker-gui.desktop "$APPDIR/epomaker-gui.desktop"
+          cp packaging/epomaker-gui.desktop "$APPDIR/usr/share/applications/epomaker-gui.desktop"
+          cp packaging/epomaker-gui.svg "$APPDIR/usr/share/icons/hicolor/scalable/apps/epomaker-gui.svg"
+          cp packaging/epomaker-gui.svg "$APPDIR/.DirIcon"
+          cat > "$APPDIR/AppRun" << 'APP'
+          #!/bin/sh
+          SELF=$(dirname "$(readlink -f "$0")")
+          exec "$SELF/usr/bin/epomaker-gui" "$@"
+          APP
+          chmod +x "$APPDIR/AppRun"
+          curl -sSfL -o appimagetool-x86_64.AppImage \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool-x86_64.AppImage
+          ARCH=x86_64 ./appimagetool-x86_64.AppImage --appimage-extract-and-run "$APPDIR" epomaker-gui-x86_64.AppImage
 
       - name: Upload release assets
         run: |
           gh release upload "${{ github.event.release.tag_name || inputs.tag }}" \
             epomaker-linux-x86_64.tar.gz \
-            target/debian/*.deb \
+            ./*.deb \
+            ./*.rpm \
+            ./epomaker-gui-x86_64.AppImage \
             --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
