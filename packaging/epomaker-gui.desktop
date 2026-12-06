@@ -4,5 +4,5 @@ Comment=Configure Epomaker keyboards
 Exec=epomaker-gui
 Icon=epomaker-gui
 Type=Application
-Categories=Settings;Hardware;
+Categories=Settings;HardwareSettings;
 Terminal=false
