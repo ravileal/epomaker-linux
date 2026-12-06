@@ -44,11 +44,31 @@ jobs:
       - name: Build release binaries
         run: cargo build --release -p epomaker-cli -p epomaker-gui
 
-      - name: Package binaries
+      - name: Install packaging tools
+        run: |
+          cargo install cargo-deb --locked
+          cargo install cargo-generate-rpm --locked
+
+      - name: Package .deb packages
+        run: |
+          cargo deb --no-build --profile release -p epomaker-cli
+          cargo deb --no-build --profile release -p epomaker-gui
+
+      - name: Package .rpm packages
+        run: |
+          cargo generate-rpm --profile release -p epomaker-cli
+          cargo generate-rpm --profile release -p epomaker-gui
+
+      - name: Package binaries tarball
         run: |
           tar -C target/release -czf epomaker-linux-x86_64.tar.gz epomaker epomaker-gui
 
       - name: Upload release assets
-        run: gh release upload "${{ github.event.release.tag_name || inputs.tag }}" epomaker-linux-x86_64.tar.gz --clobber
+        run: |
+          gh release upload "${{ github.event.release.tag_name || inputs.tag }}" \
+            epomaker-linux-x86_64.tar.gz \
+            target/debian/*.deb \
+            target/generate-rpm/*.rpm \
+            --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
