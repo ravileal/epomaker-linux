@@ -83,7 +83,7 @@ jobs:
           set -euxo pipefail
           mkdir -p public/apk
           cp assets/*.apk public/apk/
-          docker run --rm -v "$PWD/public/apk:/repo" alpine:3.20 sh -c "apk add --no-cache apk-tools >/dev/null && apk index -o /repo/APKINDEX.tar.gz /repo/*.apk"
+          docker run --rm -v "$PWD/public/apk:/repo" alpine:3.20 sh -c "apk add --no-cache apk-tools >/dev/null && apk index --allow-untrusted -o /repo/APKINDEX.tar.gz /repo/*.apk"
 
 
       - name: Create index page
