@@ -1,5 +1,5 @@
 module.exports = {
-  tagFormat: process.env.NODE_ENV === 'production' ? "release-${version}" : "stage-${version}",
+  tagFormat: "${version}",
   plugins: [
     [
       "@semantic-release/commit-analyzer",
