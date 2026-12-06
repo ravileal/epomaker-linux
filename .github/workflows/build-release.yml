@@ -56,8 +56,8 @@ jobs:
 
       - name: Package .rpm packages
         run: |
-          cargo generate-rpm --profile release -p epomaker-cli
-          cargo generate-rpm --profile release -p epomaker-gui
+          cargo generate-rpm --profile release --manifest-path crates/epomaker-cli/Cargo.toml
+          cargo generate-rpm --profile release --manifest-path crates/epomaker-gui/Cargo.toml
 
       - name: Package binaries tarball
         run: |
