@@ -142,3 +142,7 @@ Nota L2.2: `settings_page.rs::factory_reset_footer` ficou sem uso (o único cami
 ## Bug P6 — extras arg parse (2026-12-05)
 
 - [x] P6. `extras` monta `rest` sem VID/PID (`skip(2)`), então `open(rest)` lê `--family` como VID e falha com "VID inválido". Preservar VID/PID no rest. Spec: `spec/10-extras-arg-parse.md`.
+
+## Backlog
+
+- [ ] i18n: adicionar suporte a múltiplas línguas na GUI/CLI (catálogo de strings, seleção de idioma, fallback en-US).
