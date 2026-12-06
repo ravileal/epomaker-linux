@@ -138,3 +138,7 @@ Nota L2.2: `settings_page.rs::factory_reset_footer` ficou sem uso (o único cami
 ## Bug P5 — padding do canvas do teclado (2026-12-05)
 
 - [x] P5. `Viewport::new` recebe `layout.width/height` em pixels SVG, sem o `scale` do `Metrics`; o `extra` zera e o padding de 12 px sobra só à direita/baixo. Corrigir passando o tamanho escalado e pinar teste de padding nos 4 lados. Spec: `spec/9-padding-canvas-teclado.md`.
+
+## Bug P6 — extras arg parse (2026-12-05)
+
+- [x] P6. `extras` monta `rest` sem VID/PID (`skip(2)`), então `open(rest)` lê `--family` como VID e falha com "VID inválido". Preservar VID/PID no rest. Spec: `spec/10-extras-arg-parse.md`.

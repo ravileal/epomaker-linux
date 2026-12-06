@@ -98,8 +98,7 @@ pub fn cli(args: &[String], family: Family) -> ExitCode {
     let sub = args[sub_index].as_str();
     // O subcomando pode vir antes ou depois de `--family`: as flags ficam todas
     // em `rest`, e o `--family` continua visível para o resolvedor do `main`.
-    let mut rest: Vec<String> = args[..sub_index].iter().skip(2).cloned().collect();
-    rest.extend(args[sub_index + 1..].iter().cloned());
+    let rest = build_rest(args, sub_index);
     let outcome = match sub {
         "info" => info(family, &rest),
         "magnetism" => magnetism(family, &rest),
@@ -727,4 +726,34 @@ fn open(args: &[String]) -> Result<HidBoard, CfgError> {
     let vid = parse_id(&args[0]).ok_or_else(|| CfgError::Usage("VID inválido".to_string()))?;
     let pid = parse_id(&args[1]).ok_or_else(|| CfgError::Usage("PID inválido".to_string()))?;
     HidBoard::open(vid, pid)
+}
+
+/// Monta os argumentos repassados aos handlers: preserva VID/PID (índices 0 e 1)
+/// e remove apenas o token do subcomando.
+fn build_rest(args: &[String], sub_index: usize) -> Vec<String> {
+    let mut rest: Vec<String> = args[..2].to_vec();
+    rest.extend(args[2..sub_index].iter().cloned());
+    rest.extend(args[sub_index + 1..].iter().cloned());
+    rest
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{build_rest, first_positional};
+
+    #[test]
+    fn rest_preserves_vid_pid_when_family_comes_before_subcommand() {
+        let args: Vec<String> = ["3151", "5030", "--family", "gen2", "info"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let sub_index = first_positional(&args, 2).expect("subcommand index");
+        let rest = build_rest(&args, sub_index);
+
+        assert_eq!(rest[0], "3151");
+        assert_eq!(rest[1], "5030");
+        assert!(rest.contains(&"gen2".to_string()));
+        assert!(rest.contains(&"--family".to_string()));
+        assert!(!rest.contains(&"info".to_string()));
+    }
 }
