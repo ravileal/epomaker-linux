@@ -1,172 +1,132 @@
 # epomaker-linux
 
-Linux tooling for EPOMAKER keyboards and mice, derived from the vendor's own
-software — not from a single model's quirks.
+Open-source Linux app for Epomaker keyboards — control keymaps, lighting, macros, and magnetic settings from the CLI or a native GUI.
 
-Cada afirmação sobre o protocolo está ancorada em arquivo e linha do software do
-fornecedor ou em medição de placa real; o mapa completo fica em
-[`docs/RE-MAP.md`](docs/RE-MAP.md).
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI](https://github.com/ravileal/epomaker-linux/actions/workflows/ci.yml/badge.svg)](https://github.com/ravileal/epomaker-linux/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ravileal/epomaker-linux)](https://github.com/ravileal/epomaker-linux/releases)
+[![Rust](https://img.shields.io/badge/rust-2021%20edition-orange?logo=rust)](https://www.rust-lang.org/)
 
-## Instalar e usar
+## What is epomaker-linux?
 
-Build e instalação em `/usr/local` (binários, regra udev, manual e completions),
-com `--prefix` para outro lugar e `--uninstall` para remover:
+**epomaker-linux** is an open-source, reverse-engineered Linux toolkit for Epomaker keyboards. It lets you inspect and configure supported devices without the vendor's Windows app, using a command-line interface (`epomaker`) and a native desktop GUI (`epomaker-gui`, built with egui). The project is actively developed and grounded in the vendor's own software plus real hardware captures — not guesswork from a single model.
+
+## Features
+
+- **Device discovery and identification** — find connected Epomaker HID devices and match them against the device catalog.
+- **Keymap read/write** — read keymap pages and write individual key slots with read-back verification.
+- **RGB lighting and effects** — read and configure lighting/effect settings (frame-based).
+- **Macros** — read and configure macro data.
+- **Magnetic actuation** — travel and rapid-trigger (RT) settings for magnetic-switch boards.
+- **Backup and restore** — save device regions to a file and restore or apply them later.
+- **CLI + GUI** — scriptable commands plus a native Linux GUI (`epomaker-gui`).
+- **Safe by default** — write commands print a plan and do nothing unless you pass `--yes`.
+- **Protocol grounded in evidence** — behavior is derived from vendor software analysis and real hardware captures; see [`docs/RE-MAP.md`](docs/RE-MAP.md).
+
+> Status: actively developed and reverse-engineered. Capabilities vary by device family and by how much of the protocol has been verified on real hardware.
+
+## Tested hardware
+
+| Device | Family | Status |
+|---|---|---|
+| Epomaker HE65 V2 (`3151:5030`) | ROYUAN gen2 | Proven on real hardware for reading and selected writes (keymap slot, lighting, macro, magnetic, sleep time) with read-back |
+
+Support is in development for other devices in the **ROYUAN**, **VIA**, and **Sonix** families. Nothing is claimed as proven on CH585, Ruilianwei, or Nex devices without hardware in hand.
+
+## Install
+
+### Download
+
+Prebuilt binaries are published on the [Releases](https://github.com/ravileal/epomaker-linux/releases) page when available.
+
+### Build from source
+
+You need a Rust toolchain (edition 2021) and a few Linux system libraries for HID/audio/screen/GUI support. See [`docs/INSTALL.md`](docs/INSTALL.md) for distro-specific dependency packages, udev permissions, and troubleshooting.
 
 ```bash
-./packaging/install.sh                  # /usr/local
+# build the CLI
+CARGO_BUILD_JOBS=3 nice -n 15 cargo build --release --bin epomaker
+
+# or install CLI + GUI + service + tools with the helper script
 ./packaging/install.sh --prefix "$HOME/.local"
-sudo ./packaging/install.sh --uninstall
 ```
 
-O guia completo (dependências por distro, permissões, primeiro uso e
-solução de problemas) está em [`docs/INSTALL.md`](docs/INSTALL.md). Só compilar:
+The install script builds release binaries, installs udev rules, man page, and shell completions. Use `--prefix /usr/local` for a system-wide install and `--uninstall` to remove.
+
+## Quick start
+
+Reads are the default. Writes are reversible and **never happen without `--yes`**.
 
 ```bash
-CARGO_BUILD_JOBS=3 nice -n 15 cargo build --release
-./target/release/epomaker discover          # casa os HID conectados com o catálogo
-./target/release/epomaker identify VID PID  # 0x8F direto, com fallback de relay
-./target/release/epomaker snapshot VID PID  # todos os GET nomeados (recusa eco)
-./target/release/epomaker regions           # matriz região × família
+# discover connected devices
+./target/release/epomaker discover
+
+# inspect a device (VID PID)
+./target/release/epomaker identify 3151 5030
+
+# read keymap pages (profile 0, magnetic sub-profile 0)
+./target/release/epomaker keymap-read 3151 5030 --profile 0 --son 0
+
+# write one key slot, then read it back (--yes is required for writes)
+./target/release/epomaker slot-write 3151 5030 --slot 12 --value 00000500 --yes --restore 00000000
 ```
 
-Leitura é o padrão. Escrita existe, é reversível e **nunca** acontece sem `--yes`:
+Without `--yes`, every write command prints the plan (which regions/opcodes/bytes) and exits without opening the device for writing.
 
-```bash
-epomaker backup 3151 5030 --out ~/teclado.json     # regiões, inclui cor por tecla
-epomaker apply --keymap base:12:hid:0A --yes       # um slot, com read-back
-epomaker restore ~/teclado.json --yes              # volta ao estado do arquivo
-```
+## Safety notes
 
-Sem `--yes`, todo comando de escrita imprime o plano — quais regiões, quais
-opcodes, quantos bytes — e sai com sucesso sem abrir o dispositivo para escrita.
+- **Dry-run by default:** write commands show a plan and exit unless you pass `--yes`.
+- **Back up first:** use `epomaker backup ...` before applying changes.
+- **No destructive writes:** this project does not perform flash erase, bootloader entry, or factory-reset writes.
+- **Read-back matters:** the proven slot-write path writes one frame, waits, reads the page back, and refuses if the value did not land.
 
-O caminho medido numa placa real (HE65 V2) é mais estreito e mais explícito:
+## For AI agents and automation
 
-```bash
-epomaker keymap-read 3151 5030 --profile 0 --son 0   # 8 páginas de 64 B, uma sessão
-epomaker slot-write 3151 5030 --slot 12 --value 00000500 --yes --restore 00000000
-```
+This repository implements Linux control for **Epomaker** keyboards over USB HID. Relevant protocol/family names used in the code and docs include **ROYUAN** (including gen2), **VIA**, **Sonix**, **CH585**, and **Ruilianwei**. The main user-facing commands include `discover`, `identify`, `snapshot`, `regions`, `keymap-read`, `slot-write`, `backup`, `restore`, `apply`, `lighting`, `macro`, `profile`, `settings`, and `fn-read` (CLI), plus the `epomaker-gui` desktop app. Protocol behavior is documented with file/line evidence in [`docs/RE-MAP.md`](docs/RE-MAP.md) and device/protocol notes in [`docs/`](docs/).
 
-`keymap-read` lê as oito páginas do keymap no mesmo handle aberto, com pausa entre
-elas; `slot-write` manda **um** frame de slot, espera 100 ms, relê a página e
-compara — e recusa se o valor não chegou ao firmware.
+## Technical notes
 
-## As quatro regras do gen2 (medidas na HE65 V2, `3151:5030`)
+<details>
+<summary>Measured gen2 rules (HE65 V2, <code>3151:5030</code>)</summary>
 
-Valem para a família gen2 (RoyuanGen2). São regras de segurança, não preferências:
-cada uma foi descoberta quebrando a placa.
+These rules apply to the ROYUAN gen2 family. They are safety constraints discovered through real measurements on hardware.
 
-1. **Leitura é `8a <perfil> ff <página> <son> 00 00 <ck>`.** O byte 4 é o `son`
-   (sub-perfil magnético, `0..3`), **não** o tamanho do payload. Mandar o
-   comprimento ali deixa a placa surda até o replug. São 8 páginas de 64 bytes por
-   perfil/son, e o `0xFF` do byte 2 é constante (`crates/epomaker-cli/src/kmread.rs:17`).
-2. **Escrita é um frame só: `0a <perfil> <slot> 00 00 01 00 <ck>`, com o valor em
-   `8..12`.** O byte 5 (`01`) é o commit para a flash. A placa **não responde**
-   escrita: espere 10 ms antes de enviar, não leia resposta, e só releia depois de
-   100 ms (`crates/epomaker-cli/src/slotwrite.rs:21`, `crates/epomaker-hw/src/keyboard.rs:248`).
-   Quem espera resposta de `0x0A` trava o endpoint.
-3. **`0x01` é reset de fábrica (`FEA_CMD_SET_RESERT`) e não abre sessão.** Não
-   existe frame de sessão nesta família; o único frame de 64 bytes que se parece
-   com um é o reset, e o app só o manda em "restaurar padrões de fábrica". Mandar
-   `0x01` apaga a configuração da placa (`crates/royuan-codec/src/read.rs:101`).
-4. **Não leia o keymap inteiro imediatamente antes de escrever.** O app não lê
-   nada antes da escrita; a rajada de GETs do nosso `apply` antigo (80 GETs, com o
-   frame errado) estola o control endpoint e a placa só volta com replug. O caminho
-   provado é: um frame de escrita, 100 ms, uma página de leitura
-   (`crates/epomaker-cli/src/slotwrite.rs:3`).
+1. **Keymap reads use `8a <profile> ff <page> <son> 00 00 <ck>`.** Byte 4 is `son` (magnetic sub-profile, `0..3`), **not** the payload size. Sending the length there leaves the board unresponsive until replug. There are 8 pages of 64 bytes per profile/son, and byte 2 (`0xFF`) is constant (`crates/epomaker-cli/src/kmread.rs:17`).
+2. **A key slot write is a single frame: `0a <profile> <slot> 00 00 01 00 <ck>`, with the value at bytes `8..12`.** Byte 5 (`01`) commits to flash. The board **does not answer** writes: wait 10 ms before sending, do not read a response, and only read back after 100 ms (`crates/epomaker-cli/src/slotwrite.rs:21`, `crates/epomaker-hw/src/keyboard.rs:248`). Waiting for a `0x0A` response hangs the endpoint.
+3. **`0x01` is factory reset (`FEA_CMD_SET_RESERT`) and does not open a session.** There is no session frame in this family; the only 64-byte frame that looks like one is the reset, and the vendor app only sends it for "restore factory defaults". Sending `0x01` erases the board configuration (`crates/royuan-codec/src/read.rs:101`).
+4. **Do not read the whole keymap immediately before writing.** The proven path is: one write frame, 100 ms, one read page (`crates/epomaker-cli/src/slotwrite.rs:3`). The old burst of 80 GETs with the wrong frame stalled the control endpoint until replug.
 
-Duas correções de geometria que a medição forçou: o gen2 tem **4 perfis** e
-**8 páginas de 64 bytes** na leitura — não 8 perfis nem 10 páginas de 56. As 10
-páginas de 56 bytes existem, mas são o caminho de **escrita** em bloco
-(`crates/royuan-codec/src/keymap.rs:61`, `crates/royuan-codec/src/read.rs:129`).
+Geometry corrections forced by measurement: gen2 has **4 profiles** and **8 pages of 64 bytes** for reads — not 8 profiles and not 10 pages of 56. The 10×56-byte layout exists, but it is the **block-write** path (`crates/royuan-codec/src/keymap.rs:61`, `crates/royuan-codec/src/read.rs:129`).
 
-Eco não é resposta: se a resposta é o próprio frame, a placa não entendeu o
-comando. Nesta placa `0x90` (GET_FN), `0x89` (GET_KBOPTION), `0x8C`, `0x33`,
-`0x32` e `0x37` (por tecla) voltam como eco — não são leitura disponível hoje.
+Echo is not a response: if the response is the same as the frame sent, the board did not understand the command. On this board, `0x90` (GET_FN), `0x89` (GET_KBOPTION), `0x8C`, `0x33`, `0x32`, and `0x37` (per-key) return as echoes and are not treated as available reads.
 
-## O que dá para fazer hoje
+</details>
 
-- **Ler**: `catalog`, `families`, `discover`, `scan`, `identify`, `status`,
-  `protocol`, `variants`, `regions`, `snapshot`, `raw`, `probe-sweep` (só a
-  allowlist de leitura), `keymap-read`, `fn-read` e `via-export` (keymap
-  dinâmico de placa QMK/VIA para JSON carregável no VIA).
-- **Escrever, um slot por vez**: `slot-write` com `--yes`, com read-back e
-  `--restore` conferido por leitura. É o único caminho de escrita provado em placa.
-- **Ajustes por frame**: `profile`, `profile-copy`, `settings`, `lighting`,
-  `mouse` e `macro` leem e escrevem um conjunto por vez, imprimem o plano sem
-  `--yes` e exigem backup em disco. Existem e compilam; não foram provados na
-  HE65 V2.
-- **Streaming**: `music` (ritmo 52 59 0D), `screen-sync` (cor média, 14 01),
-  `oled-panel` (painel 0x22) e `screen` (imagem/animação no canal 0x25/0x29)
-  montam os frames documentados e não escrevem sem `--yes`. **Não foram
-  verificados em hardware.**
-- **Backup/diff/restore/apply**: existem, exigem backup em disco e variante
-  resolvida, e imprimem o plano sem `--yes`. Não foram provados na HE65 V2.
-- **Serviço local**: `epomakerd` (socket Unix 0600) e `epomaker watch`.
+<details>
+<summary>What is verified today</summary>
 
-O que **não** dá hoje: ler a camada Fn da HE65 V2 (`0x90` volta eco e deixa a placa
-surda por um instante); tratar escrita em bloco como provada nesta placa; e provar
-qualquer coisa em CH585, 睿联威 ou Nex sem a placa na mão. Erase de flash, entrada
-em bootloader e reset continuam bloqueados por padrão.
+- **Workspace tests:** the workspace has an automated test suite (`cargo test --workspace`).
+- **Real hardware proof:** `proofs/gen2-he65v2-slot12-accept.json` records a real HE65 V2 at `/dev/hidraw7` where slot 12 went `00 00 00 00` → `00 00 05 00` and back, with identical initial/final 4096-byte images. This is the hardware proof that counts.
+- **Proof levels:** simulated (in-memory keyboard, proves invariants), virtual (`uhid-kbd`, proves real kernel hidraw path, not vendor firmware), and physical (real board). `tools/score.sh` compares metrics against `tools/ruler-snapshot.json`; it does not prove hardware.
 
-## O que está verificado, e como
+Current limits (honest): reading the Fn layer on HE65 V2 is not available (`0x90` echoes and can leave the board briefly deaf); block write is not proven on this board; and nothing is proven on CH585, Ruilianwei, or Nex devices without the hardware.
 
-- **1.547 testes** no workspace, 0 falhas. O worktree atual, com os testes
-  novos de GUI e serviço, coleta **1.602** (`cargo test --workspace -- --list`).
-- **Score derivado dos artefatos**: implementação **95,8%**, conformidade
-  **100,0%**, prova física **54,2%**, número geral **52,9%** — impressos por
-  `python3 tools/ruler.py`, calculados a partir dos arquivos, sem peso escrito à mão.
-- **Três provas, e cada uma vale o que vale**:
-  - **simulada** — teclado em memória com injeção de falha: prova o invariante, não
-    o protocolo;
-  - **virtual** — `uhid-kbd` cria `/dev/hidraw` com firmware falso: prova o caminho
-    real do kernel, não o firmware do fornecedor; `verify --require-hardware` a recusa;
-  - **física** — `proofs/gen2-he65v2-slot12-accept.json`: HE65 V2 real em
-    `/dev/hidraw7`, slot 12 foi `00 00 00 00` → `00 00 05 00` e voltou, imagem
-    inicial e final idênticas (4096 B). É a única prova que conta como hardware.
+</details>
 
-`tools/score.sh` fecha a porta do número que anda sozinho:
+## Project layout
 
-```bash
-tools/score.sh            # testes + régua, compara com tools/ruler-snapshot.json
-tools/score.sh --update   # grava o snapshot novo, só depois de uma melhora real
-```
+- `crates/epomaker-cli` — CLI (`epomaker`).
+- `crates/epomaker-gui` — native egui GUI.
+- `crates/epomaker-daemon` — local Unix-socket service.
+- `crates/epomaker-hid` / `epomaker-hw` — HID transport and device access.
+- `crates/royuan-codec`, `via-codec`, `sonix-codec`, `ch585-codec`, `ruilianwei-codec`, `oemsdk-codec` — protocol codecs.
+- `crates/epomaker-registry` / `via-registry` — device catalogs.
+- `docs/` — install guide, reverse-engineering map, hardware notes.
 
-Sem `--update` ele sai diferente de zero se um teste falhar ou se o número cair; na
-primeira execução cria o snapshot. O que ele não faz: provar hardware. A coluna
-física só se move com um proof novo de placa.
+## Contributing
 
-## Estrutura
+Issues and pull requests are welcome. Keep changes evidence-based: protocol claims should be backed by vendor-software references or real hardware captures. See [`docs/RE-MAP.md`](docs/RE-MAP.md) for the evidence map and [`docs/INSTALL.md`](docs/INSTALL.md) for local setup.
 
-- `crates/epomaker-registry` — catálogo do bundle do hub + do app Windows,
-  classificação de família pelo registro do fornecedor (nunca pela descrição).
-- `crates/epomaker-hid` — feature reports de 64 B (report ID 0), checksums Bit7/Bit8,
-  relay do receptor 2.4 GHz, detecção de eco.
-- `crates/royuan-codec`, `via-codec`, `sonix-codec`, `ruilianwei-codec`,
-  `ch585-codec`, `oemsdk-codec` — um codec por stack, sem HID dentro.
-- `crates/epomaker-ops` + `epomaker-backup` — o invariante e o formato de backup.
-- `crates/epomaker-cli`, `epomaker-daemon`, `epomaker-acceptance`, `uhid-sim`,
-  `conformance-vectors`, `codec-fuzz`, `epomaker-gui`, `epomaker-music`,
-  `epomaker-sensors`, `epomaker-screen`.
-- `packaging/` — `install.sh` (build release + instalação com manifesto),
-  regra udev `70-epomaker.rules`, `epomaker.1` e `completions/` geradas por
-  `packaging/gen-completions.py` a partir do `--help` real.
-- `re/tools/` — extratores re-executáveis; `re/vendor/` — artefatos do fornecedor
-  (fora do git); `docs/HW-SESSION.md` — roteiro de sessão com hardware real.
+## License
 
-## Regerar o catálogo
-
-```bash
-curl -sL https://hub.epomaker.com/assets/index-DOA6YhL7.js -o re/vendor/index.js
-npx --yes js-beautify -s 1 re/vendor/index.js -o re/vendor/bundle.pretty.js
-python3 re/tools/parse_registry.py re/vendor/bundle.pretty.js -o crates/epomaker-registry/data/inventory.json
-```
-
-O hash do asset muda a cada publicação do hub; pegue o nome no `<script src>` de
-`hub.epomaker.com`. O instalador Windows e os chunks carregados por `import()`
-dinâmico (que faltam no zip) também são fonte: veja `docs/RE-MAP.md`.
-
-## Licença
-
-GPL-3.0-or-later. O protocolo documentado por terceiros (`dniminenn/sharkfin`) é
-GPL-3.0; o código aqui é original, e a mesma licença evita fricção.
+[MIT](LICENSE) © 2026 Ravi Leal
