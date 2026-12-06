@@ -1,0 +1,17 @@
+{
+  "name": "epomaker-linux-release",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Release tooling for epomaker-linux (semantic-release only; not published to npm).",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "release": "semantic-release"
+  },
+  "devDependencies": {
+    "@semantic-release/commit-analyzer": "^13.0.0",
+    "@semantic-release/github": "^11.0.0",
+    "@semantic-release/release-notes-generator": "^14.0.1",
+    "conventional-changelog-conventionalcommits": "^8.0.0",
+    "semantic-release": "^24.2.0"
+  }
+}
