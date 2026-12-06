@@ -94,7 +94,7 @@ jobs:
           cp packaging/epomaker-gui.desktop "$APPDIR/epomaker-gui.desktop"
           cp packaging/epomaker-gui.desktop "$APPDIR/usr/share/applications/epomaker-gui.desktop"
           cp packaging/epomaker-gui.svg "$APPDIR/usr/share/icons/hicolor/scalable/apps/epomaker-gui.svg"
-          cp packaging/epomaker-gui.svg "$APPDIR/.DirIcon"
+          cp packaging/epomaker-gui.png "$APPDIR/.DirIcon"
           cat > "$APPDIR/AppRun" << 'APP'
           #!/bin/sh
           SELF=$(dirname "$(readlink -f "$0")")
