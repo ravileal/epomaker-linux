@@ -11,6 +11,16 @@ Open-source Linux app for Epomaker keyboards — control keymaps, lighting, macr
 
 **epomaker-linux** is an open-source, reverse-engineered Linux toolkit for Epomaker keyboards. It lets you inspect and configure supported devices without the vendor's Windows app, using a command-line interface (`epomaker`) and a native desktop GUI (`epomaker-gui`, built with egui). The project is actively developed and grounded in the vendor's own software plus real hardware captures — not guesswork from a single model.
 
+## Screenshots
+
+| Keyboard | Lighting |
+|---|---|
+| ![Keyboard view](docs/screenshots/keyboard.png) | ![Lighting view](docs/screenshots/lighting.png) |
+
+| Macros | Magnetic actuation |
+|---|---|
+| ![Macros view](docs/screenshots/macros.png) | ![Magnetic actuation view](docs/screenshots/magnetic.png) |
+
 ## Features
 
 - **Device discovery and identification** — find connected Epomaker HID devices and match them against the device catalog.
