@@ -8,31 +8,88 @@
 //! keys with an explicit `locale =` or through the helpers below, so the
 //! pt-BR assertions in the existing suites keep passing untouched.
 
-/// One of the slice-1 locales.
+/// One of the CLI locales.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Locale {
     En,
     PtBr,
     EsEs,
+    De,
+    Fr,
+    It,
+    Nl,
+    Pl,
+    Cs,
+    Sv,
+    Fi,
+    Da,
+    Nb,
+    Ro,
+    Hu,
+    Tr,
+    Ca,
+    Ja,
+    ZhCn,
+    Ko,
 }
 
 impl Locale {
     /// Every locale the CLI offers, in selector order.
-    pub const ALL: [Locale; 3] = [Locale::En, Locale::PtBr, Locale::EsEs];
+    pub const ALL: [Locale; 20] = [
+        Locale::En,
+        Locale::PtBr,
+        Locale::EsEs,
+        Locale::De,
+        Locale::Fr,
+        Locale::It,
+        Locale::Nl,
+        Locale::Pl,
+        Locale::Cs,
+        Locale::Sv,
+        Locale::Fi,
+        Locale::Da,
+        Locale::Nb,
+        Locale::Ro,
+        Locale::Hu,
+        Locale::Tr,
+        Locale::Ca,
+        Locale::Ja,
+        Locale::ZhCn,
+        Locale::Ko,
+    ];
 
-    /// The `rust-i18n` locale name: `"en" | "pt-BR" | "es-ES"`.
+    /// The `rust-i18n` locale name.
     pub fn as_str(&self) -> &'static str {
         match self {
             Locale::En => "en",
             Locale::PtBr => "pt-BR",
             Locale::EsEs => "es-ES",
+            Locale::De => "de",
+            Locale::Fr => "fr",
+            Locale::It => "it",
+            Locale::Nl => "nl",
+            Locale::Pl => "pl",
+            Locale::Cs => "cs",
+            Locale::Sv => "sv",
+            Locale::Fi => "fi",
+            Locale::Da => "da",
+            Locale::Nb => "nb",
+            Locale::Ro => "ro",
+            Locale::Hu => "hu",
+            Locale::Tr => "tr",
+            Locale::Ca => "ca",
+            Locale::Ja => "ja",
+            Locale::ZhCn => "zh-CN",
+            Locale::Ko => "ko",
         }
     }
 
     /// Parse an environment-style locale tag: case-insensitive, cut at the
     /// first `.` or `@`, `_` treated as `-`. Only the language subtag
-    /// matters (`pt`→`PtBr`, `es`→`EsEs`, `en`→`En`); anything else,
-    /// including `""` and `"C"`, is `None`.
+    /// matters (`pt`→`PtBr`, `es`→`EsEs`, `en`→`En`, `de`→`De`, `fr`→`Fr`,
+    /// `it`→`It`, `nl`→`Nl`, `pl`→`Pl`, `cs`→`Cs`, `sv`→`Sv`, `fi`→`Fi`,
+    /// `da`→`Da`, `nb`/`no`/`nn`→`Nb`, `ro`→`Ro`, `hu`→`Hu`, `tr`→`Tr`,
+    /// `ca`→`Ca`); anything else, including `""` and `"C"`, is `None`.
     pub fn parse(input: &str) -> Option<Locale> {
         let end = input.find(['.', '@']).unwrap_or(input.len());
         let head = input[..end].replace('_', "-");
@@ -43,6 +100,43 @@ impl Locale {
             Some(Locale::EsEs)
         } else if language.eq_ignore_ascii_case("en") {
             Some(Locale::En)
+        } else if language.eq_ignore_ascii_case("de") {
+            Some(Locale::De)
+        } else if language.eq_ignore_ascii_case("fr") {
+            Some(Locale::Fr)
+        } else if language.eq_ignore_ascii_case("it") {
+            Some(Locale::It)
+        } else if language.eq_ignore_ascii_case("nl") {
+            Some(Locale::Nl)
+        } else if language.eq_ignore_ascii_case("pl") {
+            Some(Locale::Pl)
+        } else if language.eq_ignore_ascii_case("cs") {
+            Some(Locale::Cs)
+        } else if language.eq_ignore_ascii_case("sv") {
+            Some(Locale::Sv)
+        } else if language.eq_ignore_ascii_case("fi") {
+            Some(Locale::Fi)
+        } else if language.eq_ignore_ascii_case("da") {
+            Some(Locale::Da)
+        } else if language.eq_ignore_ascii_case("nb")
+            || language.eq_ignore_ascii_case("no")
+            || language.eq_ignore_ascii_case("nn")
+        {
+            Some(Locale::Nb)
+        } else if language.eq_ignore_ascii_case("ro") {
+            Some(Locale::Ro)
+        } else if language.eq_ignore_ascii_case("hu") {
+            Some(Locale::Hu)
+        } else if language.eq_ignore_ascii_case("tr") {
+            Some(Locale::Tr)
+        } else if language.eq_ignore_ascii_case("ca") {
+            Some(Locale::Ca)
+        } else if language.eq_ignore_ascii_case("ja") {
+            Some(Locale::Ja)
+        } else if language.eq_ignore_ascii_case("zh") {
+            Some(Locale::ZhCn)
+        } else if language.eq_ignore_ascii_case("ko") {
+            Some(Locale::Ko)
         } else {
             None
         }
@@ -62,8 +156,44 @@ impl Locale {
     }
 }
 
+static BACKEND_PRIMED: std::sync::Once = std::sync::Once::new();
+
+/// Force the `rust-i18n` backend's lazy initialization on a thread with a
+/// large stack (spec 30, measured): the generated initializer holds one
+/// `add_translations` statement per key per locale (~18k with the 17
+/// locales), and its frame overflows the default 8 MiB thread stack —
+/// `cargo test -p epomaker-cli --lib i18n` aborted with "thread has
+/// overflowed its stack" while the same test passed at `RUST_MIN_STACK`
+/// 16 MiB. Once initialized, later lookups are cheap on any stack, so the
+/// first touch is routed through [`set`]/this prime on a 64 MiB thread.
+pub fn prime_backend() {
+    BACKEND_PRIMED.call_once(|| {
+        run_on_big_stack(|| {
+            let _ = crate::_rust_i18n_available_locales();
+        });
+    });
+}
+
+/// Run `f` on a thread with a 64 MiB stack and wait for it. The binary crate root generates its
+/// own `rust-i18n` backend (see `main.rs`), separate from this library's,
+/// with the same oversized initializer frame: bin unit tests prime that
+/// backend through this helper before their first `t!` touch.
+pub fn run_on_big_stack(f: impl FnOnce() + Send + 'static) {
+    match std::thread::Builder::new()
+        .name("i18n-prime".to_string())
+        .stack_size(64 * 1024 * 1024)
+        .spawn(f)
+    {
+        Ok(handle) => {
+            let _ = handle.join();
+        }
+        Err(e) => panic!("spawn da thread i18n-prime falhou: {e}"),
+    }
+}
+
 /// Set the process-global `rust-i18n` locale.
 pub fn set(locale: Locale) {
+    prime_backend();
     rust_i18n::set_locale(locale.as_str());
 }
 
@@ -86,20 +216,47 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parse_maps_environment_tags_to_slice1_locales() {
-        let cases: [(&str, Option<Locale>); 9] = [
+    fn parse_maps_environment_tags_to_locales() {
+        let cases: [(&str, Option<Locale>); 25] = [
             ("pt_BR.UTF-8", Some(Locale::PtBr)),
             ("pt-BR", Some(Locale::PtBr)),
             ("es-ES", Some(Locale::EsEs)),
             ("es_ES.UTF-8@euro", Some(Locale::EsEs)),
             ("en_US.UTF-8", Some(Locale::En)),
             ("EN", Some(Locale::En)),
-            ("fr-FR", None),
+            ("de_DE.UTF-8", Some(Locale::De)),
+            ("fr-FR", Some(Locale::Fr)),
+            ("it_IT.UTF-8", Some(Locale::It)),
+            ("nl_NL.UTF-8", Some(Locale::Nl)),
+            ("pl_PL.UTF-8", Some(Locale::Pl)),
+            ("cs_CZ.UTF-8", Some(Locale::Cs)),
+            ("sv_SE.UTF-8", Some(Locale::Sv)),
+            ("fi_FI.UTF-8", Some(Locale::Fi)),
+            ("da_DK.UTF-8", Some(Locale::Da)),
+            ("nb_NO.UTF-8", Some(Locale::Nb)),
+            ("no_NO", Some(Locale::Nb)),
+            ("nn_NO.UTF-8", Some(Locale::Nb)),
+            ("ro_RO.UTF-8", Some(Locale::Ro)),
+            ("hu_HU.UTF-8", Some(Locale::Hu)),
+            ("tr_TR.UTF-8", Some(Locale::Tr)),
+            ("ca_ES.UTF-8", Some(Locale::Ca)),
+            ("xx-XX", None),
             ("", None),
             ("C", None),
         ];
         for (input, expected) in cases {
             assert_eq!(Locale::parse(input), expected, "parse({input:?})");
+        }
+    }
+
+    #[test]
+    fn every_locale_roundtrips_through_as_str() {
+        for locale in Locale::ALL {
+            assert_eq!(
+                Locale::parse(locale.as_str()),
+                Some(locale),
+                "parse(as_str({locale:?}))"
+            );
         }
     }
 
@@ -1219,6 +1376,7 @@ mod tests {
     // so a key missing from one locale cannot hide behind pt-BR.
     #[test]
     fn every_migrated_key_resolves_in_all_three_locales() {
+        prime_backend();
         let mut missing: Vec<String> = Vec::new();
         for locale in Locale::ALL {
             for key in MIGRATED_KEYS {
@@ -1232,7 +1390,7 @@ mod tests {
         }
         assert!(
             missing.is_empty(),
-            "chaves sem tradução (vazia ou crua) nos 3 locales: {missing:?}"
+            "chaves sem tradução (vazia ou crua) em todos os locales: {missing:?}"
         );
     }
 }

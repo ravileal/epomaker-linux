@@ -3269,18 +3269,18 @@ mod tests {
             "mouse_sleep.seconds_off",
         ];
         let mut missing: Vec<String> = Vec::new();
-        for locale in ["en", "pt-BR", "es-ES"] {
+        for locale in crate::i18n::Locale::ALL {
             for key in BATCH_KEYS {
-                let value = t!(key.to_string(), locale = locale);
-                let direct = crate::_RUST_I18N_BACKEND.translate(locale, key);
+                let value = t!(key.to_string(), locale = locale.as_str());
+                let direct = crate::_RUST_I18N_BACKEND.translate(locale.as_str(), key);
                 if value.is_empty() || value.as_ref() == key || direct.map_or(true, str::is_empty) {
-                    missing.push(format!("{locale}:{key}"));
+                    missing.push(format!("{}:{key}", locale.as_str()));
                 }
             }
         }
         assert!(
             missing.is_empty(),
-            "chaves do lote sem tradução nos 3 locales: {missing:?}"
+            "chaves do lote sem tradução em todos os locales: {missing:?}"
         );
     }
 }

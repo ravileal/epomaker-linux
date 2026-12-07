@@ -216,24 +216,32 @@ fn clean(input: &str) -> String {
 fn candidate_paths() -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
 
-    // fontconfig knows which face this machine considers the zh-cn sans; ask it
-    // first, with `-f %{file}` so we get a path and nothing else.
-    if let Ok(output) = std::process::Command::new("fc-match")
-        .args(["-f", "%{file}", "sans-serif:lang=zh-cn"])
-        .output()
-    {
-        if output.status.success() {
-            let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            if !path.is_empty() {
-                out.push(PathBuf::from(path));
+    // fontconfig knows which face this machine considers the sans for CJK
+    // languages; ask it per language so ja/ko/zh all get a chance.
+    for lang in ["zh-cn", "ja", "ko", "zh-tw"] {
+        if let Ok(output) = std::process::Command::new("fc-match")
+            .args(["-f", "%{file}", &format!("sans-serif:lang={lang}")])
+            .output()
+        {
+            if output.status.success() {
+                let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if !path.is_empty() {
+                    out.push(PathBuf::from(path));
+                }
             }
         }
     }
 
-    const NAMES: [&str; 9] = [
+    const NAMES: [&str; 15] = [
         "NotoSansCJK-Regular.ttc",
+        "NotoSansCJKjp-Regular.otf",
+        "NotoSansCJKkr-Regular.otf",
         "NotoSansCJKsc-Regular.otf",
+        "NotoSansCJKtc-Regular.otf",
+        "NotoSansJP-Regular.otf",
+        "NotoSansKR-Regular.otf",
         "NotoSansSC-Regular.otf",
+        "NotoSansTC-Regular.otf",
         "SourceHanSansSC-Regular.otf",
         "wqy-zenhei.ttc",
         "wqy-microhei.ttc",
@@ -323,7 +331,12 @@ pub fn install_fallback(fonts: &mut FontDefinitions) -> bool {
 /// test's drawing code sees.
 pub fn install_from(fonts: &mut FontDefinitions, paths: &[PathBuf]) -> bool {
     let mut loaded = false;
-    for path in paths {
+    let mut seen: Vec<PathBuf> = Vec::new();
+    for (i, path) in paths.iter().enumerate() {
+        if seen.iter().any(|p| p == path) {
+            continue;
+        }
+        seen.push(path.clone());
         // A bundled collection (.ttc) needs a face index; 0 is the documented
         // "when in doubt" and every Han face in the flavours we ship has the
         // same unified glyph set, so index 0 always has the ideographs.
@@ -341,21 +354,25 @@ pub fn install_from(fonts: &mut FontDefinitions, paths: &[PathBuf]) -> bool {
         } else {
             0
         };
+        let name = if i == 0 { FALLBACK_FONT.to_owned() } else { format!("{FALLBACK_FONT}-{i}") };
         let mut data = FontData::from_owned(bytes);
         data.index = index;
-        fonts.font_data.insert(FALLBACK_FONT.to_owned(), data.into());
+        fonts.font_data.insert(name.clone(), data.into());
         for family in [
             FontFamily::Proportional,
             FontFamily::Monospace,
             FontFamily::Name("Source Han Sans SC Medium".into()),
         ] {
             let list = fonts.families.entry(family).or_default();
-            if !list.iter().any(|name| name == FALLBACK_FONT) {
-                list.push(FALLBACK_FONT.to_owned());
+            if !list.iter().any(|n| n == &name) {
+                list.push(name.clone());
             }
         }
         loaded = true;
-        break;
+        // Keep at most 3 distinct fallback faces (e.g. one per CJK region).
+        if seen.len() >= 3 {
+            break;
+        }
     }
     loaded
 }

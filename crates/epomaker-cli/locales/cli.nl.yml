@@ -1,0 +1,1187 @@
+_version: 1
+cli.help.advanced: "epomaker advanced — combo, DKS, travel en DPI in dry-run (zonder HID)\n\nUSO:\n    epomaker advanced combo K1 K2 [K3] [--family gen2|yc500] [--profile N]\n                                   [--slot N] [--os win|mac|android|ios] [--json]\n    epomaker advanced dks [--make1 MM] [--make2 MM] [--break1 MM] [--break2 MM]\n                          [--a1 KEY] [--a2 KEY] [--a3 KEY] [--a4 KEY]\n                          [--states1 a,b,c,d] ... [--entry N] [--json]\n    epomaker advanced travel MM [--model-min MM] [--model-max MM]\n                                [--model-step MM] [--json]\n    epomaker advanced dpi N [--sensor NAME] [--min N] [--max N] [--base-step N]\n                            [--range MIN-MAX:STEP]... [--json]\n\ncombo  2–3 HID-usages (0x04-0xE7). 1 toets, 3 gelijken en een niet-HID-lid worden\n       geweigerd. Drukt de slot `[00 k1 k2 k3]` en het schrijf-frame van een slot af.\ndks    vier niveaus per slag: make1/make2/break1/break2 in mm + 4 acties en 4\n       maskers. Overlappende bereiken of bereiken die de slag niet dekken worden geweigerd.\n       Drukt de 16 bytes van `SET_MAGNETIC_AXIS_DKS_DATA` af.\ntravel waarde in mm; bereik 0.10..=3.30, stap 0.005, globaal plafond 3.3; een model\n       kan zijn eigen stap meebrengen via --model-step.\ndpi    bereik van het record (tot 52000) en stap per sensor (PAW3955/PAW3311/...),\n       met --range voor de override dpiStepRanges.\n\nGetallen accepteren 0x. Er wordt niets naar enig apparaat verzonden.\n"
+cli.help.effects: "epomaker effects — de effecttabellen van de fabrikant, per familie\n\nUSO:\n    epomaker effects [gen2|yc500|all]\n\nZonder argument somt het beide families op. Voor elk effect toont het de draad-id, de\nsleutel van de fabrikant, het EN-label en het ZH-label. De zijverlichting staat apart vermeld\nomdat zij een eigen tabel heeft. Willekeurige kleur verschijnt niet als commando: het is de nibble\nvan dazzle/rainbow van SET_LEDPARAM zelf, geen opcode.\n"
+cli.help.extras: "epomaker extras — ROYUAN-commando's van Golf B (gen2 en yc500)\n\nUSO:\n    epomaker extras VID PID [--family F] <subcommando> [flags]\n\nLezingen (verzenden GET, zonder --yes):\n    info\n        GETOLED_VERSION 0xAD, GETMLED_VERSION 0xAE; in yc500 ook\n        GET_KEY_MAGNETISM_MODE 0x9D (gen2 heeft geen 0x1D/0x9D).\n    report-rate [--get]\n        GET_REPORT 0x83 (gen2) / 0x84 (yc500), index in byte 2.\n    kboption [--get]\n        GET_KBOPTION 0x86 van de yc500 (bitfield, 3 bytes). In gen2 gebruikt u `settings`.\n    screen-read --kind 16|24 --frame N --total N --delay N --width W --height H\n                [--channel N] [--yes]\n        Bouwt en verzendt GETTFTLCDDATA 0xA5 / GET_SCREEN_24BITDATA 0xA9 en toont de\n        ack en de ruwe buffer. De layout van de payload van het antwoord staat NIET in de bundel:\n        alleen de ack (byte 1 == 1) wordt gedecodeerd.\n\nSchrijfbeurten (plan in hex; --yes om te verzenden; --plan wint van --yes):\n    magnetism [--stream on|off] [--cal-min on|off] [--cal-max on|off]\n              [--mode comfort|sensitive|gaming|custom]\n        SET_MAGNETISM_REPOR 0x1B, SET_MAGNETISM_CAL 0x1C,\n        SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E (beide families) en\n        SET_KEY_MAGNETISM_MODE 0x1D (yc500). 0x1C/0x1E kalibreren echt:\n        de firmware scant de slag gedurende 2 s.\n    kboption --set BITFIELD,FN,PS [--channel N]\n        SET_KBOPTION 0x06 van de yc500, bitfield van 8 flags in hex.\n    report-rate --set HZ [--channel N]\n        SET_REPORT 0x03 (gen2) / 0x04 (yc500). 250 Hz bestaat niet in de yc500.\n    gif --frame N --frames N --delay MS [--colours PATH]\n        SET_USERGIF 0x12 + start (gen2) of 0x18 + 0x19 (yc500). --colours is een\n        binair bestand van RGB-triples; het plafond is 384 bytes (128 toetsen).\n    weather --forecast T,STATUS [--forecast ...] [--night]\n        SET_OLEDWEATHER 0x2A, yc500, tot drie voorspellingen.\n    sku --set N --company NOME\n        SET_SKU 0x50, gen2, en alleen met --company TITANHUB (de gate van de fabrikant).\n    sync-color --colours PATH\n        sendSyncColor 0x0F, gen2, pagina's van 56 bytes.\n    macro-legacy --slot N --blob HEX\n        SET_MACRO 0x0B van de basisklasse van de yc500 (de concrete gebruikt 0x16).\n\nGeen enkel nieuw commando verzendt reset, erase, bootloader of flash: die opcodes staan\nop de blocklist en het commando drukt de reden af in plaats van een frame op te bouwen.\n"
+cli.help.fields: "epomaker fields — de 34 velden van het record van de fabrikant, per model\n\nUSAGE:\n    epomaker fields [MODEL] [--json] [--check]\n    epomaker fields [MODEL] --set VELD=WAARDE [--key N]\n\nMODELO    een stuk van de naam (`HE65`), de productNum (`3417`) of `VID PID`.\n          Zonder argument is de standaard `HE65 V2`.\n--json    een JSON-regel per veld, met waarde, bron en status.\n--check   valideert de vermelde bereiken (min<=max, stap>0, waarde binnen) en die\n          van de envelop van de fabrikant; eindigt met 1 als er een verkeerd is.\n--set     valideert de waarde tegen het bereik van het veld en drukt het dry-run-plan af van het\n          subcommando dat schrijft (er wordt niets verzonden). Vereist --key N bij velden\n          per toets (travel, lift, dead-zone, rt-*).\n\nEen veld dat het record van de fabrikant publiceert als `null` verschijnt als\n`null (afwezig bij de fabrikant)`. Het zijn gegevens die de fabrikant voor dat\nmodel niet publiceert: het wordt geen nul, en het sluit niet af door onze code.\n"
+cli.help.fn_read: "epomaker fn-read — leest de Fn-laag (0x90) en drukt de gedecodeerde slots af\n\nUSAGE:\n    epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]\n                             [--family F] [--plan] [--gap-ms N]\n\nHet gen2-verzoek is verzegeld: [0x90, os, profiel, 0xFF, pagina, 0, 0, checksum] — bij de\nstandaardwaarden van de HE65 V2 komt er `90 00 00 ff 00 00 00 70` uit (win, profiel 0,\nsentinel, pagina 0). De systeembyte is NIET de code() van de enum: de fabrikant gebruikt\nwin 0, mac 1, ios 2, android 3 (`_解码fnSys`, base_1ce4de03.pretty.js:1322).\n\nZonder --page: de acht pagina's van 64 bytes, een lezing tegelijk met --gap-ms\n(standaard 40) ertussen, aaneengeregen tot 512 bytes (128 slots van 4 bytes); alleen de\ngebonden slots verschijnen, plus een samenvatting. Met --page N (0..=7): alleen die pagina,\nmet de 16 slots, transparante inbegrepen.\n\nEen pagina die byte voor byte gelijk aan het verzoek terugkomt is een echo: echoën alle acht,\ndan heeft het bord geen Fn-laag achter 0x90 en breekt het commando af (exit 3); echoën er slechts\nenkele, dan benoemt de waarschuwing welke en de rest wordt gedecodeerd.\n\n--plan drukt de acht verzoekpagina's af in hex en opent het apparaat niet.\n--family F (gen2|yc500): de yc500 vraagt [0x90, profiel, pagina] — zonder systeembyte\nen zonder de sentinel 0xFF.\n\nEr wordt niets geschreven: het commando verzendt alleen GETs.\n"
+cli.help.keycode: "epomaker keycode — firmwarekeycodes + geavanceerde toetsen van de fabrikant (dry-run, zonder HID)\n\nUSAGE:\n    epomaker keycode list [--category C] [--advanced] [--json]\n    epomaker keycode show NAME_OR_SPEC [--family gen2|yc500] [--profile N]\n                               [--slot N] [--os win|mac|android|ios] [--json]\n    epomaker keycode advanced [--json]\n\nCategorieën: hid, system, consumer, mouse, firmware.\n\n    list       drukt elke keycode af met categorie, tag, bytes en numerieke waarde.\n               --category filtert een categorie; --advanced somt de varianten van\n               geavanceerde toetsen op in plaats van de tabel; --functions somt de namen op van de\n               functietabel van de fabrikant (type 22) die GEEN keycode zijn.\n    show       lost NAME op (canonieke naam of alias, zonder hoofdletters/spaties te onderscheiden)\n               of een SPEC van een geavanceerde toets, en drukt de 4 bytes van de slot en het\n               schrijf-frame van een slot af. Het frame wordt alleen afgedrukt: dit commando\n               opent nooit het apparaat.\n    advanced   somt de geavanceerde varianten op met bytes, velden en pagina van de fabrikant.\n\nNamen uit de FUNCTIE-tabel die geen keycode zijn (type 22, `index.beauty.js:10404`):\n    枪械切换加            [16 01 00 00]   remap gun+\n    枪械切换减            [16 02 00 00]   remap gun-\n    枪械切换(循环)        [16 03 00 00]   remap gun-loop\n`show` accepteert die namen en drukt de slot met de bron af, maar bouwt geen toetsenbordframe:\nde koppeling is knop→muisfunctie (`epomaker mouse remap … --set N=gun+`).\n\nSPECs van geavanceerde toetsen (getallen accepteren 0x):\n    dks:LAYER:TARGET:MS   DKS, dubbele tap-hold   layer 0-3, MS 10-1000\n    mt:LAYER:TARGET:MS    MT, hold/tap          layer 0-3, MS 10-1000\n    tgl:LAYER             TGL, wisselt de laag layer 0-3\n    fn-lock               Fn Lock               [0a 0d 00 00]\n    restore-key           Restore Key / Reset   [0a 02 00 00]\n    system-key:CODE       System Key            0x81-0x83\n    extended:USAGE        uitgebreide toets (HID) 0x04-0xE7\n\nHet frame van gen2 is `0x0A` (SET_KEYMATRIX van een slot); dat van yc500 is `0x13`.\nEen onbekende naam of een waarde buiten bereik eindigt met code 1.\n\nDe categorie `mouse` omvat de groep `0x14` (DPI Loop, DPI +, DPI -). Die bytes\nzijn lichaam van SET_BUTTON in de muis, geen keymap-slot: `show` drukt de regel\n`wire:` waarschuwend af, en de eigenaar van het frame is `ch585_codec::buttons::ButtonFunction`.\n"
+cli.help.lighting: "epomaker lighting — leest en schrijft SET_LEDPARAM (modus, snelheid, helderheid, kleur)\n\nUSAGE:\n    epomaker lighting VID PID [--get] \\\n        [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N][,option=N]] \\\n        [--plan|--yes] [--family F]\n\nZonder --set: GET_LEDPARAM (0x87), een frame, en drukt modus, snelheid, helderheid en\nkleur af — in de HE65 V2 gemeten geeft dat 04 02 04 08 ff ff ff terug.\n\nMet --set: SET_LEDPARAM (0x07), slechts een frame. Velden:\n    mode=N       0..=25 in gen2; 0..=24 of 66 in yc500 (0 uit, 4 golf,\n                 8 toetsschaduw, 20 Music Follow 3, 66 gebruikerskleur …)\n                 een id buiten de tabel van de familie wordt vóór het frame geweigerd\n    speed=N      0..=4 op de host-schaal; de draad keert om (gen2 4-N, yc500 5-N)\n    brightness=N 0..=255\n    r=H g=H b=H  hex; ffffff reist als fafafa en komt wit terug\n    flags=N      optioneel, 0..=15: 7 fixeert de kleur, 8 regenboog (standaard 7)\n    option=N     optioneel, 0..=15 (modusnibble: richting, slot USERPIC)\nVóór het schrijven slaapt het 10 ms; erna 100 ms en een vergeleken teruglezing.\nZonder --yes wordt niets verzonden; --plan wint van --yes. Er wordt geen keymap gelezen.\n\nEen opcode die terugkomt als echo wordt gerapporteerd als 'niet ondersteund op dit bord' met de\ngemeten reden (HE65 V2: 0x89 en 0x8C) en wordt niet opnieuw verzonden.\n\n--family F (yc500|gen2) lost een dubbelzinnig USB-paar op als 3151:5030.\nSchrijven gemarkeerd NIET GEVERIFIEERD OP HARDWARE: het frame komt uit de codec, niet uit een\ncapture op dit bord.\n"
+cli.help.macro: "epomaker macro — toetsenbordmacro's volgens het tekstmodel van de codec\n\nUSAGE:\n    epomaker macro VID PID [--list] [--show N] [--set N --text 'REGEL'] [--delete N]\n                           [--plan|--yes] [--profile N] [--os win|mac|ios|android]\n                           [--gap-ms N] [--family F]\n\nLezingen:\n    --list        pagina 0 van elk van de 50 slots; slots met inhoud laten ook de\n                  andere pagina's lezen, en de samenvatting is een regel per macro\n    --show N      de vier pagina's van slot N en de gedecodeerde macro, als tekst\n\nSchrijven:\n    --set N --text 'macro(N) name=\"Combo\" repeat=1: press(A) delay(50) release(A)'\n                  slaat slot N op. De regel is het formaat van de codec (hetzelfde dat\n                  `--show` afdrukt), de index moet N zijn, de slot heeft 256\n                  bytes en het blok 50 slots. Een frame per gebruikte pagina (tot 5),\n                  gen2-kop [0x0B, slot, pagina, 56, laatste, 0, 0]; slaapt\n                  10 ms vóór de eerste en 100 ms na elk; zonder op een\n                  antwoord te wachten. Leest opnieuw en vergelijkt byte voor byte.\n    --delete N    wist de macro uit het lokale model. Er BESTAAT GEEN WISFRAME: de\n                  fabrikant wist alleen lokaal en het commando zegt dat; er wordt niets\n                  verzonden en de slot blijft op het bord staan totdat een later schrijven.\n\nZonder --yes drukt het schrijven het plan af in hex en opent het apparaat niet; --plan\nwint van --yes. --profile N (0..=7) is het profiel waarvan het macroblok wordt gelezen;\n--os kiest de systeembyte van de Fn-lezingen (beïnvloedt hier alleen het verzoek).\n--gap-ms (standaard 40) scheidt de lezingen van dezelfde macro.\n\n--family F (gen2|yc500) kiest de paginokop: gen2 gebruikt\n[0x0B, slot, pagina, 56, laatste, 0, 0] en yc500 [0x0B, slot, 0, 1, pagina, 0, 0].\n\nSchrijven gemarkeerd NIET GEVERIFIEERD OP HARDWARE: de frames komen uit de codec\n(base_1ce4de03.pretty.js:718-731, ycbase_f756a515.pretty.js:44-55), niet uit een\ncapture op dit bord.\n"
+cli.help.magnetic: "epomaker magnetic — magnetische-asblok (0xE5/0x65) per toets\n\nUSO:\n    epomaker magnetic read [VID PID] [--key N] [--json] [--precision 0.01|0.005|0.001]\n                           [--family gen2]\n        Leest het blok (0xE5) en toont per toets het aanslagpunt in mm en de\n        andere velden die het model heeft. Rapporteert de gebruikte precisie en het aantal\n        toetsen.\n\n    epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]\n                           [--rt-press MM] [--rt-lift MM] [--dynamic MM]\n                           [--backup PATH] [--precision P] [--family gen2]\n        Toont het plan ZONDER te schrijven: voor/na in mm, de ruwe waarde\n        (counts = mm × precisie), de 0x65-frames in hex van de pagina's die veranderen en\n        het totaal aantal pagina's. De basis is ALTIJD een lezing: die van 0xE5 nu gedaan\n        (alleen-lezen) of, als u doelbewust --backup PATH opgeeft, de blob van dat\n        bestand — het plan zegt welke is gebruikt. Een mislukte of lege lezing is een weigering (geen\n        plan, geen frame); een lege basis bestaat niet meer.\n\n    epomaker magnetic set [VID PID] --key N --travel MM [...] [--backup PATH]\n                          [--precision P] [--family gen2] --yes\n        Leest het blok (0xE5), slaat de back-up op (regio magnetic) en verzendt pas dan de\n        pagina's die veranderen — alleen de bytes van de doeltoets wijken af van het gelezen: 10 ms\n        vóór elke overdracht, 5 ms tussen pagina's, 100 ms na de\n        laatste. Leest het blok opnieuw en controleert het doel; veranderde een ANDERE toets, dan is het\n        oordeel FOUT met de lijst en eindigt het anders dan nul. Zonder --yes drukt het\n        plan van de lezing af (er wordt niets geschreven) en eindigt het met 2. Hier is --backup het doel\n        van de back-up; de basis is altijd de lezing, nooit het bestand.\n\n    epomaker magnetic restore --backup PATH [VID PID] [--family gen2] [--yes]\n        Herstelt de regio magnetic van het bestand via de herstelstarts per\n        regio. Zonder --yes drukt het het plan af.\n\nWaarden accepteren het achtervoegsel mm (1.20mm). Bereik: 0.10..=4.00 mm voor travel,\nlift, rt-press, rt-lift en dynamic; dead zone wordt niet gelezen door 0xE5 en wordt geweigerd.\n"
+cli.help.main: "epomaker — toetsenbordgereedschap EPOMAKER / ROYUAN\n\nUSAGE:\n    epomaker catalog [family]     somt het ingesloten apparatenregister op\n    epomaker families             telt apparaten per OEM-protocolstack\n    epomaker fields [MODEL] [--json] [--check]\n                                  de 34 velden van het record van de fabrikant voor een\n                                  model: waarde, bron en het dry-run-commando dat\n                                  het schrijft; null drukt af als null, nooit nul\n    epomaker discover             somt de HID op en lost elk bekend model op\n    epomaker protocol             toont de tabellen van benoemde commando's\n    epomaker scan                 somt HID-apparaten op en lost ze op\n    epomaker identify [VID PID]   identificeert een bord (relay-stroom indien draadloos)\n    epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]\n                                  verzendt een frame en toont het antwoord volledig,\n                                  signaleert een frame dat alleen onze eigen echo is\n    epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N]\n                        [--wait-ms N] [--stop-on-deaf] [--out PATH] [--report-id N]\n                        [--family F|--catalogue] [--plan-only] [--candidate N]\n                        [--frame HEX] [--list-candidates] [--resume-after-timeout]\n                        [--resume-wait-ms N]\n                                  scan van alleen-lezen frames. De lijst van\n                                  opcodes komt uit het read_plan van royuan-codec wanneer\n                                  het bord gen2 is, uit het regiomodel anders,\n                                  en uit de vaste cataloguslijst wanneer\n                                  --family afwezig is en het USB-paar onbekend is;\n                                  --opcodes overschrijft alle drie en --catalogue\n                                  forceert de vaste lijst. --plan-only drukt het plan af\n                                  en eindigt zonder de HID aan te raken, --list-candidates nummert\n                                  elk frame van de codec, --candidate N peilt er een van\n                                  en --frame HEX peilt willekeurige leesbytes.\n                                  --resume-after-timeout wacht opnieuw op de 0x8F na\n                                  een timeout in plaats van het plan te stoppen.\n    epomaker watch [--socket PATH] [--json] [--count N]\n                                  abonneert zich op watch.subscribe van epomakerd en drukt\n                                  de snapshot en elke gebeurtenis af tot Ctrl-C (of N gebeurtenissen)\n    epomaker status [VID PID]     leest het statusframe van de 2.4G-ontvanger\n    epomaker keycode list [--category C] [--json]\n    epomaker keycode show NAME [--family gen2|yc500] [--profile N] [--slot N]\n                               [--os win|mac|android|ios] [--json]\n                                  tabel van firmwarekeycodes van de fabrikant en het\n                                  frame van een slot in dry-run (zonder HID); weigert\n                                  onbekende naam en waarde buiten bereik\n\n    epomaker backup VID PID --out PATH [--note TEXT] [--family F] [--plan]\n                                  legt elke regio vast, slaat een back-up op\n    epomaker diff PATH_A PATH_B   semantische wijzigingen tussen twee back-ups\n    epomaker restore PATH [--plan|--yes] [VID PID] [--family F]\n                                  drukt het herstelplan af; --yes past het toe\n    epomaker apply --keymap LAYER:INDEX:VALUE [--profile N] [--backup PATH]\n                   [--plan|--yes] [VID PID] [--family F]\n                                  wijst een toets opnieuw toe; dry-run zonder --yes\n    epomaker profile VID PID [--set N] [--plan|--yes] [--family F]\n                                  leest het actieve profiel (GET_PROFILE) of wisselt het\n                                  met een frame (SET_PROFILE)\n    epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]\n                                  kopieert de basis-keymap van een profiel naar een ander\n                                  (8 lezingen, 10 schrijfbeurten, controleert byte voor byte)\n    epomaker via-export VID PID --out FILE.json [--family via]\n                                  leest de dynamische keymap van een QMK/VIA-bord en\n                                  slaat een in VIA laadbare JSON op, met de definitie\n    epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N]\n                    [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]\n                                  leest en schrijft debounce, slaaptimers,\n                                  auto-OS en het KBOPTION-blok, een instelling tegelijk\n    epomaker lighting VID PID [--get]\n                    [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N]]\n                    [--plan|--yes] [--family F]\n                                  leest en schrijft SET_LEDPARAM (modus, snelheid,\n                                  helderheid, kleur) met een frame\n    epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]\n    epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]\n                                  de kleurlaag per toets: LOAD_CUSTOM_LAYER\n                                  (0x8C) leest precies zeven pagina's (126 × 3\n                                  bytes) en benoemt elke slot die de tabel van de HE65\n                                  V2 kent; --set plant de frames\n                                  SAVE_CUSTOM_LAYER (0x0C) met opcode, pagina's,\n                                  checksum en een byte-voor-byte-diff tegen de laag die\n                                  net is gelezen, en schrijft alleen met --yes; --verify\n                                  leest de zeven pagina's opnieuw en herstelt de snapshot in\n                                  het geheugen bij afwijking (ok/hersteld/mislukt);\n                                  --restore herschrijft vanuit een --out-bestand;\n                                  --one-key-probe doet lezing/schrijven/herlezing/\n                                  herstel in een enkele uitvoering. Elk schrijven wordt\n                                  voorafgegaan door een volledige lezing; geen enkel\n                                  schrijven zonder --yes.\n    epomaker effects [gen2|yc500|all]\n                                  de modus- en zijverlichtingstabellen van de fabrikant:\n                                  draad-id, sleutel van de fabrikant, EN- en ZH-label\n                                  per familie\n    epomaker sled VID PID [--get]\n                    [--set effect=NAME|ID,speed=N,brightness=N[,option=N]\n                          [,dazzle=0|1][,color=RRGGBB]]\n                    [--plan|--yes] [--family F]\n                                  leest en schrijft SET_SLEDPARAM (zijverlichting) met\n                                  de effectentabel van de eigen familie; een frame\n    epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|\n                        sync-color|screen-read|macro-legacy> [--plan|--yes]\n                                  Golf B: het magnetische blok (0x1B/0x1C/0x1E/0x1D),\n                                  de paneelversies (0xAD/0xAE), het bitfield van de\n                                  yc500 (0x06/0x86), de snelheid (0x03/0x83, 0x04/0x84),\n                                  de GIF per toets, de OLED-voorspelling, de SKU, de gesynchroniseerde\n                                  kleur en de framelezing. Plan en hex\n                                  zonder --yes; de blocklist wordt vóór alles gecontroleerd.\n    epomaker wireless channels [--json]\n                                  de vijf Bluetoothkanalen en de doelen 2.4G,\n                                  bekabeld, cyclus en koppeling, met de bytes 0x0E\n    epomaker wireless status VID PID [--json]\n                                  leest 0x8F (alleen GET) en toont de ruwe\n                                  verbindingsbyte: de fabrikant leest hem en interpreteert hem niet\n    epomaker wireless plan --channel 1..5 | --pair 24g|bt\n                           | --target 24g|wired|cycle|bt1..bt5\n                           [--slot N] [--profile N] [--layer base|fn]\n                           [--os win|mac|ios|android] [--family gen2|yc500]\n                                  er bestaat geen frame voor kanaalwissel: drukt de\n                                  slot 0x0E en het slot-write-frame af (dry-run)\n    epomaker magnetic read [VID PID] [--key N] [--json]\n                          [--precision 0.01|0.005|0.001]\n                                  leest het magnetische blok 0xE5 per toets: slag en\n                                  elk veld in millimeters dat het model draagt,\n                                  in mm, met de precisie en het aantal toetsen\n    epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]\n                          [--rt-press MM] [--rt-lift MM] [--dynamic MM]\n                          [--backup PATH] [--precision P]\n                                  drukt het plan af zonder te schrijven: voor en na\n                                  in mm, het ruwe draadaantal, de 0x65-frames in\n                                  hex van de pagina's die veranderen en het totaal aantal pagina's.\n                                  De basis is altijd een lezing — het levende blok 0xE5,\n                                  of de blob van een expliciet --backup-bestand — en het\n                                  plan drukt af welke is gebruikt. Een mislukte\n                                  of lege lezing wordt geweigerd: geen plan, geen frame\n    epomaker magnetic set [VID PID] --key N --travel MM ... --yes\n                                  legt het blok vast, slaat een back-up van de regio\n                                  Magnetic op vóór het eerste frame, schrijft dan\n                                  alleen de pagina's die veranderen (10 ms ervoor, 5 ms tussen\n                                  pagina's, 100 ms erna), leest opnieuw en vergelijkt per\n                                  toets. Zonder --yes: alleen het plan, eindigt met 2\n    epomaker magnetic restore --backup PATH [VID PID] [--yes]\n                                  herstelt de magnetische regio via het pad van\n                                  herstel per regio (Restored/FillerNormalized/\n                                  Unverifiable/Skipped)\n    epomaker advanced combo K1 K2 [K3] | dks ... | travel MM | dpi N\n                                  dry-runs van combo/DKS/travel/DPI: bouwt de bytes op\n                                  en drukt ze af, opent nooit de HID\n    epomaker pan1080 VID PID [--device-id N]\n                                  lost een Pan1080-muis op in de catalogus en drukt\n                                  het leesplan van pan1080-codec af; opent\n                                  niets en verzendt niets (geen schrijfpad)\n    epomaker mouse VID PID [--get] [--set SLEUTEL=WAARDE ...] [--plan|--yes]\n                           [--profile N] [--family F] [--dpi-min N] [--dpi-max N]\n                           [--dpi-step N] [--sensor NAAM] [--gap-ms N]\n                                  leest en schrijft DPI-trappen, pollingsnelheid,\n                                  toetsreactie, motion sync, hoekafstelling,\n                                  always fire, lift-off, debounce, wheel release,\n                                  lijncorrectie, ripple, kill mode, LED van de\n                                  ontvanger en het onboard-profiel — een frame per wijziging\n    epomaker macro VID PID [--list] [--show N] [--set N --text 'REGEL']\n                           [--delete N] [--plan|--yes] [--profile N] [--family F]\n                                  somt macro's op, toont, schrijft en wist ze volgens het\n                                  tekstmodel van de codec; --delete is alleen lokaal\n                                  (de fabrikant heeft geen wisframe)\n    epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]\n                             [--family F] [--plan]\n                                  leest de Fn-laag met het verzegelde frame 0x90 en drukt\n                                  de gedecodeerde slots af\n    epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]\n                           [--gain N] [--tilt N] [--contrast N] [--release N]\n                           [--min-db N] [--max-db N] [--attack-frames N]\n                           [--plan|--yes] [--json]\n    epomaker music --list-devices [--json]\n                                  legt de monitor van de sink vast en verzendt ritmeframes\n                                  (52 59 0D, 64 B) tot --duration;\n                                  --list-devices somt de Pulse/PipeWire-bronnen op;\n                                  zonder --yes toont het het eerste frame en schrijft\n                                  niets\n    epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]\n                                 [--plan|--yes]\n                                  legt het scherm vast, reduceert tot de gemiddelde kleur en verzendt het\n                                  frame 14 01; rapporteert de backend portal/X11 en de\n                                  effectieve snelheid\n    epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]\n                                [--plan|--yes] [--json]\n                                  samplet CPU/RAM/schijf/netwerk/temperatuur in het paneelframe\n                                  0x22; --once meet en eindigt\n    epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]\n                          [--plan|--yes]\n    epomaker screen VID PID --animation DIR --delay-ms N [--plan|--yes]\n    epomaker screen VID PID --clock|--clear|--language zh|en|ja\n                          |--brightness N|--effect N [--plan|--yes]\n                                  verzendt een afbeelding of animatie naar het paneelkanaal\n                                  0x25/0x29, of verzendt een paneelcommando;\n                                  --plan drukt de eerste en laatste pagina's af in hex\n    epomaker regions              regiomatrix per familie (ondersteund/waarom niet)\n\n--plan wint altijd van --yes: benoemt elke regio en elke opcode en schrijft\nniets. --family F overschrijft de familie wanneer de catalogus dubbelzinnig is:\n  yc500 | gen2 | via | ruilianwei. Zonder dat wordt een bord dat naar meer dan\neen familie oplost geweigerd vóór elke lezing of schrijfbeurt.\n\nprobe-sweep verzendt nooit een schrijfbeurt: alleen de lees-allowlist wordt geaccepteerd, en het\nplan wordt opgebouwd uit het read_plan van royuan-codec (gen2) of het regiomodel,\ngefilterd door diezelfde allowlist vóór elke zending (exit 2 anders).\nHet wacht tot --wait-ms op een antwoord van de 0x8F vóór de eerste peiling,\nslaapt --gap-ms tussen frames, en --out slaat de JSON-kaart op zelfs wanneer de scan\naborteert. Een timeout stopt het plan, zegt dat het bord doof is en vraagt de kabel opnieuw\nin te steken, en registreert de staat in de JSON (deaf, deafAt, deafMessage) — exit 3.\n--resume-after-timeout wacht --resume-wait-ms (standaard: --wait-ms) en gaat alleen verder\nals de 0x8F opnieuw antwoordt. --stop-on-deaf breekt ook af op de echosingatuur\n(ons eigen frame terug, wat de HE65 V2 doet na een stoot GETs); hij\nen --resume-after-timeout sluiten elkaar uit. Een frame kan worden gekozen\nin plaats van het plan: --candidate N (som alles op met --list-candidates) of --frame\ne5 07 00, een ruw leesframe beoordeeld aan de opcode achter een optioneel\ntransportprefix 0xAA.\n\nSchrijfbeurten gebeuren NOOIT zonder --yes. Elk schrijfpad vereist een back-upbestand\nop de schijf voor het verbonden bord en drukt de exacte opcodes af die het zal verzenden.\nVormen van --keymap VALUE: hid:04, consumer:00E9, macro:1,3, raw:0A010000.\nbackup, diff, restore en apply gebruiken het regiomodel voor de vier families,\ninclusief ROYUAN: de vastgelegde set heeft zes regio's en per_key_lighting is er een\nvan. Het oude ROYUAN-paginapad blijft beschikbaar achter\n--legacy-pages (of EPOMAKER_LEGACY_PAGES=1) en legt nooit kleur per toets vast; het\ncommando drukt af welk pad is gebruikt.\nVID/PID accepteren hex (3151) of de vorm met prefix 0x.\n"
+cli.help.mouse: "epomaker mouse — leest en schrijft elke instelling van de muis CH585 apart\n\nUSAGE:\n    epomaker mouse VID PID [--get] [--set SLEUTEL=WAARDE ...] [--plan|--yes]\n                           [--profile N] [--family F] [--dpi-min N] [--dpi-max N]\n                           [--dpi-step N] [--sensor NAAM] [--gap-ms N]\n\nLezingen (--get, of niets): een GET per instelling, een frame elk, met --gap-ms ertussen,\nen de gelezen waarde:\n    dpi        GET_SENSOR_DPI  0x90 [perfil]   (8 trappen)\n    polling    GET_POLLING_RATE 0x88\n    keyresp    GET_KEY_RESPONSE 0x8C\n    motion     GET_MOTION_SYNC  0x94\n    angle      GET_ANGLE_TUNE   0x98\n    alwaysfire GET_DOWNCOUNT    0x8B\n    lift       GET_LIFT_CUTOFF  0x91\n    debounce   GET_DEBOUNCE     0x84\n    wheel      GET_WHEEL_RELEASE_TIME 0x85\n    line       GET_LINE_CORRECTION 0x92\n    ripple     GET_RIPPLE_CONTROL  0x93\n    killmode   GET_FPS_20000    0x95\n    led        GET_RECEIVER_LED 0x99\n    profile    GET_PROFILE      0x82\n\nSchrijfbeurten (--set, elk een frame):\n    --set dpi=800,1600,3200     SET_SENSOR_DPI 0x10 — de lijst wordt de trappen\n                                (1..=8); de huidige slot blijft als hij nog bestaat\n    --set polling=1000          SET_POLLING_RATE 0x08 (125..8000)\n    --set key-response=extreme  SET_KEY_RESPONSE 0x0C (extreme|stable)\n    --set motion-sync=on        SET_MOTION_SYNC 0x14 (on|off)\n    --set angle-tune=-15        SET_ANGLE_TUNE 0x18 (-90..=90)\n    --set always-fire=120       SET_DOWNCOUNT 0x0B (seconden, 1..=255)\n    --set lift-off=1            SET_LIFT_CUTOFF 0x11 (index 0..=2 van de sensor)\n    --set debounce=4            SET_DEBOUNCE 0x04 (1..=255 ms)\n    --set wheel-release=120     SET_WHEEL_RELEASE_TIME 0x05 (1..=255 ms)\n    --set line-correction=on    SET_LINE_CORRECTION 0x12 (on|off)\n    --set ripple=on             SET_RIPPLE_CONTROL 0x13 (on|off)\n    --set kill-mode=on          SET_FPS_20000 0x15 (on|off; é o mesmo frame)\n    --set receiver-led=3,2,4,ff8000   SET_RECEIVER_LED 0x19 (modus,snelheid,\n                                helderheid,RGB; schakelt de LED in)\n    --set receiver-led=off      SET_RECEIVER_LED 0x19 com o byte 8 = 1\n    --set profile=1             SET_PROFILE 0x02 (onboard-profiel 0..=7)\n\nElk schrijven: leest de waarde ervoor (1 frame, de GET van hetzelfde blok), drukt het frame\nin hex af, slaapt 10 ms, verzendt, slaapt 100 ms, leest hetzelfde blok opnieuw en vergelijkt. Zonder\n--yes wordt niets verzonden; --plan wint van --yes.\n\n--dpi-min N (padrão 50), --dpi-max N (padrão 12000) e --dpi-step N (padrão 50)\nzijn het bereik dat dit commando gebruikt: alle drie komen van de opdrachtregel, nooit van het\nmodel (het commando raadpleegt de catalogus niet), en het plafond is wat de draad kent —\n16 bits. Elke trap van `--set dpi=` wordt gevalideerd tegen dat bereik en de stap\nvóór elk frame; `--dpi-min` boven `--dpi-max`, stap 0 of een waarde die\nniet in de u16 past zijn getypeerde gebruiksfouten, waarbij het commando eindigt zonder de HID aan te raken.\n--sensor NOME (standaard paw3395, paw3399, paw3950, paw3311, s205) kiest de tabel\nvan lift-off en weigert wat de sensor niet vermeldt.\n\n--set polling accepteert de hele tabel (125..8000 Hz); een model zonder 8K geeft een\nandere snelheid terug bij de herlezing en het commando breekt af — de controle beslist.\n--family F valideert alleen het dubbelzinnige USB-paar (ch585|gen2|yc500); het commando verandert\nvan frame niet vanwege haar.\n\nSchrijven gemarkeerd NIET GEVERIFIEERD OP HARDWARE: de frames komen uit de codec\n(re/vendor/bundle.pretty.js:73819-73822, 75700-76230), niet uit een capture.\n"
+cli.help.mouse_remap: "epomaker mouse remap — wijst de 16 muisknoppen opnieuw toe (scherm 改键设置)\n\nUSAGE:\n    epomaker mouse remap VID PID [--get] [--set N=FUNCTIE ...] [--profile N] [--plan|--yes]\n\nZonder --set leest en drukt het commando de huidige indeling af, een GET_ALL_BUTTONS 0x81 (1 frame).\nMet --set is de standaard het plan: er wordt geen enkel frame verzonden zonder --yes. --plan wint van\n--yes. Elke veranderde knop is een SET_BUTTON 0x00, met de cadans van de fabrikant (10 ms\nervoor, 1 frame, 100 ms erna); aan het einde wordt het hele blok opnieuw gelezen en elke knop\nvergeleken — afwijking breekt af zonder opnieuw verzenden.\n\nFUNCTIES (die van scherm 改键设置; bundle.pretty.js:80451-80575):\n    left|esquerdo        linkerknop               01 00 F0 00\n    right|direito        rechterknop                01 00 F1 00\n    middle|meio          middenknop (klik)       01 00 F2 00\n    back|terug          terug                       01 00 F3 00\n    forward|vooruit      vooruit                      01 00 F4 00\n    scroll-up            wiel omhoog               01 00 F5 01\n    scroll-down          wiel omlaag              01 00 F5 FF\n    dpi                  DPI-cyclus                 14 00 00 00\n    dpi+ | dpi-          DPI omhoog / DPI omlaag         14 00 01|02 00\n    profile              profielcyclus              08 00 03 00\n    profile+ | profile-  profiel omhoog / omlaag          08 00 01|02 00\n    disabled             schakelt de knop uit           00 00 00 00\n    key:COD             een toets (HID, 1..255)       00 00 COD 00\n    shortcut:C1,C2      snelkoppeling van tot 3 codes       00 C1 C2 C3\n    macro:ID[:MODO]     macro (MODUS = repeat|always|release)\n    media:COD           mediatoets (16 bits)\n    system:COD          ruwe systeemcode (16 bits)\n    fire:ALVO[:MS[:N]]  vuurtoets (doel 0x04..0xF2)\n    recoil:ARMA[:MODO]  terugslag op het wapen 0..=15         16 04|06|07 ARMA 00\n                        (MODUS = sensitive|hold|toggle; standaard sensitive)\n    gun+ | gun-         wapenwissel per toets      16 01 | 16 02 00 00\n    gun-loop            wapenwissel in cyclus       16 03 00 00\n\nDe vier regels van groep 22 (`recoil`, `gun+`, `gun-`, `gun-loop`) zijn geen\nkeycodes: de fabrikant slaat ze op als knopfunctie, byte 1 = methode en byte 2 =\nwapen (`re/analysis/js/index.beauty.js:10401-10406` en `:98927`). Ze verschijnen alleen\nop het scherm 改键设置 van een model met `other.hasRecoilControl`; op een bord zonder terugslag\nwordt het frame opgebouwd, maar de firmware heeft niets om op te antwoorden.\n\nVoorbeelden:\n    epomaker mouse remap 3151 5030\n    epomaker mouse remap 3151 5030 --set 3=forward --set 4=back\n    epomaker mouse remap 3151 5030 --set 5=dpi+ --set 6=disabled --yes\n"
+cli.help.music: "epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]\n                       [--gain N] [--tilt N] [--contrast N] [--release N]\n                       [--min-db N] [--max-db N] [--attack-frames N]\n                       [--plan|--yes] [--json]\nepomaker music --list-devices [--json]\n\nLegt de monitor van de sink vast (Pulse/PipeWire via libpulse-simple, of parec),\nanalyseert 2048 samples met hop 1024 en verzendt een ritmeframe van 64 bytes\n(52 59 0d 00 ...) per iteratie, tot --duration of Ctrl-C.\n\n  --family F        familielabel in het rapport (yc500|gen2|via|ruilianwei)\n  --duration S      totale tijd in seconden (standaard: tot Ctrl-C)\n  --device SINK     Pulse-bron; standaard @DEFAULT_MONITOR@ (monitor van de huidige sink)\n  --list-devices    somt de bronnen op die de geluidsserver blootstelt en eindigt\n  --fps N           plafond van frames per seconde (standaard: geen plafond, ~46.9 fps)\n  --gain N          1..20 (padrão 10)\n  --tilt N          0..2 (padrão 0.5)\n  --contrast N      0.5..4 (padrão 2)\n  --release N       0.5..0.99 (padrão 0.85)\n  --min-db N        -80..-20 (padrão -60)\n  --max-db N        -20..20 (padrão 0)\n  --attack-frames N 1..20, inteiro (padrão 5)\n  --plan            toont het eerste frame en de configuratie, zonder de HID te openen\n  --yes             opent de HID en schrijft de frames\n  --json            eind-samenvatting in een JSON-regel\n\nDe zeven bereiken hierboven en de standaarden zijn die van Configure van de ritmeservice van de\nfabrikant (rhythm_analysis.RhythmAnalysisService), gecontroleerd in de bundel in\ncrates/epomaker-daemon/src/music.rs. Een waarde buiten bereik wordt geweigerd met een getypeerde\nfout vóór het openen van de HID. Het frame zelf blijft de gemeten curve van de\ndaemon van de fabrikant (epomaker-music) gebruiken; deze parameters zijn het blootgestelde en gevalideerde\nconfiguratieoppervlak, geen tweede analyseur.\n\nZonder --yes wordt niets geschreven: een frame wordt vastgelegd, afgedrukt in hex, en het commando\neindigt. NIET GEVERIFIEERD OP HARDWARE: het frame 52 59 0D komt uit het pad van\niot_manager en is nooit bevestigd op een HE65 V2 3151:5030.\n"
+cli.help.oled_panel: "epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]\n                            [--plan|--yes] [--json]\n\nLeest CPU, RAM, schijf, netwerk en temperatuur van de kernel, bouwt frame 0x22 van het\nsysteem-OLED-paneel op en verzendt. --once meet eenmaal en eindigt; --interval herhaalt\ntot Ctrl-C.\n\n  --family F     familielabel in het rapport (yc500|gen2|via|ruilianwei)\n  --mount PATH   koppelpunt gemeten met statvfs (standaard: /)\n  --once         een meting en eindigt (standaard wanneer --interval niet is opgegeven)\n  --interval S   seconden tussen metingen; herhaalt tot Ctrl-C\n  --plan         toont het paneel en het frame, zonder de HID te openen\n  --yes          opent de HID en schrijft het frame\n  --json         samenvatting in een JSON-regel\n\nZonder --yes wordt niets geschreven. Het mislukken van alle bronnen breekt af met een\nduidelijke boodschap in plaats van een paneel met nullen te verzenden. NIET GEVERIFIEERD OP\nHARDWARE: frame 0x22 is nooit bevestigd op een HE65 V2 3151:5030.\n"
+cli.help.perkey: "epomaker light perkey — kleurlaag per toets (0x8C leest, 0x0C schrijft, 126×3)\n\nUSAGE:\n    epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]\n    epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]\n\n--get leest precies de zeven pagina's van LOAD_CUSTOM_LAYER (0x8C) en drukt de 126\ntriples af; de slot die in de gemeten tabel van de HE65 V2 bestaat komt eruit met de naam van de toets.\n--out slaat een bestand op met de 378 bytes en de bron (vid:pid, familie, datum);\n--json drukt dezelfde informatie af in JSON.\n\n--set bouwt het SAVE_CUSTOM_LAYER-frame (0x0C) op en drukt opcode, pagina's,\nchecksum en de byte-voor-byte-diff tegen de gelezen laag af. Zonder --yes wordt niets verzonden.\nHet schrijven leest eerst de hele laag (snapshot), verzendt zeven pagina's en leest, met\n--verify, de zeven opnieuw en vergelijkt byte voor byte; afwijking herstelt de snapshot in\nhet geheugen, leest opnieuw en zegt het eindoordeel (ok / hersteld / mislukt).\n\n--restore FILE herschrijft de laag met de bytes van een --out-bestand, valideert de\ngrootte (378) en de familie, en controleert altijd door herlezing van de zeven pagina's.\n\n--one-key-probe doet de banktest in een enkele uitvoering: leest, verandert alleen\ndie triple, schrijft, leest opnieuw, vergelijkt en herstelt de oorspronkelijke bytes. Mislukt een\nstap, dan probeert het het herstel en rapporteert — er bestaat geen tweede handmatig commando.\nVereist --yes.\n\nSLOT is de index 0..125 van de laag (accepteert ook 0x..), maar slaagt alleen als hij\nin de gemeten tabel staat; KEY is de naam van de toets (Q, ShiftLeft, Space, ArrowUp …),\nopgelost door de led_map. RRGGBB zijn zes hexcijfers.\n\nGetypeerde weigeringen: bestand met verkeerde grootte (of zonder kop), slot/toets buiten\nde tabel, kleur buiten bereik en een lezing die mislukte (de laag wordt nooit verzonnen).\nGeen schrijven zonder --yes; --one-key-probe zonder --yes wordt geweigerd vóór het openen van het\nbord. Schrijven gemarkeerd NIET GEVERIFIEERD OP HARDWARE: de frames komen uit de codec.\n\nLezing die niet antwoordt: het commando zegt welke fout het was — echo (het frame 0x8C komt\nidentiek aan het verzoek terug, gemeten op een echte HE65 V2 in 2026-12-05) of opcode-\nafwijking (het antwoord kwam met een andere opcode) — en schrijft nooit. Met --get --json komt\nde fout eruit als {\"error\": {\"kind\": \"echo\" | \"opcode_mismatch\", ...}, \"sent\":\nfalse}; de volgende stap is de lezing herhalen in een nieuwe sessie, zonder automatisch opnieuw insteken.\nIn deze firmware antwoordde het kleur-per-toetskanaal niet, dus er is geen\nplan noch een schrijven om aan te bieden.\n"
+cli.help.profile: "epomaker profile — leest het actieve profiel en wisselt van profiel met een frame\n\nUSAGE:\n    epomaker profile VID PID [--set N] [--plan|--yes] [--family F]\n\nZonder --set: leest het actieve profiel met GET_PROFILE (0x84 in gen2, 0x85 in yc500) en\ndrukt het nummer af. Een frame, niets meer.\n\nMet --set N: wisselt het profiel met SET_PROFILE (0x04 in gen2, 0x05 in yc500). Een\nframe alleen: slaapt 10 ms, verzendt, slaapt 100 ms, leest 0x84 opnieuw en vergelijkt. Zonder --yes\ndrukt het commando het plan af in hex en opent het apparaat niet; --plan wint van --yes.\nEr wordt vóór het schrijven geen keymap gelezen.\n\n--family F (yc500|gen2) lost een dubbelzinnig USB-paar op — 3151:5030 is in de catalogus aan\nbeide families toegewezen, dus de HE65 V2 vereist --family gen2.\n\nSchrijven gemarkeerd NIET GEVERIFIEERD OP HARDWARE: het frame komt uit de codec\n(base_1ce4de03.pretty.js:167-171), niet uit een capture op dit bord.\n"
+cli.help.profile_copy: "epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]\n\nKopieert de basis-keymap (128 slots) van profiel N naar profiel M, in gen2:\n\n  1. acht lezingen 0x8A van het bronprofiel, 30 ms tussen pagina's (512 B);\n  2. 300 ms landing — de leesstoot eindigt vóór het schrijven;\n  3. tien schrijfbeurten 0x0A van 56 B in het doelprofiel, commit in de laatste;\n  4. acht lezingen 0x8A van het doel, byte voor byte vergeleken met de bron.\n\nEr wordt vóór het schrijven niets van het doelprofiel gelezen. Zonder --yes drukt het commando\nhet plan af in hex (kop van het eerste en laatste schrijf-frame), het\naantal frames en het etiket NIET GEVERIFIEERD OP HARDWARE; --plan wint van --yes\nen opent het apparaat niet.\n\n--from/--to: 0..=3 in gen2 (4 profielen). De yc500 wordt geweigerd: hij zendt 504\nvan de 512 bytes van de laag, dus slots 126 en 127 van het doel zouden\nonbepaald blijven.\n\n--family F (yc500|gen2) lost een dubbelzinnig USB-paar op vóór elk frame.\n"
+cli.help.screen: "epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]\n                        [--plan|--yes]\nepomaker screen VID PID --animation DIR --delay-ms N [--format rgb565|rgb888]\n                        [--page-ms N] [--plan|--yes]\nepomaker screen VID PID --clock|--clear|--language zh|en|ja|--brightness N\n                        |--effect N [--plan|--yes]\n\nHet afbeeldings-/OLED-kanaal van de app (0x25 RGB565, 0x29 RGB888, 0x27 taal,\n0x28 klok, 0x2B effect, 0x2E helderheid, 0xAC wissen), over het feature report\nvan 64 bytes. Een ander pad dan `screen-sync`, dat de gemiddelde kleur stuurt in frame\n14 01 van het toetsenbord.\n\nAFBEELDING  --image PATH\n  Het paneel volgt de afmetingen van het bestand; alleen de presets van de codec worden geaccepteerd:\n  320x172, 240x240 en 394x142. Elke andere grootte wordt geweigerd met een getypeerde\n  fout vóór het openen van de HID. De afbeelding wordt omgezet naar RGB565 (2 B/pixel,\n  big-endian) of RGB888 (3 B/pixel, kanaalvolgorde niet vastgesteld door het\n  artefact van de fabrikant). De upload neemt laag 1 in.\n\n  --format rgb565|rgb888  formaat van de payload (standaard: rgb565)\n  --page-ms N             pauze tussen pagina's (standaard: 5 ms)\n\nANIMATIE  --animation DIR --delay-ms N\n  De afbeeldingsbestanden van de map worden, op naamvolgorde, de frames 0, 1,\n  2… van de kop (frameCount = totaal, delay = N in elk). Allemaal moeten\n  dezelfde geometrie hebben, en het totaal gaat niet over de paneellimiet (50 voor\n  320x172). --delay-ms is verplicht en geldt 1..=255: 0 is het merk van een statische\n  afbeelding.\n\nEENVOUDIGE COMMANDO'S\n  --clock           systeemklok in frame 0x28 (lokale tijd)\n  --clear           wist het scherm met 0xAC en controleert de ack AC AA AA 55 55\n  --language L      zh | en | ja (0x27)\n  --brightness N    0..=100 (0x2E)\n  --effect N        0..=255, ruwe byte — de fabrikant publiceert geen vocabulaire (0x2B)\n\n--plan drukt het plan af in hex en opent het apparaat niet; --plan wint van --yes.\nZonder --yes wordt niets verzonden. NIET GEVERIFIEERD OP HARDWARE: de frames komen uit de codec,\nniet uit een capture op deze bank. Het afbeeldingspad leest niets vóór het\nschrijven (geen enkele leesstoot).\n"
+cli.help.screen_sync: "epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]\n                             [--plan|--yes]\n\nLegt het scherm vast (portal ScreenCast wanneer de sessie Wayland is, anders X11\nMIT-SHM), reduceert tot de gemiddelde kleur en verzendt het schermkleurframe van 64 bytes\n(14 01 RR GG BB ...), eenmaal per iteratie, tot --duration of Ctrl-C.\nRapporteert welke backend heeft vastgelegd en de effectieve snelheid.\n\n  --monitor N    index van de monitor; 0 = primair (standaard)\n  --fps N        plafond van frames per seconde (standaard: 10)\n  --duration S   totale tijd in seconden (standaard: tot Ctrl-C)\n  --plan         toont de kleur, het frame en de backend, zonder de HID te openen\n  --yes          opent de HID en schrijft de frames\n\nZonder --yes wordt niets geschreven. NIET GEVERIFIEERD OP HARDWARE: het woord 0x0114\n(bytes 14 01) en de checksum komen uit het pad van iot_manager en zijn nooit\nbevestigd op een HE65 V2 3151:5030.\n"
+cli.help.settings: "epomaker settings — leest en schrijft elke configuratie-instelling apart\n\nUSAGE:\n    epomaker settings VID PID [--get] [--set SLEUTEL=WAARDE ...] [--plan|--yes]\n                              [--family F]\n\nLezingen (--get, of niets): een GET per instelling, een frame elk, en de gelezen waarde:\n    debounce  GET_DEBOUNCE  0x86 (gen2) / 0x91 (yc500)\n    sleeptime GET_SLEEPTIME 0x91 (gen2) / 0x92 (yc500)\n    autoos    GET_AUTOOS    0x97\n    kboption  GET_KBOPTION  0x89 (gen2) / 0x86 (yc500)\n\nSchrijfbeurten (--set, een per flag, elk een frame):\n    --set debounce=N          SET_DEBOUNCE  0x06 (gen2) / 0x11 (yc500)\n    --set sleeptime=N         SET_SLEEPTIME 0x11, N nos quatro temporizadores\n    --set sleeptime=a,b,c,d   idem, BT/2.4G/rust BT/rust 2.4G in minuten\n    --set autoos=0|1          SET_AUTOOS    0x17\n    --set kboption=HEX        SET_KBOPTION  0x09, vijf bytes: os, fn, anti,\n                              rt/25, wasd (alleen gen2: de yc500 heeft geen setter)\nDe vormen --debounce=N, --sleeptime=N, --autoos=N en --kboption=HEX gelden net zo.\n\nElk schrijven: drukt het voor af, het frame in hex, slaapt 10 ms, verzendt, slaapt 100 ms,\nleest hetzelfde blok opnieuw en vergelijkt. Zonder --yes wordt niets verzonden; --plan wint van --yes.\nEr wordt vóór het schrijven geen keymap gelezen.\n\nEen opcode die terugkomt als echo wordt gerapporteerd als 'niet ondersteund op dit bord' met de\ngemeten reden (HE65 V2: 0x89 en 0x8C) en wordt niet opnieuw verzonden; het schrijven dat ervan zou afhangen\ngebeurt niet. Exit 3 wanneer een lezing niet wordt ondersteund.\n\n--family F (yc500|gen2) lost een dubbelzinnig USB-paar op als 3151:5030.\nSchrijven gemarkeerd NIET GEVERIFIEERD OP HARDWARE: de frames komen uit de codec\n(base_1ce4de03.pretty.js:179-196, 1230-1233, 1432-1437), niet uit een capture.\n"
+cli.help.sled: "epomaker sled — zijverlichting (SET_SLEDPARAM 0x08 / GET_SLEDPARAM 0x88)\n\nUSO:\n    epomaker sled VID PID [--get] \\\n        [--set effect=NAME|ID,speed=N,brightness=N[,option=N][,dazzle=0|1] \\\n              [,color=RRGGBB]] [--plan|--yes] [--family F]\n\neffect accepteert de sleutel van de fabrikant (LightBreath), het EN-label (Dynamic\nBreathing) of het ZH-label (呼吸), en ook de draad-id van de familie. gen2 gebruikt\n{0,1,2,3,4,5,6,14,15}; yc500 gebruikt {0,1,2,3,4,5,20,21,22} — een effect dat alleen\nin de andere familie bestaat wordt geweigerd met de reden, niet opnieuw toegewezen.\n\nDe snelheid van de zijverlichting gaat letterlijk (1..4 in de praktijk, zonder omkering).\nZonder --yes wordt niets verzonden; --plan wint van --yes. Schrijven = een frame + vergeleken\nteruglezing, gemarkeerd NIET GEVERIFIEERD OP HARDWARE.\n"
+cli.help.via_export: "epomaker via-export VID PID --out FILE.json [--family via]\n\nLeest de dynamische keymap van een van de tien QMK/VIA-borden uit de catalogus en schrijft een JSON\nweg die VIA opent:\n\n  * de ingesloten officiële definitie (dezelfde uit het via-registry, byte voor byte die van de\n    fabrikant): name, vendorId, productId, matrix, layouts.keymap, keycodes…;\n  * `version: 1`, `layout_options: 0` e `layers: N` (de N komt uit de 0x11 van het bord);\n  * `keymap`: N lagen, een vermelding per fysiek slot van de officiële lay-out, in\n    de volgorde waarin KLE ze publiceert.\n\nLezingen: 0x01 (protocolversie, gecontroleerd tegen het minimum 9), 0x11 (aantal\nlagen) en de blokken 0x12 van de keymap (28 B per report). Geen enkel schrijven naar het\napparaat — het uitvoerbestand vraagt geen --yes.\n\n--family via wordt geaccepteerd als bevestiging; zonder dat wordt de bord opgelost aan het USB-paar\nin het via-registry. Een paar dat niet tot de tien borden behoort wordt geweigerd met de\nlijst van modellen.\n"
+cli.help.wireless: "epomaker wireless — 2.4G/Bluetooth-verbinding per keymapfunctie (tag 0x0E)\n\nUSAGE:\n    epomaker wireless channels [--json]\n                                  de vijf Bluetoothkanalen en de vaste doelen,\n                                  met de vier bytes die in de slot gaan\n    epomaker wireless status VID PID [--json]\n                                  leest 0x8F en toont de ruwe verbindingsbyte\n    epomaker wireless plan --channel N [--slot N] [--profile N] [--layer base|fn]\n                           [--os win|mac|android|ios] [--family gen2|yc500] [--json]\n    epomaker wireless plan --pair 24g|bt [...]        (idem)\n    epomaker wireless plan --target 24g|wired|cycle|bt1..bt5 [...]   (idem)\n\nEr bestaat geen frame voor kanaalwissel in gen2/yc500: het plan slaat een functie\n0x0E op in de keymap. `plan` verzendt nooit iets; drukt de slot en het slot-write-frame af\n(0x0A in gen2, 0x13 in yc500) voor de writeflow om toe te passen.\n\n`status` doet alleen GET. De 0xF7 van de 2.4G-dongle is een ander commando (`epomaker status`).\n"
+cli.advanced.combo: 'combo  : %{a0}'
+cli.advanced.counts: 'counts : %{a0}'
+cli.advanced.dks_make_break_mm: 'dks    : make %{a0} / %{a1}  break %{a2} / %{a3} mm'
+cli.advanced.dpi: 'dpi    : %{a0}'
+cli.advanced.dpi_expects_an_integer_value: dpi verwacht een geheel getal
+cli.advanced.entry_bytes: 'entry  : %{a0} (%{a1} bytes)'
+cli.advanced.expected_a_byte_got: verwacht een byte, gekregen `%{a0}`
+cli.advanced.expected_an_integer_got: verwacht een geheel getal, gekregen `%{a0}`
+cli.advanced.expected_millimetres_got: verwacht millimeters, gekregen `%{a0}`
+cli.advanced.expects_four_bytes_a_b_c: '%{a0} verwacht vier bytes a,b,c,d'
+cli.advanced.levels: 'niveaus: %{a0}'
+cli.advanced.os_unknown: '--os onbekend: `%{a0}`'
+cli.advanced.range: 'bereik : %{a0}..=%{a1}'
+cli.advanced.range_expects_min_max_got: --range verwacht MIN-MAX, gekregen `%{a0}`
+cli.advanced.range_expects_min_max_step: --range verwacht MIN-MAX:STEP
+cli.advanced.range_expects_min_max_step_got: --range verwacht MIN-MAX:STEP, gekregen `%{a0}`
+cli.advanced.range_mm_step: 'bereik : %{a0}..=%{a1} mm, stap %{a2}'
+cli.advanced.slot: 'slot   : %{a0}'
+cli.advanced.step_override: 'stap   : %{a0} (%{a1} override)'
+cli.advanced.travel_expects_an_mm_value: travel verwacht een waarde in mm
+cli.advanced.travel_mm: 'travel : %{a0} mm'
+cli.advanced.unknown_advanced_subcommand: 'onbekend advanced-subcommando: `%{a0}`'
+cli.advanced.unknown_sensor: 'onbekende sensor: `%{a0}`'
+cli.board.is_not_in_the_catalogue_nothing: '%{a0}:%{a1} staat niet in de catalogus; er is niets geopend'
+cli.board.no_reversible_family_in_the_catalogue: geen omkeerbare familie in de catalogus
+cli.board.uses_the_per_region_path_not: '%{a0} gebruikt het pad per regio, niet het profiel ROYUAN'
+cli.cli.family_unknown_use_gen2_or_yc500: '--family onbekend: `%{a0}`; gebruik gen2 of yc500'
+cli.cli.family_unknown_use_yc500_gen2_via: '--family onbekend: `%{a0}`; gebruik yc500, gen2, via of ruilianwei'
+cli.cli.os_unknown_use_win_mac_android: '--os onbekend: `%{a0}`; gebruik win, mac, android of ios'
+cli.cli.os_unknown_use_win_mac_ios: '--os onbekend: %{a0}; gebruik win, mac, ios of android'
+cli.cli.unknown_argument: 'onbekend argument: %{a0}
+
+  %{a1}'
+cli.cli.unknown_flag: 'onbekende flag: %{a0}'
+cli.cli.unknown_subcommand: 'onbekend subcommando: %{a0}
+
+  %{a1}'
+cli.cli.unknown_subcommand_2: 'onbekend subcommando: `%{a0}`
+
+
+  %{a1}'
+cli.common.dry_run_nothing_was_sent: 'dry-run: er is niets verzonden'
+cli.common.dry_run_nothing_was_sent_use: 'dry-run: er is niets verzonden; gebruik --yes om te schrijven'
+cli.common.frame: 'frame  : %{a0}'
+cli.common.frame_2: '  frame     : %{a0}'
+cli.common.frame_3: 'frame: %{a0}'
+cli.common.frame_4: '     frame: %{a0}'
+cli.common.no_keymap_is_read_before_the: '  er wordt vóór het schrijven geen keymap gelezen'
+cli.common.off: uit
+cli.common.on: aan
+cli.common.page: '  pagina %{a0}: %{a1}'
+cli.common.path_region: 'pad: regio (%{a0})'
+cli.common.read_back: 'teruglezing: %{a0}'
+cli.common.target: 'doel: %{a0}'
+cli.common.text: '%{a0}: %{a1}'
+cli.common.unverified: NIET GEVERIFIEERD OP HARDWARE
+cli.effects.color_is_not_hex: 'color: %{a0} is geen hex'
+cli.effects.color_is_not_rrggbb: 'color: %{a0} is geen RRGGBB'
+cli.effects.effect_does_not_exist_in_side: effect %{a0} bestaat niet in de zijverlichting van %{a1} (ids %{a2})
+cli.effects.effects_ids: '
+
+  %{a0} — %{a1} effecten, ids %{a2}
+
+  '
+cli.effects.error_get_reads_and_set_writes: 'fout: --get leest en --set schrijft: kies er een per aanroep'
+cli.effects.fixed_colour: vaste kleur
+cli.effects.get_sledparam_outside_the_layout: 'GET_SLEDPARAM buiten de layout: %{a0}'
+cli.effects.id_vendor_key_en_zh: '  id  leverancierssleutel    EN                    ZH
+
+  '
+cli.effects.led_effects_of_the_mode_field: 'LED-effecten van het modusveld (SET_LEDPARAM 0x07)
+
+  '
+cli.effects.plan_side_light_change_1_write: 'plan: wissel van zijverlichting (%{a0}), 1 schrijf-frame'
+cli.effects.read_1_get_sledparam_0x88_the: '  lezing 1 : GET_SLEDPARAM 0x88 — de staat ervoor (1 frame)'
+cli.effects.read_2_get_sledparam_0x88_the: '  lezing 2 : GET_SLEDPARAM 0x88 — de controle (1 frame)'
+cli.effects.set_does_not_know_use_effect: --set kent %{a0} niet; gebruik effect, speed, brightness, option, dazzle, color
+cli.effects.set_expects_key_value_got: --set verwacht SLEUTEL=WAARDE, gekregen %{a0}
+cli.effects.set_needs_color_rrggbb_or_r: --set heeft color=RRGGBB nodig (of r=, g= en b=)
+cli.effects.set_needs_effect_speed_and_brightness: --set heeft effect, speed en brightness nodig
+cli.effects.side_light: 'zijverlichting: %{a0}'
+cli.effects.side_light_before: 'zijverlichting ervoor: %{a0}'
+cli.effects.side_light_set_sledparam_0x08_effects: "\n  zijverlichting (SET_SLEDPARAM 0x08) — %{a0} effecten, ids %{a1}\n"
+cli.effects.side_light_speed_brightness_option_colour: zijverlichting %{a0} (%{a1} / %{a2}), snelheid %{a3}, helderheid %{a4}, optie %{a5}, %{a6}, kleur %{a7} %{a8} %{a9}
+cli.effects.speed_brightness_option_colour: '%{a0} (%{a1}), snelheid %{a2}, helderheid %{a3}, optie %{a4}, %{a5}, kleur %{a6} %{a7} %{a8}'
+cli.effects.unknown_family_use_gen2_yc500_all: 'onbekende familie: %{a0} (gebruik gen2|yc500|all)'
+cli.effects.verdict_the_side_light_changed_in: 'oordeel: de zijverlichting veranderde in de firmware'
+cli.effects.write_set_sledparam_0x08: '  schrijven : SET_SLEDPARAM 0x08 — %{a0}'
+cli.error.above_the_maximum: '%{a0}: %{a1} boven het maximum %{a2}'
+cli.error.error: 'fout: %{a0}'
+cli.error.family_does_not_match_the_one: de familie %{a0} klopt niet met die welke de catalogus voor het bord vermeldt (%{a1})
+cli.error.gap_ms_is_not_a_number: '--gap-ms: %{a0} is geen getal'
+cli.error.hardware: 'hardware: %{a0}'
+cli.error.invalid_backup: 'ongeldige back-up: %{a0}'
+cli.error.io_at: 'io in %{a0}: %{a1}'
+cli.error.is_not_a_hex_byte: '%{a0}: %{a1} is geen hexbyte'
+cli.error.is_not_a_number: '%{a0}: %{a1} is geen getal'
+cli.error.operation_refused: 'bewerking geweigerd: %{a0}'
+cli.error.outside_0: '%{a0}: %{a1} buiten 0..=%{a2}'
+cli.error.requires_a_value: '%{a0} vereist een waarde'
+cli.error.speaks_neither_royuan_yc500_nor_gen2: '%{a0} spreekt geen ROYUAN yc500/gen2; dit schrijfpad stuurt haar niet aan'
+cli.error.the_board_resolves_to_more_than: het bord lost op naar meer dan een familie (%{a0}); geef --family yc500|gen2|via|ruilianwei op voordat u schrijft
+cli.error.there_is_no_on_disk_backup: er is geen back-up op de schijf voor dit bord in %{a0}; voer eerst `epomaker backup` uit voordat u schrijft
+cli.error.this_backup_is_from_but_the: deze back-up is van %{a0}, maar het verbonden bord is %{a1} (verschil in %{a2}); herstel geweigerd, er is niets geschreven
+cli.error.unknown_command: 'onbekend commando: %{a0}'
+cli.extras.0x_is_on_the_blocklist: '0x%{a0} %{a1} staat op de blocklist: %{a2}'
+cli.extras.ack_outside_the_layout: 'ack buiten de layout: %{a0}'
+cli.extras.bitfield_is_not_hex: bitfield %{a0} is geen hex
+cli.extras.bytes_20_64_are_padding_yes: '  (bytes 20..64 zijn padding; --yes verzendt)'
+cli.extras.colours: '--colours %{a0}: %{a1}'
+cli.extras.expected_on_off_or_1_0: '%{a0}: verwachtte on/off (of 1/0), gekregen %{a1}'
+cli.extras.forecast_expected_temp_status: '--forecast %{a0}: verwachtte TEMP,STATUS'
+cli.extras.forecast_expects_temp_status_e_g: '--forecast verwacht TEMP,STATUS (bijv.: 22,1)'
+cli.extras.forecast_status: --forecast status
+cli.extras.forecast_temp: --forecast temp
+cli.extras.frame_s_nothing_was_sent: '%{a0}: %{a1} frame(s), er is niets verzonden'
+cli.extras.frame_s_sent_not_verified_on: '%{a0}: %{a1} frame(s) verzonden (NIET GEVERIFIEERD OP HARDWARE)'
+cli.extras.get_kboption_outside_the_layout: 'GET_KBOPTION buiten de layout: %{a0}'
+cli.extras.get_report_outside_the_layout: 'GET_REPORT buiten de layout: %{a0}'
+cli.extras.hex_with_odd_number_of_digits: '%{a0}: hex met een oneven aantal cijfers'
+cli.extras.invalid_pid: Ongeldige PID
+cli.extras.invalid_vid: Ongeldige VID
+cli.extras.is_not_hexadecimal: '%{a0} is geen hexadecimaal'
+cli.extras.kbopt: 'kbopt: %{a0}'
+cli.extras.kbopt_bitfield: 'kbopt: bitfield %{a0}'
+cli.extras.kbopt_reply_outside_the_layout: 'kbopt: antwoord buiten de layout: %{a0}'
+cli.extras.kboption_0x06_0x86_is_the_yc500: kboption 0x06/0x86 is het bitfield van de yc500; in gen2 staan de opties in `settings`
+cli.extras.kboption_channel_bitfield_mac_win_lock: 'kboption : kanaal %{a0} bitfield %{a1} mac %{a2} win-lock %{a3} wasd %{a4} led-off %{a5} sled-off %{a6} kbd-mode %{a7} kbd-lock %{a8} fn-matrix %{a9} power-save %{a10}'
+cli.extras.kboption_set_expects_bitfield_fnmatrix_powersave: 'kboption --set verwacht BITFIELD,FNMATRIX,POWERSAVE (bijv.: C4,1,1)'
+cli.extras.kind_is_not_16_or_24: '--kind: %{a0} is noch 16 noch 24'
+cli.extras.macro_legacy_empty_blob: 'macro-legacy: --blob leeg'
+cli.extras.macro_legacy_is_yc500_base_class: macro-legacy is de 0x0B van de basisklasse van de yc500; in gen2 is SET_MACRO al 0x0B via `epomaker macro`
+cli.extras.macro_legacy_slot_n_blob_hex: macro-legacy --slot N --blob HEX
+cli.extras.magnetism_pick_at_least_one_of: 'magnetism: kies minstens een van --stream, --cal-min, --cal-max, --mode'
+cli.extras.mled: 'mled : %{a0}'
+cli.extras.mled_reply_outside_the_layout: 'mled : antwoord buiten de layout: %{a0}'
+cli.extras.mode: 'mode : %{a0}'
+cli.extras.mode_is_not_comfort_sensitive_gaming: '--mode: %{a0} is geen comfort, sensitive, gaming of custom'
+cli.extras.mode_reply_outside_the_layout: 'mode : antwoord buiten de layout: %{a0}'
+cli.extras.not_reported: niet gerapporteerd
+cli.extras.oled: 'oled : %{a0}'
+cli.extras.oled_flash: 'oled : %{a0} (flash %{a1})'
+cli.extras.oled_reply_outside_the_layout: 'oled : antwoord buiten de layout: %{a0}'
+cli.extras.rate: 'rate : %{a0}'
+cli.extras.rate_reply_outside_the_layout: 'rate : antwoord buiten de layout: %{a0}'
+cli.extras.rate_unknown_index: 'rate : onbekende index'
+cli.extras.reply_first_20_bytes: '  antwoord (eerste 20 bytes): %{a0}'
+cli.extras.report_rate_index: 'report-rate: %{a0} (index %{a1})'
+cli.extras.report_rate_is_not_a_known: 'report-rate: %{a0} is geen bekende snelheid (8000/4000/2000/1000/500/250/125)'
+cli.extras.report_rate_unknown_index_for_this: 'report-rate: onbekende index voor deze familie (de fabrikant geeft leeg terug)'
+cli.extras.screen_read_0x_ack_reply_payload: 'screen-read 0x%{a0}: ack %{a1} — payload van het antwoord niet gedecodeerd (layout ontbreekt in de bundel)'
+cli.extras.screen_read_width_and_height_are: 'screen-read: --width en --height zijn verplicht'
+cli.extras.set_key_magnetism_mode_0x1d: SET_KEY_MAGNETISM_MODE 0x1D = %{a0}
+cli.extras.set_magnetism_cal_0x1c: SET_MAGNETISM_CAL 0x1C = %{a0}
+cli.extras.set_magnetism_maximum_calibration_0x1e: SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E = %{a0}
+cli.extras.set_magnetism_repor_0x1b: SET_MAGNETISM_REPOR 0x1B = %{a0}
+cli.extras.set_oledweather_0x2a_belongs_to_yc500: SET_OLEDWEATHER 0x2A is van de yc500; gen2 heeft het commando niet
+cli.extras.sku_set_n_company_titanhub: sku --set N --company TITANHUB
+cli.extras.sync_color_colours_path_is_required: 'sync-color: --colours PATH is verplicht (RGB-triples, tot 384 bytes)'
+cli.extras.the_vendor_only_sends_set_sku: '%{a0} (de fabrikant verzendt SET_SKU alleen wanneer company == "%{a1}"; geef --company %{a2} op)'
+cli.extras.warning_0x1c_0x1e_start_the_calibration: 'waarschuwing: 0x1C/0x1E starten de kalibratiescan (2 s bij de fabrikant); de toets heeft tijdens de scan geen bruikbare slag'
+cli.extras.weather_give_at_least_one_forecast: 'weather: geef minstens een --forecast TEMP,STATUS op'
+cli.fields.band_profiles: band %{a0}, profielen %{a1}
+cli.fields.brightness_speed: helderheid %{a0}, snelheid %{a1}
+cli.fields.does_not_land_on_step: '%{a0}=%{a1} valt niet op de stap %{a2} (%{a3})'
+cli.fields.duplicate_range_in_the_record_two: dubbel bereik in het record (twee blokken voor hetzelfde veld)
+cli.fields.epomaker_lighting_set_mode_0_brightness: epomaker lighting %{a0} %{a1} --set mode=0,brightness=%{a2}
+cli.fields.epomaker_magnetic_plan_key: epomaker magnetic plan %{a0} %{a1} --key %{a2} %{a3} %{a4}
+cli.fields.epomaker_magnetic_plan_key_dead_zone: epomaker magnetic plan %{a0} %{a1} --key %{a2} --dead-zone %{a3}
+cli.fields.epomaker_magnetic_plan_key_lift: epomaker magnetic plan %{a0} %{a1} --key %{a2} --lift %{a3}
+cli.fields.epomaker_magnetic_plan_key_travel: epomaker magnetic plan %{a0} %{a1} --key %{a2} --travel %{a3}
+cli.fields.epomaker_mouse_set_dpi: epomaker mouse %{a0} %{a1} --set dpi=%{a2}
+cli.fields.epomaker_settings_set_debounce: epomaker settings %{a0} %{a1} --set debounce=%{a2}
+cli.fields.epomaker_settings_set_sleeptime: epomaker settings %{a0} %{a1} --set sleeptime=%{a2}
+cli.fields.field_with_no_cli_write_see: 'veld zonder schrijfbeurt via CLI: `%{a0}`; zie de kolom `schrijven` in de tabel'
+cli.fields.fnlayer_does_not_fit_in_layers: fnLayer %{a0} past niet in %{a1} lagen
+cli.fields.inherited_step: geërfde stap
+cli.fields.invalid_vid_pid: 'Ongeldige VID/PID: %{a0} %{a1}'
+cli.fields.ios: ios %{a0}
+cli.fields.key_expects_a_key_index: --key verwacht een toetsindex
+cli.fields.key_n_is_required_for_a: --key N is verplicht voor een veld per toets
+cli.fields.key_n_is_required_for_deadzone: --key N is verplicht voor deadzone
+cli.fields.key_n_is_required_for_lift: --key N is verplicht voor lift
+cli.fields.key_n_is_required_for_travel: --key N is verplicht voor travel
+cli.fields.mac: mac %{a0}
+cli.fields.min_max: min %{a0} > max %{a1} (%{a2})
+cli.fields.min_max_step_default: min %{a0}, max %{a1}, stap %{a2}, standaard %{a3}
+cli.fields.mode_layers: modus %{a0}, lagen [%{a1}]
+cli.fields.model_max_dpi: model %{a0}, max DPI %{a1}
+cli.fields.models_match_pick_a_more_specific: "%{a0} modellen komen overeen met %{a1}; kies een specifiekere naam:\n  %{a2}"
+cli.fields.no: nee
+cli.fields.no_model_matched: geen model kwam overeen met %{a0}
+cli.fields.no_range_of_its_own: geen eigen bereik
+cli.fields.null_absent_from_the_vendor: null (afwezig bij de fabrikant)
+cli.fields.null_the_vendor_record_for_productnum: '
+
+  null = het record van de fabrikant voor %{a0} (productNum %{a1}) publiceert het veld als null.
+
+  Het is geen nul: het zijn gegevens die de fabrikant niet publiceert.
+
+  '
+cli.fields.out: BUITEN %{a0} %{a1}
+cli.fields.outside: '%{a0}=%{a1} buiten %{a2} (%{a3})'
+cli.fields.plan_dry_run_nothing_written_epomaker: "plan (dry-run, er wordt niets geschreven): epomaker mouse %{a0} %{a1} --set reportRate=%{a2}\n             bereik: %{a3} Hz — waarde van het model (capabilities.json)"
+cli.fields.plan_dry_run_nothing_written_range: 'plan (dry-run, er wordt niets geschreven): %{a0}
+
+  bereik: %{a1} — %{a2} binnen, stap ok (%{a3})'
+cli.fields.press_range_mm_ends_at_mm: press_range_mm eindigt op %{a0} mm, boven de UI-envelop van de fabrikant %{a1}
+cli.fields.productnum_fields_with_value_null_from: '%{a0} · %{a1}:%{a2} · productNum %{a3} · %{a4} velden (%{a5} met waarde, %{a6} null bij de fabrikant)
+
+
+  '
+cli.fields.range_not_declared: bereik niet vermeld
+cli.fields.range_problem_s: '%{a0} bereikprobleem(en)'
+cli.fields.ranges_ok_declared_vendor_envelope_respected: '%{a0}: bereiken ok (%{a1} vermeld, envelop van de fabrikant gerespecteerd)'
+cli.fields.reportrate_is_not_among_the_model: reportRate=%{a0} staat niet tussen de waarden van het model (%{a1} Hz)
+cli.fields.screen_size_has_a_zero_side: screen.size heeft een zijde nul
+cli.fields.screen_size_publishes_only_one_side: screen.size publiceert slechts een van de zijden (width/height)
+cli.fields.set_expects_field_value: --set verwacht VELD=WAARDE
+cli.fields.set_expects_field_value_got: --set verwacht VELD=WAARDE, gekregen `%{a0}`
+cli.fields.stages_step: '%{a0} trappen, %{a1}..%{a2}, stap %{a3}'
+cli.fields.step: '%{a0}..=%{a1} (stap %{a2})'
+cli.fields.step_is_not_positive: stap %{a0} is niet positief (%{a1})
+cli.fields.step_mm: stap %{a0} mm
+cli.fields.supported_press_lift: ondersteund=%{a0} press %{a1}, lift %{a2}, %{a3}
+cli.fields.this_model_s_record_declares_no: het record van dit model vermeldt geen bereik voor `%{a0}`; er is geen manier om de waarde te valideren
+cli.fields.this_model_s_record_does_not: het record van dit model publiceert geen reportRate; er is geen bereik om te valideren
+cli.fields.too_many_selectors: 'te veel selectors: %{a0}'
+cli.fields.unknown_flag: 'onbekende flag: %{a0}
+
+
+  %{a1}'
+cli.fields.unnamed: <geen naam>
+cli.fields.value_of_is_not_a_number: 'waarde van %{a0} is geen getal: `%{a1}`'
+cli.fields.win: win %{a0}
+cli.fnread.0x90_get_fn_page_the_board: '0x90 GET_FN pagina %{a0}: het bord gaf het verzoek zelf terug (echo) — op deze pagina is geen Fn-laag om te lezen'
+cli.fnread.0x90_get_fn_the_pages_came: '0x90 GET_FN: de %{a0} pagina''s kwamen terug als het verzoek zelf; er is niets geschreven en er is geen Fn-laag om af te drukken'
+cli.fnread.all_pages_came_back_as_echo: alle %{a0} pagina's kwamen terug als echo — dit bord heeft geen Fn-laag achter 0x90 (of het frame is niet verzegeld)
+cli.fnread.bound_slot_s_in_pages_of: '%{a0} gebonden slot(s) in %{a1} pagina''s van 64 bytes (%{a2} slots)'
+cli.fnread.combo: combo %{a0} + %{a1}
+cli.fnread.consumer_0x: consumer 0x%{a0}
+cli.fnread.dry_run_plan_does_not_open: 'dry-run: --plan opent het apparaat niet'
+cli.fnread.fn_layer_family_profile_os: Fn-laag — familie %{a0}, profiel %{a1}, os %{a2} (%{a3}), %{a4}
+cli.fnread.hid: HID %{a0}
+cli.fnread.macro_mode: macro %{a0} (modus %{a1})
+cli.fnread.mds_group_key: mds groep %{a0} toets %{a1}
+cli.fnread.mouse_button: muisknop %{a0}
+cli.fnread.no_function: geen functie
+cli.fnread.page: pagina %{a0}
+cli.fnread.page_echo_of_the_request_itself: 'pagina %{a0}: echo van het verzoek zelf — het bord antwoordde niet op 0x90 op deze pagina, dus er is geen slot om te decoderen'
+cli.fnread.pages: '%{a0} pagina''s'
+cli.fnread.plan_read_the_fn_layer_0x90: 'plan: Fn-laag lezen (0x90) — %{a0} pagina(''s), een leesframe elk, er wordt niets geschreven'
+cli.fnread.raw: ruw %{a0}
+cli.fnread.slot: '  slot %{a0}  [%{a1}]  %{a2}'
+cli.fnread.snapkey_group_key: snapkey groep %{a0} toets %{a1}
+cli.fnread.special: speciaal %{a0}
+cli.fnread.the_frame_is_what_the_codec: '  %{a0}: het frame is wat de codec opbouwt (base_1ce4de03.pretty.js:1336-1345); de verzegelde byte 7 is wat de HE65 V2 laat antwoorden in plaats van echoën'
+cli.fnread.there_are_echoed_page_s_in: '  (er zijn echo-pagina(''s) in deze lezing)'
+cli.fnread.transparent_falls_to_base: transparant (valt terug op de basis)
+cli.fnread.warning_of_page_s_came_back: 'waarschuwing: %{a0} van %{a1} pagina(''s) kwamen terug als echo'
+cli.identify.device_id_0x: 'device id       : %{a0} (0x%{a1})'
+cli.identify.device_id_unknown: 'device id       : onbekend'
+cli.identify.identify_opcode_does_not_echo_the: 'identify opcode : %{a0} (echoot het verzoek niet — alternatieve layout geaccepteerd)'
+cli.identify.identify_opcode_echoes_the_request: 'identify opcode : %{a0} (echoot het verzoek)'
+cli.identify.internal_id_0x_u16_le_in: 'internal id     : %{a0} (0x%{a1}) — u16 LE in bytes 0-1'
+cli.identify.remaining_fields_no_non_zero_byte: 'resterende velden: geen enkele byte buiten nul buiten het gedecodeerde'
+cli.identify.remaining_fields_unknown: 'resterende velden: onbekend (%{a0})'
+cli.keycode.advanced_variant_s: '
+
+  %{a0} geavanceerde variant(en)'
+cli.keycode.aliases: 'aliases:  %{a0}'
+cli.keycode.binding_mouse_button_epomaker_mouse_remap: 'binding: muisknop — `epomaker mouse remap VID PID --set N=%{a0}`'
+cli.keycode.button_function_s_they_are_not: '
+
+  %{a0} knopfunctie(s): het zijn geen keycodes en horen niet in de tabel van %{a1}'
+cli.keycode.category: 'category: %{a0} (%{a1})'
+cli.keycode.detail: 'detail:   %{a0}'
+cli.keycode.dry_run_frame: 'dry-run:  frame %{a0}'
+cli.keycode.dry_run_no_keymap_frame_built: 'dry-run: geen enkel keymap-frame opgebouwd; de hele slot gaat in de remap (SET_BUTTON 0x00), niet in 0x0A/0x13'
+cli.keycode.expects_one_byte_0_255_got: '%{a0} verwacht een byte (0-255), gekregen `%{a1}`'
+cli.keycode.family: 'family:   %{a0}'
+cli.keycode.invalid_sample: 'ongeldig voorbeeld van `%{a0}`: %{a1}'
+cli.keycode.keycode_s: '
+
+  %{a0} keycode(s)'
+cli.keycode.kind: 'kind:     %{a0}'
+cli.keycode.kind_not_a_keycode: 'kind:     %{a0} — is GEEN keycode'
+cli.keycode.name: 'name:     %{a0}'
+cli.keycode.show_requires_a_name_or_a: show vereist een NAME of een SPEC
+cli.keycode.slot_method: 'slot:     [%{a0}]  methode %{a1}'
+cli.keycode.slot_value: 'slot:     [%{a0}]  value %{a1}'
+cli.keycode.slot_vendor_page: 'slot:     [%{a0}]  pagina van de fabrikant %{a1}'
+cli.keycode.source: 'source:   %{a0}'
+cli.keycode.unknown_category_use_hid_system_consumer: 'onbekende categorie: `%{a0}`; gebruik hid, system, consumer, mouse of firmware'
+cli.keycode.wire: 'wire:     %{a0}'
+cli.kmread.page_came_back_as_echo_the: 'pagina %{a0} kwam terug als echo: het bord antwoordde niet (opnieuw insteken kan nodig zijn)'
+cli.kmread.profile_son_pages_bytes: 'profiel %{a0} zoon %{a1}: %{a2} pagina''s, %{a3} bytes'
+cli.kmread.slot: '  slot %{a0} = %{a1}  %{a2}'
+cli.kmread.slot_led: '  slot %{a0} = %{a1}  %{a2}  led %{a3}'
+cli.lighting.get_ledparam_outside_the_layout: 'GET_LEDPARAM buiten de layout: %{a0}'
+cli.lighting.get_reads_and_set_writes_pick: '--get leest en --set schrijft: kies er een per aanroep'
+cli.lighting.lighting: 'verlichting: %{a0}'
+cli.lighting.lighting_before: 'verlichting ervoor: %{a0}'
+cli.lighting.mode_speed_4_brightness_colour_flags: modus %{a0} (%{a1}), snelheid %{a2}/4, helderheid %{a3}, kleur %{a4}%{a5}, flags %{a6}
+cli.lighting.plan_lighting_change_1_write_frame: 'plan: verlichtingswissel (%{a0}), 1 schrijf-frame'
+cli.lighting.read_1_get_ledparam_0x_the: '  lezing 1 : GET_LEDPARAM 0x%{a0} — de staat ervoor (1 frame)'
+cli.lighting.read_2_get_ledparam_0x_the: '  lezing 2 : GET_LEDPARAM 0x%{a0} — de controle (1 frame)'
+cli.lighting.set_does_not_know_use_mode: --set kent %{a0} niet; gebruik mode, speed, brightness, r, g, b (en optioneel flags, option)
+cli.lighting.set_expects_comma_separated_key_value: --set verwacht door komma's gescheiden SLEUTEL=WAARDE, gekregen %{a0}
+cli.lighting.set_needs_all_three_colour_components: '--set heeft alle drie kleurcomponenten nodig: r=H, g=H, b=H'
+cli.lighting.set_needs_mode_speed_and_brightness: --set heeft mode, speed en brightness nodig (plus r, g en b)
+cli.lighting.speed: 'speed: %{a0}'
+cli.lighting.the_frame_comes_from_the_codec: '  %{a0}: het frame komt uit de codec (led.rs, SET_LEDPARAM), niet uit een capture op dit bord'
+cli.lighting.verdict_the_lighting_changed_in_the: 'oordeel: de verlichting veranderde in de firmware'
+cli.lighting.white_travels_as_fa_fa_fa: ' (wit, reist als fa fa fa)'
+cli.lighting.write_set_ledparam_0x: '  schrijven : SET_LEDPARAM 0x%{a0} — %{a1}'
+cli.macro.0x8b_get_macro_the_board_returned: '0x8b GET_MACRO: het bord gaf het verzoek zelf terug (echo) — het antwoordde niet; er is niets gelezen noch geschreven. Sluit de kabel opnieuw aan voordat u het opnieuw probeert'
+cli.macro.all_bytes_zero: alle bytes nul
+cli.macro.bytes: '  bytes: %{a0}'
+cli.macro.cadence_ms_before_the_first_1: '  cadans: %{a0} ms vóór de eerste, 1 frame per pagina, %{a1} ms na elk, zonder op antwoord te wachten'
+cli.macro.delete_slot_the_vendor_only_deletes: 'delete slot %{a0}: de fabrikant wist alleen lokaal — er BESTAAT geen wisframe'
+cli.macro.dry_run_plan_only_confirms_there: 'dry-run: --plan bevestigt alleen dat er niets te verzenden is'
+cli.macro.erased_flash_bytes_0x00_0xff: flash gewist, bytes 0x00/0xff
+cli.macro.example_frame: '  voorbeeldframe: %{a0}'
+cli.macro.frame: 'frame %{a0}: %{a1}'
+cli.macro.freed: vrijgemaakt
+cli.macro.is_not_a_slot_number: '%{a0}: %{a1} is geen slotnummer'
+cli.macro.keys: '  toetsen: %{a0}'
+cli.macro.last: ', laatste'
+cli.macro.list_show_set_and_delete_are: --list, --show, --set en --delete sluiten elkaar uit; kies er een
+cli.macro.macro: Macro %{a0}
+cli.macro.macro_pick_list_show_n_set: 'macro: kies --list, --show N, --set N --text ''…'' of --delete N'
+cli.macro.no_occupied_slot_among_the_block: geen bezette slot in de %{a0} slots van het blok
+cli.macro.occupied_slot_s_of: '%{a0} bezette slot(s) van %{a1}'
+cli.macro.page_opcode_0x_slot_bytes: '  pagina %{a0}: opcode 0x%{a1}, slot %{a2}, %{a3} bytes%{a4}'
+cli.macro.plan_list_reads_page_0_of: 'plan: --list leest pagina 0 van %{a0} slots (een frame elk) en de andere pagina''s alleen van slots met inhoud; er wordt niets geschreven'
+cli.macro.plan_macro_in_slot_page_s: 'plan: macro in slot %{a0} (%{a1}), %{a2} pagina(''s) van 1 frame elk'
+cli.macro.plan_show_reads_the_pages_of: 'plan: --show %{a0} leest de %{a1} pagina''s van slot %{a0} (frames 0x8B), er wordt niets geschreven'
+cli.macro.profile_is_not_a_number: --profile %{a0} is geen getal
+cli.macro.profile_outside_0_7: profiel %{a0} buiten 0..=7
+cli.macro.repeat_event_s_wire_byte_s: '  repeat %{a0} — %{a1} gebeurtenis(sen), %{a2} draadbyte(s) (schrijven: tot %{a3} pagina''s van %{a4} bytes)'
+cli.macro.set_requires_text_macro_n_with: --set vereist --text 'macro(N) …' met de hele macro
+cli.macro.size_slot_bytes_event_s_repeat: '  grootte: %{a0}/%{a1} bytes van de slot — %{a2} gebeurtenis(sen), repeat %{a3}'
+cli.macro.slot: 'slot %{a0}: %{a1}'
+cli.macro.slot_before: 'slot %{a0} ervoor: %{a1}'
+cli.macro.slot_before_empty: 'slot %{a0} ervoor: leeg'
+cli.macro.slot_before_unreadable_the_write_does: 'slot %{a0} ervoor: onleesbaar — het opslaan gebeurt niet'
+cli.macro.slot_empty: 'slot %{a0}: leeg (%{a1})'
+cli.macro.slot_event_s_byte_s_repeat: 'slot %{a0}: %{a1} gebeurtenis(sen), %{a2} byte(s), repeat %{a3} — %{a4}'
+cli.macro.slot_outside_0_the_block_has: '%{a0}: slot %{a1} buiten 0..=%{a2}: het blok heeft %{a3} slots van %{a4} bytes'
+cli.macro.slot_stays_on_the_board_until: '  de slot %{a0} blijft op het bord staan totdat een later schrijven de pagina''s overschrijft'
+cli.macro.slot_with_byte_s: slot %{a0} met %{a1} byte(s) — %{a2}
+cli.macro.slot_with_wire_byte_s: slot %{a0} met %{a1} draadbyte(s)
+cli.macro.text: '--text: %{a0}'
+cli.macro.text_2: '  tekst: %{a0}'
+cli.macro.text_names_slot_but_set_asks: --text benoemt slot %{a0}, maar --set vraagt %{a1}; beide moeten overeenstemmen
+cli.macro.text_only_works_together_with_set: --text geldt alleen samen met --set N
+cli.macro.the_frames_come_from_the_codec: '  %{a0}: de frames komen uit de codec (base_1ce4de03.pretty.js:718-731), niet uit een capture op dit bord'
+cli.macro.the_local_model_the_slot_to: '  het lokale model %{a0} de slot; om echt te wissen, sla een nieuwe macro op die plaats'
+cli.macro.verdict_slot_confirmed_by_read_back: 'oordeel: slot %{a0} bevestigd door lezing (%{a1} byte(s), %{a2} pagina(''s))'
+cli.macro.was_none: had niet
+cli.macro.write_frames_nothing_was_sent_to: '  schrijf-frames: %{a0} — er is niets naar de bord verzonden'
+cli.magnetic.0x65_frames_page_s_to_send: 'frames 0x65: %{a0} pagina(''s) te verzenden van %{a1} die het veld gebruikt%{a2}'
+cli.magnetic.0xe5_came_back_echo_the_board: 0xE5 kwam terug als ECHO (het bord gaf het verzoek zelf terug); zij heeft het magnetische blok niet of is doof, er is niets geschreven
+cli.magnetic.backup: 'back-up: %{a0}'
+cli.magnetic.backup_bytes_magnetic_region: 'back-up: %{a0} (%{a1} bytes, regio magnetic)'
+cli.magnetic.backup_has_no_captured_magnetic_region: de back-up %{a0} heeft de gevangen regio magnetic niet (schema %{a1}); leg vast met `epomaker magnetic set` of `epomaker backup` voordat u herstelt
+cli.magnetic.base: 'basis  : %{a0}'
+cli.magnetic.board: 'bord: %{a0} %{a1}'
+cli.magnetic.board_read: lezing van het bord
+cli.magnetic.cannot_open_the_hid_of_run: 'ik kan de HID van %{a0} niet openen: %{a1}; voer uit met EPOMAKER_SIM=1 om het pad in de gesimuleerde backend te oefenen'
+cli.magnetic.dry_run_nothing_was_sent_use: 'dry-run: er is niets verzonden; gebruik `epomaker magnetic set ... --yes` om op te slaan'
+cli.magnetic.dry_run_nothing_written_use_yes: 'dry-run: er is niets geschreven; gebruik --yes om de regio magnetic te herstellen in %{a0}'
+cli.magnetic.dry_run_read_done_nothing_written: 'dry-run: lezing gedaan, er is niets geschreven; herhaal met --yes om op te slaan (de back-up gaat naar %{a0})'
+cli.magnetic.error_the_write_was_not_completed: 'fout: %{a0}; het schrijven is niet voltooid in %{a1}'
+cli.magnetic.field_came_back_empty_in_the: het veld %{a0} kwam leeg terug in de lezing (0x0000/0xFFFF in alle %{a1} toetsen); er is geen basis om overheen te schrijven
+cli.magnetic.file: bestand %{a0}
+cli.magnetic.get_0xe5_sub_page: 'GET 0xE5 sub %{a0} pagina %{a1}: %{a2}'
+cli.magnetic.is_not_a_finite_millimetre_number: '`%{a0}` is geen eindig aantal millimeters'
+cli.magnetic.is_not_a_millimetre_value_use: '`%{a0}` is geen waarde in millimeters (gebruik 1.20 of 1.20mm)'
+cli.magnetic.key: toets %{a0} (%{a1})
+cli.magnetic.key_expects_a_key_index_got: --key verwacht een toetsindex, gekregen `%{a0}`
+cli.magnetic.key_is_not_in_this_block: toets %{a0} staat niet in dit blok (0..%{a1})
+cli.magnetic.key_is_outside_the_model_s: toets %{a0} staat buiten de %{a1} toetsen van het model
+cli.magnetic.key_n_is_required_the_block: '--key N is verplicht: het blok is per toets'
+cli.magnetic.key_s: + %{a0} toets(en)
+cli.magnetic.key_was_not_read_on_this: toets %{a0} is op dit bord niet gelezen (sentinel 0xFFFF/0x0000) en het plan heeft de ruwe waarde niet om opnieuw te verzenden; geweigerd in plaats van 0 op te slaan — geef de waarde expliciet op
+cli.magnetic.magnetic_block_keys_2_bytes_per: 'magnetisch blok: %{a0} toetsen, 2 bytes per toets, precisie %{a1} (1 count = %{a2} mm, ×%{a3})'
+cli.magnetic.magnetic_plan_key_model_keys_precision: 'plan magnetic — toets %{a0} (model: %{a1} toetsen, precisie %{a2} ×%{a3})'
+cli.magnetic.magnetic_region_write_s_verified: 'regio magnetic: %{a0} schrijfbeurt(en), %{a1} gecontroleerd'
+cli.magnetic.no_change_pass_travel_lift_rt: 'geen wijziging: geef --travel, --lift, --rt-press, --rt-lift of --dynamic op'
+cli.magnetic.nothing_the_key_came_back_with: niets (de toets kwam terug zonder waarde)
+cli.magnetic.nothing_to_change_key_already_has: 'niets te veranderen: toets %{a0} heeft die waarden al; geen enkel frame verzonden'
+cli.magnetic.opcode_is_not_set_multi_magnetism: opcode %{a0} is geen SET_MULTI_MAGNETISM
+cli.magnetic.pass_at_least_one_field_travel: 'geef minstens een veld op: --travel, --lift, --rt-press, --rt-lift of --dynamic'
+cli.magnetic.precision_unknown_use_0_01_0: '--precision onbekend: `%{a0}`; gebruik 0.01, 0.005 of 0.001'
+cli.magnetic.read_across_pages_of_64_bytes: 'gelezen in %{a0} pagina''s van 64 bytes: %{a1}'
+cli.magnetic.refused_no_plan_was_built_and: 'geweigerd: %{a0}; er is geen plan opgebouwd en er zou geen enkel frame worden verzonden'
+cli.magnetic.refused_the_baseline_0xe5_read_failed: 'geweigerd: de lezing 0xE5 van de basis mislukte (%{a0}); er is geen plan opgebouwd en er zou geen enkel frame worden verzonden'
+cli.magnetic.refused_the_baseline_file_does_not: 'geweigerd: het basisbestand %{a0} bestaat niet; zonder basis wordt geen plan opgebouwd'
+cli.magnetic.restored_fillernormalized_unverifiable_skipped: 'Restored: %{a0}  FillerNormalized: %{a1}  Unverifiable: %{a2}  Skipped: %{a3}'
+cli.magnetic.sent_frame_s_0x65_across_page: '%{a0} frame(s) 0x65 verzonden in %{a1} pagina(''s)'
+cli.magnetic.set_0x65_sub_page: 'SET 0x65 sub %{a0} pagina %{a1}: %{a2}'
+cli.magnetic.state_before_epomaker_magnetic_set: staat vóór `epomaker magnetic set`
+cli.magnetic.sub: ' (sub %{a0}: %{a1})'
+cli.magnetic.sub_does_not_exist_in_this: sub %{a0} bestaat niet in dit model
+cli.magnetic.summary_of_keys_with_value_without: 'samenvatting: %{a0} van %{a1} toetsen met waarde; %{a2} zonder waarde; %{a3} met sentinel van niet-bestaande toets (—)'
+cli.magnetic.the_0xe5_read_decoded_all_128: de lezing 0xE5 decodeerde alle 128 toetsen zonder waarde (leeg blok); hierover schrijven zou het aanslagpunt van de toetsen wissen
+cli.magnetic.the_0xe5_read_returned_no_page: de lezing 0xE5 gaf geen enkele pagina van dit bord terug
+cli.magnetic.the_field_frame_would_differ_from: het frame van het veld %{a0} zou afwijken van het gelezen buiten toets %{a1}; geweigerd in plaats van bovenop het gelezen blok te schrijven
+cli.magnetic.the_measured_magnetic_block_is_gen2: het gemeten magnetische blok is dat van gen2 (0xE5/0x65); %{a0} (%{a1}) spreekt dat commando niet — er is geen enkel frame verzonden
+cli.magnetic.the_read_baseline_does_not_have: de gelezen basis heeft het veld %{a0} niet (de blob dekt die sub niet)
+cli.magnetic.the_read_baseline_does_not_have_2: de gelezen basis heeft het veld %{a0} niet op het moment van vergelijken
+cli.magnetic.this_board_declares_no_magnetic_axis: dit bord (%{a0} %{a1}) vermeldt geen magnetische as (capability rapid_trigger/magnetic_axis afwezig in de catalogus); er is geen enkel frame verzonden
+cli.magnetic.this_board_s_0xe5_block_does: het blok 0xE5 van dit bord draagt %{a0} niet (de fabrikant schrijft die sub maar leest hem niet); zonder herlezing is er geen manier om te controleren, dus er is niets geschreven
+cli.magnetic.timeout_the_board_did_not_answer: 'timeout: het bord antwoordde niet op de 0xE5'
+cli.magnetic.unknown_magnetic_subcommand: 'onbekend magnetic-subcommando: `%{a0}`
+
+
+  %{a1}'
+cli.magnetic.unread: — niet gelezen
+cli.magnetic.verdict_applied_key_confirmed_on_re: 'oordeel: toegepast — toets %{a0} bevestigd bij de herlezing (%{a1} pagina(''s) geschreven)'
+cli.magnetic.verdict_divergent_key_expected_mm_read: 'oordeel: afwijkend — toets %{a0} %{a1} verwacht %{a2} mm, gelezen %{a3}; het toetsenbord kan in een andere staat zijn'
+cli.magnetic.verdict_failure_the_re_read_showed: 'oordeel: FOUT — de herlezing toonde %{a0} toets(en) buiten het plan gewijzigd: %{a1}; het plan ging alleen over toets %{a2} (%{a3} pagina(''s) verzonden)'
+cli.magnetic.verdict_timeout_the_block_re_read: 'oordeel: timeout — de herlezing van het blok mislukte (%{a0}); %{a1} pagina(''s) zijn verzonden en de staat kon niet worden gecontroleerd'
+cli.main.accept: 'accept  : %{a0}'
+cli.main.allowed_read: 'toegestane lezing: %{a0}'
+cli.main.apply_applied_write_s_page_s: 'apply toegepast: %{a0} schrijfbeurt(en), %{a1} pagina(''s) gecontroleerd, %{a2} slot(s)'
+cli.main.apply_requires_keymap_layer_index_value: 'apply vereist --keymap LAAG:INDEX:WAARDE (bijv.: base:12:hid:04)'
+cli.main.backup_requires_out_path: backup vereist --out PATH
+cli.main.backup_written_to: back-up opgeslagen in %{a0}
+cli.main.battery: 'battery : %{a0}%'
+cli.main.board_backup: 'back-up van het bord: %{a0} (%{a1})'
+cli.main.candidate: '  kandidaat         : %{a0} [%{a1}]'
+cli.main.candidate_2: 'kandidaat: %{a0}'
+cli.main.candidate_does_not_exist_the_codec: 'candidate %{a0} bestaat niet: het plan van de codec heeft %{a1} frame(s); zie --list-candidates'
+cli.main.candidate_frame_s_probe_one_with: '%{a0} kandidaat-frame(s); peil er een met --candidate N'
+cli.main.candidate_is_not_a_number_numbering: 'candidate: %{a0} is geen getal (de nummering begint bij 1)'
+cli.main.cannot_enumerate_hid: 'ik kan de HID niet opsommen: %{a0}'
+cli.main.cannot_enumerate_hid_2: 'ik kan de HID niet opsommen: %{a0}'
+cli.main.cannot_open_device: 'ik kan het apparaat niet openen: %{a0}'
+cli.main.capabilities: '  capabilities      : %{a0}%{a1}%{a2}'
+cli.main.command_name_s_with_more_than: '%{a0} commandonaam/namen met meer dan een opcode'
+cli.main.commands: '  %{a0} %{a1} commando''s  %{a2}'
+cli.main.config_collection_iface_usage: '  config collection : iface %{a0} usage %{a1}/%{a2}'
+cli.main.config_collection_not_advertised_by_this: '  config collection : niet vermeld door dit apparaat'
+cli.main.copy_for_apply_at: kopie voor de apply in %{a0}
+cli.main.could_not_write: 'ik kon %{a0} niet opslaan: %{a1}'
+cli.main.deaf: 'DOOF: %{a0}'
+cli.main.direct_identify_failed_trying_relay_flow: directe identify mislukt (%{a0}), de relay-stroom proberen
+cli.main.dry_run_nothing_read_or_written: 'dry-run: er is niets gelezen noch geschreven; zonder --plan gaat de back-up van dit bord naar %{a0}'
+cli.main.dry_run_nothing_written_use_yes: 'dry-run: er is niets geschreven; gebruik --yes om toe te passen in %{a0}'
+cli.main.entries: '
+
+  %{a0} (%{a1} vermeldingen, %{a2}:%{a3})'
+cli.main.epomaker_sim_family_does_not_match: EPOMAKER_SIM_FAMILY=%{a0} klopt niet met de familie van het bord (%{a1})
+cli.main.hid_interface_s_matched_the_registry: '
+
+  %{a0} HID-interface(s) kwamen overeen met het register'
+cli.main.hidapi_init_failed: 'mislukt om de hidapi te initialiseren: %{a0}'
+cli.main.identify_echo_of_the_request_itself: 'identify: echo van het verzoek zelf — het bord antwoordde niet op 0x8F'
+cli.main.identify_the_reply_is_the_echo: 'identify: het antwoord is de echo van het verzoek — geen identiteit'
+cli.main.identity: 'identiteit: %{a0} %{a1} [%{a2}]'
+cli.main.in: '%{a0} in %{a1} = %{a2} (%{a3})'
+cli.main.included: inbegrepen
+cli.main.interrupted: 'ONDERBROKEN: %{a0}'
+cli.main.is_it_speaks_neither_yc500_nor: '%{a0} is %{a1}: spreekt noch yc500 noch gen2'
+cli.main.json_written_to: json opgeslagen in %{a0}
+cli.main.known_device_s_attached: '
+
+  %{a0} bekende apparaat/apparaten verbonden'
+cli.main.lighting_included: ', verlichting inbegrepen'
+cli.main.loose_frame_0x: 'los frame: 0x%{a0} %{a1}'
+cli.main.more_than_one_board_connected_pass: meer dan een bord verbonden (%{a0}); geef VID PID expliciet op
+cli.main.named_command_table_s_entries: '%{a0} tabel(len) van benoemde commando''s, %{a1} vermeldingen'
+cli.main.need_vid_and_pid_e_g: 'VID en PID zijn nodig, bijv.: `epomaker identify 3151 5038`'
+cli.main.no_get_commands_in_the_embedded: geen GET-commando's in de ingesloten commando-tabellen
+cli.main.no_known_board_connected_pass_vid: geen bekend bord verbonden; geef VID PID expliciet op
+cli.main.no_opcode_really_answered: geen enkele opcode antwoordde echt
+cli.main.no_vendor_collection_trying_relay_flow: geen fabrikantsverzameling, de relay-stroom proberen
+cli.main.not_supported: niet ondersteund
+cli.main.note_undocumented_layout_only_the_fields: 'notitie            : niet-gedocumenteerde layout; alleen de hierboven gemarkeerde velden zijn verantwoord, de rest blijft onbekend'
+cli.main.of_records: '
+
+  %{a0} van %{a1} records'
+cli.main.opcodes: 'opcodes: %{a0}'
+cli.main.opcodes_frame_and_candidate_are_exclusive: --opcodes, --frame en --candidate sluiten elkaar uit; kies er slechts een
+cli.main.open: 'open: %{a0}'
+cli.main.path_region_per_key_lighting_in: 'pad: regio (%{a0} — per_key_lighting %{a1} in het bestand)'
+cli.main.path_royuan_page_legacy_no_per: 'pad: ROYUAN-pagina (legacy — geen per_key_lighting)'
+cli.main.payload: 'payload : %{a0}'
+cli.main.payload_2: 'payload         : %{a0}'
+cli.main.per_region_apply_applied_write_s: 'apply per regio toegepast: %{a0} schrijfbeurt(en), %{a1} gecontroleerde regio(''s)'
+cli.main.per_region_backup_written_to_regions: 'back-up per regio opgeslagen in %{a0} (%{a1}: %{a2} regio''s, %{a3} ondersteund)'
+cli.main.per_region_restore_write_s_region: 'herstel per regio (%{a0}): %{a1} schrijfbeurt(en), %{a2} regio(''s) met bewijs%{a3}'
+cli.main.probe_sweep_waiting_up_to_ms: 'probe-sweep: wachten op 0x8F tot %{a0} ms voordat %{a1} frame(s) worden gepeild'
+cli.main.profile_invalid: '--profile ongeldig: %{a0}'
+cli.main.profiles: ', %{a0} profielen'
+cli.main.protocol_variants: '%{a0} protocolvarianten'
+cli.main.records_in_the_vendor_registry: '%{a0} records in het register van de fabrikant'
+cli.main.refused: 'geweigerd: %{a0}'
+cli.main.refused_outside_the_read_allowlist_nothing: 'geweigerd: %{a0} — buiten de lees-allowlist; er is niets naar de bord verzonden'
+cli.main.registered_unsupported: ', niet-ondersteunde geregistreerd: %{a0}'
+cli.main.relay_identify_failed: 'relay-identify mislukt: %{a0}'
+cli.main.reply: 'antwoord: %{a0}'
+cli.main.request: 'verzoek  : %{a0}'
+cli.main.restore_applied_write_s_page_s: 'herstel toegepast: %{a0} schrijfbeurt(en), %{a1} pagina(''s) gecontroleerd%{a2}'
+cli.main.session_end_0x02: session end (0x02) -> %{a0}
+cli.main.session_end_0x02_no_reply: 'session end (0x02) zonder antwoord: %{a0}'
+cli.main.session_start_0x01: session start (0x01) -> %{a0}
+cli.main.session_start_0x01_no_reply: 'session start (0x01) zonder antwoord: %{a0}'
+cli.main.status: 'status  : %{a0}'
+cli.main.status_failed: 'status mislukt: %{a0}'
+cli.main.stop_on_deaf_and_resume_after: '--stop-on-deaf en --resume-after-timeout spreken elkaar tegen: de een stopt bij doofheid, de ander wacht tot de bord terugkomt; kies er een'
+cli.main.stopped_at_0x_save_the_json: '  gestopt bij 0x%{a0}; sla de JSON op, steek de kabel opnieuw in en peil opnieuw (of gebruik --resume-after-timeout)'
+cli.main.summary_pages_slots_profiles_lighting: 'samenvatting: %{a0} pagina''s, %{a1} slots, %{a2} profielen, verlichting %{a3}%{a4}%{a5}'
+cli.main.summary_probe_s_answer_s_echo: 'samenvatting: %{a0} peiling(en), %{a1} antwoord(en), %{a2} echo(''s), %{a3} timeout(s), %{a4} geweigerd, %{a5} hervat'
+cli.main.target: 'target  : %{a0}'
+cli.main.the_hid_transport_of_family_is: HID-transport van de familie %{a0} is in deze crate nog niet geïmplementeerd; voer uit met EPOMAKER_SIM=1 om het pad in de gesimuleerde backend te oefenen
+cli.main.unknown_subcommand_use_variants_variants_collisions: 'onbekend subcommando: %{a0}
+
+
+  gebruik: variants | variants collisions | variants resolve <variant> <NAME>'
+cli.main.unsupported_in_this_family: '  niet ondersteund in deze familie: %{a0}'
+cli.main.use_epomaker_variants_collisions_for_the: '
+
+  gebruik `epomaker variants collisions` voor de naamcollisies'
+cli.main.value_hex_is_required_e_g: '--value HEX is verplicht (bijv.: 00000a00)'
+cli.main.verdict_device_reply: 'oordeel: antwoord van het apparaat'
+cli.main.verdict_echo_of_the_request_itself: 'oordeel: ECHO van het verzoek zelf — het apparaat antwoordde niet'
+cli.main.warning_frame_byte_7_is_0x: 'waarschuwing: byte 7 van het frame is 0x%{a0}, maar de checksum van bytes 0..=6 is 0x%{a1}: de bord geeft zijn eigen echo terug en het resultaat lijkt "niet ondersteund"'
+cli.main.watch: 'watch: %{a0}'
+cli.main.watch_cannot_connect_to: 'watch: ik kan geen verbinding maken met %{a0}: %{a1}'
+cli.main.watch_could_not_send_watch_subscribe: 'watch: ik kon watch.subscribe niet verzenden: %{a0}'
+cli.main.watch_event_s_stopping_due_to: 'watch: %{a0} gebeurtenis(sen); beëindigen vanwege --count'
+cli.main.watch_stream_interrupted: 'watch: stroom onderbroken: %{a0}'
+cli.main.watch_xdg_runtime_dir_is_not: 'watch: XDG_RUNTIME_DIR is niet gedefinieerd; geef --socket PATH op'
+cli.mouse.0x_1_frame: '  %{a0}. %{a1} — %{a2} 0x%{a3}, 1 frame'
+cli.mouse.0x_the_board_returned_the_request: '0x%{a0} %{a1}: de bord gaf het verzoek zelf terug (echo) — in deze familie is dat "commando niet begrepen", en een waarde 0 produceert bytes identiek aan het verzoek, wat de hidraw niet onderscheidt; er is niets opnieuw verzonden'
+cli.mouse.always_fire_s: always-fire := %{a0} s
+cli.mouse.angle_tune: angle-tune := %{a0}°
+cli.mouse.angle_tune_before: 'angle-tune ervoor: %{a0}°'
+cli.mouse.angle_tune_before_undetermined: 'angle-tune ervoor: onbepaald — %{a0}'
+cli.mouse.angle_tune_is_not_a_number: 'angle-tune: %{a0} is geen getal'
+cli.mouse.angle_tune_outside_90_90_degrees: 'angle-tune: %{a0} buiten -90..=90 graden'
+cli.mouse.before: '%{a0} ervoor: %{a1}'
+cli.mouse.before_after_1_frame_each_the: '     voor/na: %{a0} (1 frame elk, het blok van de instelling)'
+cli.mouse.before_undetermined: '%{a0} ervoor: onbepaald — %{a1}'
+cli.mouse.button: 'knop %{a0}: %{a1} → %{a2}'
+cli.mouse.button_appears_more_than_once_use: de knop %{a0} verschijnt meer dan eens; gebruik een toewijzing per knop
+cli.mouse.button_is_not_a_number: knop %{a0} is geen getal
+cli.mouse.button_map_of_profile_16_buttons: 'knoppenindeling van profiel %{a0} (16 knoppen, SET_BUTTON 0x00):'
+cli.mouse.button_outside_0_15_the_mouse: 'knop %{a0} buiten 0..=15: het muisblok heeft 16 toetsen'
+cli.mouse.button_remapping: 'knop opnieuw toewijzen: %{a0}'
+cli.mouse.button_set_button_0x00_frame: '  knop %{a0}: %{a1} — SET_BUTTON 0x00, frame %{a2}'
+cli.mouse.cadence_ms_before_1_frame_ms: '  cadans : %{a0} ms ervoor, 1 frame, %{a1} ms erna, opnieuw lezen en vergelijken'
+cli.mouse.cadence_ms_before_1_frame_ms_2: '  cadans : %{a0} ms ervoor, 1 frame, %{a1} ms erna, het blok opnieuw lezen en vergelijken'
+cli.mouse.codec_ch585: 'codec CH585: %{a0}'
+cli.mouse.debounce_ms: debounce := %{a0} ms
+cli.mouse.does_not_fit_in_the_wire: '%{a0}: %{a1} past niet in de 16 bits van de draad (maximum %{a2})'
+cli.mouse.dpi: dpi := %{a0}
+cli.mouse.dpi_above_dpi_max: dpi %{a0} boven --dpi-max %{a1}
+cli.mouse.dpi_before: 'dpi ervoor: %{a0}'
+cli.mouse.dpi_below_dpi_min: dpi %{a0} onder --dpi-min %{a1}
+cli.mouse.dpi_expects_1_comma_separated_values: dpi verwacht 1..=%{a0} door komma's gescheiden waarden; gekregen %{a1}
+cli.mouse.dpi_is_not_a_multiple_of: dpi %{a0} is geen veelvoud van --dpi-step %{a1}
+cli.mouse.dpi_is_not_a_number: 'dpi: %{a0} is geen getal'
+cli.mouse.dpi_min_0_the_sensor_minimum: '--dpi-min 0: het minimum van de sensor is minstens 1 DPI'
+cli.mouse.dpi_min_greater_than_dpi_max: '--dpi-min %{a0} groter dan --dpi-max %{a1}: het bereik zou leeg worden'
+cli.mouse.dpi_step_0_divides_nothing: --dpi-step 0 deelt niets
+cli.mouse.dry_run_plan_sends_nothing_without: 'dry-run: --plan verzendt niets; zonder --set leest en drukt het commando af'
+cli.mouse.dry_run_plan_sends_nothing_without_2: 'dry-run: --plan verzendt niets; zonder --set leest en drukt het commando de indeling af'
+cli.mouse.error_family_unknown_use_ch585_gen2: 'fout: --family onbekend: `%{a0}`; gebruik ch585, gen2 of yc500'
+cli.mouse.expected_key_value_got_use_debounce: verwachtte SLEUTEL=WAARDE, gekregen %{a0}; gebruik debounce=4, dpi=800,1600, polling=1000, lift-off=1, kid
+cli.mouse.expected_n_function_got_e_g: 'verwachtte N=FUNCTIE, gekregen %{a0}; bijv.: 3=forward, 5=dpi+, 7=disabled'
+cli.mouse.get_all_buttons: '  GET_ALL_BUTTONS              %{a0}'
+cli.mouse.get_reads_and_set_writes_pick: '--get leest en --set schrijft: kies er een per aanroep, zodat het rapport niet mengt'
+cli.mouse.hz: '%{a0} Hz'
+cli.mouse.index_mm: index %{a0} (%{a1} mm)
+cli.mouse.index_outside_the_table: index %{a0} (buiten de tabel van %{a1})
+cli.mouse.is_neither_on_nor_off: '%{a0}: %{a1} is noch on noch off'
+cli.mouse.key_response: key-response := %{a0}
+cli.mouse.key_response_is_neither_stable_nor: 'key-response: %{a0} is noch stable noch extreme'
+cli.mouse.led_before: 'led ervoor: %{a0}'
+cli.mouse.led_before_undetermined: 'led ervoor: onbepaald — %{a0}'
+cli.mouse.led_before_undetermined_without_the_current: 'led ervoor: onbepaald — %{a0}; zonder de huidige velden kan een gedeeltelijke instelling de rest niet behouden (geef MODUS,SNELHEID,HELDERHEID,RGB op)'
+cli.mouse.lift_off_before: 'lift-off ervoor: %{a0}'
+cli.mouse.lift_off_before_undetermined: 'lift-off ervoor: onbepaald — %{a0}'
+cli.mouse.lift_off_index: lift-off := index %{a0}
+cli.mouse.lift_off_index_outside_0_2: 'lift-off: index %{a0} buiten 0..=2 (de fabrikant accepteert [0,1,2])'
+cli.mouse.lift_off_is_not_a_number: 'lift-off: %{a0} is geen getal'
+cli.mouse.lift_off_is_not_an_index: 'lift-off: %{a0} is geen index'
+cli.mouse.lift_off_mm_exists_in_no: 'lift-off: %{a0} mm bestaat in geen tabel (1, 2, 3 en 0.7 mm)'
+cli.mouse.map_after: 'indeling erna:'
+cli.mouse.map_before: 'indeling ervoor:'
+cli.mouse.mode_speed_brightness_colour_option: '%{a0} modus %{a1} snelheid %{a2} helderheid %{a3} kleur #%{a4} optie %{a5}'
+cli.mouse.ms: '%{a0} ms'
+cli.mouse.outside_255: '%{a0}: %{a1} buiten %{a2}..=255'
+cli.mouse.plan_1_get_all_buttons_0x81: 'plan: 1 GET_ALL_BUTTONS 0x81 (blok van 16 knoppen, 1 frame, %{a0} ms wachttijd)'
+cli.mouse.plan_mouse_button_s_1_frame: 'plan: %{a0} muisknop(pen), elk 1 frame SET_BUTTON 0x00'
+cli.mouse.plan_mouse_configuration_write_s_one: 'plan: %{a0} schrijfbeurt(en) van de muisconfiguratie, een frame elk'
+cli.mouse.plan_read_only_gets_one_frame: 'plan: alleen lezen (%{a0} GET, een frame elk, %{a1} ms ertussen)'
+cli.mouse.polling_hz: polling := %{a0} Hz
+cli.mouse.polling_hz_is_not_in_the: 'polling: %{a0} Hz staat niet in de tabel van de fabrikant (125, 250, 500, 1000, 2000, 4000, 8000)'
+cli.mouse.polling_is_not_a_hz_number: 'polling: %{a0} is geen aantal Hz'
+cli.mouse.profile: profile := %{a0}
+cli.mouse.profile_2: profile %{a0}
+cli.mouse.profile_is_not_a_number: profiel %{a0} is geen getal
+cli.mouse.profile_outside_0_frame_byte_1: 'profiel %{a0} buiten 0..=%{a1}: byte 1 van het frame adresseert niet meer'
+cli.mouse.profile_requires_a_number_0_7: --profile vereist een getal (0..=7)
+cli.mouse.read_back: 'teruglezing: %{a0} %{a1}'
+cli.mouse.read_back_angle_tune: 'teruglezing: angle-tune %{a0}°'
+cli.mouse.read_back_angle_tune_undetermined_the: 'teruglezing: angle-tune onbepaald — %{a0}; het doel is 0, dat dezelfde bytes heeft als het verzoek, dus de controle is zwak'
+cli.mouse.read_back_lift_off: 'teruglezing: lift-off %{a0}'
+cli.mouse.read_back_motion_sync: 'teruglezing: motion-sync %{a0}'
+cli.mouse.read_back_polling_hz: 'teruglezing: polling %{a0} Hz'
+cli.mouse.read_back_profile: 'teruglezing: profile %{a0}'
+cli.mouse.read_back_undetermined_the_target_is: 'teruglezing: onbepaald — %{a0}; het doel is 0, dat dezelfde bytes heeft als het verzoek, dus de controle is zwak'
+cli.mouse.read_back_undetermined_the_target_is_2: 'teruglezing: %{a0} onbepaald — %{a1}; het doel is 0, dat dezelfde bytes heeft als het verzoek, dus de controle is zwak'
+cli.mouse.receiver_led_brightness: receiver-led helderheid
+cli.mouse.receiver_led_colour_is_not_hexadecimal: 'receiver-led: kleur %{a0} is geen hexadecimaal'
+cli.mouse.receiver_led_colour_is_not_rrggbb: 'receiver-led: kleur %{a0} is geen RRGGBB'
+cli.mouse.receiver_led_expects_mode_speed_brightness: 'receiver-led verwacht MODUS,SNELHEID,HELDERHEID,RGB (bijv.: 3,2,4,ff8000), on of off'
+cli.mouse.receiver_led_mode: receiver-led modus
+cli.mouse.receiver_led_speed: receiver-led snelheid
+cli.mouse.refused: '%{a0}: geweigerd — %{a1}'
+cli.mouse.requires_a_number: '%{a0} vereist een getal'
+cli.mouse.requires_a_number_0_65535: '%{a0} vereist een getal (0..=65535)'
+cli.mouse.s: '%{a0} s'
+cli.mouse.sensor_read_with_no_byte_decoder: sensorlezing zonder byte-decoder
+cli.mouse.sensor_requires_a_name: --sensor vereist een naam
+cli.mouse.set_requires_key_value_e_g: '--set vereist SLEUTEL=WAARDE (bijv.: --set debounce=4)'
+cli.mouse.set_requires_n_function_e_g: '--set vereist N=FUNCTIE (bijv.: --set 4=forward)'
+cli.mouse.stage_s_current: '%{a0} trap(pen), huidige %{a1} — %{a2}'
+cli.mouse.text: '%{a0} := %{a1}'
+cli.mouse.the_bytes_come_from_the_vendor: '  %{a0}: de bytes komen uit de keymapper van de fabrikant (re/vendor/bundle.pretty.js:80451), niet uit een capture op dit bord'
+cli.mouse.the_frames_come_from_the_codec: '  %{a0}: de frames komen uit de codec (re/vendor/bundle.pretty.js), niet uit een capture op dit bord'
+cli.mouse.unknown_sensor_use_paw3395_paw3399_paw3950: 'onbekende sensor: %{a0}; gebruik paw3395, paw3399, paw3950, paw3311 of s205'
+cli.mouse.unknown_setting_see_the_mouse_help: 'onbekende instelling: %{a0}; zie --help van de muis'
+cli.mouse.verdict_button_s_confirmed_by_read: 'oordeel: %{a0} knop(pen) bevestigd door lezing'
+cli.mouse.verdict_confirmed_by_read_back: 'oordeel: %{a0} bevestigd door teruglezing'
+cli.mouse.wheel_release_ms: wheel-release := %{a0} ms
+cli.pan1080.catalogue_lines_in_this_pair_use: '  %{a0} catalogusregels in dit paar; gebruik --device-id voor een enkele'
+cli.pan1080.codec_pan1080_codec_commands_with_a: 'codec: pan1080-codec, %{a0} commando''s met een zendbuilder, %{a1} geweigerd (%{a2})'
+cli.pan1080.model: '  model: %{a0} %{a1} %{a2}'
+cli.pan1080.pan1080_has_more_than_one_family: 'pan1080: %{a0}:%{a1} heeft meer dan een familie in de catalogus (%{a2}); geef --device-id op met de productNum van de Pan1080-regel'
+cli.pan1080.pan1080_is_in_the_catalogue_but: 'pan1080: %{a0}:%{a1} staat in de catalogus, maar is geen Pan1080 (families: %{a2})'
+cli.pan1080.pan1080_is_not_in_the_catalogue: 'pan1080: %{a0}:%{a1} staat niet in de catalogus; er is niets geopend'
+cli.pan1080.pan1080_needs_a_catalogue_productnum: 'pan1080: %{a0} heeft een productNum uit de catalogus nodig
+
+  %{a1}'
+cli.pan1080.pan1080_pan1080_family: pan1080 %{a0}:%{a1}  familie Pan1080 (%{a2})
+cli.pan1080.pan1080_with_productnum_is_not_in: 'pan1080: %{a0}:%{a1} met productNum %{a2} staat niet in de catalogus; er is niets geopend'
+cli.pan1080.plan_only_no_device_was_opened: 'alleen plan: er is geen apparaat geopend en er is geen enkel frame vertrokken; Pan1080 heeft in deze workspace geen omkeerbaar schrijfpad'
+cli.pan1080.productnum: productNum %{a0}
+cli.pan1080.productnum_2: productNum -
+cli.pan1080.read_plan_gets_no_frame_was: 'leesplan: %{a0} GETs, er is geen enkel frame verzonden'
+cli.perkey.bench_probe_slot: 'bankpeiling: slot %{a0} (%{a1}) %{a2} -> %{a3}'
+cli.perkey.check_re_reading_the_pages_bytes: '  controle: de %{a0} pagina''s opnieuw lezen (%{a1} bytes)'
+cli.perkey.colour_out_of_range_expected_rrggbb: 'kleur %{a0} buiten bereik: verwacht RRGGBB met zes hexcijfers (bijv.: ff0000), gekregen %{a1}'
+cli.perkey.did_not_open: 'heeft %{a0}:%{a1} niet geopend: %{a2}'
+cli.perkey.diff_another_changed_keys: '  diff      : … nog %{a0} gewijzigde toetsen'
+cli.perkey.diff_no_byte_changes: '  diff      : geen enkele byte verandert'
+cli.perkey.diff_slot_bytes: '  diff slot %{a0} (%{a1}) bytes %{a2}..%{a3}: %{a4} -> %{a5}'
+cli.perkey.echo_label: echo
+cli.perkey.empty_slot_use_a_number_or: 'lege slot: gebruik een getal of de naam van een toets'
+cli.perkey.expected_slot_key_rrggbb_e_g: 'verwacht SLOT|KEY=RRGGBB (bijv.: 6=ff0000 of Q=ff0000), gekregen %{a0}'
+cli.perkey.file: 'bestand %{a0}: %{a1}'
+cli.perkey.file_bytes: 'bestand: %{a0} (%{a1} bytes, %{a2}:%{a3}, %{a4}, %{a5})'
+cli.perkey.file_bytes_2: 'bestand: %{a0} (%{a1} bytes, %{a2}, %{a3}, %{a4})'
+cli.perkey.file_layer_bytes_expected_the_file: 'bestand %{a0}: %{a1} laagbytes, verwacht %{a2} — het bestand is geen --out van deze laag of is afgekapt'
+cli.perkey.first_line_is_not: eerste regel is geen %{a0}
+cli.perkey.get_set_restore_and_one_key: '--get, --set, --restore en --one-key-probe sluiten elkaar uit: kies er een per aanroep'
+cli.perkey.header_declares_bytes_expected: kop vermeldt bytes=%{a0}, verwacht %{a1}
+cli.perkey.header_is_not_utf_8_text: kop is geen UTF-8-tekst
+cli.perkey.invalid: ', ONGELDIG'
+cli.perkey.json_only_works_with_get: --json geldt alleen met --get
+cli.perkey.key_is_not_in_the_he65: toets %{a0} staat niet in de gemeten tabel van de HE65 V2; geaccepteerde namen zijn de labels van de led_map (A, Q, ShiftLeft, Space, ArrowUp …)
+cli.perkey.key_slot: 'toets: slot %{a0} (%{a1}) %{a2} -> %{a3}'
+cli.perkey.no_header_separator_absent: geen kop %{a0} (scheidingsteken --- afwezig)
+cli.perkey.no_verify_the_layer_was_not: 'zonder --verify: de laag is niet opnieuw gelezen (het schrijven is in deze uitvoering zonder bewijs)'
+cli.perkey.one_key_probe_writes_to_the: '--one-key-probe schrijft naar de laag (leest, verandert een triple, slaat op, leest opnieuw en herstelt): vereist --yes'
+cli.perkey.opcode_divergence: opcode-afwijking
+cli.perkey.opcode_save_custom_layer_0x_layer: '  opcode    : SAVE_CUSTOM_LAYER 0x%{a0} (laag 0), %{a1} pagina''s van %{a2} (de laatste met %{a3})'
+cli.perkey.out_only_works_with_get_it: '--out geldt alleen met --get: het is het bestand dat de gelezen laag bewaart'
+cli.perkey.page_payload_bytes_checksum_0x: '  pagina %{a0}  : %{a1}  (payload %{a2} bytes, checksum 0x%{a3}%{a4})'
+cli.perkey.per_key_layer_keys_bytes: laag per toets — %{a0}:%{a1}, %{a2}, %{a3} toetsen × %{a4} bytes (%{a5})
+cli.perkey.per_key_layer_read_failed_the: 'lezing van de laag per toets mislukt (%{a0}): de bord gaf %{a1} bytes terug, verwacht %{a2}; er is niets verzonnen. %{a3}'
+cli.perkey.per_key_layer_read_failed_the_2: 'lezing van de laag per toets mislukt (%{a0}): %{a1}. De laag is niet verzonnen; %{a2}'
+cli.perkey.per_key_layer_write_failed: 'schrijven van de laag per toets mislukt: %{a0}'
+cli.perkey.plan_one_write_and_the_restore: 'plan: een schrijfbeurt en het herstel in dezelfde uitvoering'
+cli.perkey.plan_rewrite_the_layer_from_the: 'plan: de laag herschrijven met het bestand'
+cli.perkey.plan_save_custom_layer_one_triple: 'plan: SAVE_CUSTOM_LAYER, een gewijzigde triple'
+cli.perkey.probe_failed: 'peiling: MISLUKT — %{a0}'
+cli.perkey.read_back_diverged_at_byte_wanted: 'teruglezing week af bij byte %{a0}: gevraagd %{a1}, gelezen %{a2}'
+cli.perkey.read_back_diverges_at_byte_wanted: '  teruglezing wijkt af bij byte %{a0}: gevraagd %{a1}, gelezen %{a2}'
+cli.perkey.read_back_failed: '  teruglezing mislukt: %{a0}'
+cli.perkey.read_back_failed_2: 'teruglezing mislukt: %{a0}'
+cli.perkey.read_back_has_a_different_size: '  teruglezing heeft een andere grootte dan het doel'
+cli.perkey.read_back_identical_to_the_target: '  teruglezing: identiek aan het doel, byte voor byte'
+cli.perkey.read_back_the_new_triple_is: '  teruglezing: de nieuwe triple staat in de laag, byte voor byte'
+cli.perkey.read_back_with_a_different_size: teruglezing met een andere grootte dan het doel
+cli.perkey.restore_failed_the_re_read_is: '  herstel: MISLUKT — de herlezing is niet de snapshot'
+cli.perkey.restore_failed_to_write: '  herstel: MISLUKT bij het schrijven — %{a0}'
+cli.perkey.restore_ok_the_snapshot_came_back: '  herstel: ok — de snapshot kwam terug en is byte voor byte opnieuw gelezen'
+cli.perkey.restore_undetermined_the_re_read_failed: '  herstel: onbepaald — de herlezing mislukte: %{a0}'
+cli.perkey.restoring_rewriting_the_byte_snapshot: '  herstellen: de snapshot van %{a0} bytes herschrijven'
+cli.perkey.slot_does_not_exist_in_the: slot %{a0} bestaat niet in de gemeten tabel van de HE65 V2; slots zonder toets (gaten van de matrix) zijn niet op naam te adresseren
+cli.perkey.slot_key_r_g_b_hex: 'slot  toets         r  g  b   hex
+
+  '
+cli.perkey.slot_the_layer_has_triples_0: 'slot %{a0}: de laag heeft %{a1} triples (0..%{a2})'
+cli.perkey.the_board_answered_another_opcode_nothing: de bord antwoordde met een andere opcode; er is niets verzonden en er bestaat geen plan. Controleer de familie en de protocolvariant (v1/v2) in een nieuwe sessie — zonder automatisch opnieuw insteken
+cli.perkey.the_file_is_from_family_and: het bestand is van de familie %{a0} en de bord spreekt %{a1}; er is niets geschreven
+cli.perkey.the_per_key_colour_channel_did: het kleur-per-toetskanaal antwoordde niet in deze sessie; er is niets verzonden en dit commando steekt niet opnieuw in noch verzendt opnieuw — herhaal de lezing in een nieuwe sessie als u wilt bevestigen
+cli.perkey.the_read_did_not_arrive_nothing: de lezing kwam niet aan; er is niets verzonden. Controleer of een andere applicatie de HID vasthoudt en probeer het in een nieuwe sessie — zonder automatisch opnieuw insteken
+cli.perkey.transport_label: transport
+cli.perkey.unknown_date: onbekende datum
+cli.perkey.unknown_family: onbekende familie
+cli.perkey.unknown_origin: onbekende bron
+cli.perkey.usage_epomaker_light_perkey_vid_pid: 'usage: epomaker light perkey VID PID <--get|--set|--restore|--one-key-probe> [--out FILE] [--json] [--verify] [--yes] [--family F]'
+cli.perkey.valid: ', geldig'
+cli.perkey.verdict_failed_no_read_back_and: 'oordeel: mislukt — geen teruglezing en geen bevestigd herstel'
+cli.perkey.verdict_failed_the_layer_does_not: 'oordeel: mislukt — de laag klopt niet en het herstel is niet bevestigd'
+cli.perkey.verdict_failed_the_probe_did_not: 'oordeel: mislukt — de peiling klopte niet en het herstel is niet bevestigd'
+cli.perkey.verdict_ok_the_key_changed_was: 'oordeel: ok — de toets veranderde, is opnieuw gelezen en de laag keerde terug naar de oorspronkelijke %{a0} bytes'
+cli.perkey.verdict_ok_the_written_layer_is: 'oordeel: ok — de geschreven laag is de gevraagde'
+cli.perkey.verdict_probe_failed_but_the_layer: 'oordeel: mislukt bij de peiling, maar de laag is hersteld en gecontroleerd'
+cli.perkey.verdict_restored_the_original_bytes_came: 'oordeel: hersteld — de oorspronkelijke bytes kwamen terug en zijn opnieuw gelezen'
+cli.perkey.verify_checks_a_write_use_it: '--verify controleert een schrijfbeurt: gebruik het samen met --set of --restore'
+cli.perkey.write: 'schrijven: %{a0}'
+cli.perkey.write_frames_sent: 'schrijven: %{a0} frames verzonden'
+cli.probe.0x_came_back_as_echo_deafness: '0x%{a0} kwam terug als echo: signatuur van doofheid; %{a1}'
+cli.probe.0x_did_not_answer: '0x%{a0} antwoordde niet: %{a1}'
+cli.probe.0x_did_not_answer_and_0x8f: '0x%{a0} antwoordde niet en 0x8F kwam niet terug in %{a1} ms: %{a2}'
+cli.probe.deaf_message: 'doof bord (board is deaf): geen antwoord — trek de kabel eruit en steek hem opnieuw in voordat u verdergaat (replug before continuing)'
+cli.probe.echo_of_the_request_itself: echo van het verzoek zelf
+cli.probe.empty_frame: leeg frame
+cli.probe.empty_opcode_list: lege lijst van opcodes
+cli.probe.frame_has_bytes_the_maximum_is: frame heeft %{a0} bytes; het maximum is %{a1}
+cli.probe.initial_liveness_check_reply_attempt_s: antwoord van de initiële levendigheidscontrole (%{a0} poging(en))
+cli.probe.invalid_byte: 'ongeldige byte: %{a0}'
+cli.probe.invalid_byte_two_digit_hex_e: 'ongeldige byte: %{a0} (hex van twee cijfers, bijv.: e5 07 00)'
+cli.probe.invalid_opcode_hex_from_0_to: 'ongeldige opcode: %{a0} (hex van 0 tot ff)'
+cli.probe.liveness_check_after_the_0x_timeout: 'levendigheidscontrole na de timeout van 0x%{a0} (%{a1} poging(en)): %{a2}'
+cli.probe.not_on_the_read_allowlist_nothing: staat niet op de lees-allowlist; er is niets verzonden
+cli.probe.still_silent: nog steeds stil
+cli.probe.the_board_came_back: de bord kwam terug
+cli.probe.the_board_did_not_answer_0x8f: de bord antwoordde niet op tijd op 0x8F; er is geen andere opcode verzonden
+cli.profile.0x_not_supported_on_this_board: '0x%{a0} %{a1}: niet ondersteund op dit bord (of de waarde is 0) — de bord gaf het verzoek zelf terug (echo), en een antwoord met waarde 0 heeft precies dezelfde bytes als het verzoek, wat de hidraw niet onderscheidt; de HE65 V2 meet die echo voor 0x89 (KBOPTION) en 0x8C (kleur per toets), en mat 0x84 (GET_PROFILE) ook zo. Er is niets opnieuw verzonden'
+cli.profile.active_profile: 'actief profiel: %{a0}'
+cli.profile.cadence_ms_before_1_frame_ms: 'cadans : %{a0} ms ervoor, 1 frame, %{a1} ms erna, opnieuw lezen en vergelijken'
+cli.profile.cannot_open_the_hid_of: 'ik kan de HID van %{a0}:%{a1} niet openen: %{a2}'
+cli.profile.get_autoos_outside_the_layout: 'GET_AUTOOS buiten de layout: %{a0}'
+cli.profile.get_debounce_outside_the_layout: 'GET_DEBOUNCE buiten de layout: %{a0}'
+cli.profile.get_profile_outside_the_layout: 'GET_PROFILE buiten de layout: %{a0}'
+cli.profile.get_sleeptime_outside_the_layout: 'GET_SLEEPTIME buiten de layout: %{a0}'
+cli.profile.plan_path_tried_to_read_0x: planpad probeerde 0x%{a0} te lezen zonder geopend apparaat
+cli.profile.plan_path_tried_to_write_0x: planpad probeerde 0x%{a0} te schrijven zonder geopend apparaat
+cli.profile.plan_profile_change_1_write_frame: 'plan: profielwissel (%{a0}), 1 schrijf-frame'
+cli.profile.plan_with_no_set_there_is: 'plan: zonder --set is er geen schrijven; alleen GET_PROFILE 0x%{a0} (1 frame, %{a1} ms wachttijd)'
+cli.profile.profile: profiel %{a0}
+cli.profile.profile_before: 'profiel ervoor: %{a0}'
+cli.profile.profile_before_undetermined: 'profiel ervoor: onbepaald — %{a0}'
+cli.profile.read_1_get_profile_0x_the: '  lezing 1 : GET_PROFILE 0x%{a0} — de waarde ervoor (1 frame)'
+cli.profile.read_2_get_profile_0x_the: '  lezing 2 : GET_PROFILE 0x%{a0} — de controle (1 frame)'
+cli.profile.read_back_does_not_match_on: 'teruglezing klopt niet in %{a0}: verwacht %{a1}, gelezen %{a2}; de bord antwoordde maar de firmware veranderde niet (er is niets opnieuw verzonden)'
+cli.profile.read_back_profile: 'teruglezing: profiel %{a0}'
+cli.profile.set_is_not_a_profile_number: --set %{a0} is geen profielnummer (0..=%{a1})
+cli.profile.the_frame_comes_from_the_codec: '  %{a0}: het frame komt uit de codec (base_1ce4de03.pretty.js:167-171), niet uit een capture op dit bord'
+cli.profile.verdict_the_profile_changed_in_the: 'oordeel: het profiel veranderde in de firmware'
+cli.profile.write_set_profile_0x_with_profile: '  schrijven : SET_PROFILE 0x%{a0} met profiel %{a1} — 1 frame'
+cli.profile_ops.byte: byte %{a0} = %{a1}
+cli.profile_ops.cadence_10_ms_before_each_frame: '  cadans   : 10 ms vóór elk frame, %{a0} ms na het laatste'
+cli.profile_ops.check_0x8a_reads_of_profile_compared: '  controle: %{a0} lezingen 0x8A van profiel %{a1} byte voor byte vergeleken'
+cli.profile_ops.check_the_file_reopens_through_the: 'controle: het bestand heropent via de parser van het via-registry met dezelfde USB, dezelfde matrix en dezelfde slots van de officiële lay-out'
+cli.profile_ops.embedded_json: 'ingesloten JSON: %{a0}'
+cli.profile_ops.exported: 'geëxporteerd  : %{a0} %{a1}:%{a2} -> %{a3}'
+cli.profile_ops.family_does_not_apply_to_via: '--family %{a0} geldt niet voor via-export: gebruik via (de tien QMK-borden)'
+cli.profile_ops.format_layers_x_matrix_keys_per: 'formaat    : %{a0} lagen, matrix %{a1}x%{a2}, %{a3} toetsen per laag, %{a4} reports'
+cli.profile_ops.from_and_to_are_the_same: '--from %{a0} en --to %{a1} zijn hetzelfde profiel: er is geen kopie'
+cli.profile_ops.from_n_is_not_a_profile: --from N is geen profielnummer
+cli.profile_ops.from_n_is_required: '--from N is verplicht
+
+
+  %{a0}'
+cli.profile_ops.gen2_bulk_did_not_encode_the: 'gen2-bulk codeerde de laag niet: %{a0}'
+cli.profile_ops.geometry_layers_x_28_b_reports: 'geometrie  : %{a0} lagen, %{a1}x%{a2}, %{a3} reports van 28 B'
+cli.profile_ops.hid: 'HID %{a0}:%{a1}: %{a2}'
+cli.profile_ops.invalid_official_definition: 'ongeldige officiële definitie: %{a0}'
+cli.profile_ops.is_not_among_via_registry_s: '%{a0}:%{a1} staat niet tussen de tien QMK/VIA-borden van het via-registry: %{a2}'
+cli.profile_ops.landing_ms_between_the_last_read: '  landing      : %{a0} ms tussen de laatste lezing en het eerste schrijven; er wordt vóór niets van het doelprofiel gelezen'
+cli.profile_ops.no_interface_on_usage_page: geen interface op usage page %{a0}/%{a1}
+cli.profile_ops.note_was_not_opened_in_the: 'notitie       : niet geopend in de VIA-app op deze bank; de keymap komt van de bord, de definitie is de officiële van de fabrikant'
+cli.profile_ops.out_file_json_is_required: '--out FILE.json is verplicht
+
+
+  %{a0}'
+cli.profile_ops.plan_profile_copy_gen2_nothing_was: 'plan: profile-copy (gen2), er is niets verzonden'
+cli.profile_ops.profile_copy_only_covers_gen2_transmits: 'profile-copy dekt alleen gen2: de %{a0} zendt 504 van de 512 bytes van de laag, dus slots 126 en 127 van het doel zouden onbepaald blijven — er is niets gelezen noch geschreven'
+cli.profile_ops.profile_outside_0_gen2_addresses_profiles: 'profiel %{a0}/%{a1} buiten 0..=%{a2}: gen2 adresseert %{a3} profielen'
+cli.profile_ops.protocol: 'protocol  : %{a0}'
+cli.profile_ops.read_1_8: '  lezing 1/8: %{a0}'
+cli.profile_ops.serialisation: 'serialisatie: %{a0}'
+cli.profile_ops.short_via_reply_bytes_minimum_32: 'korte VIA-antwoord: %{a0} bytes (minimum 32)'
+cli.profile_ops.source_profile_0x8a_reads_b_ms: '  bron     : profiel %{a0} — %{a1} lezingen 0x8A (%{a2} B, %{a3} ms tussen pagina''s)'
+cli.profile_ops.source_profile_read_b_pages_ms: 'bron     : profiel %{a0} gelezen (%{a1} B, %{a2} pagina''s, %{a3} ms ertussen)'
+cli.profile_ops.target_profile_0x0a_writes_56_b: '  doel    : profiel %{a0} — %{a1} schrijfbeurten 0x0A (56 B per pagina, commit in de laatste)'
+cli.profile_ops.target_profile_written_pages_in_s: 'doel    : profiel %{a0} geschreven (%{a1} pagina''s in %{a2} s)'
+cli.profile_ops.the_board_does_not_know_0xff: de bord kent %{a0} niet (0xFF in het antwoord)
+cli.profile_ops.the_definition_is_not_an_object: de definitie is geen object
+cli.profile_ops.the_export_did_not_preserve_the: de export behield de USB/matrix van de definitie niet
+cli.profile_ops.the_export_did_not_preserve_the_2: de export behield de slots van de officiële lay-out niet
+cli.profile_ops.the_export_does_not_reopen: 'de export heropent niet: %{a0}'
+cli.profile_ops.the_frames_come_from_the_codec: '  %{a0}: de frames komen uit de codec (0x8a/0x0a, base_1ce4de03.pretty.js), niet uit een capture op deze bank'
+cli.profile_ops.to_m_is_not_a_profile: --to M is geen profielnummer
+cli.profile_ops.to_m_is_required: '--to M is verplicht
+
+
+  %{a0}'
+cli.profile_ops.unexpected_reply_to: 'onverwacht antwoord op %{a0}: %{a1}'
+cli.profile_ops.verdict_profile_is_byte_for_byte: 'oordeel   : profiel %{a0} is byte voor byte profiel %{a1} (%{a2} vergeleken)'
+cli.profile_ops.write: '  schrijven %{a0}/%{a1} : %{a2}'
+cli.profile_ops.write_1: '  schrijven 1/%{a0} : %{a1}'
+cli.profile_ops.zero_layer_keymap_nothing_to_export: 'keymap met nul lagen: niets om te exporteren'
+cli.read_plan.outside_the_read_allowlist_will_not: '  buiten de lees-allowlist (worden niet verzonden): %{a0}'
+cli.read_plan.page: pagina %{a0}
+cli.read_plan.read_plan_codec_read_plan_regions: 'leesplan: %{a0} (read_plan van de codec + regio''s, %{a1}, %{a2} opcode(s))'
+cli.read_plan.read_plan_fixed_list_opcode_s: 'leesplan: %{a0} (vaste lijst, %{a1} opcode(s))'
+cli.read_plan.read_plan_regions_of_opcode_s: 'leesplan: %{a0} (regio''s van %{a1}, %{a2} opcode(s))'
+cli.region.a_per_region_backup_cannot_be: een back-up per regio kan niet met een verzegelde back-up worden vergeleken
+cli.region.apply_with_no_check_on_the: 'apply zonder controle in %{a0}: %{a1}; de schrijf-frames vertrokken, maar de bord liet niet opnieuw lezen — voer opnieuw uit wanneer hij antwoordt'
+cli.region.backup_without_the_keymap_layers_region: back-up zonder de regio keymap_layers
+cli.region.before_the_apply: vóór de apply
+cli.region.change_s_in_compared_region_s: '%{a0} wijziging(en) in %{a1} vergeleken regio(''s)'
+cli.region.does_not_use_per_region_keymap: '%{a0} gebruikt geen --keymap per regio'
+cli.region.dry_run_with_no_backup: dry-run zonder back-up
+cli.region.edit_at_runs_past_the_byte: bewerking op %{a0}..%{a1} gaat voorbij de keymap van %{a2} bytes
+cli.region.expects_bytes_per_key_got: '%{a0} verwacht %{a1} bytes per toets, ontving %{a2}'
+cli.region.family_field: familie
+cli.region.index_outside_layer_0: index %{a0} buiten laag %{a1} (0..%{a2})
+cli.region.invalid_hex_value: ongeldige hexwaarde `%{a0}`
+cli.region.invalid_index: ongeldige index `%{a0}`
+cli.region.keymap_expects_layer_index_value_e: '--keymap verwacht LAAG:INDEX:WAARDE (bijv.: base:12:hid:04), gekregen `%{a0}`'
+cli.region.layer_outside_the_matrix_0: laag %{a0} buiten de matrix %{a1} (0..%{a2})
+cli.region.layer_outside_the_matrix_0_1: laag %{a0} buiten de matrix %{a1} (0..1)
+cli.region.no_semantic_change: geen semantische wijziging
+cli.region.per_region_diff: 'diff per regio (%{a0}):'
+cli.region.read_failure: LEESFOUT
+cli.region.ruilianwei_raw_expects_4_bytes_8: ruwe van 睿联威 verwacht 4 bytes (8 hexcijfers)
+cli.region.slot_of_the_base_layer_is: de slot %{a0} van de basislaag is de Fn-toets ([0x0A,0x01,0x00,0x00]); de fabrikant laat niet toe de Fn opnieuw toe te wijzen (Fn按键无法修改)
+cli.region.state_before_the_restore: staat vóór het herstel
+cli.region.text: '%{a0}: %{a1} — %{a2}'
+cli.region.the_backend_speaks_another_family_than: de backend spreekt een andere familie dan de bord
+cli.region.unknown_layer_use_base_or_fn: onbekende laag `%{a0}`; gebruik base of fn
+cli.royuan_region.0x8c_came_back_echo_frame_byte: '0x8c kwam terug als ECHO: frame byte voor byte identiek aan het verzoek; de bord antwoordde niet'
+cli.royuan_region.0x_came_back_echo_frame_identical: '0x%{a0} kwam terug als ECHO: frame identiek aan het verzoek in beide peilingen (nonce 0x%{a1} en 0x%{a2}); de bord antwoordt niet op deze opcode'
+cli.royuan_region.0x_came_back_echo_the_frame: '0x%{a0} kwam terug als ECHO: het frame is byte voor byte identiek aan het verzoek; de bord antwoordde niet'
+cli.royuan_region.0x_slot_page_came_back_as: 0x%{a0} slot %{a1} pagina %{a2} kwam terug als echo van het verzoek (%{a3}, vanaf %{a4} ms); de bord antwoordde niet
+cli.royuan_region.1_new_attempt: 1 nieuwe poging
+cli.royuan_region.7_bytes_expected_received: 7 bytes verwacht, %{a0} ontvangen
+cli.royuan_region.addresses_profiles: '%{a0} adresseert %{a1} profielen'
+cli.royuan_region.bytes_expected_received: '%{a0} bytes verwacht, %{a1} ontvangen'
+cli.royuan_region.get_fn_0x90_echoes_on_the: 'GET_FN (0x90) echoot op de HE65 V2: de Fn-laag wordt in gen2 niet gelezen, vastgelegd noch geschreven'
+cli.royuan_region.magnetic_block_of_bytes_is_not: magnetisch blok van %{a0} bytes is geen reeks pagina's van %{a1} (plafond %{a2} bytes); het bestand is niet wat dit bord leest
+cli.royuan_region.new_attempts: '%{a0} nieuwe pogingen'
+cli.royuan_region.profile_page: '%{a0} (profiel %{a1}, pagina %{a2})'
+cli.royuan_region.slot: slot %{a0}
+cli.royuan_region.slot_of_the_fn_layer: slot %{a0} van de Fn-laag
+cli.royuan_region.sub_page: '%{a0} (sub %{a1}, pagina %{a2})'
+cli.royuan_region.the_layer_has_bytes_this_slot: de laag %{a0} heeft %{a1} bytes; deze slot valt erbuiten
+cli.royuan_region.the_layer_has_slots: de laag heeft %{a0} slots
+cli.royuan_region.the_measured_magnetic_block_is_gen2: het gemeten magnetische blok is dat van gen2 (0xE5/0x65)
+cli.screen.320x172_240x240_or_394x142: 320x172, 240x240 of 394x142
+cli.screen.ack_ac_aa_aa_55_55: 'ack     : AC AA AA 55 55 — wissen bevestigd door het paneel'
+cli.screen.ack_no_reply_the_clear_was: 'ack     : geen antwoord (%{a0}); het wissen is niet bevestigd'
+cli.screen.action_image: afbeelding
+cli.screen.animation: animatie
+cli.screen.animation_requires_delay_ms_n_1: '--animation vereist --delay-ms N (1..=255): 0 is het merk van een statische afbeelding'
+cli.screen.brightness: helderheid
+cli.screen.brightness_is_not_a_number_0: --brightness %{a0} is geen getal (0..=100)
+cli.screen.brightness_outside_0: --brightness %{a0} buiten 0..=%{a1}
+cli.screen.cadence_ms_between_pages_no_read: '  cadans        : %{a0} ms tussen pagina''s, geen lezing vóór het schrijven'
+cli.screen.clear: wissen
+cli.screen.clock: '  klok         : %{a0}-%{a1}-%{a2} %{a3}:%{a4}:%{a5}'
+cli.screen.clock_2: klok
+cli.screen.could_not_convert_the_system_clock: ik kon de systeemklok niet omzetten naar lokale tijd
+cli.screen.delay_0_still_image: '  vertraging          : 0 (statische afbeelding)'
+cli.screen.delay_ms_is_not_a_millisecond: --delay-ms %{a0} is geen aantal milliseconden
+cli.screen.delay_ms_outside_1_255_byte: 'vertraging %{a0} ms buiten 1..=255: byte 3 is een u8 en 0 markeert een statische afbeelding; er is niets verzonden'
+cli.screen.delay_ms_per_frame: '  vertraging          : %{a0} ms per frame'
+cli.screen.directory: '  map       : %{a0}'
+cli.screen.effect: effect
+cli.screen.effect_is_not_a_byte_0: --effect %{a0} is geen byte (0..=255)
+cli.screen.effect_raw_byte_the_vendor_publishes: '  effect          : %{a0} (ruwe byte: de fabrikant publiceert geen vocabulaire)'
+cli.screen.expected_ack_ac_aa_aa_55: '  verwachte ack    : AC AA AA 55 55 na het frame'
+cli.screen.file: '  bestand         : %{a0}'
+cli.screen.format: '  formaat         : %{a0}'
+cli.screen.format_and_page_ms_only_work: --format en --page-ms gelden alleen voor --image/--animation
+cli.screen.format_unknown_use_rgb565_or_rgb888: --format %{a0} onbekend; gebruik rgb565 of rgb888
+cli.screen.frame: '    frame %{a0}   : %{a1}'
+cli.screen.frame_2: '  frame   : %{a0}'
+cli.screen.frame_b_pages: '  frame          : %{a0} B, %{a1} pagina''s'
+cli.screen.frame_page: frame %{a0} · pagina %{a1}
+cli.screen.frames_b_each_delay_ms: '  frames         : %{a0} (%{a1} B elk, vertraging %{a2} ms)'
+cli.screen.image: 'afbeelding %{a0}: %{a1}'
+cli.screen.inconsistent_plan_pages_computed_encoded: 'inconsistent plan: %{a0} berekende pagina''s, %{a1} gecodeerd'
+cli.screen.is_x_and_the_first_frame: '%{a0} is %{a1}x%{a2} en het eerste frame is %{a3}x%{a4}: alle frames vereisen dezelfde geometrie'
+cli.screen.language: taal
+cli.screen.language_code: '  taal          : %{a0} (code %{a1})'
+cli.screen.language_unknown_use_zh_en_or: --language %{a0} onbekend; gebruik zh, en of ja
+cli.screen.no_image_file_in_the_directory: geen afbeeldingsbestand in de map
+cli.screen.page_ms_is_not_a_millisecond: --page-ms %{a0} is geen aantal milliseconden
+cli.screen.page_ms_is_too_large_maximum: --page-ms %{a0} is te groot (maximum 1000)
+cli.screen.panel_x: '  paneel          : %{a0}x%{a1}'
+cli.screen.pick_one_action_per_call_image: 'kies een actie per aanroep: --image, --animation, --clock, --clear, --language, --brightness of --effect'
+cli.screen.plan_frames_pages_of_b: 'plan: %{a0} frames, %{a1} pagina''s van %{a2} B'
+cli.screen.plan_one_write_frame: 'plan: %{a0} — een schrijf-frame'
+cli.screen.read_none_before_the_write: '  lezing : geen vóór het schrijven'
+cli.screen.rgb565_0x25_2_b_pixel_big: rgb565 (0x25, 2 B/pixel, big-endian)
+cli.screen.rgb888_0x29_3_b_pixel_channel: rgb888 (0x29, 3 B/pixel, kanaalvolgorde niet vastgesteld)
+cli.screen.screen_animation_plan_nothing_sent: screen — animatieplan (er is niets verzonden)
+cli.screen.screen_image_plan_nothing_sent: screen — afbeeldingsplan (er is niets verzonden)
+cli.screen.sending_animation_of_frames_pages_per: 'verzenden: animatie van %{a0} frames, %{a1} pagina''s per frame, vertraging %{a2} ms'
+cli.screen.sending_image_x_pages_ms_between: 'verzenden: afbeelding %{a0}x%{a1}, %{a2} pagina''s, %{a3} ms tussen pagina''s'
+cli.screen.sent_0x27_language: 'verzonden: 0x27 taal %{a0}'
+cli.screen.sent_0x28_with: 'verzonden: 0x28 met %{a0}:%{a1}:%{a2}'
+cli.screen.sent_0x2b_effect: 'verzonden: 0x2B effect %{a0}'
+cli.screen.sent_0x2e_brightness: 'verzonden: 0x2E helderheid %{a0}'
+cli.screen.sent_0xac_clear: 'verzonden: 0xAC (wissen)'
+cli.screen.sent_pages_frames_in_s: 'verzonden : %{a0} pagina''s (%{a1} frames) in %{a2} s'
+cli.screen.sent_pages_in_s: 'verzonden : %{a0} pagina''s in %{a1} s'
+cli.screen.system_clock_before_1970: 'systeemklok vóór 1970: %{a0}'
+cli.screen.target_hid_64_b_feature_report: '  doel : HID %{a0}:%{a1}, feature report van 64 B, report id 0'
+cli.screen.text: '  %{a0}: %{a1}'
+cli.screen.the_frame_comes_from_the_codec: '  %{a0}: het frame komt uit de codec (sonix-codec/src/screen.rs), niet uit een capture op deze bank'
+cli.screen.the_header_and_checksum_come_from: '  %{a0}: de kop en de checksum komen uit de codec, niet uit een capture'
+cli.screen.the_header_says_x_but_decoding: de kop zegt %{a0}x%{a1} maar de decodering gaf %{a2}x%{a3}
+cli.screen.the_image_is_x_the_codec: de afbeelding is %{a0}x%{a1}; het contract van de codec accepteert alleen %{a2} — er is niets verzonden
+cli.screen.the_panel_replied_instead_of_ac: het paneel antwoordde %{a0} in plaats van AC AA AA 55 55; het wissen is niet bevestigd
+cli.screen.too_many_frames_the_x_panel: 'te veel frames: %{a0} (het paneel %{a1}x%{a2} accepteert er maximaal %{a3}); er is niets verzonden'
+cli.settings.autoos: autoos := %{a0}
+cli.settings.autoos_2: 'autoos   : %{a0}'
+cli.settings.autoos_3: autoos %{a0}
+cli.settings.autoos_before: 'autoos ervoor: %{a0}'
+cli.settings.autoos_before_undetermined: 'autoos ervoor: onbepaald — %{a0}'
+cli.settings.before_after_1_frame_each_never: '     voor/na: %{a0} (1 frame elk, nooit de keymap)'
+cli.settings.debounce: debounce := %{a0}
+cli.settings.debounce_2: 'debounce : %{a0}'
+cli.settings.debounce_3: debounce %{a0}
+cli.settings.debounce_before: 'debounce ervoor: %{a0}'
+cli.settings.debounce_before_undetermined: 'debounce ervoor: onbepaald — %{a0}'
+cli.settings.expected_key_value_got_use_debounce: verwachtte SLEUTEL=WAARDE, gekregen %{a0}; gebruik debounce=5, sleeptime=120, autoos=1, kboption=00000000
+cli.settings.kboption: kboption := %{a0}
+cli.settings.kboption_anti_mistouch_and_wasd_are: 'kboption: anti-mistouch en wasd zijn 0 of 1'
+cli.settings.kboption_before: 'kboption ervoor: %{a0}'
+cli.settings.kboption_expects_10_hex_digits_5: 'kboption verwacht 10 hexcijfers (5 bytes: os, fn, anti, rt/25, wasd), gekregen %{a0}'
+cli.settings.kboption_fn_anti_rt_ms_wasd: 'kboption : %{a0} fn %{a1} anti %{a2} rt %{a3} ms wasd %{a4}'
+cli.settings.kboption_is_not_hexadecimal: 'kboption: %{a0} is geen hexadecimaal'
+cli.settings.kboption_rt_25_above_5_125: 'kboption: rt/25 = %{a0} boven 5 (125 ms); de fabrikant leest deze byte als 0 boven dat'
+cli.settings.kboption_system_byte_outside_0_3: 'kboption: systeembyte %{a0} buiten 0..=3 (0 win, 1 mac, 2 ios, 3 android)'
+cli.settings.plan_configuration_write_s_one_frame: 'plan: %{a0} configuratieschrijfbeurt(en) (%{a1}), een frame elk'
+cli.settings.read_back_autoos: 'teruglezing: autoos %{a0}'
+cli.settings.read_back_debounce: 'teruglezing: debounce %{a0}'
+cli.settings.read_back_kboption: 'teruglezing: kboption %{a0}'
+cli.settings.read_back_sleeptime_min: 'teruglezing: sleeptime %{a0}/%{a1}/%{a2}/%{a3} min'
+cli.settings.set_requires_key_value_e_g: '--set vereist SLEUTEL=WAARDE (bijv.: --set debounce=5)'
+cli.settings.sleeptime_before_min: 'sleeptime ervoor: %{a0}/%{a1}/%{a2}/%{a3} min'
+cli.settings.sleeptime_before_undetermined: 'sleeptime ervoor: onbepaald — %{a0}'
+cli.settings.sleeptime_expected_1_or_4_numbers: 'sleeptime: verwachtte 1 of 4 getallen (bijv.: 120 of 120,120,1680,1680), gekregen %{a0}'
+cli.settings.sleeptime_is_not_a_number: 'sleeptime: %{a0} is geen getal'
+cli.settings.sleeptime_min: sleeptime := %{a0}/%{a1}/%{a2}/%{a3} min
+cli.settings.sleeptime_min_2: 'sleeptime: %{a0}/%{a1}/%{a2}/%{a3} min'
+cli.settings.the_frames_come_from_the_codec: '  %{a0}: de frames komen uit de codec (base_1ce4de03.pretty.js), niet uit een capture op dit bord'
+cli.settings.unknown_setting_use_debounce_sleeptime_autoos: 'onbekende instelling: %{a0}; gebruik debounce, sleeptime, autoos of kboption'
+cli.settings.verdict_auto_os_confirmed_by_read: 'oordeel: auto-OS bevestigd door lezing'
+cli.settings.verdict_debounce_confirmed_by_read_back: 'oordeel: debounce %{a0} bevestigd door teruglezing'
+cli.settings.verdict_kboption_confirmed_by_read_back: 'oordeel: kboption bevestigd door teruglezing'
+cli.settings.verdict_sleeptime_confirmed_by_read_back: 'oordeel: sleeptime bevestigd door teruglezing'
+cli.slotwrite.dry_run_nothing_was_sent_use: 'dry-run: er is niets verzonden; gebruik --yes om te schrijven in %{a0}:%{a1}'
+cli.slotwrite.identity: 'identiteit: %{a0}'
+cli.slotwrite.read_back_slot: 'teruglezing: slot %{a0} = %{a1} (%{a2})'
+cli.slotwrite.restore_confirmed_by_read_back: herstel bevestigd door teruglezing
+cli.slotwrite.restore_did_not_confirm_the_original: 'herstel bevestigde het origineel niet: verwacht %{a0}, gelezen %{a1}'
+cli.slotwrite.restore_slot: 'herstel: slot %{a0} = %{a1}'
+cli.slotwrite.slot_profile_writes_with_frame: 'slot %{a0} profiel %{a1}: schrijft %{a2} met frame %{a3}'
+cli.slotwrite.the_write_did_not_reach_the: het schrijven bereikte de firmware niet; de slot blijft gelijk
+cli.slotwrite.verdict_the_board_answered_but_the: 'oordeel: de bord antwoordde, maar de slot veranderde niet'
+cli.slotwrite.verdict_the_value_reached_the_firmware: 'oordeel: de waarde bereikte de firmware'
+cli.slotwrite.write_frame_sent: schrijf-frame verzonden
+cli.stream.audio_device_is_not_in_the: audioapparaat `%{a0}` staat niet in de lijst van de geluidsserver (%{a1}); gebruik --list-devices
+cli.stream.audio_enumeration_absent_pactl_is_not: 'audio-opsomming afwezig: `pactl` staat niet in de PATH; de Pulse/PipeWire-stack stelt de socket bloot, maar de CLI heeft geen lijstgereedschap en `epomaker-music` exporteert de introspectie niet opnieuw'
+cli.stream.audio_sources: 'audiobronnen (%{a0}):'
+cli.stream.average_colour: 'gemiddelde kleur : %{a0}'
+cli.stream.backend: 'backend   : %{a0}'
+cli.stream.cannot_open_hid_vendor_collection_0xffff: 'ik kan de HID %{a0}:%{a1} niet openen (fabrikantsverzameling 0xffff/2): %{a2}'
+cli.stream.cannot_run_pactl: 'ik kan `pactl` niet uitvoeren: %{a0}'
+cli.stream.cannot_start_audio_capture: 'ik kan de audiocapture niet starten: %{a0}'
+cli.stream.cannot_validate: 'ik kan `%{a0}` niet valideren: %{a1}'
+cli.stream.capture: 'capture: %{a0}'
+cli.stream.cpu_at_c: 'CPU       : %{a0} % bij %{a1} °C'
+cli.stream.default_sink_monitor: monitor van de standaard-sink [%{a0}]
+cli.stream.detected: '%{a0} (gedetecteerd)'
+cli.stream.device_with_no_value_use_a: --device zonder waarde; gebruik een bronnaam of @DEFAULT_MONITOR@
+cli.stream.disk_gib_free_of_gib: 'schijf     : %{a0} GiB vrij van %{a1} GiB'
+cli.stream.duration: 'duur   : %{a0}'
+cli.stream.duration_invalid_use_seconds_greater_than: '--duration ongeldig: `%{a0}` (gebruik seconden, groter dan nul)'
+cli.stream.family: 'familie   : %{a0}'
+cli.stream.first_frame: 'eerste frame: %{a0}'
+cli.stream.fps: '%{a0} fps'
+cli.stream.fps_invalid_use_a_number_greater: '--fps ongeldig: `%{a0}` (gebruik een getal groter dan nul)'
+cli.stream.fps_nominal_capture_fps: '%{a0} fps (nominale capture %{a1} fps)'
+cli.stream.frame: 'frame     : %{a0}'
+cli.stream.frame_s_in_s_effective_rate: '%{a0} frame(s) in %{a1} s — effectieve snelheid %{a2} fps'
+cli.stream.frame_s_in_s_rate_not: '%{a0} frame(s) in %{a1} s — snelheid niet gemeten (enkel frame)'
+cli.stream.gain_tilt_contrast_release_min_db: gain %{a0}, tilt %{a1}, contrast %{a2}, release %{a3}, min %{a4} dB, max %{a5} dB, attack %{a6} frames
+cli.stream.hid: 'HID %{a0}: %{a1}'
+cli.stream.hid_64_byte_feature_report_report: HID %{a0}, feature report van 64 bytes, report id 0
+cli.stream.hz_hop: '%{a0} (%{a1} Hz, hop %{a2})'
+cli.stream.interval_invalid_use_seconds_greater_than: '--interval ongeldig: `%{a0}` (gebruik seconden, groter dan nul)'
+cli.stream.invalid_0x22_frame: 'ongeldig frame 0x22: %{a0}'
+cli.stream.invalid_expected_a_number: '%{a0} ongeldig: `%{a1}` (getal verwacht)'
+cli.stream.invalid_expected_an_integer: '%{a0} ongeldig: `%{a1}` (geheel getal verwacht)'
+cli.stream.invalid_use_an_integer_0: '%{a0} ongeldig: `%{a1}` (gebruik een geheel getal ≥ 0)'
+cli.stream.json: 'json: %{a0}'
+cli.stream.kernel_proc_hwmon_statvfs: 'kernel: /proc, hwmon, statvfs(%{a0})'
+cli.stream.label_the_frames_do_not_change: '%{a0} (label; de frames veranderen niet)'
+cli.stream.last_colour: 'laatste kleur: %{a0}'
+cli.stream.levels: 'niveaus    : %{a0}'
+cli.stream.monitor: 'monitor   : %{a0}'
+cli.stream.monitor_2: '  (monitor)'
+cli.stream.mount: 'koppelpunt  : %{a0}'
+cli.stream.music: 'music: %{a0}'
+cli.stream.music_2: music %{a0}:%{a1} — %{a2}
+cli.stream.network_gib_sent_gib_received_since: 'netwerk      : %{a0} GiB verzonden, %{a1} GiB ontvangen (sinds de boot)'
+cli.stream.no_audio_on: 'geen audio in %{a0}: %{a1}'
+cli.stream.no_ceiling: geen plafond
+cli.stream.no_ceiling_nominal_capture_fps: geen plafond (nominale capture %{a0} fps)
+cli.stream.no_listed_source: geen bron vermeld
+cli.stream.no_screen: 'geen scherm: %{a0}'
+cli.stream.no_sensor_no_panel_metric_could: 'geen sensor: geen enkele paneelmetriek kon worden gelezen (%{a0}); weigeren een frame 0x22 met nullen te verzenden'
+cli.stream.note_parameters_validated_in_the_vendor: 'notitie      : parameters gevalideerd in Configure van de fabrikant; de framecurve blijft de gemeten in epomaker-music'
+cli.stream.nothing_was_sent: '%{a0}: %{a1}; er is niets verzonden'
+cli.stream.oled_panel: oled-panel %{a0}:%{a1} — %{a2}
+cli.stream.once_and_interval_contradict_each_other: '--once en --interval spreken elkaar tegen: de een meet eenmaal, de ander herhaalt; kies er een'
+cli.stream.outside_the_vendor_range_nothing_was: '%{a0} = %{a1} buiten het bereik van de fabrikant %{a2}..=%{a3}; er is niets vastgelegd'
+cli.stream.pactl_list_short_sources_failed: '`pactl list short sources` mislukt (%{a0}): %{a1}'
+cli.stream.plan_one_0x22_frame_per_measurement: 'plan     : een frame 0x22 per meting; er is niets verzonden (gebruik --yes om te schrijven)'
+cli.stream.plan_one_frame_per_capture_nothing: 'plan     : een frame per capture; er is niets verzonden (gebruik --yes om te schrijven)'
+cli.stream.plan_one_frame_per_iteration_nothing: 'plan     : een frame per iteratie; er is niets verzonden (gebruik --yes om te schrijven)'
+cli.stream.ram_gib_used_of_gib: 'RAM       : %{a0} GiB gebruikt van %{a1} GiB'
+cli.stream.rhythm: 'ritme     : %{a0}'
+cli.stream.screen_frame_with_bytes_expected: schermframe met %{a0} bytes, verwachtte %{a1}
+cli.stream.screen_sync: screen-sync %{a0}:%{a1} — %{a2}
+cli.stream.sent_sink_confirmed: 'verzonden   : %{a0} (sink bevestigde %{a1})'
+cli.stream.sink: 'sink      : %{a0}'
+cli.stream.target: 'doel   : %{a0}'
+cli.stream.target_fps: 'doel-fps  : %{a0}'
+cli.stream.target_hid_64_b_feature_report: 'doel   : HID %{a0}:%{a1}, feature report van 64 B, report id 0'
+cli.stream.text: '%{a0} [%{a1}]'
+cli.stream.the_capture_ended_before_the_first: de capture eindigde vóór het eerste frame
+cli.stream.the_sources_did_not_answer: de bronnen antwoordden niet
+cli.stream.undeclared_frames_do_not_change_with: niet vermeld (de frames veranderen niet met de familie)
+cli.stream.until_ctrl_c: tot Ctrl-C
+cli.stream.warning_write_14_01_is_the: 'waarschuwing     : schrijven %{a0} — 14 01 is het frame van iot_manager, niet bevestigd op dit bord'
+cli.stream.warning_write_52_59_0d_is: 'waarschuwing     : schrijven %{a0} — 52 59 0D is het frame van iot_manager, niet bevestigd op dit bord'
+cli.stream.warning_write_the_0x22_frame_was: 'waarschuwing     : schrijven %{a0} — het frame 0x22 is nooit bevestigd op dit bord'
+cli.usage.fn_read: 'usage: epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android] [--family F] [--plan] [--gap-ms N]'
+cli.usage.lighting: 'usage: epomaker lighting VID PID [--get] [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H] [--plan|--yes] [--family F]'
+cli.usage.macro: 'usage: epomaker macro VID PID [--list] [--show N] [--set N --text ''REGEL''] [--delete N] [--plan|--yes] [--profile N] [--os win|mac|ios|android] [--gap-ms N] [--family F]'
+cli.usage.mouse: 'usage: epomaker mouse VID PID [--get] [--set SLEUTEL=WAARDE ...] [--plan|--yes] [--profile N] [--family F] [--dpi-min N] [--dpi-max N] [--dpi-step N] [--sensor NAAM] [--gap-ms N]'
+cli.usage.mouse_remap: 'usage: epomaker mouse remap VID PID [--get] [--set N=FUNCTIE ...] [--profile N] [--plan|--yes]'
+cli.usage.pan1080: 'usage: epomaker pan1080 VID PID [--device-id N]'
+cli.usage.profile: 'usage: epomaker profile VID PID [--set N] [--plan|--yes] [--family F]'
+cli.usage.profile_copy: 'usage: epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]'
+cli.usage.screen: 'usage: epomaker screen VID PID --image PATH | --animation DIR --delay-ms N | --clock | --clear | --language zh|en|ja | --brightness N | --effect N [--format rgb565|rgb888] [--page-ms N] [--plan|--yes]'
+cli.usage.settings: 'usage: epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N] [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]'
+cli.usage.usage_epomaker_backup_vid_pid_out: 'usage: epomaker backup VID PID --out PATH [--note TEXT] [--plan] [--allow-partial]'
+cli.usage.usage_epomaker_diff_path_a_path: 'usage: epomaker diff PATH_A PATH_B'
+cli.usage.usage_epomaker_extras_vid_pid_info: 'usage: epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|sync-color|screen-read|macro-legacy> [--yes]'
+cli.usage.usage_epomaker_keymap_read_vid_pid: 'usage: epomaker keymap-read VID PID [--profile N] [--son N] [--gap-ms N]'
+cli.usage.usage_epomaker_light_perkey_vid_pid: 'usage: epomaker light perkey VID PID [--get|--set|--restore|--one-key-probe] [...]
+
+
+  %{a0}'
+cli.usage.usage_epomaker_magnetic_restore_backup_path: 'usage: epomaker magnetic restore --backup PATH [VID PID] [--yes]'
+cli.usage.usage_epomaker_music_vid_pid_family: 'usage: epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N] [--gain N] [--tilt N] [--contrast N] [--release N] [--min-db N] [--max-db N] [--attack-frames N] [--plan|--yes] [--json]
+
+  of: epomaker music --list-devices [--json]'
+cli.usage.usage_epomaker_oled_panel_vid_pid: 'usage: epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S] [--plan|--yes] [--json]'
+cli.usage.usage_epomaker_probe_sweep_vid_pid: 'usage: epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N] [--wait-ms N] [--stop-on-deaf] [--out PATH] [--family F] [--catalogue] [--plan-only] [--candidate N] [--frame HEX] [--list-candidates] [--resume-after-timeout] [--resume-wait-ms N]'
+cli.usage.usage_epomaker_raw_vid_pid_opcode: 'usage: epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]'
+cli.usage.usage_epomaker_restore_path_plan_yes: 'usage: epomaker restore PATH [--plan|--yes] [VID PID]'
+cli.usage.usage_epomaker_screen_sync_vid_pid: 'usage: epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S] [--plan|--yes]'
+cli.usage.usage_epomaker_sled_vid_pid_get: 'usage: epomaker sled VID PID [--get] [--set ...] [--plan|--yes]'
+cli.usage.usage_epomaker_slot_write_vid_pid: 'usage: epomaker slot-write VID PID --slot N [--profile N] [--value HEX4] [--restore HEX4] [--yes]'
+cli.usage.usage_epomaker_variants_resolve_variant_command: 'usage: epomaker variants resolve <variant> <COMMAND_NAME>'
+cli.usage.usage_epomaker_vid_pid: 'usage: epomaker %{a0} VID PID [...]'
+cli.usage.usage_epomaker_wireless_status_vid_pid: 'usage: epomaker wireless status VID PID [--json]'
+cli.usage.via_export: 'usage: epomaker via-export VID PID --out FILE.json [--family via]'
+cli.usage.wireless_plan: 'usage: epomaker wireless plan --channel 1..5 | --pair 24g|bt | --target 24g|wired|cycle|bt1..bt5 [--slot N] [--profile N] [--layer base|fn] [--os win|mac|android|ios] [--family gen2|yc500] [--json]'
+cli.watch.subscribed_event_s_board_s: 'geabonneerd: %{a0} gebeurtenis(sen) [%{a1}], %{a2} bord(en)%{a3}'
+cli.watch.subscription_refused: 'abonnement geweigerd: %{a0}'
+cli.wireless.bluetooth_channels_bluetooth1_5_target_0x00: 'Bluetoothkanalen: %{a0} (BLUETOOTH1..5 = target 0x00..0x04)'
+cli.wireless.command_set_connection_channel_does_not: 'commando : SET_CONNECTION_CHANNEL bestaat niet in %{a0} (kanaal %{a1} gevalideerd, maar zonder frame)'
+cli.wireless.command_set_connection_channel_does_not_2: 'commando : SET_CONNECTION_CHANNEL bestaat niet in %{a0} (koppeling/2.4G is ook functie 0x0E)'
+cli.wireless.connection_as_a_key_function_tag: verbinding als toetsfunctie (tag 0x0E) — er is niets verzonden
+cli.wireless.connection_raw_byte_the_vendor_reads: 'verbinding       : %{a0} (ruwe byte; de fabrikant leest hem en interpreteert hem niet)'
+cli.wireless.device_id_0x: 'device id     : %{a0} (0x%{a1})'
+cli.wireless.dry_run_nothing_was_sent: 'dry-run : er is niets verzonden'
+cli.wireless.family_expects_gen2_yc500_got: --family verwacht gen2|yc500, gekregen %{a0}
+cli.wireless.firmware_major_minor: 'firmware      : %{a0} (major %{a1} / minor %{a2})'
+cli.wireless.frame_slot_write_profile_slot_commit: 'frame   : %{a0} (%{a1} slot write, profile %{a2}, slot %{a3}, %{a4}, commit)'
+cli.wireless.function: 'functie  : %{a0}'
+cli.wireless.layer_expects_base_fn_got: --layer verwacht base|fn, gekregen %{a0}
+cli.wireless.note_2_4g_dongle_status_is: 'notitie          : status van de 2.4G-dongle is 0xF7 — `epomaker status VID PID`'
+cli.wireless.os_expects_win_mac_android_ios: --os verwacht win|mac|android|ios, gekregen %{a0}
+cli.wireless.pair_expects_24g_bt_got: --pair verwacht 24g|bt, gekregen %{a0}
+cli.wireless.plan_write_the_connection_function_into: 'plan   : verbindingsfunctie in de keymap schrijven — zo wisselt de fabrikant de link'
+cli.wireless.raw_reply: 'ruw antwoord : %{a0}'
+cli.wireless.reply_0x8f: 'antwoord 0x8F : %{a0}'
+cli.wireless.slot: 'slot    : %{a0}'
+cli.wireless.slot_mode_target: '  %{a0} slot %{a1} mode=%{a2} target=%{a3}'
+cli.wireless.target_expects_24g_wired_cycle_bt1: --target verwacht 24g|wired|cycle|bt1..bt5, gekregen %{a0}
+cli.wireless.unknown_wireless_subcommand: 'onbekend wireless-subcommando: %{a0}
+
+
+  %{a1}'
+cli.wireless.wireless_plan: 'wireless plan: %{a0}'
+cli.wireless.wireless_plan_requires_channel_n_pair: 'wireless plan vereist --channel N, --pair 24g|bt of --target ...
+
+  %{a0}'
+cli.wireless.wireless_status_0x8f_no_reply: 'wireless status: 0x8F zonder antwoord: %{a0}'
+cli.wireless.wireless_status_0x8f_reply_outside_the: 'wireless status: antwoord buiten de layout 0x8F: %{a0}'
+cli.wireless.wireless_status_did_not_open: 'wireless status: heeft %{a0}:%{a1} niet geopend: %{a2}'
+cli.wireless.wireless_status_the_board_returned_the: 'wireless status: de bord gaf het verzoek 0x8F zelf terug (echo) — geen status. Via 2.4G via dongle gebruikt u `epomaker status` voor het frame 0xF7.'
+cli.write_path.applied: toegepast
+cli.write_path.change_s_slot_s_macro_s: '%{a0} wijziging(en): %{a1} slot(s), %{a2} macro(''s), %{a3} verlichting, identiteit %{a4}'
+cli.write_path.different: anders
+cli.write_path.index_outside_the_layer_0_127: index %{a0} buiten de laag (0..127)
+cli.write_path.invalid_lighting_speed: 'ongeldige verlichtingssnelheid: %{a0}'
+cli.write_path.invalid_value: ongeldige waarde `%{a0}`
+cli.write_path.lighting_writes_opcode_mode_brightness_colour: '  verlichting: schrijft opcode %{a0} (modus %{a1}, helderheid %{a2}, kleur %{a3}%{a4}%{a5})'
+cli.write_path.macro_expects_macro_mode_index: macro verwacht macro:MODUS,INDEX
+cli.write_path.no_byte_was_sent_without_yes: er is geen byte verzonden (zonder --yes)
+cli.write_path.nothing_to_write: niets om te schrijven
+cli.write_path.profile_layer_slot_writes_opcode_bytes: '  profiel %{a0} laag %{a1} slot %{a2} → %{a3}: schrijft opcode %{a4} (bytes %{a5})'
+cli.write_path.profile_outside_the_protocol_0_7: profiel %{a0} buiten het protocol (0..7)
+cli.write_path.raw_expects_exactly_4_bytes: raw verwacht precies 4 bytes
+cli.write_path.re_reads_with_opcode_to_check: '    leest %{a0} opnieuw met opcode %{a1} ter controle'
+cli.write_path.same: gelijk
+cli.write_path.slot_of_profile_is_the_fn: de slot %{a0} van profiel %{a1} is de Fn-toets ([0x0A,0x01,0x00,0x00]); de fabrikant laat niet toe de Fn opnieuw toe te wijzen (Fn按键无法修改)
+cli.write_path.the_re_read_file_is_not: het opnieuw gelezen bestand is niet de opgeslagen back-up
+cli.write_path.write_opcodes_verify: 'schrijf-opcodes: %{a0} | verificatie: %{a1}'
+cli.write_path.write_plan_write_s: 'Schrijfplan (%{a0}): %{a1} schrijfbeurt(en)'
+cli.data.unknown: onbekend
+cli.table.field: veld
+cli.table.value: waarde
+cli.table.origin: bron
+cli.table.write: schrijven
+cli.table.key: toets
+cli.table.before: voor
+cli.table.after: na

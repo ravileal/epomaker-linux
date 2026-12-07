@@ -1,0 +1,3246 @@
+_version: 1
+nav.keyboard: 键盘
+nav.mouse: 鼠标
+nav.recoil: 后坐力
+nav.remap: 按键重映射
+nav.key_test: 键盘测试
+nav.mouse_test: 鼠标测试
+nav.macro: 宏
+nav.fn: Fn
+nav.light: 灯光
+nav.calibration: 校准
+nav.settings: 设置
+nav.screen: 屏幕
+nav.backup: 备份
+nav.local_settings: 本地设置
+nav.about: 关于
+nav.eyebrow.keyboard: 键盘 · 布局
+nav.eyebrow.mouse: 设备 · 鼠标
+nav.eyebrow.recoil: 设备 · 武器后坐力
+nav.eyebrow.remap: 设备 · 按键重映射
+nav.eyebrow.key_test: 设备 · 键盘测试
+nav.eyebrow.mouse_test: 设备 · 鼠标测试
+nav.eyebrow.macro: 键盘 · 宏
+nav.eyebrow.fn: 键盘 · Fn 层
+nav.eyebrow.light: 键盘 · 灯光
+nav.eyebrow.calibration: 键盘 · 行程校准
+nav.eyebrow.settings: 键盘 · 设置
+nav.eyebrow.screen: 设备 · 屏幕
+nav.eyebrow.backup: 文件 · 备份
+nav.eyebrow.local_settings: 文件 · 本地设置
+nav.eyebrow.about: 应用
+common.advanced: 高级
+common.cancel: 取消
+common.confirm: 确认
+common.discard: 丢弃
+status.no_events: 本次会话无事件
+status.no_board: 无设备
+status.unsaved_changes: 未保存 更改
+welcome.row: 第 %{index} 行
+device.connected: 已连接
+device.selected_hid: 已选择 (HID)
+device.local_example: local 示例
+device.none: 无
+device.none_selected: 无设备 已选择
+keyboard.tab.custom: 自定义按键
+keyboard.tab.magnetic: 磁轴按键
+keyboard.tab.advanced: 高级按键
+keyboard.tab.other: 其他设置
+keyboard.sub.combo_keys: 组合键
+keyboard.sub.key_scheme: 按键方案
+keyboard.sub.functions: 功能
+keyboard.sub.disable_key: 禁用按键
+keyboard.profile: 配置
+keyboard.profile_current: 配置 %{profile}
+keyboard.profile_option: 配置 %{label}
+keyboard.reset_key: 恢复按键
+keyboard.travel_calibration: 行程校准
+keyboard.read_board: ↓ 设备
+keyboard.read_custom: ↓ 自定义
+keyboard.read_example: ↓ 示例
+keyboard.keys: 按键
+keyboard.legend.changed: 已修改的按键
+keyboard.legend.disabled: 已禁用的按键
+keyboard.legend.switch_type: 开关类型
+keyboard.no_layer: 未加载任何层
+status.events_one: '%{count} 事件'
+status.events_other: '%{count} 事件'
+keyboard.key_at: 按键 %{slot}
+keyboard.combo_hint: 放入组合键，写入所选按键的草稿
+keyboard.combo_hint_full: '%{label} — %{hint}'
+keyboard.combo_refusal.too_many: 组合键最多接受 3 个按键
+keyboard.combo_refusal.repeat: 该按键已在组合键中
+keyboard.combo_refusal.not_hid: 该按键不能用于组合键；请使用字母、数字或符号
+keyboard.combo_refusal.fallback: 请为组合键选择 1 到 3 个字符
+keyboard.action.clear: 禁用该按键
+keyboard.action.restore: 恢复已读取的值
+keyboard.action.copy: 复制功能
+keyboard.action.paste: 粘贴到此按键
+keyboard.action.next_dirty: 跳到下一个已修改项
+keyboard.action_hint.clear: 在网格中选择该按键，应用“禁用该按键”并确认：该按键将不再触发；“恢复已读取的值”可恢复为默认值
+keyboard.action_hint.restore: 恢复为设备读取时返回的字节
+keyboard.action_hint.copy: 保存功能以便粘贴到另一个按键
+keyboard.action_hint.paste: 使用已复制的功能；不会发送任何内容
+keyboard.action_hint.next_dirty: 浏览草稿而不触碰键盘
+keyboard.knob_label: 按键
+keyboard.knob_zone.ccw: 向左旋转 · 音量 −
+keyboard.knob_zone.press: 按下 · 静音
+keyboard.knob_zone.cw: 向右旋转 · 音量 +
+keyboard.knob.absent_reason: 此型号记录未声明旋钮（`knob` 缺失或为空）；网格中没有区域
+keyboard.knob.only_pair: 该型号声明了旋钮，但三个区域（旋转/按下）仅为 %{pair} 发布；不会凭空编造字节
+keyboard.knob.chosen_note: 旋钮 · 已选择 %{label}（consumer %{usage}，厂商记录）；确认后写入按键
+keyboard.knob.hover_zone: '%{label}
+
+  consumer %{usage} · 厂商记录中的旋钮功能；点击以用于该按键'
+keyboard.knob.choose_zone: 旋钮 · 选择三个区域之一
+keyboard.knob.no_zones_note: 旋钮无区域：%{reason}
+keyboard.knob.no_zone_hover: 旋钮 · 无区域：%{reason}
+keyboard.knob.no_board_zones: 未选择设备：没有旋钮区域
+keyboard.disable.step1: 1. 在旁边的网格中选择一个按键——或使用 Shift+点击或矩形框选择一组。
+keyboard.disable.step2: 2. 点击“禁用该按键”并确认：该按键的功能在草稿中会变为空。
+keyboard.disable.step3: 3. 禁用后，该按键不会触发；“恢复已读取的值”会恢复设备返回的值。
+keyboard.disabled.current_none_map: 当前已禁用项：—（尚未读取映射）
+keyboard.disabled.current_none: 当前已禁用项：草稿中无
+keyboard.disabled.key_named: 按键 %{slot}（%{name}）
+keyboard.disabled.more: 以及另外 %{count} 个
+keyboard.disabled.current: 当前已禁用项：%{names}
+keyboard.clear.none: 清除：范围内没有按键——请在网格中选择一个
+keyboard.clear.scope: 清除 %{count} 个按键的功能：%{list}%{more}
+keyboard.slot.outside_layer: 按键 %{slot} 不在层内
+keyboard.slot.disabled_draft: 按键 %{slot}：已在草稿中禁用
+keyboard.slot.no_read_value: 按键 %{slot}：没有已读取的值
+keyboard.slot.restored_to: 按键 %{slot}：已恢复为 %{label}（未发送任何内容）
+keyboard.slot.no_copied_function: 没有已复制的功能
+keyboard.slot.source_gone: 按键 %{source} 已不存在
+keyboard.slot.received_from: 按键 %{slot}：从按键 %{label} 接收了 %{source}
+keyboard.slot.none_changed: 草稿中没有已修改的按键
+keyboard.slot.none_selected: 未选择任何按键
+keyboard.slot.many_disabled: 草稿中已禁用 %{count} 个按键
+keyboard.slot.many_restored: '%{count} 个按键已恢复为读取值（未发送任何内容）'
+keyboard.slot.many_received: '%{count} 个按键从按键 %{label} 接收了 %{source}'
+keyboard.slot.copied_short: 已复制按键 %{slot}
+keyboard.slot.copied_choose: 已复制按键 %{slot}；请选择目标按键并使用“粘贴”
+keyboard.slot.copied_choose_dest: 已复制按键 %{source}；请选择目标并使用“粘贴”
+keyboard.undo.slot: 已撤销：按键 %{slot} 恢复为 %{label}（未发送任何内容）
+keyboard.undo.none: 已撤销：没有选中的按键
+keyboard.redo.slot: 已重做：按键 %{slot} 设为 %{label}（未发送任何内容）
+keyboard.redo.none: 已重做：选择已清空
+keyboard.read.unsupported_debug: 此设备不提供 0xFFFF/2 集合；读取被拒绝
+keyboard.read.unsupported: 此设备不提供自定义层；读取被拒绝
+keyboard.job.reading_keymap: 正在读取键位映射的 8 个页面
+keyboard.profile_selected: 已选择配置 %{profile}：请读取设备以加载该配置的层
+keyboard.confirm.select_key_first: 写入前请先选择一个按键
+keyboard.fn_not_remappable: 设备的 Fn 键不可重映射（厂商规则）；请使用其他按键来分配 Fn 功能
+keyboard.slot.already_value: 按键 %{slot} 已经是该值；无需写入
+keyboard.slot.frame_built: 已生成配置 %{profile} 按键 %{slot} 的帧
+keyboard.job.sending_slot: 正在发送一个槽位帧
+keyboard.header.hint: '* 在上方键盘中选择按键  ·  * 组合键：最多 3 个字符'
+keyboard.confirm.select_first: 确认前请先选择一个按键
+keyboard.confirm.already_value: 该按键已经是这个值；请在列表中选择其他值
+keyboard.discard_pending: 已丢弃待处理的更改
+keyboard.honest.not_exists: 不存在
+keyboard.honest.footer: 此页面不会向设备写入任何内容；已验证的路径仍在“按键”中。
+keyboard.scheme.title: 方案库
+keyboard.scheme.intro_debug: 方案是一个命名的宏播放预设（名称 + 模式 + 槽位）；应用时会逐个按键写入已验证的 0x09 槽位——不存在一次性切换全部 66 个槽位的帧
+keyboard.scheme.intro: 方案是一个命名的宏播放预设（名称 + 模式 + 槽位）；应用时会逐个按键写入绑定
+keyboard.scheme.maps_note: 厂商提供的 QWERTY/Colemak 现成映射不在包中：此库不会凭空编造映射——只保存命名的播放预设
+keyboard.scheme.name: 名称
+keyboard.scheme.name_hint: 最多 20 个字符
+keyboard.scheme.new: 新建方案
+keyboard.scheme.save_library: 保存库
+keyboard.scheme.saved: 方案库已保存到磁盘
+keyboard.scheme.assign_to: 分配给
+keyboard.scheme.none_saved: 尚未保存任何方案；请在上方创建一个
+keyboard.scheme.apply: 应用
+keyboard.scheme.applied_debug: 方案“%{name}”已放入按键 %{slot} 的草稿（在确认中使用 0x09）
+keyboard.scheme.applied: 方案“%{name}”已放入按键 %{slot} 的草稿；确认后写入
+keyboard.scheme.knob_wheel_debug: 此设备上旋钮和滚轮没有 0x09 槽位：方案无法变成帧
+keyboard.scheme.knob_wheel: 此设备上旋钮和滚轮不接受此方案
+keyboard.scheme.delete: 删除
+keyboard.scheme.vendor_rules_debug: 厂商规则：旋钮拒绝“按下播放”，滚轮拒绝“触发重复”——两者是同一个字节 2，并在生成帧前被拦截
+keyboard.scheme.wheel_up: 向上滚动
+keyboard.scheme.wheel_down: 向下滚动
+keyboard.scheme.err_name_missing: 方案：缺少名称
+keyboard.scheme.err_name: 方案：%{error}
+keyboard.scheme.err_playback_missing: 方案：缺少 playback
+keyboard.scheme.err_playback: 方案：播放方式被拒绝：%{error}
+keyboard.scheme.err_macro_missing: 方案：缺少 macro_index
+keyboard.scheme.rule_knob: 旋钮不能设置为“按下播放”类型方案：旋钮不接受按下/触发重复模式；请选择循环或自动
+keyboard.scheme.rule_wheel: 鼠标滚轮上下不能设置为“触发重复”类型方案：滚轮不接受按下/触发重复模式；请选择循环或自动
+keyboard.scheme.store_open_failed: 方案：%{path} 打开失败：%{error}
+keyboard.scheme.store_not_json: 方案：%{path} 不是 JSON：%{error}
+keyboard.scheme.store_root_not_list: 方案：根节点必须是列表
+keyboard.scheme.store_duplicate: 已存在名为“%{name}”的方案
+keyboard.scheme.store_missing_index: 方案 %{index} 不存在
+keyboard.scheme.store_create_dir: 方案：%{path} 创建失败：%{error}
+keyboard.scheme.store_json_failed: 方案：JSON 失败：%{error}
+keyboard.scheme.store_write_failed: 方案：%{path} 写入失败：%{error}
+keyboard.scheme.store_replace_failed: 方案：%{tmp} 无法替换 %{path}：%{error}
+keyboard.functions.intro_slot: 为按键 %{slot} 选择一个功能：下面的每一项都是单键写入可携带的值；在确认前不会发送任何内容
+keyboard.functions.intro_none: 在上方键盘中选择一个按键，然后在此处选择一个功能——选择只会更改草稿
+keyboard.functions.group_profile: 配置
+keyboard.functions.group_layer: 层
+keyboard.functions.fn_key_name: Fn 键
+keyboard.functions.picked: '%{label} 已放入草稿%{suffix}；确认后写入'
+keyboard.functions.picked_suffix: （按键 %{slot}）
+keyboard.functions.fn_macro_note: Fn 层有自己的页面（Fn 标签页），宏位于宏标签页：两者都不是按键值
+keyboard.disable.intro: 禁用所选按键（或组）：它将不再触发，“恢复已读取的值”会将其恢复为设备发布的值
+keyboard.disable.confirm_question: 确认：清除草稿中 %{count} 个按键的功能？
+keyboard.disable.confirm_clean: 确认清除
+keyboard.disable.need_selection: 请在网格中选择一个按键；也需要先读取映射
+keyboard.disable.cancelled_note: 已取消清除：未更改任何按键
+keyboard.disable.footer: 此处不会发送任何内容：清除只保留在草稿中，写入仍通过“确认”逐个按键进行
+keyboard.slot.title_group: 已选择 %{count} 个按键 · 光标在按键 %{slot}%{suffix}
+keyboard.slot.title_one: 按键 %{slot}%{suffix}
+keyboard.slot.title_suffix_paren: （%{name}）
+keyboard.slot.title_suffix_geo: · %{name}
+keyboard.slot.title_none: 未选择任何按键
+keyboard.slot.current_debug: 当前 %{label} · %{hex}
+keyboard.slot.current: 当前 %{label}
+keyboard.slot.new_key: 新按键
+keyboard.slot.keycode_label: 按键代码
+keyboard.slot.keycode_hint: 例如：3a
+keyboard.slot.enter_note: 在按键代码字段按 Enter：与“确认”相同的操作
+keyboard.slot.escape_note: Escape 取消了字段编辑：按键已恢复为草稿值
+keyboard.selection.apply_to_counted: 应用到 %{count} 个已选项
+keyboard.selection.apply_hover: 将新按键应用到草稿中所有已选项；写入仍通过“确认”逐个按键进行
+keyboard.slot.menu_group: '%{count} 个按键 · 光标在按键 %{slot}'
+keyboard.slot.menu_one: 按键 %{slot} · 操作
+keyboard.selection.select_all: 全选
+keyboard.selection.cancel: 取消选择
+keyboard.slot.menu_hover: 槽位菜单：禁用、恢复、复制/粘贴、下一个已修改项
+keyboard.selection.selected_count_note: 已选择 %{count} 个按键；调整将应用于该组
+keyboard.selection.cancelled_note: 已取消选择；没有按键被选中
+keyboard.slot.unsupported_note: 此槽位保存了编辑器不会生成的值（宏、组合键、鼠标或目录中无名称的原始代码）；在下方选择一个按键会替换它。
+keyboard.combo.count_of_3: 3 个字符中的 %{count} 个
+keyboard.combo.remove_hover: 从组合键中移除
+keyboard.combo.clear: 清除
+keyboard.combo.use_single: 作为单个按键使用
+keyboard.combo.use_combo: 在此按键上使用组合键
+keyboard.combo.choose_hint: 在下方网格中最多选择 3 个字符
+keyboard.combo.refused: 组合键被拒绝：%{reason}
+keyboard.chars.basic_title: 基本字符
+keyboard.chars.basic_hint: 点击一个字符可将其放入组合键；只有一个时会变成普通按键
+keyboard.chars.extended_title: 扩展字符
+keyboard.chars.extended_hint: 导航、修饰键、方向键、F1–F24 和数字小键盘——厂商提供的扩展集合
+keyboard.advanced.intro_debug: 固件的参数化按键：层 0-3、目录中的 1 字节目标和时间窗口。预览会显示 4 个字节和帧；在此处选择只会更改草稿，就像选择任何键码一样。
+keyboard.advanced.intro: 固件的参数化按键：层 0-3、目录中的目标和时间窗口；在此处选择只会更改草稿，就像选择任何按键一样。
+keyboard.advanced.restore_read_label: 恢复已读取的按键
+keyboard.advanced.extended_label: 扩展
+keyboard.advanced.no_slot_preview: 未选择任何按键：预览使用按键 0，但在选择之前不会写入草稿
+keyboard.advanced.use_button: 使用高级按键
+keyboard.advanced.use_hover: 将 4 个字节放入所选按键的草稿；由“确认”决定是否发送
+keyboard.outside.title: 块外按键
+keyboard.outside.hint: 固件可寻址但 65% 布局块未绘制的三个按键
+keyboard.matrix.title: 矩阵
+keyboard.matrix.hint: '%{count} 个没有物理按键的槽位；点击选择效果相同'
+keyboard.matrix.note1: 固件为每层寻址 128 个位置；这些位置不在 65% 布局块中，但仍可在此处编辑
+keyboard.matrix.legend_note: 图例：· 透明 = 此层中该位置没有功能；标签中的破折号表示缺失的值
+keyboard.other.source_device: 从设备读取（HID）
+keyboard.other.source_capture_debug: 内置真实捕获
+keyboard.other.source_example: 内置本地示例
+keyboard.other.source_none: 本次会话中未读取
+keyboard.other.grid_origin: 网格来源
+keyboard.other.source_label: 来源
+keyboard.other.pending_changes: 待处理的更改
+keyboard.other.yes: 是
+keyboard.other.no: 否
+keyboard.other.last_write_title: 上次写入
+keyboard.write.none: 本次会话中没有写入
+keyboard.write.last_label: 上次写入
+keyboard.write.slot_line: 按键 %{slot} · 配置 %{profile} · %{model}
+keyboard.write.read_dry: 读取  —（dry-run 不读取）
+keyboard.write.read_prefix: 读取  %{hex}
+keyboard.write.landed: 回读一致：固件已接受
+keyboard.write.simulated: dry-run：未发送任何内容；这是将要发送的帧
+keyboard.write.mismatch_title: 回读结果不一致
+keyboard.write.restore_original: 恢复原始值…
+keyboard.write.cancelled: 已取消；未确认任何内容
+keyboard.write.failed: 失败：%{error}
+keyboard.rail.reset_hover_disabled: 请选择一个按键：重置按键会恢复设备读取到的值
+keyboard.rail.reset_hover: 重置按键：将按键（或组）恢复为已读取的值；在确认前不会发送任何内容
+keyboard.rail.calibration_hover: 打开行程校准（触发、抬起和 RT）
+keyboard.rail.read_reason_demo: 演示模式：网格已经是内置示例；未连接设备时无法读取
+keyboard.rail.read_reason_busy: 已有读取正在进行中
+keyboard.rail.read_custom_hover: 读取自定义层与读取键位映射相同：传输不会返回其他块
+keyboard.rail.read_example_hover: 将设备切换为内置真实捕获并开启 dry-run；切换前会请求确认
+keyboard.switch.color_by: 按开关着色
+keyboard.switch.color_hover: 按型号记录声明的类型为按键绘制色带；关闭后网格恢复中性
+keyboard.switch.none_declared: 此型号记录未声明开关类型（switchTypes 缺失）：网格保持中性，不会凭空编造类型
+keyboard.switch.strip_line: 色带 %{kind}：记录声明，而非按键读取
+keyboard.switch.no_single_type: 记录中没有单一类型：在您从上方类型中选择之前，网格保持中性
+keyboard.menu.key_title: 按键 %{slot} · %{name}
+keyboard.menu.group_suffix: （%{count} 个按键）
+keyboard.menu.apply_choice: 应用选择%{group}
+keyboard.menu.apply_hover: 仅在草稿中使用面板中的“新按键”
+keyboard.menu.disable: 禁用%{group}
+keyboard.menu.paste_copied: 粘贴已复制的按键
+keyboard.hover.fn_line: Fn：%{label}
+keyboard.hover.switch_line: 开关类型：%{kind}（型号记录）
+keyboard.canvas.menu_title: 键盘画布
+keyboard.canvas.undo: 撤销 · Ctrl+Z
+keyboard.canvas.undo_hover: 将待处理编辑后退一步；不会向设备发送任何内容
+keyboard.canvas.redo: 重做 · Ctrl+Y
+keyboard.media_cluster.line: '%{label} · 按键 %{slot}'
+keyboard.hover.slot_line: 按键 %{slot} · %{label}
+keyboard.apply.no_layer: 未加载任何层：无法应用
+keyboard.apply.already: 所选按键已经是该值；草稿未发生变化
+keyboard.apply.already_short: 这些按键已经是该值；草稿未发生变化
+keyboard.apply.received: '%{count} 个按键在草稿中接收了 %{label}（未发送任何内容）'
+keyboard.reset_note_prefix: 恢复按键：%{text}
+keyboard.inventory.unverified: 未验证
+keyboard.inventory.keymap_title_debug: 完整键位映射（批量 0x0A，80 页）
+keyboard.inventory.keymap_title: 完整键位映射（所有层）
+keyboard.inventory.keymap_note: 应用备份中的 keymap_layers 区域
+keyboard.inventory.light_title_debug: 灯光（LEDPARAM）
+keyboard.inventory.light_title: 灯光
+keyboard.inventory.light_note: 此 GUI 中没有已验证的路径
+keyboard.inventory.macro_title_debug: 宏（SET_MACRO 0x0B，每个槽位 5 页）
+keyboard.inventory.macro_title: 宏
+keyboard.inventory.macro_note_debug: 宏标签页；只有在显示帧的确认后才会保存
+keyboard.inventory.macro_note: 宏标签页；只有在发送前确认才会保存
+keyboard.inventory.settings_title: 键盘配置与鼠标设置
+keyboard.inventory.settings_note_debug: 设置和鼠标标签页；每次写入一个帧，对话框中显示十六进制
+keyboard.inventory.settings_note: 设置和鼠标标签页；每次写入都需要确认
+keyboard.inventory.apply_backup: 应用备份中的键位映射…
+keyboard.inventory.read_backup_first: 请先在备份标签页读取一个备份以选择文件
+keyboard.inventory.open_macro: 打开宏标签页
+keyboard.inventory.open_settings: 打开设置标签页
+keyboard.inventory.open_mouse: 打开鼠标标签页
+keyboard.inventory.unavailable: 此 GUI 中不可用
+editor.combo.picker_full: 'combo al就绪 has 3 按键: 移除 one to 更改 it'
+editor.combo.picker_not_hid: 此按键 carries 不 HID usage; a combo 仅 takes 0x04..=0xE7
+editor.combo.picker_remove: 点击 to 移除 来自combo
+editor.combo.picker_add: 点击 to 添加 to combo
+editor.dks.title: Four-function DKS
+editor.dks.subtitle_debug: '16-byte magnetic table: four thresh旧s和four 操作'
+editor.dks.subtitle: four thresh旧s和four 操作
+editor.dks.entry_label: 条目
+editor.dks.vendor_default_button: Vendor 默认 (1.6 / 3.0 / 3.0 / 1.6)
+editor.dks.range_note: codec refuses overlap (make1>make2, break2>break1)和missing coverage (break2>make1, make2>break1); range is %{min}..=%{max} mm in %{step} mm 步骤
+editor.dks.action_label: 操作 %{level}
+editor.dks.no_action: 不 操作
+editor.dks.unknown_code: code 不 in table
+editor.dks.refused: 'DKS refused: %{error}'
+editor.advanced.kind.dks: DKS (tap + h旧)
+editor.advanced.kind.mt: MT (h旧/tap)
+editor.advanced.kind.tgl: TGL (层 switch)
+editor.advanced.kind.fn_lock: Fn Lock
+editor.advanced.kind.restore_key: Restore 按键
+editor.advanced.kind.system_key: System 按键
+editor.advanced.kind.extended: Extended (extended HID)
+editor.advanced.hint.system: System Power, System Sleep, System Wake or 0x81
+editor.advanced.hint.extended: HID usage (A, 标签页…) or byte 0x04-0xE7
+editor.advanced.hint.default: catalog 名称 (A, Fn, Volume 上) or byte 0x01-0xE7
+editor.advanced.layer_label: 层 (0-3)
+editor.advanced.target_label: target (catalog 按键code)
+editor.advanced.time_label: time (10-1000 ms, 步骤 10)
+editor.advanced.err_layer_range: 层 %{value} outside %{min}-%{max}
+editor.advanced.err_time_range: time %{value} ms outside %{min}-{max} ms
+editor.advanced.err_time_step: time %{value} ms is 不 a multiple of %{step} ms
+editor.advanced.err_empty_target: 请输入目标：目录名称（A、Fn、System Power）或十六进制字节（0x41）
+editor.advanced.err_unknown_target: target `{名称}` is 不 in %{count} catalog 条目和is 不 a 0x01-0xE7 byte
+editor.advanced.err_unrepresentable: 按键code `{名称}` does 不 fit a 1-byte target (combo, 16-bit consumer or 鼠标)
+editor.advanced.err_target_range: 'target %{value} outside %{field}: %{range}'
+editor.advanced.err_codec: 编解码器拒绝了该按键：%{reason}
+editor.advanced.short_fallback: 高级 %{b0} %{b1} %{b2} %{b3}
+editor.advanced.full_label: '%{label} (code %{b0} %{b1} %{b2} %{b3})'
+editor.advanced.describe_dks: DKS 层 %{layer}, target %{target}, %{window} ms
+editor.advanced.describe_mt: MT 层 %{layer}, target %{target}, %{hold} ms
+editor.advanced.describe_tgl: TGL 层 %{layer}
+usage.transparent: transparent
+usage.group.special: Special
+usage.group.letters: Letters
+usage.group.digits: Digits
+usage.group.symbols: Symbols
+usage.group.navigation: Navigation
+usage.group.editing: 编辑ing
+usage.group.system: System
+usage.group.modifiers: Modifiers
+usage.group.function: Function
+usage.group.arrows: Arrows
+usage.group.keypad: Numeric 按键pad
+usage.group.keypad_extended: Extended numeric 按键pad
+usage.group.international: International 键盘
+usage.group.locks: Locks
+usage.group.media: Media
+usage.group.browser: 浏览r
+usage.group.applications: Applications
+usage.keypad_label: 按键pad %{label}
+usage.arrow_right: 右
+usage.arrow_left: 左
+usage.arrow_down: 下
+usage.arrow_up: 上
+usage.mute: Mute
+usage.next_track: 下一步 track
+usage.prev_track: 上一步 track
+usage.full_hid: '%{short} (HID %{usage})'
+usage.full_consumer: '%{short} (consumer %{usage})'
+usage.full_keycode: '%{name} (code %{b0} %{b1} %{b2} %{b3})'
+usage.full_macro: 宏 %{index} — %{mode} (槽位 09 %{tag} %{byte1} %{byte2} %{byte3})
+usage.full_combo: 'combo of %{len} 按键: %{short} (槽位 00 %{b1} %{b2} %{b3})'
+usage.mouse_button: '鼠标 #%{button}'
+usage.slot_macro: 宏 %{index} (%{mode})
+usage.slot_snapkey: Snap按键 gro上 %{number}, 按键 %{keycode}
+usage.slot_mds: MDS gro上 %{number}, 按键 %{keycode}
+usage.slot_raw: raw %{b0} %{b1} %{b2} %{b3}
+picker.profile_up: 配置 +
+picker.profile_down: 配置 −
+picker.profile_cycle: 配置 (cycle)
+picker.category.hid: HID
+picker.category.system: system
+picker.category.consumer: consumer
+picker.category.mouse: 鼠标
+picker.category.firmware: 固件
+picker.error.unknown_name: 按键code `{名称}` is 不 in %{count} catalog 条目
+picker.error.unknown_tag: '未知 tag: 不 category takes it'
+picker.error.out_of_range: 'code [%{b0} %{b1} %{b2} %{b3}] refused: %{reason}. Tag %{tag} range: %{range}'
+picker.error.unknown_value: 表码 %{value} 不在目录中
+picker.error.codec: 编解码器拒绝了该键码：%{reason}
+perkey.tool.brush: Brush
+perkey.tool.eraser: Eraser
+perkey.frame.slot_counter: 层 %{layer} · %{filled} of %{total} 槽位
+perkey.restore.empty: 'art不 帧 at 全部: 未加载任何内容'
+perkey.restore.too_many_frames: '%{count} 帧: 编辑or h旧s at most %{max}; 未加载任何内容'
+perkey.restore.delay_out: '帧 %{index}: 延迟 %{delay} ms outside %{min}..=%{max}; 未加载任何内容'
+perkey.restore.layers_out: '帧 %{index}: %{count} 层(s), 编辑or takes 1..=%{max}; 未加载任何内容'
+perkey.restore.cells_out: '帧 %{index} 层 %{layer}: %{count} cells, grid has %{total}; 未加载任何内容'
+perkey.plan.no_panel: 'detected 设备 does 不 publish a 屏幕: 未生成任何内容,和不 geometry was invented'
+perkey.plan.describe: per-按键 编辑or · %{count} 帧(s) · measured HE65 V2 grid
+perkey.layer.no_led_reason: 此按键在实测的 HE65 V2 表中没有 LED；由于没有实测索引，它将保持效果颜色且不可编辑
+perkey.layer.err_no_keys: 未绘制任何按键：请先点击一个按键并选择颜色，然后再生成方案
+perkey.layer.err_base_missing: 设备层尚未读取：否则其余 375 字节将被凭空生成，因此写入前请先读取该层
+perkey.layer.err_wrong_base: '读取 has %{found} bytes, 层 has %{expected}: 未生成任何内容'
+perkey.layer.err_unknown_slot: LED %{slot} 不在实测的 HE65 V2 表中：未向其写入任何字节
+perkey.layer.err_codec: 编解码器拒绝了该层：%{error}
+perkey.layer.changed_line: '%{count} 按键(s) · %{names}'
+perkey.layer.describe: 逐键层 · %{changed} · %{pages} 页，共 %{bytes} 字节 · 最后一页包含 %{last}
+magnetic.field.travel: actuation point (travel)
+magnetic.field.lift: release point (lift)
+magnetic.field.rt_press: RT press
+magnetic.field.rt_lift: RT lift
+magnetic.field.dead_zone: dead zone
+magnetic.field.dynamic: dynamic travel 开始
+magnetic.field.top_dead_zone: 上per dead zone
+magnetic.field_short.travel: actuation
+magnetic.field_short.lift: release
+magnetic.field_short.rt_press: RT press
+magnetic.field_short.rt_lift: RT lift
+magnetic.field_short.dead_zone: dead zone
+magnetic.field_short.dynamic: dynamic
+magnetic.field_short.top_dead_zone: 上per dead
+magnetic.table.sel: sel.
+magnetic.table.key: 按键
+magnetic.table.read: 读取
+magnetic.key_at: 按键 %{index}
+magnetic.bulk.skipped_suffix: ({次数}不 值, 不 读取, preserved)
+magnetic.range.not_number: '%{field}: %{value} is 不 a millimetre number'
+magnetic.range.travel_out: '%{field}：%{value} mm 超出 0.10..=3.30 mm 范围或不符合 0.005 步进：%{error}'
+magnetic.range.out: '%{field}: %{value} mm is outside %{range} mm'
+magnetic.cell.outside_block: 按键 %{index} outside 128-槽位 block
+magnetic.custom_mode_required: 'switch to 自定义 模式 之前 编辑ing 逐键: Comfort/Game/Sensitive p重置s 写入 whole block和编辑 would be lost'
+magnetic.mode.current_other: '%{required} (当前 模式: %{mode}); %{required}'
+magnetic.mode.read_first: 读取 or 应用 sensitivity 模式 之前 编辑ing 逐键; %{required}
+magnetic.gate.no_reading: 读取 magnetic block (0xE5) 之前 building a plan:不 读取 there is 不 base
+magnetic.gate.no_fields: 读取 brought 不 magnetic field;不 base there is 不 plan
+magnetic.gate.other_board: 正在读取 on 屏幕 is 来自a不her 设备 or 配置; 读取 again
+magnetic.gate.no_edits: 编辑 at least one 按键 之前 reviewing
+magnetic.gate.busy: wait for 当前 work to 完成
+magnetic.base.board: 读取 来自设备 (0xE5, 此session)
+magnetic.base.fixture: local 示例 (fixture) — never 写入
+magnetic.plan.frame_unknown_field: 帧 of sub %{sub} belongs to 不 field of plan; refused
+magnetic.plan.frame_field_not_draft: 帧 of field %{field} was 不 in draft; refused
+magnetic.plan.collateral_refused: plan would 更改 按键 %{key} in field %{field}, outside draft; refused instead of 正在写入 over 读取
+magnetic.plan.changed_line: 'sub %{sub} · 页面 %{page}: %{hex}'
+magnetic.plan.no_fields_board: 设备 returned 不 magnetic field; there is 没有任何内容 to 写入
+magnetic.plan.fixture_not_board: 'local 示例: 此读取 is 不 来自设备, so it does 不 become a 写入'
+magnetic.plan.other_profile: 读取 is 来自a不her 配置; 读取 again 之前 正在写入
+magnetic.plan.field_missing_base: 读取 did 不 bring field %{field};不 base forfield there is 不 plan
+magnetic.plan.nothing_changed: 没有任何内容 changed since 读取; there is 不 帧 to build
+magnetic.plan.unread_key: 按键 %{index} was 不 读取 (已发送inel 0xFFFF/0x0000)和draft has 不 raw 值 to re发送; 未写入任何内容 instead of 正在写入 0
+magnetic.plan.no_frames: codec produced 不 帧; 没有任何内容 to 写入
+magnetic.plan.model_title: '%{model} — magnetic switches'
+magnetic.plan.model_name: '%{pair} · %{slots} 槽位 · %{step} mm'
+magnetic.compare.cell_diff: '%{key} %{field}: expected %{want}, 读取 %{have}'
+magnetic.compare.collateral_key: 按键 %{key} (%{fields})
+magnetic.compare.more_keys: +%{count} 按键(s)
+magnetic.compare.collateral_fail: '失败: %{count} 按键(s) outside plan changed on 读取-返回: %{list}'
+magnetic.reread.no_fields: re-读取 returned 不 field (%{reasons})
+magnetic.compare.expected_text: '%{count} 按键(s) at plan 值 (%{fields})和rest intact'
+magnetic.backup.missing_region: 返回上 %{path} has 不 magnetic region; 未发送任何内容
+magnetic.backup.capture_failed: magnetic block capture 失败 (%{reason}); 未发送任何内容
+magnetic.backup.reason_unknown: 不 reason given
+magnetic.backup.too_small: magnetic block capture has %{bytes} bytes, block needs %{expected}; 未发送任何内容
+magnetic.confirm.send_frames: 发送 %{pages} 帧
+magnetic.confirm.row_board: 设备
+magnetic.confirm.row_profile: 配置
+magnetic.confirm.row_base: 基础
+magnetic.confirm.row_keys: 按键
+magnetic.confirm.row_fields: fields
+magnetic.confirm.row_total: 总计
+magnetic.confirm.row_backup_before: 返回上 之前 正在发送
+magnetic.confirm.total_line: '%{pages} 页面(s) of 64 B · %{changed} changed in block'
+magnetic.confirm.frame_caption: 'changed 页面 — exact 帧, header [0x65, sub, 1, 页面, last, 0, 0, ck]:'
+magnetic.confirm.hint: region 返回上 之前 first 帧 · 10 ms between 页面 · 0xE5 re-读取 (4 页面 per field)和comparison
+magnetic.confirm.capture_note: If magnetic block capture fails, 不会发送任何内容.
+magnetic.confirm.unverified: '未在硬件上验证: magnetic 写入 (0x65) was never proven on 此设备. A wrong 值 更改 actuation point of every 按键 in 已发送 field.'
+magnetic.confirm.dry_note: 'dry-run on: 不 magnetic 页面 将 be 已发送'
+magnetic.read.not_gen2_keyboard: 此设备 is 不 a gen2 键盘; 此GUI's magnetic block speaks 0xE5
+magnetic.read.demo_note: 'magnetic switches: local 示例 (fixture), 不 HID was 打开ed; every 写入 here is dry-run'
+magnetic.read.other_family: 此设备 speaks a不her family; 此GUI's 0xE5 block builds gen2 request
+magnetic.job.reading: 正在读取 magnetic block (最多 7 fields, 4 页面 of 0xE5 each)
+magnetic.confirm.read_first: 读取 magnetic block 之前 正在写入
+magnetic.confirm.stale_reading: magnetic 正在读取 on 屏幕 is 来自a不her 设备 or 配置; 读取 again
+magnetic.confirm.nothing_edited: '没有任何内容 编辑ed: draft does 不 exist'
+magnetic.confirm.cannot_write: 'can不 写入: %{error}'
+magnetic.restore.outside_layer: 按键 %{slot} outside 层; 没有任何内容 was marked
+magnetic.restore.applied: '按键 %{slot}: Restore 已应用 to 键盘 draft; 确认 there to 发送 (未发送任何内容 否w)'
+magnetic.job.sending: 正在发送 magnetic block
+magnetic.simulated_notice: magnetic block plan built
+magnetic.board.not_gen2: 此设备 resolves as %{model} (%{family}), 不 as a gen2 键盘; 0xE5 block is 不 添加ressed to it
+magnetic.board.other_family: 设备 speaks %{family}; 此GUI's magnetic block builds gen2 request (0xE5sub和页面)和there is 不 proven 帧 for 此family
+magnetic.reading.discarded: 'magnetic 正在读取 discarded: 设备 or 配置 changed; 读取 again'
+magnetic.title.actuation_per_key: 触发点 逐键
+magnetic.intro_debug: 0xE5 每个字段读取四页；0x65 写入五页。线路值为 mm × 100（0.01 mm 步进）。
+magnetic.intro: 触发行程以毫米为单位调整，精度为 0.01 mm；读取和写入都会要求重新读取每个字段。
+magnetic.read.button: 从设备读取
+magnetic.read.demo_tooltip: 'demo 模式: 值 below are a local 示例,无设备 已连接'
+magnetic.read.busy_tooltip: a 读取 is al就绪 进行中
+magnetic.pill.fixture: local 示例
+magnetic.pill.from_board: 读取 来自设备
+magnetic.pill.not_read: 不 读取
+magnetic.pill.no_advanced: '高级 off: 模拟 仅'
+magnetic.empty.note: '没有任何内容 读取 yet: 点击 "从设备读取" to 读取 magnetic block (0xE5). 不 值 is shown 之前.'
+magnetic.review.button: Review 写入…
+magnetic.reason_prefix: 'reason: %{reason}'
+magnetic.refused_prefix: refused · %{reason}
+magnetic.empty.no_fields_board: 本次会话中设备未返回任何磁轴字段：0xE5 块返回为空或回显。没有实测值时，此页面不提供写入。
+magnetic.selector.field_label: 字段
+magnetic.bulk.value_label: 值 for 已选择 按键
+magnetic.bulk.apply_counted: 应用 to %{count} 已选择
+magnetic.bulk.need_one: select at least one 按键 in list below
+magnetic.bulk.outside_layer: 按键 %{slot} outside 层; 没有任何内容 编辑ed
+magnetic.bulk.applied_line: '%{field}: %{count} 按键(s)%{value} in draft%{skipped}'
+magnetic.bulk.all128: 全部 128
+magnetic.bulk.all128_hover: applies 值 to every 槽位 of block, including those 65% block does 不 draw
+magnetic.bulk.none_button: 无
+magnetic.bulk.with_value_button: 开ly thosea 值
+magnetic.guard.note: '高级-按键 guard: 读取 按键 map (键盘 tab) 之前 编辑ing travel; 无 层, DKS/MT/TGL/Snap按键/MDS can不 be t旧 apart和编辑 is refused'
+magnetic.strip.dead_zone: 死区 (0 to 1 mm)
+magnetic.strip.range: '%{field} (%{min} to %{max} mm)'
+magnetic.strip.label: '%{range} — drag; 值 enters draft 仅 on 应用'
+magnetic.table.sort_hover: sorts by 此column; 按键不 值 stay last
+magnetic.table.read_hover: 值 读取 来自设备 for field being 编辑ed; draft is in columns to 左
+magnetic.table.no_value: 不 值
+magnetic.guard.refused_title: 'Travel 编辑 refused: 按键 h旧s DKS/MT/TGL/Snap按键/MDS (vendor asks to restore first)'
+magnetic.guard.restore_button: '%{label} (按键 %{slot})'
+magnetic.guard.restore_hover: marks 按键 for restoration in 键盘 draft; 正在发送 still goes through 确认 there
+magnetic.export.label: '导出 what was 读取 (只读):'
+magnetic.export.path_hint: .csv 文件 (创建s a 新建 文件)
+magnetic.export.button: 导出 CSV
+magnetic.export.hover: 写入 读取 值, 不 draft; never over写入 a 文件
+magnetic.export.saved: 'CSV written: %{path} ({bytes} bytes, 只读)'
+magnetic.export.refused: 'CSV refused: %{error}'
+magnetic.draft.clean: draft equal to 读取
+magnetic.draft.dirty_line: '%{count} 按键(s) changed in draft · %{fields} field(s)'
+magnetic.draft.discard_button: 放弃更改
+magnetic.draft.discarded_note: magnetic 更改 discarded
+magnetic.draft.dks_note: Four-function DKS 已更新 in draft (不 帧 已发送)
+magnetic.honest.title: Magnetic 切换es
+magnetic.honest.pill: 不 写入 on 此设备
+magnetic.honest.note: 没有任何内容 on 此页面 写入 to 设备; 不 magnetic 帧 is built for 此family.
+magnetic.outcome.last_line: last magnetic 写入 · %{keys} 按键(s) · %{pages} 页面(s)
+magnetic.outcome.simulated: 'dry-run: 未发送任何内容; these are 页面would go out'
+magnetic.outcome.landed: '读取-返回 matches: %{sent} 页面(s) 已发送, re-读取 block h旧s plan 值'
+magnetic.outcome.mismatch_title: 回读结果不一致
+magnetic.outcome.expected_line: expected %{expected} · 读取 %{got}
+magnetic.outcome.cancelled: 已取消; 没有任何内容 was 确认ed
+magnetic.outcome.failed: '失败: %{error}'
+magnetic.live.summary: '%{part}: %{count} tap(s) · %{min}–%{max} ms (mean %{mean} ms) · distance in mm can不 be derived 来自evdev (kernel delivers 按钮, 不 analog depth)'
+magnetic.live.summary_none: '%{part}: 不 tap measured yet · evdev 仅 delivers 按钮 bit; analog depth comes 来自magnetic block 读取, 不 此flow'
+magnetic.live.button_left: 左 按钮
+magnetic.live.button_right: 右 按钮
+magnetic.live.button_generic: 按钮
+magnetic.wizard.left: 1/2 · press 左 按钮 to bottom和h旧
+magnetic.wizard.right: 2/2 · press 右 按钮 to bottom和h旧
+magnetic.wizard.done: both 按钮 went to bottom; 未发送任何内容
+magnetic.wizard.line: '%{step} · %{progress}/2 按钮 · local dot (灯光s on h旧ing %{ms} ms; vendor indicator is 不 读取) · 不会发送任何内容 by 此wizard'
+magnetic.live.no_evdev_node: 不 鼠标 evdev 否de for %{pair}; 连接 鼠标
+magnetic.status.tone_error: 错误
+magnetic.status.tone_warning: 警告
+magnetic.status.tone_info: info
+magnetic.status.action_refused: 未发送任何内容; fix 值和build plan again
+magnetic.status.action_transport: block did 不 更改 until re-读取 确认s it; re-读取 之前 重试ing
+magnetic.status.action_undecodable: do 不 次数 it as written; re-读取 block to see what 设备 h旧s
+magnetic.status.message: '%{tone} (%{vendor}) — %{cause}. %{action}.'
+magnetic.status.mismatch_cause: expected %{expected}, 读取 %{got}
+magnetic.status.cancelled: 已取消; 没有任何内容 was 确认ed
+usage.full_transparent: transparent (00 00 00 00)
+editor.combo_choice.single: 'single 按键: usage %{usage} (vendor does 不 build a 1-按键 combo)'
+editor.combo_choice.combo: 'combo of %{count} 按键: [00, %{b1}, %{b2}, %{b3}]'
+light.brightness_name.dark: Dark
+light.brightness_name.low: 低
+light.brightness_name.medium: 中
+light.brightness_name.high: 高
+light.brightness_name.bright: B右
+light.brightness_name.out_of_scale: out of 缩放
+effect.name.off: 关闭
+effect.name.always_on: 静态
+effect.name.breathing: 呼吸
+effect.name.spectrum_cycle: 光谱
+effect.name.wave: 波浪
+effect.name.ripple: 涟漪
+effect.name.starlight: Star灯光
+effect.name.stream: Stream
+effect.name.shadow: 按键 shadow
+effect.name.mountain_wave: 层
+effect.name.sine_wave: Sine wave
+effect.name.color_spring: Spring
+effect.name.flower_wave: Neon
+effect.name.custom: User figure
+effect.name.kill_two_birds: Radiant
+effect.name.circle_wave: 循环
+effect.name.colorful_cross: Colour grid
+effect.name.snow_fall: S否w
+effect.name.meteor: Meteor
+effect.name.traceless_snowstep: Silent s否w
+effect.name.music_follow_3: Music follow 3
+effect.name.light_shadow: 灯光 shadow
+effect.name.music_follow_2: Music follow 2
+effect.name.train: Train
+effect.name.endless: Endless
+effect.name.user_color: User colour
+light.preview.label: sample · %{mode} · 速度 %{speed}/%{speed_max} · 亮度 %{brightness}/%{brightness_max}
+light.preview.unknown_mode: 未知 模式
+light.preview.note: strip shows colour和速度 on a sample; per-按键 预览 depends on 按键→LED map, which registry does 不 publish — so 动画 is 不 drawn over 按键 geometry
+light.preview.geometry_model: '预览 over 型号 geometry: %{model} (%{count} 按键, canvas %{width}×%{height})'
+light.preview.geometry_none: '不 extracted geometry for 此索引: fixed HE65 V2 grid (66 按键) stays,此不e'
+light.atmosphere.mapped: atmosphere 效果 mapped to %{key} (%{id})
+light.atmosphere.none: '“Ultimate 灯光 Atmosphere” is vendor marketing 复制, 不 an 效果 identity: 全部 26 in codec are 灯光*和无 is an atmosphere — 屏幕 does 不 invent 模式'
+light.section.effect_grid: 灯光 效果
+light.section.color_brightness: Colour和亮度
+light.section.key_color: 按键 colour
+light.section.restore_default: 恢复默认值
+light.ai.disabled_note: coming soon
+light.ai.reason: vendor has an AI (测试版) 效果 generator in its app; 此GUI has 不 generator — badge generates 没有任何内容和is 仅 a reference to original
+light.ai.hover: '%{note} — %{reason}'
+light.restore.refusal: '恢复默认值 has 不 published command: official app 写入 one 效果 at a time和不 capture brought a 灯光 重置 帧. 未发送任何内容.'
+light.layer.hw_warning: 'per-按键 层 正在写入 is codec 帧, but it has 不 been 读取 返回 on 此设备 yet: treat it as 不 确认ed in 硬件'
+light.layer.echo_reason: 设备 does 不 answer per-按键 层 读取; 帧 comes 返回 as an echo
+light.layer.unavailable_firmware: 不可用 on 此固件
+light.layer.state_unread: 不 读取 yet 此session
+light.layer.state_read: 读取 此session
+light.layer.state_unavailable_session: 不可用 此session
+light.layer.line_unread: 读取 层 之前 plan
+light.layer.line_read: '层 读取: per-按键 编辑or和plan are 活动'
+light.layer.line_state_reason: '%{state} · %{reason}'
+light.layer.refusal_unread: '读取 层 之前 plan: other 375 bytes would be invented'
+light.layer.refusal_echo: '%{state}: %{reason}; 未发送任何内容'
+light.layer.refusal_failed: 'per-按键 层 读取 失败 此session: %{reason}'
+light.layer.paint_notice_echo: '%{state} · %{reason}; 键盘 shows 效果 wash'
+light.layer.paint_notice_other: '%{line}; 不 按键 can be painted 否w'
+light.cell.no_wire_id: '%{effect} has 不 wire id on 此family; 已禁用, never remapped'
+light.cell.id_not_in_table: '%{effect} (id %{id}) does 不 exist in %{family} table (ids %{range}); 已禁用, never remapped'
+light.cell.not_codec_identity: '"%{vendor}" is 不 a codec identity; 按钮 stays 已禁用 instead of inventing a 模式'
+light.cell.unavailable_board: '%{vendor}: 不可用 on 此设备'
+light.tab.light: 灯光
+light.tab.edit: 灯光 编辑
+light.tab.works: 我的作品
+light.tab.hint_light: 效果, 亮度, 速度, 模式和colour
+light.tab.hint_edit: '高级 选项: option, flags, side 灯光和power 保存'
+light.tab.hint_works: 效果 已保存 to disk
+light.playback.default: 默认
+light.playback.label: 播放返回 模式
+light.playback.refused: 'option %{option} refused: %{error}'
+light.field.effect: 效果
+light.field.speed: 速度
+light.field.brightness: 亮度
+light.field.option: option
+light.error.family_unsupported: '设备 speaks %{family}, 不 gen2/yc500: 灯光 0x07 belongs to ROYUAN family'
+light.error.field_range: '%{field}: %{value} above maximum %{max}; 未生成任何内容'
+light.error.codec_refused: 'codec refused 帧: %{error}'
+light.error.effect_refused: 效果 %{id} does 不 exist in %{family} table (ids %{allowed}); 模式 was neither invented 否r remapped
+light.error.sled_refused: side 灯光 %{effect} does 不 exist in %{family} table; 不 id was invented
+light.error.sled_id_refused: side 灯光 id %{id} does 不 exist in %{family} table (ids %{allowed}); 不 id was invented
+light.error.sled_brightness_range: 'side-灯光 亮度 %{value} is outside 此设备''s register range (%{model}: %{min}..=%{max}); 未生成任何内容'
+light.error.power_save_read_only: '%{family} 上的省电模式为只读（GET_LEDONOFF 0x%{opcode}）：厂商未在此处实现 setter，因此不提供写入控制'
+light.error.power_save_base_missing: 写入省电模式前请先读取 KB option 块（0x86）：写入会保留其他所有位，如果没有先读取，这些位就会被凭空编造
+light.error.no_engine_path: '%{operation} (0x%{opcode}) 在此 GUI 中没有路由：计划已生成，但未发送任何帧 — 当前已验证的写入方式是 `epomaker lighting VID PID --set ... --yes`'
+light.error.no_read_path: 此 GUI 在会话中没有 0x%{opcode} 的读取路由：当前状态保持未知；读取可用 `epomaker lighting VID PID --get`
+light.error.key_selection_empty: '不 按键 已选择: pick at least one on grid'
+light.error.key_count_range: '%{value} 按键(s) 已选择, but grid has %{max}; select at most %{max}'
+light.plan.mode_out_of_table: '%{mode} (模式 不 in table)'
+light.plan.describe: 效果 %{effect}, 速度 %{speed}/4, 亮度 level %{level}/4 (%{level_name}), wire byte %{byte}, colour %{colour}, flags %{flags}
+light.confirm.simulate: Simulate (不会发送任何内容)
+light.confirm.send_frame: 发送 1 帧
+light.confirm.send_pages: 发送 7 页面
+light.confirm.dry_frame_note: dry-run 已开启：此帧不会发送
+light.row.board: 设备
+light.row.keys: 按键
+light.row.layer: 层
+light.row.pages: 页面
+light.row.effect: 效果
+light.row.speed: 速度
+light.row.brightness: 亮度
+light.row.colour: colour
+light.row.flags: flags
+light.row.before: 之前
+light.row.family: family
+light.row.wire_id: wire id
+light.row.dazzle: dazzle
+light.row.power_save: 省电模式
+light.row.preserved_bits: preserved bits
+light.confirm.layer_title: per-按键 层 · %{model}
+light.confirm.layer_bytes: '%{count} bytes'
+light.confirm.pages_of: '%{pages} of %{total} bytes, last%{last}'
+light.confirm.layer_frame_caption: 'first SAVE_CUSTOM_LAYER 页面 — [0C, 层, 0x80, 01, 页面, 0, 0, ck] + 56 bytes:'
+light.confirm.layer_hint: 层 is re-读取 (0x8C) 之前和之后 by 写入flow · 不 other 页面
+light.confirm.layer_warning: '不 verified in 硬件: 页面 come 来自codec (per_按键, 0x0C), 不 来自a capture on 此设备; 确认 发送 through 写入flow和re-读取 层.'
+light.confirm.dry_pages_note: dry-run 已开启：这些页面不会发送
+light.confirm.dry_pages_simulate_note: Simulate 仅 draws seven 页面; 没有任何内容 leaves process.
+light.colour.palette_hover: colour %{index} of LEDPARAM palette (flags %{index})
+light.sled.describe: side 灯光 %{key} (%{en}), 速度 %{speed}, 亮度 %{brightness}, option %{option}, %{mode}, colour %{colour}
+light.sled.dazzle: dazzle
+light.sled.fixed_colour: fixed colour
+light.verdict.simulated: 已模拟 (不 帧 已发送)
+light.verdict.verified: 已发送; 读取-返回 matches
+light.verdict.unverified: 已发送; 不 读取-返回
+light.verdict.mismatch: 已发送; 读取-返回 does 不 match — expected %{expected}, 读取 %{got}
+light.verdict.verified_triple: 已发送; 读取-返回 matches triple by triple
+light.verdict.unverified_second_read: 已发送; 设备 did 不 answer second 读取
+light.layer_reading.describe: '层 读取: %{keys} triples · %{painted}colour · %{bytes} bytes'
+light.power_save.describe: 省电模式 %{state}（SET_KBOPTION 0x06，第 4 字节；其他位来自读取结果）
+light.state.on: true
+light.state.off: false
+light.state.yes: 是
+light.state.no: 否
+light.power_save.enable: 开启
+light.power_save.disable: 关闭
+light.power_save.lock: 省电模式已启用：设备会进入节能状态，可能不响应灯光写入；编辑将被锁定，直到你退出该模式（读取仍然可用）
+light.board.none_selected_hint: '无设备 已选择: pick a 设备 in panel'
+light.board.family_unsupported_clean: 此设备不属于 ROYUAN 系列：此处不会构建灯光配置。
+light.key.selected_hint: '按键 %{key} 已选择: pick colour in 灯光 编辑 tab'
+light.key.led_hover: '%{label} · LED %{slot}%{suffix}'
+light.key.own_colour_suffix: · own colour
+light.colour.label: Colour
+light.colour.menu: Colour…
+light.colour.shining: 闪耀
+light.colour.custom: 自定义 颜色
+light.slider.brightness: 亮度
+light.slider.speed: 速度
+light.slider.dark: 暗
+light.slider.bright: B右
+light.slider.slow: 慢
+light.slider.fast: 快
+light.key_editor.read_board: 从设备读取
+light.key_editor.read_needs_board: 0x8C 读取 needs a 已选择 设备
+light.key_editor.confirm_key_colour: 确认 按键 colour
+light.key_editor.confirm_hint: builds 7 层 页面和打开s dialog; 没有任何内容 goes out 之前 确认ation
+light.key_editor.selected_line: '%{label} · LED %{slot}'
+light.key_editor.clear: 清除
+light.key_editor.apply: 应用 to 按键
+light.key_editor.applied: colour 已应用 仅 to %{label}, in draft
+light.key_editor.led_out_of_table: 'LED %{slot} is 不 in measured table: 没有任何内容 was painted'
+light.key_editor.click_hint: 点击 a 按键 on 键盘 to paint justone
+light.last_send: 'last 发送: %{outcome}'
+light.footer.need_royuan_board: 'select a ROYUAN family 设备: 0x07 帧 is 不 built 无 one'
+light.footer.opens_dialog: 打开s dialogexact 帧; 不会发送任何内容 之前 确认ation
+light.footer.preview_dry: '预览: 不会发送任何内容; colour on 键盘 is 效果 wash'
+light.footer.preview_live: colour on 键盘 is 效果 wash; 不会发送任何内容 之前 确认
+light.edit.effect_card_title: 效果 (codec table)
+light.edit.effect_card_subtitle: includes identities vendor grid does 不 show
+light.edit.effect_selected: '%{label} · %{key} · id %{id}'
+light.edit.mode_not_in_family: '模式 %{mode} does 不 exist on %{family}: plan 将 refuse until you pick an id 来自table'
+light.edit.mode_not_in_grid: 此id is 不 in vendor's 20-按钮 grid; it stays accessible here instead of being 隐藏
+light.edit.advanced_title: 高级
+light.edit.option_field: option 0..15
+light.edit.shining_switch_clean: Shining (使用 its own colour table)
+light.edit.no_board_clean: These 选项 need a compatible 设备 已选择; 无 one, 没有任何内容 is built.
+light.edit.key_section_subtitle: 读取 来自设备; 无 a 成功ful 读取 编辑or stays 已禁用reason
+light.sled.title: Side 灯光
+light.sled.speed_label: 速度 (literal, 不 in版本)
+light.sled.brightness_label: 亮度 (%{min}–%{max})
+light.sled.step_speed_down: − 速度
+light.sled.step_speed_up: + 速度
+light.sled.step_colour_down: − colour
+light.sled.step_colour_up: + colour
+light.sled.step_option_down: − option
+light.sled.step_option_up: + option
+light.sled.dazzle_switch: dazzle (own colour table)
+light.sled.read: 读取 side 灯光
+light.sled.plan_button: Build side-灯光 plan
+light.sled.reading_line: '读取: %{effect} · 速度 %{speed} · 亮度 %{brightness} · colour %{colour}'
+light.power_save: 省电模式
+light.power_save.read_state: 读取状态
+light.power_save.state_line: '%{state}%{suffix}'
+light.power_save.read_only_suffix: （只读）
+light.power_save.readonly_checkbox: 省电模式（只读）
+light.power_save.gen2_lock_extra: '%{lock}。此型号没有写入退出方式：gen2 未发布 setter，因此只有键盘上的物理按键才能让设备退出该模式。'
+light.power_save.exit_button: 退出该模式（关闭省电模式）
+light.power_save.read_before_write: 写入前请先读取当前状态
+light.power_save.read_first: 请先读取当前状态：写入会保留其他设置
+light.power_save.plan_button: 生成省电模式计划
+light.power_save.no_board: 无设备：不提供读取或写入
+light.works.name_label: 名称
+light.works.name_hint: e.g. 最小t wave
+light.works.note_label: 注意
+light.works.note_hint: optional
+light.works.save_new: 保存 as 新建
+light.works.refresh: 刷新 list
+light.works.folder: '文件夹: %{path} (新建 复制,hash)'
+light.works.empty: 尚未保存任何效果：在“灯光”标签页中配置效果，命名后保存。库不会覆盖现有文件。
+light.works.entry_line: '%{identity} · 速度 %{speed}/4 · 亮度 %{brightness}/4 (%{brightness_name}) · %{mode} · hash %{hash}'
+light.works.mode_shining: 闪耀（标志 8）
+light.works.mode_custom_colour: 自定义 colour (flag 7)
+light.works.apply: 应用
+light.works.rename: 重命名
+light.works.delete: 删除
+light.works.apply_needs_board: 应用ing needs a 设备 (identity becomes a wire id)
+light.works.new_name: 新建 名称
+light.works.renamed: re名称d to %{path}
+light.works.delete_confirm: 删除 “%{name}” 来自disk?
+light.works.delete_forever: 删除 for good
+light.works.deleted: “%{name}” 已删除
+light.works.save_no_board: '无设备 已选择: work stores codec identity; pick a 设备 to 保存'
+light.works.save_no_name: give work a 名称; 没有任何内容 was 已保存
+light.works.saved: 效果 已保存 to %{path}
+light.works.apply_no_board: '无设备: there is 不 wire id to 应用 work'
+light.works.apply_not_in_family: '%{effect} (id %{id}) does 不 exist in %{family} table; work was 不 已应用'
+light.works.applied: '"%{name}" 已应用 to form'
+light.exec.read_done: '灯光 读取: 模式 %{mode}'
+light.exec.demo_layer_read: 'demo 无 HID: per-按键 层 读取 needs a real 设备'
+light.exec.reading_layer: 正在读取 per-按键 层 (LOAD_CUSTOM_LAYER 0x8C)
+light.exec.demo_sled_read: 'demo 无 HID: 0x88 读取 needs a real 设备'
+light.exec.reading_sled: 正在读取 side 灯光 (GET_SLEDPARAM 0x88)
+light.exec.demo_power_save_read: 无 HID 的演示：读取省电模式需要真实设备
+light.exec.reading_power_save: 正在读取省电模式（0x86 / 0x85）
+light.exec.plan_light_mounted: 灯光 plan built (%{plan})
+light.exec.no_route_unexpected: SET_LEDPARAM 应 have 不 route in 此GUI
+light.exec.plan_layer_mounted: per-按键 层 plan built (%{plan})
+light.exec.sending_layer: 正在发送 per-按键 层 (SAVE_CUSTOM_LAYER 0x0C)
+light.exec.plan_sled_mounted: side-灯光 plan built (%{plan})
+light.exec.sending_sled: 正在发送 side 灯光 (SET_SLEDPARAM 0x08)
+light.exec.plan_power_save_mounted: 已生成省电模式计划（%{plan}）
+light.exec.sending_power_save: 正在发送省电模式（SET_KBOPTION 0x06）
+light.confirm.light_title: 灯光 · %{model}
+light.confirm.brightness_level_line: '%{name} (level %{level}, wire byte)'
+light.confirm.before_mode_line: 模式 %{mode} · 亮度 %{brightness}
+light.confirm.before_unread: 不 读取 in 此GUI (不 0x87 route)
+light.confirm.light_frame_caption: '帧 SET_LEDPARAM — [07, 模式, 速度, 亮度, (option<<4)|flags, R, G, B, ck8]:'
+light.confirm.light_hint: one 帧; 读取 返回 之前和之后 当 route exists · 不 按键map is 读取
+light.confirm.light_warning: 未在硬件上验证：该帧来自编解码器（led.rs，SET_LEDPARAM），而非此设备上的捕获。此 GUI 没有 0x07 写入路径：方案仅为模拟。
+light.confirm.light_note_dry: '预览: 不会发送任何内容 之前 确认. Simulate 仅 draws 帧.'
+light.confirm.light_note_live: '预览: 不会发送任何内容 之前 确认 — 此dialog shows exact 帧.'
+light.confirm.sled_title: side 灯光 · %{model}
+light.confirm.no_wire_id: 不 id on 此family
+light.confirm.sled_frame_caption: '帧 SET_SLEDPARAM — [08, 模式, 速度, 亮度, (option<<4)|flags, R, G, B, ck8]:'
+light.confirm.sled_hint: one 帧; 读取 返回 via GET_SLEDPARAM 0x88 当 there is a route
+light.confirm.sled_warning: '不 verified in 硬件: 帧 comes 来自codec (led.rs / SledParam), 不 来自a capture on 此设备.'
+light.confirm.simulate_frame_note: Simulate 仅 draws 帧; 没有任何内容 leaves process.
+light.confirm.power_save_title: 省电模式 · %{model}
+light.confirm.preserved_bits_line: byte2 %{byte2} · fn %{fn_hex} · channel %{channel}
+light.confirm.power_save_frame_caption: SET_KBOPTION 帧 — [06, 通道, bitfield, fn, 省电, 0, 0, ck8]：
+light.confirm.power_save_hint: 一个帧；通过 GET_KBOPTION 0x86 回读
+light.confirm.power_save_warning: 未在硬件上验证：该帧来自编解码器（kboption::encode_power_save），而非此设备上的捕获。
+light.grid.no_board_reason: '无设备 已选择: pick a 设备 to k否w id'
+light.effect.out_of_family: '%{id} · %{name} (outside 此family)'
+light.effect.out_of_table: '%{id} · 不 in table'
+effect.error.no_home: '缺少 XDG_DATA_HOME 或 HOME: I do 不 k否w where to store work; 没有任何内容 was 已保存'
+effect.error.create_dir: 'can不 创建 %{path}: %{error}'
+effect.error.already_exists: '%{path} al就绪 exists: library is 创建-仅; pick a不her 名称 (没有任何内容 was overwritten)'
+effect.error.write_failed: '失败 to 写入 %{path}: %{error}'
+effect.error.field_missing_or_not_number: '%{field} missing or 不 a number; work was 不 读取'
+effect.error.above_255: '%{field} above 255'
+effect.error.above_max: '%{field} %{value} above maximum %{max}; work was 不 读取'
+effect.error.rgb_not_list: rgb is 不 a [r,g,b] list
+effect.error.rgb_channels: rgb%{count} channels; contract is [r,g,b]
+effect.error.read_failed: 'can不 读取 %{path}: %{error}'
+effect.error.not_work_json: '%{path} is 不 a work JSON: %{error}'
+effect.error.root_not_object: '%{path}: root is 不 a JSON object'
+effect.error.schema_mismatch: '%{path}: schema %{schema}, 此版本 读取 %{expected}; 未加载任何内容'
+effect.error.hash_missing: '%{path}: hash missing or illegible'
+effect.error.hash_mismatch: '%{path}: hash %{stored} does 不 match content (%{computed}); 文件 was 编辑ed outside app和was 不 已加载'
+effect.error.effect_missing: '%{path}: 效果 missing; work was 不 读取'
+effect.error.effect_unknown: '%{path}: 效果 %{effect} is 不 a codec identity; work was 不 读取'
+effect.error.list_failed: 'can不 list %{path}: %{error}'
+effect.error.empty_name: '空 名称: work was 不 re名称d'
+effect.error.rename_failed: '失败 to re名称 %{path}: %{error}'
+effect.error.old_file_left: '%{path} 已保存，但旧文件仍然保留：%{error}'
+effect.error.delete_failed: 'can不 删除 %{path}: %{error}'
+effect.identity.with_id: '%{en} · %{key} · id %{id} (%{family})'
+effect.identity.without_id: '%{en} · %{key}'
+effect.default_name: work
+light.field.channel: channel
+common.canceled_nothing_confirmed: 已取消; 没有任何内容 was 确认ed
+common.failed: '失败: %{error}'
+common.no_board_selected: 无设备 已选择
+common.not_read: 不 读取
+common.off: false
+common.on: true
+common.read_from_board: 读取 来自设备
+confirm.after: 之后
+confirm.before: 之前
+confirm.board: 设备
+dpi.empty_clean: 型号's 默认 list came 返回 空; 没有任何内容 was 已应用
+dpi.none_invented: '%{reason}; 不 值 was invented'
+dpi.not_published_clean: 厂商重置会按型号默认值重写列表，而此配对的记录未发布该列表
+dpi.origin_default: 默认 × sensor 步骤
+dpi.origin_ranges_clean: 型号 步骤 range
+dpi.origin_record: 录制 × sensor 步骤
+dpi.reset_applied: 'DPI 重置: %{count} stage(s) 来自%{stages} (%{origin}) · 未发送任何内容'
+dpi.reset_declared: 'DPI 重置: %{reason}'
+dpi.reset_origin_clean: 型号 默认
+dpi.scope_describe: range %{min}..=%{max} · 步骤 at %{dpi} = %{step} (%{origin})
+dpi.stage_refused: '`默认DPI[%{index}]` = %{value} refused by sensor range/步骤 (%{error}); 没有任何内容 was 已应用'
+macro.add_key: 按键
+macro.add_menu: 添加 (添加 步骤)
+macro.advanced_view_title: 高级 view (宏 text)
+macro.apply_button: 应用
+macro.bind_button: 将此绑定应用到所选按键
+macro.bind_disabled_hover: select 按键 on 键盘 tab first
+macro.bind_done_clean: 按键 %{slot} 已接收 binding to 宏 %{index} in %{mode} 模式; 确认 on 键盘 tab to 写入 it
+macro.bind_hover_clean: puts binding in 按键's draft; 确认 on 键盘 tab 写入 chosen 模式
+macro.budget_over: 's上plier budget exceeded: %{used}/%{limit} units (%{over} over) — shorten 宏; 248 limit is measured in units, 不 事件'
+macro.cancel_capture: 取消 capture
+macro.cannot_save: 'can不 保存: %{error}'
+macro.capture_applied: 'capture 已应用 to 编辑or: review text和保存 through usual dialog'
+macro.capture_busy: 'a capture is al就绪 正在运行: 停止 it 之前 添加ing a 步骤'
+macro.capture_editing_note: 'capture 正在运行: text becomes 编辑able again 当 you 停止'
+macro.capture_empty: '不 按键 captured: 录制ing stayed 空和编辑or did 不 更改'
+macro.capture_in_app_note: 'capture 仅 inside app (不 global system ho确定): switch windows和录制ing sees 没有任何内容 more'
+macro.captured_count: '%{count} captured 事件(s) · un名称d HID 按键 are refused (%{dropped})'
+macro.clear_button: 清除
+macro.clear_confirm_button: 清除
+macro.clear_confirm_text: 删除s every 步骤 of 此宏; what is on 设备 stays there until you 保存 again.
+macro.clear_confirm_title: 清除 宏 事件
+macro.clear_failed: 'could 不 清除 步骤: %{error}'
+macro.clear_hover: empties 编辑or 步骤; 宏 on 设备 仅 更改 当 you 保存
+macro.close_editor: 关闭 编辑or
+macro.close_editor_hover: 关闭s 编辑or; text does 不 move
+macro.delete_button: 删除宏…
+macro.delete_disabled_hover: 仅 for a 宏came 来自设备; deleting has 不 vendor 帧
+macro.delete_failure: 'could 不 删除 宏 %{slot}: %{error}'
+macro.delete_hover: 删除 此槽位's 宏 之后 确认ation.
+macro.delete_success_frames: 宏 %{slot} 已移除 来自list; %{frames} clean上 帧(s) 已发送
+macro.delete_success_no_frames: 宏 %{slot} 已从列表中移除（厂商没有删除命令：该槽位会保留在设备上，直到被覆盖）
+macro.demo_empty_list: demo 模式:无设备 已连接, list stays 空
+macro.editor_draft_note: 'draft: 此text is 不 on 设备 yet'
+macro.editor_title: 宏 %{slot} · %{name}
+macro.error_delete_refused: '删除 refused: %{error}'
+macro.error_empty_text: '空 text: 写入 a `宏(N) …` line or 加载 a 宏 来自list'
+macro.error_many_lines: '%{count} lines: each 槽位 h旧s one 宏, so 编辑or accepts a single line'
+macro.error_no_keys: '宏(%{slot}) has 不 按键: at least one `press(...)` is missing'
+macro.error_outside_block: '宏(%{slot}) is outside block: there are %{slots} 槽位 (0 to %{last})'
+macro.error_page_count: '%{count} 页面 for a 槽位 of %{pages}'
+macro.error_pages: 'could 不 build 页面: %{error}'
+macro.error_playback_byte: '播放返回 模式 %{byte} refused: %{error}'
+macro.error_playback_refused_codec: 'codec refused 播放返回 模式: %{error}'
+macro.error_repeat_zero: 重复=0 would 播放 宏 zero times; 使用 重复=1 or more
+macro.error_reread_slot: 'can不 re-读取 槽位 %{slot}: %{error}'
+macro.error_slot_mismatch: text 名称 宏(%{named}), but 打开 槽位 is %{slot}; fix 索引
+macro.error_slot_not_listed: 槽位 %{slot} is 不 in list
+macro.error_slot_refused: '槽位 %{slot} refused: %{error}'
+macro.error_step_missing: 步骤 %{step} does 不 exist in list
+macro.error_too_many_records: '%{count} 录制s do 不 fit: a 槽位 h旧s at most %{max} 录制s'
+macro.event.delay_only: wait %{ms} ms
+macro.event.key_line: '%{verb} %{name}'
+macro.event.press: press
+macro.event.release: release
+macro.event.wait: · wait %{ms} ms
+macro.event.with_mods: (%{mods})
+macro.example_button: Local 示例
+macro.example_disabled_hover: turn "高级" on to 打开 编辑ing 示例
+macro.example_loaded_note: 'local 示例 已加载: repository fixture, 不 content 读取 来自设备'
+macro.example_name: 示例
+macro.fix_text_first: 'fix text 之前 正在保存: %{error}'
+macro.fixed_confirm_text: 应用 %{ms} ms to %{count} 步骤al就绪 exist?
+macro.fixed_interval_applied: fixed interval of %{ms} ms 已应用 to every 步骤
+macro.fixed_interval_disabled_hover: turn fixed interval on to 编辑 值
+macro.fixed_interval_hover: same interval on every 新建 步骤; 之后 确认ing, also on 步骤al就绪 exist
+macro.fixed_interval_label: Fixed 间隔
+macro.fixed_interval_no_steps: '不 步骤 yet: fixed interval applies to 下一步 ones'
+macro.fixed_interval_not_applied: 'fixed interval 不 已应用: %{error}'
+macro.fixed_interval_refused: 'fixed interval refused: %{error}'
+macro.format_hint: 'format: 宏(N) 名称="…" 重复=…: press(A, mods=lctrl) 延迟(30) release(A)'
+macro.gate_explanation: 列表来自设备；打开项目会以可编辑格式（按下、释放、等待）显示文本，并在提供保存之前检查语法和大小限制。 读取ing, creating, 编辑ing和deleting sit behind "高级" switch.
+macro.gate_title: 宏
+macro.header.action: 操作
+macro.header.events: 事件
+macro.header.interval: interval
+macro.header.macro: 宏
+macro.header.name: 名称
+macro.header.size: 大小
+macro.header.step: 步骤
+macro.insert_after_hover: Insert a 步骤 之后 此one
+macro.insert_text_button: Insert text
+macro.insert_text_hover: 添加s text as a 宏 步骤; expands into press/release和respects s上plier budget
+macro.interval_not_applied: 'interval 不 已应用: %{error}'
+macro.interval_refused: 'interval refused: %{error}'
+macro.intro_clean: 列表来自设备；打开项目会以可编辑格式（按下、释放、等待）显示文本，并在提供保存之前检查语法和大小限制。
+macro.invalid: invalid 宏
+macro.invalid_text: invalid text — %{error}
+macro.loop_count_hover: 循环 次数 仅 applies in 循环 Execution 模式 (重复 N times)
+macro.loop_count_label: 循环 次数 (repetitions)
+macro.modifier_right: '%{name} 右'
+macro.new_button: + 新建 宏
+macro.new_created: '新建 宏 in 槽位 %{slot}: press和release A%{ms} ms; 未发送任何内容'
+macro.new_disabled_hover: turn "高级" on to 创建 a 宏
+macro.new_failed: 'could 不 build 新建 宏: %{error}'
+macro.new_hover: 打开s an 空 宏 in a free 槽位,a 默认 名称和a press/release pair
+macro.no_macros_read: 不 宏 读取 此session; list appears 之后 "读取 宏 来自设备"
+macro.no_open_macro: 不 宏 打开
+macro.no_save_note: 不保存则不会向设备写入任何内容：只有在确认发送后才会写入宏。
+macro.no_steps: 不 操作，请开始 录制ing
+macro.open_first: 打开 a 宏 之前 正在保存
+macro.outcome_landed_clean: 're-读取 matches: 宏 was written to 设备'
+macro.outcome_mismatch: 宏回读结果不一致
+macro.outcome_simulated_clean: '未发送任何内容: 此测试 leaves 设备 untouched'
+macro.outcome_title: last 宏 写入 · 宏 %{slot}
+macro.plan_built: plan for 宏 %{slot} built
+macro.playback_chosen: 'chosen 播放返回: %{mode}'
+macro.playback_title_clean: 播放返回 模式
+macro.press_alias_clean: 'Press to 播放 is alias of press 模式: same 模式, 不 a separate one'
+macro.read_button: 读取 宏 来自设备
+macro.read_demo: 'demo 模式: 无设备 打开, so 宏 were 不 读取'
+macro.read_hover_demo: demo 模式:无设备 已连接 there are 不 宏 to 读取
+macro.read_hover_needs: needs 高级 on和a 设备0xFFFF/2 collection
+macro.read_no_backend: family 无 a 宏 返回end on 此设备
+macro.read_no_region: 此设备 does 不 expose 宏 region; 读取 refused
+macro.record_button: 开始 录制ing
+macro.record_disabled_hover: 停止 正在运行 capture first
+macro.recording_canceled: '录制ing 已取消: 编辑or text did 不 更改'
+macro.recording_name: 录制ing
+macro.recording_note: 按键 given in 此window become press/release; 没有任何内容 goes to 设备
+macro.recording_pill: 录制ing
+macro.recording_started: 正在录制：此窗口中的按键会按实际间隔记录为按下/释放
+macro.redo_text: '重做ne: 宏 text%{steps} text 步骤(s) (未发送任何内容)'
+macro.repeat_not_applied: 'repetitions 不 已应用: %{error}'
+macro.save_button: 保存
+macro.save_disabled_prefix: 保存 已禁用 — %{reason}
+macro.save_note_clean: 正在保存 写入 宏 into 槽位和verifies by re-正在读取; rest of 槽位 is untouched
+macro.save_reason_busy: 'an operation is 正在运行: wait for it to 完成'
+macro.save_reason_demo: 'demo 模式: 无设备 已连接'
+macro.save_reason_fix_text: fix 宏 text 之前 正在保存
+macro.save_reason_no_steps: '不 步骤: 录制 or 添加 a 按键'
+macro.save_reason_not_gen2: 此键盘 版本 does 不 accept 宏 录制ing
+macro.save_reason_not_read: '此宏 was 不 读取 来自设备 yet: 打开 it 来自list 之前 正在保存'
+macro.save_wrong_family: 正在保存 a 宏 in 此版本 uses gen2 页面 (0x0B); 此设备 speaks a不her family
+macro.scheme_saved: '宏 scheme 已保存: 槽位 %{slot} verified by re-正在读取 (%{slots} 槽位(s) in list)'
+macro.slot_limit: '槽位 limit: %{error}'
+macro.slots_busy: '全部 %{slots} 宏 are 忙碌: 删除 one 之前 creating a不her'
+macro.source_board: 'source: 设备 (HID) · %{count} 宏(s) on 设备 · %{free} free 宏(s) · %{echoed} echoed 页面(s)'
+macro.source_capture: 'source: embedded capture · %{count} line(s)'
+macro.status_reading: 正在读取 50 宏 槽位 (0x8B)
+macro.status_sending: 正在发送 宏 %{slot} 页面
+macro.step_capture_canceled: 步骤 capture 已取消
+macro.step_capture_note: press 新建 步骤's 按键; it goes in as press和release, 就绪 to 使用. Esc 取消s.
+macro.step_capture_pill: 输入…
+macro.step_capture_started: '添加 步骤: press 按键goes in as a 步骤; Esc 取消s'
+macro.step_count: '%{count} 步骤(s)'
+macro.step_list_title: 操作 事件 列表
+macro.step_not_inserted: '步骤 不 inserted: %{error}'
+macro.step_refused: '步骤 refused: %{error}'
+macro.steps_cleared: '步骤 清除ed: 宏 on 设备 stays there until you 保存 again'
+macro.steps_inserted: '步骤 %{from}/%{to} inserted: press和release %{key}%{interval} ms between them'
+macro.stop_and_use: 停止和使用
+macro.syntax_error: 'syntax: %{error}'
+macro.text_inserted: text `%{text}` inserted as a 宏 步骤; review it和保存 through dialog
+macro.text_step_empty: '空 text: 类型 1 to 3 characters'
+macro.text_step_hint: Hi!
+macro.text_step_invalid: 宏 text can不 be parsed; fix it 之前 inserting a text 步骤
+macro.text_step_label: text 宏 (1 to 3 characters)
+macro.text_step_refused: text 步骤 refused — %{error}
+macro.text_step_row: “%{text}” (%{count} 录制(s) on wire)
+macro.text_step_too_long: '%{chars} characters: text 宏 accepts 1 to %{limit}; 没有任何内容 was inserted'
+macro.text_step_unsupported: '`%{ch}` has 不 HID usage in 此table (printable ASCII 仅); 没有任何内容 was inserted'
+macro.text_steps_line: 'text 步骤: %{steps}'
+macro.turn_advanced_on: Turn 高级 on
+macro.undo_text: '撤销ne: 宏 text 返回 to %{steps} text 步骤(s) (未发送任何内容)'
+macro.unmodelled.coordinate_label: Coordinate
+macro.unmodelled.mouse_label: 鼠标
+macro.unmodelled.reason: 'original has 此步骤, ours does 不 yet: 宏 format 仅 encodes 按键和waits'
+macro.unreleased_keys_prefix: unreleased 按键 — %{warning}
+macro.unreleased_warning: '按键 无 release: %{kind}. 正在保存 like 此leaves 按键 stuck on host.'
+macro_read.line: 宏 %{index} · %{name} · 循环 %{repeat} · %{steps} 步 · 总延迟 %{total_delay} ms
+macro_read.no_name: blob 中没有名称（名称保存在本地对象中，而不在 .epbak 中）
+mouse.add_stage: + stage
+mouse.angle_preset_hover: outside dial's 当前 window
+mouse.angle_window.standard: Standard (±45°)
+mouse.angle_window.super: S上er 模式 (±90°)
+mouse.cal_card_subtitle: 传感器声明的抬起高度
+mouse.cal_card_title: Travel calibration
+mouse.cal_current_suffix: · in draft
+mouse.cal_level: level %{index}
+mouse.cal_model_line: 型号 %{model} · 键盘 travel calibration lives on 校准 tab
+mouse.cal_no_sensor: 录制 does 不 declare 此鼠标's sensor, so there are 不 lift-off levels to calibrate; 不 高度 is invented
+mouse.card.performance_heading: Performance panel · 按键 response, angle, always fire, wheel, kill 模式和onboard 配置
+mouse.card.pointer_heading: 鼠标 table · DPI, polling, motion sync, LOD, debounce, wheel和correction
+mouse.current_stage_label: 当前 DPI stage
+mouse.diagram.reason_declared: 型号 declares %{count} physical 按钮
+mouse.diagram.reason_range: pair resolves to 型号s%{min}..%{max} 按钮; diagram draws largest 设置,和wizard 仅 asks for 按钮 evdev delivers
+mouse.diagram.reason_unknown: 型号 录制 does 不 declare 按钮 次数; diagram shows five standard 按钮
+mouse.diagram.wheel_short: wheel
+mouse.diagram_card_subtitle: 型号 按钮 · press-a-按钮 wizard · each hotspot leads to field编辑s it
+mouse.diagram_card_title: 鼠标 diagram
+mouse.diagram_hint: 点击 a diagram 按钮 to see field编辑s it; wizard walks through 按钮 型号 declares和shows what is under finger
+mouse.dpi_reset_applied_note: 'DPI 重置: %{applied} stage(s) in draft; 未发送任何内容'
+mouse.dpi_reset_button: 重置 全部 DPI 来自`默认DPI` (%{count} stage(s))
+mouse.dpi_reset_hover: fills draftlist 型号 publishes; each stage still goes through DPI 确认
+mouse.error_always_fire_range: 连发：1..=255 秒
+mouse.error_angle_tune: 'angle tune: %{sensor} does 不 offer 此adjustment'
+mouse.error_debounce_range: 消抖：1..=255 ms
+mouse.error_dpi_stages: 'DPI: 1 to %{max} stages (got %{count})'
+mouse.error_echo: '0x%{opcode} %{field} came 返回 as an echo: 不 s上ported on 此设备'
+mouse.error_field_mismatch: '%{field}: 值 来自a不her field in plan (interface bug)'
+mouse.error_kill_mode: 'kill 模式: %{sensor} declares fps20000: false; 帧 does 不 exist for 此sensor'
+mouse.error_profile_range: '配置 %{profile}: wire 添加resses 0..=7'
+mouse.error_sensor_missing: '%{field}: catalogue does 不 declare sensor of %{model}; pick sensor 来自list 之前 正在写入 (vendor decides capability 来自sensor 型号)'
+mouse.error_wheel_range: 'wheel emulation: 1..=255 ms'
+mouse.field.always_fire: always fire
+mouse.field.angle_tune: angle tune
+mouse.field.debounce: debounce
+mouse.field.dpi: DPI (stages)
+mouse.field.key_response: 按键 response
+mouse.field.kill_mode: maximum response 模式 (kill 模式)
+mouse.field.lift_off: lift-off 高度
+mouse.field.line_correction: line correction
+mouse.field.motion_sync: motion sync
+mouse.field.polling: polling rate
+mouse.field.profile: onboard 配置
+mouse.field.receiver_led: receiver LED
+mouse.field.ripple: ripple control
+mouse.field.true_8k: true 8K on 2.4 GHz (maximum performance)
+mouse.field.wheel_release: wheel emulation (wheel simulate)
+mouse.field_label_before: '%{title}  ·  之前：%{before}'
+mouse.field_label_before_tag: '%{title}  ·  之前：%{before}  ·  %{tag}'
+mouse.fixture_note: 本地夹具：未从此设备读取；演示模式下的写入仅为模拟
+mouse.fixture_pill: 示例 值
+mouse.key_response_hover: '%{help} · 记录会发布 0 和 1 两个值，这也是 0x0C 字节所承载的内容'
+mouse.led_brightness: 亮度
+mouse.led_mode: 模式
+mouse.led_speed: 速度
+mouse.level.haptic: haptic
+mouse.level.press: 按下
+mouse.level.release: 释放
+mouse.level.rt: RT
+mouse.lift_index: 索引 %{index}
+mouse.lift_index_mm: 索引 %{index} · %{mm} mm
+mouse.lod_level: 索引 %{index} = %{mm} mm
+mouse.lod_levels: '%{count} published 高度s: %{levels}'
+mouse.lod_missing_sensor: 'sensor 不 declared: LOD stays locked until you pick sensor 来自list'
+mouse.lod_no_table: '%{sensor} does 不 publish a lift-off table; 读取 索引 does 不 become an invented millimetre'
+mouse.mag_live_assistant: Assistant · press each 按钮 全部 way 下
+mouse.mag_live_listen: 列表en to 按钮
+mouse.mag_live_listen_hover: select a 鼠标 first
+mouse.mag_live_listening: listening
+mouse.mag_live_reset: Zero measurements
+mouse.mag_live_stop: 停止
+mouse.mag_live_subtitle: 只读 evdev · real touch time · mm is 不 derivable 来自kernel
+mouse.mag_live_title: Live magnetic 测试 · travel
+mouse.max_performance_help_clean: '开, 2.4 GHz link switches to true 8K: lower latency和more precise tracking, at higher 电池 使用. 关, chosen polling rate still applies.'
+mouse.max_performance_refusal: true 8K is on 2.4 GHz link; there is 没有任何内容 to turn on over a 有线 连接ion
+mouse.not_a_mouse_tab: “鼠标”标签页仅适用于目录识别为 CH585 鼠标的设备；当前设备不是。
+mouse.note_already_value: '%{field}: al就绪 at值; 没有任何内容 to 写入'
+mouse.note_angle_outside: angle %{angle}° outside %{window} window; turn on S上er 模式 (±90°) or reduce angle
+mouse.note_demo_loaded: 鼠标 demo 已加载
+mouse.note_diagram_magnetic: '鼠标 diagram: %{target} — magnetic-axis card below 编辑s 此side'
+mouse.note_diagram_mapping: '鼠标 diagram: remapping for 按钮 %{index} 打开ed on Remapping tab (SET_BUTTON, 没有任何内容 已发送)'
+mouse.note_diagram_sensor: '鼠标 diagram: sensor · %{name} — sensor panel is below'
+mouse.note_field_echo: '%{field}: 设备 echoed on 此field; 无 a 读取 之前 值, 正在写入 stays locked'
+mouse.note_field_unread: '%{field}: 此field was 不 读取 yet; 点击 "读取 来自鼠标" 之前 正在写入 (之前 值 仅 exists 之后 a 正在读取)'
+mouse.note_no_context: 鼠标 无 catalogue context
+mouse.note_not_mouse: 此设备 is 不 a CH585 鼠标
+mouse.note_not_mouse_read: 此设备 is 不 a CH585 鼠标; 没有任何内容 to 读取
+mouse.note_open_tab_first: 打开 鼠标 tab 之前 正在写入
+mouse.note_wait_reading: wait for 当前 正在读取 to 完成
+mouse.nothing_read: '没有任何内容 读取 yet: 使用 "读取 来自鼠标" 之前 正在写入.'
+mouse.outcome_before_after: 之前 %{before}   →   之后 %{after}
+mouse.outcome_mismatch: 回读结果不一致
+mouse.outcome_readback: '读取-返回 matches: %{value}'
+mouse.outcome_simulated: 'dry-run: 未发送任何内容; 此is 帧would go out'
+mouse.outcome_title: last 鼠标 写入 · %{field}
+mouse.page_help: DPI (最多 8 stages), polling, motion sync, lift-off, debounce, line correction, ripple, 按键 response, angle, always fire, wheel, kill 模式, true 8K, receiver LED和onboard 配置. Every 写入 re-读取 block 之前和之后
+mouse.part.back: 返回
+mouse.part.extra: 按钮 %{index}
+mouse.part.forward: forward
+mouse.part.left: 左
+mouse.part.right: 右
+mouse.part.wheel: wheel (middle 点击)
+mouse.performance_heading: Performance · polling, 按键 response, wheel, kill 模式和配置
+mouse.plan_built: '%{field} plan built'
+mouse.pointer_defaults_clean: 录制 does 不 publish pointer 默认; 屏幕 开始s 来自读取和重置 仅 applies a list 当 one exists — 不 stage is invented
+mouse.pointer_heading: Pointer · DPI per stage和sensor angle
+mouse.presets_label: 'competitive p重置s:'
+mouse.profile_prefix: 配置
+mouse.read_button: 读取 来自鼠标
+mouse.read_hover_demo: 'demo 模式: 不 HID 打开; 值 are a fixture'
+mouse.read_hover_frame: 每项设置一个 GET，共 14 帧
+mouse.read_only_pill: 只读
+mouse.refused_line: refused · %{reason}
+mouse.remove_stage: − stage
+mouse.response_extreme_help: faster, lower-latency response, more sensitive to accidental touches
+mouse.response_extreme_label: Extreme (1)
+mouse.response_stable_help: uniform response, ideal for daily 使用
+mouse.response_stable_label: 稳定 (0)
+mouse.restore_button: Restore sensor 默认…
+mouse.restore_hover: returns to 默认 仅 what bundle documents (angle = 0 on same 0x18); other fields staytheir reason, never an invented 默认
+mouse.restore_kept.debounce: 未发布默认值：该值来自 GET 0x84
+mouse.restore_kept.lift_off: 未发布默认值：该值来自 GET 0x99，且取决于传感器
+mouse.restore_kept.line_correction: 未发布默认值：该值来自 GET 0x96
+mouse.restore_kept.motion_sync: 未发布默认值：该值来自 GET 0x87
+mouse.restore_kept.not_sensor: 此field is 不 part of sensor panel
+mouse.restore_kept.polling: vendor has 不 restore 按钮 for polling rate
+mouse.restore_kept.ripple: 未发布默认值：该值来自 GET 0x97
+mouse.restore_kept_header: fields kept at sensor 默认 (%{count})
+mouse.restore_kept_line: '%{field} · %{reason}'
+mouse.restore_line: 'sensor 默认: %{reset} 返回 to 0° (same 0x18); %{count} field(s) kepta reason — 未发送任何内容'
+mouse.route_line: route to %{anchor} · %{tab} tab · "%{heading}" card (same 屏幕; there is 不 separate tab)
+mouse.route_pill: route
+mouse.section.calibration: 校准
+mouse.section.magnetic: Magnetic
+mouse.section.performance: Performance
+mouse.section.pointer: Pointer
+mouse.section.remap: Remapping
+mouse.section_line.calibration: travel calibration和lift-off 高度.
+mouse.section_line.magnetic: live 鼠标 magnetic switches.
+mouse.section_line.performance: polling, motion sync, lift-off, debounce和按键 response.
+mouse.section_line.pointer: DPI per stage和sensor angle.
+mouse.section_line.remap: 逐个显示鼠标按键。
+mouse.sensor_caps: 'LOD: %{lod} · motion %{motion} · 20K %{fps} · angle %{angle}'
+mouse.sensor_label: '型号 sensor:'
+mouse.sensor_undeclared: 不 declared
+mouse.sensor_undeclared_option: 不 declared (refuses LOD/motion)
+mouse.source_board_label: 'source: 设备 (HID)'
+mouse.stage_count: '型号 stages: %{count} of 8'
+mouse.stage_count_unread: '型号 stages: — (DPI 不 读取 yet)'
+mouse.standard_window_hover: 'vendor standard window: ±45°'
+mouse.status_reading: 正在读取 14 项鼠标设置（每项一个 GET）
+mouse.status_sending: 正在发送 one 鼠标 帧
+mouse.step_hover: 此值's 步骤 is %{step} dpi; range is %{min}..=%{max}base 步骤 %{base}
+mouse.super_mode_hover: S上er 模式 widens dial to ±90°; 0x18 byte is same
+mouse.super_mode_note: 开启 Super Mode 后，旋钮范围会从 −90° 变为 +90°；帧仍为 [0x18, byte]——不存在第二条命令或 super mode 字节。
+mouse.target.action_magnetic: Go to magnetic axis
+mouse.target.action_mapping: 打开 in Remapping
+mouse.target.action_sensor: View in sensor panel
+mouse.target.magnetic_both: magnetic axis · both sides
+mouse.target.magnetic_left: magnetic axis · 左 side (press, release, RT, haptic)
+mouse.target.magnetic_right: magnetic axis · 右 side (press, release, RT, haptic)
+mouse.target.mapping: mapping · 按钮 %{index} (SET_BUTTON, 按键mapper tag)
+mouse.target.sensor: sensor · %{name}
+mouse.target.sensor_wheel: wheel release / debounce
+mouse.top_dead_zone_clean: 此鼠标 offers 不 top dead zone; magnetic block has press, release, RT和haptic,和不 top
+mouse.tune.balanced_help: 1 kHz, stable response和4 ms debounce — every天 使用 无 hunting clicks
+mouse.tune.balanced_name: Balanced
+mouse.tune.competitive_help: 'minimum latency: 8 kHz 当 型号 全部ows it, extreme response, 1 ms debounce'
+mouse.tune.competitive_name: Competitive
+mouse.tune.precision_help: '1 kHzangle tune at 0°和motion sync: straight tracking, 不 acceleration'
+mouse.tune.precision_name: Precision
+mouse.tune_applied: '%{tune} p重置 已应用 to draft; 未发送任何内容'
+mouse.tune_applied_skipped: '%{tune} p重置 已应用 to draft; outside 型号: %{skipped}'
+mouse.tune_skipped.angle_tune: 'angle tune: sensor does 不 declare command'
+mouse.tune_skipped.kill_mode: 'kill 模式/20K: sensor declares fps20000: false'
+mouse.tune_skipped.motion_sync: 'motion sync: sensor does 不 declare command'
+mouse.tune_skipped.polling: 'polling %{hz} Hz: 型号''s policy does 不 list 此rate'
+mouse.value_led: '%{enabled} · 模式 %{mode} · 速度 %{speed} · 亮度 %{brightness} · rgb #%{r}%{g}%{b}'
+mouse.value_profile: 配置 %{value}
+mouse.wheel_slider_text: wheel emulation
+mouse.wizard.no_evdev: 不 鼠标 evdev 否de for %{pair}; 连接 鼠标
+mouse.wizard.press: press %{expected}
+mouse.wizard.target_line: '%{part} → %{target}'
+mouse.wizard.under_finger: 'under finger: %{pressed}'
+mouse.wizard.under_finger_matches: 'under finger: %{pressed} — it is 此步骤''s 按钮'
+mouse.wizard.under_finger_waits: 'under finger: %{pressed} — 此步骤 waits for %{expected}'
+mouse.wizard_canceled_note: 按钮 wizard 已取消; 没有任何内容 was 录制ed
+mouse.wizard_card_title: Press-a-按钮 wizard
+mouse.wizard_chosen_button: 'chosen 按钮: %{part}'
+mouse.wizard_close: 关闭
+mouse.wizard_demo_note: 'demo: wizard does 不 打开 evdev; 点击 a diagram 按钮 to see which field it belongs to'
+mouse.wizard_done: 完成
+mouse.wizard_listening_pill: listening to evdev
+mouse.wizard_popup_line: 按钮 %{step} of %{total} · %{state}
+mouse.wizard_popup_note: 只读：evdev 节点以 O_RDONLY 打开且不会被独占；此处不会向设备写入任何内容。预期按键会推进步骤；其他按键只会显示为“手指下按键”，不会跳过队列。
+mouse.wizard_popup_title: 按钮 wizard
+mouse.wizard_press_hint: 请按下鼠标上的按键…
+mouse.wizard_skip: 跳过 按钮
+mouse.wizard_start: 开始 wizard
+mouse.wizard_start_hover_busy: one 正在读取 at a time
+mouse.wizard_start_hover_demo: 'demo 模式 does 不 打开 evdev: targets stay clickable in diagram'
+mouse.wizard_started_note: '按钮 wizard: listening to 鼠标 evdev (只读); press requested 按钮'
+mouse.wizard_step_line: '步骤 %{step}/%{total} · 正在等待: %{expected}'
+mouse.write_gated_hint: 正在读取 is free; 正在写入和模拟 sit behind "高级" switch because neither was proven on 硬件
+mouse.write_hover_dry: 打开s dialog帧和发送 没有任何内容
+mouse.write_hover_unread: 此field was 不 读取 yet; 使用 "读取 来自鼠标" first
+mouse.write_hover_write: 读取 鼠标 first; 正在写入 shows 帧和waits for 确认ation
+mouse.write_simulate: Simulate
+mouse.write_write: 写入
+mouse.zero_angle_button: Zero angle
+mouse.zero_angle_hover: 写入 0 on same 0x18; there is 不 sensor 重置 command
+mouse_magnetic.after_left: 之后 (左)
+mouse_magnetic.after_right: 之后 (右)
+mouse_magnetic.before_left: 之前 (左)
+mouse_magnetic.before_right: 之前 (右)
+mouse_magnetic.cal_bottom: calibrate bottom (0x41, byte %{value})
+mouse_magnetic.cal_bottom_button: Calibrate bottom…
+mouse_magnetic.cal_bottom_label: bottom
+mouse_magnetic.cal_card_warning: 'These 操作 touch sensor: top/bottom recalibrate axis (0x40/0x41)和0x46 triggers 按键-travel 路径. There is 不 读取-返回: 0xC0/0xC1 return ADC, 不 byte 已发送.'
+mouse_magnetic.cal_disabled_hover: 读取 设备 outside demo 模式 to calibrate
+mouse_magnetic.cal_dry_run_note: 'dry-run on: 不 calibration 帧 将 be 已发送'
+mouse_magnetic.cal_hint: 10 ms 之前和100 ms 之后 帧, like rest of 鼠标
+mouse_magnetic.cal_note: 未在硬件上验证; 没有任何内容 is 读取 返回 之后 正在发送.
+mouse_magnetic.cal_outcome_dry: '%{action} · dry-run: 没有任何内容 已发送 · %{frame}'
+mouse_magnetic.cal_outcome_sent: '%{action} · 已发送, 不 读取-返回 · %{frame}'
+mouse_magnetic.cal_title: Sensor calibration (explicit 操作)
+mouse_magnetic.cal_top: calibrate top (0x40, byte %{value})
+mouse_magnetic.cal_top_button: Calibrate top…
+mouse_magnetic.cal_top_label: top
+mouse_magnetic.cal_travel: 按键 travel (0x46, 不 argument)
+mouse_magnetic.cal_travel_button: 按键行程 (0x46)…
+mouse_magnetic.cal_unavailable: 'top/bottom和按键-travel calibration: available 仅 之后 正在读取 magnetic axis'
+mouse_magnetic.cal_warning: 此操作会影响传感器：顶部/底部会重新校准轴，0x46 会触发按键行程路径。厂商未记录该字节的单位，也未记录 0x46 的响应。
+mouse_magnetic.card_intro_clean: 读取 whole magnetic block; 正在写入 更改 one level per side. Press 1..=10, release 0..=9release <= press-1, RT 1..=5, haptic 0..=5.
+mouse_magnetic.card_title: 鼠标 magnetic axis (per side, in levels)
+mouse_magnetic.changed_side: '%{side}: %{before} → %{after}'
+mouse_magnetic.confirm_title: '%{model} — magnetic axis (levels)'
+mouse_magnetic.describe_both: '左: %{left} · 右: %{right}'
+mouse_magnetic.describe_one: press %{press} · release %{release} · RT %{rt} (%{rt_enabled}) · haptic %{haptic}
+mouse_magnetic.describe_pairs: 左 press %{pl} release %{rl} RT %{rtl} haptic %{hl} · 右 press %{pr} release %{rr} RT %{rtr} haptic %{hr}
+mouse_magnetic.draft_differs: draft differs 来自正在读取
+mouse_magnetic.draft_same: draft matches 正在读取
+mouse_magnetic.dry_run_note: 'dry-run on: 不 magnetic 帧 将 be 已发送'
+mouse_magnetic.empty_reason: 尚未读取任何内容：首次读取前卡片不会显示档位
+mouse_magnetic.frame_caption: 'exact 帧 — opcode, selector和level in side''s byte:'
+mouse_magnetic.frame_caption_exact: 'exact 帧:'
+mouse_magnetic.frame_line: '%{side} · 0x%{opcode}: %{frame}'
+mouse_magnetic.frames_row: '%{count} 帧(s): 仅 fieldschanged, one per side'
+mouse_magnetic.hint: 10 ms 之前和100 ms 之后 each 帧 · re-读取 0x9F和compare side's five levels
+mouse_magnetic.levels_line: press %{press} release %{release} RT %{rt} haptic %{haptic}
+mouse_magnetic.mismatch_field: '%{side} %{field}: expected %{want}, 读取 %{have}'
+mouse_magnetic.mismatch_line: expected %{expected} · 读取 %{got}
+mouse_magnetic.mismatch_rt: '%{side} RT enable: expected %{want}, 读取 %{have}'
+mouse_magnetic.no_reread: '无: 0xC0/0xC1 return ADC, 不 byte 已发送'
+mouse_magnetic.note_cal_built: '%{action} calibration built'
+mouse_magnetic.note_cal_refused: 'calibration refused: %{error}'
+mouse_magnetic.note_cannot_write: 'can不 写入: %{error}'
+mouse_magnetic.note_demo: 'demo 模式: magnetic axis is 不 读取 来自a fixture; 不 HID was 打开ed'
+mouse_magnetic.note_discarded: magnetic-axis 更改 discarded
+mouse_magnetic.note_levels: '级别, 不 millimetres: vendor publishes 不 level→mm table.'
+mouse_magnetic.note_no_draft: '没有任何内容 编辑ed: draft does 不 exist'
+mouse_magnetic.note_not_mouse_ch585: 此设备 is 不 a CH585 鼠标; magnetic axis is 不 its
+mouse_magnetic.note_plan_built: magnetic axis plan built
+mouse_magnetic.note_read_first_cal: 读取 magnetic axis (0x9F) 之前 calibrating
+mouse_magnetic.note_read_first_write: 读取 magnetic axis (0x9F) 之前 正在写入
+mouse_magnetic.note_reading_discarded: 'magnetic 正在读取 discarded: 设备 changed; 读取 again'
+mouse_magnetic.note_stale_cal: 正在读取 is 来自a不her 设备; 读取 again 之前 calibrating
+mouse_magnetic.note_stale_reading: magnetic 正在读取 on 屏幕 is 来自a不her 设备; 读取 again 之前 正在写入
+mouse_magnetic.outcome_landed: 0x9F 读取-返回 matches on side's five levels
+mouse_magnetic.outcome_mismatch: 读取-返回 does 不 match
+mouse_magnetic.outcome_simulated: 'dry-run: 未发送任何内容; these are 帧would go out'
+mouse_magnetic.outcome_title: last magnetic-axis 写入 · %{count} 帧(s) · %{side}
+mouse_magnetic.pill_advanced_off: '高级 off: 模拟 仅'
+mouse_magnetic.pill_no_axis: 不 magnetic axis
+mouse_magnetic.read_button: 读取 magnetic axis
+mouse_magnetic.read_hover_demo: 'demo 模式: 不 HID; magnetic axis does 不 come 来自a fixture'
+mouse_magnetic.read_hover_frame: one 0x9F 帧, 64 bytes
+mouse_magnetic.read_line: '读取 — %{side}: %{levels}'
+mouse_magnetic.reading_board: 设备 正在读取 (0x9F, 此session)
+mouse_magnetic.reading_fixture: local 示例 (fixture) — never 写入
+mouse_magnetic.reason_edit_first: 编辑 a level 之前 reviewing
+mouse_magnetic.reason_wait: wait for 当前 work to 完成
+mouse_magnetic.refusal_echo: '0x9F came 返回 as an echo of request: magnetic block does 不 exist on 此设备'
+mouse_magnetic.refusal_level_range: '%{side}：%{field} 档位 %{value} 超出 %{min}..=%{max} 范围'
+mouse_magnetic.refusal_no_reading: '读取 magnetic axis (0x9F) 之前 building a plan: there is 不 basis 无 a 正在读取'
+mouse_magnetic.refusal_not_magnetic: '此设备 is 不 a magnetic 鼠标: 0x9F did 不 return block (%{reason})'
+mouse_magnetic.refusal_nothing_changed: 没有任何内容 changed since 正在读取; there is 不 帧 to build
+mouse_magnetic.refusal_side: '%{side} does 不 identify a single side in 正在读取; choose 左 or 右'
+mouse_magnetic.refusal_travel_pair: '%{side}: release %{release} must be at most press-1 (press %{press} 全部ows release 最多 %{max_release}); lower release or raise press'
+mouse_magnetic.review_button: Review 写入…
+mouse_magnetic.row_action: 操作
+mouse_magnetic.row_frames: 帧
+mouse_magnetic.row_opcode: opcode
+mouse_magnetic.row_reread: 读取-返回
+mouse_magnetic.row_side: side
+mouse_magnetic.rt_on: RT on
+mouse_magnetic.scope_both: both
+mouse_magnetic.send_calibration: 发送 calibration
+mouse_magnetic.send_frames: 发送 %{count} 帧(s)
+mouse_magnetic.side.both: both sides
+mouse_magnetic.status_reading: 正在读取 鼠标 magnetic axis (0x9F)
+mouse_magnetic.status_sending: 正在发送 鼠标 magnetic axis
+mouse_magnetic.status_sending_cal: 正在发送 magnetic-axis calibration
+mouse_magnetic.warning_unverified: '未在硬件上验证: 正在写入 鼠标 magnetic axis (0x42..0x48) was never proven on 此设备.'
+mouse_sleep.channel.bluetooth: 蓝色tooth sleep
+mouse_sleep.channel.wireless: 2.4G sleep
+mouse_sleep.confirm_title: '%{channel} := %{value}'
+mouse_sleep.echo: '0x%{opcode} %{channel} came 返回 as an echo: 此timer is 不 读取able on 此设备'
+mouse_sleep.frame_caption: 帧 %{channel} (%{seconds} s)
+mouse_sleep.hint: 读取 之前, one 帧, 10/100 ms, 读取 again和compare
+mouse_sleep.minutes_seconds: '%{minutes} min (%{seconds} s)'
+mouse_sleep.out_of_range: '%{channel}: %{seconds} s outside register range (0..=%{max} s)'
+mouse_sleep.range: range %{min}..=%{max} s (%{origin})
+mouse_sleep.range_from_model: published by 型号
+mouse_sleep.range_not_published: 型号 does 不 publish a range; s上plier limit 0..=65535 applies
+mouse_sleep.seconds: '%{seconds} s'
+mouse_sleep.seconds_off: 0 s (off)
+macro.new_name: 新建 宏
+macro.row_events_one: '%{count} 事件'
+macro.row_events_other: '%{count} 事件'
+mouse.restore_kept.dpi_default_not_published: 厂商重置会按型号的 `defaultDPI` 重写列表，而此配对的记录未发布该列表
+widgets.segmented_hover: one 配置 at a time; what is on grid is what would be 读取
+canvas.command.zoom_in: zoom +
+canvas.command.zoom_out: zoom −
+canvas.command.recenter: recenter
+canvas.command.pan_left: move 左
+canvas.command.pan_right: move 右
+canvas.command.pan_up: move 上
+canvas.command.pan_down: move 下
+canvas.dks_strip.value_step: '%{value} mm · 步骤 %{step}'
+canvas.zoom_bar.zoom_out_hover: decrease canvas zoom
+canvas.zoom_bar.zoom_in_hover: increase canvas zoom; 鼠标 wheel does same
+canvas.zoom_bar.hint: wheel = zoom · Space + drag = move
+canvas.numeric.hover: ↑/↓ 按键 or 鼠标 wheel · %{min} to %{max}
+canvas.pager.prev_hover: 上一步 页面
+canvas.pager.gap_hover: jump three 页面
+canvas.pager.next_hover: 下一步 页面
+canvas.pager.page_label: 页面
+canvas.pager.of_total: of %{pages} · %{total} row(s)
+canvas.picker.value_hover: channel 亮度 (drag or touch)
+canvas.picker.hue_sat: hue %{hue}° · sat %{sat}%
+clicksound.player.canberra: canberra-gtk-播放 ("bell" theme)
+clicksound.player.sound_file: '%{program} (bell.oga 来自freedesktop theme)'
+clicksound.absent: 不 system sound p层 found (canberra-gtk-播放, or pa播放/pw-播放freedesktop theme's bell.oga); clicks stay silent
+clicksound.player_hover: 'system beep: %{player}'
+clicksound.checkbox: 点击 sound
+clicksound.save_error: 'switch was 不 已保存: %{error}'
+clicksound.absent_line: 'sound ab已发送: %{reason}'
+clicksound.not_connected_note: beep 仅 播放san evdev 否de 已选择 or in 模拟 模式
+writeflow.dry_run_no_device: dry-run 不会打开设备
+device.no_name: <un名称d>
+device.family_unknown: 未知
+device.screen_no_geometry: '%{kind} (不 geometry published)'
+device.screen_no_capabilities: 目录中没有以下设备的能力记录： %{pair}
+device.no_source_declared: 不 source declared
+device.screen_none_reason: 'catalogue declares 不 屏幕 for %{pair} (%{count} 录制(s)): %{source}'
+device.summary: '%{usb} — %{model} — %{family} — %{interfaces} interface(s)'
+simulation.description_keyboard: 模拟模式：将 A、S 和 D（按下与释放）注入同一日志，不打开 /dev/input——用于查看计数器和表格，且不会向设备写入任何内容
+simulation.description_mouse: 模拟模式：将 X/Y 移动、一次左键点击和一步滚轮注入同一日志，不打开 /dev/input——用于查看计数器，且不会向设备写入任何内容
+qualitative.level.low: 低
+qualitative.level.medium: 中
+qualitative.level.high: 高
+qualitative.note: 快捷键 to same numeric levels as control beside it; 不 a vendor table和创建s 不 新建 值
+qualitative.knob.profile: 配置
+qualitative.knob.debounce: debounce
+qualitative.knob.report_rate: report rate
+qualitative.knob.rt: RT
+qualitative.knob.haptic: haptic
+qualitative.knob.brightness: 亮度
+qualitative.knob.speed: 速度
+qualitative.unit.level: level
+qualitative.unit.profile: 配置
+qualitative.point.profile: 配置 %{value}
+qualitative.point.level: level %{value}
+qualitative.hover: '%{knob}: 快捷键 to %{text} %{unit}, same 值 as numeric control'
+model_limits.system_switch_hint: 此型号通过键盘自身的 Fn 快捷键切换 Win/Mac；软件切换不可用
+model_limits.debounce_ceiling: 型号上限：%{max} ms（厂商块中的 keyDebounceMax）
+model_limits.source_oled: 厂商应用中的 OLED 240×240 型号块
+keyguard.target.travel: 行程
+keyguard.message.layer_missing: 编辑行程前请先读取键位映射：未加载层时无法判断该按键是否为 DKS/MT/TGL/SnapKey/MDS
+keyguard.message.advanced_key: 按键 %{slot} 是 %{function}：拒绝在其上编辑 %{target}；请先恢复该按键（厂商也是这样做的）
+keyguard.message.out_of_layer: 按键 %{slot} 不在已加载的层中；未进行任何编辑
+keyguard.restore_label: 恢复该按键
+switch.kind.magnetic: magnetic
+switch.kind.mechanical: mechanical
+switch.kind.optical: optical
+switch.kind.capacitive: capacitive
+switch.kind.unknown: unclassified
+switch.catalog.summary: '型号 registry: %{count} 类型(s) listed'
+switch.catalog.summary_unknown_suffix: ', %{unknown} unclassified'
+switch.catalog.summary_neutral_suffix: ;不 per-按键 data, grid stays neutral until you choose a 类型
+switch.legend.with_wire: '%{label} (%{wire})'
+switch.legend.with_name: '%{name} (%{label})'
+switch.legend.with_drawn: '%{drawn} · %{label}'
+switch_catalog.no_manufacturer: 不 manufacturer declared
+switch_catalog.declared.unnamed: switch不 名称 in PT/EN
+switch_catalog.declared.no_catalog_name: 不 名称 in catalogue
+switch_catalog.declared.catalog_origin: catalogue · %{maker}
+switch_catalog.declared.catalog_no_maker: catalogue · 不 manufacturer declared
+switch_catalog.declared.outside_catalog: declared by 设备, outside 20 catalogue 条目
+gates.refusal.advanced_off: 'real 写入 refused: turn on "高级" switch (此路径 was never proven on 硬件); 未发送任何内容'
+gates.refusal.job_busy: '"%{label}" is still 正在运行; wait for it to 完成 之前 正在写入'
+gates.refusal.no_board: 无设备 已选择
+gates.refusal.macro_not_from_device: '读取 设备 槽位 之前 正在写入: 此编辑or is a local 示例, 不 a 宏 读取 来自设备'
+gates.refusal.layer_missing: '配置 %{profile} 不 读取 yet: 点击 "从设备读取" 之前 正在写入'
+gates.refusal.layer_other_profile: grid on 屏幕 is 来自配置 %{shown}, but 已选择 配置 is %{selected}; 读取 配置 %{selected} 层 之前 正在写入
+gates.refusal.layer_not_from_device: 屏幕上的网格是内置捕获，不是此设备的读取结果；写入前请先点击“从设备读取”
+gates.refusal.slot_out_of_layer: 按键 %{slot} is outside 层 (0..127); 没有任何内容 to 写入
+about.card.intro: 面向本应用已知可寻址设备的桌面配置器，仅基于在硬件上验证过的路径构建。未验证的内容会被标记出来，并隐藏在“高级”开关后面，绝不会悄悄隐藏。
+about.card.title: 适用于 Linux 的 EPOMAKER
+about.card.version_subtitle: 版本 %{version}
+about.device.absent: 不存在
+about.device.collection_label: 集合 0xFFFF/2
+about.device.grid_origin_hid: HID 读取
+about.device.grid_origin_label: 网格来源
+about.device.interfaces_label: 接口
+about.device.model_label: 型号
+about.device.no_pair: —（未选择配对）
+about.device.present: 存在
+about.device.records_ambiguous: '%{records}（配对不明确）'
+about.device.records_label: 目录中的记录
+about.device.state_label: 状态
+about.device.vid_pid_label: VID/PID（所选配对）
+about.device_card.subtitle: 侧边栏未显示的技术细节
+about.device_card.title: 设备
+about.proven.bench_title: 已在参考测试台验证
+about.proven.clean_1: 读取键位映射
+about.proven.clean_2: 写入单个按键并通过回读确认
+about.proven.clean_3: 完整备份到文件，并记录被拒绝的内容
+about.proven.clean_4: 读取键盘设置
+about.proven.debug_1: 读取键位映射（8 个 64 字节页面）并解码 128 个槽位
+about.proven.debug_2: 使用帧 0a profile slot 00 00 01 00 ck 写入一个槽位
+about.proven.debug_3: 按区域备份（schema 2），并在文件中记录被拒绝的内容
+about.proven.debug_4: 通过 0x84 / 0x86 / 0x89 / 0x91 读取设置
+about.proven.elsewhere_subtitle: 此设备上未测量；以下项目来自参考测试台
+about.proven.elsewhere_title: 已在 HE65 V2（3151:5030）上验证
+about.proven.pill_bench: 测试台
+about.proven.this_board_subtitle: 在 HE65 V2 上实际运行过，而不只是写在代码里
+about.proven.this_board_subtitle_debug: 在 HE65 V2 3151:5030 上实际运行过，而不只是写在代码里
+about.proven.this_board_title: 已在此设备上验证
+about.row.app_version: 应用版本
+about.row.firmware_version: 固件版本
+about.row.interface: 接口
+about.row.palette: 配色
+about.row.palette_value_debug: 官方应用的浅色主题（re/analysis/ui/DESIGN.md）
+about.row.ui_font: UI 字体
+about.row.verified_path: 已验证路径
+about.row.verified_path_value: 一次一个按键，并进行回读比较
+about.scope.account_name: 账号与图库
+about.scope.account_reason: 没有云端：官方应用将配置和图像保存在厂商账号中；这里没有登录、服务器、上传或下载。一切都以本地文件形式保存在您的磁盘上。
+about.scope.appearance_name: 浅色/深色外观
+about.scope.appearance_reason: 没有主题选择器：官方应用只有浅色主题（不存在深色主题），而此窗口实现的正是这套配色。这里的选择器将是一个不会改变任何东西的按钮，因此不显示。
+about.scope.recovery_name: 恢复模式
+about.scope.recovery_reason_clean: 这意味着进入设备的 bootloader；该路径上的错误会让设备失去固件——有变砖风险。我们不提供此模式，即使隐藏在高级开关后面也不提供。
+about.scope.recovery_reason_debug: 这意味着进入设备的 bootloader（OTA 的 0x7F、0xF8、0x30 和 0xBA）；该路径上的错误会让设备失去固件——有变砖风险。我们不提供此模式，即使隐藏在高级开关后面也不提供。
+about.scope_card.subtitle: 三个并非遗漏的缺失项
+about.scope_card.title: 不在范围内（按决定）
+about.scope_pill: 不在范围内
+about.system.countdown_line: 倒计时 · %{reason}
+about.system.factory_reset_button: 查看重置拒绝原因和安全路径…
+about.system.notifications_label: 出现故障时发送桌面通知
+about.system.notify_send_hover: 使用 notify-发送；应用不内置通知服务器
+about.system.startup_note: 开机启动和关闭时最小化位于“设置”中的“启动选项”
+about.system.switch_not_saved: 开关未保存：%{error}
+about.system_card.subtitle: 窗口如何处理桌面会话——以及它拒绝做什么
+about.system_card.title: 系统与限制
+about.tagline: Linux 配置器
+about.unproven_card.subtitle: 顶部栏的“高级”开关用于解锁这些内容
+about.unproven_card.title: 尚未验证
+backup.block.demo: 演示模式：没有打开 HID，无法读取区域
+backup.card.subtitle: 读取设备区域并写入本地文件
+backup.card.title: 备份
+backup.empty_state: 本次会话中没有备份。请前往“本地设置”：那里有目录、已保存的文件以及导出为新副本的功能。
+backup.file_hint: 例如：.json 或 .epbak 的路径
+backup.file_label: 文件：
+backup.first_frame_line: 键位映射块的第一页（%{pages} 页）：
+backup.intro_clean: 将键盘配置保存到文件中：设备拒绝读取的内容会连同原因一起写入备份。
+backup.intro_debug: 区域 API（schema 2）：捕获 identity、keymap_layers、lighting、macros、per_key_lighting 和 settings；设备拒绝的内容会连同原因写入文件。
+backup.local_note: 命名方案和导出位于“本地设置”中
+backup.make_button: 创建备份
+backup.make_hover: 保存配置：读取区域并将备份文件写入磁盘。
+backup.open_local_button: 打开本地设置
+backup.preview_block.no_path: 请输入备份路径以读取计划
+backup.preview_file_line: 文件：%{path}
+backup.preview_line: '%{family} · %{model} · %{regions} 个区域'
+backup.read_plan_button: 读取计划
+backup.refused.demo_clean: 本次会话未连接任何设备：没有可读取备份的来源
+backup.refused.demo_debug: 真实捕获模式没有可用于读取备份的 HID
+backup.refused.no_backend: 该系列没有区域后端
+backup.refused.no_backend_board: 此设备上的该系列没有区域后端
+backup.restore_block.advanced: “高级”开关用于解锁设备写入
+backup.restore_block.demo: 演示模式：写入只会模拟，不会真正恢复
+backup.restore_block.no_writable: 该文件中没有此设备可写入的区域
+backup.restore_button: 恢复 %{count} 个区域…
+backup.restore_card.subtitle: 从磁盘读取备份，并在触碰设备前显示计划
+backup.restore_card.title: 恢复
+backup.restore_hover: 恢复设备：重写文件中保存的区域，并重新读取每个区域进行确认。
+backup.restore_result_heading: 恢复结果
+backup.status.capturing: 正在捕获区域
+backup.status.reading_file: 正在读取备份文件
+backup.status.restoring: 正在重放备份
+backup.summary_line: '%{family} · %{supported} 个区域中有 %{total} 个受支持'
+backup.warning.advanced: 恢复会重写整个区域；此路径未在硬件上验证。开关已打开，但写入仍未经过实测。
+backup.warning.clean: 恢复会重写整个区域，该路径未在硬件上验证。打开“高级”以解锁。
+backup.written_line: 已写入 %{path}
+calibration.action.bad_values_hover: 读取 has an out-of-range 值; fix it 之前 calibrating
+calibration.action.button: Calibrate %{kind}…
+calibration.action.demo_clean_hover: 'local sample: 连接 设备 to calibrate for real'
+calibration.action.demo_debug_hover: 'local fixture: 使用 a real 设备 capture to simulate calibration'
+calibration.action.fixture_locked_note: In fixture 模式 按钮 stays locked; dialog 打开s through capture 路径 (EPOMAKER_GUI_CONFIRM=calibration).
+calibration.action.heading: 校准
+calibration.action.last_line: last calibration · %{kind} · %{outcome}
+calibration.action.last_sent: 已发送
+calibration.action.last_simulated: 已模拟
+calibration.action.note_clean: 该周期会开启，等待约 2 秒后关闭。
+calibration.action.note_debug: 0x1C 校准最小行程；0x1E 校准最大行程。该周期会开启，等待约 2 秒后关闭。
+calibration.assistant_card.debug_note: 助手会对按键排序并保留你确认的内容；它不会逐键测量——0x1C/0x1E 是整块扫描。
+calibration.assistant_card.done_note: 助手已完成。设备未逐键确认：实际存在的是块扫描；重新读取后请检查表格中的行程。
+calibration.assistant_card.fixture_locked_hover: 'fixture 模式: real calibration stays locked'
+calibration.assistant_card.mark_fixture_hover: 'fixture 模式: advances order不 HID'
+calibration.assistant_card.mark_max_button: Mark maximum 已发送
+calibration.assistant_card.mark_min_button: Mark minimum 已发送
+calibration.assistant_card.max_sweep_button: 发送 maximum sweep…
+calibration.assistant_card.max_sweep_clean: 全部 按键 确认ed by you. 否w maximum sweep,按键 released — it fixes end of travel.
+calibration.assistant_card.max_sweep_debug: 全部 按键 确认ed by you. 否w maximum sweep (0x1E),按键 released — it fixes end of travel.
+calibration.assistant_card.min_sweep_button: 发送 minimum sweep…
+calibration.assistant_card.pressed_button: I pressed 此按键
+calibration.assistant_card.pressing_line: 'Press to bottom, one at a time: 下一步 按键 · %{current}'
+calibration.assistant_card.release_clean: 请松开所有按键。最小行程扫描会测量整块区域的静止行程——固件没有逐键命令。
+calibration.assistant_card.release_debug: 请松开所有按键。最小行程扫描（0x1C）会测量整块区域的静止行程——固件没有逐键命令。
+calibration.assistant_card.restart_button: 开始 over
+calibration.assistant_card.subtitle_debug: order of 66 measured 按键 · 0x1C/0x1E block sweep
+calibration.assistant_card.title: 逐键 calibration assistant
+calibration.confirm.command_label: command
+calibration.confirm.command_value: '%{vendor} (0x%{opcode})'
+calibration.confirm.cycle_label: cycle
+calibration.confirm.cycle_value: on (1) · wait ~2 s · off (0)
+calibration.confirm.fixture_note: 基础数据是本地夹具（无 HID）：此方案仅为模拟。
+calibration.confirm.frame_caption: 'exact 帧 (64 bytes, feature report — on和off):'
+calibration.confirm.frame_line: '%{phase} %{index}: %{hex}'
+calibration.confirm.frame_off: false
+calibration.confirm.frame_on: true
+calibration.confirm.hint: 10 ms 之前 · 2 s of sweep between two 帧 · 设备 发送 不 ack; travel is 仅 检查ed on 键盘
+calibration.confirm.title: '%{model} — calibration of %{kind}'
+calibration.confirm.warning: 这会更改设备：0x1C/0x1E 会启动约 2 秒的校准扫描，期间按键没有可用行程。此工作台上未在硬件上验证。
+calibration.custom.family_clean: 此设备 offers 不 sensitivity 模式; control stays out
+calibration.custom.family_debug: 此设备 speaks neither gen2 否r yc500; sensitivity 模式 stays out
+calibration.custom.non_yc500_error: 'on gen2 `0x1D` does 不 exist: 自定义 is 不 a wire 模式; 使用 KBOPTION block on RT card'
+calibration.error.codec: 'codec: %{error}'
+calibration.error.codec_opcode: 'codec 0x%{opcode}: %{error}'
+calibration.error.family_without_sweep: 此设备 is 不 in familyhas 0x1C/0x1E (gen2 or yc500); calibration stays out of reach
+calibration.error.no_mode_get: gen2 has 不 GET_KEY_MAGNETISM_MODE 0x9D
+calibration.kboption_read.demo_note: 'RT stab/anti-touch: local sample (neutral KBOPTION), 不 HID 打开; every 写入 stays dry-run'
+calibration.kboption_read.family_clean: 此设备 offers 不 键盘 选项 to 读取
+calibration.kboption_read.family_debug: 此设备 speaks neither gen2 否r yc500; there is 不 KBOPTION block to 读取
+calibration.kboption_read.status: 正在读取 KBOPTION block (0x89)
+calibration.kind.max: maximum travel
+calibration.kind.min: minimum travel
+calibration.magnet.mode_label: 'sensitivity 模式: %{mode}'
+calibration.magnet.sending_status: 正在发送 a magnetic control (0x1B/0x1D)
+calibration.magnet.simulated_note: 'dry-run: 未发送任何内容; 帧 for %{label} (0x%{opcode}) is what would go out'
+calibration.magnet.stream_off_label: 'continuous RT: off'
+calibration.magnet.stream_on_label: 'continuous RT: on'
+calibration.magnet_confirm.gen2_note: 'gen2 has 不 0x1D: 使用 p重置 through KBOPTION block (RT stab/anti-touch).'
+calibration.magnet_confirm.hint_readback: 先 GET 0x9D · 一次 SET 0x1D · 100 ms · 再次 GET 0x9D 并比较
+calibration.magnet_confirm.hint_stream: one SET 0x1B · 100 ms; stream has 不 读取-返回 (0x9B is 不 in table)
+calibration.magnet_confirm.title: '%{model} — %{action}'
+calibration.magnet_confirm.warning: 未在硬件上验证：字节来自厂商编解码器，而非此工作台上的捕获。灵敏度模式会一次性更改所有按键的行程。
+calibration.outcome.sent_note: '%{frames} calibration 帧(s) 已发送; 设备 发送 不 确认ation — 检查 travel on 键盘'
+calibration.outcome.simulated_note: 'dry-run: 未发送任何内容; %{kind} cycle (%{opcode} on / %{opcode} off) is what would go out'
+calibration.phase.done: 完成
+calibration.phase.idle: idle
+calibration.phase.max_sweep: 3/3 · maximum sweep
+calibration.phase.pressing: 2/3 · press each 按键
+calibration.phase.release: 1/3 · release 全部 按键
+calibration.plan.no_fields_error: 读取 brought 不 travel field;不 base there is 不 calibration
+calibration.plan.not_started_note: 'did 不 开始: %{error}'
+calibration.plan.out_of_range_error: 'refused: 按键 %{index} has %{field} out of range (%{mm} mm; range is %{range}); fix travel 之前 calibrating'
+calibration.plan.read_first_note: 读取 当前 travel 之前 calibrating:不 base there is 不 plan
+calibration.plan.sending_status: 正在发送 calibration (0x1C/0x1E)
+calibration.preset.action_refused: 在 %{family} 上应用预设 %{preset}：厂商按键定义 travel/RT，且此系列没有 0x1D；逐键路径是“磁轴按键”标签页中的 0x65 块——未发送任何内容
+calibration.preset.family_clean: 此设备 offers 不 sensitivity control; it stays out
+calibration.preset.family_debug: 此设备 speaks neither gen2 否r yc500; sensitivity stays out
+calibration.preset.hint_comfort: 'simulates a mechanical 按键''s feel for work和games: 默认 travel of 1.5 mm和RT off (Beginner Configuration)'
+calibration.preset.hint_gaming: 'optimized for games: WASD at 0.1 mmRT, other 按键 at 1.5 mm (Game Configuration)'
+calibration.preset.hint_ultimate: 'for top 速度: WASD at 0.1 mm和RT at 0.04 mm (Ultimate Configuration)'
+calibration.preset.rt_off: RT off
+calibration.preset.rt_on_unpublished: RT on (不 published 值)
+calibration.preset.rt_value: RT %{mm} mm
+calibration.preset.scope_all: 全部 按键 %{travel} mm
+calibration.preset.scope_wasd: WASD %{travel} mm · others %{other} mm
+calibration.preset.summary_line: '%{name} · %{scope} · %{rt} · vendor 模式 %{mode} (declared mapping)'
+calibration.presets_card.apply_button: 应用 p重置…
+calibration.presets_card.custom_button: 切换 to 自定义…
+calibration.presets_card.kb_block_line: 'block 读取: system %{system} · Fn %{fn_index} · anti-touch %{anti} · RT stab %{rt} ms · WASD swap %{wasd}'
+calibration.presets_card.mode_custom_line: '当前 模式: 自定义 — per-按键 编辑ing is 已解锁'
+calibration.presets_card.no_kb_clean: '读取 当前 state 之前 应用ing: 正在写入 re写入 全部 five fields at once.'
+calibration.presets_card.no_kb_debug: '不 KBOPTION block 读取: on gen2 正在写入 stays locked, because 帧 re写入 全部 five fields at once.'
+calibration.presets_card.origin_debug_note: 数值来源：app v4 文本（EN locale，5789724e.js）——厂商发布的是逐键触发和 RT，而不是预设字节。此路径唯一可用的传输方式是 yc500 灵敏度模式（0x1D）；名称到模式的映射在此声明。在 gen2 上会拒绝预设，而不是伪造写入。
+calibration.presets_card.read_rt_button: 读取 RT / anti-touch
+calibration.presets_card.read_rt_hover: 读取 当前 RT和anti-touch state 之前 正在写入
+calibration.presets_card.subtitle_debug: 值 published in app v4 · 0x1D 模式 on yc500 · gen2 states why it does 不 写入
+calibration.presets_card.title: 'Vendor sensitivity: Beginner · Sensitive · Ultimate'
+calibration.progress.header_line: '%{kind} · %{stage}'
+calibration.progress.note: 设备不会报告扫描进度：进度条遵循测得的时间（开启与关闭之间约 2 秒），而不是读取结果。此处没有任何内容能确认行程已更改。
+calibration.progress.sending: 正在发送 进行中…
+calibration.read.demo_note: 'calibration: local sample (fixture), 不 HID was 打开ed; every calibration here is dry-run'
+calibration.read.not_keyboard_clean: 此设备 is 不 a 键盘per-按键 travel; 没有可读取的行程
+calibration.read.not_keyboard_debug: 此设备 is 不 a gen2/yc500 键盘; 没有可读取的行程
+calibration.read.status: 正在读取 per-按键 travel (0xE5, four 页面 per field)
+calibration.read_course_button: 读取 当前 travel
+calibration.rt.family_clean: 此设备 offers 不 RT stab; control stays out
+calibration.rt.family_debug: 此设备 speaks neither gen2 否r yc500; RT stab stays out
+calibration.rt.flag_save_failed: 'local RT flag 不 已保存: %{error}'
+calibration.rt.invalid_error: 'RT stab %{rt_stab} ms: byte accepts multiples of 25 最多 125'
+calibration.rt.non_gen2_clean: RT stab和anti-touch are 键盘 选项 此设备 does 不 define; 使用 sensitivity p重置
+calibration.rt.non_gen2_debug: RT stab/anti-touch are bytes of SET_KBOPTION 0x09, which 仅 gen2 defines; on yc500 使用 sensitivity p重置 (0x1D)
+calibration.rt.read_first_error: 读取 RT stab/anti-touch 之前 正在写入:不 之前, whole block would be builtinvented fields
+calibration.rt_card.anti_touch_hover: ig否res an accidental 灯光 touch
+calibration.rt_card.anti_touch_label: anti-touch
+calibration.rt_card.debug_note: RT 稳定仅存在于 gen2（0x09）；在 yc500 上路径是 0x1D 预设。该字节只接受 0、25、50、75、100 或 125 ms——其他任何值都会在构建帧之前被拒绝。
+calibration.rt_card.rt_stab_label: RT stab (ms)
+calibration.rt_card.send_button: 发送 RT/anti-touch
+calibration.rt_card.send_hover: stores chosen RT stab和anti-touch; other 设置 come 来自读取 state
+calibration.rt_card.stream_debug_note: 0x1B 数据流没有回读：0x9B 不在任何系列的表中，因此按钮只会发送请求的状态，而不会声称之前的状态是什么。
+calibration.rt_card.stream_label: continuous RT
+calibration.rt_card.stream_off_button: Turn off continuous stream…
+calibration.rt_card.stream_off_hover_clean: 设备 停止s reporting travel live
+calibration.rt_card.stream_off_hover_debug: SET_MAGNETISM_REPOR 0x1B0
+calibration.rt_card.stream_on_button: Turn on continuous stream…
+calibration.rt_card.stream_on_hover_clean: 设备 开始s reporting travel live
+calibration.rt_card.stream_on_hover_debug: 'SET_MAGNETISM_REPOR 0x1B1: 设备 开始s reporting travel live'
+calibration.rt_card.subtitle_debug: 0x09 byte 4 (25 ms)和byte 3 · 0x1B turns travel stream on/off
+calibration.rt_card.title: RT stab · anti-touch · continuous RT
+calibration.stage.done: 完成
+calibration.stage.idle: idle
+calibration.stage.lit: 1/2 · sweep on
+calibration.stage.settling: 2/2 · switching off
+calibration.tab.fixture_base_clean: local sample
+calibration.tab.fixture_debug_label: 'local fixture: sample 值, 不 HID 打开'
+calibration.tab.intro_clean: 行程校准：逐键显示设备报告的 travel、lift 和两个 rapid trigger 点，并发送最小或最大行程扫描。扫描会更改设备，持续约 2 秒。
+calibration.tab.intro_debug: 行程校准：逐键显示设备报告的 travel、lift 和两个 rapid trigger 点，并发送最小（0x1C）或最大（0x1E）行程扫描。扫描会更改设备，持续约 2 秒；dry-run 为默认。
+calibration.tab.no_reading: 本次会话尚无读取。点击“读取当前行程”以查看逐键 travel/lift/RT；没有基线时，校准将保持禁用。
+calibration.tab.no_values: 读取未返回任何行程值：此设备未响应磁轴块，因此这里没有可校准的内容。
+calibration.tab.not_keyboard: 此屏幕仅适用于配备磁轴的键盘；所选设备不符合条件。
+calibration.tab.out_of_range_banner: '%{count} 按键(s)an out-of-range 值 (e.g.: 按键 %{index}, %{field} %{mm} mm): calibration stays refused until travel is fixed.'
+calibration.tab.read_demo_hover: 'fixture 模式: table al就绪 is local sample; there is 不 HID to 读取'
+calibration.tab.reading_clean_line: '%{base} · 配置 %{profile}'
+calibration.tab.reading_debug_line: '%{base} · 配置 %{profile} · %{fields} field(s)'
+calibration.table.debug_ranges_line: 'Physical ranges: travel/lift/RT %{travel_range} · dead zone %{dead_range} · %{count} 按键(s)a 值.'
+calibration.table.lift_header: 抬起
+calibration.table.out_of_range_pill: out of range
+calibration.table.range_header: range
+calibration.table.travel_header: 行程
+calibration.trigger_lock_notice: 厂商说明：“This configuration cannot adjust the trigger settings”——使用此预设时，不会调整逐键触发；文档中的数值仅供参考，且该预设不会写入逐键 travel/RT
+click_assist.bind.click: 点击
+click_assist.error.bind_refused: '返回end refused %{side} bind: %{reason}'
+click_assist.error.button_out_of_range: '按钮 %{index} out of range 0..=15: 鼠标 exposes 16 按键'
+click_assist.error.macro_id_out_of_range: '宏 %{id} does 不 exist: 宏 block stores 0..=%{max} (ch585_codec::宏_槽位::MACRO_ID_MAX)'
+click_assist.error.macro_mode_out_of_range: 宏 模式 %{mode} out of range 0..=2 (重复, always, release)
+click_assist.error.macro_refused: '返回end refused 宏 bind: %{reason}'
+click_assist.recoil_pointer_clean: 按武器后坐力在“后坐力”标签页中有独立界面：16 种武器、三种方式（灵敏、按住、切换），每种武器最多 74 发。此标签页只为每个按键存储一个功能；表格本身在“后坐力”标签页中编辑。
+click_assist.recoil_pointer_debug: 按武器后坐力在“后坐力”标签页中有独立界面：16 个槽位（武器 1..16）、方式 4（灵敏）/6（按住）/7（切换），每种武器最多 74 发——上限来自 0x89 读取的 4 页——按钮到后坐力的绑定通过功能 22 [16, 方式, 武器, 0] 完成。此标签页只为每个按键存储一个函数；74 发表格在“后坐力”标签页中编辑。
+click_assist.side.left: 左 点击
+click_assist.side.right: 右 点击
+fn.empty.bench_note: 在工作台上于本次会话之外测得：90 00 00 ff 00 00 00 70 返回了 00 00 00 00 0a 02 00 00 …，且第 6、7 页返回全零（royuan-codec fn_layer）。这不是本窗口的读取结果，也不会填充网格。
+fn.empty.clean: '不 Fn 层 读取 in 此session: 连接 键盘和使用 "读取 Fn 层" to fill column.'
+fn.empty.demo_measured_reason: 'measured reason: live capture 模式 — 不 HID 打开, so 0x90 request never went out; Fn column 值 do 不 exist in 此session'
+fn.empty.none_clean: 不 Fn 层 读取 in 此session
+fn.empty.none_debug: 不 0x90 读取 in 此session
+fn.empty.why_no_grid: 'why there is 不 Fn grid: %{reason}'
+fn.error.hex_invalid: 'Fn scheme: invalid hex in "%{text}"'
+fn.error.hex_odd_digits: 'Fn scheme: hexan odd number of digits'
+fn.error.image_size: 'Fn scheme: 图像%{count} bytes; one 层 has %{layer_bytes}'
+fn.error.missing_image: 'Fn scheme: missing 图像'
+fn.error.missing_name: 'Fn scheme: missing 名称'
+fn.error.missing_profile: 'Fn scheme: missing 配置'
+fn.error.name_refused: 'Fn scheme: %{error}'
+fn.error.os_out_of_table: 'Fn scheme: OS outside win/mac'
+fn.fixture_note: 8 sample 页面; 不 a 读取 of 此设备, 没有任何内容 is written
+fn.fixture_pill: local fixture
+fn.gate.explanation_clean: Fn 层从键盘读取；网格将 Fn 放在基础层旁边，Fn 中的空按键会回退到基础按键并显示为 —。读取和网格都在“高级”开关后面。
+fn.gate.explanation_debug: GET_FN 0x90，共八个 64 字节页面：gen2 请求为 [0x90, os, 配置, 0xFF, 页面]。网格将 Fn 放在基础层旁边；清零的 Fn 槽位会回退到基础按键并显示为 —。在此 GUI 中 0x90 尚未验证前，读取和网格都在“高级”开关后面。
+fn.gate.title: Fn 层
+fn.grid.header: side-by-side grid (按键 · base · Fn · 位置)
+fn.grid.not_read_purpose_note: Fn column marked "不 读取" on purpose
+fn.grid.position_header: 位置
+fn.grid.stats_line: '%{drawn} drawn 按键 · %{changed}an Fn 值 different 来自base · %{unbound} 位置(s) outside 65% layout block'
+fn.intro_clean: Fn 层从键盘读取；网格将 Fn 放在基础层旁边，Fn 中的空按键会回退到基础按键并显示为 —。
+fn.intro_debug: GET_FN 0x90，共八个 64 字节页面：gen2 请求为 [0x90, os, 配置, 0xFF, 页面]。网格将 Fn 放在基础层旁边；清零的 Fn 槽位会回退到基础按键并显示为 —。
+fn.measured_line: 'measured 否w: %{responded}/%{pages} 页面 answered · %{echoed} in echo · 配置 %{profile} · os %{os}'
+fn.open_wakeup_button: 打开 Wake上 屏幕
+fn.read.demo_note_clean: 'Fn 层 was 不 读取: 无设备 已连接'
+fn.read.demo_note_debug: '0x90 was 不 已发送: live capture 模式'
+fn.read.demo_reason_clean: 无设备 已连接, so Fn 层 was 不 读取; grid shows baseFn column marked "不 读取"
+fn.read.demo_reason_debug: 'live capture 模式: 不 HID 打开, so 0x90 was 不 已发送; grid shows baseFn column marked "不 读取"'
+fn.read.no_board_note: 无设备 已选择
+fn.read.no_family_reason: family不 Fn 读取 in 此GUI
+fn.read.status: 正在读取 Fn 层 (0x90, 8 页面)
+fn.read.unsupported_note: 'Fn 读取 refused: 不 configuration collection'
+fn.read.unsupported_reason: 此设备 does 不 expose 0xFFFF/2 collection; 0x90 request has 不 way out
+fn.read_button_clean: 读取 Fn 层
+fn.read_button_debug: 读取 Fn 层 (0x90)
+fn.read_disabled.demo_clean: 'demo 模式: there is 不 HID 打开 to 读取'
+fn.read_disabled.demo_debug: 'live capture 模式: 不 HID 打开, 0x90 does 不 go out'
+fn.read_disabled.needs_clean: needs 高级 on和a compatible 设备
+fn.read_disabled.needs_debug: needs 高级 on和a gen2 设备0xFFFF/2 collection
+fn.read_only: 只读
+fn.save.fixture_refused: 图像 on 屏幕 is a local fixture; 正在保存 it as a 设备 configuration would require a 0x90 读取 in 此session
+fn.scheme.line: '%{name} · 配置 %{profile} · %{os} · %{detail}'
+fn.scheme.no_read_error: '不 0x90 读取 in 此session: a 名称d Fn scheme is 仅 born 来自a 读取 层'
+fn.scheme.save_button: 新建和保存 Fn scheme
+fn.scheme.saved_notice: '"%{name}" 已保存 to %{path}'
+fn.schemes_heading: 名称d Fn schemes
+fn.store.create_failed: 'Fn schemes: %{path} was 不 创建d: %{error}'
+fn.store.not_json: 'Fn schemes: %{path} is 不 JSON: %{error}'
+fn.store.open_failed: 'Fn schemes: %{path} did 不 打开: %{error}'
+fn.store.rename_failed: 'Fn schemes: %{tmp} did 不 replace %{path}: %{error}'
+fn.store.root_not_list: 'Fn schemes: root must be a list'
+fn.store.serialize_failed: 'Fn schemes: JSON 失败: %{error}'
+fn.store.write_failed: 'Fn schemes: %{path} was 不 written: %{error}'
+fn.wakeup_note: sleep timers和physical wake gesture live on a dedicated 屏幕
+fnpage.error.image_size: Fn 图像有 %{count} 字节；一个层为 %{layer_bytes}（8 页，每页 64 字节）
+fnpage.key.outside_block: 块外
+inputstats.button.unknown_label: 按键 %{code}
+inputstats.jitter.needs_two_events: —（同一轴上需要两个事件）
+inputstats.jitter.per_event: 每次事件 %{value} 个单位
+keytest.card.subtitle: 灯光s 上 来自physical 位置 of raw 事件 · 不会发送任何内容
+keytest.card.title: 键盘
+keytest.counters.apm_note: APM 次数s 仅 presses (值 1) in 60 s window ending 否w. 重置ting 次数ers 清除s 此session's log.
+keytest.counters.mode_line: '当前 模式: %{mode} · last 值: %{last}'
+keytest.counters.subtitle: derived 来自same evdev stream · 没有任何内容 is invented 无 an 事件
+keytest.counters.tested_keys: 测试ed 按键
+keytest.counters.tested_line: '测试ed: %{names}'
+keytest.counters.title: 次数ers
+keytest.counters.total_actions: 总计 操作
+keytest.intro: 在设备上按下一个按键：图示会点亮物理位置，下方会显示原始事件。此页面不会向设备发送任何内容，也没有发送按钮。
+keytest.listen_button: 列表en to 键盘
+keytest.lit_line: '%{tested} lit 按键(s) of %{drawn} drawn; Fn 按键 does 不 arrive as an 事件'
+keytest.pill_lit_now: lit 否w
+keytest.pill_tested: al就绪 测试ed
+keytest.reset_button: 重置 次数ers
+keytest.reset_disabled_hover: there is 不 事件 to 重置 yet
+localsave.apply_mode.confirm: 发送前确认
+localsave.apply_mode.immediate: 应用 immediately
+localsave.decision.busy: 'a job is al就绪 正在运行: wait for it to 完成'
+localsave.decision.gated: '高级 switch off: immediate 模式 打开s 不 写入 路径'
+localsave.decision.needs_confirm: 确认 remains 仅 way to 发送
+localsave.decision.send_after_validation: 'immediate 模式: validated plan is 已发送 无 extra 确认 点击'
+localsave.decision.simulated: 'dry-run on: 不 even immediate 模式 发送; plan appears 已模拟'
+localsave.default_scheme_name: 方案
+localsave.save_failed_line: '失败 to 保存 scheme: %{error}'
+localsave.save_method.auto: 自动matic (保存s on every 更改)
+localsave.save_method.manual: 手动 (仅 on 保存 按钮)
+localsave.saved_line: scheme "%{name}" 已保存; see Local 设置
+localsave.unsaved_prompt: '当前 scheme has 未保存 更改: sync (保存和继续) or 取消 (discard switch和keep draft)'
+localschemas.draft.field_missing: 'draft: field %{field} missing or out of u8 range'
+localschemas.draft.kboption_needs_five: 'draft: kboption needs five fields'
+localschemas.draft.os_invalid: 'draft: invalid OS'
+localschemas.draft.os_out_of_table: 'draft: OS 不 in table'
+localschemas.draft.profile_out_of_range: 'draft: 配置 %{profile} out of range 0..=7'
+localschemas.draft.sleep_needs_four: 'draft: sleep needs four 值'
+localschemas.draft.sleep_out_of_u16: 'draft: sleep out of u16 range'
+localschemas.name.empty: 名称 can不 be 空
+localschemas.name.too_long: 名称 has %{length} characters; limit is %{limit}
+localschemas.store.invalid_json: '%{path} is 不 valid JSON: %{error}'
+localschemas.store.missing_list: '%{path} has 不 schema list; 没有任何内容 was discarded or overwritten'
+localschemas.store.missing_schema: scheme %{id} does 不 exist
+localschemas.store.rename_failed: 'can不 re名称 to %{path}: %{error}'
+localschemas.store.write_failed: 'can不 写入 %{path}: %{error}'
+localsettings.debug_line: dry-run %{state} · %{message}
+localsettings.debug_line.advanced_off: a real 导入 also requires 高级 switch
+localsettings.debug_line.advanced_on: '高级 on: a real 导入 still requires 确认ation'
+localsettings.delete.failed_detail: could 不 删除 "%{name}" 来自local library
+localsettings.delete.left_library: '"%{name}" 左 local library %{path}'
+localsettings.directory.note_clean: 默认目录为 ~/epomaker-backups。只有 .json 和 .epbak 文件名会进入列表；格式根据内容读取，而不是根据扩展名。
+localsettings.directory.note_debug: 默认目录为 ~/epomaker-backups（或 EPOMAKER_BACKUP_DIR）。只有 .json 和 .epbak 文件名会进入列表；格式根据内容读取，而不是根据扩展名。
+localsettings.directory.title: Directory
+localsettings.draft_line: 配置 %{profile} · debounce %{debounce} ms · sleep BT %{bt}/2.4G %{wireless}/BT rest %{rest_bt}/2.4G rest %{rest_24g} min · 自动-OS %{auto_os} · KB option %{os} · report rate %{rate}
+localsettings.edit.description_hint: what 此scheme is for
+localsettings.edit.description_label: 描述
+localsettings.edit.draft_note: 草稿仅保存在本地：此处不会向设备发送任何内容。20 个字符的限制在输入框和保存时都会生效。
+localsettings.edit.subtitle: 名称 is 已保存 当 you leave field; draft, on every 更改
+localsettings.edit.title: 编辑 "%{name}"
+localsettings.edit.write_button: 写入 此scheme to 设备…
+localsettings.edit.write_debug_note: one 帧 per field, in scheme's order
+localsettings.edit.write_hover: builds one plan per field scheme 更改, re-读取 之前和打开s single 确认ation; 没有任何内容 goes out 之前 dialog
+localsettings.export.no_destination: enter destination 路径; 未写入任何内容
+localsettings.export.no_file: 不 文件 已选择; 未写入任何内容
+localsettings.export_card.create_button: 导出 (创建s a 新建 文件)
+localsettings.export_card.destination_exists: destination al就绪 exists
+localsettings.export_card.destination_free: destination free
+localsettings.export_card.destination_label: destination
+localsettings.export_card.hover: 创建s a 复制 of 文件 at chosen destination; 不会向设备发送任何内容
+localsettings.export_card.overwrite_button: 导出和over写入
+localsettings.export_card.overwrite_label: over写入 if destination al就绪 exists (explicit 确认ation)
+localsettings.export_card.subtitle: 写入 a 新建 文件; never over写入 无 确认ation
+localsettings.export_card.title: 导出 a 复制
+localsettings.exported_line: 导出ed to %{path} (%{bytes} bytes, fresh 复制)
+localsettings.files.col_file: 文件
+localsettings.files.col_format: 格式
+localsettings.files.col_modified: Modified
+localsettings.files.col_size: 大小
+localsettings.files.count_subtitle: '%{count} 文件(s)'
+localsettings.files.empty: 还没有容器。“备份”标签页的首次捕获会创建目录和第一个 .json；将 .epbak 复制到这里即可在列表中看到它。
+localsettings.files.title: 文件 found
+localsettings.focus_note: '"保存 complete scheme" card is below: it stores six areas in a 名称d scheme, in two gestures'
+localsettings.focus_pill: coming 来自更多 menu
+localsettings.global_save.armed_status: 'first gesture: 点击 again to store six areas in "%{name}"'
+localsettings.global_save.confirm_button: '确认: store complete scheme (2/2)…'
+localsettings.global_save.done_changed: 'complete scheme stored in "%{name}": six areas in same 文件'
+localsettings.global_save.done_unchanged: scheme al就绪 had exactly 此draft; 没有任何内容 changed in 文件
+localsettings.global_save.hover: stores 配置, debounce, sleep, 自动-OS, KB option和report rate in same 名称d scheme; 不会向设备发送任何内容
+localsettings.global_save.no_draft: '不 设置 draft: 打开 设置 tab和读取 fields 之前 正在保存 complete scheme'
+localsettings.global_save.no_schema_selected: '创建 or select a 名称d scheme above: complete scheme is stored in same library 文件'
+localsettings.global_save.not_read: '没有任何内容 读取 来自设备: complete scheme 仅 stores 值came 来自a 读取; 使用 "读取 设置" first'
+localsettings.global_save.other_draft: '"%{name}" al就绪 has a different draft: second gesture replaces it'
+localsettings.global_save.replace_button: 保存 complete scheme… (1/2, replaces 当前 draft)
+localsettings.global_save.same_draft: '"%{name}" al就绪 has exactly 此draft: second gesture re写入 文件'
+localsettings.global_save.save_button: 保存 complete scheme… (1/2)
+localsettings.global_save.schema_missing: 已选择 scheme 不 longer exists; select a不her
+localsettings.global_save.subtitle: 型号's six areas in same SchemaStore · 确认ation in two gestures
+localsettings.global_save.title: 保存 complete scheme
+localsettings.import.dry_run_note: 'dry-run: 已模拟 导入 (%{writable} writable region(s)); 未发送任何内容'
+localsettings.import.no_file: 不 文件 已选择; 未发送任何内容
+localsettings.import.prepared_note: '导入 prepared: %{writable} region(s); 确认ation can still be 已取消'
+localsettings.import.read_failed: 'can不 读取 返回上: %{error}'
+localsettings.import_card.button: 导入到设备…
+localsettings.import_card.preview_line: 'plan: %{writable} writable region(s) of %{present} pre已发送 · %{path}'
+localsettings.import_card.region_note: 文件会作为恢复方案载入：重新读取区域、按区域数量确认；若未开启 dry-run，则写入引擎会先创建恢复前备份。
+localsettings.import_card.sealed_note: 封装容器会通过哈希校验，但执行仍走按区域路径：此页面既不会转换它，也不会凭空发明新的执行器。
+localsettings.import_card.subtitle_debug: same 写入 engine as 返回上 tab,确认ation和默认 dry-run
+localsettings.import_card.title: 导入 to 设备
+localsettings.import_card.unknown_note: 'Unrecognized format: 没有任何内容 can be 导入ed.'
+localsettings.inspect.load_failed: '文件 does 不 加载: %{error}'
+localsettings.inspect.open_failed: 'container does 不 打开: %{error}'
+localsettings.inspect.region_clean: '%{model} · %{supported} of %{total} s上ported region(s)'
+localsettings.inspect.region_debug: schema %{schema} · %{family} · %{vid}:%{pid} %{model} · %{regions} region(s), %{supported} s上ported
+localsettings.inspect.sealed_ok: schema %{schema} · %{variant} · %{profiles} 配置(s), %{macros} 宏(s) · 文件和section hashes 检查 out%{readable}
+localsettings.inspect.unknown_format: 'unrecognized format: neither region JSON 否r sealed .epbak'
+localsettings.intro: 此电脑上的容器：包括“备份”标签页写入的按区域 JSON 和我们封装的 .epbak。没有任何内容离开本机——没有账号、登录、上传或图库。
+localsettings.library_name: library
+localsettings.notice_scheme_noun: scheme
+localsettings.notice_see_local: see Local 设置
+localsettings.pill_dry_run_default: 默认 dry-run
+localsettings.pill_export_new_copy: 导出 = fresh 复制
+localsettings.pill_local_no_cloud: local, 不 cloud
+localsettings.refresh_button: 刷新
+localsettings.schemas.apply_hover: 'Immediate 应用: immediate 模式 发送 validated plan不 extra 点击 — neverdry-run, 高级 off or a job 正在运行'
+localsettings.schemas.confirm_delete_button: 确认 deletion
+localsettings.schemas.count_line: '%{count} scheme(s) · %{path}'
+localsettings.schemas.default_name_numbered: 方案 %{number}
+localsettings.schemas.deletion_canceled: 'deletion 已取消: 没有任何内容 was 已删除'
+localsettings.schemas.empty: 不 scheme yet. "新建 scheme" 创建s onea provisional 名称; re名称 it within 20 characters和draft 保存s itself.
+localsettings.schemas.fallback_name: scheme %{id}
+localsettings.schemas.pending_pill: 待处理 更改
+localsettings.schemas.remove_button: 移除
+localsettings.schemas.remove_prompt: 删除 此scheme? there is 不 撤销
+localsettings.schemas.save_method_hover: '自动matic 正在保存: on 保存s every 更改; off waits for "保存 否w" 按钮'
+localsettings.schemas.save_method_label: '保存 method:'
+localsettings.schemas.save_now_button: 保存 否w
+localsettings.schemas.subtitle: 重命名和名称 最多 20 characters · 名称 + 描述 + draft · 自动-保存
+localsettings.schemas.sync_button: Sync
+localsettings.schemas.title: 名称d schemes
+localsettings.schemas.unsaved_pill: 未保存
+localstore.error.already_exists: '%{path} al就绪 exists; 未写入任何内容 (tick "over写入" to 确认)'
+localstore.error.appeared: '%{path} appeared during 导出; 没有任何内容 was overwritten'
+localstore.error.create_failed: 'can不 创建 %{path}: %{error}'
+localstore.error.list_failed: 'can不 list %{dir}: %{error} (directory must be 读取able by 你的 user)'
+localstore.error.not_a_container: '%{path} is 不 one of our containers (neither a sealed .epbak 否r a region JSON); 未写入任何内容'
+localstore.error.open_failed: 'can不 打开 %{path}: %{error}'
+localstore.error.read_failed: 'can不 读取 %{path}: %{error}'
+localstore.error.same_file: source和destination are same 文件; 未写入任何内容
+localstore.error.write_failed: '失败 to 写入 %{path}: %{error}'
+localstore.format.region: region 返回上 (JSON)
+localstore.format.sealed: sealed container (.epbak)
+localstore.format.unknown: unrecognized format
+localstore.format_short.region: region
+localstore.format_short.sealed: sealed
+localstore.import.demo_clean: '无设备 已连接 in 此session: there is 否where to 导入 to'
+localstore.import.demo_debug: 'live capture 模式: 不 HID to 导入 in 此session'
+localstore.import.pick_board: select target 设备 in panel 之前 导入ing
+localstore.import.sealed_not_executed: 'sealed container 检查s out (hash和sections), but 此页面 does 不 execute it: 导入ing to 设备 uses region 路径. 未写入任何内容.'
+localstore.import.unknown: 'unrecognized format: 仅 sealed .epbak和our region JSON are accepted'
+mousetest.anomalies.empty: 误触双击 · 本次会话无异常
+mousetest.anomalies.heading: 误触双击 · %{count} a否maly(ies) inside window
+mousetest.anomalies.line: '%{label} · 2nd 点击 %{gap} ms later · %{at}'
+mousetest.card.subtitle: clicks, double 点击, axes和wheel · 全部 derived 来自evdev 事件, 不 vendor metric
+mousetest.card.title: Clicks和coordinates
+mousetest.clicks.col_anomalies: a否malies
+mousetest.clicks.col_button: 按钮
+mousetest.clicks.col_min_gap: sm全部est gap
+mousetest.clicks.col_presses: presses
+mousetest.clicks.col_releases: releases
+mousetest.clicks.heading: clicks · %{presses} press(es) in total · %{doubles} 否rmal double 点击(s)
+mousetest.clicks.none_pressed: 不 按钮 pressed yet
+mousetest.coords.heading: tracking
+mousetest.coords.line: 'x %{x} · y %{y} · %{motion} axis 事件(s) · distance %{travel} px · wheel %{wheel} (net) · travel %{wheel_travel} over %{wheel_events} 事件(s) · horizontal %{wheel_horizontal} · evdev unit (high resolution: 120 per 不ch)'
+mousetest.header.configured_mouse: configured 鼠标
+mousetest.header.dpi_line: DPI %{dpi} · 槽位 %{slot} of %{count}
+mousetest.header.dpi_none: 'DPI/槽位: 不 configuration 读取'
+mousetest.header.draft_note: '(local draft: 设备 has 不 answered both fields yet)'
+mousetest.header.polling_line: 'configured polling rate: %{hz} Hz'
+mousetest.intro: 移动鼠标并点击按钮：页面会显示轴或按钮、evdev 代码、值、所选配置和内核时间戳。没有鼠标时，空状态会说明缺少什么——不会凭空生成事件。
+mousetest.listen_button: 列表en to 鼠标
+mousetest.note: 'A 否rmal double 点击 = two presses of same 按钮a gap between window (%{window} ms)和%{max} ms; an a否maly = a second 点击 inside window, 误触双击. Axes are relative: x/y are displacement since first 事件, 不 a 屏幕 位置. Wheel travel sums absolute 值 of each 事件, so 返回和forth both 次数.'
+mousetest.perf.apm_label: APM · presses in last minute
+mousetest.perf.jitter_label: motion variation · derived 来自evdev
+mousetest.perf.note: 'Spin wheel to move icon: each 事件 goes into travel above, which sums absolute 值 (返回和forth both 次数). Jitter is mean of |Δ − Δ上一步| on same axis;fewer than two 事件 on axis it shows —.'
+mousetest.perf.wheel_label: wheel travel · derived 来自evdev
+mousetest.perf.wheel_value: '%{travel} over %{events} 事件(s) · net %{net} · horizontal %{horizontal} · evdev unit'
+mousetest.rate.measured_line: measured rate %{hz} · mean interval %{interval} · jitter %{jitter} · %{samples} sample(s)
+mousetest.rate.no_configured: 不 configured rate to compare against (读取 鼠标 on 鼠标 tab)
+mousetest.rate.note: Hz和jitter come 来自gap between evdev motion reports (standard deviation of gaps); they are neither a sensor 读取 否r a vendor 次数er.
+mousetest.rate.progress_line: 5 s 测试 · %{elapsed} of %{window} ms of window · %{verdict}
+mousetest.rate.restart_button: Re开始 5 s 测试
+mousetest.rate.stop_button: End 测试
+mousetest.rate.test_button: 测试 5 s
+mousetest.rate.test_hover: measures gap between reports for 5 s和compares itconfigured rate
+mousetest.verdict.below: '%{measured} Hz measured against %{configured} Hz configured (%{percent}%) — below 90% of configured rate'
+mousetest.verdict.insufficient: 不 e否ugh motion reports to measure
+mousetest.verdict.within: '%{measured} Hz measured against %{configured} Hz configured (%{percent}%) — within 10%'
+mousetest.window.hint: below window is an a否maly; above it 最多 500 ms is a 否rmal double 点击
+mousetest.window.label: double-点击 window
+presets.detect.host_os_reason: 主机操作系统（%{host}）→ %{os}：键盘只发布 Win/Mac，且存储值仍来自 GET_KBOPTION，绝不会来自此建议
+presets.detect.switches_declaring_reason: '%{declaring} row(s) of pair list %{count} switch 类型(s)'
+presets.detect.switches_none_reason: catalogue lists 不 switch 类型 for 此pair (hot_swap 空 or ab已发送)
+presets.family.ambiguous_reason: '%{pair} is ambiguous in catalogue (%{candidates}): family is 不 chosen silently'
+presets.family.none_reason: catalogue publishes 不 family for %{pair}
+presets.family.single_reason: 'catalogue publishes one family for %{pair}: %{slug}'
+presets.game.description: 配置 2, debounce 4 ms, anti-mistouch和RT 25 ms, WASD swapped
+presets.game.name: Gaming
+presets.mac.description: 配置 3, debounce 6 ms, Mac layout和Fn 层 2
+presets.mac.name: Mac
+presets.manual.description: 配置 8, debounce 12 ms和rest neutral
+presets.manual.name: 手动
+presets.office.description: 配置 1, debounce 8 ms, 窗口s, 不 WASD swap
+presets.office.name: 关ice
+presets.profile_count.ambiguous_reason: pair resolves to 型号s%{first}..%{last} 配置; strip shows %{last} so 不 declared 配置 is unreachable
+presets.profile_count.fallback_reason: 型号 does 不 publish 配置次数; strip uses f全部返回 of %{fallback} 配置
+presets.profile_count.single_reason: 型号 publishes %{count} onboard 配置
+presets.travel.lift_suffix: · lift %{min}–%{max} mm
+presets.travel.multiple_reason: pair declares %{count} distinct travel ranges; 屏幕 shows first declared
+presets.travel.none_reason: catalogue publishes 不 travel range (rapid_trigger) for 此pair
+presets.travel.range: '%{min}–%{max} mm'
+presets.travel.single_reason: travel range published by 型号's rapid_trigger
+presets.travel.step_suffix: · 步骤 %{step} mm
+rawtest.badge.click_sound: 点击 sound
+rawtest.badge.no_write_route: 不 写入 route
+rawtest.badge.simulation: 模拟 · synthetic rows
+rawtest.controls.evdev_node: evdev 否de
+rawtest.controls.inject_button: Inject one round
+rawtest.controls.no_board_node: 不 否de of 此设备
+rawtest.controls.no_node_selected: 不 否de 已选择
+rawtest.controls.scan_button: 扫描
+rawtest.controls.scan_hover: 读取 /sys/class/input; 打开s 无设备
+rawtest.controls.simulation_switch: 模拟
+rawtest.controls.title: 事件和controls
+rawtest.empty_card.note: 空状态是诚实的回答：不会为了填满表格而凭空生成事件。
+rawtest.empty_card.title: 没有任何内容 to show yet
+rawtest.footer_clean: 只读：键盘仍然服务于系统。显示的层是顶部栏中选择的配置。离开页面后会停止监听。
+rawtest.footer_debug: 只读：evdev 节点以 O_RDONLY 打开且从不独占，因此键盘仍然服务于系统。显示的层是顶部栏中选择的配置——原始内核事件不携带层信息。离开页面后会停止监听。
+rawtest.simulation_card.note: Each round goes into same log和same 次数ers, marked as synthetic in Origin column; 没有任何内容 is 打开ed in /dev/input.
+rawtest.simulation_card.title: 模拟 模式
+rawtest.table.col_action: 操作
+rawtest.table.col_code: Code
+rawtest.table.col_instant: Instant
+rawtest.table.col_key_axis: 按键 / axis
+rawtest.table.col_layer: 层
+rawtest.table.col_origin: Origin
+rawtest.table.footer_line: '%{count} 事件(s) in 此session · 名称 by physical 位置 (US layout)'
+rawtest.table.origin_synthetic: 是
+rawtest.table.subtitle: live 事件 stream · 新建est first
+rawtest.table.title: Raw 事件
+settings.debug.family_from_catalogue: 从目录自动检测
+settings.debug.family_from_scan: 设备扫描
+settings.debug.family_line: 当前系列：%{family} · %{origin} · %{reason}
+settings.detect.note: 当目录中没有数据时，该行会说明原因：开关类型和行程绝不会从其他型号推断，系统只是主机建议——写入的值始终来自 GET KBOPTION 的读取结果。
+settings.detect.os_label: 系统
+settings.detect.subtitle: 系列、开关类型、行程和系统——仅显示目录发布的内容
+settings.detect.switch_type_label: 开关类型
+settings.detect.title: 型号检测
+settings.detect.travel_label: 行程
+settings.error.echo_reply: 0x%{opcode} %{field} 返回了回显：此设备不支持（未重新发送）
+settings.error.fn_index_out_of_range: KB option：Fn 索引 %{index} 超出 0..=3
+settings.error.no_report_rate_command: '%{field}：此系列没有回报率命令（只有 gen2 有 0x03/0x83）'
+settings.error.rate_index_not_in_table: 回报率索引不在厂商表中
+settings.field.auto_os: 自动识别系统
+settings.field.kb_option: KB 选项
+settings.field.profile_active: 活动配置
+settings.field.report_rate: 回报率
+settings.field.sleeptime: 休眠时间
+settings.fields.auto_os_note: 自动切换系统
+settings.fields.auto_os_range: 开启/关闭
+settings.fields.debounce_note: 消抖时间
+settings.fields.debounce_range: 1..=255 ms · 发布时以型号上限为准
+settings.fields.kb_note: 选项块
+settings.fields.kb_range: OS · Fn 0..=3 · anti · RT · WASD
+settings.fields.profile_note: 键位映射配置
+settings.fields.profile_range: 0..=7（显示为 1..=型号配置数）
+settings.fields.rate_note: 仅 gen2
+settings.fields.rate_range: 索引 0..=6（系列对应的 Hz）
+settings.fields.sleep_note: BT/2.4G，正常与休眠
+settings.fields.sleep_range: 四个计时器，单位为分钟
+settings.firmware.absent_reason: 该型号未发布固件版本读取方式，测试台上也未验证过；此行不会凭空编造版本号
+settings.firmware.not_published: 型号未发布
+settings.firmware.update_check_disabled: 不可用：此应用没有已发布的更新渠道——版本即为编译时版本
+settings.firmware.upgrade_refused: 因风险已禁用：写入出错会让设备失去固件（变砖）；未验证过任何更新
+settings.knob_label.auto_os: 自动识别系统 := %{state}
+settings.knob_label.debounce: 消抖 := %{ms} ms
+settings.knob_label.kboption: kboption := os %{os} · fn %{fn_index} · anti %{anti} · rt %{rt} ms · wasd %{wasd}
+settings.knob_label.profile: 活动配置 := %{profile}
+settings.knob_label.report_rate: 回报率 := %{hz}
+settings.knob_label.sleeptime: 休眠时间 := %{bt}/%{wireless}/%{rest_bt}/%{rest_24g} 分钟
+settings.mouse_sleep.already_note: '%{channel}：已经是 %{value}'
+settings.mouse_sleep.card_title: 休眠计时器
+settings.mouse_sleep.demo_note: 演示：没有 HID，因此鼠标休眠仍使用本地示例
+settings.mouse_sleep.frame_note: 帧以秒为单位，不做分钟转换；0 秒 = 关闭。另一个通道不会被修改。
+settings.mouse_sleep.gated_note: 此写入位于“高级”开关后面：没有任何 0x06/0x07 帧在硬件上验证过。
+settings.mouse_sleep.intro_line: '%{model} — 休眠/待机：厂商应用提供的两个计时器（2.4G 和蓝牙）。线缆使用秒；界面以分钟编辑。厂商记录范围：0..=65535 秒，0 = 永不休眠。'
+settings.mouse_sleep.last_line: 上次休眠 · %{channel} → %{seconds} · %{verdict}
+settings.mouse_sleep.not_a_mouse_note: 此设备不是 CH585 鼠标
+settings.mouse_sleep.nothing_read_yet: 尚未读取任何内容
+settings.mouse_sleep.plan_built_notice: 已生成鼠标休眠计划
+settings.mouse_sleep.read_button: 读取休眠
+settings.mouse_sleep.read_first_hover: 请先读取休眠设置
+settings.mouse_sleep.read_first_note: '%{channel}：写入前请先读取休眠设置'
+settings.mouse_sleep.read_hover: 每个通道一次 GET；不发送任何内容
+settings.mouse_sleep.read_line: 已读取：2.4G %{wireless} · BT %{bt}
+settings.mouse_sleep.read_status: 正在读取 2.4G 休眠和蓝牙休眠
+settings.mouse_sleep.sending_status: 正在发送一个鼠标休眠帧
+settings.mouse_sleep.unproven_pill: 已实现但未测试
+settings.mouse_sleep.verdict_canceled: 已取消
+settings.mouse_sleep.verdict_landed: 回读一致
+settings.mouse_sleep.verdict_mismatch: 不一致：期望 %{expected}，读取到 %{got}
+settings.mouse_sleep.verdict_simulated: 已模拟（未发送）
+settings.open.already_value_note: '%{field}：已经是该值；无需写入'
+settings.open.echo_block_note: '%{field}：设备对此块返回了回显；未读取到“之前”状态时写入会被阻止'
+settings.open.open_tab_first_note: 写入前请先打开“设置”标签页
+settings.open.unread_block_note: '%{field}：此块尚未读取；写入前请使用“读取设置”'
+settings.outcome.last_write_line: 上次设置写入 · %{field}
+settings.outcome.mismatch_line: 期望 %{expected} · 读取到 %{got}
+settings.outcome.read_back_line: 回读一致：%{value}
+settings.params.col_field: 字段
+settings.params.col_range: 范围/单位
+settings.params.col_state: 状态
+settings.params.count_line: '%{shown} 个字段中的 %{total} 个'
+settings.params.empty_filter_note: 没有字段匹配该筛选；表格只显示型号已可读取和写入的字段——不会凭空编造
+settings.params.filter_hint: 例如：debounce、ms、配置
+settings.params.filter_label: 筛选
+settings.params.footer_clean: 这六个字段正是型号的字段（配置、消抖、休眠、自动识别系统、键盘选项和回报率）；型号中缺失的字段显示为 —
+settings.params.footer_debug: 这六个字段正是型号的字段（配置、消抖、休眠、自动识别系统、KB option 和回报率）；系列中缺失的 GET/SET 显示为 —，绝不会凭空编造操作码
+settings.params.subtitle: 型号可读取和写入的字段 · 按名称、范围或备注筛选
+settings.params.title: 通用参数
+settings.preset.already_current: 预设已经是当前状态；无需写入
+settings.preset.mounted_notice: 已生成包含 %{frames} 项设置的预设
+settings.preset.sending_status: 正在发送预设（每个字段一个帧）
+settings.preset_preview.line: '%{field} · %{before} → %{expected} · %{verdict}'
+settings.preset_preview.subtitle: 未发送任何帧
+settings.preset_preview.title: 预设计划（已模拟）
+settings.preset_preview.verdict_landed: 已确认
+settings.preset_preview.verdict_mismatch: 不一致：%{expected}
+settings.preset_preview.verdict_simulated: 已模拟
+settings.presets.choose_note: 选择一个预设以查看逐字段计划
+settings.presets.draft_already_note: 草稿已经是此预设：没有可生成的帧
+settings.presets.prepare_disabled_hover: 请先读取设置；计划仅使用已读取的值
+settings.presets.prepare_label: 准备写入预设
+settings.presets.prepare_simulate_label: 在确认时模拟
+settings.presets.selected_note: 已选择预设“%{name}”；计划将与已读取的内容进行比较
+settings.presets.simulate_button: 模拟计划（dry-run）
+settings.presets.simulate_hover: 生成帧但不发送任何内容
+settings.presets.subtitle: 填充草稿；未经确认不会发送任何内容
+settings.presets.title: 配置预设
+settings.read.demo_note: 设置演示：本地示例值（fixture）；未打开任何 HID
+settings.read.family_unavailable: 此设备不支持 gen2/yc500（或目录不明确）；设置不可用
+settings.read.family_unavailable_short: 此设备不支持 gen2/yc500（或目录不明确）
+settings.read.status: 正在读取配置、消抖、休眠、自动识别系统和 KB option
+settings.row.debounce_ceiling_line: 型号上限：%{max} ms
+settings.row.debounce_title: 按键响应时间（消抖）
+settings.row.kb_title: 键盘选项（KB option）
+settings.row.no_polling_range: 该记录未为此配对发布 polling_hz：没有可提供的范围
+settings.row.polling_title: 轮询率（键盘回报率）
+settings.row.sleep_note: 0 = 永不休眠 · 范围 0..=1092 分钟（线缆上为 65,535 秒）
+settings.row.sleep_title: 休眠时间（sleeptime）
+settings.row.system_label: 系统（OS）
+settings.row.yc500_no_report: yc500 没有回报率命令（0x03/0x83 仅存在于 gen2）：无法读取也无法写入
+settings.row_label.full: '%{title} · 之前：%{before} · %{tag}'
+settings.row_label.short: '%{short} · 之前：%{before}'
+settings.schema.already_read_note: 方案“%{name}”已经是设备当前读取到的状态；没有可生成的帧
+settings.schema.family_unpublished_note: 此设备的系列未在记录中发布：未生成任何内容
+settings.schema.no_board_note: 未选择设备：方案仅保存在磁盘上
+settings.schema.read_first_note: 在保存方案前，请先在“设置”标签页读取设置（计划需要“之前”状态）
+settings.schema.refused_fields_note: 方案“%{name}”请求了此设备当前不接受写入的字段；请读取设置并检查系列
+settings.schema.simulated_note: 方案“%{name}”：已模拟 %{frames} 个帧（%{fields}）
+settings.sleep_pair.bt_normal: BT（正常）
+settings.sleep_pair.bt_rest: BT（休眠）
+settings.sleep_pair.wireless_normal: 2.4G（正常）
+settings.sleep_pair.wireless_rest: 2.4G（休眠）
+settings.startup.autostart_label: 开机启动
+settings.startup.autostart_path_tip: 写入/移除 %{path}——仅一个用户级 .desktop 文件，仅此而已
+settings.startup.minimize_label: 关闭时最小化，不退出程序
+settings.startup.no_config_dir_tip: 没有 XDG_CONFIG_HOME 也没有 HOME：无处可写
+settings.startup.subtitle: 适用于此安装；这里的内容不会写入键盘
+settings.startup.title: 启动选项
+settings.system_switch_physical_hint: 此型号通过键盘自身的 Fn 快捷键切换 Win/Mac；软件切换不可用
+settings.tab.debug_intro: 活动配置、消抖、四个休眠计时器、自动识别系统和 KB option 块（OS、Fn、防误触、RT 和 WASD）。先读取，每次写入一个帧，10/100 ms，回读并比较。
+settings.tab.demo_note: 演示：写入会打开对话框并模拟；不会发送任何内容
+settings.tab.fixture_note: 上方的值是本地示例（fixture），不是从此设备读取的；演示中的写入只会模拟。
+settings.tab.read_button: 读取设置
+settings.tab.read_disabled_clean: 未连接设备时不可用
+settings.tab.read_disabled_debug: 每个块一次 GET：配置、消抖、休眠、自动识别系统、KB option
+settings.tab.read_disabled_demo_debug: 演示模式：fixture 值，无 HID
+settings.tab.read_only_hover: 设置写入位于“高级”开关后面：没有任何帧在硬件上验证过
+settings.tab.refused_clean_line: 已拒绝 · 此型号不提供此设置
+settings.tab.refused_debug_line: 已拒绝 · %{reason}
+settings.tab.source_board: 设备（HID）
+settings.tab.source_fixture: 本地 fixture（示例，非从设备读取）
+settings.tab.source_line: 来源：%{source}
+settings.tab.unread_note: 尚未读取任何内容：写入前请使用“读取设置”。
+settings.tab.unsupported_family_line: “设置”标签页覆盖 gen2/yc500；此设备不属于其中任何一种。%{reason}
+settings.upgrade.app_note: 只读：此构建中编译的版本
+settings.upgrade.check_button: 检查更新
+settings.upgrade.debug_line: 型号：%{model} · %{source} · 配置 %{profiles} · 消抖上限 %{debounce_max} ms
+settings.upgrade.firmware_button: 更新固件
+settings.upgrade.model_unlisted_block: 型号块未列出
+settings.upgrade.subtitle: 此窗口已知的版本以及它拒绝更新的内容
+settings.upgrade.title: 升级
+settings.value.kboption: '%{os} · fn %{fn_index} · anti %{anti} · rt %{rt} · wasd %{wasd}'
+settings.value.profile: 配置 %{profile}
+settings.value.sleep: '%{bt}/%{wireless}/%{rest_bt}/%{rest_24g} 分钟'
+settings.write.plan_built_notice: 已生成 %{field} 计划
+settings.write.sending_status: 正在发送一个设置帧
+settings.write_cell.unread_hover: 此块尚未读取；请先使用“读取设置”
+settings.write_cell.write_hover: 请先读取设置；写入会显示帧并等待确认
+wakeup.board_line: '设备: %{board}'
+wakeup.heading: Wake上 屏幕
+wakeup.how_to_wake_heading: how to wake
+wakeup.instruction: 固件 wakes on a pressed 按键 or a moving 鼠标; there is 不 wake command on HID configuration channel, so 此屏幕 发送 不 帧 at 全部 — gesture is physical
+wakeup.label.rest_24g: 2.4G rest
+wakeup.label.rest_bt: BT rest
+wakeup.quiet.none_line: '不 页面 answered in 此session: sleep和an ab已发送 设备 can不 be t旧 apart yet'
+wakeup.quiet.since_line: last answered 页面 was %{seconds} s ago; wake prompt 仅 appears 当 every 页面 comes 返回 as an echo 之后 timer
+wakeup.sleep_timers_heading: sleep timers
+wakeup.timers.never_line: '%{label}: never'
+wakeup.timers.value_line: '%{label}: %{seconds} s (%{minutes} min)'
+wakeup.window_title: Wake上
+wireless.card.before_bytes: 之前：%{hex}
+wireless.card.before_unread: '之前: — (读取 槽位)'
+wireless.card.byte_unnamed: vendor 读取 此byte和never interprets it; 不 invented 名称
+wireless.card.bytes_line: '0x0E bytes: %{hex}'
+wireless.card.channel_clean_note: 'channel switch by 按键: 此型号 does 不 offer it'
+wireless.card.current_connection_line: '当前 连接ion: %{name}'
+wireless.card.debug_intro: 厂商没有 SET_CONNECTION_CHANNEL。通道 1-5、2.4G、有线和循环都是存储在按键中的 0x0E 功能；24G/BT 配对使用同一表的模式 1。状态读取为 0x8F，连接字节按原始值显示。
+wireless.card.demo_disabled_hover: demo 模式:无设备 已连接
+wireless.card.device_status_line: '0x8F 状态: 连接ion byte %{code} · %{name}'
+wireless.card.init_failure_line: 'if initialization fails: %{action}'
+wireless.card.last_change_line: last prepared switch · %{label} · 按键 %{slot}
+wireless.card.prepare_disabled_clean: turn on "高级" switch to prepare 此switch
+wireless.card.prepare_disabled_debug: 'turn on "高级" switch: 0x0E bytes were never proven on 硬件'
+wireless.card.prepare_simulate: Prepare (simulate)
+wireless.card.prepare_write: Prepare 写入…
+wireless.card.read_slot_button: 读取 槽位
+wireless.card.read_status_clean: 读取 状态
+wireless.card.read_status_debug: 读取 状态 (0x8F)
+wireless.card.refused_line: 'refused: %{error}'
+wireless.card.status_failed_clean: 状态 读取 did 不 answer in 此session
+wireless.card.status_unread: '状态: 不 读取 in 此session yet'
+wireless.card.subtitle_debug: 'link is a 0x0E 按键 function, 不 a command: a 槽位 写入'
+wireless.card.title: 连接ion (2.4G / 蓝色tooth)
+wireless.card.true_8k_clean_note: 'true 8K on 2.4 GHz: 此型号 does 不 offer it; control stays 可见和off'
+wireless.card.true_8k_label: true 8K on 2.4 GHz
+wireless.card.verdict_canceled: 已取消; 没有任何内容 确认ed
+wireless.card.verdict_landed: '读取-返回 检查s out: 按键 h旧s 0x0E bytes'
+wireless.card.verdict_mismatch: 'mismatch: expected %{expected}, 读取 %{got}'
+wireless.card.verdict_simulated: '已模拟: 未发送任何内容'
+wireless.confirm.dry_run_note: dry-run 已开启：此槽位不会发送
+wireless.confirm.frame_caption: 'exact 帧 (one 槽位, 64 bytes):'
+wireless.confirm.function_label: function
+wireless.confirm.hint: 10 ms 之前 · 100 ms 之后 · 页面 re-读取 via family's GET_KEYMATRIX to compare four bytes
+wireless.confirm.send_one_slot: 发送 1 槽位
+wireless.confirm.slot_line: 配置 %{profile} · 按键 %{slot}
+wireless.confirm.title: '%{model} — 连接ion (0x0E tag)'
+wireless.confirm.warning: '未在硬件上验证: 0x0E bytes come 来自vendor table, 不 来自a capture; 按键 仅 switches link if 此设备''s 固件 ho否rs function.'
+wireless.error.channel_switch_built: codec built a channel-switch 帧 (it 应 不 exist)
+wireless.error.profile_out_of_range: '配置 %{profile}: wire 添加resses 0..=7'
+wireless.error.slot_out_of_layer: 按键 %{slot} outside 层 (0..=%{max}); 没有任何内容 to 写入
+wireless.error.true_8k_built: codec built an 8K 帧 (it 应 不 exist)
+wireless.pairing.24g_headline: 2.4G receiver did 不 detect paired 设备
+wireless.pairing.24g_what: 2.4G receiver pairing
+wireless.pairing.bt_headline: 蓝色tooth 不 detected
+wireless.pairing.bt_what: 蓝牙配对
+wireless.pairing.held_as: is stored as %{label} (%{hex})
+wireless.pairing.held_other: h旧s %{hex}, which is 不 a 0x0E function
+wireless.pairing.in_slot_detail: bytes %{bytes} are %{what}; %{status}和vendor 名称 不 值, so 此GUI does 不 claim paired 设备 was detected — press 按键和watch receiver LED.
+wireless.pairing.in_slot_headline: pairing stored in 此按键
+wireless.pairing.missing_detail: 此按键 %{held}, 不 as %{what} (%{bytes}); while 槽位 does 不 h旧 those bytes, 按键 does 不 开始 pairing和receiver has 没有任何内容 to detect. %{status}.
+wireless.pairing.unverified_detail: 无 four stored bytes there is 不 way to say whether 此按键 triggers %{what}; %{status} — byte alone proves 没有任何内容.
+wireless.pairing.unverified_headline: 'paired 设备 未验证: 读取 此按键''s 槽位'
+wireless.plan.cannot_write: 'can不 写入: %{error}'
+wireless.plan.noop_note: 按键 %{slot} al就绪 is %{label}
+wireless.plan.other_function: a不her function (%{hex})
+wireless.plan.read_before_note: '读取 此槽位 之前 正在写入: 无 a 读取 之前, 写入 stays locked'
+wireless.plan.sending_status: 正在发送 a 连接ion 槽位 (0x0E)
+wireless.plan.simulated_notice: plan for 按键 %{slot} (%{label}) built
+wireless.read.demo_note: 'demo 模式: there is 不 HID to 读取 槽位; 正在写入 here 仅 simulates'
+wireless.read.slot_status: 正在读取 槽位 %{slot} (GET_KEYMATRIX)
+wireless.status.byte_line: 0x8F returned 连接ion byte %{code}, raw
+wireless.status.demo_note: demo 模式:不 HID there is 不 0x8F to 读取; 不 状态 was invented
+wireless.status.error_line: '0x8F did 不 answer: %{error}'
+wireless.status.read_status: 正在读取 连接ion 状态 (0x8F)
+wireless.status.unread_line: 0x8F has 不 been 读取 in 此session yet
+calibration.table.ok: 确定
+calibration.confirm.send_frames_one: 发送 %{count} 帧
+calibration.confirm.send_frames_other: 发送 %{count} 帧
+artlib.default_name: work
+artlib.error.already_exists: '%{path} al就绪 exists: library is 创建-仅; pick a不her 名称 (没有任何内容 was overwritten)'
+artlib.error.cell_channels: cell%{count} channels; contract is [r,g,b]
+artlib.error.cell_not_rgb: cellis neither null 否r [r,g,b]
+artlib.error.channel_above_255: channel above 255
+artlib.error.create_dir: 'can不 创建 %{path}: %{error}'
+artlib.error.field_missing_or_not_number: '%{what} missing or 不 numeric; work was 不 读取'
+artlib.error.format_unknown: format %{other} is neither rgb565 否r rgb888; work was 不 读取
+artlib.error.frame_cells_count: '帧 %{index} 层 %{layer}: %{count} cells, grid has %{total}'
+artlib.error.frame_cells_not_list: '帧 %{index} 层 %{layer}: cells is 不 a list'
+artlib.error.frame_delay_out_of_range: '帧 %{index}: 延迟 %{delay} ms outside %{min}..=%{max}'
+artlib.error.frame_layers_not_list: '帧 %{index}: 层 is 不 a list'
+artlib.error.frame_layers_out_of_contract: '帧 %{index}: %{count} 层(s), contract is 1..=%{max}'
+artlib.error.frames_not_list: 帧 is 不 a list; work was 不 读取
+artlib.error.frames_out_of_contract: '%{count} 帧(s): contract is 1..=%{max}'
+artlib.error.hash_mismatch: '%{path}: hash %{stored} does 不 match content (%{recomputed}); 文件 was 编辑ed outside app和was 不 已加载'
+artlib.error.hash_missing: '%{path}: hash missing or un读取able'
+artlib.error.list_failed: 'can不 list %{path}: %{error}'
+artlib.error.no_dir: '缺少 XDG_DATA_HOME 或 HOME: I don''t k否w where to 保存 work; 未写入任何内容'
+artlib.error.not_work_json: '%{path} is 不 work JSON: %{error}'
+artlib.error.panel_height_too_large: panel.高度 above 65535
+artlib.error.panel_width_too_large: panel.宽度 above 65535
+artlib.error.read_failed: 'can不 读取 %{path}: %{error}'
+artlib.error.root_not_object: '%{path}: root is 不 a JSON object'
+artlib.error.schema_mismatch: '%{path}: schema %{schema}, 此版本 读取 %{expected}; 未加载任何内容'
+artlib.error.write_failed: '失败 to 写入 %{path}: %{error}'
+artlib.field.channel: channel
+artlib.hex.invalid_digit: invalid hex digit %{char}
+artlib.hex.odd_digits: pixelsan odd number of hex digits
+artlib.name_control_chars: 名称 does 不 accept control characters
+artlib.name_empty: give work a 名称 之前 正在保存; 未写入任何内容
+artlib.name_too_long: 名称%{count} characters; limit is %{max}
+artlib.work.delete_failed: 'can不 删除 %{path}: %{error}'
+artlib.work.frame_rgb_size: '帧 %{index}: %{bytes} B of RGB, expected %{expected} (%{width}×%{height}×3)'
+artlib.work.no_frames: work不 帧 at 全部; 未写入任何内容
+artlib.work.pixels_missing: '帧 %{index}: pixels missing or 不 text'
+artlib.work.pixels_unreadable: '帧 %{index}: un读取able pixels: %{error}'
+artlib.work.rename_remove_failed: 'can不 移除 旧 work %{path}: %{error}; 没有任何内容 was re名称d'
+artlib.work.rename_same_file: 新建 名称 lands on same 文件 as 当前 one; pick a不her 名称 (没有任何内容 changed)
+artlib.work.rename_same_name: 新建 名称 is same as 当前 one; 没有任何内容 was re名称d
+artlib.work.too_many_frames: '%{count} 帧: work h旧s at most %{max}'
+prancheta.format_unknown: 未知
+prancheta.import.decoder_gif: 项目自带的 GIF 解码器
+prancheta.import.decoder_image: image 解码器
+prancheta.import.decoder_image_backup: image/epomaker-backup 解码器
+prancheta.import.summary: 通过 %{frames} 处理了 %{width} 帧 %{height}x%{decoder}；已在草稿中绘制 %{painted} 个按键，未向设备写入任何内容
+prancheta.refusal.decode: 解码被拒绝：%{reason}
+prancheta.refusal.empty: 空文件：不存在 0 字节的图像
+prancheta.refusal.format_found: 格式 %{found}：画板仅支持导入 PNG、BMP 或 GIF
+prancheta.refusal.frames: 该文件有 %{frames} 帧；画板最多接受 %{max} 帧
+prancheta.refusal.too_big: 文件过大：%{bytes} B > %{max} B 的限制
+prancheta.refusal.too_large: 图像过大：%{width}x%{height}；每边限制为 %{max_side}，总像素限制为 %{max_pixels}
+screen.absent.countdown_reason: 'ab已发送: vendor''s 次数下 is a 按键 按键code (10 24 00 00), 不 a 屏幕 command; there is 不 次数下 opcode in map'
+screen.absent.loop_reason: 'ab已发送: 不 opcode turns 循环 on or off; 图像 command carries 仅 帧和延迟, so there is 不 way to ask for ''播放 once'' or ''停止'' — 帧 次数 is 仅 control'
+screen.absent.play_mode_reason: 'ab已发送: 图像 header 仅 carries 帧, 帧 次数和延迟; 不 family has a 播放返回-模式 opcode, so tab explains 固件 cycle instead of showing a selector不 byte to 发送'
+screen.ack.clear_bad_reply: reply %{reply} instead of AC AA AA 55 55 — 清除 不 确认ed
+screen.ack.clear_no_reply: 不 reply (%{error}) — 清除 不 确认ed
+screen.ack.clear_ok: AC AA AA 55 55 — 清除 确认ed by panel
+screen.animation.animated_preview_line: animated 预览 · 帧 %{index} of %{total} · %{fps} fps (来自延迟)
+screen.animation.board_vs_file: 设备 declares %{board_width}x%{board_height}; 文件 is %{file_width}x%{file_height}; 未发送任何内容
+screen.animation.board_vs_frames: 设备 declares %{board_width}x%{board_height}; 帧 are %{width}x%{height}; 未发送任何内容
+screen.animation.cap_would_empty: 帧 cap would leave 设置 空; 未发送任何内容
+screen.animation.card_subtitle: 帧 directory or a .gif; per-帧 延迟 in ms
+screen.animation.card_title: 动画
+screen.animation.choose_dir_error: choose a directorynumbered PNG/JPEG 帧 or a .gif
+screen.animation.choose_file_button: 选择 .gif/图像…
+screen.animation.choose_file_hover: 'one 文件: GIF brings 全部 帧; PNG/JPEG/BMP bring one'
+screen.animation.choose_folder_button: 选择文件夹…
+screen.animation.delay_zero: '延迟 0 ms: byte 3 uses 0 for a still 图像; 使用 1..=255 in an 动画'
+screen.animation.derived_rate_debug: derived 来自延迟; byte covers %{min}..=%{max} fps
+screen.animation.files_order_line: '%{count} 帧(s), in order they 将 be 已发送:'
+screen.animation.folder_label: 文件夹
+screen.animation.frame_file_line: 帧 %{index} · %{name}
+screen.animation.geometry_line: '%{width}×%{height} · %{pages_per_frame} 页面 per 帧 · %{pages} 页面 in total · 延迟 %{delay} ms'
+screen.animation.geometry_mismatch: '%{path}: %{width}x%{height}和first 帧 is %{first_width}x%{first_height}; 全部 帧 need same geometry'
+screen.animation.gif_line: '%{count} 帧 来自%{path} · %{width}×%{height} · 文件 延迟 (%{min}..%{max} ms)'
+screen.animation.headline_layered: 动画 of %{count} 帧 · 层 %{layer} of %{layers}
+screen.animation.headline_truncated: 动画 of %{count} 帧 · truncated 来自%{listed} by cap of %{max} · 层 %{layer} of %{layers}
+screen.animation.list_button: 列表 帧
+screen.animation.list_first: list a 帧 directory (or a .gif) 之前 正在发送
+screen.animation.loop_count_debug: '循环 次数 · ab已发送: header has 不 循环 byte; 固件 重复s 已接收 list和帧 次数 is 仅 control'
+screen.animation.loop_mode_debug: '循环 模式 · ab已发送: 不 family has a ''播放 once'' or ''停止'' opcode; there is 不 selector 无 a byte to 发送'
+screen.animation.no_image_files: '%{path}: 不 PNG/JPEG in directory'
+screen.animation.origin_files: '%{dir} (%{count} 文件)'
+screen.animation.pages_total_line: '%{pages} 页面 in total · format %{format}'
+screen.animation.pause_preview_button: 暂停 预览
+screen.animation.per_frame_delay_label: per-帧 延迟 (ms)
+screen.animation.planning_status: planning 动画 (0 帧)
+screen.animation.play_preview_button: 播放 预览
+screen.animation.preview_hover: 播放s sequence in draft; 不会发送任何内容
+screen.animation.send_button: 发送 动画…
+screen.animation.send_hover: '写入 动画 to 屏幕: every 帧 in list order, at per-帧 延迟,a 确认ation 读取-返回.'
+screen.animation.set_delay_hover: '此panel has 不 per-帧 延迟: one 延迟 applies to whole sequence'
+screen.animation.set_delay_label: 设置 延迟 (ms)
+screen.animation.set_rate_label: 设置 rate (fps)
+screen.animation.truncate_checkbox: 发送 仅 first %{max} 帧 (panel cap)
+screen.animation.truncate_hover: vendor cuts at published maximum; plan builds 仅 those 帧和says how many were 左 out
+screen.animation.wait_job_plan: wait for 当前 job to 完成 之前 planning
+screen.auto_frame.full: sketch al就绪 has %{max}-帧 ceiling
+screen.auto_frame.needs_two: 'needs at least two 帧: select a 帧a following one or draw final 帧'
+screen.auto_frame.zero_requested: ask for at least one 帧
+screen.canvas.apply_work_button: 应用
+screen.canvas.auto_count_hover: how many in-between 帧 to generate
+screen.canvas.auto_fill_button: 自动-fill 帧
+screen.canvas.auto_fill_disabled: 'needs a following 帧: draw or d上licate a 帧 之后 此one'
+screen.canvas.auto_fill_failed: '自动-fill: %{error}'
+screen.canvas.auto_fill_hover: inserts in-between 帧 between 此one和下一步 (draft)
+screen.canvas.auto_filled_note: '自动-filled: 帧 %{frame} is interpolation of 此one下一步 (draft, 没有任何内容 已发送)'
+screen.canvas.auto_frames_button: 自动matic 帧
+screen.canvas.auto_frames_disabled: 生成动画至少需要两帧，这与厂商应用一致
+screen.canvas.auto_frames_hover: 创建s N 帧 between first和last, evenly spaced (draft)
+screen.canvas.auto_generate_failed: 'generate 帧: %{error}'
+screen.canvas.auto_generated_note: '%{inserted} 帧(s) generated between first和last (draft, 没有任何内容 已发送)'
+screen.canvas.bucket_note: bucket fills contiguous region of same 颜色
+screen.canvas.card_subtitle: pixels at 型号-published resolution · brush, eraser和bucket
+screen.canvas.card_title: 屏幕 sketch
+screen.canvas.choose_import_file: choose a GIF, PNG or BMP 文件
+screen.canvas.clear_all_button: 清除 全部 帧
+screen.canvas.clear_all_confirm_button: 确认 清除 全部
+screen.canvas.clear_all_hover: erases every 帧's pixels和keeps one 帧; asks for 确认ation
+screen.canvas.clear_all_question: 清除 ALL 帧 (pixels)?
+screen.canvas.debug_note: '不会发送任何内容 无 确认: sketch 仅 更改 draft'
+screen.canvas.debug_note_debug: 不会发送任何内容 无 确认; 此sketch does 不 打开 HID
+screen.canvas.delete_all_button: 删除 全部 帧
+screen.canvas.delete_all_confirm_button: 确认 删除 全部
+screen.canvas.delete_all_hover: 'its own gesture: 移除s whole sequence和asks for 确认ation; 使用 Restore 帧 to come 返回'
+screen.canvas.delete_all_question: 删除 ALL 帧 (work ends 上不 帧)?
+screen.canvas.delete_work_confirm_button: 确认 deletion
+screen.canvas.delete_work_question: 删除 work %{name}? there is 不 撤销
+screen.canvas.description_hint: what 此sketch is
+screen.canvas.empty_work_note: 作品中没有任何帧（已删除所有帧）。在存在帧之前不会绘制或发送任何内容：请使用“+ 帧”或“恢复帧”。
+screen.canvas.export_all_button: 导出 全部 帧
+screen.canvas.export_all_hover: one numbered PNG per 帧, in 路径's 文件夹
+screen.canvas.export_current_button: 导出 当前 帧
+screen.canvas.export_current_hover: 写入 已选择 帧 as PNG at panel resolution; an existing 文件 is 仅 overwrittena second 点击
+screen.canvas.export_failed_line: '导出 PNG: %{error}'
+screen.canvas.export_label: 导出 PNG
+screen.canvas.export_overwrite_retry: '%{error}; 点击 again to 确认 over写入'
+screen.canvas.export_path_hint: 路径 to .png
+screen.canvas.exported_note: '%{count} PNG(s) written to %{path} · 未发送任何内容'
+screen.canvas.frames_in_layer_line: '%{count} 帧(s) go out on 此层 · %{hint}'
+screen.canvas.generate_label: generate
+screen.canvas.import_formats_note: 'GIF: 全部 帧; PNG/BMP: one 帧'
+screen.canvas.import_hint: /路径/动画.gif
+screen.canvas.import_label: 导入 GIF/PNG/BMP
+screen.canvas.import_split_button: Split into 帧
+screen.canvas.import_split_hover: one GIF becomes N 帧 at panel resolution; refusal is 类型d和不会发送任何内容
+screen.canvas.imported_note: '%{frames} 帧(s) 导入ed into %{width}×%{height} sketch; 未写入任何内容 to 设备'
+screen.canvas.max_frames_hover: sketch h旧s 最多 %{max_frames}
+screen.canvas.name_hint: work 名称 (最多 %{max} characters)
+screen.canvas.new_name_label: 新建 名称
+screen.canvas.no_resolution_body: 注册表中没有分辨率信息，因此没有位图：请选择目录中声明了屏幕的设备以解锁绘图。
+screen.canvas.no_resolution_note: 设备未提供屏幕分辨率; sketch does 不 draw over invented geometry
+screen.canvas.not_created: sketch does 不 exist yet
+screen.canvas.not_created_resolution: 'sketch does 不 exist: 设备 publishes 不 resolution'
+screen.canvas.one_frame_note: 'one 帧 goes 仅 as a still 图像: 延迟 仅 applies 当 a second 帧 exists'
+screen.canvas.paint_hover: drag to paint or erase;bucket, one 点击 fills region · wheel = zoom · Space + drag = move
+screen.canvas.pan_hover_space: 'Space held: drag to move sketch; release to go 返回 to painting'
+screen.canvas.plan_layer_label: plan 层
+screen.canvas.preview_count_toggle: 次数
+screen.canvas.preview_rate_toggle: rate
+screen.canvas.remove_frame_disabled: work's 仅 帧 stays
+screen.canvas.rename_confirm_button: 确认 re名称
+screen.canvas.rename_work_button: 重命名
+screen.canvas.resolution_line: 型号 resolution %{width}×%{height} · %{len} 帧(s) of 最多 %{max_frames} · 帧 %{selected} 已选择
+screen.canvas.restore_frame_button: Restore 帧
+screen.canvas.restore_frame_hover: 返回 to 快照 来自之前 清除ing/deleting
+screen.canvas.save_hover: '写入 pixels as a 新建 work: 创建s a 新建 文件,hash; same 名称 is never overwritten'
+screen.canvas.send_button: 发送 sketch…
+screen.canvas.set_delay_label: 设置 延迟
+screen.canvas.uniform_delay_note: '此panel has 不 per-帧 延迟: one 值 applies to sequence'
+screen.canvas.works_dir_line: sketch works in %{dir} · %{count}
+screen.canvas_error.frames_declared: panel declares %{frames} 帧(s); sketch h旧s 最多 %{max}
+screen.canvas_error.resolution_invalid: '%{width}×%{height} is 不 a valid 屏幕 resolution (limit of %{max_side} per side和%{max_pixels} pixels)'
+screen.canvas_error.unknown_resolution: '设备 does 不 publish a 屏幕 resolution: sketch does 不 draw over invented geometry'
+screen.canvas_layer.dynamic_hint: whole sequence,each 帧's 延迟; requires at least two 帧
+screen.canvas_layer.dynamic_label: Dynamic
+screen.canvas_layer.static_hint: 'a still 图像: 仅 帧 1 goes into plan; 延迟 does 不 应用'
+screen.canvas_layer.static_label: 静态
+screen.canvas_plan.geometry_mismatch: 草图尺寸为 %{width}×%{height}，而此设备面板为 %{panel_width}×%{panel_height}；未生成任何内容
+screen.canvas_plan.no_panel: 'detected 设备 does 不 publish a 屏幕: 不 plan was built和不 geometry was invented'
+screen.canvas_plan.origin_frames: 屏幕 sketch · %{count} 帧(s)
+screen.canvas_plan.origin_layer: 屏幕 sketch · 层 %{layer} · %{width}×%{height}
+screen.canvas_restore.frame_delay_out_of_range: '帧 %{index}: 延迟 %{delay} ms outside %{min}..=%{max}; 未加载任何内容'
+screen.canvas_restore.frame_rgb_size: '帧 %{index}: %{bytes} B of RGB, expected %{expected} (%{width}×%{height}×3); 未加载任何内容'
+screen.canvas_restore.no_frames: 'work不 帧 at 全部: 未加载任何内容'
+screen.canvas_restore.too_many_frames: '%{count} 帧: sketch h旧s at most %{max}; 未加载任何内容'
+screen.canvas_work.applied: 'work %{name} 已应用: %{frames} 帧(s), hash %{hash} matches'
+screen.canvas_work.deleted: 'work 已删除: %{path}'
+screen.canvas_work.geometry_mismatch: 作品尺寸为 %{width}×%{height}，而此设备面板为 %{panel_width}×%{panel_height}；未加载任何内容
+screen.canvas_work.no_dir_rename: '不 works 文件夹: 没有任何内容 was re名称d'
+screen.canvas_work.no_panel_open: '设备未提供屏幕分辨率: work has 否where to be 打开ed'
+screen.canvas_work.no_panel_save: 设备未提供屏幕分辨率：没有可保存的内容
+screen.canvas_work.not_created_save: sketch does 不 exist for 此设备; 未写入任何内容
+screen.canvas_work.renamed: work re名称d to %{path}
+screen.canvas_work.saved: 'sketch work 已保存 to %{path} (%{hash}); 新建 复制: 没有任何内容 was overwritten'
+screen.clock.before_1970: 'system clock 之前 1970: %{error}'
+screen.clock.local_convert_failed: could 不 convert system clock to local time
+screen.common.delay_label: 延迟
+screen.common.description_label: 描述
+screen.common.layer: 层
+screen.common.name_label: 名称
+screen.common.no_board: 无设备 已选择
+screen.common.wait_current_work: wait for 当前 work to 完成
+screen.countdown.declaration: 倒计时：没有屏幕命令。厂商将其作为小部件提供（app v4 EN locale，5789724e.js 中的 “Screen Countdown” / “*Can set any screen countdown”），但屏幕路径上的任何 opcode（0x22/0x25/0x27/0x28/0x29/0x2B/0x2E/0xAC/0xAD）都不携带倒计时目标——它是厂商固件/按键功能，而非屏幕帧。
+screen.countdown.subtitle: 'declared: there is 不 屏幕 command in 此map'
+screen.countdown.title: 次数下
+screen.debug.app_path_note: 应用路径：图像 0x25（RGB565）或 0x29（RGB888），头部为 [cmd, 帧, 总数, 延迟, LE16 页, len, ck]，每页 56 B，页间 5 ms。字节来自编解码器（sonix-codec/src/screen.rs）；尚未在真实设备上确认任何帧。
+screen.debug.confidence_line: 'confidence: %{confidence} · %{source}'
+screen.delay_ceiling_note.text: 'panel''s published range: %{min}..=%{max} ms · 0x25 header byte carries 1..=%{wire} ms; aboveit stays 待处理 proof (vendor validates 最多 %{max} ms和truncates byte) — 没有任何内容 above %{wire} ms is 已发送'
+screen.export.already_exists: '%{path}: al就绪 exists; 确认 to over写入 (sketch does 不 over写入 on its own)'
+screen.export.frame_missing: 帧 %{frame} does 不 exist; 未写入任何内容
+screen.export.inconsistent_size: 帧inconsistent 大小; 未写入任何内容
+screen.export.io_failed: '%{path}: %{error}'
+screen.export.not_png: '%{path}: 导出 is PNG; 使用 a .png extension'
+screen.export.partial: '帧 %{frame}: %{error} (al就绪 written: %{written})'
+screen.format.rgb565_label: rgb565 (0x25, 2 B/pixel, big-endian)
+screen.format.rgb888_label: rgb888 (0x29, 3 B/pixel, channel order 不 established)
+screen.fps.not_a_rate: '%{fps} fps is 不 a 帧 rate; 使用 %{min}..=%{max}'
+screen.fps.out_of_range: '%{fps} fps outside 延迟-byte range (%{min}..=%{max} fps); 没有任何内容 was changed'
+screen.frame_add_button: + 帧
+screen.frame_clear_button: 清除 帧
+screen.frame_delay.out_of_range: 延迟 %{delay} ms outside panel %{width}×%{height} range (class %{class}, %{min}..=%{max} ms); 未发送任何内容
+screen.frame_duplicate_button: 复制
+screen.frame_move_back_hover: moves 此帧 one 位置 返回
+screen.frame_move_forward_hover: moves 此帧 one 位置 forward
+screen.frame_remove_button: 移除
+screen.gate.body: 此标签页会发送屏幕帧，但尚无工作台确认。打开顶部的“高级”以解锁图像、动画和简单命令；未开启开关时，只会显示说明。
+screen.gate.enable_button: Turn on 高级
+screen.gate.footnote: 'What switch unlocks: RGB565 图像 (0x25), 动画和simple commands. 不会发送任何内容 until you pick a 文件和确认.'
+screen.gate.open_keyboard_button: 打开 键盘
+screen.gate.open_keyboard_hover: top bar unlocks 屏幕s; 键盘 shows same switch on
+screen.gate.screen_behind_advanced: 屏幕 tab is behind "高级" switch
+screen.gate.subtitle: 未在硬件上验证 · 操作 sits at top of 空 state
+screen.gate.title: Behind "高级" switch
+screen.gif.decoder_read_other: '%{path}: 解码器读取到 %{format}，而不是 GIF'
+screen.gif.not_gif: '%{path}: 不 a GIF'
+screen.header_field.ck_meaning: sum_complement of bytes 0..=6
+screen.header_field.cmd_meaning: 0x25 (RGB565) or 0x29 (RGB888)
+screen.header_field.delay_meaning: 延迟 per 帧 in ms; 0 in a still 图像
+screen.header_field.delay_name: 延迟
+screen.header_field.frame_meaning: 帧 索引, 开始ing at 0
+screen.header_field.frame_name: 帧
+screen.header_field.len_meaning: pixel bytes on 此页面 (1..=56)
+screen.header_field.page_meaning: 页面 索引 inside 帧 (bytes 4和5)
+screen.header_field.page_name: 页面 LE16
+screen.header_field.total_meaning: number of 帧 in 设置
+screen.history.redone: '重做ne: art%{frames} 帧(s), %{width}×%{height} (未发送任何内容)'
+screen.history.stack_note: one 步骤 per gesture · limited stack
+screen.history.undone: '撤销ne: art 返回 to %{frames} 帧(s), %{width}×%{height} (未发送任何内容)'
+screen.image.adjust_label: adjust
+screen.image.canvas_hover: 鼠标 wheel adjusts 大小 · drag to 位置 图像 on canvas · 已发送 bitmap stays whole 图像
+screen.image.card_subtitle_debug: 文件 → 56 B 页面 on 层 1
+screen.image.card_title: 图像 on 屏幕
+screen.image.choose_button: 选择文件…
+screen.image.choose_file_error: choose a PNG or JPEG 文件
+screen.image.choose_hover: '选取 a photo: PNG, JPEG or BMP; a GIF goes through 动画 tab, because it brings 全部 帧.'
+screen.image.chosen_format_line: 'chosen format: %{format} → %{pages} 页面'
+screen.image.crop_label: crop (source px)
+screen.image.crop_reset_button: 撤销 crop
+screen.image.decoding_status: decoding 屏幕 图像
+screen.image.dimensions_line: '%{width}×%{height} pixels · %{bytes} B of RGB'
+screen.image.file_label: 文件
+screen.image.fit_button: Fit
+screen.image.fit_hover: 返回 to 大小fits panel, centered
+screen.image.job_busy: 当前 job still 正在运行
+screen.image.layer_published_of: of %{layers}panel publishes
+screen.image.load_button: 加载
+screen.image.load_file_first: 加载 a 文件 之前 正在发送
+screen.image.mirror_h_button: Mirror H
+screen.image.mirror_h_hover: mirrors 左 to 右
+screen.image.mirror_v_button: Mirror V
+screen.image.mirror_v_hover: mirrors top to bottom
+screen.image.no_dimensions: 图像 has 不 dimensions; 未发送任何内容
+screen.image.no_path_chosen: 不 路径 chosen
+screen.image.pages_debug_line: '{rgb565} 页面 in RGB565 · {rgb888} in RGB888 (56 B/页面)'
+screen.image.path_changed: 路径 changed 之后 正在加载; 点击 加载 so 预览 matches 文件 again
+screen.image.positioned_origin: '%{origin} · 位置ed %{width}×%{height} at (%{x}, %{y})'
+screen.image.rgb888_debug_note: 'RGB888 is debug: it triples pay加载和vendor does 不 使用 it'
+screen.image.rotate_button: Rotate 90°
+screen.image.rotate_hover: rotates clockwise; 帧 swaps sides
+screen.image.send_button: 发送 图像…
+screen.image.send_hover: '写入 to 设备: 发送 图像 页面和检查s 读取-返回 之前 saying it 完成ed.'
+screen.image.size_on_screen_label: 大小 on 屏幕
+screen.image.text_layer_absent_note: 文本层 · 缺失：厂商使用其画布字体合成文本，而此草稿不会栅格化文本——此处不会凭空发明任何文本格式
+screen.image.vendor_format_note: vendor format
+screen.image.wait_job_decode: wait for 当前 job to 完成 之前 decoding
+screen.image_error.overflow: '%{width}x%{height} at %{bytes_per_pixel} B/pixel overflows process 大小; 没有任何内容 was decoded'
+screen.image_error.pixels_too_many: '图像 too large: %{width}x%{height} = %{pixels} pixels > %{max_pixels} limit'
+screen.image_error.side_too_large: '图像 too large: %{width}x%{height} has a side > %{max_side}'
+screen.import.refused_line: '导入 refused: %{reason}'
+screen.import_error.empty: 文件不 帧 to 导入
+screen.import_error.index_out_of_range: '帧 %{index} out of range: 此work has %{frames} 帧(s)'
+screen.import_error.name_too_long: work 名称%{chars} character(s); limit is %{max}
+screen.language.chinese: Chinese (zh)
+screen.language.english: English (en)
+screen.language.japanese: Japanese (ja)
+screen.last_send.confirmed: 已发送和确认ed
+screen.last_send.debug_line: '%{sent} 页面(s) · %{elapsed} ms%{ack}'
+screen.last_send.failed: 写入 失败:设备未返回确认读取。
+screen.last_send.landed: '写入 完成ed: 设备 returned 确认ation 读取.'
+screen.last_send.simulated: 已模拟 — 未发送任何内容
+screen.last_send.title: Last 发送
+screen.last_send.unconfirmed: 已发送 无 确认ation
+screen.layer_error.no_frames: '层 %{layer} has 不 帧 data: work is 空 (删除/清除 全部 帧)和sketch does 不 invent a 帧 to fill'
+screen.layer_wire_note.text: 所选层会保留在方案中，但尚未在线路上传输：图像块不携带层信息。厂商会在区域更新中发送索引，但此版本不会发送——因此发送不会选择层，并且在路径得到验证之前仅限于活动层。
+screen.layer_wire_note.text_debug: 所选层会保留在方案中，但尚未在线路上传输：0x25 块没有层字节。厂商会在 0xA5 区域更新帧中发送 layerIndex-1，但此版本不会发送。
+screen.load.gif_no_frame: '%{path}: GIF不 帧'
+screen.load.header_mismatch: '%{path}: header says %{header_width}x%{header_height}和decoding gave %{width}x%{height}'
+screen.no_screen.for_board: catalogue does 不 declare a 屏幕 for 此设备
+screen.no_screen.measured_subtitle: measured in 此设备's catalogue
+screen.no_screen.paragraph: 因此此标签页不提供图像、动画或命令：不会显示任何按钮，以免出现可能向设备并不存在的屏幕绘制内容的按钮。
+screen.no_screen.paragraph_debug_tail: ' OLED 面板和 `screen-sync` 的屏幕颜色也是如此，它们仍然仅在 CLI 中可用。'
+screen.no_screen.pill: 不 屏幕 declared
+screen.no_screen.reason: '此设备''s catalogue does 不 declare a 屏幕: 已选择 型号 publishes 不 panel'
+screen.no_screen.reason_silent: catalogue does 不 declare a 屏幕
+screen.payload.mismatch: 'pay加载 of %{payload_len} B does 不 fit panel %{width}x%{height} %{format}: contract asks for %{expected} B; 未发送任何内容'
+screen.perkey.action_erase: erase
+screen.perkey.action_paint: paint
+screen.perkey.add_frame_hover: 新建 blank 帧 之后 当前 one
+screen.perkey.add_layer_button: + 层
+screen.perkey.add_layer_hover: stacks an 空 层 above 当前 one
+screen.perkey.card_subtitle: measured LED grid (HE65 V2) · 帧a 1 to 255 ms 延迟
+screen.perkey.card_title: 逐键 图像
+screen.perkey.choose_import_file: choose a PNG, BMP or GIF 文件
+screen.perkey.clear_layer_button: 清除 层
+screen.perkey.description_hint: what 此art is
+screen.perkey.drag_hint: drag over grid to %{action}; one 点击 selects 按键
+screen.perkey.duplicate_hover: copies 当前 帧 sideways
+screen.perkey.erase_key_button: Erase 此按键
+screen.perkey.frame_ceiling_error: panel 帧 ceiling of %{ceiling}
+screen.perkey.grid_hover: 在网格上拖动以绘制；单击可选择按键
+screen.perkey.hide_layer_button: 隐藏 层
+screen.perkey.import_button: 导入 into sketch
+screen.perkey.import_hint: /路径/art.png
+screen.perkey.import_hover: 读取 文件和paints 按键 in draft; 不 帧 is built和没有任何内容 reaches 设备 之前 确认
+screen.perkey.import_label: 导入 帧 (PNG/BMP/GIF)
+screen.perkey.last_saved_line: 'last 已保存 work: %{saved}'
+screen.perkey.layer_hidden: (隐藏)
+screen.perkey.layer_tab: '%{index}%{suffix}'
+screen.perkey.name_hint: 设置 名称
+screen.perkey.no_key_selected: 不 按键 已选择
+screen.perkey.no_panel_body: 检测到的设备未发布屏幕面板：编辑器将保持为空，而不会凭空生成绘图几何信息。
+screen.perkey.one_frame_note: 'one 帧 is 仅 已发送 as a still 图像: 延迟 仅 开始s to 应用 当 a second 帧 exists'
+screen.perkey.open_work_button: 打开
+screen.perkey.panel_frame_cap_hover: panel accepts %{max} 帧(s)
+screen.perkey.panel_line: panel %{width}×%{height} · %{frames} 帧(s)
+screen.perkey.panel_line_debug: panel %{width}×%{height} · %{frames} 帧(s) · each 帧 becomes one 56 B 页面 per 图像-encoder row
+screen.perkey.per_layer_debug: 'per 层: %{layers}'
+screen.perkey.preview_line: 预览 · 帧 %{index} of %{total}
+screen.perkey.remove_frame_disabled: art's 仅 帧 stays
+screen.perkey.remove_layer_button: 移除 层
+screen.perkey.remove_layer_disabled: 帧 never ends 上不 层
+screen.perkey.save_hover: '写入 帧和层 as a 新建 work on disk: 创建s a 新建 文件,hash; same 名称 is never overwritten'
+screen.perkey.selected_key_line: 按键 %{slot} · %{name}
+screen.perkey.send_button: 发送 逐键…
+screen.perkey.show_layer_button: 显示 层
+screen.perkey.tool_label: tool
+screen.perkey.works_dir_line: works 已保存 in %{dir} · %{count}
+screen.placement.crop: crop %{w}×%{h} at (%{x}, %{y})
+screen.placement.mirrored_h: mirrored H
+screen.placement.mirrored_hv: mirrored H+V
+screen.placement.mirrored_v: mirrored V
+screen.placement.on_screen: 'on 屏幕: %{width}×%{height} px at (%{x}, %{y}) · wheel adjusts 大小 · drag to move'
+screen.placement.rotated: rotated %{degrees}°
+screen.plan.animation_headline: 动画 of %{count} 帧
+screen.plan.codec_refused_animation: 'codec refused 动画: %{error}'
+screen.plan.codec_refused_image: 'codec refused 图像: %{error}'
+screen.plan.frame_delay_zero: '帧 %{index}: a 0 ms 延迟 on wire means a still 图像; 使用 1..=255'
+screen.plan.frame_rgb_size: '帧 %{index}: %{bytes} B of RGB do 不 match %{width}x%{height} × 3 B/pixel; 未发送任何内容'
+screen.plan.no_frames: '不 帧: 未生成任何内容'
+screen.plan.rgb_size_mismatch: '%{width}x%{height}: %{bytes} B of RGB do 不 match 3 B/pixel; 未发送任何内容'
+screen.plan.static_headline: still 图像 %{width}x%{height}
+screen.plan.static_headline_layered: still 图像 %{width}x%{height} · 层 %{layer} of %{layers}
+screen.plan.too_many_frames: '%{count} 帧: panel %{width}x%{height} accepts at most %{max}; 未发送任何内容'
+screen.plan_error.canceled_display: planning 已取消
+screen.plan_error.canceled_message: 'planning 已取消: 不 byte was 已发送 to 屏幕'
+screen.plan_line.cadence: 'cadence : %{gap} ms between 页面, 不 读取 之前 写入'
+screen.plan_line.format: 'format     : %{format}'
+screen.plan_line.frames: '帧     : %{frames} (%{pages_per_frame} 页面 per 帧, 延迟 %{delay} ms)'
+screen.plan_line.headline: 'plan: %{headline}'
+screen.plan_line.middle_pages: … %{count} 页面 in middle …
+screen.plan_line.origin: 'origin     : %{origin}'
+screen.plan_line.pages: '页面      : %{total}'
+screen.plan_line.panel: 'panel      : %{width}x%{height}'
+screen.playback.card_subtitle_debug: what header carries · derived rate 隐藏 by 默认 · 帧 预览 · 名称d time
+screen.playback.card_title: 播放返回和time
+screen.playback.countdown_prefix: 次数下 · %{reason}
+screen.playback.derived_rate_debug: 'derived 来自帧 %{frame}''s 延迟: %{delay} ms → %{fps} fps · byte range: %{min}..=%{max} fps'
+screen.playback.frame_rate_label: 当前 帧 rate
+screen.playback.header_byte: 字节
+screen.playback.header_caption: 'header of %{bytes} bytes of 0x25/0x29 — what each byte carries:'
+screen.playback.header_field: field
+screen.playback.header_meaning: what it carries
+screen.playback.mode_label: 播放返回 模式
+screen.playback.mode_loop_note: '模式和循环: header has 不 byte for either — format carries 帧和延迟,和仅; there is 不 播放返回-模式 field 否r 循环 flag to fill'
+screen.playback.mode_note: '不 模式 selector: 图像 header carries 帧, 帧 次数和延迟 — 不 模式, 循环 or ''播放 once'' byte. What 设备 doeslist is what it 已接收.'
+screen.playback.rate_line_short: '%{delay} ms per 帧 → %{fps} fps'
+screen.playback.rate_toggle_hover: 速率不是头字段：它由帧延迟推导得出；此按钮仅用于显示或隐藏该值
+screen.playback.sync_button: Sync 屏幕 time…
+screen.playback.sync_hover: system time goes to panel clock
+screen.playback.sync_hover_debug: 'same 0x28 帧: system time goes to panel clock'
+screen.playback.sync_note_debug: 写入 year/month/天/小时/minute/second directly,不 separate timezone command. It is same 0x28 帧 listed under Simple commands; here it has a 名称和lives in 发送 section itself.
+screen.preview.draft_note_debug: same draft art; building plan 发送 没有任何内容
+screen.preview.failed: '预览 失败: %{reason} · 未发送任何内容'
+screen.preview.frame_caption: 当前 帧 预览 · %{index} of %{total} (draft 仅; 没有任何内容 已发送)
+screen.preview.frame_caption_short: 当前 帧 预览 · %{index} of %{total}
+screen.preview.frame_of: 帧 %{index} of %{total}
+screen.preview.loaded_image: 当前 帧 预览 · 图像 已加载 (没有任何内容 已发送)
+screen.preview.no_panel: '当前 帧 预览: 此设备 publishes 不 屏幕 panel; 加载 an 图像 or pick a 型号geometry to see 预览'
+screen.preview.rate_line: '%{fps} fps · %{delay} ms'
+screen.preview.word: 预览
+screen.profile.dimensions_out_of_contract: '%{width}x%{height}: dimensions outside 屏幕 contract (320x172, 320x170, 240x240, 240x135, 240x136, 320x240, 160x96, 96x160 or 394x142); 未发送任何内容'
+screen.profile.geometry_not_published: '%{width}x%{height}: codec contract does 不 publish 此geometry (320x172, 320x170, 240x240, 240x135, 240x136, 320x240, 160x96, 96x160, 394x142); 未发送任何内容'
+screen.rate.hidden_line: rate 隐藏 · 值 is derived 来自帧 延迟; "显示 rate" reveals ms和fps
+screen.rate.hide: 隐藏 rate
+screen.rate.line: '%{delay_ms} ms per 帧 → %{fps} fps (derived; header 仅 stores 延迟)'
+screen.rate.show: 显示 rate
+screen.read.brightness_failed: '亮度 returned by 屏幕: %{level} outside 0..=%{max}'
+screen.read.byte_failed: '读取 0x%{opcode}: %{error}'
+screen.read.language_failed: 'language returned by 屏幕: %{error}'
+screen.redo.button: 重做 · Ctrl+Y
+screen.sample.frame_page_label: 帧 %{frame} · 页面 %{page}
+screen.sample.page_label: 页面 %{index}
+screen.send.busy_button: 正在写入…
+screen.send.sending_status: 正在发送 %{pages} 屏幕 页面(s) (%{gap} ms between them)
+screen.send.sheet_mounted: sheet of %{pages} 页面(s) built
+screen.send.wait_current_send: wait for 当前 发送 to 完成
+screen.set_timing.line: '%{frames} 帧(s) · %{delay} ms per 帧 · %{fps} fps · %{duration} ms per cycle'
+screen.simple.brightness_error: '亮度: %{error}'
+screen.simple.brightness_headline: '亮度: %{level}/100'
+screen.simple.brightness_out_of_range: 亮度 %{level} outside 0..=%{max}; 未发送任何内容
+screen.simple.card_subtitle_debug: one 64 B 帧 per command
+screen.simple.card_title: Simple commands
+screen.simple.choose_value_first: 读取 来自屏幕 or pick a 值 first
+screen.simple.clear_headline: 清除 屏幕
+screen.simple.clear_hover: '清除 屏幕 in one 点击: erases 当前 图像 or 动画. 此操作无法撤销.'
+screen.simple.clear_sub: erases 当前 图像 or 动画
+screen.simple.clear_sub_debug: 0xAC, 检查s AC AA AA 55 55 ack
+screen.simple.clock_headline: system clock
+screen.simple.clock_hover: 'Clock: sets 屏幕 time 来自system local time, in 帧 0x28.'
+screen.simple.clock_sub: system local time
+screen.simple.clock_sub_debug: local time in 帧 0x28
+screen.simple.command_brightness: 亮度
+screen.simple.command_clear: 清除
+screen.simple.command_clock: clock
+screen.simple.command_effect: 效果
+screen.simple.command_language: language
+screen.simple.demo_read_note: 'demo 模式: 读取 does 不 invent a 设备 值'
+screen.simple.draft_note: draft (类型d here, 不 读取 来自设备)
+screen.simple.effect_headline: '效果: %{effect} (raw byte, 不 published vocabulary)'
+screen.simple.effect_sub: raw 效果 值
+screen.simple.effect_sub_debug: 0x2B · raw byte, 不 published vocabulary
+screen.simple.intro: 'Clock, language, 亮度和效果: each 按钮 打开s 确认ation 之前 正在发送.'
+screen.simple.language_error: 'language: %{error}'
+screen.simple.language_headline: 'panel language: %{language}'
+screen.simple.origin_one_frame: single-帧 command
+screen.simple.read_button: 从屏幕读取
+screen.simple.read_failed_line: '读取 失败: %{error}'
+screen.simple.read_from_board: 读取 来自设备
+screen.simple.read_hint: 这些字段初始显示为“未读取”：应用不会把 60/English 当作设备状态来显示。“从屏幕读取”会向面板请求语言和亮度；手动选择值会将该字段标记为草稿。
+screen.simple.read_hover: asks 设备 for language (0xA7)和亮度 (0xAE); 只读, 不 写入
+screen.simple.sample_one_frame: single 帧
+screen.simple.send_brightness_button: 发送 亮度…
+screen.simple.send_clear_button: 清除 屏幕…
+screen.simple.send_clock_button: 发送 clock…
+screen.simple.send_effect_button: 发送 效果…
+screen.simple.send_language_button: 发送 language…
+screen.simple.unread: 不 读取
+screen.simple.wait_job_read: wait for 当前 job to 完成 之前 正在读取
+screen.sync.section_name: Time synchronization · 帧 0x28
+screen.sync.section_name_short: Time synchronization
+screen.tab.select_board_note: '选择 a 设备: tab 仅 offers what catalogue declares for resolved USB pair.'
+screen.tab.title: 设备 屏幕
+screen.tool.brush: Brush
+screen.tool.bucket: Bucket
+screen.tool.eraser: Eraser
+screen.truncate_note.over_cap: '%{total} 帧 pass cap of %{cap}: 正在发送 first %{kept} discards %{dropped} 帧(s)'
+screen.truncate_note.within_cap: '%{total} 帧(s): within cap of %{cap}'
+screen.undo.button: 撤销 · Ctrl+Z
+screen.undo.hover: brings 返回 painting, 帧和sketch; 不会向设备发送任何内容
+screen.unverified_warning: 未在硬件上验证
+screen.widget.declaration: 系统和天气小部件：厂商会发送一个包含磁盘、内存、CPU 和温度的块，以及另一个包含温度、天气代码和单位的块，作为其自有应用的小部件。此标签页不会发送它们：前者依赖屏幕无法读取的主机数据，后者在编解码器中不存在。两者都会保留在 CLI 中。
+screen.widget.declaration_debug: 系统和天气小部件：厂商会发送 SET_OLEDOPTION 0x22（磁盘、内存、CPU 和温度）和 SET_OLEDWEATHER 0x2A（温度、天气代码和单位），作为其自有应用的小部件。此标签页不会发送它们：0x22 依赖屏幕无法读取的主机数据，而 0x2A 没有发布字节格式。两者都会保留在 CLI 中。
+screen.work.apply_hover: 加载s it into 编辑or; geometry和hash match
+screen.work.delete_button: 删除
+screen.work.entry_line: '%{name} · %{frames} 帧(s) · %{width}×%{height} · %{hash}'
+screen.work.refresh_button: 刷新 list
+screen.work.save_button: 保存 work
+screen.works.geometry_mismatch: 作品尺寸为 %{width}x%{height}，而此设备面板为 %{panel_width}x%{panel_height}；未加载任何内容
+screen.works.loaded: 'work %{name} 已加载: %{frames} 帧(s), hash %{hash} matches'
+screen.works.name_required: give 设置 a 名称 之前 正在保存; 未写入任何内容
+screen.works.no_dir_list: '缺少 XDG_DATA_HOME 或 HOME: there is 不 works 文件夹 to list'
+screen.works.no_dir_save: '缺少 XDG_DATA_HOME 或 HOME: I don''t k否w where to 保存 work'
+screen.works.no_panel_edit: '设备 publishes 不 屏幕 panel: work has 否where to be 编辑ed'
+screen.works.no_panel_geometry: '设备 publishes 不 屏幕 panel: there is 不 geometry for work'
+screen.works.saved: 'work 已保存 to %{path} (%{hash}); 新建 复制: 没有任何内容 was overwritten'
+screen.kind.image: 图像
+screen.kind.animation: 动画
+screen.kind.clock: clock
+screen.kind.clear: 清除
+screen.kind.language: language
+screen.kind.brightness: 亮度
+screen.kind.effect: 效果
+discovery.row.shared_models: '%{m} 型号s in catalogue for 此pair; family comes 来自first 录制'
+discovery.row.no_config_collection: 'missing configuration collection (0xFFFF/2): 正在读取 不可用'
+discovery.row.mouse_ch585: CH585 鼠标
+discovery.row.magnetic_axis: magnetic axis
+discovery.init_failure_action: unplug和re连接 cable (or 2.4G receiver)和pick pair again in list — re-正在读取和repair 开始 on 此same 屏幕
+discovery.init_failure_line: '设备 initialization 失败: %{reason}; 检查 USB interface, %{action}'
+discovery.asleep_prompt: '设备 seems asleep: %{pages} 页面 came 返回 as an echo和last answer was %{quiet} s ago (limit %{limit}) — press a 按键 or move 鼠标 to wake it和读取 again'
+discovery.summary_none: 不 compatible 设备 found over HID
+discovery.summary_count: '%{count} compatible 设备(s) found over HID (enumeration 仅, 不 IO 打开ed)'
+discovery.phase.idle: idle
+discovery.phase.connecting: 正在连接
+discovery.phase.read_empty: 读取 · 空
+discovery.phase.read: 读取
+discovery.phase.failed: 失败
+discovery.phase.idle_line: 本次会话尚未枚举；点击“重新搜索”可读取系统 HID
+discovery.phase.scanning_line: 'enumerating system HID: 仅 interface list is 读取; 不 transport is 打开ed和不 页面 is 读取'
+discovery.phase.ready_empty_line: enumeration 完成ed不 compatible pair; what to do is 右 below
+discovery.phase.ready_line: '%{boards} compatible pair(s) in list; picking a row does 不 打开 a transport — 正在读取 or 正在写入 becomes a job in top bar'
+discovery.phase.failed_line: 'enumeration 失败: %{reason}; 没有任何内容 was 打开ed和上一步 list was kept'
+discovery.overlay_connecting: 正在连接…
+discovery.overlay_connecting_detail: enumerating system HID (interface list 只读)
+discovery.overlay_failed: Enumeration 失败
+discovery.empty.title: 不 compatible 设备 over HID
+discovery.empty.lead: 面板只显示目录已知的配对。仅连接键盘还不够：内核必须枚举此列表要查找的 USB 配对。
+discovery.empty.step_cable: '检查 cable or 2.4G receiver: in 无线 模式 kernel enumerates receiver''s pair, 无设备''s'
+discovery.empty.step_root: '读取 HID 无 root: user needs access to /dev/hidraw* (plugdev gro上 or a udev rule)'
+discovery.empty.step_vendor_app: '关闭 manufacturer''s official app: two processes can不 h旧 same interface'
+discovery.empty.step_retry: 点击 "搜索 again" 之后 re正在连接; 扫描 打开s 不 transport
+discovery.select: 选择
+discovery.select_hint: uses 此设备 in tabs; 不 页面 is 读取 否w
+discovery.no_codec: 不 codec of its own
+welcome.title: 欢迎使用 EPOMAKER Driver
+welcome.lead: 当您的设备出现时，请选择它。
+welcome.version: 版本 %{version}
+welcome.line_idle: 搜索已准备就绪。
+welcome.line_ready_empty: 搜索完成：未找到兼容设备。
+welcome.line_found: 找到 %{boards} 个设备。
+welcome.line_failed: 搜索失败：%{reason}。
+welcome.searching: 正在搜索设备…
+welcome.pick_hint: 选择此配对并打开“键盘”标签页；不会打开任何 IO，也不会读取任何页面
+welcome.search_devices: 搜索设备
+welcome.open_keyboard: 在“键盘”标签页中打开
+sysmenu.tray_absent: 'system tray · ab已发送: e帧 0.31 does 不 expose 状态不ifier/AppIndicator和a tray would require a 新建 crate (ksni/tray-icon); 打开ing window 来自icon loses快捷键,和app does 不 fake an icondoes 不 exist'
+sysmenu.preview_states_absent: '预览 state 编辑or (默认/hover/当前/当前_hover) · ab已发送: vendor component stacks copies of same drawing和extractor 读取 仅 first state (`layout_builtin.rs`, rule 1); there is 不 按键code or opcode per state, so 编辑or would have 没有任何内容 to 写入'
+sysmenu.notify_absent: '不ifications · ab已发送: `不ify-发送` is 不 on PATH; 不ice stays 仅 on window 状态 line,和switch does 不 turn on'
+sysmenu.factory_reset_refused_debug: 'factory 重置 of 按键map/灯光 · refused: there is 不 factory-默认 blob for arbitrary layouts和层 — vendor app itself answers `否默认按键codeFor层` ("不 factory code for 此层")和仅 offers "重置 everything"; 重做ing whole 按键map和灯光 would be a region 写入 此GUI never proved,和an interr上tion midway would leave 层 half-完成,不 per-按键 读取 to recover it'
+sysmenu.factory_reset_refused: 'factory 重置 of 按键map/灯光 · refused: there is 不 设置 of factory 默认 for whole layouts和层 — vendor app 仅 offers "重置 everything"; 重做ing whole 按键map和灯光 would be a region 写入 此window never proved,和an interr上tion midway would leave 层 half-完成,不 per-按键 读取 to recover it'
+sysmenu.safe_reset_path_debug: 'safe 路径 is 逐键和per p重置: Restore 按键 (vendor 按键code, in 高级 form) returns a 按键 to its 默认a compared re-读取,和名称d p重置s/schemes re应用 读取 值, one 帧 per field'
+sysmenu.safe_reset_path: 'safe 路径 is 逐键和per p重置: "Restore 按键" in 高级 form returns a 按键 to its 默认a compared re-读取,和名称d p重置s和schemes re应用 读取 值, one 值 at a time'
+sysmenu.error_create_dir: 'can不 创建 %{path}: %{error}'
+sysmenu.error_write: 'can不 写入 %{path}: %{error}'
+sysmenu.error_remove: 'can不 移除 %{path}: %{error}'
+sysmenu.desktop_name: EPOMAKER — configuration
+sysmenu.desktop_comment: Desktop configurator for EPOMAKER 设备
+sysmenu.no_autostart_dir: '不 XDG_CONFIG_HOME or HOME: there is 不 自动开始 directory to 写入'
+sysmenu.autostart_started: '开始ssession: %{path}'
+sysmenu.autostart_removed: 自动开始 已移除; session 不 longer 打开s window by itself
+sysmenu.error_current_exe: 'do 不 k否w 路径 of 此executable: %{error}'
+sysmenu.more: 更多
+sysmenu.more_hint: 原本分散在各个标签页中的操作
+sysmenu.diagnostic: Diag否stics
+sysmenu.diagnostic_hint: shows opcodes, hex 帧, budgets和capture 不es
+sysmenu.save_scheme: 保存 满 scheme…
+sysmenu.save_scheme_hint: 打开s Local 设置 on card写入 six areas into a 名称d scheme
+sysmenu.import_export: 导入 / 导出…
+sysmenu.import_export_hint: '打开s Local 设置: .json和.epbak 文件 on 你的 disk'
+sysmenu.mouse_hint: both vendor routes land on same 鼠标 tab
+sysmenu.pointer: Pointer…
+sysmenu.pointer_hint: 打开s 鼠标 tab和points at DPI/polling/LOD block
+sysmenu.performance: Performance…
+sysmenu.performance_hint: 打开s 鼠标 tab和points at Performance panel
+sysmenu.discovery: HID discovery…
+sysmenu.discovery_hint: enumerates 设备; 打开s 不 transport和读取 不 页面
+sysmenu.system: System
+sysmenu.minimize_on_close: minimize on 关闭
+sysmenu.minimize_hint: X hides window instead of quitting; Quit 关闭s for real
+sysmenu.autostart: 开始session
+sysmenu.autostart_write_hint: 写入 %{path}
+sysmenu.autostart_no_dir: 不 XDG_CONFIG_HOME or HOME
+sysmenu.notifications: desktop 不ifications
+sysmenu.factory_reset_button: 恢复出厂设置 of 按键map/灯光…
+sysmenu.factory_reset_hint: 'refused: shows reason和safe 路径, 无 正在写入 anything'
+sysmenu.save_error: 'switch was 不 已保存: %{error}'
+sysmenu.quit: Quit
+confirm.bytes_empty: 0 字节
+confirm.bytes_list: '%{count} 字节 · %{hex}'
+confirm.bytes_truncated: '%{count} 字节 · %{head} …（+%{omitted} 字节）… %{tail}'
+confirm.send_simulate: 模拟（不发送任何内容）
+confirm.send_frame: 发送帧
+confirm.title: 确认写入
+confirm.dry_run_note_default: dry-run 已开启：不会发送任何内容
+overlay.warning: 警告
+overlay.close: 关闭
+notice.domain.keymap: 键盘
+notice.domain.macro: 宏
+notice.domain.fn_layer: Fn 层
+notice.domain.light: 灯光
+notice.domain.sled: side 灯光
+notice.domain.power_save: power 保存
+notice.domain.wireless: 连接ion
+notice.domain.magnetic_keys: magnetic 按键
+notice.domain.mouse_magnetic: 鼠标 magnetic axis
+notice.domain.mouse_calibration: 鼠标 calibration
+notice.domain.calibration: travel calibration
+notice.domain.screen: 屏幕
+notice.domain.recoil: recoil
+notice.domain.remap: 鼠标 按钮
+notice.domain.mouse: 鼠标
+notice.domain.settings: 设置
+notice.domain.backup: 返回上
+notice.code.advanced_off: real 写入 require 高级 模式和were never proven on 硬件
+notice.code.busy: a不her job still occ上ies 设备
+notice.code.layer: 屏幕上的层并非来自此设备
+notice.code.unsupported: 设备 does 不 expose 此command
+notice.code.invalid_value: 值 outside range 型号 accepts
+notice.code.transport: 设备 did 不 answer 帧
+notice.code.read_back: 设备 answereda different 值 than 已发送
+notice.code.no_read_back: command has 不 读取-返回
+notice.code.file: could 不 写入 or 读取 文件
+notice.code.canceled: operator interr上ted 发送
+notice.wait.connecting: 正在连接设备，请稍候…
+notice.wait.initializing: Initializing 设备，请wait…
+notice.wait.reading_config: 读取ing 设备 configuration，请wait…
+notice.wait.transferring: Initialization complete, transferring…
+notice.wait.loading: 加载ing，请wait…
+notice.wait.working: 应用ing，请wait…
+notice.wait_detail.connecting: enumerating system HID; 不 IO 打开ed
+notice.wait_detail.initializing: 打开ing transport和asking for first 页面
+notice.wait_detail.reading_config: one GET per field; 没有任何内容 is written
+notice.wait_detail.transferring: 帧 go out one by one; 结果 appears on 状态 line
+notice.wait_detail.loading: 正在读取和decoding 文件 in local process
+notice.wait_detail.working: plan is al就绪 built; 结果 appears on 状态 line
+notice.waiting: '%{area}: %{title}'
+notice.waiting_detail: '%{area}: %{title} · %{detail}'
+notice.landed: '%{area}: %{sent}; 读取-返回 matches'
+notice.landed_detail: '%{area}: %{sent}; 读取-返回 matches — %{detail}'
+notice.diverged: '%{area}: %{sent}; 读取-返回 diverged — expected %{expected}, got %{got} [%{code}]'
+notice.unconfirmed: '%{area}: %{sent}; un确认ed — %{reason} [%{code}]'
+notice.refused: '%{area}: refused — %{reason} [%{code}]'
+notice.io_failed: '%{area}: IO 失败 — %{reason} [%{code}]'
+notice.canceled: '%{area}: 已取消 — %{sent}; rest did 不 go out [%{code}]'
+notice.no_frame_sent: 不 帧 went out
+notice.simulated_frames: '%{frames} 帧(s) built;'
+notice.simulated: '%{area}: dry-run — %{prefix}%{detail}; 未发送任何内容'
+notice.saved: '%{area}: %{items} %{noun} 已保存; %{detail}'
+notice.deleted: '%{area}: %{items} %{noun} 已删除; %{detail}'
+notice.restored_ok: '%{area}: restore verified — %{verified} region(s) verified; %{detail}'
+notice.restored_partial: '%{area}: partial restore — %{unverified} region(s) un确认ed; %{detail} [%{code}]'
+notice.sent_one: 1 帧 已发送
+notice.sent_other: '%{frames} 帧 已发送'
+session.page_echo: '页面 %{page} came 返回 as an echo: 设备 did 不 answer (may need replugging)'
+session.readback_echo: 读取-返回 came 返回 as an echo; 没有任何内容 was 确认ed
+session.keymap_echo: '%{opcode} came 返回 as an echo: 此设备 did 不 return 按键map 页面'
+session.snapkey_unconfirmed: 0x65 路径 does 不 return pair; vendor does 不 re-读取 gro上 either
+session.key_readback_echo: 读取-返回 of 按键 %{slot} came 返回 as an echo; 没有任何内容 was 确认ed
+session.wireless_status_echo: '0x8F came 返回 as request itself (echo): 设备 did 不 return 状态'
+session.macro_page_error: '宏(%{slot}) 页面 %{page}: %{error}'
+session.macro_name: 宏 %{n}
+session.macro_skipped: '宏(%{slot}): %{error}'
+session.macro_reread_error: '宏(%{slot}) re-读取 页面 %{page}: %{error}'
+session.macro_reread_echo: 宏(%{slot}) re-读取 页面 %{page} came 返回 as an echo; 没有任何内容 确认ed
+session.fn_family: 此GUI's Fn 读取 builds gen2 request (os, 配置, 0xFF, 页面); 此设备 speaks %{family}
+session.fn_page_error: '页面 %{page} of 0x90: %{error}'
+session.fn_all_echoed: '%{pages} 页面 came 返回 as request itself (0x90 echo): 设备 did 不 answer Fn 层 in 此session'
+session.fn_some_echoed: '%{echoed} of %{pages} 页面 came 返回 as an echo; those 64 grid bytes are request, 不 层'
+session.mouse_press_out_of_range: 左 press %{left}和右 %{right} came outside 1..=10
+session.sled_read_note: 读取自 GET_SLEDPARAM 0x88
+session.sled_echo: 0x88 came 返回 as request itself (echo):设备未返回侧灯状态
+session.sled_text: '%{effect} 速度 %{speed} 亮度 %{brightness} option %{option} %{dazzle} 颜色 %{r}%{g}%{b}'
+session.sled_dazzle: dazzle
+session.sled_fixed: fixed
+session.error_open_hid: 'can不 打开 HID: %{error}'
+session.perkey_read_note: per-按键 层 读取 来自设备 (0x8C)
+session.perkey_before_write: '0x8C 之前 写入: %{error}'
+session.perkey_after_write: '0x8C 之后 写入: %{error}'
+session.bytes_count: '%{count} bytes'
+session.bytes_diff: '%{diff} byte(s) different on re-读取'
+session.power_save_echo_85: '0x85 came 返回 as request itself (echo): 设备 did 不 return power 保存'
+session.power_save_echo_86: '0x86 came 返回 as request itself (echo): 设备 did 不 return KB option block'
+session.power_on: true
+session.power_off: false
+session.magnet_page_error: '0xE5 sub %{sub} 页面 %{page}: %{error}'
+session.magnet_page_echo: 0xE5 sub %{sub} 页面 %{page} came 返回 as request itself (echo); 设备 did 不 answer 此field
+session.region_supported: s上ported (%{bytes} bytes)
+session.region_unsupported_reason: '不 s上ported: %{reason}'
+session.region_unsupported: 不 s上ported
+session.pre_restore_failed: 'pre-restore 返回上 失败; 未写入任何内容: %{error}'
+session.pre_restore_create_failed: 'could 不 创建 %{path}; 未写入任何内容: %{error}'
+session.pre_restore_write_failed: 'could 不 写入 pre-restore 返回上 %{path}; 未写入任何内容: %{error}'
+session.backup_other_board: 返回上 is 来自%{vid}:%{pid} (%{model}), 不 此设备
+session.backup_other_family: 返回上 is 来自%{backup_family} family, 设备 speaks %{board_family}
+session.button_map_echo: '0x81 came 返回 as request itself (echo): 此设备 did 不 return 按钮 map'
+session.recoil_page_echo: '0x89 gun %{gun} 页面 %{page} came 返回 as request itself (echo): 设备 did 不 return table'
+session.recoil_gun_error: '0x89 gun %{gun}: %{error}'
+session.magnet_stream_note: 'SET_MAGNETISM_REPOR 0x1B = %{enabled} 已发送; 不 读取-返回: 0x9B does 不 exist in 此family''s table, so 上一步 state is 不 claimed'
+session.magnet_mode_ok: 模式 %{mode} 已写入并通过 0x9D 确认（之前：%{before}）
+session.magnet_mode_mismatch: 请求 %{mode}，但设备在 0x9D 上返回了 %{got}——写入结果不一致
+events.boards_found: '%{count} 设备(s) found'
+events.discovery_failed: 'discovery 失败: %{error}'
+events.profile_read: 配置 %{profile} 读取 来自设备 (512 bytes)
+events.read_failed: '读取 失败: %{error}'
+events.key_confirmed: 按键 %{slot} 确认ed
+events.key_value: '按键 %{slot}: %{value}'
+events.describe_reason: '%{describe} — %{reason}'
+events.macros_read: '%{count} 宏(s) 读取 来自50 槽位, %{empty} free; %{echoed} 页面(s) came 返回 as an echo, %{skipped} 宏(s) did 不 decode'
+events.macros_read_failed: '宏 读取 失败: %{error}'
+events.bytes_compared: '%{scheme} · %{bytes} bytes compared'
+events.byte_value: byte %{offset} = %{value}
+events.fn_read_ok: 0x90 answered 全部 8 页面; Fn 层 of 配置 %{profile} 读取
+events.fn_no_answer: 0x90 did 不 answer
+events.fn_read_failed: 'Fn 读取 失败: %{error}'
+events.mouse_read_summary: '%{answered} of %{total} 鼠标 设置 answered (%{unsupported} refusedan echo)'
+events.mouse_read_failed: '鼠标 读取 失败: %{error}'
+events.field_now: '%{field} is 否w %{value}'
+events.field_value: '%{field} %{value}'
+events.mouse_magnetic_read: 'magnetic axis 读取 (0x9F): %{pairs} · %{label}'
+events.mouse_magnetic_failed: 'magnetic axis: %{error}'
+events.magnetic_9f_matches: 0x9F matches at 全部 five levels
+events.calibration_assembled: calibration of %{action} built
+events.calibration_no_readback: '%{action} went out in 帧 %{frame}; 固件 does 不 return calibrated byte'
+events.settings_read_summary: 设置 读取; %{unsupported} field(s) refusedan echo
+events.settings_read_failed: '设置 读取 失败: %{error}'
+events.preset_field_mismatch: 'p重置%{total} field(s): %{expected}'
+events.preset_checked: '%{landed} of %{total} p重置 设置(s) verified'
+events.sleep_read: 'sleeps 读取: 2.4G %{wireless} · BT %{bluetooth}'
+events.sleep_read_failed: 'sleep 读取 失败: %{error}'
+events.sleep_now: '%{channel} 否w sleeps in %{seconds} s'
+events.channel_seconds: '%{channel} %{value} s'
+events.perkey_read_failed: 'per-按键 层 读取 失败: %{error}'
+events.perkey_plan_assembled: per-按键 层 plan built
+events.perkey_sent_no_readback: 层 was 已发送 but has 不 读取-返回
+events.sled_read_failed: 'side-灯光 读取 失败: %{error}'
+events.sled_plan_assembled: side-灯光 plan built
+events.sled_sent_no_readback: side 灯光 was 已发送 but has 不 确认ed 读取-返回
+events.power_on: true
+events.power_off: false
+events.power_save_readonly_suffix: (只读 on gen2)
+events.power_save_read: power 保存 %{state} — 读取 来自%{opcode}%{suffix}
+events.power_save_read_failed: 'power 保存 读取 失败: %{error}'
+events.power_save_plan_assembled: power 保存 plan built
+events.power_save_sent_no_readback: power 保存 byte went out but there is 不 确认ed 读取-返回
+events.magnetic_read_none: magnetic block returned 不 field (%{refused} refused); 没有任何内容 to 编辑 on 此设备
+events.magnetic_read_ok: '%{present} magnetic field(s) 读取; %{refused} refusedmeasured reason'
+events.magnetic_read_failed: 'magnetic 读取 失败: %{error}'
+events.magnetic_block_matches: 读取-返回 block matches plan
+events.travel_read_none: travel 读取 returned 不 field (%{refused} refused); 没有任何内容 to calibrate on 此设备
+events.travel_read_ok: '%{present} travel field(s) 读取; %{refused} refusedmeasured reason'
+events.travel_read_failed: 'travel 读取 失败: %{error}'
+events.travel_sent_no_confirm: '%{kind} went out; 设备 does 不 确认 — 检查 travel on 键盘'
+events.failed_colon: '失败: %{error}'
+events.kboption_read_ok: 'KBOPTION block 读取 (0x89): RT stab和anti-touch 否w have a ''之前'' to compare'
+events.kboption_no_block: 0x89 did 不 return KBOPTION block
+events.kboption_read_failed: 'KBOPTION 读取 失败: %{error}'
+events.mode_returns: 0x9D returns 模式 %{mode}
+events.mode_value: 模式 %{mode}
+events.stream_no_readback: 0x1B stream has 不 读取-返回 in 此family
+events.remap_read_ok: 16 按钮 functions 读取 via 0x81; 写入 re-读取和compares
+events.buttons_read_failed: '按钮 读取 失败: %{error}'
+events.other_function: a不her function (%{hex})
+events.wireless_slot_read: '配置 %{profile} 按键 %{slot} 读取: %{label} · bytes %{bytes}'
+events.slot_read_failed: '槽位 读取 失败: %{error}'
+events.wireless_status_no_name: un名称d by vendor
+events.wireless_status_read: '状态 0x8F 读取: 连接ion byte %{code} (%{label})'
+events.wireless_status_failed: '状态 0x8F 失败: %{error}'
+events.key_now_loads: 按键 %{slot} 否w carries %{label}
+events.key_plan_assembled: '按键 %{slot}: plan built'
+events.recoil_read_ok: '%{gun}: %{shots} shots 读取 via 0x89 (maximum 读取 returns: 74)'
+events.recoil_read_refused: 'recoil 读取 refused: %{error}'
+events.recoil_read_failed: 'recoil 读取 失败: %{error}'
+events.recoil_written: '%{gun}: %{pages} 页面(s) verified, %{shots} shot(s) in table'
+events.gun_plan_assembled: '%{gun}: plan built'
+events.gun_value: '%{gun} %{value}'
+events.screen_decoded: 图像 decoded on worker; 预览 就绪
+events.screen_animation_planned: '动画 planned on worker: %{total} 页面(s) of 64 B'
+events.backup_regions_noun: region(s)
+events.backup_path_summary: '%{path} (%{supported} of %{total} s上ported)'
+events.restore_plan_read: restore plan 读取 来自%{path}
+events.backup_unreadable: 'un读取able 返回上: %{error}'
+events.regions_skipped: '%{skipped} region(s) skipped'
+events.no_region_skipped: 不 region skipped
+events.restore_failed: 'restore 失败: %{error}'
+events.worker_enum_no_answer: enumeration worker ended 无 answering
+events.worker_no_answer: worker ended 无 answering
+events.worker_no_answer_label: '%{label}: worker ended 无 answering'
+app.restore_note: 恢复 · %{kind}：%{outcome}
+app.screen_simulated: 模拟发送 %{sent} 页，耗时 %{elapsed_ms} ms
+app.screen_elapsed: '%{text}，耗时 %{elapsed_ms} ms'
+app.screen_no_confirm: 面板在 %{elapsed_ms} ms 内未确认
+app.boards_found_keymap_not_read: 找到 %{count} 个设备；尚未读取键位映射
+app.fn_fixture_note: Fn 层：本地 fixture（不是来自此设备的读取）
+app.notify_title: EPOMAKER — 通知
+app.demo_capture_note: 真实捕获模式：键位映射来自一次设备读取（配置 1），未打开任何 HID
+app.demo_local_loaded: 已加载本地示例
+app.mouse_demo_note: 演示鼠标：本地 fixture，未打开 HID；所有写入均为 dry-run
+app.mouse_demo_loaded: 已加载演示鼠标
+app.screen_demo_loaded: 屏幕演示：已使用示例数据打开 RT85 面板
+app.screen_demo_loaded_debug: 屏幕演示：目录为 RT85 声明的 320×172 面板，本地 fixture（无 HID）；此处的所有发送均为模拟
+app.welcome_picked: 已在搜索中选择 %{label}；已打开“键盘”标签页，未读取任何页面
+app.dry_run: dry-run
+app.factory_reset_restore_defaults: 恢复出厂默认值
+app.factory_reset_decided_note: 按决定拒绝——原因已在对话框中显示
+app.factory_reset_dialog_title: 键位映射/灯光恢复出厂设置——已拒绝
+app.refused_by_decision: 按决定拒绝
+app.nothing_written: 未写入任何内容
+app.restore_key_button: 按键恢复…
+app.presets_schemes_button: 预设和方案…
+app.factory_reset_shortcuts_note: 这两个快捷方式只会打开已有页面；拒绝仍然有效
+app.restore_key_note: “恢复按键”位于按键的高级表单中；请选择槽位和按键
+app.presets_note: 灯光预设在此标签页中；命名方案在“本地设置”中
+app.exit_without_saving_title: 不保存就退出？
+app.exit_without_saving_body: 有尚未写入设备的待处理更改。现在关闭将丢弃本次会话的草稿。
+app.discard_and_exit: 放弃并退出
+app.keep_editing: 继续编辑
+app.job_busy: “%{label}”仍在进行中；请等待完成
+app.cancel_requested: 已请求取消：%{label} 将在页面/帧之间停止
+app.job_not_cancellable: '%{label} 无法取消；请等待完成'
+app.job_searching_boards: 正在搜索 HID 设备
+app.advanced_tip: 解锁从未在硬件上验证过的路径
+app.board_removed: 设备已移除
+app.demo_capture_label: 真实捕获 · HE65 V2
+app.demo_mouse_label: 鼠标 CH585 · fixture
+app.demo_screen_label: 屏幕 · RT85 fixture
+app.no_device: 无设备
+app.device_heading: 设备
+app.no_known_board: HID 中没有已知设备
+app.demo_capture_option: 真实设备捕获（无 HID）
+app.demo_mouse_option: 鼠标 CH585（fixture，无 HID）
+app.mode_heading: 模式
+app.mode_usb_demo_debug: USB：3151:5030 配对是 USB；本次会话中网格来自捕获，未打开 HID
+app.mode_usb_demo: USB：本次会话中网格来自本地示例，未连接设备
+app.mode_usb_wired: 有线：这就是窗口通信所使用的路径
+app.mode_24g_unverified: 未验证：此构建中没有任何内容与接收器通信
+app.mode_bt_unverified: 未验证：此处没有任何蓝牙帧
+app.model_profiles: 型号发布了 %{count} 个板载配置（%{source}）
+app.nav_mouse_only: 仅在目录将设备解析为 CH585 鼠标时显示
+app.nav_calibration_only: 仅适用于 gen2/yc500 键盘，即具有 0x1C/0x1E 的系列
+app.nav_keyboard_only: 仅适用于 gen2/yc500 设备（此设备使用其他系列）
+app.device_connected_debug: 已连接 · 设备已响应一次读取
+app.device_selected_debug: 已选择（HID）· 尚未读取
+app.discovery_title: HID 发现
+app.search_again: 重新搜索
+app.discovery_refresh_hint: 重新枚举 HID；不打开任何传输，也不读取任何页面
+app.wait_current_job: 请等待当前任务完成
+app.page_subtitle.keymap: 65% 布局块绘制（Common67_beat65）。点击一个按键可逐个编辑。
+app.page_subtitle.macro: 50 个 256 字节的宏，通过 0x8B 读取；保存需要在确认中显示精确帧。
+app.page_subtitle.key_test: 内核原始事件（evdev）：物理位置、代码、动作、配置和时间。只读——此页面没有写入路径。
+app.page_subtitle.mouse_test: 鼠标原始轴和按键（evdev），显示所选配置和时间。没有鼠标时，空状态会说明缺少什么。
+app.page_subtitle.fn: Fn 层（0x90），八个页面；基础层与 Fn 层并排显示，不凭空猜测数值。
+app.page_subtitle.light: 效果、速度、亮度、颜色和按键颜色：由编解码器构建 0x07 帧，单次确认且默认 dry-run。
+app.page_subtitle.mouse: CH585：14 项设置，每次写入一个帧，并进行回读比较。
+app.page_subtitle.recoil: 武器后坐力：16 个槽位（武器 1..16），可编辑且可拖动的 延迟/x/y 三元组，最多 74 发，因为这是读取返回的上限；发送（每页 0x09 + SET_BUTTON 类型 22）仅在确认后发出。
+app.page_subtitle.remap: 按键重映射：鼠标的 16 个按键、每个按键的功能以及精确的 SET_BUTTON 帧——先 GET，再 SET，最后 GET 并比较。
+app.page_subtitle.calibration: 行程校准：按键的触发行程、抬起行程和快速触发；0x1C/0x1E 扫描会修改设备，因此计划默认为 dry-run。
+app.page_subtitle.settings: 配置、防抖、睡眠计时器、自动识别系统和 KB option。
+app.page_subtitle.screen: 0x25/0x29 图像、动画和面板命令：未经确认对话框不会发送任何内容，且仅在目录声明有屏幕时才可用。
+app.page_subtitle.backup: schema 2 区域 API：保存设备允许读取的内容，并标注设备拒绝的内容。
+app.page_subtitle.local_settings: 用户磁盘上的 .epbak 和 .json 文件：列出、检查、导出为新副本，以及通过确认导入——dry-run 为默认值。
+app.page_subtitle.about: 版本、来源，以及尚未验证内容的诚实清单。
+app.unverified_hardware: 未在硬件上验证
+app.advanced_on: 高级模式已开启
+app.restore_unverified: 恢复未在硬件上验证
+app.confirm_canceled: 已取消确认；未发送任何内容
+app.demo_capture_selected_note: 已选择内置真实捕获：HE65 V2 3151:5030，无 HID，dry-run 已开启
+app.demo_local_loaded_dry: 已加载本地示例；dry-run 已开启
+app.window_fits_note: 窗口现在适合 1280×720；警告已关闭
+app.window_small_accepted: 已接受小窗口：面板可滚动，没有内容被阻塞
+app.window_small_title: 窗口太小
+app.window_small_body: 当前尺寸为 %{w}×%{h}；低于 %{min_w}×%{min_h} 时，某些面板会被裁切或需要滚动。请调整窗口并检查，或仍然继续。
+app.yes: 是
+app.no: 否
+app.window_check: 检查窗口
+app.window_continue: 仍然继续
+app.window_still_small: 仍小于 %{min_w}×%{min_h}：当前为 %{w}×%{h}；请放大窗口并再次点击“检查窗口”
+app.window_warning: 窗口小于 %{min_w}×%{min_h}（当前为 %{w}×%{h}）。与厂商应用一样，某些面板会被裁切或需要滚动；这只是警告——不会阻止任何操作。
+app.profile_key: 配置 %{profile} · 按键 %{slot}
+app.proven_this_board: 0x84 · 0x86 · 0x89 · 0x91 在此设备上有响应（HE65 V2 3151:5030）
+app.proven_elsewhere: 已在 HE65 V2（3151:5030）上验证；此设备上未测量
+app.confidence_vendor: 厂商记录
+app.confidence_class: 类别推断
+app.confidence_unknown: 未知
+app.picker_dir: 文件夹
+app.picker_file: 文件
+app.picker_list_frames: 列出帧
+app.picker_load: 加载
+app.picker_unavailable: 未安装原生对话框（zenity）；请在上方字段中输入 %{what} 的路径，然后点击 %{button}
+app.picker_title: 设备屏幕
+app.picker_images_filter: 图像
+app.demo_screen_reason_none: 目录未为 3151:5030 声明屏幕：HE65 V2/G84 HE 类别发布的 isSupportOLED=false，且说明中未提及面板
+app.demo_mouse_screen_reason: 目录未为 3151:503a 声明屏幕：CH585 鼠标没有面板
+app.demo_screen_source: capabilities.json：RT85 类别发布的 oledWidth=320，oledHeight=172
+app.row_board: 设备
+app.row_profile: 配置
+app.row_key: 按键
+app.row_before: 之前
+app.row_after: 之后
+app.row_macro: 宏
+app.row_pages: 页数
+app.row_setting: 设置
+app.row_family: 系列
+app.row_panel: panel
+app.row_format: 格式
+app.row_origin: 来源
+app.row_frames: 帧数
+app.row_total: 总计
+app.row_delay: 延迟
+app.row_cadence: 节奏
+app.slot_frame_caption: 精确帧（64 字节，feature report）：
+app.slot_hint: 一个帧 · 前 10 ms · 后 100 ms · 回读页面进行确认
+app.frame_dry_run_note: dry-run 已开启：此帧不会被发送
+app.confirm_macro_subtitle: '%{model} — 宏 %{slot}'
+app.slot_free: （空闲槽位）
+app.macro_frame_caption: 精确帧（%{count} 个 64 字节页面，头部 [0x0B, slot, page, 56, last, 0, 0, ck]）：
+app.macro_hint: 第一个帧前 10 ms · 每个帧后 100 ms · 不期望响应 · 通过 0x8B 回读 4 个页面进行校验
+app.macro_dry_run_note: dry-run 已开启：这些页面不会被发送
+app.macro_warning: 未在硬件上验证：宏写入从未在此设备上验证过；发送的内容会一直保留，直到被覆盖。
+app.frame_page_line: 第 %{page} 页：%{hex}
+app.send_pages_one: 发送 %{count} 页
+app.send_pages_other: 发送 %{count} 页
+app.send_frames_one: 发送 %{count} 帧
+app.send_frames_other: 发送 %{count} 帧
+app.macro_pages_row: '%{frames} · 回读比较了 %{bytes} 字节'
+app.confirm_mouse_subtitle: '%{model} — %{field}（鼠标）'
+app.confirm_setting_subtitle: '%{model} — %{field}（键盘设置）'
+app.mouse_frame_caption: 精确帧（64 字节，feature report）：
+app.mouse_hint: 先对同一块执行 GET · 再执行一次 SET · 前 10 ms · 后 100 ms · 再次 GET 并比较
+app.mouse_warning: 未在硬件上验证：帧来自 CH585 编解码器，而非在此设备上经过验证的写入。
+app.setting_hint: 先对块执行 GET · 一次 SET · 前 10 ms · 后 100 ms · 再次 GET 并比较
+app.family_warning: 未在硬件上验证：帧来自该系列的编解码器，而非在此设备上经过验证的写入。
+app.confirm_preset_subtitle: '%{model} — 预设（%{count} 项调整）'
+app.batch_frame_caption: 精确帧（每个 64 字节，按顺序）：
+app.batch_hint: 按顺序对每个字段执行一次 GET/SET/GET；并比较每个字段的回读结果
+app.batch_dry_run_note: dry-run 已开启：不会发送预设中的任何帧
+app.confirm_screen_subtitle: '%{model} — %{kind}（屏幕）'
+app.screen_panel_layers: '%{width}x%{height} · 第 1 层'
+app.screen_frames_pages: '%{frames} · 每帧 %{pages} 页'
+app.screen_total_pages: '%{count} %{unit}，每页 64 B'
+app.screen_page_one: 页
+app.screen_page_other: 页
+app.screen_delay_ms: 每帧 %{ms} ms
+app.screen_pages_gap: 页面之间间隔 %{ms} ms，写入前不读取
+app.screen_many_frames_caption: 精确帧——%{count} 帧的首页和末页（每页 64 B）：
+app.screen_one_frame_caption: 精确帧——唯一的 64 B 页面：
+app.screen_middle_pages: … 中间还有 %{middle} 页 …
+app.screen_clear_hint: 发送帧后，一次读取应返回 AC AA AA 55 55
+app.screen_dry_run_note: dry-run 已开启：不会发送任何页面
+app.screen_warning: 未在硬件上验证：帧来自屏幕编解码器（sonix-codec/src/screen.rs），而非此测试台上的捕获。几何错误可能导致面板变白，直到下一次发送。
+app.confirm_delete_subtitle: macro(%{slot}) — %{name}
+app.delete_macro_primary: 从列表中移除（不发送帧）
+app.delete_macro_hint: 该槽位在设备上占用 %{bytes} 字节；本地列表将不再保留它
+app.delete_macro_note: 厂商没有提供删除宏的帧：他们的应用会从本地存储中移除该项，并且 hub 会拒绝此操作。不会发送任何字节——在未来的写入覆盖这些页面之前，该槽位仍保留在设备上。
+app.confirm_restore_subtitle: 文件：%{path}
+app.restore_keymap_only_primary: 仅应用键位映射
+app.restore_all_primary: 全部恢复
+app.restore_regions_caption: 文件中的区域：
+app.restore_warning: 未在硬件上验证：会批量重写整个区域。写入后会通过重新读取每个区域来进行确认。
+app.restore_region_line: · %{kind} — %{status}
+app.restore_first_frame_caption: 键位映射块的第一页：
+app.demo_capture_debug_title: 切换到内置的真实捕获
+app.switch_to_capture: 切换到捕获
+app.demo_capture_debug_note: 切换到内置的真实捕获将把所选设备替换为 HE65 V2 3151:5030（捕获，无 HID），并开启 dry-run。不会发送任何帧，当前选择将丢失。
+app.demo_capture_title: 切换到参考捕获
+app.demo_capture_confirm_note: 使用参考捕获将把所选设备替换为 HE65 V2 并开启模拟。不会发送任何帧，当前选择将丢失。

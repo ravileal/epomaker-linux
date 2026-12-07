@@ -1512,6 +1512,7 @@ mod tests {
 
     #[test]
     fn welcome_batch_keys_resolve_in_all_three_locales_without_moving_the_global_locale() {
+        crate::i18n::prime_backend();
         use rust_i18n::t;
 
         let pt = fragment_keys(include_str!("../locales/welcome.pt-BR.yml"));
