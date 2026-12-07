@@ -1,0 +1,14 @@
+Origin: epomaker-linux
+Label: epomaker-linux
+Suite: stable
+Codename: stable
+Architectures: amd64
+Components: main
+Date: Mon, 07 Dec 2026 05:05:49 +0000
+Description: epomaker-linux package repository
+MD5Sum:
+ 6484b3b094f1d46b2186af2a7db3db84     1094 main/binary-amd64/Packages
+ 99f18ddcf7d149951b1bbf2917ab659a      561 main/binary-amd64/Packages.gz
+SHA256:
+ 73a211f8b50c41f11f15b7d1a365a84c01ffe1bda82ea46c3b95597887ea32a6     1094 main/binary-amd64/Packages
+ 9d37739f356629f3d0c31ede119562106ef76b8eda19f0a5b017c883596c0caa      561 main/binary-amd64/Packages.gz

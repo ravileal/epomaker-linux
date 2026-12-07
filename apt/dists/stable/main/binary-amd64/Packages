@@ -1,0 +1,32 @@
+Package: epomaker
+Version: 1.3.0
+Architecture: amd64
+Maintainer: Ravi Leal <pauloravileal@outlook.com>
+Installed-Size: 18881
+Depends: libudev1
+Filename: pool/main/epomaker_1.3.0_amd64.deb
+Size: 5282104
+MD5sum: 63f89dea6ebcb63c6cd4869f0d94ee29
+SHA1: 383034012518b9e3cfd27d26602c584dda0e03d5
+SHA256: 217652abe8c82594483cf349e34b9f535751f6bce82a114858dc0f79052c047b
+Section: utils
+Priority: optional
+Homepage: https://github.com/ravileal/epomaker-linux
+Description: CLI tool for configuring Epomaker keyboards on Linux.
+
+Package: epomaker-gui
+Version: 1.3.0
+Architecture: amd64
+Maintainer: Ravi Leal <pauloravileal@outlook.com>
+Installed-Size: 28735
+Depends: libudev1, libgl1, libxkbcommon0, libwayland-client0, libc6
+Filename: pool/main/epomaker-gui_1.3.0_amd64.deb
+Size: 8725558
+MD5sum: f803808bfd9e9491872a3e4988f98e45
+SHA1: df144cd5117863216991781a81529a8035ed165a
+SHA256: b4ebbb3f8bd9c02151633f801084c6f29a67b9c0c6655d4e47632309170dd211
+Section: utils
+Priority: optional
+Homepage: https://github.com/ravileal/epomaker-linux
+Description: GUI tool for configuring Epomaker keyboards on Linux.
+

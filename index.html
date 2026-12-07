@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>epomaker-linux packages</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+    pre { background: #f5f5f5; padding: 1rem; overflow-x: auto; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+</head>
+<body>
+  <h1>epomaker-linux package repository</h1>
+  <p>Prebuilt <code>.deb</code> and <code>.rpm</code> packages published from GitHub Releases.</p>
+  <p><strong>Note:</strong> packages are currently unsigned. Use the trusted options below until signing is added.</p>
+
+  <h2>APT (Debian/Ubuntu)</h2>
+  <pre><code>echo "deb [trusted=yes] https://ravileal.github.io/epomaker-linux/apt stable main" | sudo tee /etc/apt/sources.list.d/epomaker-linux.list
+sudo apt-get update
+sudo apt-get install epomaker epomaker-gui</code></pre>
+
+  <h2>RPM (Fedora/RHEL/openSUSE)</h2>
+  <pre><code>sudo tee /etc/yum.repos.d/epomaker-linux.repo &lt;&lt;'REPO'
+[epomaker-linux]
+name=epomaker-linux
+baseurl=https://ravileal.github.io/epomaker-linux/rpm
+enabled=1
+gpgcheck=0
+repo_gpgcheck=0
+REPO
+
+sudo dnf install epomaker epomaker-gui</code></pre>
+
+
+  <h2>APK (Alpine)</h2>
+  <pre><code>echo "https://ravileal.github.io/epomaker-linux/apk" | sudo tee -a /etc/apk/repositories
+sudo apk update --allow-untrusted
+sudo apk add --allow-untrusted epomaker epomaker-gui</code></pre>
+  <p><strong>Note:</strong> APK repo/index is currently unsigned.</p>
+<p>Source and releases: <a href="https://github.com/ravileal/epomaker-linux">github.com/ravileal/epomaker-linux</a></p>
+</body>
+</html>
