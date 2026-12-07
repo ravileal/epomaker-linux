@@ -27,6 +27,7 @@ use royuan_codec::Family;
 use serde_json::{json, Map, Value};
 
 use crate::artlib::{hash_text, slug};
+use rust_i18n::t;
 
 /// Versão do documento. Um arquivo com outro número não é lido.
 pub const WORK_SCHEMA: u64 = 1;
@@ -90,14 +91,20 @@ impl EffectEntry {
     /// is resolved again when the work is applied.
     pub fn identity_label(&self, family: Option<Family>) -> String {
         match family {
-            Some(family) => format!(
-                "{} · {} · id {} ({})",
-                self.effect.en(),
-                self.effect.key(),
-                self.effect.id(family),
-                family.name()
-            ),
-            None => format!("{} · {}", self.effect.en(), self.effect.key()),
+            Some(family) => t!(
+                "effect.identity.with_id",
+                en = self.effect.en(),
+                key = self.effect.key(),
+                id = self.effect.id(family),
+                family = family.name()
+            )
+            .into_owned(),
+            None => t!(
+                "effect.identity.without_id",
+                en = self.effect.en(),
+                key = self.effect.key()
+            )
+            .into_owned(),
         }
     }
 }
@@ -109,7 +116,7 @@ pub fn work_dir() -> Result<PathBuf, String> {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
         .ok_or_else(|| {
-            "sem XDG_DATA_HOME nem HOME: não sei onde guardar a obra; nada foi gravado".to_string()
+            t!("effect.error.no_home").into_owned()
         })?;
     Ok(base.join("epomaker").join("light-works"))
 }
@@ -177,7 +184,7 @@ impl EffectDoc {
     /// erro, para a tela pedir outro nome.
     pub fn save(&self, dir: &Path) -> Result<PathBuf, String> {
         fs::create_dir_all(dir)
-            .map_err(|error| format!("não consigo criar {}: {error}", dir.display()))?;
+            .map_err(|error| t!("effect.error.create_dir", path = dir.display(), error = error).into_owned())?;
         let path = dir.join(format!("{}.{}", slug(&self.name), WORK_EXTENSION));
         let mut file = fs::OpenOptions::new()
             .write(true)
@@ -185,20 +192,16 @@ impl EffectDoc {
             .open(&path)
             .map_err(|error| {
                 if error.kind() == std::io::ErrorKind::AlreadyExists {
-                    format!(
-                        "{} já existe: a biblioteca é create-only; escolha outro nome (nada foi \
-                         sobrescrito)",
-                        path.display()
-                    )
+                    t!("effect.error.already_exists", path = path.display()).into_owned()
                 } else {
-                    format!("não consigo criar {}: {error}", path.display())
+                    t!("effect.error.create_dir", path = path.display(), error = error).into_owned()
                 }
             })?;
         let text = self.to_json();
         file.write_all(text.as_bytes())
             .and_then(|_| file.write_all(b"\n"))
             .and_then(|_| file.flush())
-            .map_err(|error| format!("falha ao gravar {}: {error}", path.display()))?;
+            .map_err(|error| t!("effect.error.write_failed", path = path.display(), error = error).into_owned())?;
         Ok(path)
     }
 }
@@ -206,19 +209,23 @@ impl EffectDoc {
 fn u64_of(value: &Value, what: &str) -> Result<u64, String> {
     value
         .as_u64()
-        .ok_or_else(|| format!("{what} ausente ou não numérico; a obra não foi lida"))
+        .ok_or_else(|| t!("effect.error.field_missing_or_not_number", field = what).into_owned())
 }
 
 fn byte_of(value: &Value, what: &str) -> Result<u8, String> {
-    u8::try_from(u64_of(value, what)?).map_err(|_| format!("{what} acima de 255"))
+    u8::try_from(u64_of(value, what)?).map_err(|_| t!("effect.error.above_255", field = what).into_owned())
 }
 
 fn level_of(value: &Value, what: &str, max: u8) -> Result<u8, String> {
     let byte = byte_of(value, what)?;
     if byte > max {
-        return Err(format!(
-            "{what} {byte} acima do máximo {max}; a obra não foi lida"
-        ));
+        return Err(t!(
+            "effect.error.above_max",
+            field = what,
+            value = byte,
+            max = max
+        )
+        .into_owned());
     }
     Ok(byte)
 }
@@ -226,9 +233,9 @@ fn level_of(value: &Value, what: &str, max: u8) -> Result<u8, String> {
 fn rgb_of(value: &Value) -> Result<[u8; 3], String> {
     let array = value
         .as_array()
-        .ok_or_else(|| "rgb não é uma lista [r,g,b]".to_string())?;
+        .ok_or_else(|| t!("effect.error.rgb_not_list").into_owned())?;
     if array.len() != 3 {
-        return Err(format!("rgb com {} canais; o contrato é [r,g,b]", array.len()));
+        return Err(t!("effect.error.rgb_channels", count = array.len()).into_owned());
     }
     let mut rgb = [0u8; 3];
     for (index, channel) in array.iter().enumerate() {
@@ -241,23 +248,26 @@ fn rgb_of(value: &Value) -> Result<[u8; 3], String> {
 /// fora do app é recusado com o motivo, sem tentar adivinhar.
 pub fn load(path: &Path) -> Result<EffectDoc, String> {
     let text = fs::read_to_string(path)
-        .map_err(|error| format!("não consigo ler {}: {error}", path.display()))?;
+        .map_err(|error| t!("effect.error.read_failed", path = path.display(), error = error).into_owned())?;
     let value: Value = serde_json::from_str(&text)
-        .map_err(|error| format!("{} não é JSON de obra: {error}", path.display()))?;
+        .map_err(|error| t!("effect.error.not_work_json", path = path.display(), error = error).into_owned())?;
     let object = value
         .as_object()
-        .ok_or_else(|| format!("{}: a raiz não é um objeto JSON", path.display()))?;
+        .ok_or_else(|| t!("effect.error.root_not_object", path = path.display()).into_owned())?;
     let schema = u64_of(&value["schema"], "schema")?;
     if schema != WORK_SCHEMA {
-        return Err(format!(
-            "{}: schema {schema}, esta versão lê {WORK_SCHEMA}; nada foi carregado",
-            path.display()
-        ));
+        return Err(t!(
+                "effect.error.schema_mismatch",
+                path = path.display(),
+                schema = schema,
+                expected = WORK_SCHEMA
+            )
+            .into_owned());
     }
     let stored = value["hash"]
         .as_str()
         .and_then(|text| u64::from_str_radix(text, 16).ok())
-        .ok_or_else(|| format!("{}: hash ausente ou ilegível", path.display()))?;
+        .ok_or_else(|| t!("effect.error.hash_missing", path = path.display()).into_owned())?;
     // O hash cobre o documento sem o próprio campo: reconstruir o objeto sem
     // ele e serializar canonicamente (as chaves saem ordenadas).
     let mut payload = Map::new();
@@ -269,24 +279,28 @@ pub fn load(path: &Path) -> Result<EffectDoc, String> {
     let canonical = Value::Object(payload).to_string();
     let recomputed = hash_text(&canonical);
     if recomputed != stored {
-        return Err(format!(
-            "{}: hash {:016x} não confere com o conteúdo ({recomputed:016x}); o arquivo foi \
-             editado fora do app e não foi carregado",
-            path.display(),
-            stored
-        ));
+        return Err(t!(
+                "effect.error.hash_mismatch",
+                path = path.display(),
+                stored = format!("{stored:016x}"),
+                computed = format!("{recomputed:016x}")
+            )
+            .into_owned());
     }
     let effect_name = value["effect"]
         .as_str()
-        .ok_or_else(|| format!("{}: effect ausente; a obra não foi lida", path.display()))?;
+        .ok_or_else(|| t!("effect.error.effect_missing", path = path.display()).into_owned())?;
     let effect = Effect::from_label(effect_name).ok_or_else(|| {
-        format!(
-            "{}: efeito {effect_name:?} não é uma identidade do codec; a obra não foi lida",
-            path.display()
-        )
+        t!(
+                "effect.error.effect_unknown",
+                path = path.display(),
+                effect = format!("{effect_name:?}")
+            )
+            .into_owned()
     })?;
     Ok(EffectDoc {
-        name: value["name"].as_str().unwrap_or("obra").to_string(),
+        name: value["name"].as_str().map(|name| name.to_string())
+            .unwrap_or_else(|| t!("effect.default_name").into_owned()),
         note: value["note"].as_str().unwrap_or("").to_string(),
         effect,
         speed: level_of(&value["speed"], "speed", MAX_SPEED)?,
@@ -306,7 +320,7 @@ pub fn list(dir: &Path) -> Result<Vec<EffectEntry>, String> {
         return Ok(Vec::new());
     }
     let entries = fs::read_dir(dir)
-        .map_err(|error| format!("não consigo listar {}: {error}", dir.display()))?;
+        .map_err(|error| t!("effect.error.list_failed", path = dir.display(), error = error).into_owned())?;
     let mut out = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
@@ -346,7 +360,7 @@ pub fn list(dir: &Path) -> Result<Vec<EffectEntry>, String> {
 pub fn rename(dir: &Path, path: &Path, new_name: &str) -> Result<PathBuf, String> {
     let new_name = new_name.trim();
     if new_name.is_empty() {
-        return Err("nome vazio: a obra não foi renomeada".to_string());
+        return Err(t!("effect.error.empty_name").into_owned());
     }
     let mut doc = load(path)?;
     doc.name = new_name.to_string();
@@ -357,18 +371,18 @@ pub fn rename(dir: &Path, path: &Path, new_name: &str) -> Result<PathBuf, String
         // arquivo é a única gravação que não é create-only, e é o rename pedido.
         let text = doc.to_json();
         fs::write(path, format!("{text}\n"))
-            .map_err(|error| format!("falha ao renomear {}: {error}", path.display()))?;
+            .map_err(|error| t!("effect.error.rename_failed", path = path.display(), error = error).into_owned())?;
         return Ok(path.to_path_buf());
     }
     let saved = doc.save(dir)?;
     fs::remove_file(path)
-        .map_err(|error| format!("{} foi gravada, mas o arquivo antigo ficou: {error}", saved.display()))?;
+        .map_err(|error| t!("effect.error.old_file_left", path = saved.display(), error = error).into_owned())?;
     Ok(saved)
 }
 
 /// Apaga uma obra do disco. O caminho inexistente é um erro explícito.
 pub fn delete(path: &Path) -> Result<(), String> {
-    fs::remove_file(path).map_err(|error| format!("não consigo apagar {}: {error}", path.display()))
+    fs::remove_file(path).map_err(|error| t!("effect.error.delete_failed", path = path.display(), error = error).into_owned())
 }
 
 #[cfg(test)]
@@ -443,6 +457,7 @@ mod tests {
 
     #[test]
     fn saving_twice_is_refused_and_the_first_file_stays_untouched() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let dir = scratch("create-only");
         let path = doc("Obra").save(&dir).expect("primeira gravação");
         let before = fs::read_to_string(&path).unwrap();
@@ -455,6 +470,7 @@ mod tests {
 
     #[test]
     fn a_hand_edited_file_fails_the_hash_and_is_not_loaded() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let dir = scratch("hash");
         let path = doc("Obra").save(&dir).expect("grava");
         let text = fs::read_to_string(&path).unwrap();
@@ -469,6 +485,7 @@ mod tests {
 
     #[test]
     fn rename_moves_the_only_file_and_delete_empties_the_list() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let dir = scratch("rename-delete");
         let old = doc("Antiga").save(&dir).expect("grava");
         let new = rename(&dir, &old, "Nova Obra").expect("renomeia");
@@ -491,6 +508,7 @@ mod tests {
 
     #[test]
     fn a_document_out_of_range_or_with_an_unknown_effect_is_refused() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let dir = scratch("ranges");
         let path = doc("Faixa").save(&dir).expect("grava");
         let text = fs::read_to_string(&path).unwrap();
