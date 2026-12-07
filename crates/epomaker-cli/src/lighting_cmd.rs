@@ -66,11 +66,16 @@ impl Lighting {
 }
 
 /// O rótulo do modo pelo nome do fornecedor; 66 só existe no yc500, 25 no gen2.
-fn effect_label(mode: u8) -> &'static str {
+fn effect_label(mode: u8) -> String {
     Effect::from_id(Family::Yc500, mode)
         .or_else(|_| Effect::from_id(Family::Gen2, mode))
-        .map(|effect| effect.en())
-        .unwrap_or_else(|_| mode_name(mode).unwrap_or("desconhecido"))
+        .map(|effect| effect.en().to_string())
+        .unwrap_or_else(|_| {
+            mode_name(mode).map_or_else(
+                || rust_i18n::t!("cli.data.unknown").into_owned(),
+                str::to_string,
+            )
+        })
 }
 
 /// Um `LedParam` em português, com o branco dito por extenso.

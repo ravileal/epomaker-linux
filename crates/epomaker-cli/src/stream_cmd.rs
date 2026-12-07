@@ -743,7 +743,7 @@ impl FrameSource for MusicSource {
             Ok(value) => value.clone().unwrap_or_else(|| {
                 rust_i18n::t!("cli.stream.detected", a0 = self.detected).to_string()
             }),
-            Err(_) => "desconhecido".to_string(),
+            Err(_) => rust_i18n::t!("cli.data.unknown").to_string(),
         };
         if self.device == epomaker_music::DEFAULT_MONITOR {
             rust_i18n::t!("cli.stream.default_sink_monitor", a0 = label).to_string()

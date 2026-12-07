@@ -1195,7 +1195,10 @@ pub fn render_table(model: &Model<'_>) -> String {
     .to_string();
     out.push_str(&format!(
         "{:<26} {:<52} {:<22} {}\n",
-        "campo", "valor", "origem", "escrita"
+        rust_i18n::t!("cli.table.field").to_string(),
+        rust_i18n::t!("cli.table.value").to_string(),
+        rust_i18n::t!("cli.table.origin").to_string(),
+        rust_i18n::t!("cli.table.write").to_string()
     ));
     for row in &rows {
         let value = match &row.value {

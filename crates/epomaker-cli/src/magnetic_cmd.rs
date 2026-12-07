@@ -1128,7 +1128,7 @@ pub fn render_read(reading: &Reading, model: MagneticModel, key: Option<u16>) ->
         .iter()
         .map(|f| format!("{:>10}", field_label(*f)))
         .collect();
-    lines.push(format!("{:>5} {}", "tecla", header.join(" ")));
+    lines.push(format!("{:>5} {}", rust_i18n::t!("cli.table.key").to_string(), header.join(" ")));
 
     // Every slot is printed, so a key the board left as a sentinel shows "—"
     // instead of silently disappearing from the table.
@@ -1184,7 +1184,9 @@ pub fn render_plan(plan: &MagneticPlan, base_note: &str) -> Vec<String> {
     lines.push(rust_i18n::t!("cli.magnetic.base", a0 = base_note).to_string());
     lines.push(format!(
         "{:<12} {:>9} {:>9}      wire",
-        "campo", "antes", "depois"
+        rust_i18n::t!("cli.table.field").to_string(),
+        rust_i18n::t!("cli.table.before").to_string(),
+        rust_i18n::t!("cli.table.after").to_string()
     ));
     for row in &plan.rows {
         let before = match (row.before, row.before_unread) {

@@ -108,6 +108,7 @@ fn options(opcodes: &[u8], wait_ms: u64, gap_ms: u64, stop_on_deaf: bool) -> Opt
 
 #[test]
 fn a_board_that_goes_deaf_mid_sweep_is_aborted_at_the_first_echo() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     if let Err(reason) = uhid_openable() {
         eprintln!("pulando: /dev/uhid não pôde ser aberto ({reason})");
         return;
@@ -152,6 +153,7 @@ fn a_board_that_goes_deaf_mid_sweep_is_aborted_at_the_first_echo() {
 
 #[test]
 fn the_liveness_gate_waits_out_the_settle_window_before_sweeping() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     if let Err(reason) = uhid_openable() {
         eprintln!("pulando: /dev/uhid não pôde ser aberto ({reason})");
         return;
@@ -185,6 +187,7 @@ fn the_liveness_gate_waits_out_the_settle_window_before_sweeping() {
 
 #[test]
 fn a_board_deaf_from_the_start_never_gets_probed() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     if let Err(reason) = uhid_openable() {
         eprintln!("pulando: /dev/uhid não pôde ser aberto ({reason})");
         return;
@@ -209,6 +212,7 @@ fn a_board_deaf_from_the_start_never_gets_probed() {
 
 #[test]
 fn the_virtual_board_still_answers_identify_without_the_pathologies() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     if let Err(reason) = uhid_openable() {
         eprintln!("pulando: /dev/uhid não pôde ser aberto ({reason})");
         return;
@@ -242,6 +246,7 @@ fn the_virtual_board_still_answers_identify_without_the_pathologies() {
 /// `--out`, must answer 0x8F and 0x87 and leave a JSON file behind.
 #[test]
 fn the_cli_sweep_answers_a_healthy_board_and_writes_the_json() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     if let Err(reason) = uhid_openable() {
         eprintln!("pulando: /dev/uhid não pôde ser aberto ({reason})");
         return;
@@ -251,7 +256,7 @@ fn the_cli_sweep_answers_a_healthy_board_and_writes_the_json() {
     let out = std::env::temp_dir().join(format!("epomaker-probe-{}.json", std::process::id()));
     let _ = std::fs::remove_file(&out);
 
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_epomaker"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_epomaker")).env("EPOMAKER_LANG", "pt-BR")
         .args([
             "probe-sweep",
             "3151",
@@ -315,6 +320,7 @@ impl Channel for FlakyOnce {
 /// the board's reply is read back through the same path.
 #[test]
 fn a_magnetic_frame_goes_out_verbatim_on_the_virtual_board() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     if let Err(reason) = uhid_openable() {
         eprintln!("pulando: /dev/uhid não pôde ser aberto ({reason})");
         return;
@@ -324,7 +330,7 @@ fn a_magnetic_frame_goes_out_verbatim_on_the_virtual_board() {
     let out = std::env::temp_dir().join(format!("epomaker-frame-{}.json", std::process::id()));
     let _ = std::fs::remove_file(&out);
 
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_epomaker"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_epomaker")).env("EPOMAKER_LANG", "pt-BR")
         .args([
             "probe-sweep",
             "3151",
@@ -376,6 +382,7 @@ fn a_magnetic_frame_goes_out_verbatim_on_the_virtual_board() {
 /// `0x8F` and continues on the same board.
 #[test]
 fn a_timeout_then_resume_continues_the_plan_on_the_virtual_board() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     if let Err(reason) = uhid_openable() {
         eprintln!("pulando: /dev/uhid não pôde ser aberto ({reason})");
         return;
@@ -422,6 +429,7 @@ fn a_timeout_then_resume_continues_the_plan_on_the_virtual_board() {
 /// the state in the JSON.
 #[test]
 fn the_cli_says_replug_and_exits_3_when_the_board_goes_deaf() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     if let Err(reason) = uhid_openable() {
         eprintln!("pulando: /dev/uhid não pôde ser aberto ({reason})");
         return;
@@ -438,7 +446,7 @@ fn the_cli_says_replug_and_exits_3_when_the_board_goes_deaf() {
     let out = std::env::temp_dir().join(format!("epomaker-deaf-{}.json", std::process::id()));
     let _ = std::fs::remove_file(&out);
 
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_epomaker"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_epomaker")).env("EPOMAKER_LANG", "pt-BR")
         .args([
             "probe-sweep",
             "3151",
@@ -482,6 +490,7 @@ fn the_cli_says_replug_and_exits_3_when_the_board_goes_deaf() {
 /// `--candidate 1` is the codec's first frame (identify) and reaches the board.
 #[test]
 fn a_candidate_from_the_read_plan_is_probed_on_the_virtual_board() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     if let Err(reason) = uhid_openable() {
         eprintln!("pulando: /dev/uhid não pôde ser aberto ({reason})");
         return;
@@ -491,7 +500,7 @@ fn a_candidate_from_the_read_plan_is_probed_on_the_virtual_board() {
     let out = std::env::temp_dir().join(format!("epomaker-cand-{}.json", std::process::id()));
     let _ = std::fs::remove_file(&out);
 
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_epomaker"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_epomaker")).env("EPOMAKER_LANG", "pt-BR")
         .args([
             "probe-sweep",
             "3151",
@@ -529,6 +538,7 @@ fn a_candidate_from_the_read_plan_is_probed_on_the_virtual_board() {
 /// `epomaker identify` on the virtual board prints a decoded identity.
 #[test]
 fn the_cli_identify_prints_the_decoded_id() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     if let Err(reason) = uhid_openable() {
         eprintln!("pulando: /dev/uhid não pôde ser aberto ({reason})");
         return;
@@ -536,7 +546,7 @@ fn the_cli_identify_prints_the_decoded_id() {
 
     let (mut server, _channel) = start(SETTLE_VENDOR_ID, CLI_IDENTIFY_PRODUCT_ID, Behaviour::default());
 
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_epomaker"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_epomaker")).env("EPOMAKER_LANG", "pt-BR")
         .args(["identify", "3151", "50a6"])
         .output()
         .expect("rodar o CLI");

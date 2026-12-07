@@ -56,7 +56,7 @@ fn watch_prints_the_snapshot_and_events_then_exits_on_count() {
     let socket = dir.join("epomakerd.sock");
     let server = serve(socket.clone(), 2);
 
-    let output = Command::new(BIN)
+    let output = Command::new(BIN).env("EPOMAKER_LANG", "pt-BR")
         .args([
             "watch",
             "--socket",
@@ -93,7 +93,7 @@ fn watch_json_prints_raw_notifications() {
     let socket = dir.join("epomakerd.sock");
     let server = serve(socket.clone(), 1);
 
-    let output = Command::new(BIN)
+    let output = Command::new(BIN).env("EPOMAKER_LANG", "pt-BR")
         .args([
             "watch",
             "--socket",
@@ -115,7 +115,7 @@ fn watch_json_prints_raw_notifications() {
 fn watch_reports_a_missing_socket_without_panicking() {
     let dir = scratch("missing");
     let socket = dir.join("nope.sock");
-    let output = Command::new(BIN)
+    let output = Command::new(BIN).env("EPOMAKER_LANG", "pt-BR")
         .args(["watch", "--socket", socket.to_str().unwrap()])
         .output()
         .expect("rodar epomaker watch");
@@ -126,7 +126,7 @@ fn watch_reports_a_missing_socket_without_panicking() {
 
 #[test]
 fn the_watch_usage_is_documented() {
-    let output = Command::new(BIN).arg("--help").output().expect("help");
+    let output = Command::new(BIN).env("EPOMAKER_LANG", "pt-BR").arg("--help").output().expect("help");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("epomaker watch"), "{stdout}");
     let _ = UnixStream::connect("/nonexistent");

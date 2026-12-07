@@ -79,6 +79,7 @@ fn magnetic_pair() -> (String, String) {
 
 fn run(dir: &Path, sim: bool, args: &[&str]) -> (i32, String, String) {
     let mut command = Command::new(BIN);
+    command.env("EPOMAKER_LANG", "pt-BR");
     command.env("EPOMAKER_BACKUP_DIR", dir);
     if sim {
         command.env("EPOMAKER_SIM", "1");
@@ -99,6 +100,7 @@ fn run(dir: &Path, sim: bool, args: &[&str]) -> (i32, String, String) {
 
 fn run_with(dir: &Path, extra: &[(&str, &str)], args: &[&str]) -> (i32, String, String) {
     let mut command = Command::new(BIN);
+    command.env("EPOMAKER_LANG", "pt-BR");
     command.env("EPOMAKER_BACKUP_DIR", dir);
     command.env("EPOMAKER_SIM", "1");
     for (key, value) in extra {
@@ -217,6 +219,7 @@ impl MagneticIo for CorruptingIo {
 
 #[test]
 fn read_decodes_travel_and_lift_in_millimetres() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let model = model();
     let mut session = MagneticSession::new(SimMagnetic::new(model), model);
     let reading = session.read_block().expect("leitura do bloco");
@@ -245,6 +248,7 @@ fn runtime_fields(fields: &[MagneticField]) -> String {
 
 #[test]
 fn read_shows_the_measured_sentinel_as_a_dash_and_counts_it() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     // MEDIDO: a HE65 V2 devolve 0xFFFF na tecla 126 do sub 0 (655.35 mm crus).
     let model = model();
     let mut sim = SimMagnetic::new(model);
@@ -268,6 +272,7 @@ fn read_shows_the_measured_sentinel_as_a_dash_and_counts_it() {
 
 #[test]
 fn the_measured_case_changes_key_12_only_and_keeps_125_keys_and_both_sentinels() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     // O caso medido: base 200 counts em 126 teclas, alvo a tecla 12 para 120.
     let base = capture_of(measured_sim());
     let plan = plan_from_capture(&base, 12, &travel_change(1.20)).expect("plano");
@@ -297,6 +302,7 @@ fn the_measured_case_changes_key_12_only_and_keeps_125_keys_and_both_sentinels()
 
 #[test]
 fn a_plan_changes_only_the_target_key_bytes_in_every_sent_frame() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let base = capture_of(measured_sim());
     let plan = plan_from_capture(&base, 12, &travel_change(1.20)).expect("plano");
     let before = field_payload_from_blob(&base.blob, model(), MagneticField::Travel).unwrap();
@@ -326,6 +332,7 @@ fn a_plan_changes_only_the_target_key_bytes_in_every_sent_frame() {
 
 #[test]
 fn a_page_that_carries_a_sentinel_resends_it_byte_for_byte() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let base = capture_of(measured_sim());
     // Alvo na tecla 126, que mora na página 4 junto com a 127 (0xFFFF).
     let plan = plan_from_capture(&base, 126, &travel_change(2.00)).expect("plano");
@@ -341,6 +348,7 @@ fn a_page_that_carries_a_sentinel_resends_it_byte_for_byte() {
 
 #[test]
 fn a_plan_never_comes_from_an_empty_read() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let base = capture_of(SimMagnetic::empty(model()));
     let error = plan_from_capture(&base, 12, &travel_change(1.20)).expect_err("base vazia");
     assert!(matches!(error, MagneticCmdError::NoBase(_)), "{error}");
@@ -351,6 +359,7 @@ fn a_plan_never_comes_from_an_empty_read() {
 
 #[test]
 fn a_plan_never_comes_from_a_failed_read() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let mut session = MagneticSession::new(SimMagnetic::new(model()).failing_reads(), model());
     let error = session.capture().expect_err("a leitura tem de falhar");
     assert!(matches!(error, MagneticCmdError::Io(_)), "{error}");
@@ -359,6 +368,7 @@ fn a_plan_never_comes_from_a_failed_read() {
 
 #[test]
 fn a_field_that_came_back_all_sentinel_is_not_a_base() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let model = model();
     let mut sim = SimMagnetic::new(model);
     // rt-press inteiro em 0xFFFF: o campo não tem base, mesmo com travel lido.
@@ -381,6 +391,7 @@ fn a_field_that_came_back_all_sentinel_is_not_a_base() {
 
 #[test]
 fn plan_writes_an_unread_key_only_when_the_value_is_explicit() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let base = capture_of(measured_sim());
     let plan = plan_from_capture(&base, 126, &travel_change(2.00)).expect("plano explícito");
     let text = render_plan(&plan, "leitura da placa").join("\n");
@@ -391,6 +402,7 @@ fn plan_writes_an_unread_key_only_when_the_value_is_explicit() {
 
 #[test]
 fn plan_from_a_read_base_sends_only_the_page_of_the_target() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let base = capture_of(SimMagnetic::new(model()));
     let plan = plan_from_capture(&base, 12, &travel_change(1.40)).expect("plano");
     // A base tem travel 1.00 em todas as teclas; a 12 mora na página 0.
@@ -409,6 +421,7 @@ fn plan_from_a_read_base_sends_only_the_page_of_the_target() {
 
 #[test]
 fn plan_refuses_out_of_range_with_the_codec_message() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let base = capture_of(SimMagnetic::new(model()));
     let error = plan_from_capture(&base, 12, &travel_change(5.0)).expect_err("fora de faixa");
     let text = error.to_string();
@@ -421,6 +434,7 @@ fn plan_refuses_out_of_range_with_the_codec_message() {
 
 #[test]
 fn plan_refuses_dead_zone_because_the_block_is_never_read_back() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let base = capture_of(SimMagnetic::new(model()));
     let error = plan_from_capture(
         &base,
@@ -437,6 +451,7 @@ fn plan_refuses_dead_zone_because_the_block_is_never_read_back() {
 
 #[test]
 fn plan_refuses_a_key_outside_the_model() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let base = capture_of(SimMagnetic::new(model()));
     let error = plan_from_capture(&base, 200, &travel_change(1.2)).expect_err("tecla fora");
     assert!(error.to_string().contains("200"));
@@ -445,6 +460,7 @@ fn plan_refuses_a_key_outside_the_model() {
 
 #[test]
 fn millimetres_accept_the_suffix_and_reject_garbage() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     assert_eq!(parse_mm("1.20mm").unwrap(), 1.20);
     assert_eq!(parse_mm("1.20").unwrap(), 1.20);
     assert!(parse_mm("nan").is_err());
@@ -455,6 +471,7 @@ fn millimetres_accept_the_suffix_and_reject_garbage() {
 
 #[test]
 fn set_saves_the_backup_before_the_first_frame_and_verifies() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let model = model();
     let dir = scratch("set-order");
     let backup = dir.join("board.magnetic.epbk");
@@ -539,6 +556,7 @@ fn set_saves_the_backup_before_the_first_frame_and_verifies() {
 
 #[test]
 fn set_that_starts_from_the_measured_block_keeps_the_other_keys_at_200() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let model = model();
     let dir = scratch("set-measured");
     let backup = dir.join("board.magnetic.epbk");
@@ -580,6 +598,7 @@ fn set_that_starts_from_the_measured_block_keeps_the_other_keys_at_200() {
 
 #[test]
 fn a_read_back_that_changes_another_key_is_a_loud_failure_with_the_list() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let model = model();
     let dir = scratch("collateral");
     let backup = dir.join("board.magnetic.epbk");
@@ -616,6 +635,7 @@ fn a_read_back_that_changes_another_key_is_a_loud_failure_with_the_list() {
 
 #[test]
 fn a_stuck_firmware_is_reported_as_divergent_with_field_and_value() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let model = model();
     let dir = scratch("divergent");
     let backup = dir.join("board.magnetic.epbk");
@@ -651,6 +671,7 @@ fn a_stuck_firmware_is_reported_as_divergent_with_field_and_value() {
 
 #[test]
 fn a_read_back_that_times_out_is_reported_as_timeout() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let model = model();
     let dir = scratch("timeout");
     let backup = dir.join("board.magnetic.epbk");
@@ -684,6 +705,7 @@ fn a_read_back_that_times_out_is_reported_as_timeout() {
 
 #[test]
 fn a_capture_that_fails_writes_no_frame_and_no_plan() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let model = model();
     let dir = scratch("capture-fail");
     let backup = dir.join("board.magnetic.epbk");
@@ -707,6 +729,7 @@ fn a_capture_that_fails_writes_no_frame_and_no_plan() {
 
 #[test]
 fn a_backup_without_the_magnetic_region_is_refused() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let dir = scratch("no-magnetic");
     let path = dir.join("other.epbk");
     let backup = epomaker_ops::RegionBackup {
@@ -726,6 +749,7 @@ fn a_backup_without_the_magnetic_region_is_refused() {
 
 #[test]
 fn cli_plan_reads_the_board_and_prints_the_frames() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let (vid, pid) = magnetic_pair();
     let dir = scratch("cli-plan");
     let (code, out, err) = run(
@@ -750,6 +774,7 @@ fn cli_plan_reads_the_board_and_prints_the_frames() {
 
 #[test]
 fn cli_plan_says_when_it_used_an_explicit_backup_file() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let (vid, pid) = magnetic_pair();
     let dir = scratch("cli-plan-file");
     // Um set simulado produz o arquivo de base.
@@ -791,6 +816,7 @@ fn cli_plan_says_when_it_used_an_explicit_backup_file() {
 
 #[test]
 fn cli_plan_refuses_a_base_file_that_does_not_exist() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let (vid, pid) = magnetic_pair();
     let dir = scratch("cli-plan-missing");
     let missing = dir.join("nao-existe.epbk");
@@ -819,6 +845,7 @@ fn cli_plan_refuses_a_base_file_that_does_not_exist() {
 
 #[test]
 fn cli_plan_refuses_an_empty_read() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let (vid, pid) = magnetic_pair();
     let dir = scratch("cli-plan-empty");
     let (code, out, err) = run_with(
@@ -837,6 +864,7 @@ fn cli_plan_refuses_an_empty_read() {
 
 #[test]
 fn cli_plan_refuses_a_read_that_fails() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let (vid, pid) = magnetic_pair();
     let dir = scratch("cli-plan-fail");
     let (code, out, err) = run_with(
@@ -854,6 +882,7 @@ fn cli_plan_refuses_a_read_that_fails() {
 
 #[test]
 fn cli_plan_refuses_out_of_range_before_anything() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let (vid, pid) = magnetic_pair();
     let dir = scratch("cli-range");
     let (code, _out, err) = run(
@@ -872,6 +901,7 @@ fn cli_plan_refuses_out_of_range_before_anything() {
 
 #[test]
 fn cli_set_without_yes_prints_the_live_plan_and_exits_two() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let (vid, pid) = magnetic_pair();
     let dir = scratch("cli-no-yes");
     let backup = dir.join(format!("{vid}-{pid}.magnetic.epbk"));
@@ -891,6 +921,7 @@ fn cli_set_without_yes_prints_the_live_plan_and_exits_two() {
 
 #[test]
 fn cli_set_applies_reads_back_and_keeps_a_magnetic_backup() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let (vid, pid) = magnetic_pair();
     let dir = scratch("cli-set");
     let backup = dir.join(format!("{vid}-{pid}.magnetic.epbk"));
@@ -915,9 +946,10 @@ fn cli_set_applies_reads_back_and_keeps_a_magnetic_backup() {
 
 #[test]
 fn cli_set_reports_divergence_and_fails_when_the_firmware_does_not_apply() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let (vid, pid) = magnetic_pair();
     let dir = scratch("cli-divergent");
-    let output = Command::new(BIN)
+    let output = Command::new(BIN).env("EPOMAKER_LANG", "pt-BR")
         .env("EPOMAKER_SIM", "1")
         .env("EPOMAKER_SIM_MAGNETIC_STUCK", "1")
         .env("EPOMAKER_BACKUP_DIR", &dir)
@@ -936,6 +968,7 @@ fn cli_set_reports_divergence_and_fails_when_the_firmware_does_not_apply() {
 
 #[test]
 fn cli_read_json_reports_precision_and_key_count() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let (vid, pid) = magnetic_pair();
     let dir = scratch("cli-json");
     let (code, out, err) = run(
@@ -956,6 +989,7 @@ fn cli_read_json_reports_precision_and_key_count() {
 
 #[test]
 fn cli_refuses_a_board_without_a_magnetic_axis() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     // Um VIA do catálogo: família errada, recusa antes de abrir HID.
     let dir = scratch("cli-via");
     let (code, out, err) = run(&dir, false, &["magnetic", "read", "342d", "e489"]);
@@ -968,6 +1002,7 @@ fn cli_refuses_a_board_without_a_magnetic_axis() {
 
 #[test]
 fn cli_restore_prints_the_plan_and_reuses_the_region_machine() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let (vid, pid) = magnetic_pair();
     let dir = scratch("cli-restore");
     // Um set para produzir o arquivo.
@@ -1021,6 +1056,7 @@ fn cli_restore_prints_the_plan_and_reuses_the_region_machine() {
 
 #[test]
 fn cli_restore_refuses_a_backup_without_the_region() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let dir = scratch("cli-restore-empty");
     let path = dir.join("plain.epbk");
     let backup = epomaker_ops::RegionBackup {

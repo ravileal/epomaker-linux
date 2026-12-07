@@ -7,7 +7,7 @@
 use std::process::Command;
 
 fn epomaker(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_epomaker"))
+    Command::new(env!("CARGO_BIN_EXE_epomaker")).env("EPOMAKER_LANG", "pt-BR")
         .args(args)
         .output()
         .expect("rodar o binário epomaker")

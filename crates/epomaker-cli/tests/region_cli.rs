@@ -26,7 +26,7 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 fn run(dir: &Path, args: &[&str]) -> (i32, String, String) {
-    let output = Command::new(BIN)
+    let output = Command::new(BIN).env("EPOMAKER_LANG", "pt-BR")
         .env("EPOMAKER_SIM", "1")
         .env("EPOMAKER_BACKUP_DIR", dir)
         .args(args)

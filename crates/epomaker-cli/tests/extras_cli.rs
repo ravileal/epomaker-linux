@@ -20,7 +20,7 @@ fn board(want: RegistryFamily) -> (String, String) {
 }
 
 fn run(args: &[&str]) -> (i32, String, String) {
-    let output = Command::new(BIN).args(args).output().expect("executar epomaker");
+    let output = Command::new(BIN).env("EPOMAKER_LANG", "pt-BR").args(args).output().expect("executar epomaker");
     (
         output.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&output.stdout).into_owned(),

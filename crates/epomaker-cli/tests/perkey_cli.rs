@@ -10,7 +10,7 @@ use std::process::{Command, Output};
 const BIN: &str = env!("CARGO_BIN_EXE_epomaker");
 
 fn run(args: &[&str]) -> Output {
-    Command::new(BIN)
+    Command::new(BIN).env("EPOMAKER_LANG", "pt-BR")
         .args(args)
         .output()
         .expect("o binário epomaker roda")

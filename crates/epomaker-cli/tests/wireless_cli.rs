@@ -6,7 +6,7 @@ use std::process::Command;
 const BIN: &str = env!("CARGO_BIN_EXE_epomaker");
 
 fn run(args: &[&str]) -> (i32, String, String) {
-    let output = Command::new(BIN)
+    let output = Command::new(BIN).env("EPOMAKER_LANG", "pt-BR")
         .args(args)
         .output()
         .expect("executar epomaker");

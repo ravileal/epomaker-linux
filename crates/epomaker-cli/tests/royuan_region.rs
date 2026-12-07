@@ -337,6 +337,7 @@ fn family_board(family: BoardFamily) -> (Family, u16) {
 
 #[test]
 fn a_royuan_backup_carries_the_per_key_block() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     for family in [BoardFamily::RoyuanYc500, BoardFamily::RoyuanGen2] {
         let (royuan, pid) = family_board(family);
         let board = FakeBoard::new(royuan, pid);
@@ -367,6 +368,7 @@ fn a_royuan_backup_carries_the_per_key_block() {
 
 #[test]
 fn restoring_after_a_simulated_edit_returns_the_original_bytes() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     for family in [BoardFamily::RoyuanYc500, BoardFamily::RoyuanGen2] {
         let (royuan, pid) = family_board(family);
         let mut backend =
@@ -437,6 +439,7 @@ fn restoring_after_a_simulated_edit_returns_the_original_bytes() {
 
 #[test]
 fn writing_the_per_key_region_uses_the_documented_frames() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let mut backend = RoyuanRegion::new(FakeBoard::new(Family::Yc500, PID_YC500), Family::Yc500)
         .with_sleeper(|_| {});
     let block: Vec<u8> = (0..LAYER_BYTES).map(|index| index as u8).collect();
@@ -462,6 +465,7 @@ fn writing_the_per_key_region_uses_the_documented_frames() {
 
 #[test]
 fn the_generated_pages_reassemble_into_the_block() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     // A ida e volta página→bloco é a mesma do codec; se o backend trocasse a
     // ordem, o teste com o dublê acima já falharia. Aqui só se confere que o
     // bloco sintético cobre os 378 bytes em 7 páginas de 56.
@@ -477,6 +481,7 @@ fn the_generated_pages_reassemble_into_the_block() {
 /// também não pode dizer que conferiu o que não leu.
 #[test]
 fn a_macro_read_that_echoes_is_unverifiable_and_does_not_abort_the_restore() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let (royuan, pid) = family_board(BoardFamily::RoyuanGen2);
     let mut backend = RoyuanRegion::new(FakeBoard::new(royuan, pid), royuan).with_sleeper(|_| {});
     let prov = provider(BoardFamily::RoyuanGen2);
@@ -586,6 +591,7 @@ fn a_macro_read_that_echoes_is_unverifiable_and_does_not_abort_the_restore() {
 /// guardar.
 #[test]
 fn a_macro_write_that_only_normalizes_the_filler_is_reported_as_content_verified() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let (royuan, pid) = family_board(BoardFamily::RoyuanGen2);
     let mut backend = RoyuanRegion::new(FakeBoard::new(royuan, pid), royuan).with_sleeper(|_| {});
 
@@ -792,6 +798,7 @@ fn assert_round_trip(block: &[u8]) -> Vec<[u8; REPORT_LEN]> {
 
 #[test]
 fn the_real_schema2_backup_round_trips_through_macro_frames() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let source = real_macro_region();
     assert_eq!(source.len(), MACRO_REGION_BYTES, "12 800 bytes = 50 × 256");
     // A área usada desta captura termina no slot 3; do byte 1024 até o fim o
@@ -818,6 +825,7 @@ fn the_real_schema2_backup_round_trips_through_macro_frames() {
 
 #[test]
 fn the_whole_12800_byte_block_round_trips_through_frames() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     // Todo valor de byte, inclusive os zeros legítimos de um macro curto.
     let source: Vec<u8> = (0..MACRO_REGION_BYTES)
         .map(|index| (index as u8).wrapping_mul(37).wrapping_add((index / 7) as u8))
@@ -827,6 +835,7 @@ fn the_whole_12800_byte_block_round_trips_through_frames() {
 
 #[test]
 fn a_block_that_ends_in_ff_filler_survives_unchanged() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let mut source = vec![0xFFu8; MACRO_REGION_BYTES];
     // Dois slots usados, um deles com zeros de verdade no meio do macro.
     for (index, byte) in source.iter_mut().enumerate().take(2 * MACRO_SLOT_BYTES) {
@@ -845,6 +854,7 @@ fn a_block_that_ends_in_ff_filler_survives_unchanged() {
 
 #[test]
 fn the_last_frame_of_the_region_stops_at_12800() {
+    epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let frames = macro_frames(&vec![0xFFu8; MACRO_REGION_BYTES]);
     let last = frames.last().expect("250 frames");
     let slot = last[1] as usize;

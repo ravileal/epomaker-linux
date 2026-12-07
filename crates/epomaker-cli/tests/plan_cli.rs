@@ -10,7 +10,7 @@ use std::process::Command;
 const BIN: &str = env!("CARGO_BIN_EXE_epomaker");
 
 fn sweep(args: &[&str]) -> (i32, String, String) {
-    let output = Command::new(BIN)
+    let output = Command::new(BIN).env("EPOMAKER_LANG", "pt-BR")
         .args(["probe-sweep"])
         .args(args)
         .output()
@@ -42,7 +42,7 @@ fn the_gen2_plan_comes_from_the_codec_and_never_opens_hid() {
 /// Lê o mesmo binário (`epomaker catalog`), sem HID: o teste prova a premissa
 /// de dados no mesmo lugar onde ela é usada, em vez de confiar num comentário.
 fn catalogue_lines(pair: &str) -> Vec<String> {
-    let output = Command::new(BIN)
+    let output = Command::new(BIN).env("EPOMAKER_LANG", "pt-BR")
         .arg("catalog")
         .output()
         .expect("rodar epomaker catalog");
