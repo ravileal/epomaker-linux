@@ -1819,7 +1819,7 @@ impl GuiApp {
         }
 
         let screen_info = board.screen.clone().expect("verificado acima");
-        let geometry = board.screen_geometry().unwrap_or_else(|| "—".to_string());
+        let geometry = board.screen_geometry_localized().unwrap_or_else(|| "—".to_string());
         // Device identity, confidence and the header layout are diagnostics:
         // the clean tab opens on the functional image/animation cards.
         if crate::debug::enabled() {
@@ -6435,6 +6435,7 @@ mod advanced_cta_tests {
 
     #[test]
     fn the_locked_screen_offers_the_advanced_cta_and_the_click_flips_it() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.debug = false;
         app.selection = Some(Selection::ScreenDemo);

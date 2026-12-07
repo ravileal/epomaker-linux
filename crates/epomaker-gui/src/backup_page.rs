@@ -597,6 +597,7 @@ mod layout_tests {
 
     #[test]
     fn the_page_has_cards_a_placeholder_and_the_demo_empty_state_cta() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut app = GuiApp::for_test();
         app.debug = false;

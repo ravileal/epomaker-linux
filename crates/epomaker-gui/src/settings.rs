@@ -773,6 +773,7 @@ mod tests {
 
     #[test]
     fn an_echoed_get_refuses_the_write_and_sends_nothing() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let plan = plan(SettingKnob::AutoOs(true)).unwrap();
         let mut io = FakeSettings::new();

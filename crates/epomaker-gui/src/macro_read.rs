@@ -151,6 +151,7 @@ mod tests {
 
     #[test]
     fn the_blob_reveals_loop_steps_and_delays_but_never_a_name() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let readable = read_slot(&sample()).unwrap();
         assert_eq!(readable.index, 3);

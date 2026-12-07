@@ -474,6 +474,7 @@ mod tests {
 
     #[test]
     fn the_name_limit_is_twenty_characters_and_counts_chars_not_bytes() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         assert!(name_error("Esquema").is_none());
         assert!(name_error(&"a".repeat(20)).is_none());

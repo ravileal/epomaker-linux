@@ -1533,7 +1533,7 @@ impl GuiApp {
             return;
         }
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         let (tx, rx) = channel();
@@ -1578,7 +1578,7 @@ impl GuiApp {
         };
         let dry_run = self.dry_run || self.is_demo();
         if let Err(refusal) = gates::gate_write(self.advanced, dry_run) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         let path = session::default_backup_path(board.vendor_id, board.product_id);
@@ -1605,7 +1605,7 @@ impl GuiApp {
         let Some(layer) = self.pages.keyboard.layer.as_mut() else {
             self.note(
                 false,
-                crate::keyguard::GuardRefusal::LayerMissing.message(),
+                crate::keyguard::GuardRefusal::LayerMissing.message_localized(),
             );
             return false;
         };
@@ -1913,7 +1913,7 @@ impl GuiApp {
                     crate::keyguard::EditTarget::Travel,
                 ) {
                     Err(refusal @ crate::keyguard::GuardRefusal::LayerMissing) => {
-                        errors.push(refusal.message())
+                        errors.push(refusal.message_localized())
                     }
                     Err(crate::keyguard::GuardRefusal::OutOfLayer { slot }) => {
                         errors.push(t!("magnetic.bulk.outside_layer", slot = slot).into_owned())
@@ -1961,7 +1961,7 @@ impl GuiApp {
                         crate::keyguard::EditTarget::Travel,
                     )
                 {
-                    errors.push(refusal.message());
+                    errors.push(refusal.message_localized());
                 } else {
                     // Teclas avançadas ficam de fora (e são listadas para
                     // restaurar); as demais recebem o valor.
@@ -2231,7 +2231,7 @@ impl GuiApp {
                     crate::keyguard::EditTarget::Travel,
                 )
                 .err()
-                .map(|refusal| refusal.message())
+                .map(|refusal| refusal.message_localized())
                 .unwrap_or_default();
                 ui.horizontal(|ui| {
                     ui.label(
@@ -2243,7 +2243,7 @@ impl GuiApp {
                         .button(
                             t!(
                                 "magnetic.guard.restore_button",
-                                label = crate::keyguard::RESTORE_LABEL,
+                                label = crate::keyguard::restore_label_localized(),
                                 slot = slot
                             )
                             .into_owned()
@@ -3088,6 +3088,7 @@ mod tests {
 
     #[test]
     fn the_trailing_read_column_has_a_named_header_aligned_over_its_cells() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.selection = Some(Selection::Demo);
         app.tab = Tab::Keymap;

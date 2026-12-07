@@ -1034,6 +1034,7 @@ mod tests {
 
     #[test]
     fn the_card_paints_over_the_demo_capture_without_a_board() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = crate::app::GuiApp::for_test();
         app.selection = Some(Selection::Demo);
         app.enter_demo();

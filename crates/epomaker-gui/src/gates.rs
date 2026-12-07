@@ -48,6 +48,10 @@ impl Refusal {
         }
     }
 
+    /// Canonical pt-BR message. The screens paint
+    /// [`Refusal::message_localized`]; this stays as the pinned reference
+    /// text the localized keys mirror.
+    #[allow(dead_code)]
     pub(crate) fn message(&self) -> String {
         match self {
             Refusal::AdvancedOff => {
@@ -86,10 +90,9 @@ impl Refusal {
         }
     }
 
-    /// [`Refusal::message`] in the current locale; the canonical message
-    /// stays for the callers that still print it. The painting callers
-    /// outside this batch switch over at integration time.
-    #[allow(dead_code)]
+    /// [`Refusal::message`] in the current locale — the form the screens
+    /// paint. The canonical message stays for the tests that pin it and
+    /// for callers outside the migrated owner paths.
     pub(crate) fn message_localized(&self) -> String {
         match self {
             Refusal::AdvancedOff => t!("gates.refusal.advanced_off").into_owned(),
@@ -300,6 +303,7 @@ mod tests {
 
     #[test]
     fn a_running_job_refuses_with_its_own_label() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = crate::app::GuiApp::for_test();
         let (_tx, rx) = std::sync::mpsc::channel();
         app.job = Some(crate::app::Job {
@@ -357,6 +361,7 @@ mod tests {
 
     #[test]
     fn the_composed_gate_refuses_each_reason_in_order() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let board = board();
         let capture = layer(Source::Capture, 0);
         let device = layer(Source::Device, 0);

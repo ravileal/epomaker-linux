@@ -49,7 +49,9 @@ impl AdvancedKind {
         AdvancedKind::Extended,
     ];
 
-    /// The label the form shows. Stable text: the coverage extractor cites it.
+    /// The canonical pt-BR label. Stable text: the coverage extractor cites
+    /// it; the screen draws [`AdvancedKind::label_localized`].
+    #[allow(dead_code)]
     pub(crate) fn label(self) -> &'static str {
         match self {
             AdvancedKind::Dks => "DKS (toque + retenção)",
@@ -62,8 +64,8 @@ impl AdvancedKind {
         }
     }
 
-    /// Localized form of [`AdvancedKind::label`] for the screen; the
-    /// codec term stays on the tooltip through `label()`.
+    /// Localized form of [`AdvancedKind::label`] for the screen (the
+    /// advanced-kind tooltip in keyboard.rs draws this).
     pub(crate) fn label_localized(self) -> String {
         match self {
             AdvancedKind::Dks => t!("editor.advanced.kind.dks").into_owned(),
@@ -609,6 +611,7 @@ mod tests {
 
     #[test]
     fn os_rotulos_do_slot_descrevem_o_valor_lido() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         // The labels are localized now; pin pt-BR (spec 18, rule 7).
         crate::i18n::set(crate::i18n::Locale::PtBr);
         assert_eq!(short_label([0x0B, 0x01, 0x05, 10]), "DKS camada 1, alvo 0x05, 100 ms");

@@ -613,8 +613,11 @@ impl GuiApp {
         // The real window picks its language from the environment, once, at
         // creation. `new_inner` first pins the pt-BR compile-time fallback
         // (the legacy behaviour for paths without a window); this overrides
-        // it with the detected locale.
+        // it with the detected locale. The startup note `new_inner` already
+        // resolved under pt-BR is re-resolved here so the footer is born in
+        // the detected language, not duplicated (see refresh_startup_notes).
         crate::i18n::set(crate::i18n::Locale::detect());
+        app.refresh_startup_notes();
         if let Some(error) = scan_error {
             app.discovery_phase = crate::discovery::DiscoveryPhase::Failed { reason: error };
         }
@@ -685,6 +688,41 @@ impl GuiApp {
             );
         }
         app
+    }
+
+    /// Re-resolve, in the now-current locale, the startup note `new_inner`
+    /// added while the locale was still pinned to pt-BR (the demo note when
+    /// no board was found, or the boards-found note). Entries are rewritten
+    /// in place — never appended — and only an exact stale-locale match of a
+    /// known startup key is touched, so later status lines are safe.
+    pub(crate) fn refresh_startup_notes(&mut self) {
+        let boards = self.boards.len();
+        let candidates: [(&str, Option<usize>); 3] = [
+            ("app.demo_local_loaded", None),
+            ("app.demo_capture_note", None),
+            ("app.boards_found_keymap_not_read", Some(boards)),
+        ];
+        for (_, text) in &mut self.status {
+            for (key, count) in candidates {
+                let stale = crate::i18n::Locale::ALL.iter().any(|locale| {
+                    let rendered = match count {
+                        Some(count) => {
+                            rust_i18n::t!(key, locale = locale.as_str(), count = count)
+                                .into_owned()
+                        }
+                        None => rust_i18n::t!(key, locale = locale.as_str()).into_owned(),
+                    };
+                    rendered == *text
+                });
+                if stale {
+                    *text = match count {
+                        Some(count) => t!(key, count = count).into_owned(),
+                        None => t!(key).into_owned(),
+                    };
+                    break;
+                }
+            }
+        }
     }
 
     /// A deterministic window for unit tests: no HID scan, the demo capture
@@ -1114,13 +1152,8 @@ impl GuiApp {
         self.note(
             true,
             if crate::debug::enabled() {
-                // Debug-only note (diagnostic layer, spec 18 rule 4): kept as a
-                // pt-BR literal like the other debug surfaces (Tab::label,
-                // proven_card_header); a legacy test outside this batch pins
-                // "painel 320×172" in this source.
-                "demonstração de tela: painel 320×172 que o catálogo declara para o RT85, fixture \
-                 local (sem HID); todo envio aqui é simulado"
-                    .to_string()
+                // Debug-only note: the exact panel line, in the current locale.
+                t!("app.screen_demo_loaded_debug").into_owned()
             } else {
                 t!("app.screen_demo_loaded").into_owned()
             },
@@ -1328,6 +1361,7 @@ impl GuiApp {
                                 let selected = crate::i18n::current() == locale;
                                 if ui.selectable_label(selected, locale.endonym()).clicked() {
                                     crate::i18n::set(locale);
+                                    crate::i18n::persist(locale);
                                     ui.ctx().request_repaint();
                                 }
                             }
@@ -1669,7 +1703,7 @@ impl GuiApp {
     #[allow(dead_code)]
     pub(crate) fn refresh_boards(&mut self) {
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         let (tx, rx) = channel();
@@ -1910,7 +1944,7 @@ impl GuiApp {
                         reason: t!(
                             "app.model_profiles",
                             count = limits.profile_count,
-                            source = limits.source
+                            source = limits.source_localized()
                         )
                         .into_owned(),
                     };
@@ -2192,13 +2226,7 @@ impl GuiApp {
             Tab::Screen => t!("app.page_subtitle.screen").into_owned(),
             Tab::Backup => t!("app.page_subtitle.backup").into_owned(),
             Tab::LocalSettings => {
-                // Debug-gated subtitle kept as a pt-BR literal (like
-                // Tab::label): a legacy test outside this batch
-                // (calibration_page.rs) pins this copy in app.rs source.
-                // Migrating it needs that test updated at integration.
-                "Arquivos .epbak e .json no disco do usuário: listar, conferir, exportar em cópia \
-                 nova e importar pela confirmação — dry-run é o padrão."
-                    .to_string()
+                t!("app.page_subtitle.local_settings").into_owned()
             }
             Tab::About => t!("app.page_subtitle.about").into_owned(),
         };
@@ -2403,7 +2431,11 @@ impl GuiApp {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if self.debug {
                     ui.label(
-                        RichText::new(t!("status.events", count = self.status.len()).into_owned())
+                        RichText::new(if self.status.len() == 1 {
+                            t!("status.events_one", count = self.status.len()).into_owned()
+                        } else {
+                            t!("status.events_other", count = self.status.len()).into_owned()
+                        })
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
@@ -3154,7 +3186,11 @@ pub(crate) fn confirm_view_macro(plan: &MacroWritePlan) -> ConfirmView {
     let primary = if plan.dry_run {
         confirm_send_label(true).to_string()
     } else {
-        t!("app.send_pages", count = plan.frames.len()).into_owned()
+        if plan.frames.len() == 1 {
+            t!("app.send_pages_one", count = plan.frames.len()).into_owned()
+        } else {
+            t!("app.send_pages_other", count = plan.frames.len()).into_owned()
+        }
     };
     let mut view = ConfirmView::new(
         t!(
@@ -3284,7 +3320,11 @@ pub(crate) fn confirm_view_setting_batch(plans: &[SettingPlan]) -> ConfirmView {
         if dry_run {
             confirm_send_label(true).to_string()
         } else {
-            t!("app.send_frames", count = plans.len()).into_owned()
+            if plans.len() == 1 {
+                t!("app.send_frames_one", count = plans.len()).into_owned()
+            } else {
+                t!("app.send_frames_other", count = plans.len()).into_owned()
+            }
         },
     );
     if let Some(plan) = first {
@@ -3323,13 +3363,17 @@ pub(crate) fn confirm_view_screen(plan: &ScreenPlan) -> ConfirmView {
         t!(
             "app.confirm_screen_subtitle",
             model = plan.model,
-            kind = plan.kind.name()
+            kind = plan.kind.name_localized()
         )
         .into_owned(),
         if plan.dry_run {
             confirm_send_label(true).to_string()
         } else {
-            t!("app.send_pages", count = plan.total_pages).into_owned()
+            if plan.total_pages == 1 {
+                t!("app.send_pages_one", count = plan.total_pages).into_owned()
+            } else {
+                t!("app.send_pages_other", count = plan.total_pages).into_owned()
+            }
         },
     )
     .row(
@@ -3349,7 +3393,7 @@ pub(crate) fn confirm_view_screen(plan: &ScreenPlan) -> ConfirmView {
         plan.kind,
         crate::screen::ScreenKind::Image | crate::screen::ScreenKind::Animation
     ) {
-        view = view.row(t!("app.row_format").into_owned(), plan.format_label());
+        view = view.row(t!("app.row_format").into_owned(), plan.format_label_localized());
     }
     view = view
         .row(t!("app.row_origin").into_owned(), plan.origin.clone())
@@ -3572,6 +3616,7 @@ mod shell_tests {
 
     #[test]
     fn the_global_strip_is_painted_on_every_page_but_welcome() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let ctx = egui::Context::default();
         let theme = Theme::official();
         theme.install(&ctx);
@@ -3629,6 +3674,7 @@ mod shell_tests {
     /// row and comes out zero-width, so the shell paints the rule at the foot.
     #[test]
     fn the_strip_closes_with_a_one_pixel_border_rule() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let ctx = egui::Context::default();
         let theme = Theme::official();
         theme.install(&ctx);
@@ -3662,6 +3708,7 @@ mod shell_tests {
     /// so no #090909/#000 ruler can appear between the strip and the content.
     #[test]
     fn the_window_clear_is_the_shell_background_not_the_eframe_dark() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let theme = Theme::official();
         let ctx = egui::Context::default();
         theme.install(&ctx);
@@ -3690,6 +3737,7 @@ mod shell_tests {
     /// button (border included) above y = 954.
     #[test]
     fn the_settings_factory_reset_button_fits_in_960() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let ctx = egui::Context::default();
         let theme = Theme::official();
         theme.install(&ctx);
@@ -3731,6 +3779,7 @@ mod shell_tests {
 
     #[test]
     fn the_selected_hid_line_uses_the_c8_ink_at_four_and_a_half_to_one() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let ctx = egui::Context::default();
         let theme = Theme::official();
         theme.install(&ctx);

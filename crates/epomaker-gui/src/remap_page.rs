@@ -969,7 +969,7 @@ impl GuiApp {
             return;
         }
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         let (tx, rx) = channel();
@@ -2127,6 +2127,7 @@ mod tests {
 
     #[test]
     fn the_mouse_cta_moves_from_the_empty_state_to_the_fixture() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.tab = Tab::Recoil;
         // ANTES: sem mouse, sem fixture CH585, nenhum mapa.

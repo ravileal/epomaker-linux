@@ -194,6 +194,13 @@ fn diagnostic_row(key: &str, value: &str) -> bool {
         "board", "placa", "opcode", "comando", "frame", "slot", "bytes", "tamanho", "origem",
     ];
     let key = key.trim().to_ascii_lowercase();
+    // The origin row's label comes from the current locale (`app.row_origin`
+    // in app.rs), so the filter matches that localized prefix instead of
+    // only the pt-BR word — `origin`/`origen` are diagnostic rows too.
+    let origin_label = t!("app.row_origin").to_ascii_lowercase();
+    if key == origin_label || key.starts_with(&format!("{origin_label} ")) {
+        return true;
+    }
     if KEYS
         .iter()
         .any(|diagnostic| key == *diagnostic || key.starts_with(&format!("{diagnostic} ")))
@@ -348,11 +355,23 @@ mod tests {
 
     #[test]
     fn the_clean_dialog_drops_ids_keycodes_and_frames() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         // Rows the clean dialog keeps: the value the operator is changing.
         assert!(!diagnostic_row("perfil", "1"));
         assert!(!diagnostic_row("tecla", "41"));
         assert!(!diagnostic_row("região", "identity"));
         assert!(!diagnostic_row("função", "forward"));
+        // The origin row is diagnostic under its localized label in every
+        // locale the selector offers (app.row_origin at the call site).
+        for (locale, label) in [
+            (crate::i18n::Locale::PtBr, "origem"),
+            (crate::i18n::Locale::En, "origin"),
+            (crate::i18n::Locale::EsEs, "origen"),
+        ] {
+            crate::i18n::set(locale);
+            assert!(diagnostic_row(label, "captura"), "{label}");
+        }
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         // Rows it drops: the board pair, the slot's hex, an opcode label.
         assert!(diagnostic_row("placa", "3151:5030"));
         assert!(diagnostic_row("antes", "00 00 2c 00"));

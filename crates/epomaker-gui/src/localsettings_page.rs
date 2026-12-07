@@ -1562,7 +1562,7 @@ impl GuiApp {
             self.advanced,
             self.job.as_ref(),
         ) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         self.confirm = Some(Confirmed::new(
@@ -1601,6 +1601,7 @@ mod tests {
     /// técnico do gravador: a frase antiga não pode voltar ao texto visível.
     #[test]
     fn a_copia_exportada_nao_usa_o_termo_create_only() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         use rust_i18n::t;
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let source = include_str!("localsettings_page.rs");
@@ -1619,6 +1620,9 @@ mod tests {
         );
         assert!(resolved.contains("cópia nova"), "{resolved}");
         assert!(!resolved.contains("create-only"), "{resolved}");
+        // The exported-copy pill resolves to the same operator wording.
+        let pill = t!("localsettings.pill_export_new_copy");
+        assert_eq!(pill.as_ref(), "exportar = cópia nova");
     }
 
     #[test]
@@ -1634,6 +1638,7 @@ mod tests {
     /// o segundo grava as seis áreas no mesmo SchemaStore.
     #[test]
     fn the_save_method_holds_the_file_and_the_unsaved_prompt_guards_the_switch() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let dir = scratch("save-method");
         let path = dir.join("schemas.json");
@@ -1678,6 +1683,7 @@ mod tests {
 
     #[test]
     fn the_global_save_needs_two_gestures_and_writes_every_area() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let dir = scratch("global-save");
         let path = dir.join("schemas.json");
@@ -1854,6 +1860,7 @@ mod layout_tests {
 
     #[test]
     fn the_file_band_reaches_the_card_edge_and_the_export_button_keeps_bottom_padding() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let dir = std::env::temp_dir().join(format!(
             "epomaker-gui-local-layout-{}",

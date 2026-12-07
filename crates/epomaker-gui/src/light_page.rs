@@ -4778,7 +4778,7 @@ impl GuiApp {
                     return;
                 }
                 if let Err(refusal) = gate_idle(self.job.as_ref()) {
-                    self.note(false, refusal.message());
+                    self.note(false, refusal.message_localized());
                     return;
                 }
                 let (tx, rx) = channel();
@@ -4817,7 +4817,7 @@ impl GuiApp {
                     return;
                 }
                 if let Err(refusal) = gate_idle(self.job.as_ref()) {
-                    self.note(false, refusal.message());
+                    self.note(false, refusal.message_localized());
                     return;
                 }
                 let (tx, rx) = channel();
@@ -4855,7 +4855,7 @@ impl GuiApp {
                     return;
                 }
                 if let Err(refusal) = gate_idle(self.job.as_ref()) {
-                    self.note(false, refusal.message());
+                    self.note(false, refusal.message_localized());
                     return;
                 }
                 let (tx, rx) = channel();
@@ -5175,6 +5175,7 @@ mod tests {
     // ------------------------------------------------------------------ frame
     #[test]
     fn o_frame_do_plano_e_o_set_ledparam_do_codec() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let plan = LightPlan::prepare(Some(&demo_board()), &draft(), None, true).expect("plano");
         assert_eq!(plan.frames.len(), 1);
@@ -5242,6 +5243,7 @@ mod tests {
     // ----------------------------------------------------- typed refusals
     #[test]
     fn enviar_sem_motor_e_recusa_tipada_e_nao_envia() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let plan = LightPlan::prepare(Some(&demo_board()), &draft(), None, false).expect("plano");
         match plan.send() {
@@ -5382,6 +5384,7 @@ mod tests {
     /// escrita ainda não foi provada na placa (aviso, não bloqueio).
     #[test]
     fn o_dialogo_da_camada_mostra_as_sete_paginas_e_o_aviso() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut form = draft();
         let slot = q_slot();
@@ -5432,6 +5435,7 @@ mod tests {
     /// fica desabilitado com o motivo medido e o teclado não pinta por tecla.
     #[test]
     fn leitura_com_eco_deixa_o_recurso_indisponivel_e_o_botao_desabilitado() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut page = page_with_echo();
         let availability = page.layer_availability();
@@ -5502,6 +5506,7 @@ mod tests {
     /// Sem leitura que responda não existe plano nem caminho de escrita.
     #[test]
     fn com_a_leitura_falhando_nenhum_plano_ou_escrita_e_oferecido() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         // ECO: a recusa nomeia a firmware e não monta frame nenhum.
         let mut page = page_with_echo();
@@ -5712,6 +5717,7 @@ mod tests {
     /// never `accent_text` (3,3:1).
     #[test]
     fn o_selecionado_da_iluminacao_usa_tinta_de_contraste() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.selection = Some(Selection::Demo);
         app.tab = Tab::Light;
@@ -5746,6 +5752,7 @@ mod tests {
     /// "Modo de reprodução" line stays above the footer divider.
     #[test]
     fn restaurar_padrao_fica_dentro_do_cartao_e_o_modo_acima_do_rodape() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.selection = Some(Selection::Demo);
         app.tab = Tab::Light;
@@ -5785,6 +5792,7 @@ mod tests {
     // -------------------------------------------------------- page defaults
     #[test]
     fn a_aba_nasce_em_dry_run() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let app = GuiApp::for_test();
         assert!(app.dry_run, "o construtor da janela nasce em dry-run");
         assert!(app.pages.light.draft.dry_run, "a página nasce em dry-run");
@@ -5798,6 +5806,7 @@ mod tests {
 
     #[test]
     fn o_dialogo_de_um_plano_real_oferece_enviar() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let plan = LightPlan::prepare(Some(&demo_board()), &draft(), None, false).expect("plano");
         let view = confirm_view_light(&plan);
@@ -6010,6 +6019,7 @@ mod tests {
 
     #[test]
     fn sled_dry_run_nao_abre_transporte() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let draft = sled_draft(SledEffect::Breathing);
         let plan = SledPlan::prepare(Some(&demo_board()), &draft, None, true).expect("plano");
@@ -6157,6 +6167,7 @@ mod tests {
 
     #[test]
     fn power_save_yc500_escreve_byte_4_e_preserva_o_resto() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let base = kb_base();
         let plan =
@@ -6202,6 +6213,7 @@ mod tests {
 
     #[test]
     fn modo_de_reproducao_limpo_mostra_o_nome_ou_padrao_e_nao_a_familia() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         // Sem debug, nenhum rótulo carrega a família nem o índice cru.
         let clean = light_playback_options(Family::Gen2, false);
@@ -6405,6 +6417,7 @@ mod tests {
 
     #[test]
     fn o_decimo_oitavo_botao_e_spectrum_cycle_e_nao_o_dazzling_16() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         // O 18º botão (índice 17) é `LightNeon` = "Spectrum Cycle", id 3.
         // `LightDazzing` = "Colorful Cross" é outro efeito, id 16, na 13ª casa.
@@ -6475,6 +6488,7 @@ mod tests {
     /// (distinta da aba `Light Edit`), a seção por tecla e o link de restaurar.
     #[test]
     fn a_aba_light_usa_os_rotulos_do_original() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         assert_eq!(light_tab_sections()[0], "Light Effect");
         assert_eq!(light_tab_sections()[1], "Cor e brilho");
@@ -6503,6 +6517,7 @@ mod tests {
     /// O selo AI não promete geração: o motivo diz que não há gerador.
     #[test]
     fn o_selo_ai_diz_que_nao_ha_gerador() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         assert!(light_ai_reason().contains("não tem gerador"), "{}", light_ai_reason());
         assert!(light_ai_reason().contains("AI"));
@@ -6539,6 +6554,7 @@ mod tests {
     /// `Padrão` e a tabela continua vazia — sem inventar "Music" num índice.
     #[test]
     fn o_modo_de_reproducao_nao_inventa_nome_sem_prova() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         assert!(LIGHT_PLAYBACK_NAMES.is_empty());
         assert_eq!(playback_product_name(Family::Gen2, 0), None);
@@ -6554,6 +6570,7 @@ mod tests {
     /// O diálogo carrega a nota de prévia que saiu da barra da UI limpa.
     #[test]
     fn a_nota_de_previa_vive_no_dialogo() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let plan = LightPlan::prepare(Some(&demo_board()), &draft(), None, true).expect("plano");
         let view = confirm_view_light(&plan);
@@ -6564,6 +6581,7 @@ mod tests {
 
     #[test]
     fn efeito_indisponivel_aparece_desabilitado_com_motivo() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         // Um rótulo que o i18n do vendor mostra mas que não é identidade do
         // codec: o botão continua desenhado, desabilitado, com o motivo.
@@ -6606,6 +6624,7 @@ mod tests {
     // ------------------------------------------------------------- brightness
     #[test]
     fn brilho_zero_a_quatro_vira_o_byte_do_fio() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         for level in 0..=BRIGHTNESS_LEVEL_MAX {
             let byte = brightness_byte(level).expect("nível válido");
@@ -6669,6 +6688,7 @@ mod tests {
     // ------------------------------------------------------------------ abas
     #[test]
     fn as_tres_sub_abas_existem_mesmo_com_a_tela_vazia() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         use egui::{CentralPanel, RawInput};
         assert_eq!(LightTab::ALL.len(), 3);
@@ -6762,6 +6782,7 @@ mod tests {
 
     #[test]
     fn power_save_locks_writes_only_from_a_reading_that_says_on() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut page = LightPage::default();
         assert!(power_save_lock(page.power_save.as_ref()).is_none());
@@ -6841,6 +6862,7 @@ mod tests {
 
     #[test]
     fn effect_preview_names_itself_and_states_the_key_map_limit() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let label = effect_preview_label(4, 2, 4);
         assert!(label.contains("wave"));
@@ -6878,6 +6900,7 @@ mod tests {
 
     #[test]
     fn atmosphere_has_no_peer_among_the_26_and_the_note_says_why() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         assert!(
             atmosphere_effect().is_none(),
@@ -6896,6 +6919,7 @@ mod tests {
 
     #[test]
     fn the_preview_uses_the_model_geometry_when_one_exists() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let layout = preview_layout(0).expect("tabela extraída");
         let note = preview_geometry_note(Some(layout));

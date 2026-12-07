@@ -783,11 +783,11 @@ pub(crate) fn confirm_view_calibration(plan: &CalibrationPlan) -> ConfirmView {
         if plan.dry_run {
             confirm_send_label(true).to_string()
         } else {
-            t!(
-                "calibration.confirm.send_frames",
-                count = plan.frames.len()
-            )
-            .into_owned()
+            if plan.frames.len() == 1 {
+                t!("calibration.confirm.send_frames_one", count = plan.frames.len()).into_owned()
+            } else {
+                t!("calibration.confirm.send_frames_other", count = plan.frames.len()).into_owned()
+            }
         },
     )
     .row(
@@ -1072,7 +1072,7 @@ impl GuiApp {
             return;
         }
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         let (tx, rx) = channel();
@@ -1260,7 +1260,7 @@ impl GuiApp {
             return;
         }
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         let (tx, rx) = channel();
@@ -2226,7 +2226,7 @@ impl GuiApp {
                                         );
                                     }
                                     if row.out_of_range.is_empty() {
-                                        ui.label(RichText::new("ok").small().color(p.ok));
+                                        ui.label(RichText::new(t!("calibration.table.ok").into_owned()).small().color(p.ok));
                                     } else {
                                         widgets::pill(
                                             ui,
@@ -2433,6 +2433,7 @@ mod tests {
     /// right edge must be the same on both, with no horizontal overflow.
     #[test]
     fn calibration_and_settings_cards_share_the_right_margin() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let calibration = painted_card_right(crate::app::Tab::Calibration);
         let settings = painted_card_right(crate::app::Tab::Settings);
         let light = painted_card_right(crate::app::Tab::Light);
@@ -2483,10 +2484,28 @@ mod tests {
                 "{name}: jargão técnico ainda em string de tela"
             );
         }
-        assert!(include_str!("app.rs").contains("nova e importar pela confirmação"));
-        assert!(include_str!("backup_page.rs").contains("backup.empty_state"));
+        // The operator copy behind those painted strings, resolved in pt-BR:
+        // the LocalSettings subtitle, the backup empty state and the screen
+        // work-saved note must keep saying "fresh copy", never the jargon.
+        let local_settings_subtitle =
+            rust_i18n::t!("app.page_subtitle.local_settings", locale = "pt-BR");
+        assert!(
+            local_settings_subtitle.contains("nova e importar pela confirmação"),
+            "{local_settings_subtitle}"
+        );
+        let empty_state = rust_i18n::t!("backup.empty_state", locale = "pt-BR");
+        assert!(empty_state.contains("exportação em cópia nova"), "{empty_state}");
+        let saved_work = rust_i18n::t!(
+            "screen.works.saved",
+            locale = "pt-BR",
+            path = "/obra.json",
+            hash = "hash"
+        );
+        assert!(
+            saved_work.contains("cópia nova: nada foi sobrescrito"),
+            "{saved_work}"
+        );
         assert!(include_str!("magnetic_page.rs").contains("arquivo .csv (cria arquivo novo)"));
-        assert!(include_str!("screen_page.rs").contains("cópia nova: nada foi sobrescrito"));
     }
 
     #[test]
@@ -2514,6 +2533,7 @@ mod tests {
 
     #[test]
     fn the_rt_button_names_the_whole_object() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         use rust_i18n::t;
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let source = include_str!("calibration_page.rs")
@@ -2541,6 +2561,9 @@ mod tests {
             source.contains("calibration.read_course_button"),
             "o botão desabilitado ainda é o primário mint a 50%"
         );
+        // And the key resolves to the full button label, not a truncation.
+        let label = rust_i18n::t!("calibration.read_course_button", locale = "pt-BR");
+        assert_eq!(label.as_ref(), "Ler o curso atual");
         // E o caminho habilitado continua sendo o primário.
         assert!(source.contains("widgets::primary_button_enabled("));
     }
@@ -2592,6 +2615,7 @@ mod tests {
 
     #[test]
     fn a_calibration_plan_starts_in_dry_run_and_renders_the_two_frames() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let board = crate::app::demo_board();
         let reading = MagneticReading::fixture(MagneticModel::HE65_V2);
@@ -2624,6 +2648,7 @@ mod tests {
 
     #[test]
     fn an_out_of_range_value_refuses_the_calibration_instead_of_sending_it() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         // 4.5 mm está fora de 0.1..=4.0: a leitura não serve de base.
         let reading = reading_with(&[(0, 1.5), (1, 4.5), (2, 2.0)]);
@@ -2643,6 +2668,7 @@ mod tests {
 
     #[test]
     fn a_family_without_the_calibration_opcode_is_refused() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut board = crate::app::demo_board();
         board.family_key = Some("via");
@@ -2700,6 +2726,7 @@ mod tests {
 
     #[test]
     fn the_simulated_outcome_never_claims_a_write() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let outcome = CalibrationOutcome::simulated(CalibrationKind::Max);
         assert!(outcome.simulated);
@@ -2715,6 +2742,7 @@ mod tests {
 
     #[test]
     fn os_presets_do_fornecedor_tem_os_valores_publicados_no_app_v4() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let [beginner, sensitive, ultimate] = SensitivityPreset::ALL;
         assert_eq!(beginner.label(), "Beginner");
@@ -2769,6 +2797,7 @@ mod tests {
 
     #[test]
     fn o_preset_vira_modo_no_yc500_e_recusa_no_gen2_sem_inventar_byte() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         for preset in SensitivityPreset::ALL {
             assert_eq!(
@@ -2789,6 +2818,7 @@ mod tests {
 
     #[test]
     fn o_modo_0x1d_so_existe_no_yc500_e_o_stream_0x1b_nas_duas() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let gen2 = crate::app::demo_board();
         let mut yc500 = gen2.clone();
@@ -2825,6 +2855,7 @@ mod tests {
 
     #[test]
     fn o_assistente_percorre_as_fases_sem_afirmar_medicao_por_tecla() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut assistant = PressAssistant::new(vec![3, 4, 5]);
         assert_eq!(assistant.phase, AssistantPhase::Idle);

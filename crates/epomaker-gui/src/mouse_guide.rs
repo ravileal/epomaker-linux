@@ -376,6 +376,7 @@ mod tests {
 
     #[test]
     fn the_two_routes_land_on_the_mouse_tab_and_name_a_real_card() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let pointer = route_target("pointer").expect("rota do ponteiro");
         assert_eq!(pointer.tab, Tab::Mouse);
@@ -443,6 +444,7 @@ mod tests {
 
     #[test]
     fn lod_reads_the_sensor_table_and_declares_the_missing_rows() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let levels = lod_choices(Some(SensorProfile::PAW3395));
         match &levels {
@@ -462,6 +464,7 @@ mod tests {
 
     #[test]
     fn the_unpublished_defaults_and_the_top_dead_zone_are_declared_not_zeroed() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         assert!(pointer_defaults_line(true).contains("não publica"));
         assert!(pointer_defaults_line(true).contains("nenhum estágio é inventado"));

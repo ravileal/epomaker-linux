@@ -668,6 +668,7 @@ mod tests {
 
     #[test]
     fn rows_carry_pair_family_and_the_shared_model_count() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let interfaces = vec![
             iface(0x3151, 0x5030, 0x0001, 0x06),
@@ -705,6 +706,7 @@ mod tests {
 
     #[test]
     fn the_phase_names_connecting_loaded_and_failed() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let scanning = DiscoveryPhase::Scanning;
         assert_eq!(scanning.word(), "conectando");
@@ -736,6 +738,7 @@ mod tests {
 
     #[test]
     fn the_empty_state_says_what_to_do_without_inventing_a_device() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let empty = empty_state();
         assert_eq!(empty.steps.len(), 4);
@@ -750,6 +753,7 @@ mod tests {
 
     #[test]
     fn the_welcome_line_follows_the_search_phase() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         // Uma frase de estado só, e é ela que muda com a busca.
         assert_eq!(
@@ -774,6 +778,7 @@ mod tests {
 
     #[test]
     fn the_lead_does_not_repeat_the_state_line() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         // A repetição tripla que a auditoria mediu: o lead, a linha da fase e o
         // resumo diziam "nenhum IO aberto". Só a dica do botão continua a
@@ -791,6 +796,7 @@ mod tests {
 
     #[test]
     fn the_welcome_footer_carries_the_version() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let line = welcome_version_line();
         assert_eq!(line, format!("Versão {}", env!("CARGO_PKG_VERSION")));
@@ -800,6 +806,7 @@ mod tests {
 
     #[test]
     fn the_welcome_copy_lands_on_the_keyboard_and_opens_no_transport() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         assert!(welcome_title().contains("Bem-vindo"));
         assert!(welcome_pick_hint().contains("aba Teclado"));
@@ -816,6 +823,7 @@ mod tests {
 
     #[test]
     fn init_failure_line_reconnects_and_repairs_on_the_same_screen() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let line = init_failure_line("USB caiu");
         assert!(line.contains("USB caiu"));
@@ -827,6 +835,7 @@ mod tests {
 
     #[test]
     fn sleep_needs_all_pages_echoed_and_the_timer_elapsed() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let asleep = SleepEvidence {
             pages: 8,
@@ -949,6 +958,7 @@ mod tests {
 
     #[test]
     fn a_nota_do_dispositivo_fica_a_16_px_do_botao_primario() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let boards = welcome_boards();
         let note = rows(&boards)[0].note();
@@ -1014,6 +1024,7 @@ mod tests {
 
     #[test]
     fn o_indicador_de_busca_tem_pelo_menos_20_px_e_texto() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         assert!(WELCOME_PROGRESS_WIDTH >= 20.0);
         let paints = paint_welcome(&[], &DiscoveryPhase::Scanning);
@@ -1323,6 +1334,7 @@ mod tests {
         "app.mouse_demo_note",
         "app.mouse_demo_loaded",
         "app.screen_demo_loaded",
+        "app.screen_demo_loaded_debug",
         "app.welcome_picked",
         "app.dry_run",
         "app.factory_reset_restore_defaults",
@@ -1382,6 +1394,7 @@ mod tests {
         "app.page_subtitle.settings",
         "app.page_subtitle.screen",
         "app.page_subtitle.backup",
+        "app.page_subtitle.local_settings",
         "app.page_subtitle.about",
         "app.unverified_hardware",
         "app.advanced_on",
@@ -1441,8 +1454,10 @@ mod tests {
         "app.macro_dry_run_note",
         "app.macro_warning",
         "app.frame_page_line",
-        "app.send_pages",
-        "app.send_frames",
+        "app.send_pages_one",
+        "app.send_pages_other",
+        "app.send_frames_one",
+        "app.send_frames_other",
         "app.macro_pages_row",
         "app.confirm_mouse_subtitle",
         "app.confirm_setting_subtitle",

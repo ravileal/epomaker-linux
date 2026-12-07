@@ -447,7 +447,7 @@ impl GuiApp {
         slot: u8,
     ) {
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         if self.is_demo() {
@@ -471,7 +471,7 @@ impl GuiApp {
     /// `0x8F` GET_DEVICE_INFO: the connection byte, raw.
     pub(crate) fn wireless_read_status(&mut self, board: &BoardInfo) {
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         if self.is_demo() {
@@ -1154,6 +1154,7 @@ mod tests {
 
     #[test]
     fn a_slot_without_the_pairing_bytes_says_the_receiver_did_not_see_it() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         // 2.4G pairing chosen, slot holds an ordinary key.
         let note = pairing_note(
@@ -1196,6 +1197,7 @@ mod tests {
 
     #[test]
     fn without_a_slot_read_the_note_admits_it() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let note = pairing_note(
             ConnectionFunction::Pair(wireless::Pairing::Wireless24G),

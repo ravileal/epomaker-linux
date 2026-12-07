@@ -239,7 +239,7 @@ fn rgb_of(value: &Value) -> Result<[u8; 3], String> {
     }
     let mut rgb = [0u8; 3];
     for (index, channel) in array.iter().enumerate() {
-        rgb[index] = byte_of(channel, "canal")?;
+        rgb[index] = byte_of(channel, &t!("light.field.channel").into_owned())?;
     }
     Ok(rgb)
 }
@@ -457,6 +457,7 @@ mod tests {
 
     #[test]
     fn saving_twice_is_refused_and_the_first_file_stays_untouched() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let dir = scratch("create-only");
         let path = doc("Obra").save(&dir).expect("primeira gravação");
@@ -470,6 +471,7 @@ mod tests {
 
     #[test]
     fn a_hand_edited_file_fails_the_hash_and_is_not_loaded() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let dir = scratch("hash");
         let path = doc("Obra").save(&dir).expect("grava");
@@ -485,6 +487,7 @@ mod tests {
 
     #[test]
     fn rename_moves_the_only_file_and_delete_empties_the_list() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let dir = scratch("rename-delete");
         let old = doc("Antiga").save(&dir).expect("grava");
@@ -508,6 +511,7 @@ mod tests {
 
     #[test]
     fn a_document_out_of_range_or_with_an_unknown_effect_is_refused() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let dir = scratch("ranges");
         let path = doc("Faixa").save(&dir).expect("grava");

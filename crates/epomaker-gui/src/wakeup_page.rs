@@ -160,6 +160,7 @@ mod tests {
 
     #[test]
     fn the_timers_line_reads_seconds_and_minutes_without_converting_storage() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let line = timers_line(&sleep());
         assert!(line.contains("BT: 600 s (10 min)"), "{line}");
@@ -178,6 +179,7 @@ mod tests {
 
     #[test]
     fn the_quiet_line_follows_the_sleep_probe() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut view = WakeupView::new(sleep(), Some("HE65".to_string()));
         assert!(quiet_line(&view).contains("nenhuma página respondida"));

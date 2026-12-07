@@ -1,6 +1,11 @@
 [Desktop Entry]
 Name=Epomaker GUI
+Name[pt_BR]=Epomaker GUI
+Name[es]=Epomaker GUI
 Comment=Configure Epomaker keyboards
+Comment[en_US]=Configure Epomaker keyboards
+Comment[pt_BR]=Configurar teclados Epomaker
+Comment[es]=Configurar teclados Epomaker
 Exec=epomaker-gui
 Icon=epomaker-gui
 Type=Application

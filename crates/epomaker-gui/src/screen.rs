@@ -338,6 +338,19 @@ impl ScreenKind {
             ScreenKind::Effect => "efeito",
         }
     }
+
+    /// [`ScreenKind::name`] in the current locale.
+    pub fn name_localized(self) -> String {
+        match self {
+            ScreenKind::Image => t!("screen.kind.image").into_owned(),
+            ScreenKind::Animation => t!("screen.kind.animation").into_owned(),
+            ScreenKind::Clock => t!("screen.kind.clock").into_owned(),
+            ScreenKind::Clear => t!("screen.kind.clear").into_owned(),
+            ScreenKind::Language => t!("screen.kind.language").into_owned(),
+            ScreenKind::Brightness => t!("screen.kind.brightness").into_owned(),
+            ScreenKind::Effect => t!("screen.kind.effect").into_owned(),
+        }
+    }
 }
 
 /// A built plan: every byte that would go on the wire, plus what the dialog
@@ -373,6 +386,11 @@ impl ScreenPlan {
 
     pub fn format_label(&self) -> &'static str {
         format_label(self.format)
+    }
+
+    /// [`ScreenPlan::format_label`] in the current locale.
+    pub fn format_label_localized(&self) -> String {
+        format_label_localized(self.format)
     }
 }
 
@@ -423,6 +441,8 @@ pub struct AbsentFeature {
     pub vendor_label: &'static str,
     /// Portuguese line the tab shows.
     pub reason: &'static str,
+    /// The localized key [`AbsentFeature::reason_localized`] resolves.
+    pub reason_key: &'static str,
 }
 
 /// Features the screen path does **not** have a command for.
@@ -437,18 +457,21 @@ pub struct AbsentFeature {
 pub const ABSENT_FEATURES: [AbsentFeature; 3] = [
     AbsentFeature {
         vendor_label: "屏幕播放方式 (Screen Playback Mode)",
+        reason_key: "screen.absent.play_mode_reason",
         reason: "ausente: o cabeçalho da imagem só carrega quadro, total de quadros e atraso; \
                  nenhuma família tem opcode de modo de reprodução, então a aba explica o ciclo \
                  do firmware em vez de mostrar um seletor sem byte para enviar",
     },
     AbsentFeature {
         vendor_label: "循环播放 (Loop)",
+        reason_key: "screen.absent.loop_reason",
         reason: "ausente: nenhum opcode liga ou desliga o laço; o comando da imagem carrega só \
                  os quadros e o atraso, então não há como pedir 'tocar uma vez' nem 'parar' — \
                  a contagem de quadros é o único controle",
     },
     AbsentFeature {
         vendor_label: "倒计时 (Countdown)",
+        reason_key: "screen.absent.countdown_reason",
         reason: "ausente: a contagem regressiva do fornecedor é um keycode de tecla \
                  (10 24 00 00), não um comando de tela; não existe opcode de contagem \
                  regressiva no mapa",
@@ -457,20 +480,11 @@ pub const ABSENT_FEATURES: [AbsentFeature; 3] = [
 
 impl AbsentFeature {
     /// Localized form of [`AbsentFeature::reason`] for the screen; the
-    /// canonical `reason` field stays the pt-BR text the tests pin. The
-    /// vendor label (Chinese + EN) selects the key, never drawn text.
+    /// canonical `reason` field stays the pt-BR text the tests pin, and
+    /// `reason_key` selects the localized text (the vendor label never
+    /// reaches the screen through here).
     pub fn reason_localized(&self) -> std::borrow::Cow<'_, str> {
-        // The ASCII half of each vendor label selects the key (the CJK half
-        // stays data in `ABSENT_FEATURES`, pinned by `cjk.rs`).
-        if self.vendor_label.contains("(Screen Playback Mode)") {
-            t!("screen.absent.play_mode_reason")
-        } else if self.vendor_label.contains("(Loop)") {
-            t!("screen.absent.loop_reason")
-        } else if self.vendor_label.contains("(Countdown)") {
-            t!("screen.absent.countdown_reason")
-        } else {
-            std::borrow::Cow::Borrowed(self.reason)
-        }
+        t!(self.reason_key)
     }
 }
 

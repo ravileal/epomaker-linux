@@ -596,6 +596,7 @@ mod tests {
 
     #[test]
     fn the_profile_count_comes_from_the_model_and_handles_two_four_and_eight() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         for (rows, expected) in [
             (vec![Some(2u8)], 2u8),
@@ -689,6 +690,7 @@ mod tests {
 
     #[test]
     fn a_unique_pair_is_detected_and_the_shared_pair_is_reported_as_ambiguous() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let unique = auto_detect_family(0x3151, 0x4015);
         assert_eq!(unique.slug, Some("gen2"));
@@ -716,6 +718,7 @@ mod tests {
 
     #[test]
     fn the_auto_detect_card_reads_switch_travel_and_os_and_declares_the_holes() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         // 3151:5030 = HE65 V2 TMR: publica switchTypes e faixa de curso.
         let rich = auto_detect_profile(0x3151, 0x5030);

@@ -189,6 +189,7 @@ mod tests {
 
     #[test]
     fn the_new_pages_are_in_the_router_and_keep_writing_off_by_default() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let app = GuiApp::for_test();
         assert!(app.dry_run, "o construtor continua em dry-run");
         assert!(!app.advanced, "nada novo libera escrita por padrão");
@@ -351,6 +352,7 @@ mod tests {
 
     #[test]
     fn the_window_starts_in_dry_run_and_the_dialog_offers_simulation() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let app = GuiApp::for_test();
         assert!(app.dry_run, "dry-run é o padrão do construtor");
         assert!(!app.advanced);
@@ -367,6 +369,7 @@ mod tests {
 
     #[test]
     fn every_unverified_execute_refuses_a_real_write_with_advanced_off() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.advanced = false;
         app.pages.macro_page.macro_source = Some(Source::Device);
@@ -393,6 +396,7 @@ mod tests {
 
     #[test]
     fn start_is_single_flight_and_keeps_the_running_job() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         let (_tx, rx) = channel();
         app.start("primeiro", rx).expect("o primeiro job entra");
@@ -409,6 +413,7 @@ mod tests {
 
     #[test]
     fn an_execute_while_a_job_runs_does_not_replace_it() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.advanced = true;
         let (_tx, rx) = channel();
@@ -435,6 +440,7 @@ mod tests {
 
     #[test]
     fn a_macro_fixture_is_refused_until_the_slot_is_read_from_the_board() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.advanced = true;
         app.load_sample();
@@ -469,6 +475,7 @@ mod tests {
 
     #[test]
     fn changing_the_profile_discards_the_old_layer_and_blocks_the_plan() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         assert_eq!(app.profile, 0);
         assert!(
@@ -496,6 +503,7 @@ mod tests {
 
     #[test]
     fn a_layer_from_another_profile_never_builds_a_plan() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         let bytes = layout::real_read();
         app.pages.keyboard.layer = Some(LayerView::from_bytes(Source::Capture, 0, &bytes));
@@ -512,6 +520,7 @@ mod tests {
 
     #[test]
     fn select_slot_never_panics_outside_the_128_slots() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.select_slot(200);
         assert_eq!(app.pages.keyboard.selected_slot, Some(200));
@@ -527,6 +536,7 @@ mod tests {
 
     #[test]
     fn a_capture_layer_cannot_build_a_real_write_plan() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.boards = vec![demo_board()];
         app.selection = Some(Selection::Device(0));
@@ -574,6 +584,7 @@ mod tests {
 
     #[test]
     fn a_restore_report_renders_one_line_per_region_and_flags_unverifiable() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         use epomaker_ops::RegionRestoreLine;
 
         let report = RestoreReport {
@@ -648,6 +659,7 @@ mod tests {
 
     #[test]
     fn a_snapshot_without_fields_reads_dash_and_locks_every_write() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.pages.mouse.mouse_view = Some(MouseView::empty());
         app.handle(Msg::Mouse(Ok(MouseSnapshot::default())));
@@ -667,6 +679,7 @@ mod tests {
 
     #[test]
     fn a_settings_snapshot_without_blocks_reads_dash_and_locks_writes() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.pages.settings.settings_view = Some(SettingsView::empty());
         app.handle(Msg::Settings(Ok(SettingsSnapshot::default())));
@@ -726,6 +739,7 @@ mod tests {
 
     #[test]
     fn a_refused_field_keeps_dash_while_a_read_one_shows_its_value() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.pages.mouse.mouse_view = Some(MouseView::empty());
         let snapshot = MouseSnapshot {
@@ -829,6 +843,7 @@ mod tests {
 
     #[test]
     fn the_embedded_capture_forces_the_safe_switch_and_says_so() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.dry_run = false;
         app.enter_demo();
@@ -889,16 +904,62 @@ mod tests {
         assert!(mouse_field_name_pt(Field::Polling).contains("taxa de polling"));
         assert!(mouse_field_name_pt(Field::MotionSync).contains("sincronia de movimento"));
         assert!(mouse_field_name_pt(Field::KillMode).contains("modo de resposta máxima"));
-        let source = sources();
+        // The sleep row and the screen-demo note are pinned on their resolved
+        // pt-BR text, not on a literal surviving in some page's source.
+        let sleep_title = rust_i18n::t!("settings.row.sleep_title", locale = "pt-BR");
+        assert_eq!(sleep_title.as_ref(), "tempo de suspensão (sleeptime)");
+        let demo_note = rust_i18n::t!("app.screen_demo_loaded_debug", locale = "pt-BR");
         assert!(
-            source.contains("painel 320×172"),
-            "o sinal de multiplicação é ×"
+            demo_note.contains("painel 320×172"),
+            "o sinal de multiplicação é ×: {demo_note}"
         );
-        assert!(source.contains("tempo de suspensão (sleeptime)"));
+    }
+
+    /// The demo note is resolved inside `new_inner`, before the real window
+    /// applies `detect()`: on the real path it must be re-resolved in the
+    /// detected locale (no duplicate status entry), while the pinned
+    /// test path (`for_test`/`new_inner` direct) keeps the pt-BR note.
+    #[test]
+    fn the_demo_startup_note_is_re_resolved_after_detect_on_the_real_path() {
+        let _locale_guard = crate::i18n::locale_test_lock();
+        let startup_text = |app: &GuiApp| {
+            app.status
+                .last()
+                .map(|(_, text)| text.clone())
+                .expect("startup note")
+        };
+        // Pinned path: new_inner pins pt-BR before enter_demo resolves.
+        let pinned = GuiApp::new_inner(Theme::official(), vec![]);
+        let pinned_text = startup_text(&pinned);
+        let pt_clean = rust_i18n::t!("app.demo_local_loaded", locale = "pt-BR");
+        let pt_debug = rust_i18n::t!("app.demo_capture_note", locale = "pt-BR");
+        assert!(
+            pinned_text == pt_clean.as_ref() || pinned_text == pt_debug.as_ref(),
+            "pinned note should be pt-BR: {pinned_text}"
+        );
+        // Real path: detect applies en, refresh re-resolves in place.
+        let mut app = GuiApp::new_inner(Theme::official(), vec![]);
+        let entries = app.status.len();
+        crate::i18n::set(crate::i18n::Locale::En);
+        app.refresh_startup_notes();
+        assert_eq!(app.status.len(), entries, "refresh não duplica a nota");
+        let en_text = startup_text(&app);
+        let en_clean = rust_i18n::t!("app.demo_local_loaded");
+        let en_debug = rust_i18n::t!("app.demo_capture_note");
+        assert!(
+            en_text == en_clean.as_ref() || en_text == en_debug.as_ref(),
+            "post-detect note should be en: {en_text}"
+        );
+        assert!(
+            en_clean.contains("local example loaded"),
+            "clean demo note in en: {en_clean}"
+        );
+        crate::i18n::set(crate::i18n::Locale::PtBr);
     }
 
     #[test]
     fn cancelling_a_screen_job_interrupts_it_and_releases_the_slot() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         let token = CancelToken::new();
         let (tx, rx) = channel();
@@ -942,6 +1003,7 @@ mod tests {
 
     #[test]
     fn a_worker_that_dies_without_an_answer_frees_the_slot_and_says_so() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         let (_tx, rx) = channel();
         app.start("job órfão", rx).unwrap();
@@ -957,6 +1019,7 @@ mod tests {
 
     #[test]
     fn every_write_gate_refuses_end_to_end_without_opening_hid() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.dry_run = false;
         app.advanced = false;
@@ -1018,6 +1081,7 @@ mod tests {
 
     #[test]
     fn the_perkey_editor_paints_and_its_dialog_is_dry_run() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::ScreenDemo);
         app.tab = Tab::Screen;
@@ -1045,6 +1109,7 @@ mod tests {
 
     #[test]
     fn the_screen_image_card_paints_the_size_editor_and_the_free_canvas() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::ScreenDemo);
         app.tab = Tab::Screen;
@@ -1075,6 +1140,7 @@ mod tests {
 
     #[test]
     fn the_screen_playback_layers_and_library_paint_and_save_create_only() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::ScreenDemo);
         app.tab = Tab::Screen;
@@ -1146,6 +1212,7 @@ mod tests {
     /// sem backend e sem HID, com a lacuna de laço declarada na própria seção.
     #[test]
     fn the_animation_timing_and_the_slot_counter_paint_on_the_screen_tab() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::ScreenDemo);
         app.tab = Tab::Screen;
@@ -1170,6 +1237,7 @@ mod tests {
     /// estado da página (sem tocar no arquivo real do usuário).
     #[test]
     fn the_generic_parameters_and_the_global_save_paint() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::Demo);
         app.tab = Tab::Settings;
@@ -1203,6 +1271,7 @@ mod tests {
 
     #[test]
     fn the_calibration_presets_and_assistant_paint_and_refuse_without_a_read() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::Demo);
         app.tab = Tab::Calibration;
@@ -1257,6 +1326,7 @@ mod tests {
 
     #[test]
     fn the_gamer_fire_panel_paints_on_the_mouse_page() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::MouseDemo);
         app.tab = Tab::Remap;
@@ -1281,6 +1351,7 @@ mod tests {
 
     #[test]
     fn the_click_assistant_and_the_macro_binder_paint_on_the_remap_page() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::MouseDemo);
         app.tab = Tab::Remap;
@@ -1301,6 +1372,7 @@ mod tests {
 
     #[test]
     fn the_remap_function_section_paints_the_keycode_grid_and_the_quick_presets() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::MouseDemo);
         app.tab = Tab::Remap;
@@ -1322,6 +1394,7 @@ mod tests {
 
     #[test]
     fn the_magnetic_spreadsheet_paints_with_sort_and_csv() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::Demo);
         app.tab = Tab::Keymap;
@@ -1342,6 +1415,7 @@ mod tests {
 
     #[test]
     fn the_mouse_diagram_and_the_press_wizard_paint_and_step() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::MouseDemo);
         app.tab = Tab::Mouse;
@@ -1374,6 +1448,7 @@ mod tests {
 
     #[test]
     fn the_mouse_sensor_and_performance_panels_paint() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::MouseDemo);
         app.tab = Tab::Mouse;
@@ -1391,6 +1466,7 @@ mod tests {
 
     #[test]
     fn the_calibration_popup_paints_and_closes() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::Demo);
         app.tab = Tab::Calibration;
@@ -1413,6 +1489,7 @@ mod tests {
 
     #[test]
     fn the_animation_card_takes_a_file_and_refuses_a_foreign_panel() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         let dir = std::env::temp_dir().join(format!("epomaker-gui-anim-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");
@@ -1451,6 +1528,7 @@ mod tests {
 
     #[test]
     fn the_slot_menu_paints_next_to_the_selector() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::Demo);
         app.tab = Tab::Keymap;
@@ -1467,6 +1545,7 @@ mod tests {
     /// mesma de sempre (dry-run por padrão).
     #[test]
     fn a_named_keycode_becomes_the_four_byte_slot_plan() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::Demo);
         app.tab = Tab::Keymap;
@@ -1488,6 +1567,7 @@ mod tests {
 
     #[test]
     fn a_landed_slot_write_publishes_one_counted_success() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         let plan = WritePlan {
             vendor_id: 0x3151,
@@ -1514,6 +1594,7 @@ mod tests {
 
     #[test]
     fn a_diverged_read_back_is_a_failure_and_never_says_it_matched() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         let plan = WritePlan {
             vendor_id: 0x3151,
@@ -1548,6 +1629,7 @@ mod tests {
 
     #[test]
     fn a_dry_run_plan_publishes_exactly_one_notice() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.execute_mouse_write(mouse_plan(true));
         assert_eq!(
@@ -1564,6 +1646,7 @@ mod tests {
 
     #[test]
     fn a_refused_plan_carries_our_catalog_code_and_the_measured_reason() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.advanced = false;
         app.execute_mouse_write(mouse_plan(false));
@@ -1579,6 +1662,7 @@ mod tests {
 
     #[test]
     fn importing_a_foreign_file_paints_nothing_and_says_why() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         let before = app.pages.screen.perkey.clone();
         app.pages.screen.perkey_import = "/nao/existe/arte.png".to_string();
@@ -1610,6 +1694,7 @@ mod tests {
 
     #[test]
     fn the_guard_refuses_an_advanced_key_and_restore_changes_only_the_draft() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.pages.keyboard.layer = Some(LayerView::from_bytes(
             Source::Capture,
@@ -1687,6 +1772,7 @@ mod tests {
 
     #[test]
     fn select_all_and_cancel_selection_work_on_the_loaded_layer() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = keyboard_app();
         assert_eq!(app.select_all_slots(), 128);
         assert_eq!(app.pages.keyboard.selection.primary(), Some(0));
@@ -1705,6 +1791,7 @@ mod tests {
 
     #[test]
     fn the_floating_key_menu_edits_the_group_as_a_draft_only() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = keyboard_app();
         let before = app
             .pages
@@ -1745,6 +1832,7 @@ mod tests {
 
     #[test]
     fn the_boards_own_fn_key_is_not_remappable_at_confirm_time() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = keyboard_app();
         let fn_slot = app.fn_slot().expect("o layout desenha a tecla Fn");
         app.pages.keyboard.selected_slot = Some(fn_slot);
@@ -1763,6 +1851,7 @@ mod tests {
 
     #[test]
     fn the_named_schema_writes_as_one_setting_batch() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         use crate::localschemas::SchemaDraft;
         use crate::settings_page::SettingsView;
 
@@ -1823,6 +1912,7 @@ mod tests {
 
     #[test]
     fn the_macro_text_step_is_its_own_row_and_respects_the_budget() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::Demo);
         app.tab = Tab::Macro;
@@ -1922,6 +2012,7 @@ mod tests {
 
     #[test]
     fn the_keyboard_and_macro_tabs_paint_with_the_new_controls() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         // The menus, the knob zones and the undo strip are drawn by these two
         // pages; painting them headless catches a panic a click test would.
         let mut app = keyboard_app();
@@ -1937,6 +2028,7 @@ mod tests {
 
     #[test]
     fn the_discovery_panel_tracks_the_job_with_its_own_phase() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         use crate::discovery::DiscoveryPhase;
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         assert_eq!(app.discovery_phase, DiscoveryPhase::Ready { boards: 0 });
@@ -1955,6 +2047,7 @@ mod tests {
 
     #[test]
     fn the_discovery_window_paints_connecting_loaded_and_failed() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         use crate::discovery::DiscoveryPhase;
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.discovery_open = true;
@@ -1974,6 +2067,7 @@ mod tests {
 
     #[test]
     fn the_light_tabs_paint_with_power_save_locking_the_writes() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         use crate::light_page::{LightTab, PowerSaveReading};
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.tab = Tab::Light;
@@ -1992,6 +2086,7 @@ mod tests {
 
     #[test]
     fn both_test_pages_paint_the_simulation_rows_and_the_absent_sound() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         use crate::clicksound::ClickSound;
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.pages.keytest.page.simulate = true;
@@ -2015,6 +2110,7 @@ mod tests {
 
     #[test]
     fn welcome_is_the_first_screen_and_picking_lands_on_the_keyboard() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.boards = vec![crate::app::demo_board()];
         app.open_welcome();
@@ -2037,6 +2133,7 @@ mod tests {
 
     #[test]
     fn closing_with_a_dirty_draft_asks_before_discarding() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         let bytes = layout::real_read();
         let mut layer = LayerView::from_bytes(Source::Capture, 0, &bytes);
@@ -2062,6 +2159,7 @@ mod tests {
 
     #[test]
     fn closing_without_a_draft_closes_directly() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         assert!(!app.has_pending_draft());
         assert_eq!(app.request_close(), CloseOutcome::CloseNow);
@@ -2072,6 +2170,7 @@ mod tests {
     /// importar/exportar nunca chega armando o salvar global.
     #[test]
     fn the_more_menu_routes_each_action_without_moving_the_sidebar() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.open_welcome();
         app.apply_more_signals(MenuSignals {
@@ -2123,6 +2222,7 @@ mod tests {
     /// rascunho, o diálogo de saída continua sendo o primeiro a responder.
     #[test]
     fn quit_from_the_menu_closes_and_a_draft_still_asks() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.system.minimize_on_close = true;
         app.apply_more_signals(MenuSignals {
@@ -2151,6 +2251,7 @@ mod tests {
     /// rascunho: o diálogo vem antes, e "Descartar e sair" fecha de verdade.
     #[test]
     fn minimize_on_close_hides_the_window_but_a_draft_still_asks() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.system.minimize_on_close = true;
         assert_eq!(app.close_action(), CloseAction::Minimize);
@@ -2171,6 +2272,7 @@ mod tests {
     /// `$HOME` e nenhum `notify-send` — um teste não dispara aviso do desktop.
     #[test]
     fn the_test_window_has_no_system_side_effects() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let app = GuiApp::for_test();
         assert!(!app.system.minimize_on_close);
         assert!(!app.system.autostart);
@@ -2185,6 +2287,7 @@ mod tests {
     /// faixa ao abrir pelo menu.
     #[test]
     fn the_system_card_and_the_more_menu_paint_without_touching_the_board() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.tab = Tab::About;
         paint(&mut app, |app, ui| app.about_tab(ui));
@@ -2210,6 +2313,7 @@ mod tests {
 
     #[test]
     fn the_about_page_reads_vid_pid_from_the_selected_pair() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         // O teste roda na captura embutida: o par é o que a sidebar mostra.
         assert_eq!(app.selected_vid_pid(), Some((0x3151, 0x5030)));
@@ -2222,6 +2326,7 @@ mod tests {
 
     #[test]
     fn the_error_panel_holds_the_last_failure_and_a_success_clears_it() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         assert!(app.error_overlay.is_none());
         app.note(false, "gravação recusada: ligue o switch avançado");
@@ -2240,6 +2345,7 @@ mod tests {
 
     #[test]
     fn the_wait_panel_takes_its_area_from_the_open_tab() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         for (tab, domain) in [
             (Tab::Keymap, crate::notice::Domain::Keymap),
@@ -2254,6 +2360,7 @@ mod tests {
 
     #[test]
     fn the_screen_send_section_names_the_rate_toggle_preview_and_clock() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.selection = Some(Selection::ScreenDemo);
         app.tab = Tab::Screen;
@@ -2273,6 +2380,7 @@ mod tests {
 
     #[test]
     fn the_window_size_dialog_has_the_two_vendor_exits() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         let small = Vec2::new(1000.0, 600.0);
         assert!(window_warning(small).is_some());
@@ -2357,6 +2465,7 @@ mod tests {
 
     #[test]
     fn the_magnetic_tab_carries_travel_and_the_scheme_library_paints_without_a_backend() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.pages
             .magnetic
@@ -2380,6 +2489,7 @@ mod tests {
 
     #[test]
     fn the_fn_scheme_card_and_the_window_dialog_paint_without_a_backend() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.advanced = true;
         app.pages.fn_page.fn_layer = Some(crate::fn_page::FnLayerView {
@@ -2469,6 +2579,7 @@ mod tests {
 
     #[test]
     fn the_diagnostic_gate_empties_every_declared_surface() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         // Gate off: the registry returns nothing, and the shell strings that
         // carry the diagnostics are blank too.
         assert!(crate::debug::visible_surfaces(false).is_empty());
@@ -2657,6 +2768,7 @@ mod tests {
 
     #[test]
     fn the_keymap_page_fits_a_1440_by_960_window() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let page = paint_keymap_at(egui::vec2(1440.0, 960.0));
         let fit = page.layout_fit;
         assert!(
@@ -2715,6 +2827,7 @@ mod tests {
     /// by "Light". The two rects may not touch.
     #[test]
     fn the_light_header_is_not_painted_over_its_tab_strip() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = page_app(Tab::Light);
         app.tab = Tab::Light;
         let ctx = egui::Context::default();
@@ -2751,6 +2864,7 @@ mod tests {
     /// its floor.
     #[test]
     fn the_short_window_keeps_the_cell_floor() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let page = paint_keymap_at(egui::vec2(1024.0, 680.0));
         let fit = page.layout_fit;
         assert!(
@@ -2765,6 +2879,7 @@ mod tests {
     /// panel names the model in product language.
     #[test]
     fn no_implementation_literal_survives_the_gate_off() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let ctx = egui::Context::default();
         let theme = Theme::official();
         theme.install(&ctx);
@@ -2810,6 +2925,7 @@ mod tests {
     /// dialog come back with the measured text, whole.
     #[test]
     fn the_screen_card_returns_the_measured_text_with_the_gate_on() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let ctx = egui::Context::default();
         let theme = Theme::official();
         theme.install(&ctx);
@@ -2878,6 +2994,7 @@ mod tests {
     /// the declaration would be a no-op and the test would prove nothing.
     #[test]
     fn no_declared_protocol_legend_survives_the_gate_off() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let ctx = egui::Context::default();
         let theme = Theme::official();
         theme.install(&ctx);
@@ -3096,6 +3213,7 @@ mod tests {
     /// is open is swept too.
     #[test]
     fn clean_pages_paint_no_diagnostic_pattern() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let ctx = egui::Context::default();
         let theme = Theme::official();
         theme.install(&ctx);

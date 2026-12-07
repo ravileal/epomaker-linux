@@ -136,6 +136,7 @@ mod tests {
 
     #[test]
     fn the_fn_image_is_128_four_byte_slots_and_a_short_one_is_refused() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         assert_eq!(decode_image(&[0u8; 512]).unwrap().len(), SLOTS_PER_LAYER);
         let error = decode_image(&[0u8; 511]).unwrap_err();

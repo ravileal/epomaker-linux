@@ -303,6 +303,7 @@ mod tests {
 
     #[test]
     fn o_passo_do_sensor_cresce_com_a_posicao_do_dpi() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let scope = scope_from_record(Some("PAW3311"), 50, 12_000, Some(50), Vec::new()).unwrap();
         assert_eq!(scope.step_for(8_000), 50);
@@ -315,6 +316,7 @@ mod tests {
 
     #[test]
     fn dpi_step_ranges_vence_o_passo_base_dentro_do_balde() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let ranges = ranges_from_pairs(&[(50, 10_000, 50), (10_000, 52_000, 100)]);
         let scope = scope_from_record(Some("PAW3955"), 50, 40_000, Some(50), ranges).unwrap();
         assert_eq!(scope.ranges_declared, 2);
@@ -369,6 +371,7 @@ mod tests {
 
     #[test]
     fn the_reset_writes_the_published_stages_and_keeps_each_colour() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let scope = default_scope(Some("PAW3395"));
         let reset = reset_dpi(Some(&[800, 1_600]), &scope);
@@ -387,6 +390,7 @@ mod tests {
 
     #[test]
     fn dpi_reset_only_applies_a_published_default_list_and_declares_the_hole() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let scope = scope_from_record(Some("PAW3311"), 50, 12_000, Some(50), Vec::new()).unwrap();
         // O registro embarcado não publica `defaultDPI`: declara, não inventa.

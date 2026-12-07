@@ -719,6 +719,7 @@ mod tests {
 
     #[test]
     fn the_diagram_draws_the_standard_buttons_plus_what_the_model_declares() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let model = MouseDiagramModel::from_count(Some(7));
         assert_eq!(model.button_count(), 7);
@@ -837,6 +838,7 @@ mod tests {
 
     #[test]
     fn each_hotspot_sits_inside_the_body_and_links_to_its_field() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let model = MouseDiagramModel::from_count(Some(7));
         let body = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(280.0, 160.0));
@@ -887,6 +889,7 @@ mod tests {
 
     #[test]
     fn the_wizard_advances_only_on_the_expected_button_and_cancels() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let model = MouseDiagramModel::from_count(Some(7));
         let mut wizard = PressWizard::new(&model);
@@ -941,6 +944,7 @@ mod tests {
 
     #[test]
     fn the_model_button_count_for_a_real_pair_is_read_from_the_inventory() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         // EPOMAKER Click rows declare 9 物理按键 / mouseLayout9.
         let model = MouseDiagramModel::for_pair(0x3151, 0x5047);

@@ -444,6 +444,7 @@ mod tests {
 
     #[test]
     fn import_names_the_real_reason_it_cannot_run() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         assert!(import_availability(BackupFormat::Region, true, false).is_ok());
         let error = import_availability(BackupFormat::Region, false, false).unwrap_err();
         assert!(error.contains("selecione a placa"));

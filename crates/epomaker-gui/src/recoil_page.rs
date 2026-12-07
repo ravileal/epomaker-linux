@@ -1185,7 +1185,7 @@ impl GuiApp {
     /// Lê a tabela da arma selecionada numa linha de trabalho só.
     fn recoil_read(&mut self, board: BoardInfo) {
         if let Err(refusal) = gates::gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         let gun = self.pages.recoil.draft.gun();
@@ -1555,6 +1555,7 @@ mod tests {
     /// diálogo nem enviar nada por conta própria.
     #[test]
     fn a_tela_desenha_sem_placa_e_com_a_fixture_do_mouse() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         use egui::{CentralPanel, RawInput};
 
         let ctx = egui::Context::default();

@@ -873,7 +873,7 @@ impl GuiApp {
             return;
         }
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         let (tx, rx) = channel();
@@ -1219,7 +1219,7 @@ impl GuiApp {
             return;
         }
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         let (tx, rx) = channel();
@@ -1679,7 +1679,7 @@ impl GuiApp {
                                 "settings.upgrade.debug_line",
                                 model = board.model.clone(),
                                 source = limits
-                                    .map(|limits| limits.source.to_string())
+                                    .map(|limits| limits.source_localized())
                                     .unwrap_or_else(|| {
                                         t!(
                                             "settings.upgrade.model_unlisted_block"
@@ -2872,6 +2872,7 @@ mod row_width_tests {
 
     #[test]
     fn the_short_label_keeps_the_value_and_drops_the_noise() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let title = "report rate do teclado (Keyboard report rate)";
         let full = setting_row_label(title, "1000 Hz", "exemplo local", false);
@@ -3030,6 +3031,7 @@ mod layout_tests {
 
     #[test]
     fn the_cards_do_not_overlap_the_note_is_inside_and_the_table_reaches_the_edge() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut app = GuiApp::for_test();
         app.debug = false;
@@ -3123,6 +3125,7 @@ mod copy_tests {
     /// linha própria de firmware). A frase antiga não pode voltar.
     #[test]
     fn a_versao_do_app_e_a_compilada_neste_build() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         use rust_i18n::t;
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let source = include_str!("settings_page.rs");
@@ -3278,7 +3281,8 @@ mod pages_i18n_parity_tests {
         "calibration.confirm.frame_off",
         "calibration.confirm.frame_on",
         "calibration.confirm.hint",
-        "calibration.confirm.send_frames",
+        "calibration.confirm.send_frames_one",
+        "calibration.confirm.send_frames_other",
         "calibration.confirm.title",
         "calibration.confirm.warning",
         "calibration.custom.family_clean",

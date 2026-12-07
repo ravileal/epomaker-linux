@@ -659,6 +659,7 @@ mod tests {
 
     #[test]
     fn jitter_is_the_mean_change_between_consecutive_deltas_of_one_axis() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         // X: 10 → 12 → 9. Passos: |12-10| = 2, |9-12| = 3. Média 2,5.
         let events = vec![rel(0, 10, 1_000), rel(0, 12, 1_001), rel(0, 9, 1_002)];

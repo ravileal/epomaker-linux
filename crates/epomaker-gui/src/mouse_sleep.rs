@@ -376,6 +376,7 @@ mod tests {
 
     #[test]
     fn the_editor_uses_the_model_range_and_says_when_it_does_not_have_one() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let model = crate::device::SleepBounds {
             min: 60,
@@ -479,6 +480,7 @@ mod tests {
 
     #[test]
     fn minutes_and_seconds_convert_both_ways_without_overflow() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         assert_eq!(minutes_to_seconds(12), 720);
         assert_eq!(seconds_to_minutes(720), 12);
@@ -507,6 +509,7 @@ mod tests {
 
     #[test]
     fn a_write_reads_back_and_confirms_one_frame() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut io = FakeMouse::new();
         let accepted = plan(SleepChannel::Wireless, 1800).confirm();

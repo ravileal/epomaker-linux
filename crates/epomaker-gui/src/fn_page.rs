@@ -349,7 +349,7 @@ impl GuiApp {
         };
         let profile = self.profile;
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         let (tx, rx) = channel();
@@ -819,6 +819,7 @@ mod tests {
 
     #[test]
     fn the_fn_empty_state_cta_turns_the_advanced_switch_on() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         assert!(!app.advanced);
         app.enable_advanced();

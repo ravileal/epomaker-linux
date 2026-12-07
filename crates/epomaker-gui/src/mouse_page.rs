@@ -375,7 +375,7 @@ pub struct SensorRestore {
 /// Por que um campo do painel do sensor não tem padrão restaurável.
 pub fn sensor_restore_kept_reason(field: Field) -> String {
     match field {
-        Field::Dpi => crate::dpi_editor::DPI_DEFAULT_NOT_PUBLISHED.to_string(),
+        Field::Dpi => t!("mouse.restore_kept.dpi_default_not_published").into_owned(),
         Field::Polling => t!("mouse.restore_kept.polling").into_owned(),
         Field::MotionSync => t!("mouse.restore_kept.motion_sync").into_owned(),
         Field::LiftOff => t!("mouse.restore_kept.lift_off").into_owned(),
@@ -1135,7 +1135,7 @@ impl GuiApp {
             .map(|view| view.draft.onboard_profile)
             .unwrap_or(0);
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         let (tx, rx) = channel();
@@ -2774,6 +2774,7 @@ mod tests {
 
     #[test]
     fn the_stage_count_is_the_byte_the_board_reported() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let fixture = MouseView::fixture(None);
         assert_eq!(declared_stage_count(&fixture), Some(4));
@@ -2785,6 +2786,7 @@ mod tests {
 
     #[test]
     fn restoring_the_sensor_defaults_only_touches_what_the_vendor_documents() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut view = MouseView::fixture(None);
         view.draft.angle_tune = 37;
@@ -2827,6 +2829,7 @@ mod tests {
 
     #[test]
     fn the_super_mode_note_says_the_frame_does_not_change() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let note = crate::mouse::super_mode_note();
         assert!(
@@ -2839,6 +2842,7 @@ mod tests {
 
     #[test]
     fn the_angle_window_starts_standard_and_clamps_before_writing() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let view = MouseView::fixture(None);
         assert_eq!(view.angle_window, AngleRange::Standard);
@@ -2855,6 +2859,7 @@ mod tests {
 
     #[test]
     fn the_five_sections_are_the_vendor_pages_in_order() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let labels: Vec<String> = MouseSection::ALL
             .iter()
@@ -2890,6 +2895,7 @@ mod tests {
 
     #[test]
     fn the_engineering_paragraph_moved_to_the_tooltip() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         assert!(mouse_page_help().contains("DPI"));
         assert!(write_gated_hint().contains("switch"));
@@ -2999,6 +3005,7 @@ mod tests {
 
     #[test]
     fn the_assistant_button_gets_its_own_line_below_the_explanation() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         // O cartão real, em demo: o botão é desenhado (desabilitado) e os
         // labels da explicação têm de terminar acima dele.
         let ctx = egui::Context::default();

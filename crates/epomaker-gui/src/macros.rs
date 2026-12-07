@@ -703,6 +703,7 @@ mod tests {
 
     #[test]
     fn a_typo_names_line_and_column_and_never_becomes_a_plan() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let error = draft_from_text("macro(1) name=\"x\": press(NaoExiste)").unwrap_err();
         assert!(error.contains("sintaxe"), "{error}");
@@ -718,6 +719,7 @@ mod tests {
 
     #[test]
     fn the_256_byte_limit_is_checked_before_a_save_can_be_offered() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         // 63 records of a 4-byte (long delay) form already fill a slot.
         let mut line = String::from("macro(2) repeat=1:");
@@ -733,6 +735,7 @@ mod tests {
 
     #[test]
     fn an_empty_macro_and_repeat_zero_are_refused_with_a_reason() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         assert!(draft_from_text("macro(1) name=\"x\": empty")
             .unwrap_err()
@@ -909,6 +912,7 @@ mod tests {
 
     #[test]
     fn a_macro_one_unit_over_the_budget_is_refused_with_a_typed_error() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         // 63 keys with a long delay each: 63 keys + 63×3 = 252 units. The slot
         // itself holds 63 long records, so this is exactly the case where the
@@ -1006,6 +1010,7 @@ mod tests {
 
     #[test]
     fn the_text_step_cannot_push_the_macro_past_the_248_units() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         // 55 long-delay presses: 55 + 55×3 = 220 units; a 3-char step adds 6
         // records/units (226, 61 records) — fits both limits.

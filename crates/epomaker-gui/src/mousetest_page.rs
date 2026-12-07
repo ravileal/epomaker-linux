@@ -563,6 +563,7 @@ mod tests {
 
     #[test]
     fn the_report_rate_verdict_compares_with_the_configured_rate() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let ok = rate_verdict(980.0, 1000);
         assert!(ok.contains("dentro de 10%"), "{ok}");

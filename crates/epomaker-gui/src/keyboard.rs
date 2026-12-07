@@ -1420,7 +1420,7 @@ impl GuiApp {
             return;
         }
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         let profile = self.profile;
@@ -1465,7 +1465,7 @@ impl GuiApp {
             return;
         };
         let Some(layer) = self.pages.keyboard.layer.as_ref() else {
-            self.note(false, Refusal::LayerMissing(self.profile).message());
+            self.note(false, Refusal::LayerMissing(self.profile).message_localized());
             return;
         };
         if layer.profile != self.profile {
@@ -1475,16 +1475,16 @@ impl GuiApp {
                     shown: layer.profile,
                     selected: self.profile,
                 }
-                .message(),
+                .message_localized(),
             );
             return;
         }
         if layer.source != Source::Device && !self.dry_run && !self.is_demo() {
-            self.note(false, Refusal::LayerNotFromDevice.message());
+            self.note(false, Refusal::LayerNotFromDevice.message_localized());
             return;
         }
         let Some(before_slot) = layer.slots.get(slot as usize) else {
-            self.note(false, Refusal::SlotOutOfLayer(slot).message());
+            self.note(false, Refusal::SlotOutOfLayer(slot).message_localized());
             return;
         };
         // The vendor refuses to remap the board's own Fn key
@@ -3079,7 +3079,7 @@ impl GuiApp {
         ui.horizontal_wrapped(|ui| {
             for option in AdvancedKind::ALL {
                 ui.selectable_value(&mut kb.advanced.kind, option, advanced_kind_label(option))
-                    .on_hover_text(option.label());
+                    .on_hover_text(option.label_localized());
             }
         });
         let hint = kb.advanced.kind.target_hint_localized();
@@ -3874,7 +3874,7 @@ impl GuiApp {
             }
             Some(catalog) => {
                 ui.label(
-                    RichText::new(catalog.summary_pt())
+                    RichText::new(catalog.summary_localized())
                         .size(theme.type_scale.micro)
                         .color(p.text_muted),
                 )
@@ -3902,7 +3902,7 @@ impl GuiApp {
                     );
                     for name in &catalog.types {
                         let kind = switch_type::classify(name);
-                        let text = switch_type::legend_label_for(Some(name), kind);
+                        let text = switch_type::legend_label_for_localized(Some(name), kind);
                         ui.label(RichText::new(text).size(theme.type_scale.micro).color(
                             if kind.known() {
                                 kind.color()
@@ -3918,7 +3918,7 @@ impl GuiApp {
                             RichText::new(
                                 t!(
                                     "keyboard.switch.strip_line",
-                                    kind = kind.label()
+                                    kind = kind.label_localized()
                                 )
                                 .into_owned(),
                             )
@@ -3988,7 +3988,7 @@ impl GuiApp {
             let label = match self.pages.keyboard.per_key_switch_name.get(&slot) {
                 Some(name) => {
                     let kind = switch_type::classify(name);
-                    switch_type::legend_label_for(Some(name), kind)
+                    switch_type::legend_label_for_localized(Some(name), kind)
                 }
                 None => "nenhum tipo atribuído a esta tecla".to_string(),
             };
@@ -4054,6 +4054,11 @@ impl GuiApp {
                     if visible.is_empty() {
                         continue;
                     }
+                    let maker = if maker == switch_catalog::NO_MANUFACTURER {
+                        switch_catalog::no_manufacturer_localized()
+                    } else {
+                        maker.to_string()
+                    };
                     ui.label(
                         RichText::new(format!("{maker} · {}", visible.len()))
                             .size(theme.type_scale.micro)
@@ -4506,7 +4511,7 @@ impl GuiApp {
                         text.push_str(
                             &t!(
                                 "keyboard.hover.switch_line",
-                                kind = kind.label()
+                                kind = kind.label_localized()
                             )
                             .into_owned(),
                         );
@@ -5381,6 +5386,7 @@ mod canvas_tests {
     /// caps despite the SVG's uneven margins. Measured at zoom 1 on 65% and 75%.
     #[test]
     fn the_canvas_keeps_the_plate_padding_on_all_four_sides() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         for (name, model) in [
             ("65%", "Keyboard_67_beat65"),
             ("75%", "Keyboard_87_EPOMAKER_X87A_HE75Mag"),
@@ -5435,6 +5441,7 @@ mod canvas_tests {
 
     #[test]
     fn the_right_rail_takes_the_real_leftover_column_and_keeps_every_child_inside() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let page = paint_keymap_at(egui::vec2(1440.0, 960.0));
         let fit = page.layout_fit;
         let rail_width = fit.rail_right - fit.rail_left;
@@ -5521,6 +5528,7 @@ mod canvas_tests {
 
     #[test]
     fn magnetic_cap_numbers_stay_on_the_magnetic_editor_tab() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         use royuan_codec::magnetic::MagneticModel;
         let mut app = GuiApp::for_test();
         app.selection = Some(Selection::Demo);
@@ -5953,6 +5961,7 @@ mod canvas_tests {
 
     #[test]
     fn keyboard_nav_and_action_labels_are_portuguese_on_paint() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = keyboard_app();
         app.pages.keyboard.editor_tab = EditorTab::Custom;
         for (sub, pt, vendor) in [
@@ -5991,6 +6000,7 @@ mod canvas_tests {
 
     #[test]
     fn matrix_chips_name_the_transparent_state_and_never_end_in_a_lone_dash() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = keyboard_app();
         app.pages.keyboard.editor_tab = EditorTab::Advanced;
         let texts = paint_keyboard_texts(&mut app, egui::vec2(1440.0, 960.0));
@@ -6082,6 +6092,7 @@ mod canvas_tests {
 
     #[test]
     fn keyboard_rail_scrollbar_only_paints_when_the_content_overflows() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         // A configuração do rail não pode derivar para `AlwaysVisible`, como a
         // navegação à esquerda: ela é explícita na tela de teclado.
         let source = include_str!("keyboard.rs")
@@ -6278,6 +6289,7 @@ mod slot_menu_tests {
 
     #[test]
     fn the_page_selection_keeps_the_cursor_and_the_grid_in_step() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         app.pages.keyboard.layer = Some(LayerView::from_bytes(
             Source::Capture,
@@ -6507,6 +6519,7 @@ mod char_grid_tests {
 
     #[test]
     fn every_basic_character_label_stays_inside_its_cap() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let (texts, rects, fit) = paint_grid(egui::vec2(1440.0, 960.0));
         let caps = grid_caps(&rects, fit);
         let options = usage::CATALOG

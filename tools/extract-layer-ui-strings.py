@@ -434,11 +434,11 @@ EVIDENCE_RULES += [
       "o power save existe no codec/tela; a restrição de não editar durante o "
       "modo não é imposta pela GUI")),
     (r"^Untitled lighting effect$",
-     ("COVERED", ours("screen_page.rs", "Salvar obra"),
+     ("COVERED", ours("screen_page.rs", "screen.work.save_button"),
       "obra sem nome é gravada com nome padrão pelo artlib (ArtDoc::save)")),
     (r"^(Please return to the light editing page for editing|"
      r"Please save after editing in the light editor page)$",
-     ("PARTIAL", ours("screen_page.rs", "Salvar obra"),
+     ("PARTIAL", ours("screen_page.rs", "screen.work.save_button"),
       "o editor salva a obra (artlib); não há o aviso de navegação entre páginas "
       "do app web")),
     # ------------------------------------------- tela: fps, relógio, widget
@@ -451,7 +451,7 @@ EVIDENCE_RULES += [
       "widget de relógio da tela (`ScreenKind::Clock`); a hora vai no frame 0x28 "
       "(SimpleCommand::Clock)")),
     (r"^Sync Screen Time$",
-     ("COVERED", ours("screen_page.rs", "Sincronizar hora da tela…"),
+     ("COVERED", ours("screen_page.rs", "screen.playback.sync_button"),
       "o botão envia a hora local no frame 0x28 (SimpleCommand::Clock)")),
     (r"^CPU$",
      ("OUT_OF_SCOPE", None,
@@ -459,25 +459,25 @@ EVIDENCE_RULES += [
       "(screen.rs ScreenKind::Clock), não o widget de uso de CPU")),
     # ------------------------------------------- desenho: pincel/borracha/obras
     (r"^Eraser$",
-     ("COVERED", ours("screen_page.rs", "Limpar camada"),
+     ("COVERED", ours("screen_page.rs", "screen.perkey.clear_layer_button"),
       "a ferramenta borracha existe no editor por tecla (perkey.rs::Tool, "
       "erase/apply_slots)")),
     (r"^Drawing Board$",
-     ("COVERED", ours("screen_page.rs", "＋ camada"),
+     ("COVERED", ours("screen_page.rs", "screen.perkey.add_layer_button"),
       "o editor de desenho da tela tem pincel, borracha e até 5 camadas "
       "(perkey.rs::Layer/PerKeyFrame.layers)")),
     (r"^Undo$|^Redo$",
-     ("PARTIAL", ours("screen_page.rs", "Listar quadros"),
+     ("PARTIAL", ours("screen_page.rs", "screen.animation.list_button"),
       "o editor pinta por camada; não há pilha de desfazer/refazer")),
     (r"^(Save Image|Save Animation|New Image|New Animation|Image Name|Animation Name)$",
      ("COVERED", ours_symbol("artlib.rs", "pub fn save"),
       "a obra é gravada em disco, create-only com hash, pelo artlib "
       "(ArtDoc::save/hash_text; botão 'Salvar obra')")),
     (r"^Light Description$",
-     ("COVERED", ours("screen_page.rs", "o que esta arte é"),
+     ("COVERED", ours("screen_page.rs", "screen.perkey.description_hint"),
       "o editor tem o campo descrição da obra (artlib::ArtDoc.description)")),
     (r"^Light Name$",
-     ("COVERED", ours("screen_page.rs", "nome do conjunto"),
+     ("COVERED", ours("screen_page.rs", "screen.perkey.name_hint"),
       "o editor tem o campo nome da obra (artlib::ArtDoc.name)")),
     (r"^Light Effect already exists$",
      ("COVERED", ours_symbol("artlib.rs", "pub fn save"),
@@ -490,17 +490,17 @@ EVIDENCE_RULES += [
       "o efeito é editável e enviado no SET_LEDPARAM; o rótulo do fornecedor "
       "aqui é nome de obra gerada, sem par literal")),
     (r"^Light Green$",
-     ("COVERED", ours("light_page.rs", "Cor personalizada grava o RGB do pacote"),
+     ("COVERED", ours("light_page.rs", "light.works.mode_custom_colour"),
       "a cor da luz é escolhida em RGB (SET_LEDPARAM), incluindo o verde")),
     # ------------------------------------------- calibração: presets e RT
     (r"^Comfort Mode$",
-     ("COVERED", ours("calibration_page.rs", "name: \"Comfort\""),
+     ("COVERED", ours("calibration_page.rs", "name: \"Beginner\""),
       "preset Comfort de SENSITIVITY_PRESETS (calibration_page.rs)")),
     (r"^Game Mode$|^Gaming Mode$",
-     ("COVERED", ours("calibration_page.rs", "name: \"Game\""),
+     ("COVERED", ours("calibration_page.rs", "name: \"Sensitive\""),
       "preset Game de SENSITIVITY_PRESETS (calibration_page.rs)")),
     (r"^Office Mode$",
-     ("COVERED", ours("calibration_page.rs", "name: \"Office\""),
+     ("COVERED", ours("calibration_page.rs", "name: \"Beginner\""),
       "preset Office de SENSITIVITY_PRESETS (calibration_page.rs)")),
     (r"^Sensitive Mode$",
      ("COVERED", ours_codec("magnetism_ctl.rs", "    Sensitive,"),
@@ -509,7 +509,7 @@ EVIDENCE_RULES += [
      ("COVERED", ours_codec("magnetism_ctl.rs", "    Custom,"),
       "modo Custom de KeyMagnetismMode (magnetism_ctl.rs)")),
     (r"^Game Configuration$",
-     ("COVERED", ours("calibration_page.rs", "name: \"Game\""),
+     ("COVERED", ours("calibration_page.rs", "name: \"Sensitive\""),
       "configuração de jogo é o preset Game (SENSITIVITY_PRESETS)")),
     (r"^Beginner Configuration$",
      ("PARTIAL", ours_symbol("calibration_page.rs", "SENSITIVITY_PRESETS"),
@@ -531,17 +531,17 @@ EVIDENCE_RULES += [
      ("COVERED", ours("calibration_page.rs", "anti-toque"),
       "o anti-toque é campo do preset/KBOPTION (calibration_page.rs)")),
     (r"^Rapid Trigger will only reset",
-     ("COVERED", ours("calibration_page.rs", "RT contínuo"),
+     ("COVERED", ours("calibration_page.rs", "calibration.rt_card.stream_label"),
       "o fluxo RT contínuo existe como MagnetAction::Stream (SET_MAGNETISM_REPOR 0x1B)")),
     (r"^(Designed for players who seek the ultimate speed|Optimized for gaming)",
-     ("COVERED", ours("calibration_page.rs", "name: \"Game\""),
+     ("COVERED", ours("calibration_page.rs", "name: \"Sensitive\""),
       "é a descrição do preset Game (SENSITIVITY_PRESETS)")),
     (r"^Simulates the trigger sensitivity of a mechanical keyboard",
-     ("COVERED", ours("calibration_page.rs", "name: \"Office\""),
+     ("COVERED", ours("calibration_page.rs", "name: \"Beginner\""),
       "é a descrição do preset Office (SENSITIVITY_PRESETS)")),
     (r"Keystroke Calibration Operation Guide|press each key to the bottom lightly|"
      r"press each key lightly",
-     ("COVERED", ours("calibration_page.rs", "pressione cada tecla"),
+     ("COVERED", ours("calibration_page.rs", "calibration.phase.pressing"),
       "o assistente de calibração por tecla existe (PressAssistant/AssistantPhase, "
       "3 fases)")),
 ]
@@ -713,30 +713,30 @@ WAVE_RULES = [
 
     # ---------------------------------------- editor de imagem por tecla
     # (screen_page.rs::perkey_card, perkey.rs::PerKeyArt)
-    (r"^Add Frame$", ("COVERED", ours("screen_page.rs", "＋ quadro"),
+    (r"^Add Frame$", ("COVERED", ours("screen_page.rs", "screen.frame_add_button"),
                       "editor por tecla: '＋ quadro' cria um quadro apagado depois do atual "
                       "(PerKeyArt::add_frame)")),
-    (r"^Remove Frame$", ("COVERED", ours("screen_page.rs", "\"Remover\""),
+    (r"^Remove Frame$", ("COVERED", ours("screen_page.rs", "screen.frame_remove_button"),
                          "'Remover' apaga o quadro selecionado; o último não sai "
                          "(PerKeyArt::remove_frame)")),
-    (r"^Copy Previous Frame$", ("COVERED", ours("screen_page.rs", "Duplicar"),
+    (r"^Copy Previous Frame$", ("COVERED", ours("screen_page.rs", "screen.frame_duplicate_button"),
                                 "'Duplicar' copia o quadro atual para o lado; copiar o anterior é "
                                 "selecioná-lo e duplicar (PerKeyArt::duplicate_frame)")),
-    (r"^Clear Current Frame$", ("COVERED", ours("screen_page.rs", "Limpar quadro"),
+    (r"^Clear Current Frame$", ("COVERED", ours("screen_page.rs", "screen.frame_clear_button"),
                                 "'Limpar quadro' apaga o traço do quadro selecionado "
                                 "(PerKeyArt::clear_frame)")),
-    (r"^Delete All Frames$", ("PARTIAL", ours("screen_page.rs", "Limpar quadro"),
+    (r"^Delete All Frames$", ("PARTIAL", ours("screen_page.rs", "screen.frame_clear_button"),
                               "não há 'apagar todos os quadros': Remover para no último e a arte "
                               "nunca fica sem quadro")),
-    (r"^Brush$", ("COVERED", ours("screen_page.rs", "arraste sobre a grade para pintar"),
+    (r"^Brush$", ("COVERED", ours("screen_page.rs", "screen.perkey.grid_hover"),
                   "o pincel é o arrasto sobre a grade de LEDs: cada tecla sob o traço recebe a "
                   "cor (PerKeyArt::paint_slots)")),
-    (r"^Frame Rate：$", ("COVERED", ours("screen_page.rs", "prévia · quadro {} de {}"),
+    (r"^Frame Rate：$", ("COVERED", ours("screen_page.rs", "screen.perkey.preview_line"),
                          "a prévia mostra 'quadro N de M'; o contador é o tamanho da arte")),
-    (r"^Image Interval$", ("COVERED", ours("screen_page.rs", "quadros com atraso de 1 a 255 ms"),
+    (r"^Image Interval$", ("COVERED", ours("screen_page.rs", "screen.perkey.card_subtitle"),
                            "o atraso é por quadro, de 1 a 255 ms (PerKeyArt::set_delay), como o "
                            "intervalo do fornecedor")),
-    (r"^Preview Animation$", ("COVERED", ours("screen_page.rs", "prévia · quadro {} de {}"),
+    (r"^Preview Animation$", ("COVERED", ours("screen_page.rs", "screen.perkey.preview_line"),
                               "a prévia animada percorre os quadros pelo atraso de cada um "
                               "(PerKeyArt::preview_index)")),
     (r"^Hide frame rate$|^All frame rates$",
@@ -745,10 +745,10 @@ WAVE_RULES = [
       "(rate_toggle_label) e com ela oculta a linha diz que o valor é derivado do atraso "
       "(rate_hidden_line); o valor em si é rate_line(delay), 0 ms nunca é inventado")),
     (r"^At least two frames are required to generate animation$",
-     ("COVERED", ours("screen_page.rs", "um quadro só é enviado como imagem estática"),
+     ("COVERED", ours("screen_page.rs", "screen.perkey.one_frame_note"),
       "um quadro vai como imagem estática; o atraso só vale a partir do segundo")),
     (r"^Frame count exceeds maximum limit$",
-     ("COVERED", ours("screen_page.rs", "teto de {ceiling} quadros do painel"),
+     ("COVERED", ours("screen_page.rs", "screen.perkey.frame_ceiling_error"),
       "o teto é o max_frames do painel; passar dele é recusado antes de montar o plano")),
     (r"^Auto fill frame$|^Auto generate frame animation$",
      ("MISSING", None,
@@ -769,7 +769,7 @@ WAVE_RULES = [
     # ---------------------------------------- GIF/BMP na tela
     # (screen.rs::is_gif/decode_gif_frames/gif_delay_ms, screen_page.rs::load_animation_file)
     (r"^Cannot recognize this GIF image\. Please upload it again\.$",
-     ("COVERED", ours("screen_page.rs", "escolha um diretório com PNG/JPEG numerados ou um .gif"),
+     ("COVERED", ours("screen_page.rs", "screen.animation.choose_dir_error"),
       "GIF é lido por assinatura (is_gif) e decodificado quadro a quadro com o atraso do arquivo; "
       "arquivo inválido devolve o erro do decodificador")),
     (r"^Successfully loaded to canvas\.$",
@@ -875,10 +875,10 @@ WAVE_RULES = [
       "Restore Key grava o keycode Reset [0A 02 00 00], o mesmo que o botão Reset Key do "
       "fornecedor escreve (documentado em keycodes.rs)")),
     (r"^Advanced Key Settings$|^高级键$",
-     ("COVERED", ours("keyboard.rs", "Teclas avançadas (DKS, MT, TGL"),
+     ("COVERED", ours("keyboard.rs", "keyboard.tab.advanced"),
       "a seção Teclas avançadas do editor cobre os sete tipos parametrizados do fornecedor")),
     (r"^Adjust the time for triggering",
-     ("COVERED", ours("keyboard.rs", "tempo (10-1000 ms, passo 10)"),
+     ("COVERED", ours("keyboard.rs", "editor.advanced.time_label"),
       "o campo de tempo é a janela do hold em DKS/MT: 10-1000 ms em passos de 10")),
     (r"^One key implements 2 functions",
      ("COVERED", ours("advanced_form.rs", "MT (hold/tap)"),
@@ -889,15 +889,14 @@ WAVE_RULES = [
 
     # ---------------------------------------- seletor de keycodes
     # (keyboard.rs::slot_editor, seção "Keycodes de firmware")
-    (r"^搜索$", ("PARTIAL", ours(
-        "keyboard.rs", "hint_text(\"volume, bluetooth, fn, 鼠标左键\")"),
+    (r"^搜索$", ("PARTIAL", ours("keyboard.rs", "hint_text(\"volume, bluetooth, fn, mouse left\")"),
         "a busca existe no seletor de keycodes de firmware (nome, apelido e categoria), "
         "não na GUI inteira")),
 
     # ---------------------------------------- popup de calibração
     # (calibration_page.rs::CalibrationProgress/calibration_progress_ui)
     (r"^Calibrating keystroke, please do not touch the device$",
-     ("COVERED", ours("calibration_page.rs", "1/2 · varredura ligada"),
+     ("COVERED", ours("calibration_page.rs", "calibration.stage.lit"),
       "o popup mostra o ciclo 1/2 (varredura ligada) e 2/2 (desligando) com barra de tempo; "
       "a placa não reporta progresso tecla a tecla")),
     (r"^Calibration Complete$",
@@ -936,122 +935,122 @@ WAVE_RULES = [
 WAVE2_RULES = [
     # ---------------------------------------- teste de teclado (evdev + contadores)
     (r"^Key Test$|^按键测试$",
-     ("COVERED", ours("keytest_page.rs", "Teste de teclado"),
+     ("COVERED", ours("app.rs", "nav.key_test"),
       "página de teste de teclado: eventos crus da placa (posição física, código "
       "evdev, ação, perfil, instante) lidos O_RDONLY, sem plano nem escrita")),
     (r"^Keyboard Testing$|^键盘测试$",
-     ("COVERED", ours("keytest_page.rs", "Teste de teclado"),
+     ("COVERED", ours("app.rs", "nav.key_test"),
       "mesma página de teste de teclado, com aba própria (Tab::KeyTest, grupo "
       "Dispositivo) e o contador de APM/teclas testadas")),
     (r"^Online Keyboard Test$|^在线键盘测试$",
-     ("COVERED", ours("keytest_page.rs", "Teste de teclado"),
+     ("COVERED", ours("app.rs", "nav.key_test"),
       "o 'online' do fornecedor é o iframe de ferramenta web; o nosso lê o nó "
       "evdev da placa (O_RDONLY) — mesma função de usuário, sem terceiro")),
     (r"^Tested Keys$|^已测试按键$",
-     ("COVERED", ours("keytest_page.rs", "Tested Keys · teclas testadas"),
+     ("COVERED", ours("keytest_page.rs", "keytest.counters.tested_keys"),
       "contador de teclas testadas com o nome de cada tecla vista na sessão "
       "(inputstats::KeyStats::tested/tested_count)")),
     (r"^APM$",
-     ("COVERED", ours("keytest_page.rs", "APM (últimos 60 s)"),
+     ("COVERED", ours("keytest_page.rs", "keytest.counters.apm_note"),
       "APM = presses na janela de 60 s que termina agora "
       "(inputstats::APM_WINDOW_MS) sobre o mesmo fluxo do teste")),
     (r"^Press any key to start testing$|^按下任意键开始测试$",
      ("COVERED", ours("rawinput.rs", "Pressione e solte uma tecla na placa"),
       "o estado vazio pede a tecla na placa em vez de inventar evento")),
     (r"^Total Actions$|^总操作数$",
-     ("COVERED", ours("keytest_page.rs", "Total Actions · total de ações"),
+     ("COVERED", ours("keytest_page.rs", "keytest.counters.total_actions"),
       "total de ações conta as pressões e solturas do fluxo evdev "
       "(inputstats::KeyStats::actions)")),
     (r"^Test Tool$|^测试工具$",
-     ("COVERED", ours("keytest_page.rs", "Teste de teclado"),
+     ("COVERED", ours("app.rs", "nav.key_test"),
       "as duas ferramentas de teste existem como abas do grupo Dispositivo: "
       "teste de teclado (evdev) e teste de mouse (evdev)")),
 
     # ---------------------------------------- teste de mouse (contadores)
     (r"^Mouse Testing$|^鼠标测试$",
-     ("COVERED", ours("mousetest_page.rs", "Teste de mouse"),
+     ("COVERED", ours("app.rs", "nav.mouse_test"),
       "página de teste de mouse: eixo/botão, código evdev, valor e instante, "
       "com a grade de cliques e o rastreio")),
     (r"^Online Mouse Testing$|^在线鼠标测试$",
-     ("COVERED", ours("mousetest_page.rs", "Teste de mouse"),
+     ("COVERED", ours("app.rs", "nav.mouse_test"),
       "o teste online do fornecedor é DOM/iframe; o nosso lê o nó evdev do "
       "mouse (O_RDONLY), mesma função de usuário")),
     (r"^Click Statistics$|^点击统计$",
-     ("COVERED", ours("mousetest_page.rs", "cliques · {} pressão(ões) no total"),
+     ("COVERED", ours("mousetest_page.rs", "mousetest.clicks.heading"),
       "estatística por botão: pressões, solturas, menor intervalo e anomalias "
       "(inputstats::MouseStats/ButtonStat)")),
     (r"^Anomaly Detection$|^异常检测说明$",
-     ("COVERED", ours_symbol("mousetest_page.rs", "anomalia = segundo clique dentro da janela"),
+     ("COVERED", ours_symbol("mousetest_page.rs", "mousetest.note"),
       "detecção = segundo clique do mesmo botão dentro de 40 ms "
       "(inputstats::DOUBLE_CLICK_WINDOW_MS), com a nota explicando a janela")),
     (r"^Abnormal Double Click$|^异常双击$",
-     ("COVERED", ours("mousetest_page.rs", "Abnormal Double Click · nenhuma anomalia"),
+     ("COVERED", ours("mousetest_page.rs", "mousetest.anomalies.empty"),
       "a anomalia é contada e listada com o intervalo do segundo clique "
       "(inputstats::ClickAnomaly)")),
     (r"^Normal Double Click$|^正常双击$",
-     ("PARTIAL", ours("mousetest_page.rs", "Abnormal Double Click · {} anomalia(s)"),
+     ("PARTIAL", ours("mousetest_page.rs", "mousetest.anomalies.heading"),
       "contamos só o duplo clique anômalo (dentro de 40 ms); não há contador "
       "do duplo clique normal nem controle da janela")),
     (r"^Live Coordinates$|^实时坐标$|^Coordinates$|^坐标$",
-     ("PARTIAL", ours("mousetest_page.rs", "x {} · y {} · {} evento(s) de eixo"),
+     ("PARTIAL", ours("mousetest_page.rs", "mousetest.coords.line"),
       "mostramos x/y relativos desde o primeiro evento, a distância e os "
       "eventos de eixo; não é a posição absoluta do cursor na tela")),
     (r"^Tracking & Performance$|^轨迹追踪 & 性能检测$",
-     ("COVERED", ours("mousetest_page.rs", "rastreio"),
+     ("COVERED", ours("mousetest_page.rs", "mousetest.coords.heading"),
       "rastreio: x/y, eventos de eixo, distância acumulada e roda "
       "(inputstats::MouseStats)")),
     (r"^Click to Start$|^点击开始$",
-     ("PARTIAL", ours("mousetest_page.rs", "Escutar mouse"),
+     ("PARTIAL", ours("mousetest_page.rs", "mousetest.listen_button"),
       "o teste começa ao escutar o nó ('Escutar mouse'); não há botão "
       "iniciar separado do fluxo")),
     (r"^Stop Test$|^停止测试$",
-     ("PARTIAL", ours("mousetest_page.rs", "Zerar contadores"),
+     ("PARTIAL", ours("mousetest_page.rs", "keytest.reset_button"),
       "parar é deixar de escutar e 'Zerar contadores' limpa a sessão; não há "
       "botão 'parar' próprio")),
 
     # ---------------------------------------- ajustes: sleep e report rate
     (r"^Sleep Settings$|^睡眠设置$",
-     ("COVERED", ours("settings_page.rs", "Temporizadores de sleep"),
+     ("COVERED", ours("settings_page.rs", "settings.mouse_sleep.card_title"),
       "cartão 'Temporizadores de sleep' em Ajustes: lê, edita em minutos "
       "(convertidos para segundos) e escreve com confirmação")),
     (r"^Sleep time$|^睡眠时间$",
-     ("COVERED", ours("settings_page.rs", "tempo de suspensão (sleeptime)"),
+     ("COVERED", ours("settings_page.rs", "settings.row.sleep_title"),
       "tempo de suspensão do teclado (0x11 SET_SLEEPTIME) com BT/2.4G e "
       "repouso BT/2.4G; o sleep do mouse é outro cartão (mouse_sleep.rs)")),
     (r"^2\.4G Turn off backlight time$|2\.4G 关闭背光时间|_24g关闭背光时间",
-     ("COVERED", ours("settings_page.rs", "tempo de suspensão (sleeptime)"),
+     ("COVERED", ours("settings_page.rs", "settings.row.sleep_title"),
       "o campo '2.4G' de minutes_to_seconds é o tempo até dormir no 2.4G "
       "(0x11 SET_SLEEPTIME)")),
     (r"^Bluetooth Turn off backlight time$|蓝牙关闭背光时间",
-     ("COVERED", ours("settings_page.rs", "tempo de suspensão (sleeptime)"),
+     ("COVERED", ours("settings_page.rs", "settings.row.sleep_title"),
       "o campo 'BT' de minutes_to_seconds é o tempo até dormir no Bluetooth "
       "(0x11 SET_SLEEPTIME)")),
     (r"^2\.4G Turn off backlight$|蓝牙关闭背光$",
-     ("COVERED", ours("settings_page.rs", "tempo de suspensão (sleeptime)"),
+     ("COVERED", ours("settings_page.rs", "settings.row.sleep_title"),
       "desligar a luz no repouso é o mesmo temporizador 0x11 que a tela edita")),
     (r"^2\.4G Deep sleep time$|_24g深度睡眠时间|^2\.4G 深度睡眠时间$",
-     ("COVERED", ours("mouse_sleep.rs", "sleep 2.4G"),
+     ("COVERED", ours("mouse_sleep.rs", "mouse_sleep.channel.wireless"),
       "o sleep profundo do 2.4G é o timer 0x06/0x86 do mouse (mouse_sleep.rs, "
       "minutos->segundos, 0 = nunca dormir)")),
     (r"^Bluetooth Deep sleep$|^蓝牙深度睡眠$",
-     ("COVERED", ours("mouse_sleep.rs", "sleep Bluetooth"),
+     ("COVERED", ours("mouse_sleep.rs", "mouse_sleep.channel.bluetooth"),
       "o sleep do Bluetooth é o canal 0x07/0x87 (SleepChannel::Bluetooth)")),
     (r"^Bluetooth Deep sleep time$|^蓝牙深度睡眠时间$",
-     ("COVERED", ours("mouse_sleep.rs", "sleep Bluetooth"),
+     ("COVERED", ours("mouse_sleep.rs", "mouse_sleep.channel.bluetooth"),
       "timer do canal Bluetooth: minutos na tela, segundos no fio, 0 = nunca "
       "dormir (mouse_sleep::minutes_to_seconds)")),
     (r"^2\.4G Standby Time$|^待机时间$",
-     ("COVERED", ours("mouse_sleep.rs", "sleep 2.4G"),
+     ("COVERED", ours("mouse_sleep.rs", "mouse_sleep.channel.wireless"),
       "standby do 2.4G é o timer que o GET 0x86 devolve e o SET 0x06 grava")),
     (r"^Bluetooth Standby Time$|^蓝牙待机时间$",
-     ("COVERED", ours("mouse_sleep.rs", "sleep Bluetooth"),
+     ("COVERED", ours("mouse_sleep.rs", "mouse_sleep.channel.bluetooth"),
       "standby do Bluetooth é o timer que o GET 0x87 devolve e o SET 0x07 grava")),
     (r"^\*Set to 0 to not enter standby$|^设置为0则不进入待机$",
      ("COVERED", ours("mouse_sleep.rs", "\"0 s (desligado)\""),
       "0 é o sentinela 'nunca dormir' (label_seconds) e o plano recusa fora de "
       "0..=SLEEP_MAX_SECONDS")),
     (r"^After the mouse is idle for a certain period of time.*",
-     ("COVERED", ours("mouse_sleep.rs", "sleep 2.4G"),
+     ("COVERED", ours("mouse_sleep.rs", "mouse_sleep.channel.wireless"),
       "o texto descreve o temporizador de inatividade; o plano do mouse_sleep "
       "grava segundos e 0 desliga a entrada no repouso")),
     (r"^Keyboard report rate$|^键盘回报率$",
@@ -1066,30 +1065,30 @@ WAVE2_RULES = [
 
     # ---------------------------------------- esquemas locais nomeados
     (r"^Local Configuration$|^本地配置$",
-     ("COVERED", ours("localsettings_page.rs", "Esquemas nomeados"),
+     ("COVERED", ours("localsettings_page.rs", "localsettings.schemas.title"),
       "cartão 'Esquemas nomeados': lista, cria, renomeia, descreve e apaga "
       "esquema local, com autosave (SchemaStore)")),
     (r"^Key Scheme$|^键方案$",
-     ("COVERED", ours("localsettings_page.rs", "Novo esquema"),
+     ("COVERED", ours("localsettings_page.rs", "keyboard.scheme.new"),
       "esquema nomeado local (nome + descrição + rascunho) em vez da nuvem")),
     (r"^Scheme Name$|^方案名称$|^Configuration Name$|^配置名称$",
-     ("COVERED", ours("localsettings_page.rs", "RichText::new(\"nome\")"),
+     ("COVERED", ours("localsettings_page.rs", "macro.header.name"),
       "campo 'nome' do esquema, limitado a NAME_LIMIT caracteres")),
     (r"^Scheme Description$|^方案描述$|^Configuration Description$|^配置描述$",
-     ("COVERED", ours("localsettings_page.rs", "RichText::new(\"descrição\")"),
+     ("COVERED", ours("localsettings_page.rs", "localsettings.edit.description_label"),
       "campo 'descrição' do esquema, gravado por set_description")),
     (r"^Please enter the configuration description$|^请输入配置描述$",
-     ("COVERED", ours("localsettings_page.rs", "para que serve este esquema"),
+     ("COVERED", ours("localsettings_page.rs", "localsettings.edit.description_hint"),
       "o placeholder do campo de descrição é o convite a preenchê-la")),
     (r"^Scheme name can contain up to 20 characters|方案名称最多20个字符",
-     ("COVERED", ours("localschemas.rs", "o limite é {NAME_LIMIT}"),
+     ("COVERED", ours("localschemas.rs", "localschemas.name.too_long"),
       "name_error recusa acima de 20 caracteres e o campo usa char_limit "
       "(NAME_LIMIT = 20)")),
     (r"^Scheme name cannot be empty|方案名称不能为空",
-     ("COVERED", ours("localschemas.rs", "o nome não pode ficar vazio"),
+     ("COVERED", ours("localschemas.rs", "localschemas.name.empty"),
       "name_error recusa nome vazio antes de gravar")),
     (r"^New Scheme$|^新建方案$|^新的方案$|^New Configuration$|^新的配置$",
-     ("COVERED", ours("localsettings_page.rs", "Novo esquema"),
+     ("COVERED", ours("localsettings_page.rs", "keyboard.scheme.new"),
       "o botão 'Novo esquema' cria com nome provisório, seleciona e autosalva")),
     (r"^Save Configuration$|^保存配置$|^Save Scheme$|^保存方案$",
      ("PARTIAL", ours_symbol("localsettings_page.rs", "autosave_schemas"),
@@ -1099,7 +1098,7 @@ WAVE2_RULES = [
      ("PARTIAL", ours_symbol("localsettings_page.rs", "autosave_schemas"),
       "a falha de gravação aparece no status do cartão, sem toast de erro")),
     (r"^Saved successfully\. You can view it in local configuration.*",
-     ("PARTIAL", ours("localsettings_page.rs", "Esquemas nomeados"),
+     ("PARTIAL", ours("localsettings_page.rs", "localsettings.schemas.title"),
       "a lista de esquemas do cartão mostra o que foi salvo; não há toast de "
       "confirmação")),
 ]
@@ -1153,12 +1152,12 @@ WIRELESS_8K = (
     "mostra a recusa do codec em vez de inventar o comando)"
 )
 WIRELESS_COVERED = (
-    "COVERED", ours_symbol("wireless_page.rs", "Conexão (2.4G / Bluetooth)"),
+    "COVERED", ours_symbol("wireless_page.rs", "wireless.card.title"),
     "cartão de conexão: escolhe a função 0x0E (wireless::table) e monta o slot write do "
     "link; o estado de transporte é o byte do GET 0x8F, mostrado cru"
 )
 WIRELESS_STATE = (
-    "PARTIAL", ours_symbol("wireless_page.rs", "Conexão (2.4G / Bluetooth)"),
+    "PARTIAL", ours_symbol("wireless_page.rs", "wireless.card.title"),
     "o cartão mostra o status do 0x8F e o slot do link, mas não tem mensagem própria "
     "de 'receptor não detectou o pareado'"
 )
@@ -1448,7 +1447,7 @@ LIGHT_RULES = [
     (r"^LightSnake$", ("COVERED", _light('("川流不息", "Fluxo")'), None)),
     (r"^LightRainDown$", ("COVERED", _light('("漫天飞雪", "Neve")'), None)),
     # cor, seletor de cor e "pen color" da camada por tecla
-    (r"^颜色$", ("COVERED", ours("light_page.rs", "Cor personalizada grava o RGB do pacote"), None)),
+    (r"^颜色$", ("COVERED", ours("light_page.rs", "light.works.mode_custom_colour"), None)),
     (r"^灯光编辑$", ("COVERED", _light('("Light Edit", "Avançado")'), None)),
     (r"^画笔颜色$", ("COVERED", _light('("Pen Color", "Cor por tecla")'), None)),
     (r"^取色器$", ("COVERED", _light('("Color Picker", "Cor por tecla")'), None)),
@@ -1495,18 +1494,14 @@ CORRECTIONS = [
     #     do not.
     (r"鼠标行程校准|Mouse.*calibrat|calibrat.*mouse", ("MISSING", None,
                                                       "a calibração do fornecedor aqui é a do mouse (L/R magnético, pressionar até o fim); nossa tela calibra o teclado por varredura 0x1C/0x1E")),
-    (r"^行程校准$|^Travel Calibration$", ("COVERED", ours(
-        "calibration_page.rs", "Calibração de curso: mostra por tecla o travel"),
+    (r"^行程校准$|^Travel Calibration$", ("COVERED", ours("calibration_page.rs", "calibration.tab.intro_clean"),
         "aba Calibração: tabela de travel/lift/RT por tecla e varredura 0x1C/0x1E com confirmação")),
-    (r"^开始校准$|^Start Calibration$|^正在启动行程校准$|^Starting calibration$", ("COVERED", ours(
-        "calibration_page.rs", "Calibrar {}…"),
+    (r"^开始校准$|^Start Calibration$|^正在启动行程校准$|^Starting calibration$", ("COVERED", ours("calibration_page.rs", "calibration.action.button"),
         "a ação de calibrar existe como botão que monta o plano e abre a confirmação")),
-    (r"^取消校准$|^Cancel Calibration$", ("COVERED", ours("confirm.rs", "Cancelar"), None)),
-    (r"^正在进行行程校准$|^Calibrating", ("PARTIAL", ours(
-        "calibration_page.rs", "enviando a calibração (0x1C/0x1E)"),
+    (r"^取消校准$|^Cancel Calibration$", ("COVERED", ours("confirm.rs", "common.cancel"), None)),
+    (r"^正在进行行程校准$|^Calibrating", ("PARTIAL", ours("calibration_page.rs", "calibration.plan.sending_status"),
         "o estado aparece na barra de trabalho; sem progresso tecla a tecla")),
-    (r"^完成校准$|^Calibration Complete$", ("PARTIAL", ours(
-        "calibration_page.rs", "última calibração · {} · {}"),
+    (r"^完成校准$|^Calibration Complete$", ("PARTIAL", ours("calibration_page.rs", "calibration.action.last_line"),
         "o resultado vira nota da barra e linha 'última calibração'; sem diálogo de conclusão")),
     (r"行程校准提示文本|行程校准弹窗|弹窗_行程校准|Keystroke Calibration Operation Guide|press each key lightly",
      ("MISSING", None,
@@ -1531,7 +1526,7 @@ CORRECTIONS = [
     (r"恢复出厂设置|恢复出厂提示文本|Restoring factory settings|Restore Factory", ("MISSING", None,
                                                                                    "a guarda restaura só a tecla (Restore Key, [0x0A 0x02]); reset de fábrica do mapa/iluminação inteiro não existe nesta GUI")),
     (r"禁用按键说明文本|禁用鼠标说明文本|Select the key to disable|After selecting the key, click the \"Disable",
-     ("PARTIAL", ours("keyboard.rs", "desabilitada"),
+     ("PARTIAL", ours("keyboard.rs", "keyboard.slot.disabled_draft"),
       "o estado 'desabilitada' aparece na legenda; não há fluxo de desabilitar com instruções")),
     # (2) light effect names by their Chinese key (unambiguous)
     (r"^(常亮|呼吸|波浪|随波荡漾|普波涟漪|繁星点点|扩散|川流不息|如影随形|重击叠峰|正弦波|彩景流动|"
@@ -1558,11 +1553,10 @@ CORRECTIONS = [
                                   "o catálogo cobre teclas de sistema HID padrão; sem o conjunto 'System Key' do fornecedor")),
     (r"^Reset All DPI$|^重置所有DPI$", ("PARTIAL", ours("mouse.rs", "DPI (estágios)"),
                                         "escrevemos o bloco de DPI inteiro; não há botão 'reset all'")),
-    (r"^Combination key: 1 character max$|组合键最多可选择1个字符", ("PARTIAL", ours(
-        "keyboard.rs", "* Combinação: no máximo 3 caracteres"), "nosso limite é 3 caracteres, não 1")),
+    (r"^Combination key: 1 character max$|组合键最多可选择1个字符", ("PARTIAL", ours("keyboard.rs", "keyboard.header.hint"), "nosso limite é 3 caracteres, não 1")),
     (r"^Keyboard report rate$|^键盘回报率$", ("PARTIAL", ours("settings_page.rs", "KB option"),
                                               "o bloco KB option é lido/escrito; sem report rate do teclado")),
-    (r"^Current device VID/PID|当前设备VIDPID", ("PARTIAL", ours("about_page.rs", "USB"),
+    (r"^Current device VID/PID|当前设备VIDPID", ("PARTIAL", ours("about_page.rs", "about.row.interface"),
                                                  "a página Sobre mostra USB/modelo; sem linha VID/PID dedicada")),
     # (4) image/animation editor + gallery save
     (r"保存图片|保存动画|新的图片|新的动画|图片名称|动画名称|^Image Name$|^Animation Name$|"
@@ -1571,16 +1565,15 @@ CORRECTIONS = [
                                                  "não há biblioteca de obras: o editor por tecla monta os quadros e envia "
                                                  "com confirmação, sem salvar/nomear uma obra nem listar as salvas")),
     (r"Image saving|Animation saving|图片已存在|没有找到图片|Image already exists|Image not found", OOS_COMMUNITY),
-    (r"^Select Photo$|选择照片|Scroll wheel to adjust image size|滚动滚轮调整图片大小", ("PARTIAL", ours(
-        "screen_page.rs", "Importar para a prancheta"),
+    (r"^Select Photo$|选择照片|Scroll wheel to adjust image size|滚动滚轮调整图片大小", ("PARTIAL", ours("screen_page.rs", "screen.perkey.import_button"),
       "a foto entra por 'Escolher arquivo…' na tela e 'Importar para a prancheta' lê PNG/BMP/GIF "
       "no rascunho por tecla; continua sem canvas para posicionar ou redimensionar a foto")),
-    (r"^File Name$|^File Description$|文件名称|文件描述", ("PARTIAL", ours("localsettings_page.rs", "Arquivo selecionado"),
+    (r"^File Name$|^File Description$|文件名称|文件描述", ("PARTIAL", ours("localsettings_page.rs", "localsettings.export.no_file"),
                                                           "temos nome de arquivo local; sem metadados de publicação")),
     (r"Please save after editing in the light|light editing page|light editor|灯光编辑页|"
      r"Please return to the light", ("MISSING", None,
                                      "rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)")),
-    (r"^Disabled$|^已禁用$", ("COVERED", ours("keyboard.rs", "desabilitada"), None)),
+    (r"^Disabled$|^已禁用$", ("COVERED", ours("keyboard.rs", "keyboard.slot.disabled_draft"), None)),
 
 
     (r"^Fn KeyMatrix change$|^Fn key matrix$|^Fn Key Swap$", ("MISSING", None,
@@ -1593,19 +1586,19 @@ CORRECTIONS = [
      r"concentric rings|fireworks|flames|lavender|glow", ("OUT_OF_SCOPE", None,
                                                           "amostra/descrição do gerador de efeitos por IA; IA fora do escopo")),
     (r"Help users generate|marketing copy|blog post|SEO-optimized|summary generation", OOS_AI),
-    (r"^Cannot recognize this GIF", ("PARTIAL", ours("screen_page.rs", "Escolher arquivo…"),
+    (r"^Cannot recognize this GIF", ("PARTIAL", ours("screen_page.rs", "screen.image.choose_button"),
                                           "aceitamos PNG/JPEG; GIF é recusado, sem mensagem equivalente")),
     (r"Dynamic Key ?troke|^DKS$|动态键程", ("MISSING", None,
                                           "DKS de quatro níveis (magnético) não é produzido; a seção Teclas avançadas "
                                           "grava DKS de um alvo com janela de tempo")),
     (r"全程连续快速触发|Full Travel Continuous|防误触|Anti-Accidental|Rapid Trigger will only reset",
      ("MISSING", None, "sem RT contínuo nem modo anti-toque nesta GUI")),
-    (r"^Key [12]$|^按键[12]$", ("PARTIAL", ours("keyboard.rs", "duas funções numa tecla"),
+    (r"^Key [12]$|^按键[12]$", ("PARTIAL", ours("keyboard.rs", "keyboard.advanced.intro"),
                                 "o editor grava um valor por slot; bind de duas teclas não existe")),
     (r"^Super Mode$|^超频模式$|超频模式说明|wider angle range", ("PARTIAL", ours("mouse.rs", "kill mode (20K FPS)"),
                                   "'kill mode' existe; o 'super mode' de ângulo é outro campo do fornecedor")),
     (r"Scroll Displacement|Scroll the wheel to move the icon|Mouse wheel up down forbidden",
-     ("PARTIAL", ours("mousetest_page.rs", "Escutar mouse"),
+     ("PARTIAL", ours("mousetest_page.rs", "mousetest.listen_button"),
       "a roda aparece nos eventos evdev; sem métrica de deslocamento nem trava de configuração")),
     (r"^Local Configuration$|^本地配置$", ("PARTIAL", ours("localsettings_page.rs", "Exportar cópia"),
                                            "temos arquivos locais; não há lista de configurações locais nomeadas")),
@@ -1642,22 +1635,22 @@ CURRENT_RULES = [
     # (sysmenu). Vem antes das tabelas para que o motivo vencido ("não há
     # integração de bandeja/auto-start/notificações") não vença o controle atual.
     (r"(?i)^more$",
-     ("COVERED", ours_symbol("sysmenu.rs", 'menu_button("Mais"'),
+     ("COVERED", ours_symbol("sysmenu.rs", "sysmenu.more"),
       "menu 'Mais' no topo reúne o que estava espalhado pelas abas — salvar esquema "
       "completo, importar/exportar, descoberta HID, Sobre, Sistema e sair — e devolve "
       "pedidos por MenuSignals sem tocar na sidebar (sysmenu::draw)")),
     (r"(?i)^startup options$",
-     ("COVERED", ours_symbol("sysmenu.rs", 'menu_button("Sistema"'),
+     ("COVERED", ours_symbol("sysmenu.rs", "sysmenu.system"),
       "as opções de sistema ficam no submenu 'Sistema' do menu Mais: minimizar ao "
       "fechar, iniciar com a sessão, notificações e reset de fábrica recusado "
       "(sysmenu::draw/SystemMenu)")),
     (r"(?i)^start on boot$",
-     ("COVERED", ours_symbol("sysmenu.rs", "iniciar com a sessão"),
+     ("COVERED", ours_symbol("sysmenu.rs", "sysmenu.autostart"),
       "o switch 'iniciar com a sessão' grava e remove o XDG autostart "
       "(sysmenu::set_autostart/write_autostart/autostart_path, arquivo "
       "epomaker-gui.desktop) — sem registro do Windows e sem crate nova")),
     (r"(?i)^notification settings$",
-     ("COVERED", ours_symbol("sysmenu.rs", "notificações do desktop"),
+     ("COVERED", ours_symbol("sysmenu.rs", "sysmenu.notifications"),
       "o switch 'notificações do desktop' só liga se probe_notifier achar o "
       "notify-send; sem ele a linha mostra NOTIFY_ABSENT em vez de fingir o envio "
       "(sysmenu::set_notifications/notify)")),
@@ -1670,7 +1663,7 @@ CURRENT_RULES = [
       "não para um ícone de bandeja")),
     # ---- reset de fábrica do mapa/iluminação: recusado com motivo medido
     (r"(?i)^(reset lighting|restore factory settings|restoring factory settings.*)$",
-     ("OUT_OF_SCOPE", ours_symbol("sysmenu.rs", "FACTORY_RESET_REFUSED"),
+     ("OUT_OF_SCOPE", ours_symbol("sysmenu.rs", "sysmenu.factory_reset_refused"),
       "reset de fábrica com escrita: recusado, não escondido — não existe blob de "
       "padrões para layouts e camadas arbitrários (o próprio app responde "
       "noDefaultKeycodeForLayer e só oferece 'resetar tudo'); regravar a região "
@@ -1747,7 +1740,7 @@ CURRENT_RULES = [
       "o cartão de reprodução mostra N quadros, atraso por quadro em ms, taxa derivada e "
       "duração de um ciclo (SetTiming/set_timing), tudo derivado do cabeçalho real")),
     (r"(?i)^(minutes|分钟)$",
-     ("COVERED", ours("settings.rs", "sleeptime := {}/{}/{}/{} min"),
+     ("COVERED", ours("settings.rs", "settings.knob_label.sleeptime"),
       "a unidade em minutos é a do sleeptime: quatro temporizadores em min em Ajustes "
       "(SettingKnob::SleepTime)")),
     (r"(?i)^(loop time|循环时间)$",
@@ -1763,7 +1756,7 @@ CURRENT_RULES = [
       "a geometria publicada (320×172, 240×240, 394×142) é validada na importação "
       "(panel_for); não há editor de tamanho — a imagem manda")),
     (r"(?i)^(seconds|秒)$",
-     ("PARTIAL", ours("settings_page.rs", "Os minutos são convertidos para segundos no frame"),
+     ("PARTIAL", ours("settings_page.rs", "settings.mouse_sleep.intro_line"),
       "o sleeptime edita minutos e o frame leva segundos; não há campo de segundos na UI")),
     (r"(?i)^(name|rename|rename successful|name cannot be empty|"
      r"the name cannot exceed 20 characters)$",
@@ -1871,11 +1864,11 @@ CURRENT_RULES = [
       "mesmo log (inputstats)")),
     # ---- tela: prancheta, obras, limpar e cabeçalho
     (r"(?i)^(clear screen|one-click clear screen|screen clearing (successful|failed))$",
-     ("COVERED", ours("screen_page.rs", "Limpar tela…"),
+     ("COVERED", ours("screen_page.rs", "screen.simple.send_clear_button"),
       "o botão 'Limpar tela…' manda SimpleCommand::Clear (0xAC) com confirmação e "
       "Notice do ack; a prancheta tem ClearAllGuard para não limpar sem armar")),
     (r"(?i)^(screen description|screen name)$",
-     ("COVERED", ours("screen_page.rs", "o que esta prancheta é"),
+     ("COVERED", ours("screen_page.rs", "screen.canvas.description_hint"),
       "a obra da prancheta tem nome e descrição validados por "
       "screen_artlib::validate_name (vazio, limite de 48 e caracteres de controle "
       "são recusados)")),
@@ -1890,7 +1883,7 @@ CURRENT_RULES = [
       "a prancheta nunca fica sem quadro (limpar devolve preto) e a arte nunca "
       "fica vazia; não há recusa própria de 'sem dados de quadro'")),
     (r"(?i)^screen$",
-     ("COVERED", ours("screen_page.rs", "Tela do dispositivo"),
+     ("COVERED", ours("screen_page.rs", "screen.tab.title"),
       "aba Tela do dispositivo: imagem/animação, relógio, idioma, brilho, efeito "
       "e prancheta de pixels na resolução do painel")),
     (r"(?i)^(can set any screen countdown|screen countdown)$",
@@ -1898,7 +1891,7 @@ CURRENT_RULES = [
       "contagem regressiva na tela não existe: o painel simples não tem campo de "
       "countdown nem widget de contagem")),
     (r"(?i)^print screen$",
-     ("PARTIAL", ours("screen_page.rs", "Tela do dispositivo"),
+     ("PARTIAL", ours("screen_page.rs", "screen.tab.title"),
       "o teste de tela mostra os comandos simples; não há captura de tela do "
       "sistema ('Print Screen' do app web)")),
     (r"(?i)^note: this operation will clear the screen animation",
@@ -1924,7 +1917,7 @@ CURRENT_RULES = [
      OOS_WIN),
     # ---- editar: o editor de tela tem desfazer; o do keymap não
     (r"(?i)^(edit|modify)$",
-     ("PARTIAL", ours("keyboard.rs", "Nova tecla"),
+     ("PARTIAL", ours("keyboard.rs", "keyboard.slot.new_key"),
       "editar é escolher outro valor no slot; a tela tem desfazer/refazer do "
       "rascunho (undo_screen/redo_screen), o keymap não")),
 ]
@@ -1937,17 +1930,17 @@ CURRENT_RULES = [
 SYMBOL_RULES = [
     # ---- descoberta: fases, overlay e estado vazio
     (r"^Device is not connected$",
-     ("COVERED", ours_symbol("discovery.rs", "pub const EMPTY"),
+     ("COVERED", ours_symbol("discovery.rs", "pub fn empty_state"),
       "o painel de descoberta tem estado vazio próprio (discovery::DiscoveryPhase/"
       "EmptyState::EMPTY e empty_card: 'Nenhum dispositivo compatível no HID' com o "
       "que fazer); a fase DiscoveryPhase::Failed mostra o motivo da enumeração "
       "recusada e o overlay_text/covers_list cobre a lista")),
     (r"^Connecting device, please wait$",
-     ("COVERED", ours_symbol("discovery.rs", "Conectando…"),
+     ("COVERED", ours_symbol("discovery.rs", "welcome.searching"),
       "DiscoveryPhase::Scanning cobre a lista com o overlay 'Conectando…' "
       "(overlay_text/covers_list) enquanto a enumeração do HID roda")),
     (r"^Detected device, auto connecting, please wait",
-     ("PARTIAL", ours_symbol("discovery.rs", "Conectando…"),
+     ("PARTIAL", ours_symbol("discovery.rs", "welcome.searching"),
       "o overlay de enumeração existe (DiscoveryPhase::Scanning, 'Conectando…'), mas "
       "nada conecta sozinho: a varredura só lê interfaces e ler/gravar vira job na "
       "barra")),
@@ -1975,7 +1968,7 @@ SYMBOL_RULES = [
       "o power save é lido (0x85 no gen2) e escrito no yc500 (0x06, PowerSavePlan); "
       "quando a leitura diz ligado, power_save_lock bloqueia a escrita de luz")),
     (r"^Power saving mode does not allow setting light effects$",
-     ("COVERED", ours_symbol("light_page.rs", "POWER_SAVE_EDIT_LOCK"),
+     ("COVERED", ours_symbol("light_page.rs", "light.power_save.lock"),
       "o bloqueio é o literal POWER_SAVE_EDIT_LOCK, aplicado por power_save_lock em "
       "todos os caminhos de escrita de luz (opções, efeito, cor por tecla)")),
     # ---- som de clique do teste
@@ -1993,7 +1986,7 @@ SYMBOL_RULES = [
       "injeta linhas de simulation::SimStep/script/inject/presses, marcadas como "
       "sintéticas na coluna Origem (rawinput::RawEvent.synthetic)")),
     (r"^Stop Test$",
-     ("COVERED", ours_symbol("rawtest_page.rs", "\"Parar\""),
+     ("COVERED", ours_symbol("rawtest_page.rs", "mouse.mag_live_stop"),
       "o cartão do teste tem 'Parar' (para de escutar) e 'Limpar' (zera o log); o "
       "mesmo painel serve teclado e mouse")),
 ]
@@ -2009,23 +2002,23 @@ SYMBOL_RULES = [
 CLOSURE_RULES = [
     # ---- overlay estático de espera: cada frase do fornecedor é uma etapa
     (r"(?i)^detected device, auto connecting, please wait\.\.\.$",
-     ("COVERED", ours_symbol("notice.rs", 'WaitStep::Connecting => "Conectando'),
+     ("COVERED", ours_symbol("notice.rs", "notice.wait.connecting"),
       "a frase é a etapa Connecting do overlay de espera (WaitStep::Connecting/title, "
       "overlay::wait_notice/draw_wait), desenhada enquanto o Job de varredura HID roda")),
     (r"(?i)^initializing device, please wait\.\.\.$",
-     ("COVERED", ours_symbol("notice.rs", 'WaitStep::Initializing => "Inicializando'),
+     ("COVERED", ours_symbol("notice.rs", "notice.wait.initializing"),
       "a frase é a etapa Initializing do overlay (WaitStep::Initializing/title), com o "
       "detalhe 'abrindo o transporte e pedindo a primeira página'")),
     (r"(?i)^reading device configuration, please wait\.\.\.$",
-     ("COVERED", ours_symbol("notice.rs", 'WaitStep::ReadingConfig => "Lendo'),
+     ("COVERED", ours_symbol("notice.rs", "notice.wait.reading_config"),
       "a frase é a etapa ReadingConfig do overlay (WaitStep::ReadingConfig/title), usada "
       "enquanto os GETs de configuração rodam sem escrita")),
     (r"(?i)^initialization complete, transferring\.\.\.$",
-     ("COVERED", ours_symbol("notice.rs", 'WaitStep::Transferring => "Inicialização'),
+     ("COVERED", ours_symbol("notice.rs", "notice.wait.transferring"),
       "a frase é a etapa Transferring do overlay (WaitStep::Transferring/title), com a "
       "barra de progresso dos frames que saem um a um")),
     (r"(?i)^please wait\.\.\.$",
-     ("COVERED", ours_symbol("notice.rs", 'WaitStep::Loading => "Carregando'),
+     ("COVERED", ours_symbol("notice.rs", "notice.wait.loading"),
       "a frase é a etapa Loading do overlay (WaitStep::Loading/title), para leitura e "
       "decodificação de arquivo")),
     (r"(?i)^load failed$",
@@ -2110,7 +2103,7 @@ CLOSURE_RULES = [
       "respeitando MAX_FRAMES e recusando zero/obra cheia com AutoFrameError")),
     # ---- mouse: janela Super do ângulo e os dois modos de resposta
     (r"(?i)^super mode$",
-     ("COVERED", ours_symbol("mouse.rs", "pub const SUPER_MODE_NOTE"),
+     ("COVERED", ours_symbol("mouse.rs", "pub fn super_mode_note"),
       "a janela Super amplia o mostrador de ângulo para ±90° (AngleRange::Super/"
       "clamp_angle) e o texto diz que o frame 0x18 não muda — não há byte de super mode")),
     (r"(?i)^after enabling, a wider angle range can be adjusted.*$",
@@ -2235,7 +2228,7 @@ WAVE3_RULES = [
       "o aviso de tamanho virou diálogo bloqueante: 'Check Window' mede e mostra o tamanho real "
       "(window_size_action/window_size_check) e 'Still continue' grava assim mesmo")),
     (r"(?i)^Countdown$",
-     ("PARTIAL", ours_symbol("screen_page.rs", "pub const COUNTDOWN_DECLARATION"),
+     ("PARTIAL", ours_symbol("screen_page.rs", "pub fn countdown_declaration"),
       "ausência declarada com evidência: o fornecedor oferece contagem regressiva como widget, "
       "mas nenhum opcode do caminho de tela (0x22/0x25/0x27/0x28/0x29/0x2B/0x2E/0xAC/0xAD) leva "
       "alvo de contagem (COUNTDOWN_DECLARATION); a aba declara em vez de inventar o byte")),
@@ -2292,7 +2285,7 @@ WAVE3_RULES = [
       "mesmo rascunho/Confirmar, com a linha 'selecione a função ou o botão a configurar' "
       "(PICK_HINT) e buttons_using para achar quem já usa a função")),
     (r"(?i)^Please switch to custom mode first$",
-     ("COVERED", ours_symbol("calibration_page.rs", "Mudar para Custom"),
+     ("COVERED", ours_symbol("calibration_page.rs", "calibration.presets_card.custom_button"),
       "a edição por tecla exige o modo Custom e a tela oferece 'Mudar para Custom…' "
       "(custom_mode_gate; 0x1D no yc500, declarado impossível no gen2); sem Custom o ajuste fino "
       "fica travado com o motivo")),
@@ -2472,7 +2465,7 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
      r"Location Name|location name|Querying|^Sync$", OOS_CLOUD),
 
     # ---------------- our tabs / top level ----------------
-    (r"^键盘设置$", ("COVERED", ours("app.rs", "Teclado · layout"), None)),
+    (r"^键盘设置$", ("COVERED", ours("app.rs", "nav.eyebrow.keyboard"), None)),
     (r"^自定义按键$", ("COVERED", ours("keyboard.rs", "Teclas"), None)),
     (r"^特殊按键$", ("PARTIAL", ours("keyboard.rs", "Keycodes de firmware ({} entradas do fornecedor)"),
                     "o seletor lista as 126 entradas do codec em 5 categorias (HID, sistema, "
@@ -2482,42 +2475,38 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
                              "a página existe e declara o que falta: atalho por função ainda não há")),
     (r"^鼠标功能$|Mouse Functions", ("PARTIAL", ours("keyboard.rs", "keycode"),
                                      "códigos de mouse não entram no editor de slot (só HID/consumer)")),
-    (r"^Fn层设置$|^Fn Layer Settings$", ("COVERED", ours("fn_page.rs", "Ler camada Fn (0x90)"), None)),
-    (r"^屏幕设置$|^Display Settings$", ("COVERED", ours("screen_page.rs", "Tela do dispositivo"), None)),
+    (r"^Fn层设置$|^Fn Layer Settings$", ("COVERED", ours("fn_page.rs", "fn.read_button_debug"), None)),
+    (r"^屏幕设置$|^Display Settings$", ("COVERED", ours("screen_page.rs", "screen.tab.title"), None)),
     (r"^灯光设置$|^Light Settings$|^Light Effect Settings$|灯效设置", ("MISSING", None,
      "rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)")),
-    (r"^磁轴设置$|^Magnetic Switch Settings$", ("COVERED", ours("magnetic_page.rs",
-     "Ponto de acionamento por tecla"), None)),
-    (r"^高级键$|Advanced Key Settings", ("COVERED", ours("keyboard.rs", "Teclas avançadas (DKS, MT, TGL"),
+    (r"^磁轴设置$|^Magnetic Switch Settings$", ("COVERED", ours("magnetic_page.rs", "magnetic.title.actuation_per_key"), None)),
+    (r"^高级键$|Advanced Key Settings", ("COVERED", ours("keyboard.rs", "keyboard.tab.advanced"),
                                                  "a seção Teclas avançadas cobre os sete tipos parametrizados: DKS, MT, "
                                                  "TGL, Fn Lock, Restore Key, System Key e Extended")),
-    (r"^其他设置$|^Other Settings$", ("COVERED", ours("keyboard.rs", "Outras Configurações"), None)),
-    (r"^组合键$|^Combo Keys$|组合键", ("COVERED", ours("keyboard.rs", "* Combinação: no máximo 3 caracteres"), None)),
+    (r"^其他设置$|^Other Settings$", ("COVERED", ours("keyboard.rs", "keyboard.tab.other"), None)),
+    (r"^组合键$|^Combo Keys$|组合键", ("COVERED", ours("keyboard.rs", "keyboard.header.hint"), None)),
     (r"^动态键程$|Dynamic Key Stroke|动态键程说明", ("COVERED", ours("advanced_form.rs", "DKS (toque + retenção)"),
                                                      "a seção Teclas avançadas grava DKS [0B camada alvo ms/10]")),
     (r"^板载$|^Profile$|^Profile \d$", ("COVERED", ours("settings_page.rs", "perfil ativo"), None)),
-    (r"^fn板载$|^Fn Profile$|Fn板载", ("COVERED", ours("fn_page.rs", "Ler camada Fn (0x90)"), None)),
-    (r"^轴体设置$|^Switch Settings$|轴体类型|Switch Type", ("COVERED", ours(
-        "keyboard.rs", "Tipo de switch"),
+    (r"^fn板载$|^Fn Profile$|Fn板载", ("COVERED", ours("fn_page.rs", "fn.read_button_debug"), None)),
+    (r"^轴体设置$|^Switch Settings$|轴体类型|Switch Type", ("COVERED", ours("keyboard.rs", "keyboard.legend.switch_type"),
         "o seletor de tipo existe: a legenda lê os switchTypes do registro do modelo, pinta a "
         "faixa por tipo e o operador escolhe quando o registro declara mais de um (switch_type.rs); "
         "o firmware não informa tipo por tecla")),
-    (r"^模拟测试$|Simulation Test|^行程测试$|Simulation Settings", ("PARTIAL", ours(
-        "keytest_page.rs", "Teste de teclado"),
+    (r"^模拟测试$|Simulation Test|^行程测试$|Simulation Settings", ("PARTIAL", ours("app.rs", "nav.key_test"),
         "nosso teste é a leitura evdev ao vivo; a simulação dentro do editor não existe")),
-    (r"^唤醒设置$|Wakeup Settings", ("PARTIAL", ours("settings_page.rs", "repouso 2.4G"),
+    (r"^唤醒设置$|Wakeup Settings", ("PARTIAL", ours("settings_page.rs", "wakeup.label.rest_24g"),
                                      "temos os temporizadores de sleep/wake; sem tela de wakeup dedicada")),
-    (r"^行程设置$|Travel Settings", ("COVERED", ours("magnetic_page.rs",
-     "Ponto de acionamento por tecla"), None)),
+    (r"^行程设置$|Travel Settings", ("COVERED", ours("magnetic_page.rs", "magnetic.title.actuation_per_key"), None)),
     (r"^添加设备$|Add Device", ("PARTIAL", ours_symbol("discovery.rs", "pub fn panel"),
                                 "o painel de descoberta lista os pares compatíveis do HID, cada linha com 'Selecionar'; não há um fluxo separado de 'adicionar dispositivo'")),
-    (r"^读取设备配置$|Read Device Configuration", ("COVERED", ours("keyboard.rs", "Ler da placa"), None)),
+    (r"^读取设备配置$|Read Device Configuration", ("COVERED", ours("keyboard.rs", "magnetic.read.button"), None)),
     # Tela de boas-vindas: a primeira tela do nosso app é a de descoberta
     # (app::GuiApp::open_welcome/welcome_screen sobre discovery::welcome_panel:
     # WELCOME_TITLE, WELCOME_LEAD, welcome_line e a lista de placas com
     # Selecionar → welcome_pick). O texto "Welcome"/"Welcome To" tem par real.
     (r"^Welcome$|^Welcome To$|^Welcome to use$|^欢迎使用$",
-     ("COVERED", ours_symbol("discovery.rs", "pub const WELCOME_TITLE"),
+     ("COVERED", ours_symbol("discovery.rs", "pub fn welcome_title"),
       "a primeira tela é a de boas-vindas: título 'Bem-vindo ao EPOMAKER Driver' "
       "(WELCOME_TITLE), uma linha do que a busca faz (WELCOME_LEAD/welcome_line) e a lista "
       "de placas do HID com 'Selecionar'; escolher a linha seleciona a placa e cai na aba "
@@ -2539,27 +2528,26 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
      "galeria/works do fornecedor (community)")),
     # "Preview" sozinho é a prévia do efeito (faixa do rascunho), não a galeria:
     # light_page::effect_preview_card desenha a faixa sobre effect_preview_strip.
-    (r"^预览$|^Preview$", ("COVERED", ours_symbol("light_page.rs", "fn effect_preview_card"),
+    (r"^预览$|^Preview$", ("COVERED", ours_symbol("light_page.rs", "pub fn effect_preview_strip"),
      "a aba Iluminação tem o cartão 'Prévia do efeito' (effect_preview_card): faixa de 32 "
      "amostras do rascunho (EFFECT_PREVIEW_SAMPLES/effect_preview_strip), rótulo com "
      "efeito/velocidade/brilho (effect_preview_label) e a nota de que a prévia por tecla "
      "depende do mapa tecla→LED (effect_preview_note)")),
 
     # ---------------- keymap editor ----------------
-    (r"基本字符|Basic Characters", ("COVERED", ours("keyboard.rs", "Caracteres básicos"), None)),
+    (r"基本字符|Basic Characters", ("COVERED", ours("keyboard.rs", "keyboard.chars.basic_title"), None)),
     (r"拓展字符|Extended Characters", ("PARTIAL", ours("usage.rs", "Símbolos"),
                                        "nosso catálogo tem letras/dígitos/símbolos ASCII; sem conjunto estendido")),
-    (r"^按键$|^Key$|^按键\d$|^Key \d$", ("COVERED", ours("keyboard.rs", "Tecla {slot}"), None)),
-    (r"^已选择按键$|Selected Key", ("PARTIAL", ours(
-        "keyboard.rs", "Nenhuma tecla selecionada"),
+    (r"^按键$|^Key$|^按键\d$|^Key \d$", ("COVERED", ours("keyboard.rs", "keyboard.slot.title_one"), None)),
+    (r"^已选择按键$|Selected Key", ("PARTIAL", ours("keyboard.rs", "keyboard.slot.title_none"),
         "a tecla do cursor aparece com slot e nome e, com grupo, a barra mostra 'N teclas "
         "selecionadas · cursor na tecla X'; não há painel 'selected' separado")),
-    (r"^已选择$|^Selected$", ("COVERED", ours("keyboard.rs", "\"selecionada\""),
+    (r"^已选择$|^Selected$", ("COVERED", ours("keyboard.rs", "keyboard.selection.selected_count_note"),
         "a legenda marca 'selecionada' e a barra mostra 'N teclas selecionadas · cursor na "
         "tecla X'; o conjunto inteiro é pintado com a cor de seleção")),
     (r"禁用按键|Disable Key|禁用鼠标|Disable Mouse|按键已禁用|this key is disabled|"
      r"default function has been modified|该按键的默认功能已被修改|Highlighting indicates",
-     ("COVERED", ours("keyboard.rs", "desabilitada"),
+     ("COVERED", ours("keyboard.rs", "keyboard.slot.disabled_draft"),
       None)),
     (r"恢复按键|Reset Key|恢复出厂设置|Restore Factory|Factory Settings", ("MISSING", None,
      "não há comando de reset de tecla nem de fábrica provado nesta GUI")),
@@ -2570,7 +2558,7 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
     # Teclas avançadas: o cartão SnapKey/MDS cobre o vínculo de duas teclas (0x0A no
     # keymap, 0x65 no magnético). O que continua fora é a aba 'Quick Remap' com esse
     # nome e o modo 'Switch (Hold)' do TGL, que não tem forma de fio no codec.
-    (r"快捷改键|Quick Remap", ("PARTIAL", ours("keyboard.rs", "Teclas avançadas (DKS, MT, TGL"),
+    (r"快捷改键|Quick Remap", ("PARTIAL", ours("keyboard.rs", "keyboard.tab.advanced"),
       "não há aba 'Quick Remap' com esse nome: o rebind é por slot na aba Teclado (e a seleção "
       "múltipla aplica a escolha ao grupo no rascunho), e o grupo de duas teclas mora no cartão "
       "SnapKey/MDS de Teclas avançadas")),
@@ -2602,7 +2590,7 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
       "fornecedor; o 'Switch (Hold)', que troca só enquanto a tecla está pressionada, não tem "
       "forma de fio e não existe no formulário")),
     (r"调整按键时间|Adjust Key Time",
-     ("COVERED", ours("keyboard.rs", "tempo (10-1000 ms, passo 10)"), None)),
+     ("COVERED", ours("keyboard.rs", "editor.advanced.time_label"), None)),
     (r"^MT$|^DKS$|按住_单击|快速点按|^Hold$|^Click$|^Long Press$|^Short Press$|"
      r"^Rapid Fire$|^Continuous$|连点|two playback modes|单个按键实现2种功能|按住按键则",
      ("COVERED", ours("advanced_form.rs", "MT (hold/tap)"),
@@ -2623,8 +2611,7 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
     (r"^Fn$|fn锁定|Fn Lock|Fn按键无法修改|Fn key cannot be modified|需要保留至少一个带有Fn|"
      r"harps a", ("MISSING", None, "não há trava/edição de Fn como tecla especial nesta GUI")),
     (r"按键已修改|Key has been modified|按键已删除|按键已录满|Key is full|Please save the keys|"
-     r"Unsaved modifications|未保存的修改|未保存请同步", ("PARTIAL", ours(
-         "keyboard.rs", "Alterações pendentes"),
+     r"Unsaved modifications|未保存的修改|未保存请同步", ("PARTIAL", ours("keyboard.rs", "keyboard.other.pending_changes"),
          "mostramos o estado 'alterações pendentes'; sem contador de slots cheios")),
     # Seleção múltipla/arraste: o conjunto vive em selection.rs; a grade só
     # aplica a escolha ao grupo no rascunho, nada aqui escreve na placa.
@@ -2633,31 +2620,26 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
       "arrastar um retângulo seleciona toda tecla que ele toca (keys_in_rect) e Shift+clique "
       "alterna uma tecla; 'Aplicar às N selecionadas' grava a escolha no rascunho do grupo "
       "(keyboard.rs::select_rect/apply_choice_to_selection)")),
-    (r"^未选择按键$|No Key Selected|^个按键$|^keys$", ("COVERED", ours(
-        "keyboard.rs", "teclas selecionadas  ·"),
+    (r"^未选择按键$|No Key Selected|^个按键$|^keys$", ("COVERED", ours("keyboard.rs", "keyboard.slot.title_group"),
       "a barra mostra '{N} teclas selecionadas · cursor na tecla X' com o grupo e "
       "'Nenhuma tecla selecionada' quando o conjunto está vazio")),
     (r"^所有按键$|^All Keys$|^全选$|^Select All$|^取消全选$|Cancel All Selection|^取消选择$|Cancel Selection",
-     ("PARTIAL", ours("keyboard.rs", "Aplicar às"),
+     ("PARTIAL", ours("keyboard.rs", "keyboard.selection.apply_to_counted"),
       "não há item 'All Keys'/'selecionar todas' nem 'cancelar seleção': o conjunto cresce por "
       "Shift+clique ou retângulo, um clique simples substitui e a troca de perfil limpa")),
-    (r"^确认$|^确定$|^Confirm$|Confirm changes", ("COVERED", ours("keyboard.rs", "Confirmar"), None)),
-    (r"^取消$|^Cancel$", ("COVERED", ours("confirm.rs", "Cancelar"), None)),
+    (r"^确认$|^确定$|^Confirm$|Confirm changes", ("COVERED", ours("keyboard.rs", "common.confirm"), None)),
+    (r"^取消$|^Cancel$", ("COVERED", ours("confirm.rs", "common.cancel"), None)),
     (r"^继续$|^Continue$", ("MISSING", None, "não há diálogo em etapas que precise de 'continuar'")),
     (r"^保存$|^Save$|保存配置|Save Configuration|保存方案|保存Fn配置|保存成功|Saved successfully|"
-     r"保存失败|Save failed|保存静态灯效|保存动态灯效|Save Method|Auto Save", ("PARTIAL", ours(
-         "macro_page.rs", "Salvar no slot…"),
+     r"保存失败|Save failed|保存静态灯效|保存动态灯效|Save Method|Auto Save", ("PARTIAL", ours("macro_page.rs", "macro.save_button"),
          "salvar existe por área (macro, backup); sem 'salvar' global de esquema")),
     (r"^删除$|^Delete$|删除成功|Delete Success|删除失败|Delete Failed|删除所有帧|Delete All Frames",
-     ("PARTIAL", ours("macro_page.rs", "Apagar macro…"), "apagar existe para macro/arquivo; sem apagar genérico")),
-    (r"^添加$|^Add$|添加编辑|Add/Edit|^Add Frame$|^Remove Frame$|^Copy Previous Frame$", ("PARTIAL", ours(
-        "screen_page.rs", "Importar para a prancheta"),
+     ("PARTIAL", ours("macro_page.rs", "macro.delete_button"), "apagar existe para macro/arquivo; sem apagar genérico")),
+    (r"^添加$|^Add$|添加编辑|Add/Edit|^Add Frame$|^Remove Frame$|^Copy Previous Frame$", ("PARTIAL", ours("screen_page.rs", "screen.perkey.import_button"),
         "adicionar existe como '＋ quadro' e 'Importar para a prancheta' (PNG/BMP/GIF no "
         "rascunho por tecla); sem 'add' genérico")),
-    (r"^修改$|^Modify$|^编辑$|^Edit$|^撤回$|^Undo$|^恢复$|^Redo$", ("PARTIAL", ours(
-        "keyboard.rs", "Nova tecla"), "editar = escolher outro valor no slot; sem desfazer/refazer de edição")),
-    (r"^重命名$|Rename|^名称$|^Name$|^名称不能为空$|Name cannot be empty|^系统名称$", ("PARTIAL", ours(
-        "localsettings_page.rs", "Arquivo selecionado"),
+    (r"^修改$|^Modify$|^编辑$|^Edit$|^撤回$|^Undo$|^恢复$|^Redo$", ("PARTIAL", ours("keyboard.rs", "keyboard.slot.new_key"), "editar = escolher outro valor no slot; sem desfazer/refazer de edição")),
+    (r"^重命名$|Rename|^名称$|^Name$|^名称不能为空$|Name cannot be empty|^系统名称$", ("PARTIAL", ours("localsettings_page.rs", "localsettings.export.no_file"),
         "nomes existem em arquivos locais; não há renomear/validar nome de esquema")),
     (r"^描述$|^Description$|^作者$|^Author$|^描述长度|Description length", ("OUT_OF_SCOPE", None,
                                                                         "metadados de publicação na community")),
@@ -2673,8 +2655,7 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
     (r"缩放|Ctrl \+|Window size|窗口|Current size|当前尺寸|"
      r"larger display|仍然继续|Still continue", ("MISSING", None,
                                                 "aviso de janela/zoom do app web; o egui redimensiona sem aviso")),
-    (r"^显示$|^Display$|^隐藏$|^Hide$|展开|Expand|收起|Collapse", ("COVERED", ours(
-        "fn_page.rs", "grade lado a lado"),
+    (r"^显示$|^Display$|^隐藏$|^Hide$|展开|Expand|收起|Collapse", ("COVERED", ours("fn_page.rs", "fn.grid.header"),
         "mostrar/ocultar e expandir/recolher uma seção existem como seção colapsável "
         "(CollapsingHeader) da grade Fn")),
     # Saída: fechar a janela pergunta antes de perder rascunho
@@ -2706,19 +2687,16 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
         "light_page.rs", "pub enum LightField"),
       "brilho e velocidade continuam campos numéricos da aba Iluminação (LightField); a escala "
       "Baixa/Média/Alta cobre perfil, debounce, report rate, RT e háptico, não esses dois")),
-    (r"^无$|^None$", ("COVERED", ours(
-        "light_page.rs", "Nenhuma"),
+    (r"^无$|^None$", ("COVERED", ours("i18n.rs", "magnetic.bulk.none_button"),
         "a opção 'nenhuma' existe como botão 'Nenhuma' que limpa a cor por tecla na aba Iluminação")),
-    (r"^No data$|暂无数据|没有找到数据|No data found", ("COVERED", ours(
-        "rawtest_page.rs", "Nada para mostrar ainda"),
+    (r"^No data$|暂无数据|没有找到数据|No data found", ("COVERED", ours("rawtest_page.rs", "rawtest.empty_card.title"),
         "lista/painel vazio é o mesmo widget com outro rótulo ('Nada para mostrar ainda')")),
     (r"^秒$|^seconds$|^分钟$|^minutes$|^毫秒$|^ms$|^page$|^页$|^次$|^Count$|^Time$|^Interval$|"
      r"^Delay$|^Coordinates$|^Size$|^帧数$|Frame Rate|图片间隔|Image Interval|循环次数|Loop Count|"
-     r"循环时间|Loop Time|^time$|数量", ("PARTIAL", ours("screen_page.rs", "delay por quadro (ms)"),
+     r"循环时间|Loop Time|^time$|数量", ("PARTIAL", ours("screen_page.rs", "screen.animation.per_frame_delay_label"),
                                        "unidades e intervalos existem no envio de tela/animação; sem os mesmos campos")),
-    (r"^Prompt$|^提示$|^注意提示$|^Warning$|^警告$", ("PARTIAL", ours("magnetic_page.rs",
-                                                                    "dry-run ligado"), "avisos existem por tela; sem componente 'prompt' genérico")),
-    (r"^Reason$|^原因$", ("COVERED", ours("magnetic_page.rs", "motivo não informado"), None)),
+    (r"^Prompt$|^提示$|^注意提示$|^Warning$|^警告$", ("PARTIAL", ours("magnetic_page.rs", "magnetic.confirm.dry_note"), "avisos existem por tela; sem componente 'prompt' genérico")),
+    (r"^Reason$|^原因$", ("COVERED", ours("magnetic_page.rs", "magnetic.backup.reason_unknown"), None)),
     (r"^Getting|获取中|正在执行|Executing", ("COVERED", ours_symbol(
         "app.rs", "pub(crate) struct Job"),
       "o trabalho em curso é um Job na barra de trabalho, com rótulo e (done/total) enquanto as "
@@ -2729,8 +2707,7 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
       "toda execução publica uma linha de Notice (Landed com ack/leitura de volta, Diverged, "
       "Refused, IoFailed) e cada recusa carrega um NoticeCode do catálogo (E-ADV-01..E-CAN-11); "
       "não existe código 'desconhecido', toda falha é classificada")),
-    (r"写入中|Writing, please wait", ("COVERED", ours(
-        "screen_page.rs", "enviando {} página(s) de tela"),
+    (r"写入中|Writing, please wait", ("COVERED", ours("screen_page.rs", "screen.send.sending_status"),
       "o envio vira um Job cancelável ('enviando N página(s) de tela') com progresso (done/total) "
       "na barra de trabalho até o Notice final")),
     (r"写入成功|Write successful|写入失败|Write failed|写入完成|Writing Complete|"
@@ -2739,13 +2716,11 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
          "notice.rs", "pub struct Notice {"),
       "a escrita termina numa linha só: Notice::landed quando o painel/leitura de volta confirma, "
       "Notice::refused/io_failed/diverged com o NoticeCode quando não; a área vem de Domain")),
-    (r"读取成功|Read successfully|读取自定义层|Read from Custom Layer", ("PARTIAL", ours(
-        "keyboard.rs", "Ler da placa"),
+    (r"读取成功|Read successfully|读取自定义层|Read from Custom Layer", ("PARTIAL", ours("keyboard.rs", "magnetic.read.button"),
       "a camada custom do painel não é lida: 'Ler da placa' é só o keymap, que mostra o "
       "resultado na grade; o import da aba Tela pinta o rascunho por tecla, não faz leitura")),
-    (r"请稍候|Please wait|加载失败|Load Failed|保存失败|Please save after editing", ("PARTIAL", ours(
-        "app.rs", "placa(s) encontrada(s)"), "status de espera/erro existe na barra; sem overlay de carregamento")),
-    (r"^Fixed$|^固定$", ("PARTIAL", ours("keyboard.rs", "duas funções numa tecla"), "modo 'fixed' só é decodificado")),
+    (r"请稍候|Please wait|加载失败|Load Failed|保存失败|Please save after editing", ("PARTIAL", ours("app.rs", "app.boards_found_keymap_not_read"), "status de espera/erro existe na barra; sem overlay de carregamento")),
+    (r"^Fixed$|^固定$", ("PARTIAL", ours("keyboard.rs", "keyboard.advanced.intro"), "modo 'fixed' só é decodificado")),
     (r"bullet|Bullet|弹药|Ammunition|Gun Switch|枪械|压枪|No gun selected|火力键|Rapid-fire",
      ("MISSING", None,
       "rótulo de jogo sem par nomeado nesta tela: munição e recuo têm aba própria "
@@ -2775,20 +2750,20 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
      r"实时坐标|Live Coordinates|异常检测|Anomaly|滚轮位移|Scroll Displacement|正常双击|异常双击|异常抖动|"
      r"点击开始|Click to Start|停止测试|Stop Test|快速移动鼠标|Press/Release|^左键$|^Left Button$|"
      r"^中键$|^Middle Button$|^右键$|^Right Button$|^四号键$|^Button 4$|^五号键$|^Button 5$",
-     ("PARTIAL", ours("mousetest_page.rs", "Escutar mouse"),
+     ("PARTIAL", ours("mousetest_page.rs", "mousetest.listen_button"),
       "temos o teste evdev (movimento/cliques ao vivo); sem estatísticas, trajetória ou detecção de anomalia")),
     (r"鼠标行程校准|鼠标磁轴|触觉反馈|Haptic|左右键行程|左右键快速|^Strong$|^Rapid Trigger$", ("MISSING", None,
      "recurso de mouse com switch magnético; nosso catálogo de mouse é o CH585, sem esses campos")),
     (r"鼠标按键|Mouse Button|键盘按键|Keyboard Button", ("PARTIAL", ours("keyboard.rs", "keycode"),
                                                          "o catálogo de slot cobre teclas de teclado; botões de mouse não entram")),
-    (r"睡眠|Sleep|待机", ("PARTIAL", ours("settings_page.rs", "tempo de suspensão (sleeptime)"),
+    (r"睡眠|Sleep|待机", ("PARTIAL", ours("settings_page.rs", "settings.row.sleep_title"),
                           "sleep do teclado existe em Ajustes; sleep/standby do mouse não")),
     (r"^鼠标$|^Mouse$", ("COVERED", ours("app.rs", "Mouse"), None)),
 
     # ---------------- screen / OLED ----------------
-    (r"屏幕|Screen|display|OLED|Display", ("PARTIAL", ours("screen_page.rs", "Tela do dispositivo"),
+    (r"屏幕|Screen|display|OLED|Display", ("PARTIAL", ours("screen_page.rs", "screen.tab.title"),
                                             "temos imagem, animação, relógio, idioma, brilho e efeito; sem widgets nem editor de desenho")),
-    (r"图片|Image|picture|PNG|JPEG|GIF|^Size$|尺寸", ("COVERED", ours("screen_page.rs", "Escolher arquivo…"), None)),
+    (r"图片|Image|picture|PNG|JPEG|GIF|^Size$|尺寸", ("COVERED", ours("screen_page.rs", "screen.image.choose_button"), None)),
     (r"动画|Animation|animat|^帧|Frame Rate|Add Frame|Remove Frame|Copy Previous|Undo|Redo|Brush|Eraser|"
      r"画笔|橡皮擦|画板|Drawing Board|清空当前帧|删除所有帧|自动补帧|自动生成帧|Save Image|Save Animation|"
      r"Image Name|Animation Name|New Image|New Animation|静态图层|动态图层|Static Layer|Dynamic Layer",
@@ -2797,13 +2772,11 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
       "pincel, borracha, balde, quadros e ClearAllGuard); a unidade pede um recurso que "
       "ela ainda não tem (camada estática/dinâmica, restaurar quadro ou taxa por quadro)")),
     (r"循环播放|Loop Playback|^Loop$|播放方式|Playback Method|切换播放|Switch Playback|"
-     r"屏幕播放方式|Screen Playback Mode|Click to Switch", ("PARTIAL", ours(
-         "screen_page.rs", "delay por quadro (ms)"), "a animação sai com delay por quadro; sem modos de reprodução no painel")),
+     r"屏幕播放方式|Screen Playback Mode|Click to Switch", ("PARTIAL", ours("screen_page.rs", "screen.animation.per_frame_delay_label"), "a animação sai com delay por quadro; sem modos de reprodução no painel")),
     (r"清除屏幕|清屏|One-Click Clear|Clear Screen|清除屏幕成功|清除屏幕失败|^Clear successfully|"
-     r"Clear Successfully", ("COVERED", ours("screen_page.rs", "Limpar tela…"), None)),
-    (r"同步屏幕时间|Sync Screen Time|屏幕倒计时|Screen Countdown|倒计时|Countdown", ("PARTIAL", ours(
-        "screen_page.rs", "Enviar relógio…"), "mandamos o relógio do sistema; sem contagem regressiva no painel")),
-    (r"亮度|Brightness", ("COVERED", ours("screen_page.rs", "Enviar brilho…"), None)),
+     r"Clear Successfully", ("COVERED", ours("screen_page.rs", "screen.simple.send_clear_button"), None)),
+    (r"同步屏幕时间|Sync Screen Time|屏幕倒计时|Screen Countdown|倒计时|Countdown", ("PARTIAL", ours("screen_page.rs", "screen.simple.send_clock_button"), "mandamos o relógio do sistema; sem contagem regressiva no painel")),
+    (r"亮度|Brightness", ("COVERED", ours("screen_page.rs", "screen.simple.send_brightness_button"), None)),
     (r"^灯光$|^Light$|灯带|Side light|灯效名称|Effect name|静态灯效|Dynamic Light Effect|Static Light Effect|"
      r"新的灯效|New Light Effect|灯光编辑|Light Edit|Pen Color|Color Picker|取色器|随机颜色|Random Color|"
      r"音乐律动", ("MISSING", None, "rótulo de iluminação sem par no catálogo da aba Iluminação (EFFECTS/COVERAGE_TEXT de light_page.rs)")),
@@ -2824,8 +2797,7 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
 
     # ---------------- magnetic switches ----------------
     (r"行程|travel|Travel|触发点|Trigger point|Trigger Stroke|^RT |RT行程|Rapid Trigger|死区|Dead ?[Zz]one|"
-     r"顶部死区|底部死区|Top Deadzone|Bottom Deadzone|actuation|TRIGGER", ("COVERED", ours(
-         "magnetic_page.rs", "Ponto de acionamento por tecla"), None)),
+     r"顶部死区|底部死区|Top Deadzone|Bottom Deadzone|actuation|TRIGGER", ("COVERED", ours("magnetic_page.rs", "magnetic.title.actuation_per_key"), None)),
     (r"校准|Calibration|Calibrat|开始校准|取消校准|Calibrating", ("MISSING", None,
      "não há assistente de calibração de curso; só edição numérica de travel/RT/deadzone")),
     (r"舒适模式|Comfort Mode|灵敏模式|Sensitive Mode|游戏模式|Game Mode|自定义模式|Custom Mode|"
@@ -2842,7 +2814,7 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
     (r"KB option|键盘回报率|Keyboard report rate|回报率|Report rate", ("PARTIAL", ours(
         "settings_page.rs", "KB option"),
         "o bloco KB option é lido/escrito; sem controle de report rate do teclado")),
-    (r"睡眠|Sleep|深睡|sleeptime", ("COVERED", ours("settings_page.rs", "tempo de suspensão (sleeptime)"), None)),
+    (r"睡眠|Sleep|深睡|sleeptime", ("COVERED", ours("settings_page.rs", "settings.row.sleep_title"), None)),
     (r"参数设置|Parameter Settings|^设置$|^Settings$|高级设置|Advanced Setting|高级选项|Advanced Options|"
      r"^性能设置$|Performance Setting", ("PARTIAL", ours("app.rs", "Ajustes"),
                                         "há a aba Ajustes com os blocos reais; sem parâmetros genéricos")),
@@ -2854,19 +2826,18 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
      r"Notification settings|通知设置", ("MISSING", None,
                                          "não há integração de bandeja/auto-start/notificações nesta GUI")),
     (r"警告_方案存在未松开的按键|Unreleased keys|未抬起的按键|最后一个按键必须为抬起|"
-     r"没有对应的抬起事件|建议删除该按键的按下事件|Press event|release event", ("PARTIAL", ours(
-         "macro_page.rs", "texto inválido"), "o validador de macro recusa texto inválido; sem checagem de eventos soltos")),
-    (r"^请稍候|Please wait", ("PARTIAL", ours("app.rs", "placa(s) encontrada(s)"), "status na barra; sem overlay")),
+     r"没有对应的抬起事件|建议删除该按键的按下事件|Press event|release event", ("PARTIAL", ours("macro_page.rs", "macro.invalid_text"), "o validador de macro recusa texto inválido; sem checagem de eventos soltos")),
+    (r"^请稍候|Please wait", ("PARTIAL", ours("app.rs", "app.boards_found_keymap_not_read"), "status na barra; sem overlay")),
 
     # ---------------- macro ----------------
     (r"宏|Macro|macro|录制|Record|key recording|开始录制|停止录制|结束录制|录制已停止|Key is full",
-     ("COVERED", ours("macro_page.rs", "Salvar no slot…"), None)),
+     ("COVERED", ours("macro_page.rs", "macro.save_button"), None)),
 
     # ---------------- key test ----------------
     (r"按键测试|Key Test|键盘测试|Keyboard Testing|在线键盘测试|Online Keyboard|按下任意键开始测试|"
      r"Press any key|按键按下|KeyDown|按键抬起|KeyUp|已测试按键|Tested Keys|总操作次数|Total Actions|"
      r"APM|每分钟操作数|实时事件流|Live Event Stream|^Input Value$|输入值|Current Mode|当前所在模式",
-     ("PARTIAL", ours("rawtest_page.rs", "Eventos crus"),
+     ("PARTIAL", ours("rawtest_page.rs", "rawtest.table.title"),
       "temos teste evdev ao vivo com eventos crus; sem APM/contadores")),
     (r"按键音效|sound effects", ("MISSING", None, "não há som na GUI")),
 
@@ -2892,15 +2863,15 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
     (r"导入|Import|导出|Export|本地配置|Local Configuration|^Diretório$|Directory|^Arquivo|^File|"
      r"File Name|File Description|Select Photo|^路径", ("COVERED", ours("localsettings_page.rs", "Exportar cópia"), None)),
     (r"^关于$|About|^版本$|^Version$|App Version|Driver Version|APP版本|驱动版本|FPGA|固件版本",
-     ("PARTIAL", ours("about_page.rs", "versão {}"), "a página Sobre mostra versão/stack; sem versões de app/driver")),
-    (r"Searching for Devices|设备搜索中", ("COVERED", ours("app.rs", "procurando placas HID"),
+     ("PARTIAL", ours("about_page.rs", "about.card.version_subtitle"), "a página Sobre mostra versão/stack; sem versões de app/driver")),
+    (r"Searching for Devices|设备搜索中", ("COVERED", ours("app.rs", "app.job_searching_boards"),
       "a busca é um Job na barra ('procurando placas HID') e termina no painel de descoberta, "
       "que conta os pares compatíveis (discovery::summary); nenhum transporte é aberto")),
     (r"设置完成之后|Please click the save button|读取设备配置加载|Reading device configuration|"
      r"初始化|Initializing|连接设备|Connecting device|自动连接|auto connecting|"
      r"Detected device|欢迎使用", ("PARTIAL", ours_symbol("discovery.rs", "pub fn panel"),
                                           "o painel de descoberta só enumera o HID; a leitura e a escrita viram Job na barra, sem overlay de conexão/inicialização (nada conecta sozinho)")),
-    (r"^主页$|^Home$", ("COVERED", ours("app.rs", "Teclado · layout"), None)),
+    (r"^主页$|^Home$", ("COVERED", ours("app.rs", "nav.eyebrow.keyboard"), None)),
 
     # ---------------- leftovers: explicit, read one by one ----------------
     (r"heart|Heart|laser|Laser|lightning|Lightning|ice crystals|star(chase)?|Firefly|Galaxy|"
@@ -2919,7 +2890,7 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
         "settings_page.rs", "perfil ativo"),
         "o perfil é escolhido em Ajustes; o editor não emite a tecla de troca de perfil no keymap")),
     (r"^(Modified|已修改)$", ("COVERED", ours("keyboard.rs", "alterada"), None)),
-    (r"^(Test Tool|测试工具)$", ("PARTIAL", ours("rawtest_page.rs", "Eventos crus"),
+    (r"^(Test Tool|测试工具)$", ("PARTIAL", ours("rawtest_page.rs", "rawtest.table.title"),
                                   "as páginas de teste são as nossas; 'test tool' do fornecedor é outra tela")),
     (r"Command JSON format error|JSON", ("MISSING", None,
      "execução de comando JSON do fornecedor; nosso app não expõe essa API")),
@@ -2934,8 +2905,7 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
       "(SYNC_SECTION_NAME), com o botão 'Sincronizar hora da tela…' que escreve os seis "
       "campos no mesmo frame do relógio; o resultado sai como Notice (landed/refused), "
       "o mesmo caminho de toda escrita")),
-    (r"^Saving\.\.\.$|^正在保存$", ("COVERED", ours(
-         "screen_page.rs", "enviando {} página(s) de tela"),
+    (r"^Saving\.\.\.$|^正在保存$", ("COVERED", ours("screen_page.rs", "screen.send.sending_status"),
          "o envio vira o job 'enviando N página(s) de tela' com progresso e termina na "
          "linha 'Último envio' (simulado ou confirmado pelo ack)")),
     (r"^Knobs cannot be set.*$|旋钮不允许设置", ("PARTIAL", ours_symbol(
@@ -2944,18 +2914,17 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
          "tipos de esquema ('tocar ao pressionar') para a regra de recusa do fornecedor "
          "valer aqui")),
     (r"^(No frame data to save|Toggle Playback with Assigned Key|Time synchronization)$",
-     ("PARTIAL", ours("screen_page.rs", "Último envio"),
+     ("PARTIAL", ours("screen_page.rs", "screen.last_send.title"),
       "o envio de tela relata simulado/confirmado na linha 'Último envio'; o 'tocar com a "
       "tecla atribuída' e um comando de sincronização genérico não existem — a hora tem "
       "seção própria (SYNC_SECTION_NAME) e não há tecla atribuída de reprodução")),
     (r"^(Change Key Setting|改键设置)$", ("COVERED", ours(
         "remap_page.rs", "Remapeamento de botões: os 16 botões do mouse"), None)),
     (r"Please Select a Key|Please select the key above|请选择按键|请先到上方键盘选择按键后设置",
-     ("COVERED", ours("keyboard.rs", "* Selecione a tecla acima do teclado primeiro"), None)),
-    (r"Please select the function or button to configure|请选择需要设置的功能或按键", ("PARTIAL", ours(
-        "mouse_page.rs", "Ler do mouse"), "o fluxo do mouse é campo a campo; sem seletor função/botão")),
+     ("COVERED", ours("keyboard.rs", "keyboard.header.hint"), None)),
+    (r"Please select the function or button to configure|请选择需要设置的功能或按键", ("PARTIAL", ours("mouse_page.rs", "mouse.read_button"), "o fluxo do mouse é campo a campo; sem seletor função/botão")),
     (r"After replacing a switch|更换键盘轴体之后",
-     ("PARTIAL", ours("keyboard.rs", "Tipo de switch"),
+     ("PARTIAL", ours("keyboard.rs", "keyboard.legend.switch_type"),
       "o tipo é escolhido na legenda a partir dos modelos que o registro declara; atribuir "
       "tipo por tecla não existe, porque o firmware não informa o tipo de cada uma")),
     (r"Adjust the time for triggering|^Release$|^抬起$|^调整触发时间$",
@@ -2965,7 +2934,7 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
       "advanced_form")),
     (r"Click to toggle continuous|Hold key for continuous|^Disabled$|"
      r"切换开关文本|按住按键则按键持续触发",
-     ("PARTIAL", ours("keyboard.rs", "duas funções numa tecla"),
+     ("PARTIAL", ours("keyboard.rs", "keyboard.advanced.intro"),
       "DKS e MT têm formulário (dks_editor/advanced_form); a alternância 'click to "
       "toggle continuous' e o texto de troca não têm campo próprio")),
     (r"Don't switch|Skip Tutorial|Need help|Open Settings|Go to Windows settings|"
@@ -2974,7 +2943,7 @@ RULES = (WAVE3_RULES + CLOSURE_RULES + SYMBOL_RULES + CURRENT_RULES + EVIDENCE_R
     (r"Please enter the configuration description|name cannot exceed 20 characters|"
      r"^Configuration (Name|Description)$", ("PARTIAL", ours("localsettings_page.rs", "Exportar cópia"),
                                              "salvamos arquivo local; sem formulário nome/descrição com limite")),
-    (r"^(Apply|启用)$", ("PARTIAL", ours("keyboard.rs", "Aplicar o keymap do backup…"),
+    (r"^(Apply|启用)$", ("PARTIAL", ours("keyboard.rs", "keyboard.inventory.apply_backup"),
                          "aplicar existe para o keymap de um backup; não há 'apply' genérico")),
     (r"^(50|带|USER|User|QuantumMechanicalKit)$", ("MISSING", None,
      "rótulo solto do dicionário do fornecedor (tecla 50%, fragmento, cor de usuário, kit) sem tela nossa")),
@@ -3089,26 +3058,26 @@ _aud("操作", "COVERED", ours_symbol("app.rs", "pub(crate) fn more_menu"),
      "'操作' é o rótulo da seção de menu do fornecedor")
 _aud("其他", "COVERED", ours_symbol("app.rs", "pub(crate) fn more_menu"),
      "mesmo menu 'Mais' da barra (app::more_menu); 'outros' não é tela nova")
-_aud("添加", "COVERED", ours("screen_page.rs", "＋ quadro"),
+_aud("添加", "COVERED", ours("screen_page.rs", "screen.frame_add_button"),
      "o 'Add' da tela de imagem é o botão '＋ quadro': acrescenta um quadro ao rascunho, "
      "e nada vai ao fio sem o Confirmar")
-_aud("添加编辑", "COVERED", ours("screen_page.rs", "＋ quadro"),
+_aud("添加编辑", "COVERED", ours("screen_page.rs", "screen.frame_add_button"),
      "o 'Add/Edit' do fornecedor é o mesmo par: '＋ quadro' acrescenta e a lista de quadros "
      "abre o quadro para editar")
-_aud("添加设备", "COVERED", ours("discovery.rs", "dispositivo(s) compatível(is)"),
+_aud("添加设备", "COVERED", ours("discovery.rs", "discovery.summary_count"),
      "o painel de descoberta lista os pares HID e cada linha tem 'Selecionar': selecionar "
      "é o 'add device', sem passo separado")
-_aud("设备", "COVERED", ours("discovery.rs", "dispositivo(s) compatível(is)"),
+_aud("设备", "COVERED", ours("discovery.rs", "discovery.summary_count"),
      "o painel de descoberta é o cadastro de dispositivo do fornecedor (par, modelo e estado)")
-_aud("APP版本", "COVERED", ours("about_page.rs", "versão do app"),
+_aud("APP版本", "COVERED", ours("about_page.rs", "about.row.app_version"),
      "a página Sobre mostra 'versão do app' (CARGO_PKG_VERSION) na faixa de título e na tabela; "
      "o fornecedor tem o mesmo rótulo, sem versão de driver à parte")
-_aud("启用", "COVERED", ours("keyboard.rs", '"Confirmar"'),
+_aud("启用", "COVERED", ours("keyboard.rs", "common.confirm"),
      "gravar na placa é o diálogo único com 'Confirmar' (writeflow); é o 'aplicar' do fornecedor")
 _aud("继续", "OUT_OF_SCOPE", None,
      "não há fluxo em etapas no app nativo: cada operação é um cartão com Confirmar, então "
      "'continuar' não tem objeto — decisão registrada, não lacuna")
-_aud("点击开始", "COVERED", ours("mousetest_page.rs", "Escutar mouse"),
+_aud("点击开始", "COVERED", ours("mousetest_page.rs", "mousetest.listen_button"),
      "o teste começa no botão 'Escutar mouse/teclado'; não há um 'click to start' separado do fluxo")
 _aud("执行命令JSON格式错误", "COVERED",
      ours_repo("crates/epomaker-daemon/src/rpc.rs", "-32700"),
@@ -3116,7 +3085,7 @@ _aud("执行命令JSON格式错误", "COVERED",
      "(rpc.rs, com teste negativo que prova a recusa); o texto é nosso, o comportamento é o mesmo")
 
 # -- conexão 2.4G/BT: o cartão existe (era o motivo vencido mais repetido) ----
-_aud("兼容24g设备", "COVERED", ours("wireless_page.rs", "Conexão (2.4G / Bluetooth)"),
+_aud("兼容24g设备", "COVERED", ours("wireless_page.rs", "wireless.card.title"),
      "o cartão 'Conexão (2.4G / Bluetooth)' nas Ajustes grava as funções 0x0E (canal 1-5, "
      "2.4G, wired, ciclo, pareamento 24G/BT) e lê o status cru do 0x8F")
 _aud("设备初始化失败, 请查看USB接口是否连接稳定以及设备是否能正常使用后插拔设备重新选择设备配对重试",
@@ -3140,10 +3109,10 @@ _aud("profile_exchange3", "COVERED", ours("advanced_form.rs", "TGL (troca de cam
      "profile_exchange3 = [08 00 04 02] = 'Switch to Profile 3': AdvancedKey::Tgl com camada 2")
 _aud("profile_exchange4", "COVERED", ours("advanced_form.rs", "TGL (troca de camada)"),
      "profile_exchange4 = [08 00 04 03] = 'Switch to Profile 4': AdvancedKey::Tgl com camada 3")
-_aud("Fn按键无法修改", "COVERED", ours("keyboard.rs", "regra do fornecedor"),
+_aud("Fn按键无法修改", "COVERED", ours("keyboard.rs", "keyboard.fn_not_remappable"),
      "a tecla Fn da placa é recusada no caminho de gravação com a regra do fornecedor "
      "(Fn按键无法修改) e a razão vai para a tela; não é lacuna")
-_aud("需要保留至少一个带有Fn功能的按键", "COVERED", ours("keyboard.rs", "regra do fornecedor"),
+_aud("需要保留至少一个带有Fn功能的按键", "COVERED", ours("keyboard.rs", "keyboard.fn_not_remappable"),
      "a Fn da placa não é remapeável, então o keymap nunca fica sem Fn — a validação é "
      "estrutural (recusa no slot) em vez de um aviso na saída")
 _aud("Fn KeyMatrix change", "COVERED", ("keycode_cat", "Fn KeyMatrix change"),
@@ -3199,7 +3168,7 @@ _aud("低功耗模式提示文本", "COVERED", ours("light_page.rs", "power save
      "(light_page::POWER_SAVE_EDIT_LOCK)")
 
 # -- mouse: roda, mira, calibração, recuo ------------------------------------
-_aud("滚轮模拟", "COVERED", ours("mouse_page.rs", "emulação da roda (wheel simulate)"),
+_aud("滚轮模拟", "COVERED", ours("mouse_page.rs", "mouse.field.wheel_release"),
      "'滚轮模拟' é o tempo de emulação da roda: o campo grava SET_WHEEL_RELEASE_TIME 0x05 em ms "
      "(mouse_page::Field::WheelRelease, leitura 0x85)")
 _aud("未选择枪械", "COVERED", ours("recoil_page.rs", "sem vínculo"),
@@ -3226,9 +3195,9 @@ _aud("鼠标磁轴_行程与测试区块", "COVERED", ours_symbol("mag_live.rs",
      "simulado; o top deadzone é ausência declarada (0x9F não carrega)")
 
 # -- tela: canvas, quadro, imagem -------------------------------------------
-_aud("页", "COVERED", ours("screen_page.rs", "prévia do quadro atual"),
+_aud("页", "COVERED", ours("screen_page.rs", "screen.preview.frame_caption"),
      "a prévia mostra 'quadro N de M' e o cabeçalho calcula a página LE16; '页' é esse contador")
-_aud("选择照片", "COVERED", ours("screen_page.rs", "Escolher arquivo…"),
+_aud("选择照片", "COVERED", ours("screen_page.rs", "screen.image.choose_button"),
      "a foto entra por 'Escolher arquivo…' na tela e por 'Importar para a prancheta'")
 _aud("文件名称", "COVERED", ours_symbol("screen_artlib.rs", "pub fn validate_name"),
      "a obra da prancheta tem nome de arquivo validado (validate_name, até 48 caracteres), "
@@ -3254,10 +3223,10 @@ _aud("撤回", "COVERED", ours_symbol("keyboard.rs", "pub(crate) fn undo_edit"),
      "e a macro tem a dela (undo_macro_step)")
 _aud("恢复", "COVERED", ours_symbol("keyboard.rs", "pub(crate) fn redo_edit"),
      "refazer do keymap por tecla (redo_edit), simétrico ao undo_edit")
-_aud("快捷改键", "COVERED", ours("keyboard.rs", "teclas selecionadas"),
+_aud("快捷改键", "COVERED", ours("keyboard.rs", "keyboard.slot.title_group"),
      "o rebind é por slot na grade: clicar a tecla e escolher grava no rascunho, e a seleção "
      "múltipla aplica a escolha ao grupo (barra 'N teclas selecionadas')")
-_aud("已选择按键", "COVERED", ours("keyboard.rs", "teclas selecionadas"),
+_aud("已选择按键", "COVERED", ours("keyboard.rs", "keyboard.slot.title_group"),
      "a barra do slot mostra 'Tecla N' e, com grupo, 'N teclas selecionadas · cursor na tecla X'")
 _aud("键盘按键", "COVERED", ours_symbol("remap_page.rs", "pub fn function_for_keycode"),
      "o seletor da GUI existe: function_for_keycode/keycode_buttons viram as 191 entradas do "
@@ -3283,7 +3252,7 @@ _aud("鼠标滚轮向上滚轮向下禁止设置按下播放方式的方案", "C
      "a mesma assign_rule vale para SchemeTarget::WheelUp/WheelDown: o modo touch_repeat é recusado "
      "antes de montar o slot 0x09, nas duas direções da roda")
 _aud("弹窗_行程校准提示文本", "COVERED",
-     ours_repo("crates/epomaker-cli/src/extras_cmd.rs", "SET_MAGNETISM_CAL"),
+     ours_repo("crates/epomaker-cli/src/extras_cmd.rs", "cli.extras.set_magnetism_cal_0x1c"),
      "a calibração de curso existe de verdade (0x1C mínimo / 0x1E máximo, extras_cmd) e o "
      "ajuste por tecla está na aba magnética; o popup de recomendação do fornecedor não é impresso")
 

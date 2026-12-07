@@ -334,7 +334,7 @@ impl Notice {
     /// A recusa de um gate já traz o motivo que o operador leu; o código vem
     /// do tipo, não de uma string.
     pub(crate) fn refused_gate(domain: Domain, refusal: &Refusal) -> Self {
-        Self::refused(domain, refusal.code(), refusal.message())
+        Self::refused(domain, refusal.code(), refusal.message_localized())
     }
 
     pub fn io_failed(domain: Domain, reason: impl Into<String>) -> Self {

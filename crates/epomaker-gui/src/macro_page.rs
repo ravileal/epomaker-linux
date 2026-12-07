@@ -432,7 +432,8 @@ pub(crate) fn parsed_repeat(text: &str) -> u16 {
 /// with the vendor's default interval, no fixture involved.
 pub(crate) fn new_macro_text(slot: usize) -> String {
     format!(
-        "macro({slot}) name=\"{NEW_MACRO_NAME}\": press(A) delay({INTERVAL_DEFAULT_MS}) release(A)"
+        "macro({slot}) name=\"{}\": press(A) delay({INTERVAL_DEFAULT_MS}) release(A)",
+        t!("macro.new_name").into_owned()
     )
 }
 
@@ -636,7 +637,7 @@ impl GuiApp {
         };
         self.pages.macro_page.macro_editor = Some(MacroEditor {
             slot,
-            name: NEW_MACRO_NAME.to_string(),
+            name: t!("macro.new_name").into_owned(),
             draft: Some(draft),
             error: None,
             before_text: String::new(),
@@ -988,7 +989,7 @@ impl GuiApp {
             return;
         };
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         let (tx, rx) = channel();
@@ -1019,7 +1020,7 @@ impl GuiApp {
             return;
         };
         if let Err(refusal) = gate_macro_source(Some(&editor.source)) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         let Some(board) = self.board() else {
@@ -1399,7 +1400,11 @@ impl GuiApp {
                             ui.label(RichText::new(&row.name).small());
                             ui.label(
                                 RichText::new(
-                                    t!("macro.row_events", count = row.events).into_owned(),
+                                    if row.events == 1 {
+                                        t!("macro.row_events_one", count = row.events).into_owned()
+                                    } else {
+                                        t!("macro.row_events_other", count = row.events).into_owned()
+                                    }
                                 )
                                 .small()
                                 .monospace(),
@@ -2360,6 +2365,7 @@ mod tests {
 
     #[test]
     fn delete_success_names_the_list_and_the_missing_vendor_command() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let message = delete_success(3, 0);
         assert!(message.contains("macro 3"), "{message}");
@@ -2371,6 +2377,7 @@ mod tests {
 
     #[test]
     fn delete_failure_keeps_the_slot_and_the_cause() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let message = delete_failure(9, "slot não está na lista");
         assert!(
@@ -2382,6 +2389,7 @@ mod tests {
 
     #[test]
     fn an_unreleased_press_is_flagged_before_saving() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let warning = balance_warning(&press_only_slot()).expect("press sem release");
         assert!(warning.contains("sem release"), "{warning}");
@@ -2393,6 +2401,7 @@ mod tests {
 
     #[test]
     fn the_press_and_release_events_have_a_pt_br_label() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let press = event_label(&MacroEvent::press(0x04), true);
         assert!(press.starts_with("pressionar"), "{press}");
@@ -2406,6 +2415,7 @@ mod tests {
     /// bitmask; the diagnostic mode keeps the byte.
     #[test]
     fn the_clean_event_label_names_modifiers_without_hex() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let held = MacroEvent::Key {
             usage: 0x06,
@@ -2422,6 +2432,7 @@ mod tests {
 
     #[test]
     fn a_saved_slot_reports_the_global_scheme() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let message = scheme_saved(2, 5);
         assert!(message.contains("esquema de macros salvo"), "{message}");
@@ -2444,6 +2455,7 @@ mod tests {
 
     #[test]
     fn playback_mode_3_is_refused_before_any_frame() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let error = playback_slot_from_byte(3, 7).expect_err("3 não tem significado");
         assert!(error.contains('3'), "{error}");
@@ -2475,6 +2487,7 @@ mod tests {
 
     #[test]
     fn a_step_is_one_row_with_the_delay_that_follows_it() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let steps = steps_of(&sample_macro(3));
         assert_eq!(steps.len(), 2);
@@ -2492,6 +2505,7 @@ mod tests {
 
     #[test]
     fn editing_a_step_ms_rewrites_only_that_delay_and_the_draft_agrees() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let text = macros::example_text(1);
         let edited = step_delay_text(&text, 0, 120).expect("passo 1");
@@ -2583,6 +2597,8 @@ mod tests {
 
     #[test]
     fn new_macro_is_a_valid_draft_without_the_fixture() {
+        let _locale_guard = crate::i18n::locale_test_lock();
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let text = new_macro_text(7);
         assert!(text.starts_with("macro(7)"), "{text}");
         assert!(text.contains(NEW_MACRO_NAME), "{text}");
@@ -2598,6 +2614,7 @@ mod tests {
 
     #[test]
     fn the_save_reason_names_the_first_thing_to_fix() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let device = Source::Device;
         let capture = Source::Capture;
@@ -2644,6 +2661,7 @@ mod tests {
 
     #[test]
     fn a_new_macro_takes_a_free_slot_and_clear_empties_it() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::new_inner(Theme::official(), vec![]);
         app.pages.macro_page.macro_rows.push(MacroRow {
             index: 0,
@@ -2700,6 +2718,7 @@ mod tests {
 
     #[test]
     fn the_empty_state_cta_turns_the_advanced_switch_on() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         let mut app = GuiApp::for_test();
         assert!(!app.advanced, "o estado inicial é desligado");
         app.enable_advanced();
@@ -2733,7 +2752,7 @@ mod tests {
     #[test]
     fn lote_d_macro_mouse_keys_resolve_in_all_three_locales() {
         use rust_i18n::Backend as _;
-        const BATCH_KEYS: [&str; 511] = [
+        const BATCH_KEYS: [&str; 514] = [
             "common.canceled_nothing_confirmed",
             "common.failed",
             "common.no_board_selected",
@@ -2850,6 +2869,7 @@ mod tests {
             "macro.new_disabled_hover",
             "macro.new_failed",
             "macro.new_hover",
+            "macro.new_name",
             "macro.no_macros_read",
             "macro.no_open_macro",
             "macro.no_save_note",
@@ -2878,7 +2898,8 @@ mod tests {
             "macro.recording_started",
             "macro.redo_text",
             "macro.repeat_not_applied",
-            "macro.row_events",
+            "macro.row_events_one",
+            "macro.row_events_other",
             "macro.save_button",
             "macro.save_disabled_prefix",
             "macro.save_note_clean",
@@ -3048,6 +3069,7 @@ mod tests {
             "mouse.response_stable_label",
             "mouse.restore_button",
             "mouse.restore_hover",
+            "mouse.restore_kept.dpi_default_not_published",
             "mouse.restore_kept.debounce",
             "mouse.restore_kept.lift_off",
             "mouse.restore_kept.line_correction",

@@ -984,6 +984,7 @@ mod tests {
 
     #[test]
     fn more_than_eight_stages_is_refused_by_the_helper() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let values = [800u16; 9];
         let error = dpi_from_stages(&values, 0, None).expect_err("9 estágios");
@@ -1245,6 +1246,7 @@ mod tests {
 
     #[test]
     fn an_echoed_get_is_reported_unsupported_and_sends_nothing() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         struct Echo(FakeMouse);
         impl MouseIo for Echo {

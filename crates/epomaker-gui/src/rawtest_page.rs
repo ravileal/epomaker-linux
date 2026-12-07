@@ -496,5 +496,8 @@ mod tests {
         // Rows say where they came from.
         assert!(source.contains("rawtest.table.origin_synthetic")
             && source.contains("\"evdev\""));
+        // The synthetic-origin answer resolves to "sim" in pt-BR.
+        let origin = rust_i18n::t!("rawtest.table.origin_synthetic", locale = "pt-BR");
+        assert_eq!(origin.as_ref(), "sim");
     }
 }

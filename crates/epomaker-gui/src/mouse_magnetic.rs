@@ -1003,7 +1003,7 @@ impl GuiApp {
             return;
         }
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         let (tx, rx) = channel();
@@ -1043,7 +1043,7 @@ impl GuiApp {
         };
         let dry_run = self.dry_run || self.is_demo();
         if let Err(refusal) = gates::gate_write(self.advanced, dry_run) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         match build_plan(Some(&reading), &draft, page.scope(), dry_run) {
@@ -1119,7 +1119,7 @@ impl GuiApp {
         }
         let dry_run = self.dry_run || self.is_demo();
         if let Err(refusal) = gates::gate_write(self.advanced, dry_run) {
-            self.note(false, refusal.message());
+            self.note(false, refusal.message_localized());
             return;
         }
         match calibration_plan(&reading, action, dry_run) {
@@ -1903,6 +1903,7 @@ mod tests {
 
     #[test]
     fn a_plan_reads_back_the_five_levels_of_its_scope() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let reading = reading_with(5, 2);
         let mut draft = draft_of(&reading);

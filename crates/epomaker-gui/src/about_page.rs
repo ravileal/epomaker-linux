@@ -590,6 +590,7 @@ mod measure_tests {
 
     #[test]
     fn the_about_paragraphs_keep_a_760_px_measure() {
+        let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut app = GuiApp::for_test();
         app.debug = false;
