@@ -1,4 +1,0 @@
-uhid-vendor: config (interface 2) em /dev/hidraw9 — usb-0000:00:14.0-9/input2
-uhid-vendor: listener (interface 1) em /dev/hidraw10 — usb-0000:00:14.0-9/input1
-uhid-vendor: pronto — 3151:5030 falsa, log em /home/ravi/projects/epomaker-linux/re/analysis/capture/uhid/frames.jsonl
-uhid-vendor: encerrado — 0 feature report(s), 0 leitura(s), 0 opcode(s) desconhecido(s)
