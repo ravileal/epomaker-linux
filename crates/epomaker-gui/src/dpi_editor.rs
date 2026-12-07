@@ -15,6 +15,7 @@
 use royuan_codec::dpi::{
     DpiError, DpiSetting, DpiStepRange, Sensor, DPI_DEFAULT_STEP, DPI_GLOBAL_MAX, DPI_GLOBAL_MIN,
 };
+use rust_i18n::t;
 
 /// O reset de DPI do fornecedor (`重置所有DPI`) reescreve a lista pelo
 /// `defaultDPI` do modelo. O nosso registro embarcado não tem esse campo no
@@ -51,21 +52,22 @@ impl DpiReset {
     /// A linha que a tela publica depois do reset.
     pub fn describe(&self) -> String {
         match self {
-            DpiReset::Applied { stages } => format!(
-                "reset de DPI: {} estágio(s) do {} ({}) · nada foi enviado",
-                stages.len(),
-                stages
+            DpiReset::Applied { stages } => t!(
+                "dpi.reset_applied",
+                count = stages.len(),
+                stages = stages
                     .iter()
                     .map(|stage| stage.to_string())
                     .collect::<Vec<_>>()
                     .join(", "),
-                if crate::debug::enabled() {
-                    "`defaultDPI` do modelo"
+                origin = if crate::debug::enabled() {
+                    "`defaultDPI` do modelo".to_string()
                 } else {
-                    "padrão do modelo"
+                    t!("dpi.reset_origin_clean").into_owned()
                 }
-            ),
-            DpiReset::Declared { reason } => format!("reset de DPI: {reason}"),
+            )
+            .into_owned(),
+            DpiReset::Declared { reason } => t!("dpi.reset_declared", reason = reason).into_owned(),
         }
     }
 }
@@ -88,22 +90,18 @@ pub fn published_default_dpi(_vendor_id: u16, _product_id: u16) -> Option<Vec<u3
 pub fn reset_dpi(defaults: Option<&[u32]>, scope: &DpiScope) -> DpiReset {
     let Some(defaults) = defaults else {
         let reason = if crate::debug::enabled() {
-            DPI_DEFAULT_NOT_PUBLISHED.to_string()
+            t!("dpi.none_invented", reason = DPI_DEFAULT_NOT_PUBLISHED).into_owned()
         } else {
-            "o reset do fornecedor reescreve a lista pelo padrão do modelo, e o registro \
-             deste par não publica essa lista"
-                .to_string()
+            t!("dpi.none_invented", reason = t!("dpi.not_published_clean")).into_owned()
         };
-        return DpiReset::Declared {
-            reason: format!("{reason}; nenhum valor foi inventado"),
-        };
+        return DpiReset::Declared { reason };
     };
     if defaults.is_empty() {
         return DpiReset::Declared {
             reason: if crate::debug::enabled() {
                 "o `defaultDPI` do modelo veio vazio; nada foi aplicado".to_string()
             } else {
-                "a lista de padrões do modelo veio vazia; nada foi aplicado".to_string()
+                t!("dpi.empty_clean").into_owned()
             },
         };
     }
@@ -113,10 +111,13 @@ pub fn reset_dpi(defaults: Option<&[u32]>, scope: &DpiScope) -> DpiReset {
             Ok(_step) => stages.push((*value).min(u32::from(u16::MAX)) as u16),
             Err(error) => {
                 return DpiReset::Declared {
-                    reason: format!(
-                        "`defaultDPI[{index}]` = {value} recusado pela faixa/passo do sensor \
-                         ({error}); nada foi aplicado"
-                    ),
+                    reason: t!(
+                        "dpi.stage_refused",
+                        index = index,
+                        value = value,
+                        error = error.to_string()
+                    )
+                    .into_owned(),
                 }
             }
         }
@@ -193,20 +194,24 @@ impl DpiScope {
         let step = self.step_for(dpi);
         let origin = if self.ranges_declared > 0 {
             if crate::debug::enabled() {
-                "dpiStepRanges do modelo"
+                "dpiStepRanges do modelo".to_string()
             } else {
-                "faixa de passos do modelo"
+                t!("dpi.origin_ranges_clean").into_owned()
             }
         } else if self.step_from_record {
-            "passo do registro × sensor"
+            t!("dpi.origin_record").into_owned()
         } else {
-            "passo default × sensor"
+            t!("dpi.origin_default").into_owned()
         };
-        format!(
-            "faixa {}..={} · passo em {dpi} = {step} ({origin})",
-            self.min(),
-            self.max()
+        t!(
+            "dpi.scope_describe",
+            min = self.min(),
+            max = self.max(),
+            dpi = dpi,
+            step = step,
+            origin = origin
         )
+        .into_owned()
     }
 }
 
@@ -236,7 +241,9 @@ pub fn scope_from_record(
         max.min(DPI_GLOBAL_MAX).max(min)
     };
     let step_from_record = base_step.is_some_and(|step| step > 0);
-    let base_step = base_step.filter(|step| *step > 0).unwrap_or(DPI_DEFAULT_STEP);
+    let base_step = base_step
+        .filter(|step| *step > 0)
+        .unwrap_or(DPI_DEFAULT_STEP);
     let mut setting = DpiSetting::new(sensor, min, max, base_step)?;
     setting = setting.with_ranges(ranges)?;
     let ranges_declared = setting.ranges.len();
@@ -249,9 +256,7 @@ pub fn scope_from_record(
 
 /// Atalho para o default do fornecedor (`50..=52000`, passo 50) de um sensor.
 pub fn default_scope(sensor: Option<&str>) -> DpiScope {
-    let sensor = sensor
-        .and_then(Sensor::parse)
-        .unwrap_or(Sensor::Other);
+    let sensor = sensor.and_then(Sensor::parse).unwrap_or(Sensor::Other);
     DpiScope {
         setting: DpiSetting::vendor_default(sensor),
         ranges_declared: 0,
@@ -298,6 +303,7 @@ mod tests {
 
     #[test]
     fn o_passo_do_sensor_cresce_com_a_posicao_do_dpi() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let scope = scope_from_record(Some("PAW3311"), 50, 12_000, Some(50), Vec::new()).unwrap();
         assert_eq!(scope.step_for(8_000), 50);
         assert_eq!(scope.step_for(11_000), 100);
@@ -363,6 +369,7 @@ mod tests {
 
     #[test]
     fn the_reset_writes_the_published_stages_and_keeps_each_colour() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let scope = default_scope(Some("PAW3395"));
         let reset = reset_dpi(Some(&[800, 1_600]), &scope);
         let mut block = ch585_codec::dpi::DpiBlock::new();
@@ -380,13 +387,18 @@ mod tests {
 
     #[test]
     fn dpi_reset_only_applies_a_published_default_list_and_declares_the_hole() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let scope = scope_from_record(Some("PAW3311"), 50, 12_000, Some(50), Vec::new()).unwrap();
         // O registro embarcado não publica `defaultDPI`: declara, não inventa.
         assert!(published_default_dpi(0x3151, 0x503A).is_none());
         crate::debug::pin_for_test(true);
         let declared = reset_dpi(None, &scope);
         assert!(!declared.is_applied());
-        assert!(declared.describe().contains("defaultDPI"), "{}", declared.describe());
+        assert!(
+            declared.describe().contains("defaultDPI"),
+            "{}",
+            declared.describe()
+        );
         crate::debug::unpin_for_test();
         // Lista publicada e válida: aplica os estágios, sem grampear.
         let applied = reset_dpi(Some(&[800, 1_600, 3_200]), &scope);
@@ -401,12 +413,14 @@ mod tests {
         let off = reset_dpi(Some(&[800, 1_675]), &scope);
         assert!(!off.is_applied());
         crate::debug::pin_for_test(true);
-        assert!(off.describe().contains("defaultDPI[1]"), "{}", off.describe());
+        assert!(
+            off.describe().contains("defaultDPI[1]"),
+            "{}",
+            off.describe()
+        );
         crate::debug::unpin_for_test();
         crate::debug::pin_for_test(true);
-        assert!(reset_dpi(Some(&[]), &scope)
-            .describe()
-            .contains("vazio"));
+        assert!(reset_dpi(Some(&[]), &scope).describe().contains("vazio"));
         crate::debug::unpin_for_test();
         // Uma única frase sustenta o painel do sensor e o reset.
         assert_eq!(

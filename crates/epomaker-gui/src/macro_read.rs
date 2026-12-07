@@ -14,6 +14,7 @@
 
 use epomaker_backup::MacroSlot;
 use royuan_codec::macro_edit::{key_name, Macro, MacroEvent};
+use rust_i18n::t;
 
 /// One decoded step: a key transition or a delay, with the millisecond offset
 /// the codec produced when reading the blob.
@@ -44,15 +45,17 @@ impl ReadableMacro {
     pub fn line(&self) -> String {
         let name = match &self.name {
             Some(name) => name.clone(),
-            None => "sem nome no blob (o nome vive no objeto local, não no .epbak)".to_string(),
+            None => t!("macro_read.no_name").into_owned(),
         };
-        format!(
-            "macro {} · {name} · loop {} · {} passo(s) · {} ms de atraso no total",
-            self.index,
-            self.repeat,
-            self.steps.len(),
-            self.total_delay_ms
+        t!(
+            "macro_read.line",
+            index = self.index,
+            name = name,
+            repeat = self.repeat,
+            steps = self.steps.len(),
+            total_delay = self.total_delay_ms
         )
+        .into_owned()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -148,13 +151,17 @@ mod tests {
 
     #[test]
     fn the_blob_reveals_loop_steps_and_delays_but_never_a_name() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let readable = read_slot(&sample()).unwrap();
         assert_eq!(readable.index, 3);
         assert_eq!(readable.repeat, 2, "repeat vem do cabeçalho");
         assert_eq!(readable.total_delay_ms, 30);
         assert_eq!(readable.name, None, "o blob não carrega nome");
         assert!(readable.steps.iter().any(|step| step.text == "press C"));
-        assert!(readable.steps.iter().any(|step| step.text.contains("delay 30")));
+        assert!(readable
+            .steps
+            .iter()
+            .any(|step| step.text.contains("delay 30")));
         let line = readable.line();
         assert!(line.contains("loop 2"));
         assert!(line.contains("sem nome no blob"));

@@ -20,9 +20,11 @@
 
 use royuan_codec::frame::Report;
 use royuan_codec::macro_edit::{
-    Macro, MacroBlock, MACRO_SLOTS, MAX_EVENTS, PAGE_PAYLOAD, PAGES, SLOT_BYTES,
+    Macro, MacroBlock, MACRO_SLOTS, MAX_EVENTS, PAGES, PAGE_PAYLOAD, SLOT_BYTES,
 };
-use royuan_codec::{Family};
+use royuan_codec::Family;
+
+use rust_i18n::t;
 
 use crate::confirm::{ConfirmView, Confirmed};
 use crate::frame::hex;
@@ -80,52 +82,58 @@ impl MacroDraft {
 pub fn draft_from_text(text: &str) -> Result<MacroDraft, String> {
     let line = text.trim();
     if line.is_empty() {
-        return Err("texto vazio: escreva uma linha `macro(N) …` ou carregue um macro da lista".to_string());
+        return Err(t!("macro.error_empty_text").into_owned());
     }
     if line.lines().count() > 1 {
-        return Err(format!(
-            "{} linhas: cada slot guarda um macro, então o editor aceita uma linha só",
-            line.lines().count()
-        ));
+        return Err(t!("macro.error_many_lines", count = line.lines().count()).into_owned());
     }
-    let (slot, mac) = Macro::parse_text(line).map_err(|error| format!("sintaxe: {error}"))?;
+    let (slot, mac) = Macro::parse_text(line)
+        .map_err(|error| t!("macro.syntax_error", error = error.to_string()).into_owned())?;
     finish(slot, mac)
 }
 
 fn finish(slot: usize, mac: Macro) -> Result<MacroDraft, String> {
     if slot >= MACRO_SLOTS {
-        return Err(format!(
-            "macro({slot}) está fora do bloco: são {MACRO_SLOTS} slots (0 a {})",
-            MACRO_SLOTS - 1
-        ));
+        return Err(t!(
+            "macro.error_outside_block",
+            slot = slot,
+            slots = MACRO_SLOTS,
+            last = MACRO_SLOTS - 1
+        )
+        .into_owned());
     }
     if mac.is_empty() {
-        return Err(format!(
-            "macro({slot}) não tem nenhuma tecla: falta pelo menos um `press(...)`"
-        ));
+        return Err(t!("macro.error_no_keys", slot = slot).into_owned());
     }
     if mac.repeat == 0 {
-        return Err("repeat=0 tocaria o macro zero vezes; use repeat=1 ou mais".to_string());
+        return Err(t!("macro.error_repeat_zero").into_owned());
     }
     if mac.record_count() > MAX_EVENTS {
-        return Err(format!(
-            "{} registros não cabem: um slot guarda no máximo {MAX_EVENTS} registros",
-            mac.record_count()
-        ));
+        return Err(t!(
+            "macro.error_too_many_records",
+            count = mac.record_count(),
+            max = MAX_EVENTS
+        )
+        .into_owned());
     }
     let wire_bytes = mac
         .wire_len()
-        .map_err(|error| format!("limite do slot: {error}"))?;
+        .map_err(|error| t!("macro.slot_limit", error = error.to_string()).into_owned())?;
     let budget = check_budget(&mac).map_err(|error| error.message())?;
     let mut block = MacroBlock::new();
     block
         .replace(slot, mac.clone())
-        .map_err(|error| format!("limite do slot: {error}"))?;
+        .map_err(|error| t!("macro.slot_limit", error = error.to_string()).into_owned())?;
     let frames = block
         .page_frames(Family::Gen2, 0, slot)
-        .map_err(|error| format!("não consegui montar as páginas: {error}"))?;
+        .map_err(|error| t!("macro.error_pages", error = error.to_string()).into_owned())?;
     if frames.is_empty() || frames.len() > PAGES {
-        return Err(format!("{} páginas para um slot de {PAGES}", frames.len()));
+        return Err(t!(
+            "macro.error_page_count",
+            count = frames.len(),
+            pages = PAGES
+        )
+        .into_owned());
     }
     Ok(MacroDraft {
         slot,
@@ -169,15 +177,14 @@ impl MacroWritePlan {
     ) -> Result<Self, String> {
         let draft = draft_from_text(text)?;
         if draft.slot != slot {
-            return Err(format!(
-                "o texto nomeia macro({}), mas o slot aberto é {slot}; ajuste o índice",
-                draft.slot
-            ));
+            return Err(
+                t!("macro.error_slot_mismatch", named = draft.slot, slot = slot).into_owned(),
+            );
         }
         let bytes = draft
             .macro_
             .encode_slot()
-            .map_err(|error| format!("limite do slot: {error}"))?;
+            .map_err(|error| t!("macro.slot_limit", error = error.to_string()).into_owned())?;
         Ok(Self {
             vendor_id,
             product_id,
@@ -201,10 +208,7 @@ impl MacroWritePlan {
     }
 
     pub fn frame_hexes(&self) -> Vec<String> {
-        self.frames
-            .iter()
-            .map(|frame| hex(&frame[..]))
-            .collect()
+        self.frames.iter().map(|frame| hex(&frame[..])).collect()
     }
 
     /// The dialog's "Enviar" button is the only source of this token.
@@ -340,10 +344,9 @@ pub enum MacroBudgetError {
 impl MacroBudgetError {
     pub fn message(self) -> String {
         match self {
-            MacroBudgetError::Over { used, limit, over } => format!(
-                "orçamento do fornecedor estourado: {used}/{limit} unidades ({over} acima) — \
-                 encurte o macro; o limite de 248 é medido em unidades, não em eventos"
-            ),
+            MacroBudgetError::Over { used, limit, over } => {
+                t!("macro.budget_over", used = used, limit = limit, over = over).into_owned()
+            }
         }
     }
 }
@@ -392,7 +395,10 @@ fn record_delays(mac: &Macro) -> Vec<u16> {
     for event in &mac.events {
         match *event {
             royuan_codec::macro_edit::MacroEvent::Key {
-                mods, down, delay_ms, ..
+                mods,
+                down,
+                delay_ms,
+                ..
             } => {
                 if mods != 0 {
                     let modifiers = mods.count_ones() as usize;
@@ -462,18 +468,15 @@ pub enum TextStepError {
 impl TextStepError {
     pub fn message(self) -> String {
         match self {
-            TextStepError::Empty => "texto vazio: digite de 1 a 3 caracteres".to_string(),
-            TextStepError::TooLong { chars, limit } => format!(
-                "{chars} caracteres: o macro de texto aceita 1 a {limit}; nada foi inserido"
-            ),
-            TextStepError::Unsupported(ch) => format!(
-                "`{ch}` não tem usage HID nesta tabela (só ASCII imprimível); nada foi inserido"
-            ),
-            TextStepError::Budget(error) => error.message(),
-            TextStepError::InvalidMacro => {
-                "o texto do macro não é analisável; corrija-o antes de inserir um passo de texto"
-                    .to_string()
+            TextStepError::Empty => t!("macro.text_step_empty").into_owned(),
+            TextStepError::TooLong { chars, limit } => {
+                t!("macro.text_step_too_long", chars = chars, limit = limit).into_owned()
             }
+            TextStepError::Unsupported(ch) => {
+                t!("macro.text_step_unsupported", ch = ch).into_owned()
+            }
+            TextStepError::Budget(error) => error.message(),
+            TextStepError::InvalidMacro => t!("macro.text_step_invalid").into_owned(),
         }
     }
 }
@@ -605,7 +608,16 @@ pub fn text_key(ch: char) -> Option<(u8, u8)> {
             .iter()
             .chain(SHIFTED.iter())
             .find(|(candidate, _)| *candidate == ch)
-            .map(|(_, usage)| (*usage, if PLAIN.iter().any(|(c, _)| *c == ch) { 0 } else { MOD_LSHIFT })),
+            .map(|(_, usage)| {
+                (
+                    *usage,
+                    if PLAIN.iter().any(|(c, _)| *c == ch) {
+                        0
+                    } else {
+                        MOD_LSHIFT
+                    },
+                )
+            }),
     }
 }
 
@@ -625,7 +637,7 @@ pub fn append_text(line: &str, step: &TextStep) -> Result<String, TextStepError>
 
 /// A local fixture for the editor, never presented as device content.
 pub fn example_text(slot: usize) -> String {
-    let mut mac = Macro::new("Exemplo", 1);
+    let mut mac = Macro::new(&t!("macro.example_name").into_owned(), 1);
     mac.events = vec![
         royuan_codec::macro_edit::MacroEvent::Key {
             usage: 0x06,
@@ -691,6 +703,7 @@ mod tests {
 
     #[test]
     fn a_typo_names_line_and_column_and_never_becomes_a_plan() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let error = draft_from_text("macro(1) name=\"x\": press(NaoExiste)").unwrap_err();
         assert!(error.contains("sintaxe"), "{error}");
         assert!(error.contains("lin"), "{error}");
@@ -705,6 +718,7 @@ mod tests {
 
     #[test]
     fn the_256_byte_limit_is_checked_before_a_save_can_be_offered() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         // 63 records of a 4-byte (long delay) form already fill a slot.
         let mut line = String::from("macro(2) repeat=1:");
         for _ in 0..70 {
@@ -719,6 +733,7 @@ mod tests {
 
     #[test]
     fn an_empty_macro_and_repeat_zero_are_refused_with_a_reason() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         assert!(draft_from_text("macro(1) name=\"x\": empty")
             .unwrap_err()
             .contains("nenhuma tecla"));
@@ -811,7 +826,10 @@ mod tests {
         assert_eq!(io.sent.len(), 0);
         assert_eq!(io.reads, 0);
         assert_eq!(outcome.verdict, Verdict::Simulated);
-        assert!(!plan.frame_hexes().is_empty(), "o frame aparece mesmo no dry-run");
+        assert!(
+            !plan.frame_hexes().is_empty(),
+            "o frame aparece mesmo no dry-run"
+        );
     }
 
     #[test]
@@ -833,7 +851,11 @@ mod tests {
         let mut io = Stubborn(MockIo::default());
         let outcome = execute(&mut io, &plan().confirmed());
         match outcome.verdict {
-            Verdict::Mismatch(ByteMismatch { offset, expected, got }) => {
+            Verdict::Mismatch(ByteMismatch {
+                offset,
+                expected,
+                got,
+            }) => {
                 assert_eq!(offset, 0);
                 assert_eq!(expected, 2, "repeat=2 em LE");
                 assert_eq!(got, 0xFF);
@@ -880,12 +902,14 @@ mod tests {
         assert_eq!(delay_units(0), 0);
         assert_eq!(delay_units(127), 1);
         assert_eq!(delay_units(128), 3);
-        mac.events.push(royuan_codec::macro_edit::MacroEvent::delay(200));
+        mac.events
+            .push(royuan_codec::macro_edit::MacroEvent::delay(200));
         assert_eq!(macro_budget(&mac).units, 5);
     }
 
     #[test]
     fn a_macro_one_unit_over_the_budget_is_refused_with_a_typed_error() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         // 63 keys with a long delay each: 63 keys + 63×3 = 252 units. The slot
         // itself holds 63 long records, so this is exactly the case where the
         // vendor budget is the tighter of the two limits.
@@ -910,7 +934,10 @@ mod tests {
         assert_eq!((used, over), (252, 4));
         let line = mac.to_text(0);
         let text_error = draft_from_text(&line).expect_err("o texto é recusado antes do plano");
-        assert!(text_error.contains("orçamento do fornecedor"), "{text_error}");
+        assert!(
+            text_error.contains("orçamento do fornecedor"),
+            "{text_error}"
+        );
         assert!(text_error.contains("248"));
     }
 
@@ -922,7 +949,10 @@ mod tests {
         // 3 characters × press + release, plus the trailing delay.
         assert_eq!(events.len(), 7);
         assert_eq!(text_key('a'), Some((0x04, 0)));
-        assert_eq!(text_key('B'), Some((0x05, royuan_codec::macro_edit::MOD_LSHIFT)));
+        assert_eq!(
+            text_key('B'),
+            Some((0x05, royuan_codec::macro_edit::MOD_LSHIFT))
+        );
         assert_eq!(text_key('1'), Some((0x1E, 0)));
         assert!(matches!(
             events[2],
@@ -976,6 +1006,7 @@ mod tests {
 
     #[test]
     fn the_text_step_cannot_push_the_macro_past_the_248_units() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         // 55 long-delay presses: 55 + 55×3 = 220 units; a 3-char step adds 6
         // records/units (226, 61 records) — fits both limits.
         let mut mac = Macro::new("quase", 1);
@@ -1006,7 +1037,10 @@ mod tests {
         }
         let full = mac.to_text(0);
         assert_eq!(
-            draft_from_text(&full).expect("244 unidades cabem").budget.units,
+            draft_from_text(&full)
+                .expect("244 unidades cabem")
+                .budget
+                .units,
             244
         );
         let error = append_text(&full, &step).expect_err("estoura");

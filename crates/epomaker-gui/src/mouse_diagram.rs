@@ -24,6 +24,7 @@ use eframe::egui::{
 
 use crate::rawinput::{InputKind, RawEvent, RawPanel};
 use crate::theme::Theme;
+use rust_i18n::t;
 
 /// `BTN_LEFT` families: the first five physical buttons of a mouse.
 pub const BTN_LEFT: u16 = 0x110;
@@ -79,12 +80,12 @@ impl MousePart {
     /// Label for the diagram and the wizard line.
     pub fn label(self) -> String {
         match self {
-            MousePart::Left => "esquerdo".to_string(),
-            MousePart::Right => "direito".to_string(),
-            MousePart::Wheel => "roda (clique do meio)".to_string(),
-            MousePart::Back => "voltar".to_string(),
-            MousePart::Forward => "avançar".to_string(),
-            MousePart::Extra(index) => format!("botão {index}"),
+            MousePart::Left => t!("mouse.part.left").into_owned(),
+            MousePart::Right => t!("mouse.part.right").into_owned(),
+            MousePart::Wheel => t!("mouse.part.wheel").into_owned(),
+            MousePart::Back => t!("mouse.part.back").into_owned(),
+            MousePart::Forward => t!("mouse.part.forward").into_owned(),
+            MousePart::Extra(index) => t!("mouse.part.extra", index = index).into_owned(),
         }
     }
 
@@ -105,48 +106,42 @@ impl MousePart {
         match self {
             MousePart::Left => ButtonTarget::Magnetic(Side::Left),
             MousePart::Right => ButtonTarget::Magnetic(Side::Right),
-            MousePart::Wheel => ButtonTarget::Sensor("liberação da roda / debounce"),
+            MousePart::Wheel => ButtonTarget::Sensor(t!("mouse.target.sensor_wheel").into_owned()),
             part => ButtonTarget::Mapping(part.mapping_index()),
         }
     }
 }
 
 /// Where a diagram button leads in the existing editor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ButtonTarget {
     /// A side of the CH585 magnetic-axis block.
     Magnetic(Side),
     /// A sensor setting that belongs to the wheel/middle button.
-    Sensor(&'static str),
+    Sensor(String),
     /// A CH585 keymapper slot, edited on the Remap tab.
     Mapping(u8),
 }
 
 impl ButtonTarget {
     /// One sentence for the diagram card.
-    pub fn label(self) -> String {
+    pub fn label(&self) -> String {
         match self {
-            ButtonTarget::Magnetic(Side::Left) => {
-                "eixo magnético · lado esquerdo (press, release, RT, háptico)".to_string()
-            }
-            ButtonTarget::Magnetic(Side::Right) => {
-                "eixo magnético · lado direito (press, release, RT, háptico)".to_string()
-            }
-            ButtonTarget::Magnetic(Side::Both) => "eixo magnético · os dois lados".to_string(),
-            ButtonTarget::Sensor(name) => format!("sensor · {name}"),
-            ButtonTarget::Mapping(index) => {
-                format!("mapeamento · botão {index} (SET_BUTTON, tag do keymapper)")
-            }
+            ButtonTarget::Magnetic(Side::Left) => t!("mouse.target.magnetic_left").into_owned(),
+            ButtonTarget::Magnetic(Side::Right) => t!("mouse.target.magnetic_right").into_owned(),
+            ButtonTarget::Magnetic(Side::Both) => t!("mouse.target.magnetic_both").into_owned(),
+            ButtonTarget::Sensor(name) => t!("mouse.target.sensor", name = name).into_owned(),
+            ButtonTarget::Mapping(index) => t!("mouse.target.mapping", index = index).into_owned(),
         }
     }
 
     /// The action the card offers: open the magnetic card, or jump to the
     /// Remap tab with this button selected.
-    pub fn action_label(self) -> &'static str {
+    pub fn action_label(&self) -> String {
         match self {
-            ButtonTarget::Magnetic(_) => "Ir ao eixo magnético",
-            ButtonTarget::Sensor(_) => "Ver no painel do sensor",
-            ButtonTarget::Mapping(_) => "Abrir no Remapeamento",
+            ButtonTarget::Magnetic(_) => t!("mouse.target.action_magnetic").into_owned(),
+            ButtonTarget::Sensor(_) => t!("mouse.target.action_sensor").into_owned(),
+            ButtonTarget::Mapping(_) => t!("mouse.target.action_mapping").into_owned(),
         }
     }
 }
@@ -183,10 +178,8 @@ impl MouseDiagramModel {
             buttons.push(MousePart::Extra(index));
         }
         let reason = match count {
-            Some(physical) => format!("o modelo declara {physical} botões físicos"),
-            None => "o registro do modelo não declara a contagem de botões; o diagrama mostra os \
-                     cinco botões padrão"
-                .to_string(),
+            Some(physical) => t!("mouse.diagram.reason_declared", count = physical).into_owned(),
+            None => t!("mouse.diagram.reason_unknown").into_owned(),
         };
         Self {
             buttons,
@@ -228,14 +221,15 @@ impl MouseDiagramModel {
             if crate::debug::enabled() {
                 format!("o modelo declara {max} botões físicos (mouseLayout)")
             } else {
-                format!("o modelo declara {max} botões físicos")
+                t!("mouse.diagram.reason_declared", count = max).into_owned()
             }
         } else {
-            format!(
-                "o par resolve para modelos com {}..{max} botões; o diagrama desenha o maior \
-                 conjunto, e o assistente só cobra os botões que o evdev entregar",
-                counts.first().copied().unwrap_or(max)
+            t!(
+                "mouse.diagram.reason_range",
+                min = counts.first().copied().unwrap_or(max),
+                max = max
             )
+            .into_owned()
         };
         model
     }
@@ -438,12 +432,12 @@ pub fn show(
             StrokeKind::Inside,
         );
         let label = match *part {
-            MousePart::Left => "L",
-            MousePart::Right => "R",
-            MousePart::Wheel => "roda",
-            MousePart::Back => "◀",
-            MousePart::Forward => "▶",
-            MousePart::Extra(_) => "",
+            MousePart::Left => "L".to_string(),
+            MousePart::Right => "R".to_string(),
+            MousePart::Wheel => t!("mouse.diagram.wheel_short").into_owned(),
+            MousePart::Back => "◀".to_string(),
+            MousePart::Forward => "▶".to_string(),
+            MousePart::Extra(_) => String::new(),
         };
         if !label.is_empty() {
             ui.painter().text(
@@ -547,9 +541,11 @@ impl PressWizard {
         self.panel.scan(vendor_id, product_id);
         if self.panel.nodes.is_empty() {
             self.open = false;
-            return Err(format!(
-                "nenhum nó evdev mouse para {vendor_id:04x}:{product_id:04x}; conecte o mouse"
-            ));
+            return Err(t!(
+                "mouse.wizard.no_evdev",
+                pair = format!("{vendor_id:04x}:{product_id:04x}")
+            )
+            .into_owned());
         }
         self.panel.start()
     }
@@ -669,16 +665,23 @@ impl PressWizard {
     /// Text shown under "sob o dedo".
     pub fn pressed_line(&self) -> String {
         match (self.pressed, self.current_part()) {
-            (Some(pressed), Some(expected)) if pressed == expected => {
-                format!("sob o dedo: {} — é o botão desta etapa", pressed.label())
+            (Some(pressed), Some(expected)) if pressed == expected => t!(
+                "mouse.wizard.under_finger_matches",
+                pressed = pressed.label()
+            )
+            .into_owned(),
+            (Some(pressed), Some(expected)) => t!(
+                "mouse.wizard.under_finger_waits",
+                pressed = pressed.label(),
+                expected = expected.label()
+            )
+            .into_owned(),
+            (Some(pressed), None) => {
+                t!("mouse.wizard.under_finger", pressed = pressed.label()).into_owned()
             }
-            (Some(pressed), Some(expected)) => format!(
-                "sob o dedo: {} — esta etapa espera {}",
-                pressed.label(),
-                expected.label()
-            ),
-            (Some(pressed), None) => format!("sob o dedo: {}", pressed.label()),
-            (None, Some(expected)) => format!("pressione {}", expected.label()),
+            (None, Some(expected)) => {
+                t!("mouse.wizard.press", expected = expected.label()).into_owned()
+            }
             (None, None) => "—".to_string(),
         }
     }
@@ -686,7 +689,12 @@ impl PressWizard {
     /// Short target line for the current step.
     pub fn target_line(&self) -> String {
         match self.current_part() {
-            Some(part) => format!("{} → {}", part.label(), part.target().label()),
+            Some(part) => t!(
+                "mouse.wizard.target_line",
+                part = part.label(),
+                target = part.target().label()
+            )
+            .into_owned(),
             None => "—".to_string(),
         }
     }
@@ -711,6 +719,7 @@ mod tests {
 
     #[test]
     fn the_diagram_draws_the_standard_buttons_plus_what_the_model_declares() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let model = MouseDiagramModel::from_count(Some(7));
         assert_eq!(model.button_count(), 7);
         assert_eq!(
@@ -828,6 +837,7 @@ mod tests {
 
     #[test]
     fn each_hotspot_sits_inside_the_body_and_links_to_its_field() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let model = MouseDiagramModel::from_count(Some(7));
         let body = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(280.0, 160.0));
         for part in &model.buttons {
@@ -877,6 +887,7 @@ mod tests {
 
     #[test]
     fn the_wizard_advances_only_on_the_expected_button_and_cancels() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let model = MouseDiagramModel::from_count(Some(7));
         let mut wizard = PressWizard::new(&model);
         assert!(!wizard.open);
@@ -930,6 +941,7 @@ mod tests {
 
     #[test]
     fn the_model_button_count_for_a_real_pair_is_read_from_the_inventory() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         // EPOMAKER Click rows declare 9 物理按键 / mouseLayout9.
         let model = MouseDiagramModel::for_pair(0x3151, 0x5047);
         assert!(model.button_count() >= 5, "{:?}", model);

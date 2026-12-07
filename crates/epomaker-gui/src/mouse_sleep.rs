@@ -13,6 +13,8 @@
 use ch585_codec::mouse_basic;
 use ch585_codec::Report;
 
+use rust_i18n::t;
+
 use crate::confirm::{ConfirmView, Confirmed};
 use crate::frame::hex;
 use crate::mouse::MouseIo;
@@ -35,10 +37,10 @@ pub enum SleepChannel {
 }
 
 impl SleepChannel {
-    pub fn label_pt(self) -> &'static str {
+    pub fn label_pt(self) -> String {
         match self {
-            SleepChannel::Wireless => "sleep 2.4G",
-            SleepChannel::Bluetooth => "sleep Bluetooth",
+            SleepChannel::Wireless => t!("mouse_sleep.channel.wireless").into_owned(),
+            SleepChannel::Bluetooth => t!("mouse_sleep.channel.bluetooth").into_owned(),
         }
     }
 
@@ -110,14 +112,19 @@ impl MouseSleepValues {
 /// `0 s (desligado)` or `12 min (720 s)`.
 pub fn label_seconds(seconds: u16) -> String {
     if seconds == 0 {
-        return "0 s (desligado)".to_string();
+        return t!("mouse_sleep.seconds_off").into_owned();
     }
     let minutes = seconds / SECONDS_PER_MINUTE;
     let rest = seconds % SECONDS_PER_MINUTE;
     if rest == 0 {
-        format!("{minutes} min ({seconds} s)")
+        t!(
+            "mouse_sleep.minutes_seconds",
+            minutes = minutes,
+            seconds = seconds
+        )
+        .into_owned()
     } else {
-        format!("{seconds} s")
+        t!("mouse_sleep.seconds", seconds = seconds).into_owned()
     }
 }
 
@@ -163,26 +170,29 @@ impl SleepEditor {
 
     /// One line for the field: the range and where it came from.
     pub fn range_line(&self) -> String {
-        format!(
-            "faixa {}..={} s ({})",
-            self.min,
-            self.max,
-            if self.from_model {
+        t!(
+            "mouse_sleep.range",
+            min = self.min,
+            max = self.max,
+            origin = if self.from_model {
                 if crate::debug::enabled() {
-                    "publicada pelo modelo em sleepTimers"
+                    "publicada pelo modelo em sleepTimers".to_string()
                 } else {
-                    "publicada pelo modelo"
+                    t!("mouse_sleep.range_from_model").into_owned()
                 }
             } else {
-                "o modelo não publica faixa; vale o limite do fornecedor 0..=65535"
+                t!("mouse_sleep.range_not_published").into_owned()
             }
         )
+        .into_owned()
     }
 }
 
 /// Turn a minute value from the UI into wire seconds.
 pub fn minutes_to_seconds(minutes: u16) -> u16 {
-    minutes.saturating_mul(SECONDS_PER_MINUTE).min(SLEEP_MAX_SECONDS)
+    minutes
+        .saturating_mul(SECONDS_PER_MINUTE)
+        .min(SLEEP_MAX_SECONDS)
 }
 
 /// Turn wire seconds into whole minutes for the editor.
@@ -194,11 +204,12 @@ fn read_channel(io: &mut dyn MouseIo, channel: SleepChannel) -> Result<u16, Stri
     let request = channel.query()?;
     let reply = io.read(&request)?;
     if reply == request {
-        return Err(format!(
-            "0x{:02x} {} voltou como eco: este temporizador não é legível nesta placa",
-            channel.opcode(),
-            channel.label_pt()
-        ));
+        return Err(t!(
+            "mouse_sleep.echo",
+            opcode = format!("{:02x}", channel.opcode()),
+            channel = channel.label_pt()
+        )
+        .into_owned());
     }
     mouse_basic::parse_sleep(channel.opcode(), &reply).map_err(|error| error.to_string())
 }
@@ -228,10 +239,13 @@ impl MouseSleepPlan {
         dry_run: bool,
     ) -> Result<MouseSleepPlan, String> {
         if seconds > SLEEP_MAX_SECONDS {
-            return Err(format!(
-                "{}: {seconds} s fora da faixa do registro (0..={SLEEP_MAX_SECONDS} s)",
-                channel.label_pt()
-            ));
+            return Err(t!(
+                "mouse_sleep.out_of_range",
+                channel = channel.label_pt(),
+                seconds = seconds,
+                max = SLEEP_MAX_SECONDS
+            )
+            .into_owned());
         }
         Ok(MouseSleepPlan {
             vendor_id,
@@ -246,20 +260,41 @@ impl MouseSleepPlan {
 
     pub fn confirm(self) -> ConfirmedMouseSleep {
         let view = ConfirmView::new(
-            format!("{} := {}", self.channel.label_pt(), label_seconds(self.seconds)),
-            "Confirmar",
+            t!(
+                "mouse_sleep.confirm_title",
+                channel = self.channel.label_pt(),
+                value = label_seconds(self.seconds)
+            )
+            .into_owned(),
+            t!("common.confirm").into_owned(),
         )
-        .row("placa", format!("{:04x}:{:04x} {}", self.vendor_id, self.product_id, self.model))
         .row(
-            "antes",
+            t!("confirm.board").into_owned(),
+            format!(
+                "{:04x}:{:04x} {}",
+                self.vendor_id, self.product_id, self.model
+            ),
+        )
+        .row(
+            t!("confirm.before").into_owned(),
             self.before
                 .map(label_seconds)
-                .unwrap_or_else(|| "não lido".to_string()),
+                .unwrap_or_else(|| t!("common.not_read").into_owned()),
         )
-        .row("depois", label_seconds(self.seconds))
-        .frame_caption(format!("frame {} ({} s)", self.channel.label_pt(), self.seconds))
+        .row(
+            t!("confirm.after").into_owned(),
+            label_seconds(self.seconds),
+        )
+        .frame_caption(
+            t!(
+                "mouse_sleep.frame_caption",
+                channel = self.channel.label_pt(),
+                seconds = self.seconds
+            )
+            .into_owned(),
+        )
         .frame(self.frame_hex())
-        .hint("leitura antes, um frame, 10/100 ms, releitura e comparação")
+        .hint(t!("mouse_sleep.hint").into_owned())
         .dry_run(self.dry_run);
         Confirmed::new(self, view)
     }
@@ -341,6 +376,7 @@ mod tests {
 
     #[test]
     fn the_editor_uses_the_model_range_and_says_when_it_does_not_have_one() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let model = crate::device::SleepBounds {
             min: 60,
             max: 3_600,
@@ -431,7 +467,10 @@ mod tests {
     #[test]
     fn the_frames_are_the_codec_bytes_with_a_little_endian_u16() {
         let wireless = plan(SleepChannel::Wireless, 720).frame().unwrap();
-        assert_eq!(&wireless[..3], &[0x06, 720u16.to_le_bytes()[0], 720u16.to_le_bytes()[1]]);
+        assert_eq!(
+            &wireless[..3],
+            &[0x06, 720u16.to_le_bytes()[0], 720u16.to_le_bytes()[1]]
+        );
         let bluetooth = plan(SleepChannel::Bluetooth, 60).frame().unwrap();
         assert_eq!(&bluetooth[..3], &[0x07, 60, 0]);
         assert_eq!(SleepChannel::Wireless.query().unwrap()[0], 0x86);
@@ -440,9 +479,13 @@ mod tests {
 
     #[test]
     fn minutes_and_seconds_convert_both_ways_without_overflow() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         assert_eq!(minutes_to_seconds(12), 720);
         assert_eq!(seconds_to_minutes(720), 12);
-        assert_eq!(minutes_to_seconds(SLEEP_MAX_MINUTES + 100), SLEEP_MAX_SECONDS);
+        assert_eq!(
+            minutes_to_seconds(SLEEP_MAX_MINUTES + 100),
+            SLEEP_MAX_SECONDS
+        );
         assert_eq!(label_seconds(0), "0 s (desligado)");
         assert_eq!(label_seconds(720), "12 min (720 s)");
         assert_eq!(label_seconds(90), "90 s");
@@ -464,6 +507,7 @@ mod tests {
 
     #[test]
     fn a_write_reads_back_and_confirms_one_frame() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut io = FakeMouse::new();
         let accepted = plan(SleepChannel::Wireless, 1800).confirm();
         let outcome = execute(&mut io, &accepted);

@@ -30,10 +30,12 @@ use ch585_codec::magnetic::{
 };
 use ch585_codec::{Frame, REPORT_LEN};
 
+use rust_i18n::t;
+
 use crate::confirm::{confirm_send_label, ConfirmView, Confirmed};
 use crate::frame::hex;
-use crate::qualitative;
 use crate::mouse::MouseIo;
+use crate::qualitative;
 use crate::writeflow::{self, TextMismatch, Verdict, WriteFlow};
 
 #[allow(unused_imports)]
@@ -41,11 +43,11 @@ use crate::prelude::*;
 
 /// O lado que a página edita. `Side::Both` edita os dois lados ao mesmo tempo
 /// e o plano manda um frame por lado — nunca um valor só para os dois.
-pub fn side_name(side: Side) -> &'static str {
+pub fn side_name(side: Side) -> String {
     match side {
-        Side::Left => "esquerdo",
-        Side::Right => "direito",
-        Side::Both => "os dois lados",
+        Side::Left => t!("mouse.part.left").into_owned(),
+        Side::Right => t!("mouse.part.right").into_owned(),
+        Side::Both => t!("mouse_magnetic.side.both").into_owned(),
     }
 }
 
@@ -59,12 +61,12 @@ pub enum LevelField {
 }
 
 impl LevelField {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            LevelField::Press => "press",
-            LevelField::Release => "release",
-            LevelField::Rt => "RT",
-            LevelField::Haptic => "háptico",
+            LevelField::Press => t!("mouse.level.press").into_owned(),
+            LevelField::Release => t!("mouse.level.release").into_owned(),
+            LevelField::Rt => t!("mouse.level.rt").into_owned(),
+            LevelField::Haptic => t!("mouse.level.haptic").into_owned(),
         }
     }
 
@@ -99,11 +101,7 @@ pub enum MagneticRefusal {
         max: u8,
     },
     /// `release <= press - 1` violado.
-    TravelPair {
-        side: Side,
-        press: u8,
-        release: u8,
-    },
+    TravelPair { side: Side, press: u8, release: u8 },
     /// Nada mudou desde a leitura.
     NothingChanged,
     /// Falha de transporte/HID, com o motivo medido.
@@ -115,22 +113,21 @@ pub enum MagneticRefusal {
 impl std::fmt::Display for MagneticRefusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            MagneticRefusal::NoReading => write!(
-                f,
-                "leia o eixo magnético (0x9F) antes de montar um plano: sem leitura não há base"
-            ),
+            MagneticRefusal::NoReading => {
+                write!(f, "{}", t!("mouse_magnetic.refusal_no_reading"))
+            }
             MagneticRefusal::NotMagnetic { reason } => write!(
                 f,
-                "este dispositivo não é um mouse magnético: o 0x9F não trouxe o bloco ({reason})"
+                "{}",
+                t!("mouse_magnetic.refusal_not_magnetic", reason = reason)
             ),
-            MagneticRefusal::Echo => write!(
-                f,
-                "o 0x9F voltou como eco do pedido: o bloco magnético não existe nesta placa"
-            ),
+            MagneticRefusal::Echo => {
+                write!(f, "{}", t!("mouse_magnetic.refusal_echo"))
+            }
             MagneticRefusal::SideNotSingle { side } => write!(
                 f,
-                "{} não identifica um lado único na leitura; escolha esquerdo ou direito",
-                side_name(*side)
+                "{}",
+                t!("mouse_magnetic.refusal_side", side = side_name(*side))
             ),
             MagneticRefusal::LevelOutOfRange {
                 side,
@@ -140,9 +137,15 @@ impl std::fmt::Display for MagneticRefusal {
                 max,
             } => write!(
                 f,
-                "{}: {} nível {value} está fora da faixa {min}..={max}",
-                side_name(*side),
-                field.label()
+                "{}",
+                t!(
+                    "mouse_magnetic.refusal_level_range",
+                    side = side_name(*side),
+                    field = field.label(),
+                    value = value,
+                    min = min,
+                    max = max
+                )
             ),
             MagneticRefusal::TravelPair {
                 side,
@@ -150,13 +153,17 @@ impl std::fmt::Display for MagneticRefusal {
                 release,
             } => write!(
                 f,
-                "{}: release {release} precisa ser no máximo press-1 (press {press} admite \
-                 release até {}); diminua o release ou aumente o press",
-                side_name(*side),
-                press.saturating_sub(1).min(RELEASE_LEVEL_MAX)
+                "{}",
+                t!(
+                    "mouse_magnetic.refusal_travel_pair",
+                    side = side_name(*side),
+                    release = release,
+                    press = press,
+                    max_release = press.saturating_sub(1).min(RELEASE_LEVEL_MAX)
+                )
             ),
             MagneticRefusal::NothingChanged => {
-                write!(f, "nada mudou desde a leitura; não há frame a montar")
+                write!(f, "{}", t!("mouse_magnetic.refusal_nothing_changed"))
             }
             MagneticRefusal::Transport(reason) => write!(f, "{reason}"),
             MagneticRefusal::Codec(reason) => write!(f, "{reason}"),
@@ -326,8 +333,12 @@ impl MouseMagneticDraft {
     pub fn validate(&self, side: Side) -> Result<(), MagneticRefusal> {
         for target in Self::scope_sides(side) {
             let levels = self.side(target)?;
-            for field in [LevelField::Press, LevelField::Release, LevelField::Rt, LevelField::Haptic]
-            {
+            for field in [
+                LevelField::Press,
+                LevelField::Release,
+                LevelField::Rt,
+                LevelField::Haptic,
+            ] {
                 let value = match field {
                     LevelField::Press => levels.press,
                     LevelField::Release => levels.release,
@@ -360,21 +371,23 @@ impl MouseMagneticDraft {
     /// descreve os dois lados, porque é isso que o escopo escreve.
     pub fn describe_side(&self, side: Side) -> String {
         if side == Side::Both {
-            return format!(
-                "esq: {} · dir: {}",
-                self.describe_side(Side::Left),
-                self.describe_side(Side::Right)
-            );
+            return t!(
+                "mouse_magnetic.describe_both",
+                left = self.describe_side(Side::Left),
+                right = self.describe_side(Side::Right)
+            )
+            .into_owned();
         }
         match self.side(side) {
-            Ok(levels) => format!(
-                "press {} · release {} · RT {} ({}) · háptico {}",
-                levels.press,
-                levels.release,
-                levels.rt,
-                if levels.rt_enabled { "on" } else { "off" },
-                levels.haptic
-            ),
+            Ok(levels) => t!(
+                "mouse_magnetic.describe_one",
+                press = levels.press,
+                release = levels.release,
+                rt = levels.rt,
+                rt_enabled = if levels.rt_enabled { "on" } else { "off" },
+                haptic = levels.haptic
+            )
+            .into_owned(),
             Err(_) => "—".to_string(),
         }
     }
@@ -407,27 +420,28 @@ impl MouseMagneticReading {
         params.press_left >= PRESS_LEVEL_MIN || params.press_right >= PRESS_LEVEL_MIN
     }
 
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> String {
         if self.fixture {
-            "exemplo local (fixture) — nunca escreve"
+            t!("mouse_magnetic.reading_fixture").into_owned()
         } else {
-            "leitura da placa (0x9F, esta sessão)"
+            t!("mouse_magnetic.reading_board").into_owned()
         }
     }
 
     /// Uma linha com os dois lados, para o status depois da leitura.
     pub fn describe_pairs(&self) -> String {
-        format!(
-            "esq press {} release {} RT {} háptico {} · dir press {} release {} RT {} háptico {}",
-            self.params.press_left,
-            self.params.release_left,
-            self.params.rt_interval_left,
-            self.params.haptic_left,
-            self.params.press_right,
-            self.params.release_right,
-            self.params.rt_interval_right,
-            self.params.haptic_right
+        t!(
+            "mouse_magnetic.describe_pairs",
+            pl = self.params.press_left,
+            rl = self.params.release_left,
+            rtl = self.params.rt_interval_left,
+            hl = self.params.haptic_left,
+            pr = self.params.press_right,
+            rr = self.params.release_right,
+            rtr = self.params.rt_interval_right,
+            hr = self.params.haptic_right
         )
+        .into_owned()
     }
 }
 
@@ -452,12 +466,8 @@ pub fn params_from_draft(draft: &MouseMagneticDraft) -> MagneticParams {
 /// Lê o `0x9F` de um canal já aberto. Eco e bloco zerado são recusas com
 /// motivo, não um valor inventado.
 pub fn read_params(io: &mut dyn MouseIo) -> Result<MagneticParams, MagneticRefusal> {
-    let request = get_magnetic_params()
-        .map_err(codec_refusal)?
-        .into_report();
-    let reply = io
-        .read(&request)
-        .map_err(MagneticRefusal::Transport)?;
+    let request = get_magnetic_params().map_err(codec_refusal)?.into_report();
+    let reply = io.read(&request).map_err(MagneticRefusal::Transport)?;
     if reply == request {
         return Err(MagneticRefusal::Echo);
     }
@@ -478,12 +488,13 @@ pub struct MagneticFrame {
 
 impl MagneticFrame {
     pub fn line(&self) -> String {
-        format!(
-            "{} · 0x{:02x}: {}",
-            side_name(self.side),
-            self.opcode,
-            hex(&self.frame)
+        t!(
+            "mouse_magnetic.frame_line",
+            side = side_name(self.side),
+            opcode = format!("{:02x}", self.opcode),
+            frame = hex(&self.frame)
         )
+        .into_owned()
     }
 }
 
@@ -520,22 +531,29 @@ impl MouseMagneticPlan {
             if before == after {
                 continue;
             }
-            parts.push(format!(
-                "{}: {} → {}",
-                side_name(side),
-                before.map(|b| levels_line(&b)).unwrap_or_default(),
-                after.map(|a| levels_line(&a)).unwrap_or_default()
-            ));
+            parts.push(
+                t!(
+                    "mouse_magnetic.changed_side",
+                    side = side_name(side),
+                    before = before.map(|b| levels_line(&b)).unwrap_or_default(),
+                    after = after.map(|a| levels_line(&a)).unwrap_or_default()
+                )
+                .into_owned(),
+            );
         }
         parts.join(" · ")
     }
 }
 
 fn levels_line(levels: &SideLevels) -> String {
-    format!(
-        "press {} release {} RT {} háptico {}",
-        levels.press, levels.release, levels.rt, levels.haptic
+    t!(
+        "mouse_magnetic.levels_line",
+        press = levels.press,
+        release = levels.release,
+        rt = levels.rt,
+        haptic = levels.haptic
     )
+    .into_owned()
 }
 
 pub type ConfirmedMouseMagnetic = Confirmed<MouseMagneticPlan>;
@@ -632,25 +650,34 @@ fn compare_plan(plan: &MouseMagneticPlan, got: &MouseMagneticDraft) -> Option<St
             continue;
         };
         for (field, want, have) in [
-            ("press", want.press, have.press),
-            ("release", want.release, have.release),
-            ("RT", want.rt, have.rt),
-            ("háptico", want.haptic, have.haptic),
+            (LevelField::Press, want.press, have.press),
+            (LevelField::Release, want.release, have.release),
+            (LevelField::Rt, want.rt, have.rt),
+            (LevelField::Haptic, want.haptic, have.haptic),
         ] {
             if want != have {
-                differences.push(format!(
-                    "{} {field}: esperado {want}, lido {have}",
-                    side_name(side)
-                ));
+                differences.push(
+                    t!(
+                        "mouse_magnetic.mismatch_field",
+                        side = side_name(side),
+                        field = field.label(),
+                        want = want,
+                        have = have
+                    )
+                    .into_owned(),
+                );
             }
         }
         if want.rt_enabled != have.rt_enabled {
-            differences.push(format!(
-                "{} RT enable: esperado {}, lido {}",
-                side_name(side),
-                if want.rt_enabled { "on" } else { "off" },
-                if have.rt_enabled { "on" } else { "off" }
-            ));
+            differences.push(
+                t!(
+                    "mouse_magnetic.mismatch_rt",
+                    side = side_name(side),
+                    want = if want.rt_enabled { "on" } else { "off" },
+                    have = if have.rt_enabled { "on" } else { "off" }
+                )
+                .into_owned(),
+            );
         }
     }
     if differences.is_empty() {
@@ -726,61 +753,59 @@ pub fn execute(io: &mut dyn MouseIo, accepted: &ConfirmedMouseMagnetic) -> Mouse
 /// O diálogo de um plano magnético.
 pub fn confirm_view(plan: &MouseMagneticPlan) -> ConfirmView {
     let left_label = if plan.scope == Side::Left {
-        "antes"
+        t!("confirm.before").into_owned()
     } else {
-        "antes (esquerdo)"
+        t!("mouse_magnetic.before_left").into_owned()
     };
     let left_after = if plan.scope == Side::Left {
-        "depois"
+        t!("confirm.after").into_owned()
     } else {
-        "depois (esquerdo)"
+        t!("mouse_magnetic.after_left").into_owned()
     };
     let mut view = ConfirmView::new(
-        format!("{} — eixo magnético (níveis)", plan.model),
+        t!("mouse_magnetic.confirm_title", model = plan.model).into_owned(),
         if plan.dry_run {
             confirm_send_label(true).to_string()
         } else {
-            format!("Enviar {} frame(s)", plan.frames.len())
+            t!("mouse_magnetic.send_frames", count = plan.frames.len()).into_owned()
         },
     )
     .row(
-        "placa",
+        t!("confirm.board").into_owned(),
         format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
     )
-    .row("lado", side_name(plan.scope))
+    .row(
+        t!("mouse_magnetic.row_side").into_owned(),
+        side_name(plan.scope),
+    )
     .row(left_label, plan.before.describe_side(Side::Left))
     .row(left_after, plan.after.describe_side(Side::Left));
 
     if plan.scope != Side::Left {
         view = view
-            .row("antes (direito)", plan.before.describe_side(Side::Right))
-            .row("depois (direito)", plan.after.describe_side(Side::Right));
+            .row(
+                t!("mouse_magnetic.before_right").into_owned(),
+                plan.before.describe_side(Side::Right),
+            )
+            .row(
+                t!("mouse_magnetic.after_right").into_owned(),
+                plan.after.describe_side(Side::Right),
+            );
     }
     view = view
         .row(
-            "frames",
-            format!(
-                "{} frame(s): só os campos que mudaram, um por lado",
-                plan.frames.len()
-            ),
+            t!("mouse_magnetic.row_frames").into_owned(),
+            t!("mouse_magnetic.frames_row", count = plan.frames.len()).into_owned(),
         )
-        .frame_caption(
-            "frames exatos — opcode, seletor e nível no byte do lado:".to_string(),
-        );
+        .frame_caption(t!("mouse_magnetic.frame_caption").into_owned());
     for line in plan.frame_lines() {
         view = view.frame(line);
     }
-    view.hint(
-        "10 ms antes e 100 ms depois de cada frame · releitura do 0x9F e comparação dos \
-         cinco níveis do lado",
-    )
-    .note("Níveis, não milímetros: o vendor não publica tabela nível→mm.")
-    .warning(
-        "Não verificado em hardware: a escrita do eixo magnético do mouse (0x42..0x48) \
-         nunca foi provada nesta placa.",
-    )
-    .dry_run(plan.dry_run)
-    .dry_run_note("dry-run ligado: nenhum frame magnético será enviado")
+    view.hint(t!("mouse_magnetic.hint").into_owned())
+        .note(t!("mouse_magnetic.note_levels").into_owned())
+        .warning(t!("mouse_magnetic.warning_unverified").into_owned())
+        .dry_run(plan.dry_run)
+        .dry_run_note(t!("mouse_magnetic.dry_run_note").into_owned())
 }
 
 // ---------------------------------------------------------------------------
@@ -798,9 +823,11 @@ pub enum MagCalAction {
 impl MagCalAction {
     pub fn label(self) -> String {
         match self {
-            MagCalAction::Top(value) => format!("calibrar topo (0x40, byte {value})"),
-            MagCalAction::Bottom(value) => format!("calibrar fundo (0x41, byte {value})"),
-            MagCalAction::KeyTravel => "travel da tecla (0x46, sem argumento)".to_string(),
+            MagCalAction::Top(value) => t!("mouse_magnetic.cal_top", value = value).into_owned(),
+            MagCalAction::Bottom(value) => {
+                t!("mouse_magnetic.cal_bottom", value = value).into_owned()
+            }
+            MagCalAction::KeyTravel => t!("mouse_magnetic.cal_travel").into_owned(),
         }
     }
 
@@ -896,27 +923,32 @@ pub fn confirm_view_calibration(plan: &MouseCalibrationPlan) -> ConfirmView {
         if plan.dry_run {
             confirm_send_label(true).to_string()
         } else {
-            "Enviar calibração".to_string()
+            t!("mouse_magnetic.send_calibration").into_owned()
         },
     )
     .row(
-        "placa",
+        t!("confirm.board").into_owned(),
         format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
     )
-    .row("ação", plan.action.label())
-    .row("opcode", format!("0x{:02x}", plan.action.opcode()))
-    .row("releitura", "não existe: 0xC0/0xC1 devolvem o ADC, não o byte enviado")
-    .frame_caption("frame exato:".to_string())
-    .frame(plan.frame_hex())
-    .hint("10 ms antes e 100 ms depois do frame, como o resto do mouse")
-    .warning(
-        "Esta ação mexe no sensor: topo/fundo recalibram o eixo e o 0x46 dispara o \
-         caminho de travel da tecla. O vendor não documenta a unidade do byte nem a \
-         resposta do 0x46.",
+    .row(
+        t!("mouse_magnetic.row_action").into_owned(),
+        plan.action.label(),
     )
-    .note("Não verificado em hardware; nada é lido de volta depois do envio.")
+    .row(
+        t!("mouse_magnetic.row_opcode").into_owned(),
+        format!("0x{:02x}", plan.action.opcode()),
+    )
+    .row(
+        t!("mouse_magnetic.row_reread").into_owned(),
+        t!("mouse_magnetic.no_reread").into_owned(),
+    )
+    .frame_caption(t!("mouse_magnetic.frame_caption_exact").into_owned())
+    .frame(plan.frame_hex())
+    .hint(t!("mouse_magnetic.cal_hint").into_owned())
+    .warning(t!("mouse_magnetic.cal_warning").into_owned())
+    .note(t!("mouse_magnetic.cal_note").into_owned())
     .dry_run(plan.dry_run)
-    .dry_run_note("dry-run ligado: nenhum frame de calibração será enviado")
+    .dry_run_note(t!("mouse_magnetic.cal_dry_run_note").into_owned())
 }
 
 // ---------------------------------------------------------------------------
@@ -955,19 +987,19 @@ impl GuiApp {
     /// estado vazio honesto, nunca um valor.
     pub(crate) fn read_mouse_magnetic(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         if !board.is_mouse() {
-            self.note(false, "esta placa não é um mouse CH585; o eixo magnético não é dela");
+            self.note(
+                false,
+                t!("mouse_magnetic.note_not_mouse_ch585").into_owned(),
+            );
             return;
         }
         if self.is_demo() {
             self.pages.mouse_magnetic.clear();
-            self.note(
-                false,
-                "modo demo: o eixo magnético não é lido de fixture; nenhum HID foi aberto",
-            );
+            self.note(false, t!("mouse_magnetic.note_demo").into_owned());
             return;
         }
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
@@ -982,7 +1014,7 @@ impl GuiApp {
                 vid, pid, &model,
             )));
         });
-        if let Err(error) = self.start("lendo o eixo magnético do mouse (0x9F)", rx) {
+        if let Err(error) = self.start(t!("mouse_magnetic.status_reading").into_owned(), rx) {
             self.note(false, error);
         }
     }
@@ -990,23 +1022,23 @@ impl GuiApp {
     /// Monta o plano do rascunho e abre o diálogo único.
     pub(crate) fn open_confirm_for_mouse_magnetic(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         let page = &self.pages.mouse_magnetic;
         let Some(reading) = page.reading.clone() else {
-            self.note(false, "leia o eixo magnético (0x9F) antes de escrever");
+            self.note(
+                false,
+                t!("mouse_magnetic.note_read_first_write").into_owned(),
+            );
             return;
         };
         if !reading.valid_for(board.vendor_id, board.product_id) {
-            self.note(
-                false,
-                "a leitura magnética em tela é de outra placa; leia de novo antes de escrever",
-            );
+            self.note(false, t!("mouse_magnetic.note_stale_reading").into_owned());
             return;
         }
         let Some(draft) = page.draft else {
-            self.note(false, "nada editado: o rascunho não existe");
+            self.note(false, t!("mouse_magnetic.note_no_draft").into_owned());
             return;
         };
         let dry_run = self.dry_run || self.is_demo();
@@ -1021,7 +1053,14 @@ impl GuiApp {
                     confirm_view(&plan),
                 ));
             }
-            Err(refusal) => self.note(false, format!("não dá para escrever: {refusal}")),
+            Err(refusal) => self.note(
+                false,
+                t!(
+                    "mouse_magnetic.note_cannot_write",
+                    error = refusal.to_string()
+                )
+                .into_owned(),
+            ),
         }
     }
 
@@ -1044,18 +1083,18 @@ impl GuiApp {
             self.publish(crate::notice::Notice::simulated(
                 crate::notice::Domain::MouseMagnetic,
                 0,
-                "plano do eixo magnético montado",
+                t!("mouse_magnetic.note_plan_built").into_owned(),
             ));
             return;
         }
         let (tx, rx) = channel();
         let for_thread = plan.clone();
         std::thread::spawn(move || {
-            let result = session::write_mouse_magnetic(&accepted)
-                .map(|outcome| (outcome, for_thread));
+            let result =
+                session::write_mouse_magnetic(&accepted).map(|outcome| (outcome, for_thread));
             let _ = tx.send(Msg::MouseMagneticWritten(result));
         });
-        if let Err(error) = self.start("enviando o eixo magnético do mouse", rx) {
+        if let Err(error) = self.start(t!("mouse_magnetic.status_sending").into_owned(), rx) {
             self.publish(crate::notice::Notice::io_failed(
                 crate::notice::Domain::MouseMagnetic,
                 error,
@@ -1067,15 +1106,15 @@ impl GuiApp {
     /// do mesmo bloco e o plano registra a placa de onde veio.
     pub(crate) fn open_confirm_for_mouse_calibration(&mut self, action: MagCalAction) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         let Some(reading) = self.pages.mouse_magnetic.reading.clone() else {
-            self.note(false, "leia o eixo magnético (0x9F) antes de calibrar");
+            self.note(false, t!("mouse_magnetic.note_read_first_cal").into_owned());
             return;
         };
         if !reading.valid_for(board.vendor_id, board.product_id) {
-            self.note(false, "a leitura é de outra placa; leia de novo antes de calibrar");
+            self.note(false, t!("mouse_magnetic.note_stale_cal").into_owned());
             return;
         }
         let dry_run = self.dry_run || self.is_demo();
@@ -1090,7 +1129,14 @@ impl GuiApp {
                     confirm_view_calibration(&plan),
                 ));
             }
-            Err(refusal) => self.note(false, format!("calibração recusada: {refusal}")),
+            Err(refusal) => self.note(
+                false,
+                t!(
+                    "mouse_magnetic.note_cal_refused",
+                    error = refusal.to_string()
+                )
+                .into_owned(),
+            ),
         }
     }
 
@@ -1109,17 +1155,18 @@ impl GuiApp {
         let accepted = plan.clone().confirm();
         let action = plan.action;
         if plan.dry_run {
-            let outcome = execute_calibration(&mut writeflow::NullIo, &accepted)
-                .unwrap_or(MouseCalibrationOutcome {
+            let outcome = execute_calibration(&mut writeflow::NullIo, &accepted).unwrap_or(
+                MouseCalibrationOutcome {
                     sent: 0,
                     frame_hex: plan.frame_hex(),
                     dry_run: true,
-                });
+                },
+            );
             self.pages.mouse_magnetic.last_cal = Some((action, outcome));
             self.publish(crate::notice::Notice::simulated(
                 crate::notice::Domain::MouseCalibration,
                 0,
-                format!("calibração de {} montada", action.label()),
+                t!("mouse_magnetic.note_cal_built", action = action.label()).into_owned(),
             ));
             return;
         }
@@ -1128,7 +1175,7 @@ impl GuiApp {
             let result = session::send_mouse_calibration(&accepted);
             let _ = tx.send(Msg::MouseCalibrationSent(result));
         });
-        if let Err(error) = self.start("enviando calibração do eixo magnético", rx) {
+        if let Err(error) = self.start(t!("mouse_magnetic.status_sending_cal").into_owned(), rx) {
             self.publish(crate::notice::Notice::io_failed(
                 crate::notice::Domain::MouseCalibration,
                 error,
@@ -1147,7 +1194,7 @@ impl GuiApp {
         ui.separator();
         ui.add_space(4.0);
         ui.label(
-            RichText::new("Eixo magnético do mouse (por lado, em níveis)")
+            RichText::new(t!("mouse_magnetic.card_title").into_owned())
                 .font(FontId::new(
                     theme.type_scale.heading,
                     FontFamily::Name(theme.fonts.strong.into()),
@@ -1158,9 +1205,9 @@ impl GuiApp {
             RichText::new(if crate::debug::enabled() {
                 "0x9F lê o bloco inteiro; 0x42..0x48 escrevem um nível por lado. \
                  Press 1..=10, release 0..=9 com release <= press-1, RT 1..=5, háptico 0..=5."
+                    .to_string()
             } else {
-                "Leitura do bloco magnético inteiro; a escrita muda um nível por lado. \
-                 Press 1..=10, release 0..=9 com release <= press-1, RT 1..=5, háptico 0..=5."
+                t!("mouse_magnetic.card_intro_clean").into_owned()
             })
             .size(theme.type_scale.small)
             .color(p.text_muted),
@@ -1179,11 +1226,11 @@ impl GuiApp {
                 ui,
                 &theme,
                 can_read,
-                "Ler eixo magnético",
-                if self.is_demo() {
-                    "modo demo: sem HID; o eixo magnético não vem de fixture"
+                &t!("mouse_magnetic.read_button").into_owned(),
+                &if self.is_demo() {
+                    t!("mouse_magnetic.read_hover_demo").into_owned()
                 } else {
-                    "um frame de 0x9F, 64 bytes"
+                    t!("mouse_magnetic.read_hover_frame").into_owned()
                 },
             )
             .clicked()
@@ -1192,20 +1239,45 @@ impl GuiApp {
             }
             match &self.pages.mouse_magnetic.reading {
                 Some(reading) if reading.fixture => {
-                    widgets::pill(ui, &theme, "exemplo local", PillTone::Warn);
+                    widgets::pill(
+                        ui,
+                        &theme,
+                        &t!("device.local_example").into_owned(),
+                        PillTone::Warn,
+                    );
                 }
                 Some(_) => {
-                    widgets::pill(ui, &theme, "lido da placa", PillTone::Ok);
+                    widgets::pill(
+                        ui,
+                        &theme,
+                        &t!("common.read_from_board").into_owned(),
+                        PillTone::Ok,
+                    );
                 }
                 None if self.pages.mouse_magnetic.empty_reason.is_some() => {
-                    widgets::pill(ui, &theme, "sem eixo magnético", PillTone::Muted);
+                    widgets::pill(
+                        ui,
+                        &theme,
+                        &t!("mouse_magnetic.pill_no_axis").into_owned(),
+                        PillTone::Muted,
+                    );
                 }
                 None => {
-                    widgets::pill(ui, &theme, "não lido", PillTone::Muted);
+                    widgets::pill(
+                        ui,
+                        &theme,
+                        &t!("common.not_read").into_owned(),
+                        PillTone::Muted,
+                    );
                 }
             }
             if !self.advanced {
-                widgets::pill(ui, &theme, "avançado desligado: só simulação", PillTone::Muted);
+                widgets::pill(
+                    ui,
+                    &theme,
+                    &t!("mouse_magnetic.pill_advanced_off").into_owned(),
+                    PillTone::Muted,
+                );
             }
         });
         if read_clicked {
@@ -1219,10 +1291,7 @@ impl GuiApp {
                 .mouse_magnetic
                 .empty_reason
                 .clone()
-                .unwrap_or_else(|| {
-                    "nada lido ainda: o cartão não mostra nível nenhum antes da primeira leitura"
-                        .to_string()
-                });
+                .unwrap_or_else(|| t!("mouse_magnetic.empty_reason").into_owned());
             ui.add_space(4.0);
             ui.label(
                 RichText::new(reason)
@@ -1234,7 +1303,10 @@ impl GuiApp {
         };
         if !reading.valid_for(board.vendor_id, board.product_id) {
             self.pages.mouse_magnetic.clear();
-            self.note(false, "leitura magnética descartada: a placa mudou; leia de novo");
+            self.note(
+                false,
+                t!("mouse_magnetic.note_reading_discarded").into_owned(),
+            );
             return;
         }
         let Some(mut draft) = self.pages.mouse_magnetic.draft else {
@@ -1249,14 +1321,14 @@ impl GuiApp {
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.label(
-                RichText::new("lado")
+                RichText::new(t!("mouse_magnetic.row_side").into_owned())
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
             );
             for (candidate, text) in [
-                (Side::Left, "esquerdo"),
-                (Side::Right, "direito"),
-                (Side::Both, "ambos"),
+                (Side::Left, t!("mouse.part.left").into_owned()),
+                (Side::Right, t!("mouse.part.right").into_owned()),
+                (Side::Both, t!("mouse_magnetic.scope_both").into_owned()),
             ] {
                 if ui.selectable_label(scope == candidate, text).clicked() {
                     scope = candidate;
@@ -1266,20 +1338,25 @@ impl GuiApp {
 
         let levels = draft.side(scope).unwrap_or(draft.left);
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("press").size(theme.type_scale.small).color(p.text_muted));
+            ui.label(
+                RichText::new(LevelField::Press.label())
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+            );
             let mut press = levels.press;
             if ui
-                .add(
-                    egui::Slider::new(&mut press, PRESS_LEVEL_MIN..=PRESS_LEVEL_MAX)
-                        .step_by(1.0),
-                )
+                .add(egui::Slider::new(&mut press, PRESS_LEVEL_MIN..=PRESS_LEVEL_MAX).step_by(1.0))
                 .changed()
             {
                 if let Err(refusal) = draft.set_level(scope, LevelField::Press, press) {
                     errors.push(refusal.to_string());
                 }
             }
-            ui.label(RichText::new("release").size(theme.type_scale.small).color(p.text_muted));
+            ui.label(
+                RichText::new(LevelField::Release.label())
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+            );
             let mut release = levels.release;
             if ui
                 .add(
@@ -1292,7 +1369,11 @@ impl GuiApp {
                     errors.push(refusal.to_string());
                 }
             }
-            ui.label(RichText::new("RT").size(theme.type_scale.small).color(p.text_muted));
+            ui.label(
+                RichText::new(LevelField::Rt.label())
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+            );
             let mut rt = levels.rt;
             if ui
                 .add(egui::Slider::new(&mut rt, RT_LEVEL_MIN..=RT_LEVEL_MAX).step_by(1.0))
@@ -1309,7 +1390,7 @@ impl GuiApp {
                 }
             }
             ui.label(
-                RichText::new("háptico")
+                RichText::new(LevelField::Haptic.label())
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
             );
@@ -1331,18 +1412,24 @@ impl GuiApp {
                 }
             }
             let mut rt_enabled = levels.rt_enabled;
-            if ui.checkbox(&mut rt_enabled, "RT ligado").changed() {
+            if ui
+                .checkbox(&mut rt_enabled, t!("mouse_magnetic.rt_on").into_owned())
+                .changed()
+            {
                 draft.set_rt_enabled(scope, rt_enabled);
             }
             qualitative::note(ui, &theme);
         });
 
         ui.label(
-            RichText::new(format!(
-                "lido — {}: {}",
-                side_name(scope),
-                reading.draft().describe_side(scope)
-            ))
+            RichText::new(
+                t!(
+                    "mouse_magnetic.read_line",
+                    side = side_name(scope),
+                    levels = reading.draft().describe_side(scope)
+                )
+                .into_owned(),
+            )
             .size(theme.type_scale.micro)
             .color(p.text_faint),
         );
@@ -1351,26 +1438,26 @@ impl GuiApp {
         ui.horizontal_wrapped(|ui| {
             if dirty {
                 ui.label(
-                    RichText::new("rascunho diferente da leitura")
+                    RichText::new(t!("mouse_magnetic.draft_differs").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.accent_text)
                         .strong(),
                 );
-                if ui.button("Descartar").clicked() {
+                if ui.button(t!("common.discard").into_owned()).clicked() {
                     discard = true;
                 }
             } else {
                 ui.label(
-                    RichText::new("rascunho igual à leitura")
+                    RichText::new(t!("mouse_magnetic.draft_same").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                 );
             }
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                 let reason = if !dirty {
-                    "edite um nível antes de revisar".to_string()
+                    t!("mouse_magnetic.reason_edit_first").into_owned()
                 } else if self.job.is_some() {
-                    "espere o trabalho atual terminar".to_string()
+                    t!("mouse_magnetic.reason_wait").into_owned()
                 } else {
                     String::new()
                 };
@@ -1378,7 +1465,7 @@ impl GuiApp {
                     ui,
                     &theme,
                     reason.is_empty(),
-                    "Revisar escrita…",
+                    &t!("mouse_magnetic.review_button").into_owned(),
                     &reason,
                 )
                 .clicked()
@@ -1395,7 +1482,7 @@ impl GuiApp {
         }
         if discard {
             self.pages.mouse_magnetic.draft = Some(reading.draft());
-            self.note(true, "alterações do eixo magnético descartadas");
+            self.note(true, t!("mouse_magnetic.note_discarded").into_owned());
         }
         if want_plan {
             self.open_confirm_for_mouse_magnetic();
@@ -1412,51 +1499,56 @@ impl GuiApp {
         let Some(reading) = reading.as_ref() else {
             ui.add_space(6.0);
             ui.label(
-                RichText::new(
-                    "calibração de topo/fundo e travel da tecla: disponível só depois de ler \
-                     o eixo magnético",
-                )
-                .size(theme.type_scale.micro)
-                .color(p.text_faint),
+                RichText::new(t!("mouse_magnetic.cal_unavailable").into_owned())
+                    .size(theme.type_scale.micro)
+                    .color(p.text_faint),
             );
             return;
         };
         ui.add_space(8.0);
         ui.label(
-            RichText::new("Calibração do sensor (ações explícitas)")
+            RichText::new(t!("mouse_magnetic.cal_title").into_owned())
                 .small()
                 .strong()
                 .color(p.text),
         );
         ui.label(
-            RichText::new(
-                "Estas ações mexem no sensor: topo/fundo recalibram o eixo (0x40/0x41) e o \
-                 0x46 dispara o caminho de travel da tecla. Não há releitura: 0xC0/0xC1 \
-                 devolvem o ADC, não o byte enviado.",
-            )
-            .size(theme.type_scale.micro)
-            .color(p.warn),
+            RichText::new(t!("mouse_magnetic.cal_card_warning").into_owned())
+                .size(theme.type_scale.micro)
+                .color(p.warn),
         );
-        let enabled = !self.is_demo() && self.job.is_none() && reading.valid_for(
-            self.board().map(|b| b.vendor_id).unwrap_or(0),
-            self.board().map(|b| b.product_id).unwrap_or(0),
-        );
+        let enabled = !self.is_demo()
+            && self.job.is_none()
+            && reading.valid_for(
+                self.board().map(|b| b.vendor_id).unwrap_or(0),
+                self.board().map(|b| b.product_id).unwrap_or(0),
+            );
         let mut action: Option<MagCalAction> = None;
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("topo").size(theme.type_scale.small).color(p.text_muted));
+            ui.label(
+                RichText::new(t!("mouse_magnetic.cal_top_label").into_owned())
+                    .size(theme.type_scale.small)
+                    .color(p.text_muted),
+            );
             let mut top = self.pages.mouse_magnetic.calib_top;
-            if ui.add(egui::DragValue::new(&mut top).range(0..=255)).changed() {
+            if ui
+                .add(egui::DragValue::new(&mut top).range(0..=255))
+                .changed()
+            {
                 self.pages.mouse_magnetic.calib_top = top;
             }
             if ui
-                .add_enabled(enabled, egui::Button::new("Calibrar topo…"))
-                .on_disabled_hover_text("leia a placa fora do modo demo para calibrar")
+                .add_enabled(
+                    enabled,
+                    egui::Button::new(t!("mouse_magnetic.cal_top_button").into_owned()),
+                )
+                .on_disabled_hover_text(t!("mouse_magnetic.cal_disabled_hover").into_owned())
                 .clicked()
             {
                 action = Some(MagCalAction::Top(self.pages.mouse_magnetic.calib_top));
             }
             ui.label(
-                RichText::new("fundo")
+                RichText::new(t!("mouse_magnetic.cal_bottom_label").into_owned())
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
             );
@@ -1468,15 +1560,19 @@ impl GuiApp {
                 self.pages.mouse_magnetic.calib_bottom = bottom;
             }
             if ui
-                .add_enabled(enabled, egui::Button::new("Calibrar fundo…"))
+                .add_enabled(
+                    enabled,
+                    egui::Button::new(t!("mouse_magnetic.cal_bottom_button").into_owned()),
+                )
                 .clicked()
             {
-                action = Some(MagCalAction::Bottom(
-                    self.pages.mouse_magnetic.calib_bottom,
-                ));
+                action = Some(MagCalAction::Bottom(self.pages.mouse_magnetic.calib_bottom));
             }
             if ui
-                .add_enabled(enabled, egui::Button::new("Travel da tecla (0x46)…"))
+                .add_enabled(
+                    enabled,
+                    egui::Button::new(t!("mouse_magnetic.cal_travel_button").into_owned()),
+                )
                 .clicked()
             {
                 action = Some(MagCalAction::KeyTravel);
@@ -1484,14 +1580,28 @@ impl GuiApp {
         });
         if let Some((action, outcome)) = &self.pages.mouse_magnetic.last_cal {
             let text = if outcome.dry_run {
-                format!("{} · dry-run: nada enviado · {}", action.label(), outcome.frame_hex)
+                t!(
+                    "mouse_magnetic.cal_outcome_dry",
+                    action = action.label(),
+                    frame = outcome.frame_hex
+                )
+                .into_owned()
             } else {
-                format!("{} · enviado, sem releitura · {}", action.label(), outcome.frame_hex)
+                t!(
+                    "mouse_magnetic.cal_outcome_sent",
+                    action = action.label(),
+                    frame = outcome.frame_hex
+                )
+                .into_owned()
             };
             ui.label(
                 RichText::new(text)
                     .size(theme.type_scale.micro)
-                    .color(if outcome.dry_run { p.accent_text } else { p.text_muted }),
+                    .color(if outcome.dry_run {
+                        p.accent_text
+                    } else {
+                        p.text_muted
+                    }),
             );
         }
         if let Some(action) = action {
@@ -1508,18 +1618,21 @@ impl GuiApp {
         ui.add_space(8.0);
         ui.separator();
         ui.label(
-            RichText::new(format!(
-                "última escrita do eixo magnético · {} frame(s) · {}",
-                plan.frames.len(),
-                side_name(plan.scope)
-            ))
+            RichText::new(
+                t!(
+                    "mouse_magnetic.outcome_title",
+                    count = plan.frames.len(),
+                    side = side_name(plan.scope)
+                )
+                .into_owned(),
+            )
             .small()
             .color(p.text_muted),
         );
         match &outcome.verdict {
             Verdict::Simulated => {
                 ui.label(
-                    RichText::new("dry-run: nada foi enviado; estes são os frames que sairiam")
+                    RichText::new(t!("mouse_magnetic.outcome_simulated").into_owned())
                         .color(p.accent_text),
                 );
                 for line in plan.frame_lines() {
@@ -1528,23 +1641,39 @@ impl GuiApp {
             }
             Verdict::Landed => {
                 ui.label(
-                    RichText::new("read-back do 0x9F confere nos cinco níveis do lado")
-                        .color(p.ok),
+                    RichText::new(t!("mouse_magnetic.outcome_landed").into_owned()).color(p.ok),
                 );
             }
             Verdict::Mismatch(mismatch) => {
-                ui.label(RichText::new("a leitura de volta não confere").strong().color(p.danger));
                 ui.label(
-                    RichText::new(format!("esperado {} · lido {}", mismatch.expected, mismatch.got))
-                        .monospace()
-                        .small(),
+                    RichText::new(t!("mouse_magnetic.outcome_mismatch").into_owned())
+                        .strong()
+                        .color(p.danger),
+                );
+                ui.label(
+                    RichText::new(
+                        t!(
+                            "mouse_magnetic.mismatch_line",
+                            expected = mismatch.expected,
+                            got = mismatch.got
+                        )
+                        .into_owned(),
+                    )
+                    .monospace()
+                    .small(),
                 );
             }
             Verdict::Failed(error) => {
-                ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
+                ui.label(
+                    RichText::new(t!("common.failed", error = error.to_string()).into_owned())
+                        .color(p.danger),
+                );
             }
             Verdict::Canceled => {
-                ui.label(RichText::new("cancelado; nada foi confirmado").color(p.text_muted));
+                ui.label(
+                    RichText::new(t!("common.canceled_nothing_confirmed").into_owned())
+                        .color(p.text_muted),
+                );
             }
         }
     }
@@ -1602,7 +1731,11 @@ mod tests {
         assert!(draft.set_level(Side::Left, LevelField::Press, 10).is_ok());
         assert!(matches!(
             draft.set_level(Side::Left, LevelField::Press, 0),
-            Err(MagneticRefusal::LevelOutOfRange { min: 1, max: 10, .. })
+            Err(MagneticRefusal::LevelOutOfRange {
+                min: 1,
+                max: 10,
+                ..
+            })
         ));
         assert!(matches!(
             draft.set_level(Side::Left, LevelField::Press, 11),
@@ -1703,8 +1836,12 @@ mod tests {
     fn plan_emits_only_the_changed_field_in_vendor_order() {
         let reading = reading_with(5, 2);
         let mut draft = draft_of(&reading);
-        draft.set_level(Side::Right, LevelField::Press, 7).expect("press 7");
-        draft.set_level(Side::Right, LevelField::Release, 3).expect("release 3");
+        draft
+            .set_level(Side::Right, LevelField::Press, 7)
+            .expect("press 7");
+        draft
+            .set_level(Side::Right, LevelField::Release, 3)
+            .expect("release 3");
         let plan = build_plan(Some(&reading), &draft, Side::Right, true).expect("plano");
         assert_eq!(plan.frames.len(), 2);
         // vendor: release (0x42) antes de press (0x43), só o lado direito.
@@ -1729,8 +1866,12 @@ mod tests {
     fn rt_and_haptic_changes_use_their_own_opcodes() {
         let reading = reading_with(5, 2);
         let mut draft = draft_of(&reading);
-        draft.set_level(Side::Left, LevelField::Rt, 4).expect("rt 4");
-        draft.set_level(Side::Left, LevelField::Haptic, 5).expect("háptico 5");
+        draft
+            .set_level(Side::Left, LevelField::Rt, 4)
+            .expect("rt 4");
+        draft
+            .set_level(Side::Left, LevelField::Haptic, 5)
+            .expect("háptico 5");
         draft.set_rt_enabled(Side::Left, true);
         let plan = build_plan(Some(&reading), &draft, Side::Left, true).expect("plano");
         let opcodes: Vec<u8> = plan.frames.iter().map(|entry| entry.opcode).collect();
@@ -1755,14 +1896,19 @@ mod tests {
             rt_interval_right: 0,
         };
         assert!(!MouseMagneticReading::is_magnetic(&params));
-        assert!(MouseMagneticReading::is_magnetic(&reading_with(3, 1).params));
+        assert!(MouseMagneticReading::is_magnetic(
+            &reading_with(3, 1).params
+        ));
     }
 
     #[test]
     fn a_plan_reads_back_the_five_levels_of_its_scope() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let reading = reading_with(5, 2);
         let mut draft = draft_of(&reading);
-        draft.set_level(Side::Left, LevelField::Press, 6).expect("press 6");
+        draft
+            .set_level(Side::Left, LevelField::Press, 6)
+            .expect("press 6");
         let plan = build_plan(Some(&reading), &draft, Side::Left, true).expect("plano");
         let got = plan.after;
         assert_eq!(compare_plan(&plan, &got), None);

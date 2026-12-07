@@ -3,6 +3,7 @@
 use crate::mouse_diagram::{self, ButtonTarget, MouseDiagramModel, MousePart, PressWizard};
 #[allow(unused_imports)]
 use crate::prelude::*;
+use rust_i18n::t;
 
 /// The fourteen mouse values, both as read ("loaded") and as being edited
 /// ("draft"). A plan is only built when `loaded` exists, so an edit can never
@@ -260,10 +261,10 @@ pub(crate) struct MouseView {
 }
 
 /// PT-BR label of the angle window.
-pub(crate) fn angle_window_label(range: AngleRange) -> &'static str {
+pub(crate) fn angle_window_label(range: AngleRange) -> String {
     match range {
-        AngleRange::Standard => "Standard (±45°)",
-        AngleRange::Super => "Super Mode (±90°)",
+        AngleRange::Standard => t!("mouse.angle_window.standard").into_owned(),
+        AngleRange::Super => t!("mouse.angle_window.super").into_owned(),
     }
 }
 
@@ -275,23 +276,23 @@ pub(crate) fn clamp_angle(range: AngleRange, angle: i8) -> i8 {
 
 /// PT-BR name for a mouse field: the technical term stays in parentheses on
 /// the first occurrence, and no row keeps the English-only label.
-pub(crate) fn mouse_field_name_pt(field: Field) -> &'static str {
+pub(crate) fn mouse_field_name_pt(field: Field) -> String {
     match field {
-        Field::Dpi => "DPI (estágios)",
-        Field::Polling => "taxa de polling (polling rate)",
-        Field::KeyResponse => "resposta da tecla",
-        Field::MotionSync => "sincronia de movimento (motion sync)",
-        Field::AngleTune => "ajuste de ângulo (angle tune)",
-        Field::AlwaysFire => "tiro contínuo (always fire)",
-        Field::LiftOff => "altura de desligamento (lift-off)",
-        Field::Debounce => "debounce",
-        Field::WheelRelease => "emulação da roda (wheel simulate)",
-        Field::LineCorrection => "correção de linha",
-        Field::Ripple => "controle de ondulação (ripple control)",
-        Field::KillMode => "modo de resposta máxima (kill mode)",
-        Field::True8k => "8K real no 2.4 GHz (desempenho máximo)",
-        Field::ReceiverLed => "LED do receptor",
-        Field::Profile => "perfil onboard",
+        Field::Dpi => t!("mouse.field.dpi").into_owned(),
+        Field::Polling => t!("mouse.field.polling").into_owned(),
+        Field::KeyResponse => t!("mouse.field.key_response").into_owned(),
+        Field::MotionSync => t!("mouse.field.motion_sync").into_owned(),
+        Field::AngleTune => t!("mouse.field.angle_tune").into_owned(),
+        Field::AlwaysFire => t!("mouse.field.always_fire").into_owned(),
+        Field::LiftOff => t!("mouse.field.lift_off").into_owned(),
+        Field::Debounce => t!("mouse.field.debounce").into_owned(),
+        Field::WheelRelease => t!("mouse.field.wheel_release").into_owned(),
+        Field::LineCorrection => t!("mouse.field.line_correction").into_owned(),
+        Field::Ripple => t!("mouse.field.ripple").into_owned(),
+        Field::KillMode => t!("mouse.field.kill_mode").into_owned(),
+        Field::True8k => t!("mouse.field.true_8k").into_owned(),
+        Field::ReceiverLed => t!("mouse.field.receiver_led").into_owned(),
+        Field::Profile => t!("mouse.field.profile").into_owned(),
     }
 }
 
@@ -347,18 +348,18 @@ pub(crate) fn stage_count_label(view: &MouseView) -> String {
             if crate::debug::enabled() {
                 format!("estágios do modelo: {count} de 8 (byte 3 do bloco lido)")
             } else {
-                format!("estágios do modelo: {count} de 8")
+                t!("mouse.stage_count", count = count).into_owned()
             }
         }
-        None => "estágios do modelo: — (DPI ainda não lido)".to_string(),
+        None => t!("mouse.stage_count_unread").into_owned(),
     }
 }
 
 /// Um campo que o "restaurar padrão" deixa como está, com o motivo.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SensorRestoreKept {
     pub field: Field,
-    pub reason: &'static str,
+    pub reason: String,
 }
 
 /// O que "restaurar padrão do sensor" fez, em rascunho.
@@ -372,16 +373,16 @@ pub struct SensorRestore {
 }
 
 /// Por que um campo do painel do sensor não tem padrão restaurável.
-pub fn sensor_restore_kept_reason(field: Field) -> &'static str {
+pub fn sensor_restore_kept_reason(field: Field) -> String {
     match field {
-        Field::Dpi => crate::dpi_editor::DPI_DEFAULT_NOT_PUBLISHED,
-        Field::Polling => "o fornecedor não tem botão de restaurar para a taxa de polling",
-        Field::MotionSync => "sem default publicado: o valor vem do GET 0x87",
-        Field::LiftOff => "sem default publicado: o valor vem do GET 0x99 e depende do sensor",
-        Field::Debounce => "sem default publicado: o valor vem do GET 0x84",
-        Field::LineCorrection => "sem default publicado: o valor vem do GET 0x96",
-        Field::Ripple => "sem default publicado: o valor vem do GET 0x97",
-        _ => "este campo não faz parte do painel do sensor",
+        Field::Dpi => crate::dpi_editor::DPI_DEFAULT_NOT_PUBLISHED.to_string(),
+        Field::Polling => t!("mouse.restore_kept.polling").into_owned(),
+        Field::MotionSync => t!("mouse.restore_kept.motion_sync").into_owned(),
+        Field::LiftOff => t!("mouse.restore_kept.lift_off").into_owned(),
+        Field::Debounce => t!("mouse.restore_kept.debounce").into_owned(),
+        Field::LineCorrection => t!("mouse.restore_kept.line_correction").into_owned(),
+        Field::Ripple => t!("mouse.restore_kept.ripple").into_owned(),
+        _ => t!("mouse.restore_kept.not_sensor").into_owned(),
     }
 }
 
@@ -414,13 +415,17 @@ impl MouseView {
 
 /// A linha que a página mostra depois do reset: o que voltou e o que ficou.
 pub fn sensor_restore_line(restore: &SensorRestore) -> String {
-    let reset: Vec<&str> = restore.reset.iter().map(|field| field.name()).collect();
-    format!(
-        "padrão do sensor: {} voltou a 0° (mesmo 0x18); {} campo(s) mantido(s) com motivo — \
-         nada foi enviado",
-        reset.join(", "),
-        restore.kept.len()
+    let reset: Vec<String> = restore
+        .reset
+        .iter()
+        .map(|field| mouse_field_name_pt(*field))
+        .collect();
+    t!(
+        "mouse.restore_line",
+        reset = reset.join(", "),
+        count = restore.kept.len()
     )
+    .into_owned()
 }
 
 /// The value a snapshot holds for one field, or `None` when the board did not
@@ -521,23 +526,29 @@ pub(crate) fn mouse_write_allowed(view: &MouseView, field: Field, base_enabled: 
 
 /// A mouse row's name plus the value it had when read, on one compact line so
 /// the whole fourteen-row table fits the window.
-pub(crate) fn field_label(ui: &mut egui::Ui, title: &str, view: &MouseView, field: Field) {
+pub(crate) fn field_label(ui: &mut egui::Ui, title: String, view: &MouseView, field: Field) {
     let before = mouse_before_text(view, field);
     // A fixture é um estado da tela (a tarja do topo), não um carimbo em cada
     // campo: com o gate limpo a linha mostra só o nome e o valor lido.
     let text = if crate::debug::enabled() {
         let tag = if view.source == Source::Capture {
-            "exemplo local"
+            t!("device.local_example").into_owned()
         } else if view.before(field).is_some() {
-            "lido da placa"
+            t!("common.read_from_board").into_owned()
         } else {
-            "não lido"
+            t!("common.not_read").into_owned()
         };
-        format!("{title}  ·  antes: {before}  ·  {tag}")
+        t!(
+            "mouse.field_label_before_tag",
+            title = title,
+            before = before,
+            tag = tag
+        )
+        .into_owned()
     } else if view.before(field).is_some() {
-        format!("{title}  ·  antes: {before}")
+        t!("mouse.field_label_before", title = title, before = before).into_owned()
     } else {
-        title.to_string()
+        title
     };
     ui.label(RichText::new(text).small().strong());
 }
@@ -551,13 +562,17 @@ pub(crate) fn write_cell(
     action: &mut Option<Field>,
 ) {
     let enabled = mouse_write_allowed(view, field, enabled);
-    let label = if dry { "Simular" } else { "Escrever" };
-    let hover = if view.before(field).is_none() {
-        "este campo ainda não foi lido; use \"Ler do mouse\" antes"
-    } else if dry {
-        "abre o diálogo com o frame e não envia nada"
+    let label = if dry {
+        t!("mouse.write_simulate").into_owned()
     } else {
-        "leia o mouse antes; a escrita mostra o frame e espera confirmação"
+        t!("mouse.write_write").into_owned()
+    };
+    let hover = if view.before(field).is_none() {
+        t!("mouse.write_hover_unread").into_owned()
+    } else if dry {
+        t!("mouse.write_hover_dry").into_owned()
+    } else {
+        t!("mouse.write_hover_write").into_owned()
     };
     // A minimum width keeps "Simular" whole in the write column; the old
     // label ended in an ellipsis and the button clipped it to "Simu…".
@@ -624,12 +639,7 @@ pub(crate) fn progress_geometry(area: Rect, fraction: f32) -> ProgressGeometry {
 }
 
 /// One progress row with the dark label outside the mint track.
-pub(crate) fn mouse_progress_bar(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    fraction: f32,
-    label: &str,
-) {
+pub(crate) fn mouse_progress_bar(ui: &mut egui::Ui, theme: &Theme, fraction: f32, label: &str) {
     let p = theme.palette;
     let area_height = 16.0 + 4.0 + 10.0;
     let (area, _) =
@@ -646,8 +656,7 @@ pub(crate) fn mouse_progress_bar(
     ui.painter()
         .rect_filled(geometry.track, radius, p.surface_sunken);
     if geometry.fill.width() > 0.5 {
-        ui.painter()
-            .rect_filled(geometry.fill, radius, p.accent);
+        ui.painter().rect_filled(geometry.fill, radius, p.accent);
     }
 }
 
@@ -663,73 +672,95 @@ pub(crate) fn mouse_outcome_ui(
     ui.add_space(8.0);
     ui.separator();
     ui.label(
-        RichText::new(format!(
-            "última escrita do mouse · {}",
-            mouse_field_name_pt(plan.field)
-        ))
+        RichText::new(
+            t!(
+                "mouse.outcome_title",
+                field = mouse_field_name_pt(plan.field)
+            )
+            .into_owned(),
+        )
         .small()
         .color(p.text_muted),
     );
     ui.label(
-        RichText::new(format!(
-            "antes {}   →   depois {}",
-            plan.before.label(),
-            plan.expected.label()
-        ))
+        RichText::new(
+            t!(
+                "mouse.outcome_before_after",
+                before = plan.before.label(),
+                after = plan.expected.label()
+            )
+            .into_owned(),
+        )
         .small(),
     );
     match &outcome.verdict {
         Verdict::Simulated => {
             ui.label(
-                RichText::new("dry-run: nada foi enviado; este é o frame que sairia")
-                    .color(p.accent_text),
+                RichText::new(t!("mouse.outcome_simulated").into_owned()).color(p.accent_text),
             );
             ui.label(RichText::new(plan.header_hex()).monospace().small());
         }
         Verdict::Landed => {
             ui.label(
-                RichText::new(format!(
-                    "read-back confere: {}",
-                    outcome
-                        .read_back
-                        .as_ref()
-                        .map(MouseValue::label)
-                        .unwrap_or_default()
-                ))
+                RichText::new(
+                    t!(
+                        "mouse.outcome_readback",
+                        value = outcome
+                            .read_back
+                            .as_ref()
+                            .map(MouseValue::label)
+                            .unwrap_or_default()
+                    )
+                    .into_owned(),
+                )
                 .color(p.ok),
             );
         }
         Verdict::Mismatch(mismatch) => {
             let (expected, got) = (&mismatch.expected, &mismatch.got);
             ui.label(
-                RichText::new("A leitura de volta não confere")
+                RichText::new(t!("mouse.outcome_mismatch").into_owned())
                     .strong()
                     .color(p.danger),
             );
             ui.label(
-                RichText::new(format!("esperado {expected} · lido {got}"))
-                    .monospace()
-                    .small(),
+                RichText::new(
+                    t!(
+                        "mouse_magnetic.mismatch_line",
+                        expected = expected,
+                        got = got
+                    )
+                    .into_owned(),
+                )
+                .monospace()
+                .small(),
             );
         }
         Verdict::Canceled => {
-            ui.label(RichText::new("cancelado; nada foi confirmado").color(p.text_muted));
+            ui.label(
+                RichText::new(t!("common.canceled_nothing_confirmed").into_owned())
+                    .color(p.text_muted),
+            );
         }
         Verdict::Failed(error) => {
-            ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
+            ui.label(
+                RichText::new(t!("common.failed", error = error.to_string()).into_owned())
+                    .color(p.danger),
+            );
         }
     }
 }
 
 /// O parágrafo de engenharia que saiu da tela: fica no tooltip do título da
 /// sub-página, não como texto de produto.
-pub const MOUSE_PAGE_HELP: &str = "DPI (até 8 estágios), polling, motion sync, lift-off, \
-     debounce, correção de linha, ripple, resposta da tecla, ângulo, tiro contínuo, roda, kill \
-     mode, 8K real, LED do receptor e perfil onboard. Cada escrita relê o bloco antes e depois";
+pub fn mouse_page_help() -> String {
+    t!("mouse.page_help").into_owned()
+}
 
 /// Por que os botões de escrita estão desabilitados sem o switch.
-pub const WRITE_GATED_HINT: &str = "a leitura está livre; escrita e simulação ficam atrás do \
-     switch \"avançado\", porque nenhuma delas foi provada em hardware";
+pub fn write_gated_hint() -> String {
+    t!("mouse.write_gated_hint").into_owned()
+}
 
 /// Os presets de ângulo do fornecedor, dentro da janela ±45°.
 pub const ANGLE_PRESETS: [i8; 5] = [-30, -15, 0, 15, 30];
@@ -830,13 +861,13 @@ impl MouseSection {
         MouseSection::Calibration,
     ];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            MouseSection::Pointer => "Ponteiro",
-            MouseSection::Performance => "Desempenho",
-            MouseSection::Remap => "Remapeamento",
-            MouseSection::Magnetic => "Magnético",
-            MouseSection::Calibration => "Calibração",
+            MouseSection::Pointer => t!("mouse.section.pointer").into_owned(),
+            MouseSection::Performance => t!("mouse.section.performance").into_owned(),
+            MouseSection::Remap => t!("mouse.section.remap").into_owned(),
+            MouseSection::Magnetic => t!("mouse.section.magnetic").into_owned(),
+            MouseSection::Calibration => t!("mouse.section.calibration").into_owned(),
         }
     }
 
@@ -958,32 +989,46 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Teste ao vivo do magnético · percurso",
-            Some("evdev somente leitura · tempo de toque real · mm não é derivável do kernel"),
+            &t!("mouse.mag_live_title").into_owned(),
+            Some(&t!("mouse.mag_live_subtitle").into_owned()),
             |ui| {
                 ui.horizontal(|ui| {
                     let open = self.pages.mouse.mag_live.open;
                     if ui
                         .add_enabled(
                             !open && board.is_some(),
-                            egui::Button::new("Escutar botões"),
+                            egui::Button::new(t!("mouse.mag_live_listen").into_owned()),
                         )
-                        .on_disabled_hover_text("selecione um mouse primeiro")
+                        .on_disabled_hover_text(t!("mouse.mag_live_listen_hover").into_owned())
                         .clicked()
                     {
                         start = true;
                     }
-                    if ui.add_enabled(open, egui::Button::new("Parar")).clicked() {
+                    if ui
+                        .add_enabled(
+                            open,
+                            egui::Button::new(t!("mouse.mag_live_stop").into_owned()),
+                        )
+                        .clicked()
+                    {
                         stop = true;
                     }
                     if ui
-                        .add_enabled(open, egui::Button::new("Zerar medidas"))
+                        .add_enabled(
+                            open,
+                            egui::Button::new(t!("mouse.mag_live_reset").into_owned()),
+                        )
                         .clicked()
                     {
                         reset = true;
                     }
                     if open {
-                        widgets::pill(ui, &theme, "escutando", PillTone::Ok);
+                        widgets::pill(
+                            ui,
+                            &theme,
+                            &t!("mouse.mag_live_listening").into_owned(),
+                            PillTone::Ok,
+                        );
                     }
                 });
                 ui.add_space(theme.spacing.xs);
@@ -999,7 +1044,7 @@ impl GuiApp {
                 );
                 ui.add_space(theme.spacing.sm);
                 ui.label(
-                    RichText::new("Assistente · pressione cada botão até o fundo")
+                    RichText::new(t!("mouse.mag_live_assistant").into_owned())
                         .small()
                         .strong()
                         .color(p.text),
@@ -1062,11 +1107,11 @@ impl GuiApp {
     }
     pub(crate) fn read_mouse_board(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         if !board.is_mouse() {
-            self.note(false, "esta placa não é um mouse CH585; nada a ler");
+            self.note(false, t!("mouse.note_not_mouse_read").into_owned());
             return;
         }
         self.ensure_mouse_view();
@@ -1075,8 +1120,9 @@ impl GuiApp {
                 true,
                 if crate::debug::enabled() {
                     "demonstração do mouse carregada; a tarja da aba diz o que é exemplo"
+                        .to_string()
                 } else {
-                    "demonstração do mouse carregada"
+                    t!("mouse.note_demo_loaded").into_owned()
                 },
             );
             return;
@@ -1097,57 +1143,54 @@ impl GuiApp {
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Mouse(session::read_mouse(vid, pid, profile)));
         });
-        if let Err(error) = self.start("lendo 14 ajustes do mouse (um GET cada)", rx) {
+        if let Err(error) = self.start(t!("mouse.status_reading").into_owned(), rx) {
             self.note(false, error);
         }
     }
     pub(crate) fn open_confirm_for_mouse(&mut self, field: Field) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         if !board.is_mouse() {
-            self.note(false, "esta placa não é um mouse CH585");
+            self.note(false, t!("mouse.note_not_mouse").into_owned());
             return;
         }
         let Some(context) = self.mouse_context() else {
-            self.note(false, "mouse sem contexto de catálogo");
+            self.note(false, t!("mouse.note_no_context").into_owned());
             return;
         };
         let Some(view) = self.pages.mouse.mouse_view.as_ref() else {
-            self.note(false, "abra a aba Mouse antes de escrever");
+            self.note(false, t!("mouse.note_open_tab_first").into_owned());
             return;
         };
         let Some(before) = view.before(field) else {
             self.note(
                 false,
-                format!(
-                    "{}: este campo ainda não foi lido; clique em \"Ler do mouse\" antes de \
-                     escrever (o antes só existe depois de uma leitura)",
-                    mouse_field_name_pt(field)
-                ),
+                t!(
+                    "mouse.note_field_unread",
+                    field = mouse_field_name_pt(field)
+                )
+                .into_owned(),
             );
             return;
         };
         if view.refused.contains(&field) {
             self.note(
                 false,
-                format!(
-                    "{}: a placa devolveu eco neste campo; sem o antes lido a escrita fica \
-                     travada",
-                    mouse_field_name_pt(field)
-                ),
+                t!("mouse.note_field_echo", field = mouse_field_name_pt(field)).into_owned(),
             );
             return;
         }
         if field == Field::AngleTune && !view.angle_window.contains(view.draft.angle_tune) {
             self.note(
                 false,
-                format!(
-                    "ângulo {}° fora da janela {}; ligue Super Mode (±90°) ou reduza o ângulo",
-                    view.draft.angle_tune,
-                    angle_window_label(view.angle_window)
-                ),
+                t!(
+                    "mouse.note_angle_outside",
+                    angle = view.draft.angle_tune,
+                    window = angle_window_label(view.angle_window)
+                )
+                .into_owned(),
             );
             return;
         }
@@ -1155,10 +1198,11 @@ impl GuiApp {
         if before == value {
             self.note(
                 true,
-                format!(
-                    "{}: já está nesse valor; nada a escrever",
-                    mouse_field_name_pt(field)
-                ),
+                t!(
+                    "mouse.note_already_value",
+                    field = mouse_field_name_pt(field)
+                )
+                .into_owned(),
             );
             return;
         }
@@ -1171,7 +1215,10 @@ impl GuiApp {
                     confirm_view_mouse(&plan),
                 ));
             }
-            Err(error) => self.note(false, format!("não dá para escrever: {error}")),
+            Err(error) => self.note(
+                false,
+                t!("mouse_magnetic.note_cannot_write", error = error).into_owned(),
+            ),
         }
     }
     pub(crate) fn execute_mouse_write(&mut self, plan: MousePlan) {
@@ -1194,7 +1241,7 @@ impl GuiApp {
             self.publish(crate::notice::Notice::simulated(
                 crate::notice::Domain::Mouse,
                 0,
-                format!("plano de {} montado", mouse_field_name_pt(field)),
+                t!("mouse.plan_built", field = mouse_field_name_pt(field)).into_owned(),
             ));
             return;
         }
@@ -1204,7 +1251,7 @@ impl GuiApp {
             let result = session::write_mouse(&accepted).map(|outcome| (outcome, for_thread));
             let _ = tx.send(Msg::MouseWritten(result));
         });
-        if let Err(error) = self.start("enviando um frame do mouse", rx) {
+        if let Err(error) = self.start(t!("mouse.status_sending").into_owned(), rx) {
             self.publish(crate::notice::Notice::io_failed(
                 crate::notice::Domain::Mouse,
                 error,
@@ -1260,8 +1307,8 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Diagrama do mouse",
-            Some("botões do modelo · assistente de pressionar botão · cada hotspot leva ao campo que o edita"),
+            &t!("mouse.diagram_card_title").into_owned(),
+            Some(&t!("mouse.diagram_card_subtitle").into_owned()),
             |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
@@ -1281,15 +1328,21 @@ impl GuiApp {
                     ui.vertical(|ui| {
                         ui.set_width((ui.available_width() - 8.0).max(220.0));
                         ui.label(
-                            RichText::new("Assistente de pressionar botão")
+                            RichText::new(t!("mouse.wizard_card_title").into_owned())
                                 .size(theme.type_scale.body)
                                 .color(p.text)
                                 .strong(),
                         );
                         let _step_ui = ui.label(
-                            RichText::new(format!(
-                                "etapa {step}/{total} · espera: {expected}"
-                            ))
+                            RichText::new(
+                                t!(
+                                    "mouse.wizard_step_line",
+                                    step = step,
+                                    total = total,
+                                    expected = expected
+                                )
+                                .into_owned(),
+                            )
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                         );
@@ -1317,12 +1370,12 @@ impl GuiApp {
                             let response = ui
                                 .add_enabled(
                                     enabled,
-                                    egui::Button::new("Iniciar assistente"),
+                                    egui::Button::new(t!("mouse.wizard_start").into_owned()),
                                 )
                                 .on_disabled_hover_text(if demo {
-                                    "modo demo não abre evdev: os alvos continuam clicáveis no diagrama"
+                                    t!("mouse.wizard_start_hover_demo").into_owned()
                                 } else {
-                                    "uma leitura por vez"
+                                    t!("mouse.wizard_start_hover_busy").into_owned()
                                 });
                             #[cfg(test)]
                             {
@@ -1330,10 +1383,8 @@ impl GuiApp {
                                 // sob o dedo e alvo) tem de terminar acima do
                                 // botão: ele ganhou linha própria e não pode
                                 // voltar a cobrir o texto.
-                                let labels = _step_ui
-                                    .rect
-                                    .union(_pressed_ui.rect)
-                                    .union(_target_ui.rect);
+                                let labels =
+                                    _step_ui.rect.union(_pressed_ui.rect).union(_target_ui.rect);
                                 wizard_geometry = Some((labels, response.rect));
                             }
                             if response.clicked() {
@@ -1342,25 +1393,27 @@ impl GuiApp {
                         }
                         if wizard.open && !finished {
                             ui.horizontal(|ui| {
-                                if ui.button("Pular botão").clicked() {
+                                if ui.button(t!("mouse.wizard_skip").into_owned()).clicked() {
                                     skip = true;
                                 }
-                                if ui.button("Cancelar").clicked() {
+                                if ui.button(t!("common.cancel").into_owned()).clicked() {
                                     cancel = true;
                                 }
                             });
                         }
                         if listening {
-                            widgets::pill(ui, &theme, "escutando evdev", PillTone::Ok);
+                            widgets::pill(
+                                ui,
+                                &theme,
+                                &t!("mouse.wizard_listening_pill").into_owned(),
+                                PillTone::Ok,
+                            );
                         }
                         if demo {
                             ui.label(
-                                RichText::new(
-                                    "demo: o assistente não abre evdev; clique num botão do \
-                                     diagrama para ver a que campo ele pertence",
-                                )
-                                .size(theme.type_scale.micro)
-                                .color(p.text_muted),
+                                RichText::new(t!("mouse.wizard_demo_note").into_owned())
+                                    .size(theme.type_scale.micro)
+                                    .color(p.text_muted),
                             );
                         }
                     });
@@ -1370,13 +1423,15 @@ impl GuiApp {
                     let target = part.target();
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
-                            RichText::new(format!("botão escolhido: {}", part.label()))
-                                .size(theme.type_scale.small)
-                                .color(p.text_muted)
-                                .strong(),
+                            RichText::new(
+                                t!("mouse.wizard_chosen_button", part = part.label()).into_owned(),
+                            )
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted)
+                            .strong(),
                         );
                         if ui.button(target.action_label()).clicked() {
-                            open_target = Some(target);
+                            open_target = Some(target.clone());
                         }
                         ui.label(
                             RichText::new(target.label())
@@ -1386,13 +1441,9 @@ impl GuiApp {
                     });
                 } else {
                     ui.label(
-                        RichText::new(
-                            "clique num botão do diagrama para ver o campo que o edita; o \
-                             assistente percorre os botões que o modelo declara e mostra o que \
-                             está sob o dedo",
-                        )
-                        .size(theme.type_scale.micro)
-                        .color(p.text_faint),
+                        RichText::new(t!("mouse.diagram_hint").into_owned())
+                            .size(theme.type_scale.micro)
+                            .color(p.text_faint),
                     );
                 }
             },
@@ -1405,11 +1456,7 @@ impl GuiApp {
         self.pages.mouse.diagram_selected = selected;
         if start {
             match wizard.start(board.vendor_id, board.product_id) {
-                Ok(()) => self.note(
-                    true,
-                    "assistente de botão: escutando o evdev do mouse (somente leitura); \
-                     pressione o botão pedido",
-                ),
+                Ok(()) => self.note(true, t!("mouse.wizard_started_note").into_owned()),
                 Err(error) => self.note(false, error),
             }
         }
@@ -1418,7 +1465,7 @@ impl GuiApp {
         }
         if cancel {
             wizard.cancel();
-            self.note(true, "assistente de botão cancelado; nada foi gravado");
+            self.note(true, t!("mouse.wizard_canceled_note").into_owned());
         }
         if let Some(target) = open_target {
             self.apply_diagram_target(target);
@@ -1437,16 +1484,13 @@ impl GuiApp {
                 self.pages.mouse_magnetic.scope = Some(side);
                 self.note(
                     true,
-                    format!(
-                        "diagrama do mouse: {} — o cartão do eixo magnético abaixo edita este lado",
-                        target.label()
-                    ),
+                    t!("mouse.note_diagram_magnetic", target = target.label()).into_owned(),
                 );
             }
             ButtonTarget::Sensor(name) => {
                 self.note(
                     true,
-                    format!("diagrama do mouse: sensor · {name} — o painel do sensor fica abaixo"),
+                    t!("mouse.note_diagram_sensor", name = name).into_owned(),
                 );
             }
             ButtonTarget::Mapping(index) => {
@@ -1457,10 +1501,7 @@ impl GuiApp {
                 self.pages.remap.select(index as usize);
                 self.note(
                     true,
-                    format!(
-                        "diagrama do mouse: remapeamento do botão {index} aberto na aba \
-                         Remapeamento (SET_BUTTON, sem enviar)"
-                    ),
+                    t!("mouse.note_diagram_mapping", index = index).into_owned(),
                 );
             }
         }
@@ -1491,23 +1532,26 @@ impl GuiApp {
         let mut cancel = false;
         let mut close = false;
         let mut skip = false;
-        egui::Window::new("Assistente de botão")
+        egui::Window::new(t!("mouse.wizard_popup_title").into_owned())
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
                 ui.set_min_width(400.0);
                 ui.label(
-                    RichText::new(format!(
-                        "botão {} de {} · {}",
-                        step,
-                        total,
-                        if finished {
-                            "concluído".to_string()
-                        } else {
-                            format!("pressione {}", expected)
-                        }
-                    ))
+                    RichText::new(
+                        t!(
+                            "mouse.wizard_popup_line",
+                            step = step,
+                            total = total,
+                            state = if finished {
+                                t!("mouse.wizard_done").into_owned()
+                            } else {
+                                t!("mouse.wizard.press", expected = expected).into_owned()
+                            }
+                        )
+                        .into_owned(),
+                    )
                     .size(theme.type_scale.body)
                     .color(p.text)
                     .strong(),
@@ -1526,29 +1570,25 @@ impl GuiApp {
                         .color(p.text_muted),
                 );
                 ui.label(
-                    RichText::new(
-                        "somente leitura: o nó evdev é aberto O_RDONLY e não é agarrado; nada \
-                         aqui grava na placa. O botão esperado avança a etapa, qualquer outro \
-                         aparece como \"sob o dedo\" e não pula a fila.",
-                    )
-                    .size(theme.type_scale.micro)
-                    .color(p.text_faint),
+                    RichText::new(t!("mouse.wizard_popup_note").into_owned())
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
                 );
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if finished {
-                        if ui.button("Fechar").clicked() {
+                        if ui.button(t!("mouse.wizard_close").into_owned()).clicked() {
                             close = true;
                         }
                     } else {
-                        if ui.button("Pular botão").clicked() {
+                        if ui.button(t!("mouse.wizard_skip").into_owned()).clicked() {
                             skip = true;
                         }
-                        if ui.button("Cancelar").clicked() {
+                        if ui.button(t!("common.cancel").into_owned()).clicked() {
                             cancel = true;
                         }
                         ui.label(
-                            RichText::new("pressione o botão no mouse…")
+                            RichText::new(t!("mouse.wizard_press_hint").into_owned())
                                 .size(theme.type_scale.micro)
                                 .color(p.info),
                         );
@@ -1585,8 +1625,8 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Calibração de curso",
-            Some("altura de desligamento (lift-off) que o sensor declara"),
+            &t!("mouse.cal_card_title").into_owned(),
+            Some(&t!("mouse.cal_card_subtitle").into_owned()),
             |ui| {
                 match sensor {
                     Some(profile) if !profile.lift_levels.is_empty() => {
@@ -1597,14 +1637,20 @@ impl GuiApp {
                                 for (index, mm) in profile.lift_levels.iter().enumerate() {
                                     let current = view.draft.lift_off == index as u8;
                                     ui.label(
-                                        RichText::new(format!("nível {index}"))
-                                            .size(theme.type_scale.small)
-                                            .color(p.text_muted),
+                                        RichText::new(
+                                            t!("mouse.cal_level", index = index).into_owned(),
+                                        )
+                                        .size(theme.type_scale.small)
+                                        .color(p.text_muted),
                                     );
                                     ui.label(
                                         RichText::new(format!(
                                             "{mm} mm{}",
-                                            if current { " · no rascunho" } else { "" }
+                                            if current {
+                                                t!("mouse.cal_current_suffix").into_owned()
+                                            } else {
+                                                String::new()
+                                            }
                                         ))
                                         .size(theme.type_scale.small)
                                         .color(if current { p.accent_text } else { p.text }),
@@ -1615,23 +1661,23 @@ impl GuiApp {
                     }
                     _ => {
                         ui.label(
-                            RichText::new(
-                                "o registro não declara o sensor deste mouse, então não há \
-                                 níveis de lift-off para calibrar; nenhuma altura é inventada",
-                            )
-                            .size(theme.type_scale.small)
-                            .color(p.text_muted),
+                            RichText::new(t!("mouse.cal_no_sensor").into_owned())
+                                .size(theme.type_scale.small)
+                                .color(p.text_muted),
                         );
                     }
                 }
                 ui.add_space(theme.spacing.xs);
                 ui.label(
-                    RichText::new(format!(
-                        "modelo {} · a calibração de curso do teclado fica na aba Calibração",
-                        crate::app::short_model(
-                            board.model.split(" — ").next().unwrap_or(&board.model)
+                    RichText::new(
+                        t!(
+                            "mouse.cal_model_line",
+                            model = crate::app::short_model(
+                                board.model.split(" — ").next().unwrap_or(&board.model)
+                            )
                         )
-                    ))
+                        .into_owned(),
+                    )
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
                 );
@@ -1645,27 +1691,24 @@ impl GuiApp {
         let theme = self.theme;
         let p = theme.palette;
         let Some(board) = self.board() else {
-            ui.label(RichText::new("nenhuma placa selecionada").color(p.text_muted));
+            ui.label(
+                RichText::new(t!("common.no_board_selected").into_owned()).color(p.text_muted),
+            );
             return;
         };
         if !board.is_mouse() {
-            ui.label(
-                RichText::new(
-                    "A aba Mouse só existe para uma placa que o catálogo resolve como mouse \
-                     CH585; esta não é.",
-                )
-                .color(p.text_muted),
-            );
+            ui.label(RichText::new(t!("mouse.not_a_mouse_tab").into_owned()).color(p.text_muted));
             return;
         }
         self.ensure_mouse_view();
 
         // Cinco páginas como no fornecedor, e a tela abre pronta em leitura: o
         // switch "avançado" só libera o que escreve, nunca esconde a tela.
-        let labels: Vec<&str> = MouseSection::ALL
+        let labels_owned: Vec<String> = MouseSection::ALL
             .iter()
             .map(|section| section.label())
             .collect();
+        let labels: Vec<&str> = labels_owned.iter().map(String::as_str).collect();
         let mut section = self.pages.mouse.section;
         if let Some(index) = widgets::tab_strip(ui, &theme, &labels, section.index()) {
             section = MouseSection::ALL[index];
@@ -1674,23 +1717,26 @@ impl GuiApp {
         ui.add_space(theme.spacing.xs);
         ui.horizontal(|ui| {
             let line = match section {
-                MouseSection::Pointer => "DPI por estágio e ângulo do sensor.",
-                MouseSection::Performance => {
-                    "polling, motion sync, lift-off, debounce e resposta da tecla."
-                }
-                MouseSection::Remap => "os botões do mouse, um por um.",
-                MouseSection::Magnetic => "chaves magnéticas do mouse ao vivo.",
-                MouseSection::Calibration => "calibração de curso e altura de desligamento.",
+                MouseSection::Pointer => t!("mouse.section_line.pointer").into_owned(),
+                MouseSection::Performance => t!("mouse.section_line.performance").into_owned(),
+                MouseSection::Remap => t!("mouse.section_line.remap").into_owned(),
+                MouseSection::Magnetic => t!("mouse.section_line.magnetic").into_owned(),
+                MouseSection::Calibration => t!("mouse.section_line.calibration").into_owned(),
             };
             ui.label(
                 RichText::new(line)
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
             )
-            .on_hover_text(MOUSE_PAGE_HELP);
+            .on_hover_text(mouse_page_help());
             if !self.advanced {
-                widgets::pill(ui, &theme, "leitura apenas", PillTone::Muted)
-                    .on_hover_text(WRITE_GATED_HINT);
+                widgets::pill(
+                    ui,
+                    &theme,
+                    &t!("mouse.read_only_pill").into_owned(),
+                    PillTone::Muted,
+                )
+                .on_hover_text(write_gated_hint());
             }
         });
         // Rota do fornecedor (指针/性能): o banner nomeia o cartão real; não
@@ -1701,7 +1747,12 @@ impl GuiApp {
                 card,
             });
             ui.horizontal(|ui| {
-                widgets::pill(ui, &theme, "rota", PillTone::Info);
+                widgets::pill(
+                    ui,
+                    &theme,
+                    &t!("mouse.route_pill").into_owned(),
+                    PillTone::Info,
+                );
                 ui.label(RichText::new(line).small().color(p.text_muted));
                 if ui.small_button("ok").clicked() {
                     self.pages.mouse.route_focus = None;
@@ -1720,14 +1771,16 @@ impl GuiApp {
         // topo, e nenhuma repetição ao lado dos valores.
         if view.source == Source::Capture {
             ui.horizontal(|ui| {
-                widgets::pill(ui, &theme, "valores de exemplo", PillTone::Warn);
+                widgets::pill(
+                    ui,
+                    &theme,
+                    &t!("mouse.fixture_pill").into_owned(),
+                    PillTone::Warn,
+                );
                 ui.label(
-                    RichText::new(
-                        "fixture local: não foram lidos desta placa; a escrita em demonstração \
-                         só simula",
-                    )
-                    .size(theme.type_scale.micro)
-                    .color(p.text_muted),
+                    RichText::new(t!("mouse.fixture_note").into_owned())
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
                 );
             });
             ui.add_space(theme.spacing.xs);
@@ -1735,48 +1788,46 @@ impl GuiApp {
         // Presets competitivos: preenchem o rascunho com campos que existem;
         // cada linha ainda passa pelo write_cell/Confirmar.
         if section == MouseSection::Performance {
-        let tune_sensor = view.sensor;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new("presets competitivos:")
-                    .small()
-                    .color(p.text_muted),
-            );
-            for tune in &crate::mouse_guide::TUNES {
-                if ui
-                    .button(RichText::new(tune.name).small())
-                    .on_hover_text(tune.help)
-                    .clicked()
-                {
-                    let scope = self.mouse_context().map(|context| context.rates);
-                    let rates = scope.unwrap_or(ch585_codec::report_rate::RatePolicy::Standard);
-                    let edits = crate::mouse_guide::tune_edits(tune, rates, tune_sensor);
-                    let skipped = crate::mouse_guide::tune_skipped(tune, rates, tune_sensor);
-                    for edit in edits {
-                        view.draft.set_value(edit.field, &edit.value);
+            let tune_sensor = view.sensor;
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(t!("mouse.presets_label").into_owned())
+                        .small()
+                        .color(p.text_muted),
+                );
+                for tune in &crate::mouse_guide::TUNES {
+                    if ui
+                        .button(RichText::new(tune.display_name()).small())
+                        .on_hover_text(tune.display_help())
+                        .clicked()
+                    {
+                        let scope = self.mouse_context().map(|context| context.rates);
+                        let rates = scope.unwrap_or(ch585_codec::report_rate::RatePolicy::Standard);
+                        let edits = crate::mouse_guide::tune_edits(tune, rates, tune_sensor);
+                        let skipped = crate::mouse_guide::tune_skipped(tune, rates, tune_sensor);
+                        for edit in edits {
+                            view.draft.set_value(edit.field, &edit.value);
+                        }
+                        self.pages.mouse.tune_note = Some(if skipped.is_empty() {
+                            t!("mouse.tune_applied", tune = tune.display_name()).into_owned()
+                        } else {
+                            t!(
+                                "mouse.tune_applied_skipped",
+                                tune = tune.display_name(),
+                                skipped = skipped.join(" · ")
+                            )
+                            .into_owned()
+                        });
                     }
-                    self.pages.mouse.tune_note = Some(if skipped.is_empty() {
-                        format!(
-                            "preset {} aplicado ao rascunho; nada foi enviado",
-                            tune.name
-                        )
-                    } else {
-                        format!(
-                            "preset {} aplicado ao rascunho; fora do modelo: {}",
-                            tune.name,
-                            skipped.join(" · ")
-                        )
-                    });
                 }
+            });
+            if let Some(note) = self.pages.mouse.tune_note.clone() {
+                ui.label(
+                    RichText::new(note)
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
+                );
             }
-        });
-        if let Some(note) = self.pages.mouse.tune_note.clone() {
-            ui.label(
-                RichText::new(note)
-                    .size(theme.type_scale.micro)
-                    .color(p.text_muted),
-            );
-        }
         }
         let mut action: Option<Field> = None;
         let mut read_clicked = false;
@@ -1785,81 +1836,84 @@ impl GuiApp {
         let can_write = self.advanced && view.read_any() && self.job.is_none();
 
         if section == MouseSection::Pointer {
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("sensor do modelo:")
-                    .small()
-                    .color(p.text_muted),
-            );
-            let current = view
-                .sensor
-                .map(|sensor| sensor.name.to_string())
-                .unwrap_or_else(|| "não declarado".to_string());
-            egui::ComboBox::from_id_salt("mouse-sensor")
-                .selected_text(current)
-                .show_ui(ui, |ui| {
-                    if ui
-                        .selectable_label(
-                            view.sensor.is_none(),
-                            "não declarado (recusa LOD/motion)",
-                        )
-                        .clicked()
-                    {
-                        view.sensor = None;
-                    }
-                    for (name, sensor) in [
-                        ("PAW3395", SensorProfile::PAW3395),
-                        ("PAW3399", SensorProfile::PAW3399),
-                        ("PAW3950", SensorProfile::PAW3950),
-                        ("PAW3311", SensorProfile::PAW3311),
-                        ("S205", SensorProfile::S205),
-                    ] {
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(t!("mouse.sensor_label").into_owned())
+                        .small()
+                        .color(p.text_muted),
+                );
+                let current = view
+                    .sensor
+                    .map(|sensor| sensor.name.to_string())
+                    .unwrap_or_else(|| t!("mouse.sensor_undeclared").into_owned());
+                egui::ComboBox::from_id_salt("mouse-sensor")
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
                         if ui
                             .selectable_label(
-                                view.sensor.map(|s| s.name) == Some(sensor.name),
-                                name,
+                                view.sensor.is_none(),
+                                t!("mouse.sensor_undeclared_option").into_owned(),
                             )
                             .clicked()
                         {
-                            view.sensor = Some(sensor);
+                            view.sensor = None;
                         }
-                    }
-                });
-            if let Some(sensor) = view.sensor {
-                ui.label(
-                    RichText::new(format!(
-                        "LOD: {} · motion {} · 20K {} · angle {}",
-                        if sensor.lift_levels.is_empty() {
-                            "—".to_string()
-                        } else {
-                            sensor
-                                .lift_levels
-                                .iter()
-                                .map(|mm| format!("{mm} mm"))
-                                .collect::<Vec<_>>()
-                                .join(" / ")
-                        },
-                        sim(sensor.motion_sync),
-                        sim(sensor.fps_20000),
-                        sim(sensor.angle_tune)
-                    ))
-                    .small()
-                    .color(p.text_muted),
-                );
-            }
-        });
+                        for (name, sensor) in [
+                            ("PAW3395", SensorProfile::PAW3395),
+                            ("PAW3399", SensorProfile::PAW3399),
+                            ("PAW3950", SensorProfile::PAW3950),
+                            ("PAW3311", SensorProfile::PAW3311),
+                            ("S205", SensorProfile::S205),
+                        ] {
+                            if ui
+                                .selectable_label(
+                                    view.sensor.map(|s| s.name) == Some(sensor.name),
+                                    name,
+                                )
+                                .clicked()
+                            {
+                                view.sensor = Some(sensor);
+                            }
+                        }
+                    });
+                if let Some(sensor) = view.sensor {
+                    ui.label(
+                        RichText::new(
+                            t!(
+                                "mouse.sensor_caps",
+                                lod = if sensor.lift_levels.is_empty() {
+                                    "—".to_string()
+                                } else {
+                                    sensor
+                                        .lift_levels
+                                        .iter()
+                                        .map(|mm| format!("{mm} mm"))
+                                        .collect::<Vec<_>>()
+                                        .join(" / ")
+                                },
+                                motion = sim(sensor.motion_sync),
+                                fps = sim(sensor.fps_20000),
+                                angle = sim(sensor.angle_tune)
+                            )
+                            .into_owned(),
+                        )
+                        .small()
+                        .color(p.text_muted),
+                    );
+                }
+            });
         }
 
         ui.horizontal(|ui| {
             if ui
                 .add_enabled(
                     self.job.is_none() && !self.is_demo(),
-                    egui::Button::new("Ler do mouse"),
+                    egui::Button::new(t!("mouse.read_button").into_owned()),
                 )
                 .on_disabled_hover_text(if self.is_demo() {
-                    "modo demo: não há HID aberto; os valores são fixture"
+                    t!("mouse.read_hover_demo").into_owned()
                 } else {
-                    "um GET por ajuste, 14 frames"
+                    t!("mouse.read_hover_frame").into_owned()
                 })
                 .clicked()
             {
@@ -1869,7 +1923,7 @@ impl GuiApp {
             // leitura da placa merece uma palavra.
             if view.source == Source::Device && view.read_any() {
                 ui.label(
-                    RichText::new("fonte: placa (HID)")
+                    RichText::new(t!("mouse.source_board_label").into_owned())
                         .small()
                         .color(p.text_muted),
                 );
@@ -1878,47 +1932,46 @@ impl GuiApp {
         ui.add_space(4.0);
         // Restaurar padrão do ponteiro: só o que o fornecedor documenta.
         if section == MouseSection::Pointer {
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .button("Restaurar padrão do sensor…")
-                .on_hover_text(
-                    "volta ao padrão só o que o bundle documenta (ângulo = 0 no mesmo 0x18); \
-                     os demais campos ficam com o motivo, nunca um default inventado",
-                )
-                .clicked()
-            {
-                let restore = view.restore_sensor_defaults();
-                self.pages.mouse.reset_note = Some((true, sensor_restore_line(&restore)));
-            }
-            if let Some((ok, text)) = self.pages.mouse.reset_note.clone() {
-                ui.label(
-                    RichText::new(text)
-                        .size(theme.type_scale.small)
-                        .color(if ok { p.info } else { p.danger }),
-                );
-            }
-        });
-        if self.pages.mouse.reset_note.is_some() && crate::debug::enabled() {
-            egui::CollapsingHeader::new(RichText::new(format!(
-                "campos mantidos no padrão do sensor ({})",
-                SENSOR_FIELDS.len()
-            )))
-            .id_salt("mouse-restore-kept")
-            .default_open(false)
-            .show(ui, |ui| {
-                for field in SENSOR_FIELDS {
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .button(t!("mouse.restore_button").into_owned())
+                    .on_hover_text(t!("mouse.restore_hover").into_owned())
+                    .clicked()
+                {
+                    let restore = view.restore_sensor_defaults();
+                    self.pages.mouse.reset_note = Some((true, sensor_restore_line(&restore)));
+                }
+                if let Some((ok, text)) = self.pages.mouse.reset_note.clone() {
                     ui.label(
-                        RichText::new(format!(
-                            "{} · {}",
-                            field.name(),
-                            sensor_restore_kept_reason(field)
-                        ))
-                        .size(theme.type_scale.micro)
-                        .color(p.text_muted),
+                        RichText::new(text)
+                            .size(theme.type_scale.small)
+                            .color(if ok { p.info } else { p.danger }),
                     );
                 }
             });
-        }
+            if self.pages.mouse.reset_note.is_some() && crate::debug::enabled() {
+                egui::CollapsingHeader::new(RichText::new(
+                    t!("mouse.restore_kept_header", count = SENSOR_FIELDS.len()).into_owned(),
+                ))
+                .id_salt("mouse-restore-kept")
+                .default_open(false)
+                .show(ui, |ui| {
+                    for field in SENSOR_FIELDS {
+                        ui.label(
+                            RichText::new(
+                                t!(
+                                    "mouse.restore_kept_line",
+                                    field = mouse_field_name_pt(field),
+                                    reason = sensor_restore_kept_reason(field)
+                                )
+                                .into_owned(),
+                            )
+                            .size(theme.type_scale.micro)
+                            .color(p.text_muted),
+                        );
+                    }
+                });
+            }
         }
         ui.add_space(4.0);
         let policy = if board
@@ -1950,39 +2003,35 @@ impl GuiApp {
             &dpi_scope,
         );
         if section == MouseSection::Pointer {
-        ui.label(
-            RichText::new(dpi_reset.describe())
-                .size(theme.type_scale.micro)
-                .color(if dpi_reset.is_applied() {
-                    p.info
-                } else {
-                    p.text_muted
-                }),
-        );
-        ui.label(
-            RichText::new(crate::mouse_guide::pointer_defaults_line(crate::debug::enabled()))
+            ui.label(
+                RichText::new(dpi_reset.describe())
+                    .size(theme.type_scale.micro)
+                    .color(if dpi_reset.is_applied() {
+                        p.info
+                    } else {
+                        p.text_muted
+                    }),
+            );
+            ui.label(
+                RichText::new(crate::mouse_guide::pointer_defaults_line(
+                    crate::debug::enabled(),
+                ))
                 .size(theme.type_scale.micro)
                 .color(p.text_faint),
-        );
-        if let Some(stages) = dpi_reset.stages() {
-            if ui
-                .button(format!(
-                    "Resetar todos os DPI pelo `defaultDPI` ({} estágio(s))",
-                    stages.len()
-                ))
-                .on_hover_text(
-                    "preenche o rascunho com a lista publicada pelo modelo; cada estágio ainda \
-                     passa pelo Confirmar do DPI",
-                )
-                .clicked()
-            {
-                let applied = crate::dpi_editor::apply_reset(&mut view.draft.dpi, &dpi_reset);
-                self.pages.mouse.reset_note = Some((
-                    true,
-                    format!("reset de DPI: {applied} estágio(s) no rascunho; nada foi enviado"),
-                ));
+            );
+            if let Some(stages) = dpi_reset.stages() {
+                if ui
+                    .button(t!("mouse.dpi_reset_button", count = stages.len()).into_owned())
+                    .on_hover_text(t!("mouse.dpi_reset_hover").into_owned())
+                    .clicked()
+                {
+                    let applied = crate::dpi_editor::apply_reset(&mut view.draft.dpi, &dpi_reset);
+                    self.pages.mouse.reset_note = Some((
+                        true,
+                        t!("mouse.dpi_reset_applied_note", applied = applied).into_owned(),
+                    ));
+                }
             }
-        }
         }
         egui::Grid::new("mouse-ajustes")
             .num_columns(4)
@@ -1990,606 +2039,655 @@ impl GuiApp {
             .spacing([16.0, 8.0])
             .show(ui, |ui| {
                 if section == MouseSection::Pointer {
-                ui.label(
-                    RichText::new("Ponteiro · DPI por estágio e ângulo do sensor")
-                        .small()
-                        .strong()
-                        .color(p.text),
-                );
-                ui.label("");
-                ui.label("");
-                ui.label("");
-                ui.end_row();
-                // --- DPI
-                field_label(ui, mouse_field_name_pt(Field::Dpi), &view, Field::Dpi);
-                ui.vertical(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("perfil onboard").small().color(p.text_muted));
-                        let mut shown_profile = i32::from(view.draft.onboard_profile) + 1;
-                        if ui
-                            .add(
-                                egui::DragValue::new(&mut shown_profile)
-                                    .range(1..=8)
-                                    .speed(1)
-                                    .prefix("perfil "),
-                            )
-                            .changed()
-                        {
-                            view.draft.onboard_profile = (shown_profile - 1).clamp(0, 7) as u8;
-                        }
+                    ui.label(
+                        RichText::new(t!("mouse.pointer_heading").into_owned())
+                            .small()
+                            .strong()
+                            .color(p.text),
+                    );
+                    ui.label("");
+                    ui.label("");
+                    ui.label("");
+                    ui.end_row();
+                    // --- DPI
+                    field_label(ui, mouse_field_name_pt(Field::Dpi), &view, Field::Dpi);
+                    ui.vertical(|ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(t!("mouse.field.profile").into_owned())
+                                    .small()
+                                    .color(p.text_muted),
+                            );
+                            let mut shown_profile = i32::from(view.draft.onboard_profile) + 1;
+                            if ui
+                                .add(
+                                    egui::DragValue::new(&mut shown_profile)
+                                        .range(1..=8)
+                                        .speed(1)
+                                        .prefix(t!("mouse.profile_prefix").into_owned()),
+                                )
+                                .changed()
+                            {
+                                view.draft.onboard_profile = (shown_profile - 1).clamp(0, 7) as u8;
+                            }
+                            ui.label(
+                                RichText::new(t!("mouse.current_stage_label").into_owned())
+                                    .small()
+                                    .color(p.text_muted),
+                            );
+                            let max_slot = view.draft.stage_count().saturating_sub(1) as u8;
+                            let mut shown_stage = view.draft.dpi.current + 1;
+                            if ui
+                                .add(
+                                    egui::DragValue::new(&mut shown_stage)
+                                        .range(1..=max_slot + 1)
+                                        .prefix("#"),
+                                )
+                                .changed()
+                            {
+                                view.draft.dpi.current = (shown_stage - 1).min(max_slot);
+                            }
+                        });
                         ui.label(
-                            RichText::new("estágio de DPI atual")
+                            RichText::new(stage_count_label(&view))
                                 .small()
                                 .color(p.text_muted),
                         );
-                        let max_slot = view.draft.stage_count().saturating_sub(1) as u8;
-                        let mut shown_stage = view.draft.dpi.current + 1;
-                        if ui
-                            .add(
-                                egui::DragValue::new(&mut shown_stage)
-                                    .range(1..=max_slot + 1)
-                                    .prefix("#"),
+                        ui.horizontal_wrapped(|ui| {
+                            for index in 0..view.draft.stage_count() {
+                                let current = view.draft.dpi.slots[index].x;
+                                let step = dpi_scope.step_for(u32::from(current)).max(1);
+                                let lo = dpi_scope.min().min(u32::from(u16::MAX)) as u16;
+                                let hi = dpi_scope.max().min(u32::from(u16::MAX)) as u16;
+                                let response = ui.add(
+                                    egui::DragValue::new(&mut view.draft.dpi.slots[index].x)
+                                        .range(lo..=hi)
+                                        .speed(f64::from(step))
+                                        .prefix(format!("#{} ", index + 1))
+                                        .suffix(" dpi"),
+                                );
+                                if response.changed() {
+                                    let snapped = dpi_scope
+                                        .snap(u32::from(view.draft.dpi.slots[index].x))
+                                        .min(u32::from(u16::MAX))
+                                        as u16;
+                                    view.draft.dpi.slots[index].x = snapped;
+                                    view.draft.dpi.slots[index].y = snapped;
+                                }
+                            }
+                            if ui
+                                .add_enabled(
+                                    view.draft.stage_count() < DPI_SLOTS,
+                                    egui::Button::new(t!("mouse.add_stage").into_owned()),
+                                )
+                                .clicked()
+                            {
+                                view.draft.add_stage();
+                            }
+                            if ui
+                                .add_enabled(
+                                    view.draft.stage_count() > 1,
+                                    egui::Button::new(t!("mouse.remove_stage").into_owned()),
+                                )
+                                .clicked()
+                            {
+                                view.draft.remove_stage();
+                            }
+                        });
+                        let current =
+                            view.draft.dpi.slots[usize::from(view.draft.dpi.current.min(7))].x;
+                        let step = dpi_scope.step_for(u32::from(current));
+                        let label = RichText::new(dpi_scope.describe(u32::from(current)))
+                            .small()
+                            .color(if dpi_scope.validate(u32::from(current)).is_ok() {
+                                p.text_muted
+                            } else {
+                                p.warn
+                            });
+                        ui.label(label).on_hover_text(
+                            t!(
+                                "mouse.step_hover",
+                                step = step,
+                                min = dpi_scope.min(),
+                                max = dpi_scope.max(),
+                                base = royuan_codec::dpi::DPI_DEFAULT_STEP
                             )
-                            .changed()
-                        {
-                            view.draft.dpi.current = (shown_stage - 1).min(max_slot);
-                        }
+                            .into_owned(),
+                        );
                     });
                     ui.label(
-                        RichText::new(stage_count_label(&view))
+                        RichText::new(if debug { "0x10 SET_SENSOR_DPI" } else { "" })
+                            .monospace()
                             .small()
                             .color(p.text_muted),
                     );
-                    ui.horizontal_wrapped(|ui| {
-                        for index in 0..view.draft.stage_count() {
-                            let current = view.draft.dpi.slots[index].x;
-                            let step = dpi_scope.step_for(u32::from(current)).max(1);
-                            let lo = dpi_scope.min().min(u32::from(u16::MAX)) as u16;
-                            let hi = dpi_scope.max().min(u32::from(u16::MAX)) as u16;
-                            let response = ui.add(
-                                egui::DragValue::new(&mut view.draft.dpi.slots[index].x)
-                                    .range(lo..=hi)
-                                    .speed(f64::from(step))
-                                    .prefix(format!("#{} ", index + 1))
-                                    .suffix(" dpi"),
-                            );
-                            if response.changed() {
-                                let snapped = dpi_scope
-                                    .snap(u32::from(view.draft.dpi.slots[index].x))
-                                    .min(u32::from(u16::MAX))
-                                    as u16;
-                                view.draft.dpi.slots[index].x = snapped;
-                                view.draft.dpi.slots[index].y = snapped;
-                            }
-                        }
-                        if ui
-                            .add_enabled(
-                                view.draft.stage_count() < DPI_SLOTS,
-                                egui::Button::new("+ estágio"),
-                            )
-                            .clicked()
-                        {
-                            view.draft.add_stage();
-                        }
-                        if ui
-                            .add_enabled(
-                                view.draft.stage_count() > 1,
-                                egui::Button::new("− estágio"),
-                            )
-                            .clicked()
-                        {
-                            view.draft.remove_stage();
-                        }
-                    });
-                    let current = view.draft.dpi.slots[usize::from(view.draft.dpi.current.min(7))].x;
-                    let step = dpi_scope.step_for(u32::from(current));
-                    let label = RichText::new(dpi_scope.describe(u32::from(current)))
-                        .small()
-                        .color(if dpi_scope.validate(u32::from(current)).is_ok() {
-                            p.text_muted
-                        } else {
-                            p.warn
-                        });
-                    ui.label(label).on_hover_text(format!(
-                        "o passo deste valor é {step} dpi; a faixa é {}..={} com passo base {}",
-                        dpi_scope.min(),
-                        dpi_scope.max(),
-                        royuan_codec::dpi::DPI_DEFAULT_STEP
-                    ));
-                });
-                ui.label(
-                    RichText::new(if debug { "0x10 SET_SENSOR_DPI" } else { "" })
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::Dpi, can_write, dry, &mut action);
-                ui.end_row();
+                    write_cell(ui, &view, Field::Dpi, can_write, dry, &mut action);
+                    ui.end_row();
                 }
 
                 if section == MouseSection::Performance {
-                // --- polling
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::Polling),
-                    &view,
-                    Field::Polling,
-                );
-                let mut rate = view.draft.polling;
-                egui::ComboBox::from_id_salt("mouse-polling")
-                    .selected_text(format!("{} Hz", rate.hz()))
-                    .show_ui(ui, |ui| {
-                        for candidate in PollingRate::ALL {
-                            if policy.allows(candidate)
-                                && ui
-                                    .selectable_value(
-                                        &mut rate,
-                                        candidate,
-                                        format!("{} Hz", candidate.hz()),
-                                    )
-                                    .clicked()
-                            {
-                                view.draft.polling = candidate;
-                            }
-                        }
-                    });
-                ui.label(
-                    RichText::new(if debug { "0x08 SET_POLLING_RATE" } else { "" })
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::Polling, can_write, dry, &mut action);
-                ui.end_row();
-
-                // --- motion sync
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::MotionSync),
-                    &view,
-                    Field::MotionSync,
-                );
-                checkbox(
-                    ui,
-                    sensor.is_some_and(|s| s.motion_sync),
-                    &mut view.draft.motion_sync,
-                    "ligado",
-                );
-                ui.label(
-                    RichText::new(if debug { "0x14 SET_MOTION_SYNC" } else { "" })
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::MotionSync, can_write, dry, &mut action);
-                ui.end_row();
-
-                // --- lift-off
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::LiftOff),
-                    &view,
-                    Field::LiftOff,
-                );
-                let lift_ok = sensor.is_some_and(|s| !s.lift_levels.is_empty());
-                ui.add_enabled_ui(lift_ok, |ui| {
-                    let text = sensor
-                        .and_then(|s| s.lift_cutoff_mm(view.draft.lift_off))
-                        .map(|mm| format!("índice {} · {mm} mm", view.draft.lift_off))
-                        .unwrap_or_else(|| format!("índice {}", view.draft.lift_off));
-                    egui::ComboBox::from_id_salt("mouse-lift")
-                        .selected_text(text)
+                    // --- polling
+                    field_label(
+                        ui,
+                        mouse_field_name_pt(Field::Polling),
+                        &view,
+                        Field::Polling,
+                    );
+                    let mut rate = view.draft.polling;
+                    egui::ComboBox::from_id_salt("mouse-polling")
+                        .selected_text(format!("{} Hz", rate.hz()))
                         .show_ui(ui, |ui| {
-                            if let Some(profile) = sensor {
-                                for (index, mm) in profile.lift_levels.iter().enumerate() {
-                                    let index = index as u8;
-                                    if ui
-                                        .selectable_label(
-                                            view.draft.lift_off == index,
-                                            format!("índice {index} · {mm} mm"),
+                            for candidate in PollingRate::ALL {
+                                if policy.allows(candidate)
+                                    && ui
+                                        .selectable_value(
+                                            &mut rate,
+                                            candidate,
+                                            format!("{} Hz", candidate.hz()),
                                         )
                                         .clicked()
-                                    {
-                                        view.draft.lift_off = index;
-                                    }
+                                {
+                                    view.draft.polling = candidate;
                                 }
                             }
                         });
-                });
-                let lod = crate::mouse_guide::lod_choices(sensor);
-                if !matches!(lod, crate::mouse_guide::LodChoice::Levels(_))
-                    || !lift_ok
-                {
                     ui.label(
-                        RichText::new(crate::mouse_guide::lod_line(&lod))
-                            .size(theme.type_scale.micro)
+                        RichText::new(if debug { "0x08 SET_POLLING_RATE" } else { "" })
+                            .monospace()
+                            .small()
                             .color(p.text_muted),
                     );
-                }
-                ui.label(
-                    RichText::new(if debug { "0x11 SET_LIFT_CUTOFF" } else { "" })
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(
-                    ui,
-                    &view,
-                    Field::LiftOff,
-                    can_write && lift_ok,
-                    dry,
-                    &mut action,
-                );
-                ui.end_row();
+                    write_cell(ui, &view, Field::Polling, can_write, dry, &mut action);
+                    ui.end_row();
 
-                // --- debounce
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::Debounce),
-                    &view,
-                    Field::Debounce,
-                );
-                ui.add(
-                    egui::DragValue::new(&mut view.draft.debounce)
-                        .range(1..=255)
-                        .speed(1)
-                        .suffix(" ms"),
-                );
-                ui.label(
-                    RichText::new(if debug { "0x04 SET_DEBOUNCE" } else { "" })
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::Debounce, can_write, dry, &mut action);
-                ui.end_row();
+                    // --- motion sync
+                    field_label(
+                        ui,
+                        mouse_field_name_pt(Field::MotionSync),
+                        &view,
+                        Field::MotionSync,
+                    );
+                    checkbox(
+                        ui,
+                        sensor.is_some_and(|s| s.motion_sync),
+                        &mut view.draft.motion_sync,
+                        &t!("common.on").into_owned(),
+                    );
+                    ui.label(
+                        RichText::new(if debug { "0x14 SET_MOTION_SYNC" } else { "" })
+                            .monospace()
+                            .small()
+                            .color(p.text_muted),
+                    );
+                    write_cell(ui, &view, Field::MotionSync, can_write, dry, &mut action);
+                    ui.end_row();
 
-                // --- line correction
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::LineCorrection),
-                    &view,
-                    Field::LineCorrection,
-                );
-                checkbox(
-                    ui,
-                    sensor.is_some_and(|s| s.line_correction),
-                    &mut view.draft.line_correction,
-                    "ligado",
-                );
-                ui.label(
-                    RichText::new(if debug { "0x12 SET_LINE_CORRECTION" } else { "" })
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(
-                    ui,
-                    &view,
-                    Field::LineCorrection,
-                    can_write,
-                    dry,
-                    &mut action,
-                );
-                ui.end_row();
-
-                // --- ripple
-                field_label(ui, mouse_field_name_pt(Field::Ripple), &view, Field::Ripple);
-                checkbox(
-                    ui,
-                    sensor.is_some_and(|s| s.ripple_control),
-                    &mut view.draft.ripple,
-                    "ligado",
-                );
-                ui.label(
-                    RichText::new(if debug { "0x13 SET_RIPPLE_CONTROL" } else { "" })
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::Ripple, can_write, dry, &mut action);
-                ui.end_row();
-                }
-
-                if section == MouseSection::Performance {
-                ui.label(
-                    RichText::new("Desempenho · polling, resposta da tecla, roda, kill mode e perfil")
-                        .small()
-                        .strong()
-                        .color(p.text),
-                );
-                ui.label("");
-                ui.label("");
-                ui.label("");
-                ui.end_row();
-                // --- key response
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::KeyResponse),
-                    &view,
-                    Field::KeyResponse,
-                );
-                ui.horizontal(|ui| {
-                    for entry in crate::mouse::RESPONSE_MODES {
-                        ui.selectable_value(&mut view.draft.key_response, entry.mode, entry.label_pt)
-                            .on_hover_text(format!(
-                                "{} · o registro publica os valores 0 e 1, que é o que o byte \
-                                 do 0x0C carrega",
-                                entry.help_pt
-                            ));
-                    }
-                });
-                ui.label(
-                    RichText::new(if debug { "0x0C SET_KEY_RESPONSE · registro: Estável 0 · Extremo 1" } else { "" })
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::KeyResponse, can_write, dry, &mut action);
-                ui.end_row();
-                }
-
-                if section == MouseSection::Pointer {
-                // --- angle tune
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::AngleTune),
-                    &view,
-                    Field::AngleTune,
-                );
-                ui.vertical(|ui| {
-                    ui.add_enabled_ui(sensor.is_some_and(|s| s.angle_tune), |ui| {
-                        ui.horizontal(|ui| {
-                            for window in [AngleRange::Standard, AngleRange::Super] {
-                                if ui
-                                    .selectable_label(
-                                        view.angle_window == window,
-                                        angle_window_label(window),
-                                    )
-                                    .on_hover_text(if window == AngleRange::Super {
-                                        "Super Mode amplia o mostrador para ±90°; o byte 0x18 é o mesmo"
-                                    } else {
-                                        "janela padrão do fornecedor: ±45°"
-                                    })
-                                    .clicked()
-                                {
-                                    view.angle_window = window;
-                                    view.draft.angle_tune =
-                                        clamp_angle(window, view.draft.angle_tune);
-                                }
-                            }
-                        });
-                        if view.angle_window == AngleRange::Super {
-                            ui.label(
-                                RichText::new(crate::mouse::SUPER_MODE_NOTE)
-                                    .size(theme.type_scale.micro)
-                                    .color(p.text_muted),
-                            );
-                        }
-                        // Mostrador do original: arrastar, digitar e presets.
-                        // O byte 0x18 é o mesmo do slider que estava aqui.
-                        ui.horizontal(|ui| {
-                            let (min, max) = view.angle_window.bounds();
-                            if let Some(angle) =
-                                angle_gauge(ui, &theme, view.draft.angle_tune, min, max)
-                            {
-                                view.draft.angle_tune = clamp_angle(view.angle_window, angle);
-                            }
-                            ui.vertical(|ui| {
-                                ui.add(
-                                    egui::DragValue::new(&mut view.draft.angle_tune)
-                                        .range(min..=max)
-                                        .speed(1)
-                                        .suffix("°"),
-                                );
-                                ui.horizontal_wrapped(|ui| {
-                                    for preset in ANGLE_PRESETS {
-                                        let inside = preset >= min && preset <= max;
+                    // --- lift-off
+                    field_label(
+                        ui,
+                        mouse_field_name_pt(Field::LiftOff),
+                        &view,
+                        Field::LiftOff,
+                    );
+                    let lift_ok = sensor.is_some_and(|s| !s.lift_levels.is_empty());
+                    ui.add_enabled_ui(lift_ok, |ui| {
+                        let text = sensor
+                            .and_then(|s| s.lift_cutoff_mm(view.draft.lift_off))
+                            .map(|mm| {
+                                t!("mouse.lift_index_mm", index = view.draft.lift_off, mm = mm)
+                                    .into_owned()
+                            })
+                            .unwrap_or_else(|| {
+                                t!("mouse.lift_index", index = view.draft.lift_off).into_owned()
+                            });
+                        egui::ComboBox::from_id_salt("mouse-lift")
+                            .selected_text(text)
+                            .show_ui(ui, |ui| {
+                                if let Some(profile) = sensor {
+                                    for (index, mm) in profile.lift_levels.iter().enumerate() {
+                                        let index = index as u8;
                                         if ui
-                                            .add_enabled(
-                                                inside,
-                                                egui::Button::new(
-                                                    RichText::new(format!("{preset}°")).small(),
-                                                ),
-                                            )
-                                            .on_disabled_hover_text(
-                                                "fora da janela atual do mostrador",
+                                            .selectable_label(
+                                                view.draft.lift_off == index,
+                                                t!("mouse.lift_index_mm", index = index, mm = mm)
+                                                    .into_owned(),
                                             )
                                             .clicked()
                                         {
-                                            view.draft.angle_tune = preset;
+                                            view.draft.lift_off = index;
                                         }
                                     }
-                                });
-                                if ui
-                                    .button("Zerar ângulo")
-                                    .on_hover_text(
-                                        "grava 0 no mesmo 0x18; não existe comando de reset do \
-                                         sensor",
-                                    )
-                                    .clicked()
-                                {
-                                    view.draft.angle_tune = 0;
-                                    view.angle_window = AngleRange::Standard;
                                 }
                             });
-                        });
                     });
-                });
-                ui.label(
-                    RichText::new(if debug { "0x18 SET_ANGLE_TUNE" } else { "" })
+                    let lod = crate::mouse_guide::lod_choices(sensor);
+                    if !matches!(lod, crate::mouse_guide::LodChoice::Levels(_)) || !lift_ok {
+                        ui.label(
+                            RichText::new(crate::mouse_guide::lod_line(&lod))
+                                .size(theme.type_scale.micro)
+                                .color(p.text_muted),
+                        );
+                    }
+                    ui.label(
+                        RichText::new(if debug { "0x11 SET_LIFT_CUTOFF" } else { "" })
+                            .monospace()
+                            .small()
+                            .color(p.text_muted),
+                    );
+                    write_cell(
+                        ui,
+                        &view,
+                        Field::LiftOff,
+                        can_write && lift_ok,
+                        dry,
+                        &mut action,
+                    );
+                    ui.end_row();
+
+                    // --- debounce
+                    field_label(
+                        ui,
+                        mouse_field_name_pt(Field::Debounce),
+                        &view,
+                        Field::Debounce,
+                    );
+                    ui.add(
+                        egui::DragValue::new(&mut view.draft.debounce)
+                            .range(1..=255)
+                            .speed(1)
+                            .suffix(" ms"),
+                    );
+                    ui.label(
+                        RichText::new(if debug { "0x04 SET_DEBOUNCE" } else { "" })
+                            .monospace()
+                            .small()
+                            .color(p.text_muted),
+                    );
+                    write_cell(ui, &view, Field::Debounce, can_write, dry, &mut action);
+                    ui.end_row();
+
+                    // --- line correction
+                    field_label(
+                        ui,
+                        mouse_field_name_pt(Field::LineCorrection),
+                        &view,
+                        Field::LineCorrection,
+                    );
+                    checkbox(
+                        ui,
+                        sensor.is_some_and(|s| s.line_correction),
+                        &mut view.draft.line_correction,
+                        &t!("common.on").into_owned(),
+                    );
+                    ui.label(
+                        RichText::new(if debug {
+                            "0x12 SET_LINE_CORRECTION"
+                        } else {
+                            ""
+                        })
                         .monospace()
                         .small()
                         .color(p.text_muted),
-                );
-                write_cell(
-                    ui,
-                    &view,
-                    Field::AngleTune,
-                    can_write && sensor.is_some_and(|s| s.angle_tune),
-                    dry,
-                    &mut action,
-                );
-                ui.end_row();
+                    );
+                    write_cell(
+                        ui,
+                        &view,
+                        Field::LineCorrection,
+                        can_write,
+                        dry,
+                        &mut action,
+                    );
+                    ui.end_row();
+
+                    // --- ripple
+                    field_label(ui, mouse_field_name_pt(Field::Ripple), &view, Field::Ripple);
+                    checkbox(
+                        ui,
+                        sensor.is_some_and(|s| s.ripple_control),
+                        &mut view.draft.ripple,
+                        &t!("common.on").into_owned(),
+                    );
+                    ui.label(
+                        RichText::new(if debug { "0x13 SET_RIPPLE_CONTROL" } else { "" })
+                            .monospace()
+                            .small()
+                            .color(p.text_muted),
+                    );
+                    write_cell(ui, &view, Field::Ripple, can_write, dry, &mut action);
+                    ui.end_row();
                 }
 
                 if section == MouseSection::Performance {
-                // --- always fire
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::AlwaysFire),
-                    &view,
-                    Field::AlwaysFire,
-                );
-                ui.add(
-                    egui::DragValue::new(&mut view.draft.always_fire)
-                        .range(1..=255)
-                        .speed(1)
-                        .suffix(" s"),
-                );
-                ui.label(
-                    RichText::new(if debug { "0x0B SET_DOWNCOUNT" } else { "" })
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::AlwaysFire, can_write, dry, &mut action);
-                ui.end_row();
-
-                // --- wheel release
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::WheelRelease),
-                    &view,
-                    Field::WheelRelease,
-                );
-                ui.add(
-                    egui::Slider::new(&mut view.draft.wheel_release, 1..=255)
-                        .suffix(" ms")
-                        .text("emulação da roda"),
-                );
-                ui.label(
-                    RichText::new(if debug { "0x05 SET_WHEEL_RELEASE_TIME" } else { "" })
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::WheelRelease, can_write, dry, &mut action);
-                ui.end_row();
-
-                // --- kill mode
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::KillMode),
-                    &view,
-                    Field::KillMode,
-                );
-                checkbox(
-                    ui,
-                    sensor.is_some_and(|s| s.fps_20000),
-                    &mut view.draft.kill_mode,
-                    "ligado",
-                );
-                ui.label(
-                    RichText::new(if debug { "0x15 SET_FPS_20000" } else { "" })
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::KillMode, can_write, dry, &mut action);
-                ui.end_row();
-
-                // --- 8K real (toggle de desempenho máximo)
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::True8k),
-                    &view,
-                    Field::True8k,
-                );
-                // A explicação do 8K é tooltip, não parágrafo na linha.
-                checkbox(ui, true, &mut view.draft.true_8k, "ligado").on_hover_text(
-                    crate::mouse_guide::max_performance_help(crate::debug::enabled()),
-                );
-                ui.label(
-                    RichText::new(if debug { "0x0D SET_24G_TRUE_8K · registro: 8K real no link 2.4 GHz" } else { "" })
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::True8k, can_write, dry, &mut action);
-                ui.end_row();
-
-                // --- onboard profile
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::Profile),
-                    &view,
-                    Field::Profile,
-                );
-                ui.add(
-                    egui::DragValue::new(&mut view.draft.onboard_profile)
-                        .range(0..=7)
-                        .speed(1)
-                        .prefix("perfil "),
-                );
-                ui.label(
-                    RichText::new(if debug { "0x02 SET_PROFILE" } else { "" })
-                        .monospace()
-                        .small()
-                        .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::Profile, can_write, dry, &mut action);
-                ui.end_row();
-                // --- receiver LED
-                field_label(
-                    ui,
-                    mouse_field_name_pt(Field::ReceiverLed),
-                    &view,
-                    Field::ReceiverLed,
-                );
-                ui.vertical(|ui| {
+                    ui.label(
+                        RichText::new(t!("mouse.performance_heading").into_owned())
+                            .small()
+                            .strong()
+                            .color(p.text),
+                    );
+                    ui.label("");
+                    ui.label("");
+                    ui.label("");
+                    ui.end_row();
+                    // --- key response
+                    field_label(
+                        ui,
+                        mouse_field_name_pt(Field::KeyResponse),
+                        &view,
+                        Field::KeyResponse,
+                    );
                     ui.horizontal(|ui| {
-                        checkbox(ui, true, &mut view.draft.led.enabled, "ligado");
-                        ui.label(RichText::new("modo").small().color(p.text_muted));
-                        ui.add(egui::DragValue::new(&mut view.draft.led.mode).range(0..=5));
-                        ui.label(RichText::new("vel").small().color(p.text_muted));
-                        ui.add(egui::DragValue::new(&mut view.draft.led.speed).range(0..=4));
-                        ui.label(RichText::new("brilho").small().color(p.text_muted));
-                        ui.add(egui::DragValue::new(&mut view.draft.led.brightness).range(0..=4));
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("rgb").small().color(p.text_muted));
-                        for (index, channel) in ["r", "g", "b"].iter().enumerate() {
-                            ui.label(RichText::new(*channel).small().color(p.text_muted));
-                            ui.add(
-                                egui::DragValue::new(&mut view.draft.led.rgb[index]).range(0..=255),
+                        for entry in crate::mouse::RESPONSE_MODES {
+                            ui.selectable_value(
+                                &mut view.draft.key_response,
+                                entry.mode,
+                                entry.localized_label(),
+                            )
+                            .on_hover_text(
+                                t!("mouse.key_response_hover", help = entry.localized_help())
+                                    .into_owned(),
                             );
                         }
                     });
-                });
-                ui.label(
-                    RichText::new(if debug { "0x19 SET_RECEIVER_LED" } else { "" })
+                    ui.label(
+                        RichText::new(if debug {
+                            "0x0C SET_KEY_RESPONSE · registro: Estável 0 · Extremo 1"
+                        } else {
+                            ""
+                        })
                         .monospace()
                         .small()
                         .color(p.text_muted),
-                );
-                write_cell(ui, &view, Field::ReceiverLed, can_write, dry, &mut action);
-                ui.end_row();
+                    );
+                    write_cell(ui, &view, Field::KeyResponse, can_write, dry, &mut action);
+                    ui.end_row();
                 }
 
+                if section == MouseSection::Pointer {
+                    // --- angle tune
+                    field_label(
+                        ui,
+                        mouse_field_name_pt(Field::AngleTune),
+                        &view,
+                        Field::AngleTune,
+                    );
+                    ui.vertical(|ui| {
+                        ui.add_enabled_ui(sensor.is_some_and(|s| s.angle_tune), |ui| {
+                            ui.horizontal(|ui| {
+                                for window in [AngleRange::Standard, AngleRange::Super] {
+                                    if ui
+                                        .selectable_label(
+                                            view.angle_window == window,
+                                            angle_window_label(window),
+                                        )
+                                        .on_hover_text(if window == AngleRange::Super {
+                                            t!("mouse.super_mode_hover").into_owned()
+                                        } else {
+                                            t!("mouse.standard_window_hover").into_owned()
+                                        })
+                                        .clicked()
+                                    {
+                                        view.angle_window = window;
+                                        view.draft.angle_tune =
+                                            clamp_angle(window, view.draft.angle_tune);
+                                    }
+                                }
+                            });
+                            if view.angle_window == AngleRange::Super {
+                                ui.label(
+                                    RichText::new(crate::mouse::super_mode_note())
+                                        .size(theme.type_scale.micro)
+                                        .color(p.text_muted),
+                                );
+                            }
+                            // Mostrador do original: arrastar, digitar e presets.
+                            // O byte 0x18 é o mesmo do slider que estava aqui.
+                            ui.horizontal(|ui| {
+                                let (min, max) = view.angle_window.bounds();
+                                if let Some(angle) =
+                                    angle_gauge(ui, &theme, view.draft.angle_tune, min, max)
+                                {
+                                    view.draft.angle_tune = clamp_angle(view.angle_window, angle);
+                                }
+                                ui.vertical(|ui| {
+                                    ui.add(
+                                        egui::DragValue::new(&mut view.draft.angle_tune)
+                                            .range(min..=max)
+                                            .speed(1)
+                                            .suffix("°"),
+                                    );
+                                    ui.horizontal_wrapped(|ui| {
+                                        for preset in ANGLE_PRESETS {
+                                            let inside = preset >= min && preset <= max;
+                                            if ui
+                                                .add_enabled(
+                                                    inside,
+                                                    egui::Button::new(
+                                                        RichText::new(format!("{preset}°")).small(),
+                                                    ),
+                                                )
+                                                .on_disabled_hover_text(
+                                                    t!("mouse.angle_preset_hover").into_owned(),
+                                                )
+                                                .clicked()
+                                            {
+                                                view.draft.angle_tune = preset;
+                                            }
+                                        }
+                                    });
+                                    if ui
+                                        .button(t!("mouse.zero_angle_button").into_owned())
+                                        .on_hover_text(t!("mouse.zero_angle_hover").into_owned())
+                                        .clicked()
+                                    {
+                                        view.draft.angle_tune = 0;
+                                        view.angle_window = AngleRange::Standard;
+                                    }
+                                });
+                            });
+                        });
+                    });
+                    ui.label(
+                        RichText::new(if debug { "0x18 SET_ANGLE_TUNE" } else { "" })
+                            .monospace()
+                            .small()
+                            .color(p.text_muted),
+                    );
+                    write_cell(
+                        ui,
+                        &view,
+                        Field::AngleTune,
+                        can_write && sensor.is_some_and(|s| s.angle_tune),
+                        dry,
+                        &mut action,
+                    );
+                    ui.end_row();
+                }
+
+                if section == MouseSection::Performance {
+                    // --- always fire
+                    field_label(
+                        ui,
+                        mouse_field_name_pt(Field::AlwaysFire),
+                        &view,
+                        Field::AlwaysFire,
+                    );
+                    ui.add(
+                        egui::DragValue::new(&mut view.draft.always_fire)
+                            .range(1..=255)
+                            .speed(1)
+                            .suffix(" s"),
+                    );
+                    ui.label(
+                        RichText::new(if debug { "0x0B SET_DOWNCOUNT" } else { "" })
+                            .monospace()
+                            .small()
+                            .color(p.text_muted),
+                    );
+                    write_cell(ui, &view, Field::AlwaysFire, can_write, dry, &mut action);
+                    ui.end_row();
+
+                    // --- wheel release
+                    field_label(
+                        ui,
+                        mouse_field_name_pt(Field::WheelRelease),
+                        &view,
+                        Field::WheelRelease,
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut view.draft.wheel_release, 1..=255)
+                            .suffix(" ms")
+                            .text(t!("mouse.wheel_slider_text").into_owned()),
+                    );
+                    ui.label(
+                        RichText::new(if debug {
+                            "0x05 SET_WHEEL_RELEASE_TIME"
+                        } else {
+                            ""
+                        })
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                    );
+                    write_cell(ui, &view, Field::WheelRelease, can_write, dry, &mut action);
+                    ui.end_row();
+
+                    // --- kill mode
+                    field_label(
+                        ui,
+                        mouse_field_name_pt(Field::KillMode),
+                        &view,
+                        Field::KillMode,
+                    );
+                    checkbox(
+                        ui,
+                        sensor.is_some_and(|s| s.fps_20000),
+                        &mut view.draft.kill_mode,
+                        &t!("common.on").into_owned(),
+                    );
+                    ui.label(
+                        RichText::new(if debug { "0x15 SET_FPS_20000" } else { "" })
+                            .monospace()
+                            .small()
+                            .color(p.text_muted),
+                    );
+                    write_cell(ui, &view, Field::KillMode, can_write, dry, &mut action);
+                    ui.end_row();
+
+                    // --- 8K real (toggle de desempenho máximo)
+                    field_label(ui, mouse_field_name_pt(Field::True8k), &view, Field::True8k);
+                    // A explicação do 8K é tooltip, não parágrafo na linha.
+                    checkbox(
+                        ui,
+                        true,
+                        &mut view.draft.true_8k,
+                        &t!("common.on").into_owned(),
+                    )
+                    .on_hover_text(crate::mouse_guide::max_performance_help(
+                        crate::debug::enabled(),
+                    ));
+                    ui.label(
+                        RichText::new(if debug {
+                            "0x0D SET_24G_TRUE_8K · registro: 8K real no link 2.4 GHz"
+                        } else {
+                            ""
+                        })
+                        .monospace()
+                        .small()
+                        .color(p.text_muted),
+                    );
+                    write_cell(ui, &view, Field::True8k, can_write, dry, &mut action);
+                    ui.end_row();
+
+                    // --- onboard profile
+                    field_label(
+                        ui,
+                        mouse_field_name_pt(Field::Profile),
+                        &view,
+                        Field::Profile,
+                    );
+                    ui.add(
+                        egui::DragValue::new(&mut view.draft.onboard_profile)
+                            .range(0..=7)
+                            .speed(1)
+                            .prefix(t!("mouse.profile_prefix").into_owned()),
+                    );
+                    ui.label(
+                        RichText::new(if debug { "0x02 SET_PROFILE" } else { "" })
+                            .monospace()
+                            .small()
+                            .color(p.text_muted),
+                    );
+                    write_cell(ui, &view, Field::Profile, can_write, dry, &mut action);
+                    ui.end_row();
+                    // --- receiver LED
+                    field_label(
+                        ui,
+                        mouse_field_name_pt(Field::ReceiverLed),
+                        &view,
+                        Field::ReceiverLed,
+                    );
+                    ui.vertical(|ui| {
+                        ui.horizontal(|ui| {
+                            checkbox(
+                                ui,
+                                true,
+                                &mut view.draft.led.enabled,
+                                &t!("common.on").into_owned(),
+                            );
+                            ui.label(
+                                RichText::new(t!("mouse.led_mode").into_owned())
+                                    .small()
+                                    .color(p.text_muted),
+                            );
+                            ui.add(egui::DragValue::new(&mut view.draft.led.mode).range(0..=5));
+                            ui.label(
+                                RichText::new(t!("mouse.led_speed").into_owned())
+                                    .small()
+                                    .color(p.text_muted),
+                            );
+                            ui.add(egui::DragValue::new(&mut view.draft.led.speed).range(0..=4));
+                            ui.label(
+                                RichText::new(t!("mouse.led_brightness").into_owned())
+                                    .small()
+                                    .color(p.text_muted),
+                            );
+                            ui.add(
+                                egui::DragValue::new(&mut view.draft.led.brightness).range(0..=4),
+                            );
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("rgb").small().color(p.text_muted));
+                            for (index, channel) in ["r", "g", "b"].iter().enumerate() {
+                                ui.label(RichText::new(*channel).small().color(p.text_muted));
+                                ui.add(
+                                    egui::DragValue::new(&mut view.draft.led.rgb[index])
+                                        .range(0..=255),
+                                );
+                            }
+                        });
+                    });
+                    ui.label(
+                        RichText::new(if debug { "0x19 SET_RECEIVER_LED" } else { "" })
+                            .monospace()
+                            .small()
+                            .color(p.text_muted),
+                    );
+                    write_cell(ui, &view, Field::ReceiverLed, can_write, dry, &mut action);
+                    ui.end_row();
+                }
             });
 
         ui.add_space(6.0);
         if !view.read_any() {
             ui.label(
-                RichText::new("nada lido ainda: use \"Ler do mouse\" antes de escrever.")
+                RichText::new(t!("mouse.nothing_read").into_owned())
                     .small()
                     .color(p.text_muted),
             );
         }
         for reason in &view.unsupported {
             ui.label(
-                RichText::new(format!("recusado · {reason}"))
+                RichText::new(t!("mouse.refused_line", reason = reason).into_owned())
                     .small()
                     .color(p.text_muted),
             );
@@ -2615,7 +2713,7 @@ impl GuiApp {
         }
         if let Some(field) = action {
             if self.job.is_some() {
-                self.note(false, "espere a leitura atual terminar");
+                self.note(false, t!("mouse.note_wait_reading").into_owned());
             } else {
                 self.open_confirm_for_mouse(field);
             }
@@ -2676,6 +2774,7 @@ mod tests {
 
     #[test]
     fn the_stage_count_is_the_byte_the_board_reported() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let fixture = MouseView::fixture(None);
         assert_eq!(declared_stage_count(&fixture), Some(4));
         assert!(stage_count_label(&fixture).contains("4 de 8"));
@@ -2686,6 +2785,7 @@ mod tests {
 
     #[test]
     fn restoring_the_sensor_defaults_only_touches_what_the_vendor_documents() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut view = MouseView::fixture(None);
         view.draft.angle_tune = 37;
         view.angle_window = AngleRange::Super;
@@ -2727,7 +2827,8 @@ mod tests {
 
     #[test]
     fn the_super_mode_note_says_the_frame_does_not_change() {
-        let note = crate::mouse::SUPER_MODE_NOTE;
+        crate::i18n::set(crate::i18n::Locale::PtBr);
+        let note = crate::mouse::super_mode_note();
         assert!(
             note.contains("±90") || note.contains("−90° a +90°"),
             "{note}"
@@ -2738,6 +2839,7 @@ mod tests {
 
     #[test]
     fn the_angle_window_starts_standard_and_clamps_before_writing() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let view = MouseView::fixture(None);
         assert_eq!(view.angle_window, AngleRange::Standard);
         assert_eq!(clamp_angle(AngleRange::Standard, 60), 45);
@@ -2753,13 +2855,20 @@ mod tests {
 
     #[test]
     fn the_five_sections_are_the_vendor_pages_in_order() {
-        let labels: Vec<&str> = MouseSection::ALL
+        crate::i18n::set(crate::i18n::Locale::PtBr);
+        let labels: Vec<String> = MouseSection::ALL
             .iter()
             .map(|section| section.label())
             .collect();
         assert_eq!(
             labels,
-            ["Ponteiro", "Desempenho", "Remapeamento", "Magnético", "Calibração"]
+            [
+                "Ponteiro",
+                "Desempenho",
+                "Remapeamento",
+                "Magnético",
+                "Calibração"
+            ]
         );
         for (index, section) in MouseSection::ALL.iter().enumerate() {
             assert_eq!(section.index(), index);
@@ -2781,10 +2890,14 @@ mod tests {
 
     #[test]
     fn the_engineering_paragraph_moved_to_the_tooltip() {
-        assert!(MOUSE_PAGE_HELP.contains("DPI"));
-        assert!(WRITE_GATED_HINT.contains("switch"));
+        crate::i18n::set(crate::i18n::Locale::PtBr);
+        assert!(mouse_page_help().contains("DPI"));
+        assert!(write_gated_hint().contains("switch"));
         // O texto de produto da sub-página é uma linha, não o parágrafo antigo.
-        assert!(MOUSE_PAGE_HELP.len() > 120, "o tooltip guarda o parágrafo inteiro");
+        assert!(
+            mouse_page_help().len() > 120,
+            "o tooltip guarda o parágrafo inteiro"
+        );
     }
 
     #[test]
@@ -2803,7 +2916,7 @@ mod tests {
             "definição + os seis checkboxes das linhas do mouse"
         );
         assert!(
-            source.matches("\"LED do receptor\"").count() == 1,
+            source.matches("mouse.field.receiver_led").count() == 1,
             "o rótulo do LED do receptor aparece mais de uma vez"
         );
     }
@@ -2868,14 +2981,7 @@ mod tests {
                                 ui.label("campo");
                                 ui.label("controle");
                                 ui.label("");
-                                write_cell(
-                                    ui,
-                                    &view,
-                                    Field::Dpi,
-                                    false,
-                                    false,
-                                    &mut action,
-                                );
+                                write_cell(ui, &view, Field::Dpi, false, false, &mut action);
                                 ui.end_row();
                             });
                         content_edge = ui.min_rect().right();

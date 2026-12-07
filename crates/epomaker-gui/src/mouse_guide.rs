@@ -10,6 +10,7 @@
 use ch585_codec::performance::KeyResponse;
 use ch585_codec::report_rate::{PollingRate, RatePolicy};
 use ch585_codec::sensor::SensorProfile;
+use rust_i18n::t;
 
 use crate::app::Tab;
 use crate::mouse::{Field, MouseEdit, MouseValue};
@@ -28,14 +29,10 @@ pub enum MouseCard {
 
 impl MouseCard {
     /// Heading the page already prints above the block.
-    pub fn heading(self) -> &'static str {
+    pub fn heading(self) -> String {
         match self {
-            MouseCard::Pointer => {
-                "Tabela do mouse · DPI, polling, motion sync, LOD, debounce, roda e correção"
-            }
-            MouseCard::Performance => {
-                "Painel de desempenho · resposta da tecla, ângulo, tiro contínuo, roda, kill mode e perfil onboard"
-            }
+            MouseCard::Pointer => t!("mouse.card.pointer_heading").into_owned(),
+            MouseCard::Performance => t!("mouse.card.performance_heading").into_owned(),
         }
     }
 
@@ -83,12 +80,13 @@ pub(crate) fn route_target(route: &str) -> Option<RouteTarget> {
 /// One line for the banner: where the route landed and that it is the same
 /// screen, not a new tab.
 pub(crate) fn route_line(target: RouteTarget) -> String {
-    format!(
-        "rota para {} · aba {} · cartão \"{}\" (a tela é a mesma; não existe aba separada)",
-        target.card.anchor(),
-        target.tab.label(),
-        target.card.heading()
+    t!(
+        "mouse.route_line",
+        anchor = target.card.anchor(),
+        tab = target.tab.label(),
+        heading = target.card.heading()
     )
+    .into_owned()
 }
 
 /// A competitive tune: only values that a real field carries.
@@ -145,6 +143,28 @@ pub const TUNES: [MouseTune; 3] = [
     },
 ];
 
+impl MouseTune {
+    /// Localized display name (the stored name stays the lookup key).
+    pub fn display_name(&self) -> String {
+        match self.name {
+            "Competitivo" => t!("mouse.tune.competitive_name").into_owned(),
+            "Equilibrado" => t!("mouse.tune.balanced_name").into_owned(),
+            "Precisão" => t!("mouse.tune.precision_name").into_owned(),
+            other => other.to_string(),
+        }
+    }
+
+    /// Localized display help (the stored help stays the fallback text).
+    pub fn display_help(&self) -> String {
+        match self.name {
+            "Competitivo" => t!("mouse.tune.competitive_help").into_owned(),
+            "Equilibrado" => t!("mouse.tune.balanced_help").into_owned(),
+            "Precisão" => t!("mouse.tune.precision_help").into_owned(),
+            _ => self.help.to_string(),
+        }
+    }
+}
+
 /// Look up a tune by its label.
 pub fn tune(name: &str) -> Option<&'static MouseTune> {
     TUNES.iter().find(|tune| tune.name == name)
@@ -196,22 +216,23 @@ pub fn tune_edits(
 }
 
 /// The fields a tune skipped, with the reason, so the page can say it.
-pub fn tune_skipped(tune: &MouseTune, rates: RatePolicy, sensor: Option<SensorProfile>) -> Vec<String> {
+pub fn tune_skipped(
+    tune: &MouseTune,
+    rates: RatePolicy,
+    sensor: Option<SensorProfile>,
+) -> Vec<String> {
     let mut skipped = Vec::new();
     if !rates.allows(tune.polling) {
-        skipped.push(format!(
-            "polling {} Hz: a política do modelo não lista essa taxa",
-            tune.polling.hz()
-        ));
+        skipped.push(t!("mouse.tune_skipped.polling", hz = tune.polling.hz()).into_owned());
     }
     if !sensor.is_some_and(|profile| profile.motion_sync) {
-        skipped.push("motion sync: o sensor não declara o comando".to_string());
+        skipped.push(t!("mouse.tune_skipped.motion_sync").into_owned());
     }
     if !sensor.is_some_and(|profile| profile.angle_tune) {
-        skipped.push("angle tune: o sensor não declara o comando".to_string());
+        skipped.push(t!("mouse.tune_skipped.angle_tune").into_owned());
     }
     if tune.kill_mode && !sensor.is_some_and(|profile| profile.fps_20000) {
-        skipped.push("kill mode/20K: o sensor declara fps20000: false".to_string());
+        skipped.push(t!("mouse.tune_skipped.kill_mode").into_owned());
     }
     skipped
 }
@@ -237,11 +258,11 @@ pub fn max_performance_edit(enabled: bool) -> MouseEdit {
 /// `0x0D` is not gated by the sensor table in the codec; what is missing is the
 /// wireless link, which the page knows from the board's connection. Here the
 /// only refusal is a wired-only board, passed by the caller.
-pub fn max_performance_refusal(wireless: bool) -> Option<&'static str> {
+pub fn max_performance_refusal(wireless: bool) -> Option<String> {
     if wireless {
         None
     } else {
-        Some("o 8K real é do link 2.4 GHz; numa conexão com fio não há o que ligar")
+        Some(t!("mouse.max_performance_refusal").into_owned())
     }
 }
 
@@ -277,21 +298,20 @@ pub fn lod_choices(sensor: Option<SensorProfile>) -> LodChoice {
 /// One line for the LOD cell. Absence is a sentence, not a zero.
 pub fn lod_line(choice: &LodChoice) -> String {
     match choice {
-        LodChoice::Levels(levels) => format!(
-            "{} altura(s) publicadas: {}",
-            levels.len(),
-            levels
+        LodChoice::Levels(levels) => t!(
+            "mouse.lod_levels",
+            count = levels.len(),
+            levels = levels
                 .iter()
-                .map(|(index, mm)| format!("índice {index} = {mm} mm"))
+                .map(|(index, mm)| { t!("mouse.lod_level", index = index, mm = mm).into_owned() })
                 .collect::<Vec<_>>()
                 .join(" · ")
-        ),
-        LodChoice::SensorMissing => {
-            "sensor não declarado: o LOD fica travado até escolher o sensor na lista".to_string()
+        )
+        .into_owned(),
+        LodChoice::SensorMissing => t!("mouse.lod_missing_sensor").into_owned(),
+        LodChoice::SensorWithoutLod { sensor } => {
+            t!("mouse.lod_no_table", sensor = sensor).into_owned()
         }
-        LodChoice::SensorWithoutLod { sensor } => format!(
-            "{sensor} não publica tabela de lift-off; o índice lido não vira milímetro inventado"
-        ),
     }
 }
 
@@ -306,32 +326,29 @@ pub const POINTER_DEFAULTS_UNPUBLISHED: &str =
 
 /// What the pointer-defaults row shows. The wire name and the opcode are
 /// diagnostic; the product line says the same thing without them.
-pub fn pointer_defaults_line(debug: bool) -> &'static str {
+pub fn pointer_defaults_line(debug: bool) -> String {
     if debug {
-        POINTER_DEFAULTS_UNPUBLISHED
+        POINTER_DEFAULTS_UNPUBLISHED.to_string()
     } else {
-        "o registro não publica os padrões do ponteiro; a tela parte da leitura e o \
-         reset só aplica uma lista quando ela existir — nenhum estágio é inventado"
+        t!("mouse.pointer_defaults_clean").into_owned()
     }
 }
 
 /// The clean or diagnostic wording of the 8K-in-2.4-GHz toggle.
-pub fn max_performance_help(debug: bool) -> &'static str {
+pub fn max_performance_help(debug: bool) -> String {
     if debug {
-        MAX_PERFORMANCE_HELP
+        MAX_PERFORMANCE_HELP.to_string()
     } else {
-        "Ligado, o link 2.4 GHz passa a 8K real: menos latência e rastreio mais preciso, e \
-         mais consumo de bateria. Desligado, a taxa de polling escolhida continua valendo."
+        t!("mouse.max_performance_help_clean").into_owned()
     }
 }
 
 /// The clean or diagnostic wording of the absent top dead zone.
-pub fn top_dead_zone_absent(debug: bool) -> &'static str {
+pub fn top_dead_zone_absent(debug: bool) -> String {
     if debug {
-        TOP_DEAD_ZONE_ABSENT
+        TOP_DEAD_ZONE_ABSENT.to_string()
     } else {
-        "este mouse não oferece zona morta superior; o bloco magnético tem press, release, \
-         RT e háptico, e nada de topo"
+        t!("mouse.top_dead_zone_clean").into_owned()
     }
 }
 
@@ -359,6 +376,7 @@ mod tests {
 
     #[test]
     fn the_two_routes_land_on_the_mouse_tab_and_name_a_real_card() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let pointer = route_target("pointer").expect("rota do ponteiro");
         assert_eq!(pointer.tab, Tab::Mouse);
         assert_eq!(pointer.card, MouseCard::Pointer);
@@ -366,7 +384,10 @@ mod tests {
         let performance = route_target("性能设置").expect("rota do desempenho");
         assert_eq!(performance.card, MouseCard::Performance);
         assert!(performance.card.heading().contains("desempenho"));
-        assert!(route_target("macro").is_none(), "rota desconhecida não vira aba");
+        assert!(
+            route_target("macro").is_none(),
+            "rota desconhecida não vira aba"
+        );
         let line = route_line(pointer);
         assert!(line.contains("aba Mouse"));
         assert!(line.contains("não existe aba separada"));
@@ -422,6 +443,7 @@ mod tests {
 
     #[test]
     fn lod_reads_the_sensor_table_and_declares_the_missing_rows() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let levels = lod_choices(Some(SensorProfile::PAW3395));
         match &levels {
             LodChoice::Levels(rows) => {
@@ -440,6 +462,7 @@ mod tests {
 
     #[test]
     fn the_unpublished_defaults_and_the_top_dead_zone_are_declared_not_zeroed() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         assert!(pointer_defaults_line(true).contains("não publica"));
         assert!(pointer_defaults_line(true).contains("nenhum estágio é inventado"));
         assert!(pointer_defaults_line(false).contains("nenhum estágio é inventado"));

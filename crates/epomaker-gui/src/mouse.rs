@@ -22,6 +22,8 @@ use ch585_codec::sensor::{self, SensorProfile};
 use ch585_codec::{Frame, Opcode, Report, REPORT_LEN};
 use royuan_codec::dpi::{DpiError, DpiSetting, DpiStepRange};
 
+use rust_i18n::t;
+
 use crate::confirm::{ConfirmView, Confirmed};
 use crate::frame::hex;
 use crate::writeflow::{self, TextMismatch, Verdict, WriteFlow};
@@ -71,10 +73,28 @@ pub const RESPONSE_MODES: [ResponseMode; 2] = [
     },
 ];
 
+impl ResponseMode {
+    /// Localized display label (the stored `label_pt` stays the test fixture).
+    pub fn localized_label(&self) -> String {
+        match self.mode {
+            KeyResponse::Stable => t!("mouse.response_stable_label").into_owned(),
+            KeyResponse::Extreme => t!("mouse.response_extreme_label").into_owned(),
+        }
+    }
+
+    /// Localized display help.
+    pub fn localized_help(&self) -> String {
+        match self.mode {
+            KeyResponse::Stable => t!("mouse.response_stable_help").into_owned(),
+            KeyResponse::Extreme => t!("mouse.response_extreme_help").into_owned(),
+        }
+    }
+}
+
 /// O texto que acompanha o interruptor do Super Mode do ângulo.
-pub const SUPER_MODE_NOTE: &str =
-    "Depois de ligar o Super Mode, o mostrador vai de −90° a +90°; o frame continua \
-     [0x18, byte] — não existe segundo comando nem byte de super mode.";
+pub fn super_mode_note() -> String {
+    t!("mouse.super_mode_note").into_owned()
+}
 
 /// Which of the fourteen adjustments a value belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -222,21 +242,26 @@ impl MouseValue {
             MouseValue::Polling(rate) => format!("{} Hz", rate.hz()),
             MouseValue::KeyResponse(KeyResponse::Stable) => "stable".to_string(),
             MouseValue::KeyResponse(KeyResponse::Extreme) => "extreme".to_string(),
-            MouseValue::Flag(true) => "ligado".to_string(),
-            MouseValue::Flag(false) => "desligado".to_string(),
+            MouseValue::Flag(true) => t!("common.on").into_owned(),
+            MouseValue::Flag(false) => t!("common.off").into_owned(),
             MouseValue::Byte(value) => format!("{value}"),
             MouseValue::Angle(value) => format!("{value}°"),
-            MouseValue::Led(led) => format!(
-                "{} · modo {} · vel {} · brilho {} · rgb #{:02x}{:02x}{:02x}",
-                if led.enabled { "ligado" } else { "desligado" },
-                led.mode,
-                led.speed,
-                led.brightness,
-                led.rgb[0],
-                led.rgb[1],
-                led.rgb[2]
-            ),
-            MouseValue::Profile(value) => format!("perfil {value}"),
+            MouseValue::Led(led) => t!(
+                "mouse.value_led",
+                enabled = if led.enabled {
+                    t!("common.on")
+                } else {
+                    t!("common.off")
+                },
+                mode = led.mode,
+                speed = led.speed,
+                brightness = led.brightness,
+                r = format!("{:02x}", led.rgb[0]),
+                g = format!("{:02x}", led.rgb[1]),
+                b = format!("{:02x}", led.rgb[2])
+            )
+            .into_owned(),
+            MouseValue::Profile(value) => t!("mouse.value_profile", value = value).into_owned(),
         }
     }
 }
@@ -374,11 +399,12 @@ pub fn dpi_from_stages(
     before: Option<&DpiBlock>,
 ) -> Result<DpiBlock, String> {
     if values.is_empty() || values.len() > dpi::SLOT_COUNT {
-        return Err(format!(
-            "DPI: 1 a {} estágios (recebido {})",
-            dpi::SLOT_COUNT,
-            values.len()
-        ));
+        return Err(t!(
+            "mouse.error_dpi_stages",
+            max = dpi::SLOT_COUNT,
+            count = values.len()
+        )
+        .into_owned());
     }
     let mut block = DpiBlock::new();
     block.count = values.len() as u8;
@@ -421,7 +447,7 @@ impl MousePlan {
         dry_run: bool,
     ) -> Result<MousePlan, String> {
         if profile > 7 {
-            return Err(format!("perfil {profile}: o fio endereça 0..=7"));
+            return Err(t!("mouse.error_profile_range", profile = profile).into_owned());
         }
         let (frame, expected) = build_frame(context, profile, &edit, &before)?;
         Ok(MousePlan {
@@ -459,16 +485,18 @@ impl MousePlan {
 pub type ConfirmedMouse = Confirmed<MousePlan>;
 
 fn frame_result(frame: Result<Frame, ch585_codec::Error>) -> Result<Report, String> {
-    frame.map(Frame::into_report).map_err(|error| error.to_string())
+    frame
+        .map(Frame::into_report)
+        .map_err(|error| error.to_string())
 }
 
 fn sensor_error(context: &MouseContext, field: Field) -> String {
-    format!(
-        "{}: o catálogo não declara o sensor de {}; escolha o sensor na lista \
-         antes de escrever (o vendor decide a capacidade pelo modelo do sensor)",
-        field.name(),
-        context.model
+    t!(
+        "mouse.error_sensor_missing",
+        field = crate::mouse_page::mouse_field_name_pt(field),
+        model = context.model
     )
+    .into_owned()
 }
 
 /// Build the exact frame plus the value the read-back must show.
@@ -500,43 +528,40 @@ fn build_frame(
                         .map_err(|error| error.to_string())?;
                 }
             }
-            block.validate(Some(&context.dpi)).map_err(|e| e.to_string())?;
-            let frame = dpi::set(profile, block, Some(&context.dpi))
-                .map_err(|error| error.to_string())?;
+            block
+                .validate(Some(&context.dpi))
+                .map_err(|e| e.to_string())?;
+            let frame =
+                dpi::set(profile, block, Some(&context.dpi)).map_err(|error| error.to_string())?;
             Ok((frame, MouseValue::Dpi(*block)))
         }
         (Field::Polling, MouseValue::Polling(rate)) => {
-            let frame = report_rate::set(*rate, context.rates)
-                .map_err(|error| error.to_string())?;
+            let frame =
+                report_rate::set(*rate, context.rates).map_err(|error| error.to_string())?;
             Ok((frame, MouseValue::Polling(*rate)))
         }
         (Field::KeyResponse, MouseValue::KeyResponse(mode)) => {
-            let frame = performance::set_key_response(*mode)
-                .map_err(|error| error.to_string())?;
+            let frame = performance::set_key_response(*mode).map_err(|error| error.to_string())?;
             Ok((frame, MouseValue::KeyResponse(*mode)))
         }
         (Field::MotionSync, MouseValue::Flag(on)) => {
-            let frame = sensor::set_motion_sync(sensor, *on)
-                .map_err(|error| error.to_string())?;
+            let frame = sensor::set_motion_sync(sensor, *on).map_err(|error| error.to_string())?;
             Ok((frame, MouseValue::Flag(*on)))
         }
         (Field::LineCorrection, MouseValue::Flag(on)) => {
-            let frame = sensor::set_line_correction(sensor, *on)
-                .map_err(|error| error.to_string())?;
+            let frame =
+                sensor::set_line_correction(sensor, *on).map_err(|error| error.to_string())?;
             Ok((frame, MouseValue::Flag(*on)))
         }
         (Field::Ripple, MouseValue::Flag(on)) => {
-            let frame = sensor::set_ripple_control(sensor, *on)
-                .map_err(|error| error.to_string())?;
+            let frame =
+                sensor::set_ripple_control(sensor, *on).map_err(|error| error.to_string())?;
             Ok((frame, MouseValue::Flag(*on)))
         }
         (Field::KillMode, MouseValue::Flag(on)) => {
             let profile = sensor.ok_or_else(|| sensor_error(context, Field::KillMode))?;
             if !profile.fps_20000 {
-                return Err(format!(
-                    "kill mode: {} declara fps20000: false; o frame não existe para este sensor",
-                    profile.name
-                ));
+                return Err(t!("mouse.error_kill_mode", sensor = profile.name).into_owned());
             }
             let frame = sensor::set_kill_mode(*on).map_err(|error| error.to_string())?;
             Ok((frame, MouseValue::Flag(*on)))
@@ -551,39 +576,36 @@ fn build_frame(
                 return Err(if crate::debug::enabled() {
                     format!("angle tune: {} declara angleTune: false", profile.name)
                 } else {
-                    format!("ajuste de ângulo: {} não oferece este ajuste", profile.name)
+                    t!("mouse.error_angle_tune", sensor = profile.name).into_owned()
                 });
             }
-            let frame =
-                sensor::set_angle_tune_in(*angle, ch585_codec::sensor::AngleRange::Super)
-                    .map_err(|error| error.to_string())?;
+            let frame = sensor::set_angle_tune_in(*angle, ch585_codec::sensor::AngleRange::Super)
+                .map_err(|error| error.to_string())?;
             Ok((frame, MouseValue::Angle(*angle)))
         }
         (Field::LiftOff, MouseValue::Byte(index)) => {
             let profile = sensor.ok_or_else(|| sensor_error(context, Field::LiftOff))?;
-            let frame = sensor::set_lift_cutoff(profile, *index)
-                .map_err(|error| error.to_string())?;
+            let frame =
+                sensor::set_lift_cutoff(profile, *index).map_err(|error| error.to_string())?;
             Ok((frame, MouseValue::Byte(*index)))
         }
         (Field::Debounce, MouseValue::Byte(ms)) => {
             if *ms == 0 {
-                return Err("debounce: 1..=255 ms".to_string());
+                return Err(t!("mouse.error_debounce_range").into_owned());
             }
-            let frame = performance::set_debounce(*ms)
-                .map_err(|error| error.to_string())?;
+            let frame = performance::set_debounce(*ms).map_err(|error| error.to_string())?;
             Ok((frame, MouseValue::Byte(*ms)))
         }
         (Field::WheelRelease, MouseValue::Byte(ms)) => {
             if *ms == 0 {
-                return Err("emulação da roda: 1..=255 ms".to_string());
+                return Err(t!("mouse.error_wheel_range").into_owned());
             }
-            let frame = performance::set_wheel_simulate(*ms)
-                .map_err(|error| error.to_string())?;
+            let frame = performance::set_wheel_simulate(*ms).map_err(|error| error.to_string())?;
             Ok((frame, MouseValue::Byte(*ms)))
         }
         (Field::AlwaysFire, MouseValue::Byte(seconds)) => {
             if *seconds == 0 {
-                return Err("always fire: 1..=255 s".to_string());
+                return Err(t!("mouse.error_always_fire_range").into_owned());
             }
             let frame = performance::set_always_fire_seconds(*seconds)
                 .map_err(|error| error.to_string())?;
@@ -595,16 +617,17 @@ fn build_frame(
         }
         (Field::Profile, MouseValue::Profile(onboard)) => {
             if *onboard > 7 {
-                return Err(format!("perfil {onboard}: o fio endereça 0..=7"));
+                return Err(t!("mouse.error_profile_range", profile = onboard).into_owned());
             }
             let frame = Frame::command(Opcode::SetProfile, &[*onboard])
                 .map_err(|error| error.to_string())?;
             Ok((frame, MouseValue::Profile(*onboard)))
         }
-        _ => Err(format!(
-            "{}: valor de outro campo no plano (bug de interface)",
-            edit.field.name()
-        )),
+        _ => Err(t!(
+            "mouse.error_field_mismatch",
+            field = crate::mouse_page::mouse_field_name_pt(edit.field)
+        )
+        .into_owned()),
     }
 }
 
@@ -632,40 +655,35 @@ pub fn query_frame(field: Field, profile: u8) -> Result<[u8; REPORT_LEN], String
 
 /// Decode the answer to [`query_frame`].
 pub fn parse_value(field: Field, report: &Report) -> Result<MouseValue, String> {
-    let answer = |value: Result<MouseValue, ch585_codec::Error>| {
-        value.map_err(|error| error.to_string())
-    };
+    let answer =
+        |value: Result<MouseValue, ch585_codec::Error>| value.map_err(|error| error.to_string());
     match field {
         Field::Dpi => answer(dpi::parse(report).map(MouseValue::Dpi)),
         Field::Polling => answer(report_rate::parse(report).map(MouseValue::Polling)),
-        Field::KeyResponse => answer(
-            performance::parse_key_response(report).map(MouseValue::KeyResponse),
-        ),
-        Field::MotionSync => answer(
-            sensor::parse_bool(Opcode::GetMotionSync, report).map(MouseValue::Flag),
-        ),
+        Field::KeyResponse => {
+            answer(performance::parse_key_response(report).map(MouseValue::KeyResponse))
+        }
+        Field::MotionSync => {
+            answer(sensor::parse_bool(Opcode::GetMotionSync, report).map(MouseValue::Flag))
+        }
         Field::AngleTune => answer(sensor::parse_angle(report).map(MouseValue::Angle)),
-        Field::AlwaysFire => answer(
-            performance::parse_always_fire_seconds(report).map(MouseValue::Byte),
-        ),
-        Field::LiftOff => answer(
-            sensor::parse_lift_cutoff(report).map(MouseValue::Byte),
-        ),
-        Field::Debounce => answer(
-            performance::parse_debounce(report).map(MouseValue::Byte),
-        ),
-        Field::WheelRelease => answer(
-            performance::parse_wheel_release(report).map(MouseValue::Byte),
-        ),
-        Field::LineCorrection => answer(
-            sensor::parse_bool(Opcode::GetLineCorrection, report).map(MouseValue::Flag),
-        ),
-        Field::Ripple => answer(
-            sensor::parse_bool(Opcode::GetRippleControl, report).map(MouseValue::Flag),
-        ),
-        Field::KillMode => answer(
-            sensor::parse_bool(Opcode::GetFps20000, report).map(MouseValue::Flag),
-        ),
+        Field::AlwaysFire => {
+            answer(performance::parse_always_fire_seconds(report).map(MouseValue::Byte))
+        }
+        Field::LiftOff => answer(sensor::parse_lift_cutoff(report).map(MouseValue::Byte)),
+        Field::Debounce => answer(performance::parse_debounce(report).map(MouseValue::Byte)),
+        Field::WheelRelease => {
+            answer(performance::parse_wheel_release(report).map(MouseValue::Byte))
+        }
+        Field::LineCorrection => {
+            answer(sensor::parse_bool(Opcode::GetLineCorrection, report).map(MouseValue::Flag))
+        }
+        Field::Ripple => {
+            answer(sensor::parse_bool(Opcode::GetRippleControl, report).map(MouseValue::Flag))
+        }
+        Field::KillMode => {
+            answer(sensor::parse_bool(Opcode::GetFps20000, report).map(MouseValue::Flag))
+        }
         Field::True8k => answer(performance::parse_true_8k(report).map(MouseValue::Flag)),
         Field::ReceiverLed => answer(ReceiverLed::decode(report).map(MouseValue::Led)),
         Field::Profile => {
@@ -726,19 +744,16 @@ pub trait MouseIo {
     fn write(&mut self, frame: &[u8; REPORT_LEN]) -> Result<(), String>;
 }
 
-fn read_field(
-    io: &mut dyn MouseIo,
-    field: Field,
-    profile: u8,
-) -> Result<MouseValue, String> {
+fn read_field(io: &mut dyn MouseIo, field: Field, profile: u8) -> Result<MouseValue, String> {
     let request = query_frame(field, profile)?;
     let reply = io.read(&request)?;
     if reply == request {
-        return Err(format!(
-            "0x{:02x} {} voltou como eco: não suportada nesta placa",
-            request[0],
-            field.name()
-        ));
+        return Err(t!(
+            "mouse.error_echo",
+            opcode = format!("{:02x}", request[0]),
+            field = crate::mouse_page::mouse_field_name_pt(field)
+        )
+        .into_owned());
     }
     parse_value(field, &reply)
 }
@@ -838,20 +853,14 @@ impl MouseSnapshot {
         match (field, value) {
             (Field::Dpi, MouseValue::Dpi(block)) => self.dpi = Some(block),
             (Field::Polling, MouseValue::Polling(rate)) => self.polling = Some(rate),
-            (Field::KeyResponse, MouseValue::KeyResponse(mode)) => {
-                self.key_response = Some(mode)
-            }
+            (Field::KeyResponse, MouseValue::KeyResponse(mode)) => self.key_response = Some(mode),
             (Field::MotionSync, MouseValue::Flag(on)) => self.motion_sync = Some(on),
             (Field::AngleTune, MouseValue::Angle(angle)) => self.angle_tune = Some(angle),
-            (Field::AlwaysFire, MouseValue::Byte(seconds)) => {
-                self.always_fire = Some(seconds)
-            }
+            (Field::AlwaysFire, MouseValue::Byte(seconds)) => self.always_fire = Some(seconds),
             (Field::LiftOff, MouseValue::Byte(index)) => self.lift_off = Some(index),
             (Field::Debounce, MouseValue::Byte(ms)) => self.debounce = Some(ms),
             (Field::WheelRelease, MouseValue::Byte(ms)) => self.wheel_release = Some(ms),
-            (Field::LineCorrection, MouseValue::Flag(on)) => {
-                self.line_correction = Some(on)
-            }
+            (Field::LineCorrection, MouseValue::Flag(on)) => self.line_correction = Some(on),
             (Field::Ripple, MouseValue::Flag(on)) => self.ripple = Some(on),
             (Field::KillMode, MouseValue::Flag(on)) => self.kill_mode = Some(on),
             (Field::True8k, MouseValue::Flag(on)) => self.true_8k = Some(on),
@@ -962,10 +971,7 @@ mod tests {
             value: MouseValue::Dpi(block),
         })
         .expect_err("12 025 não é múltiplo do passo do sensor");
-        assert!(
-            error.contains("passo") || error.contains("step"),
-            "{error}"
-        );
+        assert!(error.contains("passo") || error.contains("step"), "{error}");
 
         let block = dpi_from_stages(&[40_050], 0, None).unwrap();
         let error = plan_of(MouseEdit {
@@ -978,6 +984,7 @@ mod tests {
 
     #[test]
     fn more_than_eight_stages_is_refused_by_the_helper() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let values = [800u16; 9];
         let error = dpi_from_stages(&values, 0, None).expect_err("9 estágios");
         assert!(error.contains("1 a 8"), "{error}");
@@ -1121,8 +1128,8 @@ mod tests {
                 0x82 => reply[1] = self.profile,
                 other => {
                     return Err(format!(
-                        "o mock não responde 0x{other:02x}; o teste só cobre os campos que ele modela"
-                    ))
+                    "o mock não responde 0x{other:02x}; o teste só cobre os campos que ele modela"
+                ))
                 }
             }
             Ok(reply)
@@ -1238,6 +1245,7 @@ mod tests {
 
     #[test]
     fn an_echoed_get_is_reported_unsupported_and_sends_nothing() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         struct Echo(FakeMouse);
         impl MouseIo for Echo {
             fn read(&mut self, request: &[u8; REPORT_LEN]) -> Result<[u8; REPORT_LEN], String> {
@@ -1291,7 +1299,10 @@ mod tests {
         assert!(snapshot.dpi.is_some());
         assert_eq!(snapshot.unsupported.len(), 11, "os campos fora do mock");
         assert_eq!(snapshot.refused.len(), 11);
-        assert!(!snapshot.refused.contains(&Field::Profile), "perfil respondeu");
+        assert!(
+            !snapshot.refused.contains(&Field::Profile),
+            "perfil respondeu"
+        );
     }
 
     #[test]
@@ -1311,7 +1322,9 @@ mod tests {
         assert!(error.contains("1..=255"), "{error}");
         assert!(ch585_codec::performance::set_wheel_simulate(0).is_err());
         assert_eq!(
-            &ch585_codec::performance::set_wheel_simulate(1).unwrap().report()[..2],
+            &ch585_codec::performance::set_wheel_simulate(1)
+                .unwrap()
+                .report()[..2],
             &[0x05, 1]
         );
     }
@@ -1332,7 +1345,9 @@ mod tests {
             assert_eq!(&standard[..2], &[0x18, angle as u8]);
         }
         assert_eq!(
-            ch585_codec::sensor::set_angle_tune_reset().unwrap().into_report()[..2],
+            ch585_codec::sensor::set_angle_tune_reset()
+                .unwrap()
+                .into_report()[..2],
             [0x18, 0x00]
         );
         assert!(ch585_codec::sensor::set_angle_tune_in(60, AngleRange::Standard).is_err());
@@ -1345,17 +1360,26 @@ mod tests {
         // O registro do EM5 PRO declara teto 40 000; PAW3395 usa passo 50 até
         // 26 000 e 100 acima. 25 950 passa; 26 050 não.
         let context = context(Some(SensorProfile::PAW3395));
-        let ok = plan_of_in(&context, MouseEdit {
-            field: Field::Dpi,
-            value: MouseValue::Dpi(dpi_from_stages(&[25_950], 0, None).unwrap()),
-        });
+        let ok = plan_of_in(
+            &context,
+            MouseEdit {
+                field: Field::Dpi,
+                value: MouseValue::Dpi(dpi_from_stages(&[25_950], 0, None).unwrap()),
+            },
+        );
         assert!(ok.is_ok(), "{ok:?}");
-        let refused = plan_of_in(&context, MouseEdit {
-            field: Field::Dpi,
-            value: MouseValue::Dpi(dpi_from_stages(&[26_050], 0, None).unwrap()),
-        })
+        let refused = plan_of_in(
+            &context,
+            MouseEdit {
+                field: Field::Dpi,
+                value: MouseValue::Dpi(dpi_from_stages(&[26_050], 0, None).unwrap()),
+            },
+        )
         .expect_err("26 050 não é múltiplo de 100");
-        assert!(refused.contains("step") || refused.contains("passo"), "{refused}");
+        assert!(
+            refused.contains("step") || refused.contains("passo"),
+            "{refused}"
+        );
     }
 
     #[test]
