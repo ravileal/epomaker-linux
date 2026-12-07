@@ -9,6 +9,7 @@ use crate::switch_catalog;
 use crate::switch_type::{self, SwitchCatalog, SwitchKind};
 use crate::widgets::canvas;
 use royuan_codec::keycodes::Category;
+use rust_i18n::t;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
@@ -66,12 +67,28 @@ impl EditorTab {
         EditorTab::Other,
     ];
 
+    // Kept for the out-of-slice callers/tests that pin the pt-BR names by
+    // `&str`; the tab strip draws `label_localized`.
+    #[allow(dead_code)]
     pub(crate) fn label(self) -> &'static str {
         match self {
             EditorTab::Custom => "Teclas personalizadas",
             EditorTab::Magnetic => "Chaves magnéticas",
             EditorTab::Advanced => "Teclas avançadas",
             EditorTab::Other => "Outras configurações",
+        }
+    }
+
+    /// The localized tab label for the current `rust-i18n` locale. The
+    /// static [`EditorTab::label`] stays for callers outside this slice
+    /// (and the legacy tests that pin the pt-BR names); the tab strip
+    /// migrated in slice 1 draws this one.
+    pub(crate) fn label_localized(self) -> String {
+        match self {
+            EditorTab::Custom => t!("keyboard.tab.custom").into_owned(),
+            EditorTab::Magnetic => t!("keyboard.tab.magnetic").into_owned(),
+            EditorTab::Advanced => t!("keyboard.tab.advanced").into_owned(),
+            EditorTab::Other => t!("keyboard.tab.other").into_owned(),
         }
     }
 }
@@ -96,12 +113,27 @@ impl CustomSub {
     ];
 
     /// The visible label, in the language of the rest of the interface.
+    // Kept for the out-of-slice callers/tests that pin the pt-BR names by
+    // `&str`; the sub-navigation draws `label_localized`.
+    #[allow(dead_code)]
     pub(crate) fn label(self) -> &'static str {
         match self {
             CustomSub::ComboKeys => "Combo de teclas",
             CustomSub::KeyScheme => "Esquema de teclas",
             CustomSub::Functions => "Funções",
             CustomSub::DisableKey => "Desabilitar tecla",
+        }
+    }
+
+    /// The localized sub-navigation label; see [`EditorTab::label_localized`]
+    /// for why the static [`CustomSub::label`] stays. The vendor term keeps
+    /// living on the tooltip ([`CustomSub::vendor_label`]), untranslated.
+    pub(crate) fn label_localized(self) -> String {
+        match self {
+            CustomSub::ComboKeys => t!("keyboard.sub.combo_keys").into_owned(),
+            CustomSub::KeyScheme => t!("keyboard.sub.key_scheme").into_owned(),
+            CustomSub::Functions => t!("keyboard.sub.functions").into_owned(),
+            CustomSub::DisableKey => t!("keyboard.sub.disable_key").into_owned(),
         }
     }
 
@@ -1474,12 +1506,16 @@ impl GuiApp {
     pub(crate) fn editor_tabs(&mut self, ui: &mut egui::Ui, share: f32) {
         let theme = self.theme;
         let p = theme.palette;
-        let labels: Vec<&str> = EditorTab::ALL.iter().map(|tab| tab.label()).collect();
+        let labels: Vec<String> = EditorTab::ALL
+            .iter()
+            .map(|tab| tab.label_localized())
+            .collect();
+        let label_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
         let current = EditorTab::ALL
             .iter()
             .position(|tab| *tab == self.pages.keyboard.editor_tab)
             .unwrap_or(0);
-        if let Some(index) = widgets::tab_strip(ui, &theme, &labels, current) {
+        if let Some(index) = widgets::tab_strip(ui, &theme, &label_refs, current) {
             self.pages.keyboard.editor_tab = EditorTab::ALL[index];
         }
         // The panel hangs from the tab row: flat top, rounded bottom, hairline.
@@ -1584,11 +1620,12 @@ impl GuiApp {
                 .color(p.danger),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let confirm_label = t!("common.confirm").into_owned();
                 if widgets::primary_button_enabled(
                     ui,
                     &theme,
                     can_write,
-                    "Confirmar",
+                    &confirm_label,
                     if slot.is_none() {
                         "selecione uma tecla antes de confirmar"
                     } else {
@@ -1609,7 +1646,8 @@ impl GuiApp {
                             .map(|layer| layer.dirty())
                             .unwrap_or(false),
                         egui::Button::new(
-                            RichText::new("Descartar").size(theme.type_scale.button),
+                            RichText::new(t!("common.discard").into_owned())
+                                .size(theme.type_scale.button),
                         ),
                     )
                     .clicked()
@@ -1658,7 +1696,7 @@ impl GuiApp {
                         ui.painter().text(
                             egui::pos2(rect.left() + 18.0, rect.center().y),
                             Align2::LEFT_CENTER,
-                            sub.label(),
+                            sub.label_localized(),
                             FontId::new(
                                 theme.type_scale.small,
                                 if active {
@@ -3408,7 +3446,7 @@ impl GuiApp {
                                     // Perfil: the vendor's rail has a dropdown, not a
                                     // segmented strip in the top bar.
                                     ui.label(
-                                        RichText::new("Perfil")
+                                        RichText::new(t!("keyboard.profile").into_owned())
                                             .size(theme.type_scale.micro)
                                             .color(p.text_muted)
                                             .strong(),
@@ -3418,15 +3456,25 @@ impl GuiApp {
                                     egui::ComboBox::from_id_salt("perfil-rail")
                                         .width(rail_inner)
                                         .selected_text(
-                                            RichText::new(format!("Perfil {}", self.profile + 1))
-                                                .size(theme.type_scale.small),
+                                            RichText::new(
+                                                t!(
+                                                    "keyboard.profile_current",
+                                                    profile = self.profile + 1
+                                                )
+                                                .into_owned(),
+                                            )
+                                            .size(theme.type_scale.small),
                                         )
                                         .show_ui(ui, |ui| {
                                             for (index, label) in profile_labels.iter().enumerate() {
                                                 if ui
                                                     .selectable_label(
                                                         self.profile as usize == index,
-                                                        format!("Perfil {label}"),
+                                                        t!(
+                                                            "keyboard.profile_option",
+                                                            label = label
+                                                        )
+                                                        .into_owned(),
                                                     )
                                                     .clicked()
                                                 {
@@ -3458,8 +3506,10 @@ impl GuiApp {
                                         .add_enabled(
                                             can_reset,
                                             egui::Button::new(
-                                                RichText::new("Restaurar tecla")
-                                                    .size(theme.type_scale.small)
+                                                RichText::new(
+                                                    t!("keyboard.reset_key").into_owned(),
+                                                )
+                                                .size(theme.type_scale.small)
                                                     .color(if can_reset {
                                                         p.accent_text
                                                     } else {
@@ -3496,8 +3546,13 @@ impl GuiApp {
                                     if ui
                                         .add(
                                             egui::Button::new(
-                                                RichText::new("Calibração de travel")
-                                                    .size(theme.type_scale.small),
+                                                RichText::new(
+                                                    t!(
+                                                        "keyboard.travel_calibration"
+                                                    )
+                                                    .into_owned(),
+                                                )
+                                                .size(theme.type_scale.small),
                                             )
                                             .min_size(Vec2::new(rail_inner, 24.0))
                                             .fill(p.accent_soft)
@@ -3528,12 +3583,17 @@ impl GuiApp {
                                         // the last one runs past the rail.
                                         ui.spacing_mut().item_spacing.x = 4.0;
                                         ui.spacing_mut().button_padding = Vec2::new(3.0, 2.0);
+                                        let read_board = t!("keyboard.read_board").into_owned();
+                                        let read_custom =
+                                            t!("keyboard.read_custom").into_owned();
+                                        let read_example =
+                                            t!("keyboard.read_example").into_owned();
                                         if rail_read_button(
                                             ui,
                                             &theme,
                                             read_enabled,
                                             cell,
-                                            "↓ placa",
+                                            &read_board,
                                             read_reason,
                                         ) {
                                             want_read = true;
@@ -3543,7 +3603,7 @@ impl GuiApp {
                                             &theme,
                                             read_enabled,
                                             cell,
-                                            "↓ custom",
+                                            &read_custom,
                                             "a leitura da camada Custom é a mesma do keymap: o \
                                              transporte não devolve outro bloco",
                                         ) {
@@ -3554,7 +3614,7 @@ impl GuiApp {
                                             &theme,
                                             true,
                                             cell,
-                                            "↓ exemplo",
+                                            &read_example,
                                             "troca a placa pela captura real embutida e liga o \
                                              dry-run; pede confirmação antes de trocar",
                                         ) {
@@ -3660,7 +3720,7 @@ impl GuiApp {
         ui.painter().rect_filled(rule, CornerRadius::ZERO, p.border);
         ui.add_space(4.0);
         ui.label(
-            RichText::new("Tipo de switch")
+            RichText::new(t!("keyboard.legend.switch_type").into_owned())
                 .size(theme.type_scale.micro)
                 .color(p.text_muted)
                 .strong(),
@@ -3923,19 +3983,22 @@ impl GuiApp {
         let theme = self.theme;
         let p = theme.palette;
         ui.label(
-            RichText::new("Teclas")
+            RichText::new(t!("keyboard.keys").into_owned())
                 .size(theme.type_scale.micro)
                 .color(p.text_muted)
                 .strong(),
         );
         ui.add_space(2.0);
-        widgets::legend_chip(ui, &theme, p.key_bg_dirty, p.key_bg_dirty, "Tecla alterada");
+        let changed_label = t!("keyboard.legend.changed").into_owned();
+        let disabled_label = t!("keyboard.legend.disabled").into_owned();
+        let switch_type_label = t!("keyboard.legend.switch_type").into_owned();
+        widgets::legend_chip(ui, &theme, p.key_bg_dirty, p.key_bg_dirty, &changed_label);
         widgets::legend_chip(
             ui,
             &theme,
             p.key_bg_forbidden,
             p.key_border_forbidden,
-            "Tecla desabilitada",
+            &disabled_label,
         );
         let switch_swatch = self
             .active_switch_kind()
@@ -3946,7 +4009,7 @@ impl GuiApp {
             &theme,
             switch_swatch,
             switch_swatch,
-            "Tipo de switch",
+            &switch_type_label,
         );
         // The 4th legend row ("Tipo de switch") ends here: the fit test wants
         // it inside the rail's visible area, not the whole switch block below.
@@ -4021,7 +4084,7 @@ impl GuiApp {
         let p = theme.palette;
         let Some(layer) = self.pages.keyboard.layer.clone() else {
             ui.label(
-                RichText::new("nenhuma camada carregada")
+                RichText::new(t!("keyboard.no_layer").into_owned())
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
             );
@@ -5437,14 +5500,15 @@ mod canvas_tests {
         assert!(source.contains("\"Combo de teclas\""));
         assert!(source.contains("\"Combo Keys\""));
         assert!(source.contains("Combo key: máximo 3 caracteres"));
-        // O botão de restaurar e o atalho de calibração vivem no rail.
-        assert!(source.contains("\"Restaurar tecla\""));
+        // O botão de restaurar e o atalho de calibração vivem no rail
+        // (slice 1: os rótulos saíram dos literais para as chaves t!()).
+        assert!(source.contains("keyboard.reset_key"));
         assert!(source.contains("\"Reset Key:"));
-        assert!(source.contains("\"Calibração de travel\""));
-        // The three legend names of the original.
-        assert!(source.contains("\"Tecla alterada\""));
-        assert!(source.contains("\"Tecla desabilitada\""));
-        assert!(source.contains("\"Tipo de switch\""));
+        assert!(source.contains("keyboard.travel_calibration"));
+        // The three legend names of the original, now as t!() keys.
+        assert!(source.contains("keyboard.legend.changed"));
+        assert!(source.contains("keyboard.legend.disabled"));
+        assert!(source.contains("keyboard.legend.switch_type"));
         // The advanced tab leads with the parameterised key types, and the
         // SnapKey panel is behind the diagnostic gate.
         assert!(source.contains("fn advanced_editor"));

@@ -27,6 +27,7 @@ ch585-codec = { path = "../ch585-codec" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 serde_json = { workspace = true }
 libc = { workspace = true }
+rust-i18n = { workspace = true }
 
 [package.metadata.deb]
 name = "epomaker-gui"

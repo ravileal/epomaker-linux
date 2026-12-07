@@ -37,8 +37,11 @@ pub mod effectlib;
 pub mod events;
 pub mod fn_page;
 pub mod fnpage;
+rust_i18n::i18n!("locales", fallback = "pt-BR");
+
 pub mod frame;
 pub mod gates;
+pub mod i18n;
 pub mod inputstats;
 pub mod keyboard;
 pub mod keycode_picker;

@@ -5,6 +5,7 @@ use std::sync::mpsc::{channel, Receiver};
 
 use eframe::egui;
 use egui::*;
+use rust_i18n::t;
 use epomaker_ops::{RegionRestore, RestoreReport};
 use royuan_codec::keymap::KeySlot;
 use royuan_codec::read::SleepTime;
@@ -127,6 +128,30 @@ impl Tab {
         }
     }
 
+    /// The localized nav label for the current `rust-i18n` locale. The
+    /// static [`Tab::label`] stays for callers outside this slice (and the
+    /// legacy tests that pin the pt-BR names); the chrome migrated in
+    /// slice 1 draws this one.
+    pub(crate) fn label_localized(self) -> String {
+        match self {
+            Tab::Keymap => t!("nav.keyboard").into_owned(),
+            Tab::Mouse => t!("nav.mouse").into_owned(),
+            Tab::Recoil => t!("nav.recoil").into_owned(),
+            Tab::Remap => t!("nav.remap").into_owned(),
+            Tab::KeyTest => t!("nav.key_test").into_owned(),
+            Tab::MouseTest => t!("nav.mouse_test").into_owned(),
+            Tab::Macro => t!("nav.macro").into_owned(),
+            Tab::Fn => t!("nav.fn").into_owned(),
+            Tab::Light => t!("nav.light").into_owned(),
+            Tab::Calibration => t!("nav.calibration").into_owned(),
+            Tab::Settings => t!("nav.settings").into_owned(),
+            Tab::Screen => t!("nav.screen").into_owned(),
+            Tab::Backup => t!("nav.backup").into_owned(),
+            Tab::LocalSettings => t!("nav.local_settings").into_owned(),
+            Tab::About => t!("nav.about").into_owned(),
+        }
+    }
+
     fn icon(self) -> Icon {
         match self {
             Tab::Keymap | Tab::KeyTest => Icon::Keyboard,
@@ -145,24 +170,24 @@ impl Tab {
         }
     }
 
-    /// The path shown above the page title.
-    fn eyebrow(self) -> &'static str {
+    /// The eyebrow shown above the page title, in the current locale.
+    pub(crate) fn eyebrow_localized(self) -> String {
         match self {
-            Tab::Keymap => "Teclado · layout",
-            Tab::Mouse => "Dispositivo · mouse",
-            Tab::Recoil => "Dispositivo · recuo por arma",
-            Tab::Remap => "Dispositivo · remapeamento de botões",
-            Tab::KeyTest => "Dispositivo · teste de teclado",
-            Tab::MouseTest => "Dispositivo · teste de mouse",
-            Tab::Macro => "Teclado · macro",
-            Tab::Fn => "Teclado · camada Fn",
-            Tab::Light => "Teclado · iluminação",
-            Tab::Calibration => "Teclado · calibração de curso",
-            Tab::Settings => "Teclado · ajustes",
-            Tab::Screen => "Dispositivo · tela",
-            Tab::Backup => "Arquivo · backup",
-            Tab::LocalSettings => "Arquivo · configurações locais",
-            Tab::About => "Aplicativo",
+            Tab::Keymap => t!("nav.eyebrow.keyboard").into_owned(),
+            Tab::Mouse => t!("nav.eyebrow.mouse").into_owned(),
+            Tab::Recoil => t!("nav.eyebrow.recoil").into_owned(),
+            Tab::Remap => t!("nav.eyebrow.remap").into_owned(),
+            Tab::KeyTest => t!("nav.eyebrow.key_test").into_owned(),
+            Tab::MouseTest => t!("nav.eyebrow.mouse_test").into_owned(),
+            Tab::Macro => t!("nav.eyebrow.macro").into_owned(),
+            Tab::Fn => t!("nav.eyebrow.fn").into_owned(),
+            Tab::Light => t!("nav.eyebrow.light").into_owned(),
+            Tab::Calibration => t!("nav.eyebrow.calibration").into_owned(),
+            Tab::Settings => t!("nav.eyebrow.settings").into_owned(),
+            Tab::Screen => t!("nav.eyebrow.screen").into_owned(),
+            Tab::Backup => t!("nav.eyebrow.backup").into_owned(),
+            Tab::LocalSettings => t!("nav.eyebrow.local_settings").into_owned(),
+            Tab::About => t!("nav.eyebrow.about").into_owned(),
         }
     }
 
@@ -566,6 +591,11 @@ impl GuiApp {
             }
         };
         let mut app = Self::new_inner(theme, boards);
+        // The real window picks its language from the environment, once, at
+        // creation. `new_inner` first pins the pt-BR compile-time fallback
+        // (the legacy behaviour for paths without a window); this overrides
+        // it with the detected locale.
+        crate::i18n::set(crate::i18n::Locale::detect());
         if let Some(error) = scan_error {
             app.discovery_phase = crate::discovery::DiscoveryPhase::Failed { reason: error };
         }
@@ -582,6 +612,10 @@ impl GuiApp {
     /// but testable without an egui backend. Dry-run is the default here, so
     /// every constructor path starts with the safe switch on.
     pub(crate) fn new_inner(theme: Theme, boards: Vec<BoardInfo>) -> Self {
+        // Paths that never reach the real window constructor (tests, presets)
+        // keep the pt-BR fallback behaviour, not rust-i18n's built-in "en"
+        // default. `GuiApp::new` overrides this with the detected locale.
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let discovery_phase = crate::discovery::DiscoveryPhase::from_boards(&boards);
         let mut app = Self {
             theme,
@@ -1131,7 +1165,7 @@ impl GuiApp {
         let label = self
             .board()
             .map(|board| board.model.clone())
-            .unwrap_or_else(|| format!("linha {index}"));
+            .unwrap_or_else(|| t!("welcome.row", index = index).into_owned());
         self.note(
             true,
             format!("{label} selecionado na busca; aba Teclado aberta, nenhuma página lida"),
@@ -1266,13 +1300,31 @@ impl GuiApp {
                     // at once so the page drawn later in this frame agrees.
                     crate::debug::set_enabled(self.debug);
                     self.apply_more_signals(signals);
+                    // Language selector on the global bar: endonyms are fixed
+                    // in their own language; switching applies at once and
+                    // repaints, with no restart.
+                    egui::ComboBox::from_id_salt("language-selector")
+                        .selected_text(crate::i18n::current().endonym())
+                        .width(150.0)
+                        .show_ui(ui, |ui| {
+                            for locale in crate::i18n::Locale::ALL {
+                                let selected = crate::i18n::current() == locale;
+                                if ui
+                                    .selectable_label(selected, locale.endonym())
+                                    .clicked()
+                                {
+                                    crate::i18n::set(locale);
+                                    ui.ctx().request_repaint();
+                                }
+                            }
+                        });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let board = self
                             .board()
                             .map(|board| display_board_name(&board.model, self.debug))
-                            .unwrap_or_else(|| "nenhuma placa".to_string());
+                            .unwrap_or_else(|| t!("status.no_board").into_owned());
                         ui.label(
-                            RichText::new(format!("{} · {}", board, self.tab.label()))
+                            RichText::new(format!("{} · {}", board, self.tab.label_localized()))
                                 .size(theme.type_scale.micro)
                                 .color(p.text_muted),
                         );
@@ -1639,7 +1691,8 @@ impl GuiApp {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 const ADVANCED_TIP: &str =
                     "libera os caminhos que nunca foram provados no hardware";
-                widgets::switch(ui, &theme, &mut self.advanced, "avançado")
+                let advanced_label = t!("common.advanced").into_owned();
+                widgets::switch(ui, &theme, &mut self.advanced, &advanced_label)
                     .on_hover_text(ADVANCED_TIP);
                 ui.add_space(theme.spacing.md);
                 widgets::switch(ui, &theme, &mut self.dry_run, "dry-run");
@@ -1933,11 +1986,12 @@ impl GuiApp {
                                 _ => true,
                             };
                             let enabled = applicable || self.tab == tab;
+                            let nav_label = tab.label_localized();
                             let response = widgets::nav_item(
                                 ui,
                                 &theme,
                                 tab.icon(),
-                                tab.label(),
+                                &nav_label,
                                 enabled,
                                 self.tab == tab,
                             );
@@ -1985,9 +2039,9 @@ impl GuiApp {
                         "selecionado (HID) · nenhuma leitura ainda".to_string()
                     }
                 } else if answered {
-                    "conectado".to_string()
+                    t!("device.connected").into_owned()
                 } else {
-                    "selecionado (HID)".to_string()
+                    t!("device.selected_hid").into_owned()
                 };
                 let icon = if board.is_mouse() {
                     Icon::Mouse
@@ -1998,17 +2052,17 @@ impl GuiApp {
             }
             (None, Some(Selection::Demo)) => (
                 "HE65 V2".to_string(),
-                "exemplo local".to_string(),
+                t!("device.local_example").into_owned(),
                 Icon::Keyboard,
             ),
             (None, Some(Selection::MouseDemo)) => (
                 "CH585".to_string(),
-                "exemplo local".to_string(),
+                t!("device.local_example").into_owned(),
                 Icon::Mouse,
             ),
             _ => (
-                "Nenhum".to_string(),
-                "nenhuma placa selecionada".to_string(),
+                t!("device.none").into_owned(),
+                t!("device.none_selected").into_owned(),
                 Icon::Keyboard,
             ),
         };
@@ -2151,8 +2205,8 @@ impl GuiApp {
             Tab::About => "Versão, fontes e o inventário honesto do que ainda não foi provado.",
         };
         (
-            self.tab.eyebrow().to_string(),
-            self.tab.label().to_string(),
+            self.tab.eyebrow_localized(),
+            self.tab.label_localized(),
             if self.debug {
                 subtitle.to_string()
             } else {
@@ -2192,11 +2246,14 @@ impl GuiApp {
                             .size(theme.type_scale.small)
                             .color(theme.palette.accent),
                     );
-                    if job_cancellable && ui.button("Cancelar").clicked() {
+                    if job_cancellable
+                        && ui.button(t!("common.cancel").into_owned()).clicked()
+                    {
                         self.cancel_job();
                     }
                 } else if dirty {
-                    widgets::pill(ui, &theme, "alterações não escritas", PillTone::Warn);
+                    let unsaved = t!("status.unsaved_changes").into_owned();
+                    widgets::pill(ui, &theme, &unsaved, PillTone::Warn);
                 }
                 if self.debug {
                     if unverified {
@@ -2325,9 +2382,10 @@ impl GuiApp {
         ui.add_space(1.0);
         ui.horizontal(|ui| {
             widgets::dot(ui, &theme, p.accent);
+            let no_events = t!("status.no_events").into_owned();
             let (ok, text) = match self.status.last() {
                 Some((ok, text)) => (*ok, text.as_str()),
-                None => (true, "sem eventos nesta sessão"),
+                None => (true, no_events.as_str()),
             };
             ui.label(
                 RichText::new(text)
@@ -2337,7 +2395,7 @@ impl GuiApp {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if self.debug {
                     ui.label(
-                        RichText::new(format!("{} evento(s)", self.status.len()))
+                        RichText::new(t!("status.events", count = self.status.len()).into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
