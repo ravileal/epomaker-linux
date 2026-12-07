@@ -13,6 +13,7 @@
 //! remains the only path to the board.
 
 use royuan_codec::keycodes::{self, AdvancedKey, KeycodeError, Target};
+use rust_i18n::t;
 
 /// Lowest layer index the vendor accepts (its `Switch to layer 1`).
 pub(crate) const LAYER_MIN: u32 = 0;
@@ -61,6 +62,29 @@ impl AdvancedKind {
         }
     }
 
+    /// Localized form of [`AdvancedKind::label`] for the screen; the
+    /// codec term stays on the tooltip through `label()`.
+    pub(crate) fn label_localized(self) -> String {
+        match self {
+            AdvancedKind::Dks => t!("editor.advanced.kind.dks").into_owned(),
+            AdvancedKind::Mt => t!("editor.advanced.kind.mt").into_owned(),
+            AdvancedKind::Tgl => t!("editor.advanced.kind.tgl").into_owned(),
+            AdvancedKind::FnLock => t!("editor.advanced.kind.fn_lock").into_owned(),
+            AdvancedKind::RestoreKey => t!("editor.advanced.kind.restore_key").into_owned(),
+            AdvancedKind::SystemKey => t!("editor.advanced.kind.system_key").into_owned(),
+            AdvancedKind::Extended => t!("editor.advanced.kind.extended").into_owned(),
+        }
+    }
+
+    /// Localized form of [`AdvancedKind::target_hint`] for the field hint.
+    pub(crate) fn target_hint_localized(self) -> String {
+        match self {
+            AdvancedKind::SystemKey => t!("editor.advanced.hint.system").into_owned(),
+            AdvancedKind::Extended => t!("editor.advanced.hint.extended").into_owned(),
+            _ => t!("editor.advanced.hint.default").into_owned(),
+        }
+    }
+
     /// Whether the form shows the layer field.
     pub(crate) fn needs_layer(self) -> bool {
         matches!(
@@ -85,7 +109,9 @@ impl AdvancedKind {
         matches!(self, AdvancedKind::Dks | AdvancedKind::Mt)
     }
 
-    /// What the target field expects, per kind.
+    /// What the target field expects, per kind. Canonical pt-BR kept
+    /// for the tests; the form draws `target_hint_localized`.
+    #[allow(dead_code)]
     pub(crate) fn target_hint(self) -> &'static str {
         match self {
             AdvancedKind::SystemKey => "System Power, System Sleep, System Wake ou 0x81",
@@ -117,34 +143,67 @@ impl std::fmt::Display for AdvancedFormError {
         match self {
             AdvancedFormError::LayerOutOfRange { value } => write!(
                 f,
-                "camada {value} fora da faixa {LAYER_MIN}-{LAYER_MAX}"
+                "{}",
+                t!(
+                    "editor.advanced.err_layer_range",
+                    value = value,
+                    min = LAYER_MIN,
+                    max = LAYER_MAX
+                )
             ),
             AdvancedFormError::TimeOutOfRange { value } => write!(
                 f,
-                "tempo {value} ms fora de {TIME_MIN_MS}-{TIME_MAX_MS} ms"
+                "{}",
+                t!(
+                    "editor.advanced.err_time_range",
+                    value = value,
+                    min = TIME_MIN_MS,
+                    max = TIME_MAX_MS
+                )
             ),
-            AdvancedFormError::TimeNotStepped { value } => {
-                write!(f, "tempo {value} ms não é múltiplo de {TIME_STEP_MS} ms")
-            }
-            AdvancedFormError::EmptyTarget => write!(
+            AdvancedFormError::TimeNotStepped { value } => write!(
                 f,
-                "informe o alvo: nome do catálogo (A, Fn, System Power) ou byte em hexa (0x41)"
+                "{}",
+                t!(
+                    "editor.advanced.err_time_step",
+                    value = value,
+                    step = TIME_STEP_MS
+                )
             ),
+            AdvancedFormError::EmptyTarget => {
+                write!(f, "{}", t!("editor.advanced.err_empty_target"))
+            }
             AdvancedFormError::UnknownTarget(name) => write!(
                 f,
-                "alvo `{name}` não existe nas {} entradas do catálogo nem é um byte 0x01-0xE7",
-                keycodes::KEYCODES.len()
+                "{}",
+                t!(
+                    "editor.advanced.err_unknown_target",
+                    name = name,
+                    count = keycodes::KEYCODES.len()
+                )
             ),
             AdvancedFormError::UnrepresentableTarget(name) => write!(
                 f,
-                "o keycode `{name}` não cabe num alvo de 1 byte (combo, consumer de 16 bits ou mouse)"
+                "{}",
+                t!("editor.advanced.err_unrepresentable", name = name)
             ),
             AdvancedFormError::TargetOutOfRange {
                 field,
                 value,
                 range,
-            } => write!(f, "alvo {value:#04x} fora de {field}: {range}"),
-            AdvancedFormError::Codec(reason) => write!(f, "o codec recusou a tecla: {reason}"),
+            } => write!(
+                f,
+                "{}",
+                t!(
+                    "editor.advanced.err_target_range",
+                    value = format!("{value:#04x}"),
+                    field = field,
+                    range = range
+                )
+            ),
+            AdvancedFormError::Codec(reason) => {
+                write!(f, "{}", t!("editor.advanced.err_codec", reason = reason))
+            }
         }
     }
 }
@@ -369,23 +428,28 @@ fn parse_hex_byte(text: &str) -> Option<u8> {
 pub(crate) fn short_label(bytes: [u8; 4]) -> String {
     match AdvancedKey::decode(bytes) {
         Ok(key) => describe(&key),
-        Err(_) => format!(
-            "avançada {:02x} {:02x} {:02x} {:02x}",
-            bytes[0], bytes[1], bytes[2], bytes[3]
-        ),
+        Err(_) => t!(
+            "editor.advanced.short_fallback",
+            b0 = format!("{:02x}", bytes[0]),
+            b1 = format!("{:02x}", bytes[1]),
+            b2 = format!("{:02x}", bytes[2]),
+            b3 = format!("{:02x}", bytes[3])
+        )
+        .into_owned(),
     }
 }
 
 /// Label with the four bytes, for the editor list and the detail panel.
 pub(crate) fn full_label(bytes: [u8; 4]) -> String {
-    format!(
-        "{} (código {:02x} {:02x} {:02x} {:02x})",
-        short_label(bytes),
-        bytes[0],
-        bytes[1],
-        bytes[2],
-        bytes[3]
+    t!(
+        "editor.advanced.full_label",
+        label = short_label(bytes),
+        b0 = format!("{:02x}", bytes[0]),
+        b1 = format!("{:02x}", bytes[1]),
+        b2 = format!("{:02x}", bytes[2]),
+        b3 = format!("{:02x}", bytes[3])
     )
+    .into_owned()
 }
 
 fn describe(key: &AdvancedKey) -> String {
@@ -394,19 +458,27 @@ fn describe(key: &AdvancedKey) -> String {
             layer,
             target,
             window_ms,
-        } => format!(
-            "DKS camada {layer}, alvo {:#04x}, {window_ms} ms",
-            target.code()
-        ),
+        } => t!(
+            "editor.advanced.describe_dks",
+            layer = layer,
+            target = format!("{:#04x}", target.code()),
+            window = window_ms
+        )
+        .into_owned(),
         AdvancedKey::Mt {
             layer,
             target,
             hold_ms,
-        } => format!(
-            "MT camada {layer}, alvo {:#04x}, {hold_ms} ms",
-            target.code()
-        ),
-        AdvancedKey::Tgl { layer } => format!("TGL camada {layer}"),
+        } => t!(
+            "editor.advanced.describe_mt",
+            layer = layer,
+            target = format!("{:#04x}", target.code()),
+            hold = hold_ms
+        )
+        .into_owned(),
+        AdvancedKey::Tgl { layer } => {
+            t!("editor.advanced.describe_tgl", layer = layer).into_owned()
+        }
         AdvancedKey::FnLock => "Fn Lock".to_string(),
         AdvancedKey::RestoreKey => "Restore Key".to_string(),
         AdvancedKey::SystemKey { code } => format!("System Key {code:#04x}"),
@@ -537,6 +609,8 @@ mod tests {
 
     #[test]
     fn os_rotulos_do_slot_descrevem_o_valor_lido() {
+        // The labels are localized now; pin pt-BR (spec 18, rule 7).
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         assert_eq!(short_label([0x0B, 0x01, 0x05, 10]), "DKS camada 1, alvo 0x05, 100 ms");
         assert_eq!(short_label([0x08, 0x00, 0x04, 3]), "TGL camada 3");
         assert_eq!(short_label([0x0A, 0x0D, 0x00, 0x00]), "Fn Lock");

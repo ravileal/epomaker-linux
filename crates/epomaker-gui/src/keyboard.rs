@@ -152,11 +152,13 @@ impl CustomSub {
 /// The visible label of the two parameterised keys whose vendor term was still
 /// English in the clean screen. Every other kind keeps its existing label and
 /// `AdvancedKind::label()` remains the vendor term on the tooltip.
-fn advanced_kind_label(kind: AdvancedKind) -> &'static str {
+fn advanced_kind_label(kind: AdvancedKind) -> String {
     match kind {
-        AdvancedKind::RestoreKey => "Restaurar tecla lida",
-        AdvancedKind::Extended => "Estendido",
-        _ => kind.label(),
+        AdvancedKind::RestoreKey => {
+            t!("keyboard.advanced.restore_read_label").into_owned()
+        }
+        AdvancedKind::Extended => t!("keyboard.advanced.extended_label").into_owned(),
+        _ => kind.label_localized(),
     }
 }
 
@@ -410,13 +412,26 @@ pub(crate) fn grid_columns(_width: f32) -> usize {
 /// A cap is 44 px wide; the catalog's `Non-US # and ~` is 84 px of text and
 /// painted over its neighbour. The grid prints a short legend for that one
 /// entry and carries the full name in the hover, next to the existing action.
+// Canonical pt-BR wording of the combo hover; the grid draws
+// `keyboard.combo_hint`.
+#[allow(dead_code)]
 pub(crate) const COMBO_HINT: &str = "põe no Combo key, no rascunho da tecla selecionada";
 
 pub(crate) fn grid_cap_text<'a>(label: &'a str) -> (&'a str, Cow<'static, str>) {
     if label == "Non-US # and ~" {
-        ("Intl", Cow::Owned(format!("{label} — {COMBO_HINT}")))
+        (
+            "Intl",
+            Cow::Owned(
+                t!(
+                    "keyboard.combo_hint_full",
+                    label = label,
+                    hint = t!("keyboard.combo_hint")
+                )
+                .into_owned(),
+            ),
+        )
     } else {
-        (label, Cow::Borrowed(COMBO_HINT))
+        (label, Cow::Owned(t!("keyboard.combo_hint").into_owned()))
     }
 }
 
@@ -533,13 +548,13 @@ pub(crate) fn combo_refusal_text(error: &str, debug: bool) -> String {
         return error.to_string();
     }
     if error.contains("at most 3") || error.contains("TooMany") {
-        "o combo aceita no máximo 3 teclas".to_string()
+        t!("keyboard.combo_refusal.too_many").into_owned()
     } else if error.contains("repeats") {
-        "essa tecla já está no combo".to_string()
+        t!("keyboard.combo_refusal.repeat").into_owned()
     } else if error.contains("not a HID usage") {
-        "essa tecla não entra num combo; use uma letra, dígito ou símbolo".to_string()
+        t!("keyboard.combo_refusal.not_hid").into_owned()
     } else {
-        "escolha de 1 a 3 caracteres para o combo".to_string()
+        t!("keyboard.combo_refusal.fallback").into_owned()
     }
 }
 
@@ -623,6 +638,8 @@ impl SlotAction {
         SlotAction::NextDirty,
     ];
 
+    // Canonical pt-BR kept for the tests; the menus draw `label_localized`.
+    #[allow(dead_code)]
     pub(crate) fn label(self) -> &'static str {
         match self {
             SlotAction::Clear => "Desabilitar a tecla",
@@ -633,6 +650,30 @@ impl SlotAction {
         }
     }
 
+    /// Localized form of [`SlotAction::label`] for the menus.
+    pub(crate) fn label_localized(self) -> String {
+        match self {
+            SlotAction::Clear => t!("keyboard.action.clear").into_owned(),
+            SlotAction::Restore => t!("keyboard.action.restore").into_owned(),
+            SlotAction::Copy => t!("keyboard.action.copy").into_owned(),
+            SlotAction::Paste => t!("keyboard.action.paste").into_owned(),
+            SlotAction::NextDirty => t!("keyboard.action.next_dirty").into_owned(),
+        }
+    }
+
+    /// Localized form of [`SlotAction::hint`] for the menus.
+    pub(crate) fn hint_localized(self) -> String {
+        match self {
+            SlotAction::Clear => t!("keyboard.action_hint.clear").into_owned(),
+            SlotAction::Restore => t!("keyboard.action_hint.restore").into_owned(),
+            SlotAction::Copy => t!("keyboard.action_hint.copy").into_owned(),
+            SlotAction::Paste => t!("keyboard.action_hint.paste").into_owned(),
+            SlotAction::NextDirty => t!("keyboard.action_hint.next_dirty").into_owned(),
+        }
+    }
+
+    // Canonical pt-BR kept for the tests; the menus draw `hint_localized`.
+    #[allow(dead_code)]
     pub(crate) fn hint(self) -> &'static str {
         match self {
             SlotAction::Clear => {
@@ -722,20 +763,16 @@ pub(crate) fn knob_zones_for_pair(
     let rows = registry.capabilities_for_usb(vendor_id, product_id);
     let declares = rows.iter().any(|row| row.knob.value == Some(true));
     if !declares {
-        return Err(
-            "o registro deste modelo não declara knob (`knob` ausente ou nulo); sem zona na grade"
-                .to_string(),
-        );
+        return Err(t!("keyboard.knob.absent_reason").into_owned());
     }
     if (vendor_id, product_id) == KNOB_ZONE_USB {
         Ok(&keygrid::HE65_KNOB_ZONES)
     } else {
-        Err(format!(
-            "o modelo declara knob, mas as três zonas (girar/apertar) só estão publicadas \
-             para {vendor:04x}:{product:04x}; sem byte inventado",
-            vendor = KNOB_ZONE_USB.0,
-            product = KNOB_ZONE_USB.1
-        ))
+        Err(t!(
+            "keyboard.knob.only_pair",
+            pair = format!("{:04x}:{:04x}", KNOB_ZONE_USB.0, KNOB_ZONE_USB.1)
+        )
+        .into_owned())
     }
 }
 
@@ -745,11 +782,22 @@ pub(crate) fn knob_zones_for_pair(
 /// click the "Disable Key" button…` e `3. After disabling, the key will not be
 /// triggered and disabling can be restored to default`. Aqui a mesma instrução
 /// aparece numerada na página, apontando para os controles que esta janela tem.
+#[allow(dead_code)]
 pub(crate) const DISABLE_STEPS: [&str; 3] = [
     "1. Selecione a tecla na grade ao lado — ou um grupo, com Shift+clique ou o retângulo.",
     "2. Clique em \"Desabilitar a tecla\" e confirme: a função da tecla fica vazia no rascunho.",
     "3. Desabilitada, a tecla não dispara; \"Restaurar o valor lido\" devolve o valor que a placa devolveu.",
 ];
+
+/// Localized form of [`DISABLE_STEPS`] for the guided page; the const
+/// stays the canonical pt-BR wording the tests pin.
+pub(crate) fn disable_steps_localized() -> [String; 3] {
+    [
+        t!("keyboard.disable.step1").into_owned(),
+        t!("keyboard.disable.step2").into_owned(),
+        t!("keyboard.disable.step3").into_owned(),
+    ]
+}
 
 /// Os slots que o rascunho desabilitou: vazios agora, com função na leitura.
 ///
@@ -768,11 +816,11 @@ pub(crate) fn disabled_by_draft(layer: &LayerView) -> Vec<u8> {
 /// "Item desabilitado atual: tecla 12 (A); tecla 30 (S)" ou "nenhum".
 pub(crate) fn disabled_item_line(layer: Option<&LayerView>) -> String {
     let Some(layer) = layer else {
-        return "Item desabilitado atual: — (mapa ainda não lido)".to_string();
+        return t!("keyboard.disabled.current_none_map").into_owned();
     };
     let disabled = disabled_by_draft(layer);
     if disabled.is_empty() {
-        return "Item desabilitado atual: nenhum no rascunho".to_string();
+        return t!("keyboard.disabled.current_none").into_owned();
     }
     let names: Vec<String> = disabled
         .iter()
@@ -784,33 +832,39 @@ pub(crate) fn disabled_item_line(layer: Option<&LayerView>) -> String {
                 .copied()
                 .map(crate::usage::slot_label)
                 .unwrap_or_else(|| "—".to_string());
-            format!("tecla {slot} ({name})")
+            t!("keyboard.disabled.key_named", slot = slot, name = name).into_owned()
         })
         .collect();
     let more = if disabled.len() > 6 {
-        format!(" e mais {}", disabled.len() - 6)
+        t!("keyboard.disabled.more", count = disabled.len() - 6).into_owned()
     } else {
         String::new()
     };
-    format!("Item desabilitado atual: {}{more}", names.join("; "))
+    t!(
+        "keyboard.disabled.current",
+        names = format!("{}{more}", names.join("; "))
+    )
+    .into_owned()
 }
 
 /// "Limpar a função de 2 tecla(s): 5, 9" — o escopo exato do gesto.
 pub(crate) fn clear_scope_line(slots: &[u8]) -> String {
     if slots.is_empty() {
-        return "Limpar: nenhuma tecla no escopo — selecione uma na grade".to_string();
+        return t!("keyboard.clear.none").into_owned();
     }
     let list: Vec<String> = slots.iter().take(8).map(|slot| slot.to_string()).collect();
     let more = if slots.len() > 8 {
-        format!(" e mais {}", slots.len() - 8)
+        t!("keyboard.disabled.more", count = slots.len() - 8).into_owned()
     } else {
         String::new()
     };
-    format!(
-        "Limpar a função de {} tecla(s): {}{more}",
-        slots.len(),
-        list.join(", ")
+    t!(
+        "keyboard.clear.scope",
+        count = slots.len(),
+        list = list.join(", "),
+        more = more
     )
+    .into_owned()
 }
 
 /// Aplica uma ação do menu ao rascunho. Puro: nada aqui toca a placa.
@@ -822,22 +876,26 @@ pub(crate) fn apply_slot_action(
 ) -> SlotEffect {
     let index = slot as usize;
     if index >= layer.slots.len() {
-        return SlotEffect::Nothing(format!("tecla {slot} fora da camada"));
+        return SlotEffect::Nothing(t!("keyboard.slot.outside_layer", slot = slot).into_owned());
     }
     match action {
         SlotAction::Clear => {
             layer.slots[index] = KeySlot::None;
-            SlotEffect::Changed(format!("tecla {slot}: desabilitada no rascunho"))
+            SlotEffect::Changed(t!("keyboard.slot.disabled_draft", slot = slot).into_owned())
         }
         SlotAction::Restore => {
             let Some(original) = layer.original.get(index).copied() else {
-                return SlotEffect::Nothing(format!("tecla {slot}: sem valor lido"));
+                return SlotEffect::Nothing(t!("keyboard.slot.no_read_value", slot = slot).into_owned());
             };
             layer.slots[index] = original;
-            SlotEffect::Changed(format!(
-                "tecla {slot}: de volta a {} (nada foi enviado)",
-                crate::usage::slot_label(original)
-            ))
+            SlotEffect::Changed(
+                t!(
+                    "keyboard.slot.restored_to",
+                    slot = slot,
+                    label = crate::usage::slot_label(original)
+                )
+                .into_owned(),
+            )
         }
         SlotAction::Copy => {
             *clipboard = Some(slot);
@@ -845,16 +903,21 @@ pub(crate) fn apply_slot_action(
         }
         SlotAction::Paste => {
             let Some(source) = *clipboard else {
-                return SlotEffect::Nothing("nenhuma função copiada".to_string());
+                return SlotEffect::Nothing(t!("keyboard.slot.no_copied_function").into_owned());
             };
             let Some(value) = layer.slots.get(source as usize).copied() else {
-                return SlotEffect::Nothing(format!("tecla {source} não existe mais"));
+                return SlotEffect::Nothing(t!("keyboard.slot.source_gone", source = source).into_owned());
             };
             layer.slots[index] = value;
-            SlotEffect::Changed(format!(
-                "tecla {slot}: recebeu {} da tecla {source}",
-                crate::usage::slot_label(value)
-            ))
+            SlotEffect::Changed(
+                t!(
+                    "keyboard.slot.received_from",
+                    slot = slot,
+                    label = crate::usage::slot_label(value),
+                    source = source
+                )
+                .into_owned(),
+            )
         }
         SlotAction::NextDirty => {
             let len = layer.slots.len();
@@ -866,7 +929,7 @@ pub(crate) fn apply_slot_action(
                 });
             match next {
                 Some(candidate) => SlotEffect::Select(candidate),
-                None => SlotEffect::Nothing("nenhuma tecla alterada no rascunho".to_string()),
+                None => SlotEffect::Nothing(t!("keyboard.slot.none_changed").into_owned()),
             }
         }
     }
@@ -882,7 +945,7 @@ pub(crate) fn apply_slot_action_many(
     clipboard: &mut Option<u8>,
 ) -> SlotEffect {
     if slots.is_empty() {
-        return SlotEffect::Nothing("nenhuma tecla selecionada".to_string());
+        return SlotEffect::Nothing(t!("keyboard.slot.none_selected").into_owned());
     }
     if slots.len() == 1 {
         return apply_slot_action(layer, slots[0], action, clipboard);
@@ -898,7 +961,7 @@ pub(crate) fn apply_slot_action_many(
                     }
                 }
             }
-            SlotEffect::Changed(format!("{changed} tecla(s) desabilitada(s) no rascunho"))
+            SlotEffect::Changed(t!("keyboard.slot.many_disabled", count = changed).into_owned())
         }
         SlotAction::Restore => {
             let mut changed = 0;
@@ -914,9 +977,9 @@ pub(crate) fn apply_slot_action_many(
                     }
                 }
             }
-            SlotEffect::Changed(format!(
-                "{changed} tecla(s) de volta ao valor lido (nada foi enviado)"
-            ))
+            SlotEffect::Changed(
+                t!("keyboard.slot.many_restored", count = changed).into_owned(),
+            )
         }
         SlotAction::Copy => {
             // The clipboard holds one slot, so a group copy keeps the primary.
@@ -926,10 +989,10 @@ pub(crate) fn apply_slot_action_many(
         }
         SlotAction::Paste => {
             let Some(source) = *clipboard else {
-                return SlotEffect::Nothing("nenhuma função copiada".to_string());
+                return SlotEffect::Nothing(t!("keyboard.slot.no_copied_function").into_owned());
             };
             let Some(value) = layer.slots.get(usize::from(source)).copied() else {
-                return SlotEffect::Nothing(format!("tecla {source} não existe mais"));
+                return SlotEffect::Nothing(t!("keyboard.slot.source_gone", source = source).into_owned());
             };
             let mut changed = 0;
             for slot in slots {
@@ -941,10 +1004,15 @@ pub(crate) fn apply_slot_action_many(
                     changed += 1;
                 }
             }
-            SlotEffect::Changed(format!(
-                "{changed} tecla(s) receberam {} da tecla {source}",
-                crate::usage::slot_label(value)
-            ))
+            SlotEffect::Changed(
+                t!(
+                    "keyboard.slot.many_received",
+                    count = changed,
+                    label = crate::usage::slot_label(value),
+                    source = source
+                )
+                .into_owned(),
+            )
         }
         SlotAction::NextDirty => apply_slot_action(layer, slots[0], action, clipboard),
     }
@@ -1254,8 +1322,13 @@ impl KeyboardPage {
         self.restore_edit(previous);
         self.skip_history = true;
         Some(match slot {
-            Some(slot) => format!("desfeito: tecla {slot} volta a {label} (nada foi enviado)"),
-            None => "desfeito: nenhuma tecla estava selecionada".to_string(),
+            Some(slot) => t!(
+                "keyboard.undo.slot",
+                slot = slot,
+                label = label
+            )
+            .into_owned(),
+            None => t!("keyboard.undo.none").into_owned(),
         })
     }
 
@@ -1268,8 +1341,13 @@ impl KeyboardPage {
         self.restore_edit(next);
         self.skip_history = true;
         Some(match slot {
-            Some(slot) => format!("refeito: tecla {slot} em {label} (nada foi enviado)"),
-            None => "refeito: seleção limpa".to_string(),
+            Some(slot) => t!(
+                "keyboard.redo.slot",
+                slot = slot,
+                label = label
+            )
+            .into_owned(),
+            None => t!("keyboard.redo.none").into_owned(),
         })
     }
 }
@@ -1322,7 +1400,7 @@ impl GuiApp {
     }
     pub(crate) fn read_layer(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("device.none_selected").into_owned());
             return;
         };
         if self.is_demo() {
@@ -1333,14 +1411,12 @@ impl GuiApp {
             return;
         }
         if !board.supports_slot_write() {
-            self.note(
-                false,
-                if crate::debug::enabled() {
-                    "esta placa não expõe a coleção 0xFFFF/2; leitura recusada"
-                } else {
-                    "esta placa não expõe a camada personalizada; leitura recusada"
-                },
-            );
+            let unsupported = if crate::debug::enabled() {
+                t!("keyboard.read.unsupported_debug").into_owned()
+            } else {
+                t!("keyboard.read.unsupported").into_owned()
+            };
+            self.note(false, unsupported);
             return;
         }
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
@@ -1354,7 +1430,7 @@ impl GuiApp {
             let result = session::read_layer(vid, pid, profile).map(|bytes| (profile, bytes));
             let _ = tx.send(Msg::Layer(result));
         });
-        if let Err(error) = self.start("lendo 8 páginas do mapa de teclas", rx) {
+        if let Err(error) = self.start(t!("keyboard.job.reading_keymap").into_owned(), rx) {
             self.note(false, error);
         }
     }
@@ -1372,19 +1448,20 @@ impl GuiApp {
         self.pages.magnetic.clear();
         self.note(
             true,
-            format!(
-                "perfil {} selecionado: leia a placa para carregar a camada deste perfil",
-                profile + 1
-            ),
+            t!(
+                "keyboard.profile_selected",
+                profile = profile + 1
+            )
+            .into_owned(),
         );
     }
     pub(crate) fn open_confirm_for_slot(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("device.none_selected").into_owned());
             return;
         };
         let Some(slot) = self.pages.keyboard.selected_slot else {
-            self.note(false, "selecione uma tecla antes de escrever");
+            self.note(false, t!("keyboard.confirm.select_key_first").into_owned());
             return;
         };
         let Some(layer) = self.pages.keyboard.layer.as_ref() else {
@@ -1416,8 +1493,7 @@ impl GuiApp {
         if self.fn_slot() == Some(slot) {
             self.note(
                 false,
-                "a tecla Fn da placa não é remapeável (regra do fornecedor); \
-                 use outra tecla para uma função Fn",
+                t!("keyboard.fn_not_remappable").into_owned(),
             );
             return;
         }
@@ -1436,7 +1512,7 @@ impl GuiApp {
         if plan.is_noop() {
             self.note(
                 true,
-                format!("tecla {slot} já tem esse valor; nada a escrever"),
+                t!("keyboard.slot.already_value", slot = slot).into_owned(),
             );
             return;
         }
@@ -1449,11 +1525,12 @@ impl GuiApp {
         if plan.dry_run {
             // A dry-run is answered locally: no thread, no HID, no send.
             let outcome = frame::perform(&mut writeflow::NullIo, &plan);
-            let detail = format!(
-                "frame do perfil {} tecla {} montado",
-                plan.profile + 1,
-                plan.slot
-            );
+            let detail = t!(
+                "keyboard.slot.frame_built",
+                profile = plan.profile + 1,
+                slot = plan.slot
+            )
+            .into_owned();
             self.pages.keyboard.last_write = Some(WriteReport { plan, outcome });
             self.publish(crate::notice::Notice::simulated(
                 crate::notice::Domain::Keymap,
@@ -1489,7 +1566,7 @@ impl GuiApp {
                 session::write_slot(&for_thread).map(|outcome| (outcome, for_thread.clone()));
             let _ = tx.send(Msg::Written(result));
         });
-        if let Err(error) = self.start("enviando um frame de slot", rx) {
+        if let Err(error) = self.start(t!("keyboard.job.sending_slot").into_owned(), rx) {
             self.publish(crate::notice::Notice::io_failed(
                 crate::notice::Domain::Keymap,
                 error,
@@ -1612,25 +1689,23 @@ impl GuiApp {
         ui.horizontal(|ui| {
             ui.set_width(width);
             ui.label(
-                RichText::new(
-                    "* Selecione a tecla acima do teclado   ·   \
-                     * Combo key: máximo 3 caracteres",
-                )
+                RichText::new(t!("keyboard.header.hint").into_owned())
                 .size(theme.type_scale.small)
                 .color(p.danger),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let confirm_label = t!("common.confirm").into_owned();
+                let confirm_hint = if slot.is_none() {
+                    t!("keyboard.confirm.select_first").into_owned()
+                } else {
+                    t!("keyboard.confirm.already_value").into_owned()
+                };
                 if widgets::primary_button_enabled(
                     ui,
                     &theme,
                     can_write,
                     &confirm_label,
-                    if slot.is_none() {
-                        "selecione uma tecla antes de confirmar"
-                    } else {
-                        "a tecla já tem esse valor; escolha outro na lista"
-                    },
+                    &confirm_hint,
                 )
                 .clicked()
                 {
@@ -1655,7 +1730,7 @@ impl GuiApp {
                     if let Some(layer) = self.pages.keyboard.layer.as_mut() {
                         layer.slots = layer.original.clone();
                     }
-                    self.note(true, "alterações pendentes descartadas");
+                    self.note(true, t!("keyboard.discard_pending").into_owned());
                 }
             });
         });
@@ -1761,7 +1836,12 @@ impl GuiApp {
                         );
                     },
                 );
-                widgets::pill(ui, &theme, "não existe", PillTone::Warn);
+                widgets::pill(
+                    ui,
+                    &theme,
+                    &t!("keyboard.honest.not_exists").into_owned(),
+                    PillTone::Warn,
+                );
                 ui.add_space(6.0);
                 ui.label(
                     RichText::new(*why)
@@ -1773,9 +1853,7 @@ impl GuiApp {
         }
         ui.add_space(6.0);
         ui.label(
-            RichText::new(
-                "nada nesta página escreve na placa; os caminhos provados continuam em Teclas.",
-            )
+            RichText::new(t!("keyboard.honest.footer").into_owned())
             .size(theme.type_scale.micro)
             .color(p.text_muted),
         );
@@ -1797,7 +1875,7 @@ impl GuiApp {
             }
         }
         ui.label(
-            RichText::new("Biblioteca de esquemas")
+            RichText::new(t!("keyboard.scheme.title").into_owned())
                 .font(FontId::new(
                     theme.type_scale.heading,
                     FontFamily::Name(theme.fonts.strong.into()),
@@ -1807,31 +1885,29 @@ impl GuiApp {
         let debug = crate::debug::enabled();
         ui.label(
             RichText::new(if debug {
-                "um esquema é um preset nomeado de reprodução de macro (nome + modo + slot); \
-                 aplicar grava o slot 0x09 provado, uma tecla por vez — não existe frame que \
-                 troque os 66 slots numa passada"
+                t!("keyboard.scheme.intro_debug").into_owned()
             } else {
-                "um esquema é um preset nomeado de reprodução de macro (nome + modo + slot); \
-                 aplicar grava a ligação em uma tecla por vez"
+                t!("keyboard.scheme.intro").into_owned()
             })
             .size(theme.type_scale.small)
             .color(p.text_muted),
         );
         ui.label(
-            RichText::new(
-                "os mapas prontos QWERTY/Colemak do fornecedor não vêm no bundle: esta \
-                 biblioteca não inventa mapas — guarda presets nomeados de reprodução",
-            )
+            RichText::new(t!("keyboard.scheme.maps_note").into_owned())
             .size(theme.type_scale.micro)
             .color(p.text_faint),
         );
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("nome").small().color(p.text_muted));
+            ui.label(
+                RichText::new(t!("keyboard.scheme.name").into_owned())
+                    .small()
+                    .color(p.text_muted),
+            );
             ui.add(
                 egui::TextEdit::singleline(&mut self.pages.keyboard.scheme_name)
                     .desired_width(160.0)
-                    .hint_text("até 20 caracteres"),
+                    .hint_text(t!("keyboard.scheme.name_hint").into_owned()),
             );
             let current = match self.pages.keyboard.scheme_playback.wire() {
                 0 => "Loop",
@@ -1861,7 +1937,7 @@ impl GuiApp {
                     .range(0..=31)
                     .speed(1),
             );
-            if ui.button("Novo esquema").clicked() {
+            if ui.button(t!("keyboard.scheme.new").into_owned()).clicked() {
                 match self.pages.keyboard.schemes.create(
                     &self.pages.keyboard.scheme_name,
                     self.pages.keyboard.scheme_playback,
@@ -1874,11 +1950,11 @@ impl GuiApp {
                     Err(error) => self.pages.keyboard.scheme_error = Some(error),
                 }
             }
-            if ui.button("Salvar biblioteca").clicked() {
+            if ui.button(t!("keyboard.scheme.save_library").into_owned()).clicked() {
                 match self.pages.keyboard.schemes.save() {
                     Ok(()) => {
                         self.pages.keyboard.scheme_error = None;
-                        self.note(true, "biblioteca de esquemas salva em disco");
+                        self.note(true, t!("keyboard.scheme.saved").into_owned());
                     }
                     Err(error) => self.pages.keyboard.scheme_error = Some(error),
                 }
@@ -1891,7 +1967,11 @@ impl GuiApp {
 
         // Assignment target + the two rules.
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("atribuir a").small().color(p.text_muted));
+            ui.label(
+                RichText::new(t!("keyboard.scheme.assign_to").into_owned())
+                    .small()
+                    .color(p.text_muted),
+            );
             let selected = self.pages.keyboard.selected_slot.unwrap_or(0);
             let target = self.pages.keyboard.scheme_target;
             for candidate in [
@@ -1902,7 +1982,7 @@ impl GuiApp {
             ] {
                 let label = match candidate {
                     crate::keyscheme::SchemeTarget::Key(_) => {
-                        format!("tecla {selected}")
+                        t!("keyboard.key_at", slot = selected).into_owned()
                     }
                     other => other.label(),
                 };
@@ -1919,7 +1999,7 @@ impl GuiApp {
         let schemes = self.pages.keyboard.schemes.schemes().to_vec();
         if schemes.is_empty() {
             ui.label(
-                RichText::new("nenhum esquema salvo ainda; crie um acima")
+                RichText::new(t!("keyboard.scheme.none_saved").into_owned())
                     .small()
                     .color(p.text_muted),
             );
@@ -1937,7 +2017,7 @@ impl GuiApp {
                         .monospace()
                         .color(p.text_muted),
                 );
-                if ui.small_button("aplicar").clicked() {
+                if ui.small_button(t!("keyboard.scheme.apply").into_owned()).clicked() {
                     let target = self.pages.keyboard.scheme_target;
                     match crate::keyscheme::assign_rule(target, scheme.playback) {
                         Err(error) => self.pages.keyboard.scheme_error = Some(error),
@@ -1946,39 +2026,37 @@ impl GuiApp {
                                 self.pages.keyboard.choice = UsageCode::Advanced(bytes);
                                 self.pages.keyboard.selected_slot = Some(slot);
                                 self.pages.keyboard.scheme_error = None;
-                                self.note(
-                                    true,
-                                    if crate::debug::enabled() {
-                                        format!(
-                                            "esquema \"{}\" no rascunho da tecla {slot} \
-                                             (0x09 confirmado no Confirmar)",
-                                            scheme.name
-                                        )
-                                    } else {
-                                        format!(
-                                            "esquema \"{}\" no rascunho da tecla {slot}; \
-                                             confirme para gravar",
-                                            scheme.name
-                                        )
-                                    },
-                                );
+                                let applied = if crate::debug::enabled() {
+                                    t!(
+                                        "keyboard.scheme.applied_debug",
+                                        name = scheme.name,
+                                        slot = slot
+                                    )
+                                    .into_owned()
+                                } else {
+                                    t!(
+                                        "keyboard.scheme.applied",
+                                        name = scheme.name,
+                                        slot = slot
+                                    )
+                                    .into_owned()
+                                };
+                                self.note(true, applied);
                             }
                             (_, Err(error)) => self.pages.keyboard.scheme_error = Some(error),
                             _ => {
                                 self.pages.keyboard.scheme_error = Some(
                                     if crate::debug::enabled() {
-                                        "knob e roda não têm slot 0x09 nesta placa: o esquema \
-                                         não vira frame"
+                                        t!("keyboard.scheme.knob_wheel_debug").into_owned()
                                     } else {
-                                        "knob e roda não aceitam este esquema nesta placa"
-                                    }
-                                    .to_string(),
+                                        t!("keyboard.scheme.knob_wheel").into_owned()
+                                    },
                                 );
                             }
                         },
                     }
                 }
-                if ui.small_button("apagar").clicked() {
+                if ui.small_button(t!("keyboard.scheme.delete").into_owned()).clicked() {
                     self.pages.keyboard.schemes.remove(index);
                 }
             });
@@ -1986,10 +2064,7 @@ impl GuiApp {
         ui.add_space(6.0);
         if crate::debug::enabled() {
             ui.label(
-                RichText::new(
-                    "regras do fornecedor: o knob recusa “Press to Play” e a roda recusa \
-                     “touch_repeat” — as duas são o mesmo byte 2 e são barradas antes do frame",
-                )
+                RichText::new(t!("keyboard.scheme.vendor_rules_debug").into_owned())
                 .size(theme.type_scale.micro)
                 .color(p.text_faint),
             );
@@ -1998,25 +2073,41 @@ impl GuiApp {
     /// One assignable function row: the label the operator reads and the value
     /// the proven slot write carries. Nothing here is a new frame — every
     /// `code` is a usage/keycode the single-slot path already writes.
-    pub(crate) fn assignable_functions() -> Vec<(&'static str, &'static str, UsageCode)> {
-        let mut out: Vec<(&'static str, &'static str, UsageCode)> = Vec::new();
+    pub(crate) fn assignable_functions() -> Vec<(String, String, UsageCode)> {
+        let mut out: Vec<(String, String, UsageCode)> = Vec::new();
         for option in usage::CATALOG {
             if matches!(option.group, "Mídia" | "Navegador" | "Aplicativos") {
-                out.push((option.group, option.label, option.code));
+                out.push((
+                    usage::group_localized(option.group),
+                    usage::label_localized(option.label),
+                    option.code,
+                ));
             }
         }
         for keycode in royuan_codec::keycodes::KEYCODES.iter() {
             if keycode.category == royuan_codec::keycodes::Category::System {
-                out.push(("Sistema", keycode.name, UsageCode::Keycode(keycode)));
+                out.push((
+                    usage::group_localized("Sistema"),
+                    keycode.name.to_string(),
+                    UsageCode::Keycode(keycode),
+                ));
             }
         }
         for switch in keycode_picker::ProfileSwitch::ALL {
             if let Some(code) = switch.choice() {
-                out.push(("Perfil", switch.label(), code));
+                out.push((
+                    t!("keyboard.functions.group_profile").into_owned(),
+                    switch.label_localized(),
+                    code,
+                ));
             }
         }
         if let Some(code) = keycode_picker::fn_choice() {
-            out.push(("Camada", "tecla Fn", code));
+            out.push((
+                t!("keyboard.functions.group_layer").into_owned(),
+                t!("keyboard.functions.fn_key_name").into_owned(),
+                code,
+            ));
         }
         out
     }
@@ -2028,7 +2119,7 @@ impl GuiApp {
         let theme = self.theme;
         let p = theme.palette;
         ui.label(
-            RichText::new("Funções")
+            RichText::new(t!("keyboard.sub.functions").into_owned())
                 .font(FontId::new(
                     theme.type_scale.heading,
                     FontFamily::Name(theme.fonts.strong.into()),
@@ -2039,13 +2130,12 @@ impl GuiApp {
         let slot = self.pages.keyboard.selected_slot;
         ui.label(
             RichText::new(match slot {
-                Some(slot) => format!(
-                    "escolha uma função para a tecla {slot}: cada item abaixo já é um \
-                     valor que a escrita de uma tecla carrega; nada é enviado até o Confirmar"
-                ),
-                None => "selecione uma tecla no teclado acima e escolha uma função aqui — \
-                         escolher só troca o rascunho"
-                    .to_string(),
+                Some(slot) => t!(
+                    "keyboard.functions.intro_slot",
+                    slot = slot
+                )
+                .into_owned(),
+                None => t!("keyboard.functions.intro_none").into_owned(),
             })
             .size(theme.type_scale.small)
             .color(p.text_muted),
@@ -2054,7 +2144,7 @@ impl GuiApp {
 
         let entries = Self::assignable_functions();
         let mut picked: Option<UsageCode> = None;
-        let mut current_group = "";
+        let mut current_group = String::new();
         egui::ScrollArea::vertical()
             .id_salt("lista-funcoes")
             .max_height(320.0)
@@ -2062,10 +2152,10 @@ impl GuiApp {
             .show(ui, |ui| {
                 for (group, name, code) in &entries {
                     if *group != current_group {
-                        current_group = group;
+                        current_group.clone_from(group);
                         ui.add_space(4.0);
                         ui.label(
-                            RichText::new(*group)
+                            RichText::new(group.as_str())
                                 .size(theme.type_scale.small)
                                 .color(p.text_muted)
                                 .strong(),
@@ -2075,7 +2165,7 @@ impl GuiApp {
                     ui.horizontal(|ui| {
                         let response = ui.selectable_label(
                             selected,
-                            RichText::new(*name).size(theme.type_scale.small),
+                            RichText::new(name.as_str()).size(theme.type_scale.small),
                         );
                         if response.clicked() {
                             picked = Some(*code);
@@ -2095,22 +2185,24 @@ impl GuiApp {
             self.pages.keyboard.choice = code;
             self.note(
                 true,
-                format!(
-                    "{} no rascunho{}; confirme para gravar",
-                    usage::slot_label(code.to_slot()),
-                    match slot {
-                        Some(slot) => format!(" da tecla {slot}"),
+                t!(
+                    "keyboard.functions.picked",
+                    label = usage::slot_label(code.to_slot()),
+                    suffix = match slot {
+                        Some(slot) => t!(
+                            "keyboard.functions.picked_suffix",
+                            slot = slot
+                        )
+                        .into_owned(),
                         None => String::new(),
                     }
-                ),
+                )
+                .into_owned(),
             );
         }
         ui.add_space(6.0);
         ui.label(
-            RichText::new(
-                "a camada Fn tem tela própria (aba Fn) e as macros ficam na aba Macro: \
-                 nenhum dos dois é um valor de tecla",
-            )
+            RichText::new(t!("keyboard.functions.fn_macro_note").into_owned())
             .size(theme.type_scale.micro)
             .color(p.text_faint),
         );
@@ -2123,7 +2215,7 @@ impl GuiApp {
         let theme = self.theme;
         let p = theme.palette;
         ui.label(
-            RichText::new("Desabilitar tecla")
+            RichText::new(t!("keyboard.sub.disable_key").into_owned())
                 .font(FontId::new(
                     theme.type_scale.heading,
                     FontFamily::Name(theme.fonts.strong.into()),
@@ -2133,10 +2225,7 @@ impl GuiApp {
         .on_hover_text("Disable Key");
         ui.add_space(2.0);
         ui.label(
-            RichText::new(
-                "desabilite a tecla selecionada (ou o grupo): ela deixa de disparar, e \
-                 Restaurar o valor lido a devolve ao que a placa publicou",
-            )
+            RichText::new(t!("keyboard.disable.intro").into_owned())
             .size(theme.type_scale.small)
             .color(p.text_muted),
         );
@@ -2152,7 +2241,7 @@ impl GuiApp {
         let mut arm = false;
         let mut confirm = false;
         let mut cancel = false;
-        for step in DISABLE_STEPS {
+        for step in &disable_steps_localized() {
             ui.label(
                 RichText::new(step)
                     .size(theme.type_scale.small)
@@ -2174,28 +2263,29 @@ impl GuiApp {
         ui.add_space(6.0);
         if self.pages.keyboard.disable_armed {
             ui.label(
-                RichText::new(format!(
-                    "confirmar: limpar a função de {} tecla(s) no rascunho?",
-                    scope.len()
-                ))
+                RichText::new(
+                    t!(
+                        "keyboard.disable.confirm_question",
+                        count = scope.len()
+                    )
+                    .into_owned(),
+                )
                 .size(theme.type_scale.small)
                 .color(p.danger),
             );
             ui.horizontal(|ui| {
-                if ui.button("Confirmar limpeza").clicked() {
+                if ui.button(t!("keyboard.disable.confirm_clean").into_owned()).clicked() {
                     confirm = true;
                 }
-                if ui.button("Cancelar").clicked() {
+                if ui.button(t!("common.cancel").into_owned()).clicked() {
                     cancel = true;
                 }
             });
         } else {
             let can_arm = !scope.is_empty() && self.pages.keyboard.layer.is_some();
             if ui
-                .add_enabled(can_arm, egui::Button::new("Desabilitar a tecla"))
-                .on_disabled_hover_text(
-                    "selecione uma tecla na grade; o mapa também precisa estar lido",
-                )
+                .add_enabled(can_arm, egui::Button::new(t!("keyboard.action.clear").into_owned()))
+                .on_disabled_hover_text(t!("keyboard.disable.need_selection").into_owned())
                 .clicked()
             {
                 arm = true;
@@ -2203,10 +2293,7 @@ impl GuiApp {
         }
         ui.add_space(6.0);
         ui.label(
-            RichText::new(
-                "nada é enviado aqui: a limpeza fica no rascunho e a escrita continua \
-                 no Confirmar, uma tecla por vez",
-            )
+            RichText::new(t!("keyboard.disable.footer").into_owned())
             .size(theme.type_scale.micro)
             .color(p.text_faint),
         );
@@ -2215,7 +2302,7 @@ impl GuiApp {
         }
         if cancel {
             self.pages.keyboard.disable_armed = false;
-            self.note(true, "limpeza cancelada: nenhuma tecla foi alterada");
+            self.note(true, t!("keyboard.disable.cancelled_note").into_owned());
         }
         if confirm {
             self.pages.keyboard.disable_armed = false;
@@ -2228,7 +2315,7 @@ impl GuiApp {
                     SlotEffect::Changed(text) => self.note(true, text),
                     SlotEffect::Nothing(text) => self.note(false, text),
                     SlotEffect::Copied(slot) => {
-                        self.note(true, format!("tecla {slot} copiada"))
+                        self.note(true, t!("keyboard.slot.copied_short", slot = slot).into_owned())
                     }
                     SlotEffect::Select(slot) => self.select_slot(slot),
                 }
@@ -2263,15 +2350,36 @@ impl GuiApp {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let title = match slot {
-                        Some(slot) if selection_len > 1 => format!(
-                            "{selection_len} teclas selecionadas  ·  cursor na tecla {slot}{}",
-                            geo.map(|g| format!(" ({})", g.name)).unwrap_or_default()
-                        ),
-                        Some(slot) => format!(
-                            "Tecla {slot}{}",
-                            geo.map(|g| format!("  ·  {}", g.name)).unwrap_or_default()
-                        ),
-                        None => "Nenhuma tecla selecionada".to_string(),
+                        Some(slot) if selection_len > 1 => t!(
+                            "keyboard.slot.title_group",
+                            count = selection_len,
+                            slot = slot,
+                            suffix = geo
+                                .map(|g| {
+                                    t!(
+                                        "keyboard.slot.title_suffix_paren",
+                                        name = g.name
+                                    )
+                                    .into_owned()
+                                })
+                                .unwrap_or_default()
+                        )
+                        .into_owned(),
+                        Some(slot) => t!(
+                            "keyboard.slot.title_one",
+                            slot = slot,
+                            suffix = geo
+                                .map(|g| {
+                                    t!(
+                                        "keyboard.slot.title_suffix_geo",
+                                        name = g.name
+                                    )
+                                    .into_owned()
+                                })
+                                .unwrap_or_default()
+                        )
+                        .into_owned(),
+                        None => t!("keyboard.slot.title_none").into_owned(),
                     };
                     ui.label(
                         RichText::new(title)
@@ -2281,13 +2389,18 @@ impl GuiApp {
                     );
                     ui.label(
                         RichText::new(if crate::debug::enabled() {
-                            format!(
-                                "atual {} · {}",
-                                usage::slot_label(current),
-                                frame::hex(&before)
+                            t!(
+                                "keyboard.slot.current_debug",
+                                label = usage::slot_label(current),
+                                hex = frame::hex(&before)
                             )
+                            .into_owned()
                         } else {
-                            format!("atual {}", usage::slot_label(current))
+                            t!(
+                                "keyboard.slot.current",
+                                label = usage::slot_label(current)
+                            )
+                            .into_owned()
                         })
                         .monospace()
                         .size(theme.type_scale.small)
@@ -2295,7 +2408,7 @@ impl GuiApp {
                     );
                     ui.separator();
                     ui.label(
-                        RichText::new("Nova tecla")
+                        RichText::new(t!("keyboard.slot.new_key").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
@@ -2312,7 +2425,7 @@ impl GuiApp {
                         .show_ui(ui, |ui| {
                             for group in usage::groups() {
                                 ui.label(
-                                    RichText::new(group)
+                                    RichText::new(usage::group_localized(group))
                                         .size(theme.type_scale.small)
                                         .color(p.text_muted),
                                 );
@@ -2320,7 +2433,7 @@ impl GuiApp {
                                     ui.selectable_value(
                                         &mut self.pages.keyboard.choice,
                                         option.code,
-                                        option.label,
+                                        usage::label_localized(option.label),
                                     );
                                 }
                                 ui.separator();
@@ -2328,13 +2441,13 @@ impl GuiApp {
                         });
                     ui.separator();
                     ui.label(
-                        RichText::new("código da tecla")
+                        RichText::new(t!("keyboard.slot.keycode_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     let response = ui.add(
                         egui::TextEdit::singleline(&mut self.pages.keyboard.keycode_input)
-                            .hint_text("ex.: 3a")
+                            .hint_text(t!("keyboard.slot.keycode_hint").into_owned())
                             .desired_width(74.0),
                     );
                     if response.changed() {
@@ -2350,7 +2463,7 @@ impl GuiApp {
                     let escape = ui.input(|input| input.key_pressed(egui::Key::Escape));
                     match inline_key(response.lost_focus(), response.has_focus(), enter, escape) {
                         Some(InlineKey::Confirm) => {
-                            self.note(true, "Enter no campo do código da tecla: mesma ação do Confirmar");
+                            self.note(true, t!("keyboard.slot.enter_note").into_owned());
                             self.open_confirm_for_slot();
                         }
                         Some(InlineKey::Cancel) => {
@@ -2364,7 +2477,7 @@ impl GuiApp {
                             response.surrender_focus();
                             self.note(
                                 true,
-                                "Escape cancelou a edição do campo: a tecla voltou ao valor do rascunho",
+                                t!("keyboard.slot.escape_note").into_owned(),
                             );
                         }
                         None => {}
@@ -2374,10 +2487,15 @@ impl GuiApp {
                     // grupo inteiro; continua sendo rascunho.
                     if selection_len > 1
                         && ui
-                            .button(format!("Aplicar às {selection_len} selecionadas"))
+                            .button(
+                                t!(
+                                    "keyboard.selection.apply_to_counted",
+                                    count = selection_len
+                                )
+                                .into_owned(),
+                            )
                             .on_hover_text(
-                                "coloca a nova tecla em todas as selecionadas no rascunho; a \
-                                 escrita continua no Confirmar, tecla por tecla",
+                                t!("keyboard.selection.apply_hover").into_owned(),
                             )
                             .clicked()
                     {
@@ -2393,11 +2511,18 @@ impl GuiApp {
                     ui.menu_button("⋯", |ui| {
                         ui.label(
                             RichText::new(match slot {
-                                Some(slot) if selection_len > 1 => {
-                                    format!("{selection_len} teclas · cursor na tecla {slot}")
-                                }
-                                Some(slot) => format!("tecla {slot} · ações"),
-                                None => "nenhuma tecla selecionada".to_string(),
+                                Some(slot) if selection_len > 1 => t!(
+                                    "keyboard.slot.menu_group",
+                                    count = selection_len,
+                                    slot = slot
+                                )
+                                .into_owned(),
+                                Some(slot) => t!(
+                                    "keyboard.slot.menu_one",
+                                    slot = slot
+                                )
+                                .into_owned(),
+                                None => t!("keyboard.slot.none_selected").into_owned(),
                             })
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
@@ -2407,22 +2532,22 @@ impl GuiApp {
                             let enabled =
                                 action.enabled(self.pages.keyboard.layer.as_ref(), slot, clipboard);
                             let response = ui
-                                .add_enabled(enabled, egui::Button::new(action.label()))
-                                .on_hover_text(action.hint());
+                                .add_enabled(enabled, egui::Button::new(action.label_localized()))
+                                .on_hover_text(action.hint_localized());
                             if response.clicked() {
                                 picked = Some(action);
                                 ui.close_menu();
                             }
                         }
                         ui.separator();
-                        if ui.button("Selecionar todas").clicked() {
+                        if ui.button(t!("keyboard.selection.select_all").into_owned()).clicked() {
                             select_all = true;
                             ui.close_menu();
                         }
                         if ui
                             .add_enabled(
                                 !self.pages.keyboard.selection.is_empty(),
-                                egui::Button::new("Cancelar seleção"),
+                                egui::Button::new(t!("keyboard.selection.cancel").into_owned()),
                             )
                             .clicked()
                         {
@@ -2431,7 +2556,7 @@ impl GuiApp {
                         }
                     })
                     .response
-                    .on_hover_text("menu do slot: desabilitar, restaurar, copiar/colar, próxima alterada");
+                    .on_hover_text(t!("keyboard.slot.menu_hover").into_owned());
                     if let Some(action) = picked {
                         let mut slots: Vec<u8> = self.pages.keyboard.selection.slots().collect();
                         if slots.is_empty() {
@@ -2445,7 +2570,7 @@ impl GuiApp {
                                 SlotEffect::Changed(text) => self.note(true, text),
                                 SlotEffect::Copied(slot) => self.note(
                                     true,
-                                    format!("tecla {slot} copiada; escolha a tecla de destino e use Colar"),
+                                    t!("keyboard.slot.copied_choose", slot = slot).into_owned(),
                                 ),
                                 SlotEffect::Select(slot) => self.select_slot(slot),
                                 SlotEffect::Nothing(text) => self.note(false, text),
@@ -2456,23 +2581,23 @@ impl GuiApp {
                         let count = self.select_all_slots();
                         self.note(
                             true,
-                            format!("{count} tecla(s) selecionadas; os ajustes valem para o grupo"),
+                            t!(
+                                "keyboard.selection.selected_count_note",
+                                count = count
+                            )
+                            .into_owned(),
                         );
                     }
                     if clear_selection {
                         self.clear_selection();
-                        self.note(true, "seleção cancelada; nenhuma tecla está selecionada");
+                        self.note(true, t!("keyboard.selection.cancelled_note").into_owned());
                     }
                 });
 
                 if UsageCode::from_slot(current).is_none() && slot.is_some() {
                     ui.add_space(4.0);
                     ui.label(
-                        RichText::new(
-                            "este slot guarda um valor que o editor não produz (macro, \
-                             combo, mouse ou código cru sem nome no catálogo); escolher uma \
-                             tecla abaixo o substitui.",
-                        )
+                        RichText::new(t!("keyboard.slot.unsupported_note").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.warn),
                     );
@@ -2686,7 +2811,7 @@ impl GuiApp {
                                 .strong(),
                         );
                         ui.label(
-                            RichText::new(format!("{} de 3 caracteres", kb.combo.len()))
+                            RichText::new(t!("keyboard.combo.count_of_3", count = kb.combo.len()).into_owned())
                                 .size(theme.type_scale.small)
                                 .color(p.text_muted),
                         );
@@ -2696,7 +2821,7 @@ impl GuiApp {
                             let name = usage::slot_label(KeySlot::Hid { usage: *key });
                             if ui
                                 .button(format!("{name}  ✕"))
-                                .on_hover_text("tirar do combo")
+                                .on_hover_text(t!("keyboard.combo.remove_hover").into_owned())
                                 .clicked()
                             {
                                 remove = Some(*key);
@@ -2706,7 +2831,7 @@ impl GuiApp {
                             kb.combo.remove(usage);
                         }
                         if ui
-                            .add_enabled(!kb.combo.is_empty(), egui::Button::new("limpar"))
+                            .add_enabled(!kb.combo.is_empty(), egui::Button::new(t!("keyboard.combo.clear").into_owned()))
                             .clicked()
                         {
                             kb.combo.clear();
@@ -2737,9 +2862,9 @@ impl GuiApp {
                                     choice,
                                     crate::combo_editor::ComboChoice::Single(_)
                                 ) {
-                                    "Usar como tecla simples"
+                                    t!("keyboard.combo.use_single").into_owned()
                                 } else {
-                                    "Usar combo nesta tecla"
+                                    t!("keyboard.combo.use_combo").into_owned()
                                 };
                                 if ui.button(button).clicked() {
                                     kb.choice = match choice {
@@ -2757,20 +2882,23 @@ impl GuiApp {
                                 if kb.combo.is_empty() {
                                     ui.label(
                                         RichText::new(
-                                            "escolha até 3 caracteres na grade abaixo",
+                                            t!("keyboard.combo.choose_hint").into_owned(),
                                         )
                                         .size(theme.type_scale.small)
                                         .color(p.text_faint),
                                     );
                                 } else {
                                     ui.label(
-                                        RichText::new(format!(
-                                            "combo recusado: {}",
-                                            combo_refusal_text(
-                                                &refusal.to_string(),
-                                                crate::debug::enabled()
+                                        RichText::new(
+                                            t!(
+                                                "keyboard.combo.refused",
+                                                reason = combo_refusal_text(
+                                                    &refusal.to_string(),
+                                                    crate::debug::enabled()
+                                                )
                                             )
-                                        ))
+                                            .into_owned(),
+                                        )
                                         .size(theme.type_scale.small)
                                         .color(p.warn),
                                     );
@@ -2796,15 +2924,13 @@ impl GuiApp {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             ui.label(
-                RichText::new("Caracteres básicos")
+                RichText::new(t!("keyboard.chars.basic_title").into_owned())
                     .size(theme.type_scale.body)
                     .color(p.text)
                     .strong(),
             );
             ui.label(
-                RichText::new(
-                    "clique num caractere para pôr no Combo key; com um só, vira tecla simples",
-                )
+                RichText::new(t!("keyboard.chars.basic_hint").into_owned())
                 .size(theme.type_scale.small)
                 .color(p.text_muted),
             );
@@ -2881,7 +3007,7 @@ impl GuiApp {
         // ff33264d.js): navigation, modifiers, arrows, F1–F24 and the numpad.
         // It is the same catalog, grouped, not a list of invented characters.
         egui::CollapsingHeader::new(
-            RichText::new("Caracteres estendidos")
+            RichText::new(t!("keyboard.chars.extended_title").into_owned())
                 .font(FontId::new(
                     theme.type_scale.heading,
                     FontFamily::Name(theme.fonts.strong.into()),
@@ -2892,10 +3018,7 @@ impl GuiApp {
         .default_open(false)
         .show(ui, |ui| {
             ui.label(
-                RichText::new(
-                    "navegação, modificadores, setas, F1–F24 e teclado numérico — o \
-                     conjunto estendido do fornecedor",
-                )
+                RichText::new(t!("keyboard.chars.extended_hint").into_owned())
                 .size(theme.type_scale.small)
                 .color(p.text_muted),
             );
@@ -2908,10 +3031,11 @@ impl GuiApp {
                     let mut column = 0;
                     for group in usage::EXTENDED_GROUPS {
                         for option in usage::extended_options().filter(|o| o.group == group) {
+                            let option_text = usage::label_localized(option.label);
                             if widgets::keycap(
                                 ui,
                                 &theme,
-                                option.label,
+                                &option_text,
                                 self.pages.keyboard.choice == option.code,
                             )
                             .clicked()
@@ -2943,12 +3067,9 @@ impl GuiApp {
         let kb = &mut self.pages.keyboard;
         ui.label(
             RichText::new(if crate::debug::enabled() {
-                "teclas parametrizadas do firmware: camada 0-3, alvo de 1 byte do \
-                 catálogo e janela de tempo. A prévia mostra os 4 bytes e o frame; \
-                 escolher aqui só troca o rascunho, como qualquer keycode."
+                t!("keyboard.advanced.intro_debug").into_owned()
             } else {
-                "teclas parametrizadas do firmware: camada 0-3, alvo no catálogo e janela \
-                 de tempo; escolher aqui só troca o rascunho, como qualquer tecla."
+                t!("keyboard.advanced.intro").into_owned()
             })
             .size(theme.type_scale.small)
             .color(p.text_muted),
@@ -2961,12 +3082,12 @@ impl GuiApp {
                     .on_hover_text(option.label());
             }
         });
-        let hint = kb.advanced.kind.target_hint();
+        let hint = kb.advanced.kind.target_hint_localized();
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             if kind.needs_layer() {
                 ui.label(
-                    RichText::new("camada (0-3)")
+                    RichText::new(t!("editor.advanced.layer_label").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                 );
@@ -2978,7 +3099,7 @@ impl GuiApp {
             }
             if kind.needs_target() {
                 ui.label(
-                    RichText::new("alvo (keycode do catálogo)")
+                    RichText::new(t!("editor.advanced.target_label").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                 );
@@ -2990,7 +3111,7 @@ impl GuiApp {
             }
             if kind.needs_time() {
                 ui.label(
-                    RichText::new("tempo (10-1000 ms, passo 10)")
+                    RichText::new(t!("editor.advanced.time_label").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                 );
@@ -3025,10 +3146,7 @@ impl GuiApp {
                 }
                 if slot.is_none() {
                     ui.label(
-                        RichText::new(
-                            "nenhuma tecla selecionada: a prévia usa a tecla 0, mas \
-                             nada entra no rascunho até escolher uma",
-                        )
+                        RichText::new(t!("keyboard.advanced.no_slot_preview").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.warn),
                     );
@@ -3048,12 +3166,10 @@ impl GuiApp {
                 .add_enabled(
                     can_use,
                     egui::Button::new(
-                        RichText::new("Usar tecla avançada").size(theme.type_scale.button),
+                        RichText::new(t!("keyboard.advanced.use_button").into_owned()).size(theme.type_scale.button),
                     ),
                 )
-                .on_hover_text(
-                    "põe os 4 bytes no rascunho da tecla selecionada; o Confirmar decide o envio",
-                )
+                .on_hover_text(t!("keyboard.advanced.use_hover").into_owned())
                 .clicked()
             {
                 if let Ok(bytes) = kb.advanced.accept() {
@@ -3081,7 +3197,23 @@ impl GuiApp {
         let theme = self.theme;
         let p = theme.palette;
         ui.label(
-            RichText::new("Teclas fora do bloco")
+            RichText::new(t!("keyboard.outside.title").into_owned())
+                .font(FontId::new(
+                    theme.type_scale.heading,
+                    FontFamily::Name(theme.fonts.strong.into()),
+                ))
+                .color(p.text),
+        );
+        ui.label(
+            RichText::new(t!("keyboard.outside.hint").into_owned())
+            .size(theme.type_scale.small)
+            .color(p.text_muted),
+        );
+        ui.add_space(6.0);
+        self.media_cluster(ui);
+        ui.add_space(10.0);
+        ui.label(
+            RichText::new(t!("keyboard.matrix.title").into_owned())
                 .font(FontId::new(
                     theme.type_scale.heading,
                     FontFamily::Name(theme.fonts.strong.into()),
@@ -3090,27 +3222,12 @@ impl GuiApp {
         );
         ui.label(
             RichText::new(
-                "três teclas que o firmware endereça mas o bloco de layout 65% não desenha",
+                t!(
+                    "keyboard.matrix.hint",
+                    count = layout::unmapped_slots().len()
+                )
+                .into_owned(),
             )
-            .size(theme.type_scale.small)
-            .color(p.text_muted),
-        );
-        ui.add_space(6.0);
-        self.media_cluster(ui);
-        ui.add_space(10.0);
-        ui.label(
-            RichText::new("Matriz")
-                .font(FontId::new(
-                    theme.type_scale.heading,
-                    FontFamily::Name(theme.fonts.strong.into()),
-                ))
-                .color(p.text),
-        );
-        ui.label(
-            RichText::new(format!(
-                "{} slots sem tecla física; clicar seleciona igual",
-                layout::unmapped_slots().len()
-            ))
             .size(theme.type_scale.small)
             .color(p.text_muted),
         );
@@ -3148,24 +3265,27 @@ impl GuiApp {
         let (source, profile) = match &self.pages.keyboard.layer {
             Some(layer) => (
                 match layer.source {
-                    Source::Device => "lido da placa (HID)",
+                    Source::Device => t!("keyboard.other.source_device").into_owned(),
                     Source::Capture => {
                         if self.debug {
-                            "captura real embutida"
+                            t!("keyboard.other.source_capture_debug").into_owned()
                         } else {
-                            "exemplo local embutido"
+                            t!("keyboard.other.source_example").into_owned()
                         }
                     }
                 },
                 profile_label(Some(layer.profile)),
             ),
-            None => ("nenhuma leitura nesta sessão", profile_label(None)),
+            None => (
+                t!("keyboard.other.source_none").into_owned(),
+                profile_label(None),
+            ),
         };
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(300.0);
                 ui.label(
-                    RichText::new("Origem da grade")
+                    RichText::new(t!("keyboard.other.grid_origin").into_owned())
                         .font(FontId::new(
                             theme.type_scale.heading,
                             FontFamily::Name(theme.fonts.strong.into()),
@@ -3174,10 +3294,10 @@ impl GuiApp {
                 );
                 ui.add_space(4.0);
                 for (key, value) in [
-                    ("Fonte", source.to_string()),
-                    ("Perfil", profile.clone()),
+                    (t!("keyboard.other.source_label").into_owned(), source.clone()),
+                    (t!("keyboard.profile").into_owned(), profile.clone()),
                     (
-                        "Alterações pendentes",
+                        t!("keyboard.other.pending_changes").into_owned(),
                         if self
                             .pages
                             .keyboard
@@ -3186,16 +3306,16 @@ impl GuiApp {
                             .map(|l| l.dirty())
                             .unwrap_or(false)
                         {
-                            "sim".to_string()
+                            t!("keyboard.other.yes").into_owned()
                         } else {
-                            "não".to_string()
+                            t!("keyboard.other.no").into_owned()
                         },
                     ),
-                    ("dry-run", sim(self.dry_run).to_string()),
+                    ("dry-run".to_string(), sim(self.dry_run).to_string()),
                 ] {
                     ui.horizontal(|ui| {
                         ui.label(
-                            RichText::new(key)
+                            RichText::new(key.as_str())
                                 .size(theme.type_scale.small)
                                 .color(p.text_muted),
                         );
@@ -3210,7 +3330,7 @@ impl GuiApp {
             ui.add_space(theme.spacing.lg);
             ui.vertical(|ui| {
                 ui.label(
-                    RichText::new("Última escrita")
+                    RichText::new(t!("keyboard.other.last_write_title").into_owned())
                         .font(FontId::new(
                             theme.type_scale.heading,
                             FontFamily::Name(theme.fonts.strong.into()),
@@ -3227,33 +3347,41 @@ impl GuiApp {
         let p = theme.palette;
         let Some(report) = self.pages.keyboard.last_write.clone() else {
             ui.label(
-                RichText::new("nenhuma escrita nesta sessão")
+                RichText::new(t!("keyboard.write.none").into_owned())
                     .small()
                     .color(p.text_muted),
             );
             return;
         };
         let plan = &report.plan;
-        ui.label(RichText::new("última escrita").small().color(p.text_muted));
         ui.label(
-            RichText::new(format!(
-                "tecla {} · perfil {} · {}",
-                plan.slot,
-                plan.profile + 1,
-                plan.model
-            ))
+            RichText::new(t!("keyboard.write.last_label").into_owned())
+                .small()
+                .color(p.text_muted),
+        );
+        ui.label(
+            RichText::new(
+                t!(
+                    "keyboard.write.slot_line",
+                    slot = plan.slot,
+                    profile = plan.profile + 1,
+                    model = plan.model
+                )
+                .into_owned(),
+            )
             .small(),
         );
         let read_line = match &report.outcome.verdict {
-            Verdict::Simulated => "lido   — (dry-run não lê)".to_string(),
-            _ => format!(
-                "lido   {}",
-                report
+            Verdict::Simulated => t!("keyboard.write.read_dry").into_owned(),
+            _ => t!(
+                "keyboard.write.read_prefix",
+                hex = report
                     .outcome
                     .read_back
                     .map(|value| frame::hex(&value))
                     .unwrap_or_else(|| "—".to_string())
-            ),
+            )
+            .into_owned(),
         };
         if crate::debug::enabled() {
             ui.label(
@@ -3268,11 +3396,13 @@ impl GuiApp {
         }
         match &report.outcome.verdict {
             Verdict::Landed => {
-                ui.label(RichText::new("read-back confere: o firmware aceitou").color(p.ok));
+                ui.label(
+                    RichText::new(t!("keyboard.write.landed").into_owned()).color(p.ok),
+                );
             }
             Verdict::Simulated => {
                 ui.label(
-                    RichText::new("dry-run: nada foi enviado; este é o frame que sairia")
+                    RichText::new(t!("keyboard.write.simulated").into_owned())
                         .color(p.accent_text),
                 );
                 if crate::debug::enabled() {
@@ -3283,7 +3413,7 @@ impl GuiApp {
                 let expected = &mismatch.expected;
                 let got = &mismatch.got;
                 ui.label(
-                    RichText::new("A leitura de volta não confere")
+                    RichText::new(t!("keyboard.write.mismatch_title").into_owned())
                         .strong()
                         .color(p.danger),
                 );
@@ -3298,7 +3428,7 @@ impl GuiApp {
                         .small(),
                     );
                 }
-                if ui.button("Restaurar o valor original…").clicked() {
+                if ui.button(t!("keyboard.write.restore_original").into_owned()).clicked() {
                     let restore = plan.reversed();
                     self.confirm = Some(Confirmed::new(
                         ConfirmAction::Slot(restore.clone()),
@@ -3307,10 +3437,15 @@ impl GuiApp {
                 }
             }
             Verdict::Canceled => {
-                ui.label(RichText::new("cancelado; nada foi confirmado").color(p.warn));
+                ui.label(
+                    RichText::new(t!("keyboard.write.cancelled").into_owned()).color(p.warn),
+                );
             }
             Verdict::Failed(error) => {
-                ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
+                ui.label(
+                    RichText::new(t!("keyboard.write.failed", error = error).into_owned())
+                        .color(p.danger),
+                );
             }
         }
     }
@@ -3528,12 +3663,10 @@ impl GuiApp {
                                             )),
                                         )
                                         .on_disabled_hover_text(
-                                            "selecione uma tecla: Reset Key devolve o valor que a \
-                                             placa leu",
+                                            t!("keyboard.rail.reset_hover_disabled").into_owned(),
                                         )
                                         .on_hover_text(
-                                            "Reset Key: devolve a tecla (ou o grupo) ao valor lido; \
-                                             nada é enviado até o Confirmar",
+                                            t!("keyboard.rail.reset_hover").into_owned(),
                                         )
                                         .clicked()
                                     {
@@ -3558,7 +3691,7 @@ impl GuiApp {
                                             .fill(p.accent_soft)
                                             .stroke(Stroke::new(1.0_f32, p.accent)),
                                         )
-                                        .on_hover_text("abre a calibração de curso (travel, lift e RT)")
+                                        .on_hover_text(t!("keyboard.rail.calibration_hover").into_owned())
                                         .clicked()
                                     {
                                         want_calibration = true;
@@ -3572,10 +3705,9 @@ impl GuiApp {
                                         read_button_enabled(self.is_demo(), self.job.is_some());
                                     let cell = ((rail_inner - 8.0) / 3.0).max(0.0);
                                     let read_reason = if self.is_demo() {
-                                        "modo demonstração: a grade já é o exemplo embutido; \
-                                         sem a placa conectada não há o que ler"
+                                        t!("keyboard.rail.read_reason_demo").into_owned()
                                     } else {
-                                        "uma leitura já está em andamento"
+                                        t!("keyboard.rail.read_reason_busy").into_owned()
                                     };
                                     ui.horizontal(|ui| {
                                         // Three short buttons share the rail's
@@ -3594,7 +3726,7 @@ impl GuiApp {
                                             read_enabled,
                                             cell,
                                             &read_board,
-                                            read_reason,
+                                            &read_reason,
                                         ) {
                                             want_read = true;
                                         }
@@ -3604,8 +3736,7 @@ impl GuiApp {
                                             read_enabled,
                                             cell,
                                             &read_custom,
-                                            "a leitura da camada Custom é a mesma do keymap: o \
-                                             transporte não devolve outro bloco",
+                                            &t!("keyboard.rail.read_custom_hover").into_owned(),
                                         ) {
                                             want_custom = true;
                                         }
@@ -3615,8 +3746,7 @@ impl GuiApp {
                                             true,
                                             cell,
                                             &read_example,
-                                            "troca a placa pela captura real embutida e liga o \
-                                             dry-run; pede confirmação antes de trocar",
+                                            &t!("keyboard.rail.read_example_hover").into_owned(),
                                         ) {
                                             want_capture = true;
                                         }
@@ -3698,11 +3828,11 @@ impl GuiApp {
                 self.pages.keyboard.slot_clipboard = clipboard;
                 match effect {
                     SlotEffect::Changed(text) => {
-                        self.note(true, format!("Restaurar tecla: {text}"))
+                        self.note(true, t!("keyboard.reset_note_prefix", text = text).into_owned())
                     }
                     SlotEffect::Nothing(text) => self.note(false, text),
                     SlotEffect::Copied(slot) => {
-                        self.note(true, format!("tecla {slot} copiada"))
+                        self.note(true, t!("keyboard.slot.copied_short", slot = slot).into_owned())
                     }
                     SlotEffect::Select(slot) => self.select_slot(slot),
                 }
@@ -3730,20 +3860,14 @@ impl GuiApp {
             ui,
             &theme,
             &mut self.pages.keyboard.switch_tint,
-            "colorir por switch",
+            &t!("keyboard.switch.color_by").into_owned(),
         )
-        .on_hover_text(
-            "pinta uma faixa na tecla com o tipo que o registro do modelo declara; \
-             desligado, a grade volta a ser neutra",
-        );
+        .on_hover_text(t!("keyboard.switch.color_hover").into_owned());
         let catalog = self.switch_catalog().cloned();
         match catalog {
             None => {
                 ui.label(
-                    RichText::new(
-                        "o registro deste modelo não declara tipo de switch \
-                         (switchTypes ausente): grade neutra, nenhum tipo inventado",
-                    )
+                    RichText::new(t!("keyboard.switch.none_declared").into_owned())
                     .size(theme.type_scale.micro)
                     .color(p.text_muted),
                 );
@@ -3791,20 +3915,20 @@ impl GuiApp {
                 match switch_type::tint_for(&catalog, choice) {
                     Some(kind) => {
                         ui.label(
-                            RichText::new(format!(
-                                "faixa {}: declaração do registro, não leitura por tecla",
-                                kind.label()
-                            ))
+                            RichText::new(
+                                t!(
+                                    "keyboard.switch.strip_line",
+                                    kind = kind.label()
+                                )
+                                .into_owned(),
+                            )
                             .size(theme.type_scale.micro)
                             .color(kind.color()),
                         );
                     }
                     None => {
                         ui.label(
-                            RichText::new(
-                                "sem tipo único no registro: a grade fica neutra até você \
-                                 escolher um dos tipos acima",
-                            )
+                            RichText::new(t!("keyboard.switch.no_single_type").into_owned())
                             .size(theme.type_scale.micro)
                             .color(p.text_faint),
                         );
@@ -4103,7 +4227,7 @@ impl GuiApp {
         let knob_zones = self
             .board()
             .map(|board| knob_zones_for_pair(board.vendor_id, board.product_id))
-            .unwrap_or_else(|| Err("nenhuma placa selecionada: sem zonas de knob".to_string()));
+            .unwrap_or_else(|| Err(t!("keyboard.knob.no_board_zones").into_owned()));
         let pad = theme.spacing.md;
         let layout = self.pages.keyboard.layout();
         let base = Metrics::for_canvas(width, layout.width);
@@ -4285,20 +4409,34 @@ impl GuiApp {
                 let in_selection = self.pages.keyboard.selection.contains(slot);
                 let selection_len = self.pages.keyboard.selection.len();
                 let group = if in_selection && selection_len > 1 {
-                    format!(" ({} teclas)", selection_len)
+                    t!(
+                        "keyboard.menu.group_suffix",
+                        count = selection_len
+                    )
+                    .into_owned()
                 } else {
                     String::new()
                 };
                 response.clone().context_menu(|ui| {
                     ui.label(
-                        RichText::new(format!("tecla {slot} · {}", cap.name))
+                        RichText::new(
+                            t!(
+                                "keyboard.menu.key_title",
+                                slot = slot,
+                                name = cap.name
+                            )
+                            .into_owned(),
+                        )
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     ui.separator();
                     if ui
-                        .button(format!("Aplicar a escolha{group}"))
-                        .on_hover_text("usa a Nova tecla do painel, só no rascunho")
+                        .button(
+                            t!("keyboard.menu.apply_choice", group = group)
+                                .into_owned(),
+                        )
+                        .on_hover_text(t!("keyboard.menu.apply_hover").into_owned())
                         .clicked()
                     {
                         key_menu = Some(KeyMenu::ApplyHere(slot));
@@ -4307,7 +4445,7 @@ impl GuiApp {
                     if ui
                         .add_enabled(
                             value != KeySlot::None,
-                            egui::Button::new(format!("Desabilitar{group}")),
+                            egui::Button::new(t!("keyboard.menu.disable", group = group).into_owned()),
                         )
                         .clicked()
                     {
@@ -4317,7 +4455,7 @@ impl GuiApp {
                     if ui
                         .add_enabled(
                             value != original_value,
-                            egui::Button::new("Restaurar o valor lido"),
+                            egui::Button::new(t!("keyboard.action.restore").into_owned()),
                         )
                         .clicked()
                     {
@@ -4327,7 +4465,7 @@ impl GuiApp {
                     if ui
                         .add_enabled(
                             clipboard.is_some_and(|source| source != slot),
-                            egui::Button::new("Colar a tecla copiada"),
+                            egui::Button::new(t!("keyboard.menu.paste_copied").into_owned()),
                         )
                         .clicked()
                     {
@@ -4335,14 +4473,14 @@ impl GuiApp {
                         ui.close_menu();
                     }
                     ui.separator();
-                    if ui.button("Selecionar todas").clicked() {
+                    if ui.button(t!("keyboard.selection.select_all").into_owned()).clicked() {
                         key_menu = Some(KeyMenu::SelectAll);
                         ui.close_menu();
                     }
                     if ui
                         .add_enabled(
                             !self.pages.keyboard.selection.is_empty(),
-                            egui::Button::new("Cancelar seleção"),
+                            egui::Button::new(t!("keyboard.selection.cancel").into_owned()),
                         )
                         .clicked()
                     {
@@ -4351,17 +4489,27 @@ impl GuiApp {
                     }
                 });
                 if response.hovered() {
-                    let mut text = format!("tecla {} · {}", slot, cap.name);
+                    let mut text = t!(
+                        "keyboard.menu.key_title",
+                        slot = slot,
+                        name = cap.name
+                    )
+                    .into_owned();
                     text.push('\n');
                     text.push_str(&usage::slot_label(value));
                     if let Some(fn_text) = &fn_text {
-                        text.push_str(&format!("\nFn: {fn_text}"));
+                        text.push_str(
+                        &t!("keyboard.hover.fn_line", label = fn_text).into_owned(),
+                    );
                     }
                     if let Some(kind) = switch {
-                        text.push_str(&format!(
-                            "\ntipo de switch: {} (registro do modelo)",
-                            kind.label()
-                        ));
+                        text.push_str(
+                            &t!(
+                                "keyboard.hover.switch_line",
+                                kind = kind.label()
+                            )
+                            .into_owned(),
+                        );
                     }
                     response.clone().on_hover_text(text);
                 }
@@ -4406,35 +4554,39 @@ impl GuiApp {
                                 self.pages.keyboard.keycode_error = None;
                                 self.note(
                                     true,
-                                    format!(
-                                        "knob · {} escolhido (consumer 0x{:04x}, registro do \
-                                         fornecedor); confirme para gravar na tecla",
-                                        spec.label, spec.consumer
-                                    ),
+                                    t!(
+                                        "keyboard.knob.chosen_note",
+                                        label = keygrid::knob_zone_label_localized(spec.zone),
+                                        usage = format!("0x{:04x}", spec.consumer)
+                                    )
+                                    .into_owned(),
                                 );
                             }
                         }
                         let text = zone
                             .and_then(|zone| zones.iter().find(|spec| spec.zone == zone))
                             .map(|spec| {
-                                format!(
-                                    "{}\nconsumer 0x{:04x} · função do knob no registro do \
-                                     fornecedor; clique para usar na tecla",
-                                    spec.label, spec.consumer
+                                t!(
+                                    "keyboard.knob.hover_zone",
+                                    label = keygrid::knob_zone_label_localized(spec.zone),
+                                    usage = format!("0x{:04x}", spec.consumer)
                                 )
+                                .into_owned()
                             })
-                            .unwrap_or_else(|| "Knob · escolha uma das três zonas".to_string());
+                            .unwrap_or_else(|| {
+                                t!("keyboard.knob.choose_zone").into_owned()
+                            });
                         response.clone().on_hover_text(text);
                     }
                 }
                 Err(reason) => {
                     if let Some(response) = &knob_response {
                         if response.clicked() {
-                            self.note(true, format!("knob sem zonas: {reason}"));
+                            self.note(true, t!("keyboard.knob.no_zones_note", reason = reason).into_owned());
                         }
                         response
                             .clone()
-                            .on_hover_text(format!("Knob · sem zona: {reason}"));
+                            .on_hover_text(t!("keyboard.knob.no_zone_hover", reason = reason).into_owned());
                     }
                 }
             }
@@ -4460,19 +4612,19 @@ impl GuiApp {
         if !pointer_over_key {
             plate_response.context_menu(|ui| {
                 ui.label(
-                    RichText::new("canvas do teclado")
+                    RichText::new(t!("keyboard.canvas.menu_title").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                 );
                 ui.separator();
-                if ui.button("Selecionar todas").clicked() {
+                if ui.button(t!("keyboard.selection.select_all").into_owned()).clicked() {
                     plate_select_all = true;
                     ui.close_menu();
                 }
                 if ui
                     .add_enabled(
                         !self.pages.keyboard.selection.is_empty(),
-                        egui::Button::new("Cancelar seleção"),
+                        egui::Button::new(t!("keyboard.selection.cancel").into_owned()),
                     )
                     .clicked()
                 {
@@ -4512,12 +4664,16 @@ impl GuiApp {
             let count = self.select_all_slots();
             self.note(
                 true,
-                format!("{count} tecla(s) selecionadas; os ajustes valem para o grupo"),
+                t!(
+                                "keyboard.selection.selected_count_note",
+                                count = count
+                            )
+                            .into_owned(),
             );
         }
         if plate_clear {
             self.clear_selection();
-            self.note(true, "seleção cancelada; nenhuma tecla está selecionada");
+            self.note(true, t!("keyboard.selection.cancelled_note").into_owned());
         }
         if let Some(slot) = clicked {
             if ui.input(|input| input.modifiers.shift) {
@@ -4600,11 +4756,11 @@ impl GuiApp {
                 ui.add_space(8.0);
             }
             undo = ui
-                .add_enabled(can_undo, egui::Button::new("Desfazer · Ctrl+Z").small())
-                .on_hover_text("volta a edição pendente um passo; nada é enviado à placa")
+                .add_enabled(can_undo, egui::Button::new(t!("keyboard.canvas.undo").into_owned()).small())
+                .on_hover_text(t!("keyboard.canvas.undo_hover").into_owned())
                 .clicked();
             redo = ui
-                .add_enabled(can_redo, egui::Button::new("Refazer · Ctrl+Y").small())
+                .add_enabled(can_redo, egui::Button::new(t!("keyboard.canvas.redo").into_owned()).small())
                 .clicked();
             if diagnose {
                 ui.label(
@@ -4645,7 +4801,12 @@ impl GuiApp {
                 let value = layer.slots[*slot as usize];
                 let changed = layer.original[*slot as usize] != value;
                 let selected = self.pages.keyboard.selected_slot == Some(*slot);
-                let text = format!("{}  ·  tecla {slot}", usage::slot_label(value));
+                let text = t!(
+                    "keyboard.media_cluster.line",
+                    label = usage::slot_label(value),
+                    slot = slot
+                )
+                .into_owned();
                 let mut button = egui::Button::new(
                     RichText::new(text)
                         .size(theme.type_scale.small)
@@ -4687,18 +4848,12 @@ impl GuiApp {
             return;
         };
         ui.label(
-            RichText::new(
-                "o firmware endereça 128 posições por camada; estas não têm posição no bloco de layout 65% \
-                 e continuam editáveis por aqui",
-            )
+            RichText::new(t!("keyboard.matrix.note1").into_owned())
             .size(theme.type_scale.small)
             .color(p.text_muted),
         );
         ui.label(
-            RichText::new(
-                "legenda: · transparente = posição sem função nesta camada; o travessão nos \
-                 rótulos marca um valor ausente",
-            )
+            RichText::new(t!("keyboard.matrix.legend_note").into_owned())
             .size(theme.type_scale.small)
             .color(p.text_muted),
         );
@@ -4707,8 +4862,8 @@ impl GuiApp {
             for slot in layout::unmapped_slots() {
                 let value = layer.slots[slot as usize];
                 let label = usage::slot_label(value);
-                let short = if label == "transparente" {
-                    "transparente".to_string()
+                let short = if matches!(value, KeySlot::None) {
+                    t!("usage.transparent").into_owned()
                 } else {
                     cap(&label, 1.0, 20.0)
                 };
@@ -4729,7 +4884,7 @@ impl GuiApp {
                 }
                 if ui
                     .add(button)
-                    .on_hover_text(format!("tecla {slot} · {label}"))
+                    .on_hover_text(t!("keyboard.hover.slot_line", slot = slot, label = label).into_owned())
                     .clicked()
                 {
                     self.select_slot(slot);
@@ -4791,22 +4946,26 @@ impl GuiApp {
     pub(crate) fn apply_choice_to_selection(&mut self) -> usize {
         let slots: Vec<u8> = self.pages.keyboard.selection.slots().collect();
         let Some(layer) = self.pages.keyboard.layer.as_mut() else {
-            self.note(false, "nenhuma camada carregada: nada a aplicar");
+            self.note(false, t!("keyboard.apply.no_layer").into_owned());
             return 0;
         };
         let changed = apply_choice_to_selection(layer, &slots, self.pages.keyboard.choice);
         if changed == 0 {
             self.note(
                 true,
-                "as teclas selecionadas já têm esse valor; nada mudou no rascunho",
+                t!("keyboard.apply.already").into_owned(),
             );
         } else {
             self.note(
                 true,
-                format!(
-                    "{changed} tecla(s) receberam {} no rascunho (nada foi enviado)",
-                    crate::usage::slot_label(self.pages.keyboard.choice.to_slot())
-                ),
+                t!(
+                    "keyboard.apply.received",
+                    count = changed,
+                    label = crate::usage::slot_label(
+                        self.pages.keyboard.choice.to_slot()
+                    )
+                )
+                .into_owned(),
             );
         }
         changed
@@ -4852,7 +5011,7 @@ impl GuiApp {
     /// Apply the palette's `choice` to one slot group, as a draft only.
     pub(crate) fn apply_choice_to_slots(&mut self, slots: &[u8]) -> usize {
         let Some(layer) = self.pages.keyboard.layer.as_mut() else {
-            self.note(false, "nenhuma camada carregada: nada a aplicar");
+            self.note(false, t!("keyboard.apply.no_layer").into_owned());
             return 0;
         };
         apply_choice_to_selection(layer, slots, self.pages.keyboard.choice)
@@ -4866,14 +5025,18 @@ impl GuiApp {
                 let slots = self.menu_targets(slot);
                 let changed = self.apply_choice_to_slots(&slots);
                 if changed == 0 {
-                    self.note(true, "as teclas já têm esse valor; nada mudou no rascunho");
+                    self.note(true, t!("keyboard.apply.already_short").into_owned());
                 } else {
                     self.note(
                         true,
-                        format!(
-                            "{changed} tecla(s) receberam {} no rascunho (nada foi enviado)",
-                            usage::slot_label(self.pages.keyboard.choice.to_slot())
-                        ),
+                        t!(
+                            "keyboard.apply.received",
+                            count = changed,
+                            label = usage::slot_label(
+                                self.pages.keyboard.choice.to_slot()
+                            )
+                        )
+                        .into_owned(),
                     );
                 }
             }
@@ -4890,7 +5053,7 @@ impl GuiApp {
                         SlotEffect::Changed(text) => self.note(true, text),
                         SlotEffect::Copied(source) => self.note(
                             true,
-                            format!("tecla {source} copiada; escolha o destino e use Colar"),
+                            t!("keyboard.slot.copied_choose_dest", source = source).into_owned(),
                         ),
                         SlotEffect::Select(next) => self.select_slot(next),
                         SlotEffect::Nothing(text) => self.note(false, text),
@@ -4902,12 +5065,16 @@ impl GuiApp {
                 let count = self.select_all_slots();
                 self.note(
                     true,
-                    format!("{count} tecla(s) selecionadas; os ajustes valem para o grupo"),
+                    t!(
+                                "keyboard.selection.selected_count_note",
+                                count = count
+                            )
+                            .into_owned(),
                 );
             }
             KeyMenu::ClearSelection => {
                 self.clear_selection();
-                self.note(true, "seleção cancelada; nenhuma tecla está selecionada");
+                self.note(true, t!("keyboard.selection.cancelled_note").into_owned());
             }
         }
     }
@@ -4929,46 +5096,57 @@ impl GuiApp {
         let theme = self.theme;
         let p = theme.palette;
         let debug = crate::debug::enabled();
-        let rows: [(&str, &str); 4] = if debug {
+        let rows: [(String, String); 4] = if debug {
             [
                 (
-                    "Keymap inteiro (bulk 0x0A, 80 páginas)",
-                    "aplica a região keymap_layers de um backup",
-                ),
-                ("Iluminação (LEDPARAM)", "sem caminho verificado nesta GUI"),
-                (
-                    "Macros (SET_MACRO 0x0B, 5 páginas por slot)",
-                    "aba Macro; só salva com confirmação mostrando os frames",
+                    t!("keyboard.inventory.keymap_title_debug").into_owned(),
+                    t!("keyboard.inventory.keymap_note").into_owned(),
                 ),
                 (
-                    "Configurações do teclado e ajustes do mouse",
-                    "abas Ajustes e Mouse; um frame por escrita, com o hex no diálogo",
+                    t!("keyboard.inventory.light_title_debug").into_owned(),
+                    t!("keyboard.inventory.light_note").into_owned(),
+                ),
+                (
+                    t!("keyboard.inventory.macro_title_debug").into_owned(),
+                    t!("keyboard.inventory.macro_note_debug").into_owned(),
+                ),
+                (
+                    t!("keyboard.inventory.settings_title").into_owned(),
+                    t!("keyboard.inventory.settings_note_debug").into_owned(),
                 ),
             ]
         } else {
             [
                 (
-                    "Keymap inteiro (todas as camadas)",
-                    "aplica a região keymap_layers de um backup",
-                ),
-                ("Iluminação", "sem caminho verificado nesta GUI"),
-                (
-                    "Macros",
-                    "aba Macro; só salva com confirmação antes de enviar",
+                    t!("keyboard.inventory.keymap_title").into_owned(),
+                    t!("keyboard.inventory.keymap_note").into_owned(),
                 ),
                 (
-                    "Configurações do teclado e ajustes do mouse",
-                    "abas Ajustes e Mouse; cada escrita pede confirmação",
+                    t!("keyboard.inventory.light_title").into_owned(),
+                    t!("keyboard.inventory.light_note").into_owned(),
+                ),
+                (
+                    t!("keyboard.inventory.macro_title").into_owned(),
+                    t!("keyboard.inventory.macro_note").into_owned(),
+                ),
+                (
+                    t!("keyboard.inventory.settings_title").into_owned(),
+                    t!("keyboard.inventory.settings_note").into_owned(),
                 ),
             ]
         };
         for (index, (title, note)) in rows.iter().enumerate() {
             ui.horizontal(|ui| {
-                ui.label(widgets::strong(&theme, *title, theme.type_scale.body));
-                widgets::pill(ui, &theme, "não verificado", PillTone::Danger);
+                ui.label(widgets::strong(&theme, title.as_str(), theme.type_scale.body));
+                widgets::pill(
+                    ui,
+                    &theme,
+                    &t!("keyboard.inventory.unverified").into_owned(),
+                    PillTone::Danger,
+                );
             });
             ui.label(
-                RichText::new(*note)
+                RichText::new(note.as_str())
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
             );
@@ -4979,7 +5157,7 @@ impl GuiApp {
                     && !self.is_demo()
                     && self.job.is_none();
                 if ui
-                    .add_enabled(can, egui::Button::new("Aplicar o keymap do backup…"))
+                    .add_enabled(can, egui::Button::new(t!("keyboard.inventory.apply_backup").into_owned()))
                     .clicked()
                 {
                     if let Some(preview) = self.pages.backup.preview.clone() {
@@ -4994,24 +5172,29 @@ impl GuiApp {
                 }
                 if self.pages.backup.preview.is_none() {
                     ui.label(
-                        RichText::new("leia um backup na aba Backup para escolher o arquivo")
+                        RichText::new(t!("keyboard.inventory.read_backup_first").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                 }
             } else if index == 2 {
-                if ui.button("Abrir a aba Macro").clicked() {
+                if ui.button(t!("keyboard.inventory.open_macro").into_owned()).clicked() {
                     self.tab = Tab::Macro;
                 }
             } else if index == 3 {
-                if ui.button("Abrir a aba Ajustes").clicked() {
+                if ui.button(t!("keyboard.inventory.open_settings").into_owned()).clicked() {
                     self.tab = Tab::Settings;
                 }
-                if ui.button("Abrir a aba Mouse").clicked() {
+                if ui.button(t!("keyboard.inventory.open_mouse").into_owned()).clicked() {
                     self.tab = Tab::Mouse;
                 }
             } else {
-                let _ = ui.add_enabled(false, egui::Button::new("indisponível nesta GUI"));
+                let _ = ui.add_enabled(
+                    false,
+                    egui::Button::new(
+                        t!("keyboard.inventory.unavailable").into_owned(),
+                    ),
+                );
             }
             ui.add_space(theme.spacing.md);
         }
@@ -5443,7 +5626,7 @@ mod canvas_tests {
             .unwrap_or("");
         assert!(source.contains("fn disable_key_page"));
         assert!(source.contains("CustomSub::DisableKey => self.disable_key_page(ui)"));
-        assert!(source.contains("Confirmar limpeza"));
+        assert!(source.contains("keyboard.disable.confirm_clean"));
         assert!(source.contains("disabled_item_line"));
         assert!(source.contains("disable_armed"));
         // The flow left the slot bar: it is not drawn as an accordion any more.
@@ -5499,11 +5682,11 @@ mod canvas_tests {
         // do fornecedor sobrevive só no tooltip.
         assert!(source.contains("\"Combo de teclas\""));
         assert!(source.contains("\"Combo Keys\""));
-        assert!(source.contains("Combo key: máximo 3 caracteres"));
+        assert!(source.contains("keyboard.header.hint"));
         // O botão de restaurar e o atalho de calibração vivem no rail
         // (slice 1: os rótulos saíram dos literais para as chaves t!()).
         assert!(source.contains("keyboard.reset_key"));
-        assert!(source.contains("\"Reset Key:"));
+        assert!(source.contains("keyboard.rail.reset_hover"));
         assert!(source.contains("keyboard.travel_calibration"));
         // The three legend names of the original, now as t!() keys.
         assert!(source.contains("keyboard.legend.changed"));
@@ -6392,5 +6575,550 @@ mod char_grid_tests {
             }
         }
         assert!(checked >= options, "só {checked} rótulos medidos");
+    }
+}
+
+/// Batch parity (spec 22): every key of the `keyboard.*` fragments
+/// resolves in all three locales, asked directly from the backend with
+/// no fallback chain and without mutating the process-global locale.
+#[cfg(test)]
+mod keyboard_i18n_parity {
+    use rust_i18n::t;
+
+    const BATCH_KEYS: [&str; 511] = [
+        "keyboard.key_at",
+        "keyboard.combo_hint",
+        "keyboard.combo_hint_full",
+        "keyboard.combo_refusal.too_many",
+        "keyboard.combo_refusal.repeat",
+        "keyboard.combo_refusal.not_hid",
+        "keyboard.combo_refusal.fallback",
+        "keyboard.action.clear",
+        "keyboard.action.restore",
+        "keyboard.action.copy",
+        "keyboard.action.paste",
+        "keyboard.action.next_dirty",
+        "keyboard.action_hint.clear",
+        "keyboard.action_hint.restore",
+        "keyboard.action_hint.copy",
+        "keyboard.action_hint.paste",
+        "keyboard.action_hint.next_dirty",
+        "keyboard.knob_label",
+        "keyboard.knob_zone.ccw",
+        "keyboard.knob_zone.press",
+        "keyboard.knob_zone.cw",
+        "keyboard.knob.absent_reason",
+        "keyboard.knob.only_pair",
+        "keyboard.knob.chosen_note",
+        "keyboard.knob.hover_zone",
+        "keyboard.knob.choose_zone",
+        "keyboard.knob.no_zones_note",
+        "keyboard.knob.no_zone_hover",
+        "keyboard.knob.no_board_zones",
+        "keyboard.disable.step1",
+        "keyboard.disable.step2",
+        "keyboard.disable.step3",
+        "keyboard.disabled.current_none_map",
+        "keyboard.disabled.current_none",
+        "keyboard.disabled.key_named",
+        "keyboard.disabled.more",
+        "keyboard.disabled.current",
+        "keyboard.clear.none",
+        "keyboard.clear.scope",
+        "keyboard.slot.outside_layer",
+        "keyboard.slot.disabled_draft",
+        "keyboard.slot.no_read_value",
+        "keyboard.slot.restored_to",
+        "keyboard.slot.no_copied_function",
+        "keyboard.slot.source_gone",
+        "keyboard.slot.received_from",
+        "keyboard.slot.none_changed",
+        "keyboard.slot.none_selected",
+        "keyboard.slot.many_disabled",
+        "keyboard.slot.many_restored",
+        "keyboard.slot.many_received",
+        "keyboard.slot.copied_short",
+        "keyboard.slot.copied_choose",
+        "keyboard.slot.copied_choose_dest",
+        "keyboard.undo.slot",
+        "keyboard.undo.none",
+        "keyboard.redo.slot",
+        "keyboard.redo.none",
+        "keyboard.read.unsupported_debug",
+        "keyboard.read.unsupported",
+        "keyboard.job.reading_keymap",
+        "keyboard.profile_selected",
+        "keyboard.confirm.select_key_first",
+        "keyboard.fn_not_remappable",
+        "keyboard.slot.already_value",
+        "keyboard.slot.frame_built",
+        "keyboard.job.sending_slot",
+        "keyboard.header.hint",
+        "keyboard.confirm.select_first",
+        "keyboard.confirm.already_value",
+        "keyboard.discard_pending",
+        "keyboard.honest.not_exists",
+        "keyboard.honest.footer",
+        "keyboard.scheme.title",
+        "keyboard.scheme.intro_debug",
+        "keyboard.scheme.intro",
+        "keyboard.scheme.maps_note",
+        "keyboard.scheme.name",
+        "keyboard.scheme.name_hint",
+        "keyboard.scheme.new",
+        "keyboard.scheme.save_library",
+        "keyboard.scheme.saved",
+        "keyboard.scheme.assign_to",
+        "keyboard.scheme.none_saved",
+        "keyboard.scheme.apply",
+        "keyboard.scheme.applied_debug",
+        "keyboard.scheme.applied",
+        "keyboard.scheme.knob_wheel_debug",
+        "keyboard.scheme.knob_wheel",
+        "keyboard.scheme.delete",
+        "keyboard.scheme.vendor_rules_debug",
+        "keyboard.scheme.wheel_up",
+        "keyboard.scheme.wheel_down",
+        "keyboard.scheme.err_name_missing",
+        "keyboard.scheme.err_name",
+        "keyboard.scheme.err_playback_missing",
+        "keyboard.scheme.err_playback",
+        "keyboard.scheme.err_macro_missing",
+        "keyboard.scheme.rule_knob",
+        "keyboard.scheme.rule_wheel",
+        "keyboard.scheme.store_open_failed",
+        "keyboard.scheme.store_not_json",
+        "keyboard.scheme.store_root_not_list",
+        "keyboard.scheme.store_duplicate",
+        "keyboard.scheme.store_missing_index",
+        "keyboard.scheme.store_create_dir",
+        "keyboard.scheme.store_json_failed",
+        "keyboard.scheme.store_write_failed",
+        "keyboard.scheme.store_replace_failed",
+        "keyboard.functions.intro_slot",
+        "keyboard.functions.intro_none",
+        "keyboard.functions.group_profile",
+        "keyboard.functions.group_layer",
+        "keyboard.functions.fn_key_name",
+        "keyboard.functions.picked",
+        "keyboard.functions.picked_suffix",
+        "keyboard.functions.fn_macro_note",
+        "keyboard.disable.intro",
+        "keyboard.disable.confirm_question",
+        "keyboard.disable.confirm_clean",
+        "keyboard.disable.need_selection",
+        "keyboard.disable.cancelled_note",
+        "keyboard.disable.footer",
+        "keyboard.slot.title_group",
+        "keyboard.slot.title_one",
+        "keyboard.slot.title_suffix_paren",
+        "keyboard.slot.title_suffix_geo",
+        "keyboard.slot.title_none",
+        "keyboard.slot.current_debug",
+        "keyboard.slot.current",
+        "keyboard.slot.new_key",
+        "keyboard.slot.keycode_label",
+        "keyboard.slot.keycode_hint",
+        "keyboard.slot.enter_note",
+        "keyboard.slot.escape_note",
+        "keyboard.selection.apply_to_counted",
+        "keyboard.selection.apply_hover",
+        "keyboard.slot.menu_group",
+        "keyboard.slot.menu_one",
+        "keyboard.selection.select_all",
+        "keyboard.selection.cancel",
+        "keyboard.slot.menu_hover",
+        "keyboard.selection.selected_count_note",
+        "keyboard.selection.cancelled_note",
+        "keyboard.slot.unsupported_note",
+        "keyboard.combo.count_of_3",
+        "keyboard.combo.remove_hover",
+        "keyboard.combo.clear",
+        "keyboard.combo.use_single",
+        "keyboard.combo.use_combo",
+        "keyboard.combo.choose_hint",
+        "keyboard.combo.refused",
+        "keyboard.chars.basic_title",
+        "keyboard.chars.basic_hint",
+        "keyboard.chars.extended_title",
+        "keyboard.chars.extended_hint",
+        "keyboard.advanced.intro_debug",
+        "keyboard.advanced.intro",
+        "keyboard.advanced.restore_read_label",
+        "keyboard.advanced.extended_label",
+        "keyboard.advanced.no_slot_preview",
+        "keyboard.advanced.use_button",
+        "keyboard.advanced.use_hover",
+        "keyboard.outside.title",
+        "keyboard.outside.hint",
+        "keyboard.matrix.title",
+        "keyboard.matrix.hint",
+        "keyboard.matrix.note1",
+        "keyboard.matrix.legend_note",
+        "keyboard.other.source_device",
+        "keyboard.other.source_capture_debug",
+        "keyboard.other.source_example",
+        "keyboard.other.source_none",
+        "keyboard.other.grid_origin",
+        "keyboard.other.source_label",
+        "keyboard.other.pending_changes",
+        "keyboard.other.yes",
+        "keyboard.other.no",
+        "keyboard.other.last_write_title",
+        "keyboard.write.none",
+        "keyboard.write.last_label",
+        "keyboard.write.slot_line",
+        "keyboard.write.read_dry",
+        "keyboard.write.read_prefix",
+        "keyboard.write.landed",
+        "keyboard.write.simulated",
+        "keyboard.write.mismatch_title",
+        "keyboard.write.restore_original",
+        "keyboard.write.cancelled",
+        "keyboard.write.failed",
+        "keyboard.rail.reset_hover_disabled",
+        "keyboard.rail.reset_hover",
+        "keyboard.rail.calibration_hover",
+        "keyboard.rail.read_reason_demo",
+        "keyboard.rail.read_reason_busy",
+        "keyboard.rail.read_custom_hover",
+        "keyboard.rail.read_example_hover",
+        "keyboard.switch.color_by",
+        "keyboard.switch.color_hover",
+        "keyboard.switch.none_declared",
+        "keyboard.switch.strip_line",
+        "keyboard.switch.no_single_type",
+        "keyboard.menu.key_title",
+        "keyboard.menu.group_suffix",
+        "keyboard.menu.apply_choice",
+        "keyboard.menu.apply_hover",
+        "keyboard.menu.disable",
+        "keyboard.menu.paste_copied",
+        "keyboard.hover.fn_line",
+        "keyboard.hover.switch_line",
+        "keyboard.canvas.menu_title",
+        "keyboard.canvas.undo",
+        "keyboard.canvas.undo_hover",
+        "keyboard.canvas.redo",
+        "keyboard.media_cluster.line",
+        "keyboard.hover.slot_line",
+        "keyboard.apply.no_layer",
+        "keyboard.apply.already",
+        "keyboard.apply.already_short",
+        "keyboard.apply.received",
+        "keyboard.reset_note_prefix",
+        "keyboard.inventory.unverified",
+        "keyboard.inventory.keymap_title_debug",
+        "keyboard.inventory.keymap_title",
+        "keyboard.inventory.keymap_note",
+        "keyboard.inventory.light_title_debug",
+        "keyboard.inventory.light_title",
+        "keyboard.inventory.light_note",
+        "keyboard.inventory.macro_title_debug",
+        "keyboard.inventory.macro_title",
+        "keyboard.inventory.macro_note_debug",
+        "keyboard.inventory.macro_note",
+        "keyboard.inventory.settings_title",
+        "keyboard.inventory.settings_note_debug",
+        "keyboard.inventory.settings_note",
+        "keyboard.inventory.apply_backup",
+        "keyboard.inventory.read_backup_first",
+        "keyboard.inventory.open_macro",
+        "keyboard.inventory.open_settings",
+        "keyboard.inventory.open_mouse",
+        "keyboard.inventory.unavailable",
+        "editor.combo.picker_full",
+        "editor.combo.picker_not_hid",
+        "editor.combo.picker_remove",
+        "editor.combo.picker_add",
+        "editor.dks.title",
+        "editor.dks.subtitle_debug",
+        "editor.dks.subtitle",
+        "editor.dks.entry_label",
+        "editor.dks.vendor_default_button",
+        "editor.dks.range_note",
+        "editor.dks.action_label",
+        "editor.dks.no_action",
+        "editor.dks.unknown_code",
+        "editor.dks.refused",
+        "editor.advanced.kind.dks",
+        "editor.advanced.kind.mt",
+        "editor.advanced.kind.tgl",
+        "editor.advanced.kind.fn_lock",
+        "editor.advanced.kind.restore_key",
+        "editor.advanced.kind.system_key",
+        "editor.advanced.kind.extended",
+        "editor.advanced.hint.system",
+        "editor.advanced.hint.extended",
+        "editor.advanced.hint.default",
+        "editor.advanced.layer_label",
+        "editor.advanced.target_label",
+        "editor.advanced.time_label",
+        "editor.advanced.err_layer_range",
+        "editor.advanced.err_time_range",
+        "editor.advanced.err_time_step",
+        "editor.advanced.err_empty_target",
+        "editor.advanced.err_unknown_target",
+        "editor.advanced.err_unrepresentable",
+        "editor.advanced.err_target_range",
+        "editor.advanced.err_codec",
+        "editor.advanced.short_fallback",
+        "editor.advanced.full_label",
+        "editor.advanced.describe_dks",
+        "editor.advanced.describe_mt",
+        "editor.advanced.describe_tgl",
+        "usage.transparent",
+        "usage.group.special",
+        "usage.group.letters",
+        "usage.group.digits",
+        "usage.group.symbols",
+        "usage.group.navigation",
+        "usage.group.editing",
+        "usage.group.system",
+        "usage.group.modifiers",
+        "usage.group.function",
+        "usage.group.arrows",
+        "usage.group.keypad",
+        "usage.group.keypad_extended",
+        "usage.group.international",
+        "usage.group.locks",
+        "usage.group.media",
+        "usage.group.browser",
+        "usage.group.applications",
+        "usage.keypad_label",
+        "usage.arrow_right",
+        "usage.arrow_left",
+        "usage.arrow_down",
+        "usage.arrow_up",
+        "usage.mute",
+        "usage.next_track",
+        "usage.prev_track",
+        "usage.full_hid",
+        "usage.full_consumer",
+        "usage.full_keycode",
+        "usage.full_macro",
+        "usage.full_combo",
+        "usage.mouse_button",
+        "usage.slot_macro",
+        "usage.slot_snapkey",
+        "usage.slot_mds",
+        "usage.slot_raw",
+        "picker.profile_up",
+        "picker.profile_down",
+        "picker.profile_cycle",
+        "picker.category.hid",
+        "picker.category.system",
+        "picker.category.consumer",
+        "picker.category.mouse",
+        "picker.category.firmware",
+        "picker.error.unknown_name",
+        "picker.error.unknown_tag",
+        "picker.error.out_of_range",
+        "picker.error.unknown_value",
+        "picker.error.codec",
+        "perkey.tool.brush",
+        "perkey.tool.eraser",
+        "perkey.frame.slot_counter",
+        "perkey.restore.empty",
+        "perkey.restore.too_many_frames",
+        "perkey.restore.delay_out",
+        "perkey.restore.layers_out",
+        "perkey.restore.cells_out",
+        "perkey.plan.no_panel",
+        "perkey.plan.describe",
+        "perkey.layer.no_led_reason",
+        "perkey.layer.err_no_keys",
+        "perkey.layer.err_base_missing",
+        "perkey.layer.err_wrong_base",
+        "perkey.layer.err_unknown_slot",
+        "perkey.layer.err_codec",
+        "perkey.layer.changed_line",
+        "perkey.layer.describe",
+        "magnetic.field.travel",
+        "magnetic.field.lift",
+        "magnetic.field.rt_press",
+        "magnetic.field.rt_lift",
+        "magnetic.field.dead_zone",
+        "magnetic.field.dynamic",
+        "magnetic.field.top_dead_zone",
+        "magnetic.field_short.travel",
+        "magnetic.field_short.lift",
+        "magnetic.field_short.rt_press",
+        "magnetic.field_short.rt_lift",
+        "magnetic.field_short.dead_zone",
+        "magnetic.field_short.dynamic",
+        "magnetic.field_short.top_dead_zone",
+        "magnetic.table.sel",
+        "magnetic.table.key",
+        "magnetic.table.read",
+        "magnetic.key_at",
+        "magnetic.bulk.skipped_suffix",
+        "magnetic.range.not_number",
+        "magnetic.range.travel_out",
+        "magnetic.range.out",
+        "magnetic.cell.outside_block",
+        "magnetic.custom_mode_required",
+        "magnetic.mode.current_other",
+        "magnetic.mode.read_first",
+        "magnetic.gate.no_reading",
+        "magnetic.gate.no_fields",
+        "magnetic.gate.other_board",
+        "magnetic.gate.no_edits",
+        "magnetic.gate.busy",
+        "magnetic.base.board",
+        "magnetic.base.fixture",
+        "magnetic.plan.frame_unknown_field",
+        "magnetic.plan.frame_field_not_draft",
+        "magnetic.plan.collateral_refused",
+        "magnetic.plan.changed_line",
+        "magnetic.plan.no_fields_board",
+        "magnetic.plan.fixture_not_board",
+        "magnetic.plan.other_profile",
+        "magnetic.plan.field_missing_base",
+        "magnetic.plan.nothing_changed",
+        "magnetic.plan.unread_key",
+        "magnetic.plan.no_frames",
+        "magnetic.plan.model_title",
+        "magnetic.plan.model_name",
+        "magnetic.compare.cell_diff",
+        "magnetic.compare.collateral_key",
+        "magnetic.compare.more_keys",
+        "magnetic.compare.collateral_fail",
+        "magnetic.reread.no_fields",
+        "magnetic.compare.expected_text",
+        "magnetic.backup.missing_region",
+        "magnetic.backup.capture_failed",
+        "magnetic.backup.reason_unknown",
+        "magnetic.backup.too_small",
+        "magnetic.confirm.send_frames",
+        "magnetic.confirm.row_board",
+        "magnetic.confirm.row_profile",
+        "magnetic.confirm.row_base",
+        "magnetic.confirm.row_keys",
+        "magnetic.confirm.row_fields",
+        "magnetic.confirm.row_total",
+        "magnetic.confirm.row_backup_before",
+        "magnetic.confirm.total_line",
+        "magnetic.confirm.frame_caption",
+        "magnetic.confirm.hint",
+        "magnetic.confirm.capture_note",
+        "magnetic.confirm.unverified",
+        "magnetic.confirm.dry_note",
+        "magnetic.read.not_gen2_keyboard",
+        "magnetic.read.demo_note",
+        "magnetic.read.other_family",
+        "magnetic.job.reading",
+        "magnetic.confirm.read_first",
+        "magnetic.confirm.stale_reading",
+        "magnetic.confirm.nothing_edited",
+        "magnetic.confirm.cannot_write",
+        "magnetic.restore.outside_layer",
+        "magnetic.restore.applied",
+        "magnetic.job.sending",
+        "magnetic.simulated_notice",
+        "magnetic.board.not_gen2",
+        "magnetic.board.other_family",
+        "magnetic.reading.discarded",
+        "magnetic.title.actuation_per_key",
+        "magnetic.intro_debug",
+        "magnetic.intro",
+        "magnetic.read.button",
+        "magnetic.read.demo_tooltip",
+        "magnetic.read.busy_tooltip",
+        "magnetic.pill.fixture",
+        "magnetic.pill.from_board",
+        "magnetic.pill.not_read",
+        "magnetic.pill.no_advanced",
+        "magnetic.empty.note",
+        "magnetic.review.button",
+        "magnetic.reason_prefix",
+        "magnetic.refused_prefix",
+        "magnetic.empty.no_fields_board",
+        "magnetic.selector.field_label",
+        "magnetic.bulk.value_label",
+        "magnetic.bulk.apply_counted",
+        "magnetic.bulk.need_one",
+        "magnetic.bulk.outside_layer",
+        "magnetic.bulk.applied_line",
+        "magnetic.bulk.all128",
+        "magnetic.bulk.all128_hover",
+        "magnetic.bulk.none_button",
+        "magnetic.bulk.with_value_button",
+        "magnetic.guard.note",
+        "magnetic.strip.dead_zone",
+        "magnetic.strip.range",
+        "magnetic.strip.label",
+        "magnetic.table.sort_hover",
+        "magnetic.table.read_hover",
+        "magnetic.table.no_value",
+        "magnetic.guard.refused_title",
+        "magnetic.guard.restore_button",
+        "magnetic.guard.restore_hover",
+        "magnetic.export.label",
+        "magnetic.export.path_hint",
+        "magnetic.export.button",
+        "magnetic.export.hover",
+        "magnetic.export.saved",
+        "magnetic.export.refused",
+        "magnetic.draft.clean",
+        "magnetic.draft.dirty_line",
+        "magnetic.draft.discard_button",
+        "magnetic.draft.discarded_note",
+        "magnetic.draft.dks_note",
+        "magnetic.honest.title",
+        "magnetic.honest.pill",
+        "magnetic.honest.note",
+        "magnetic.outcome.last_line",
+        "magnetic.outcome.simulated",
+        "magnetic.outcome.landed",
+        "magnetic.outcome.mismatch_title",
+        "magnetic.outcome.expected_line",
+        "magnetic.outcome.cancelled",
+        "magnetic.outcome.failed",
+        "magnetic.live.summary",
+        "magnetic.live.summary_none",
+        "magnetic.live.button_left",
+        "magnetic.live.button_right",
+        "magnetic.live.button_generic",
+        "magnetic.wizard.left",
+        "magnetic.wizard.right",
+        "magnetic.wizard.done",
+        "magnetic.wizard.line",
+        "magnetic.live.no_evdev_node",
+        "magnetic.status.tone_error",
+        "magnetic.status.tone_warning",
+        "magnetic.status.tone_info",
+        "magnetic.status.action_refused",
+        "magnetic.status.action_transport",
+        "magnetic.status.action_undecodable",
+        "magnetic.status.message",
+        "magnetic.status.mismatch_cause",
+        "magnetic.status.cancelled",
+        "usage.full_transparent",
+        "editor.combo_choice.single",
+        "editor.combo_choice.combo",
+    ];
+
+    #[test]
+    fn every_keyboard_batch_key_resolves_in_all_three_locales() {
+        use rust_i18n::Backend as _;
+        let mut missing: Vec<String> = Vec::new();
+        for locale in crate::i18n::Locale::ALL {
+            for key in BATCH_KEYS {
+                let value = t!(key.to_string(), locale = locale.as_str());
+                let direct =
+                    crate::_RUST_I18N_BACKEND.translate(locale.as_str(), key);
+                if value.is_empty()
+                    || value.as_ref() == key
+                    || direct.map_or(true, str::is_empty)
+                {
+                    missing.push(format!("{}:{}", locale.as_str(), key));
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "chaves do lote sem tradução nos 3 locales: {missing:?}"
+        );
     }
 }

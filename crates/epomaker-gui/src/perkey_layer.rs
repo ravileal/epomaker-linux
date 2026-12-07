@@ -34,11 +34,18 @@ use royuan_codec::led_map::{self, LedSlot, SlotKind, HE65_V2_SLOTS};
 use royuan_codec::per_key::{self, LayerHeader, LAYER_BYTES};
 use royuan_codec::{Family, Rgb, REPORT_LEN};
 
+use rust_i18n::t;
+
 use crate::keygrid::GridKey;
 
 /// Por que uma tecla desenhada não pode receber cor própria.
 pub const NO_LED_REASON: &str = "esta tecla não tem LED na tabela medida do HE65 V2; sem índice \
                                  medido ela fica com a cor do efeito e não é editável";
+
+/// Localized form of [`NO_LED_REASON`] for screens that draw it.
+pub fn no_led_reason_localized() -> String {
+    t!("perkey.layer.no_led_reason").into_owned()
+}
 
 /// O nome da tecla sem o prefixo do SVG (`Digit1` → `1`, `KeyQ` → `Q`).
 pub fn normalised_name(name: &str) -> &str {
@@ -256,24 +263,29 @@ pub enum LayerError {
 impl std::fmt::Display for LayerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            LayerError::NoKeys => write!(
-                f,
-                "nenhuma tecla pintada: clique uma tecla e escolha a cor dela antes de montar o plano"
-            ),
-            LayerError::BaseMissing => write!(
-                f,
-                "a camada da placa ainda não foi lida: os outros 375 bytes seriam inventados, \
-                 então leia a camada antes de gravar"
-            ),
+            LayerError::NoKeys => {
+                write!(f, "{}", t!("perkey.layer.err_no_keys"))
+            }
+            LayerError::BaseMissing => {
+                write!(f, "{}", t!("perkey.layer.err_base_missing"))
+            }
             LayerError::WrongBase { found } => write!(
                 f,
-                "a leitura tem {found} bytes, a camada tem {LAYER_BYTES}: nada foi montado"
+                "{}",
+                t!(
+                    "perkey.layer.err_wrong_base",
+                    found = found,
+                    expected = LAYER_BYTES
+                )
             ),
             LayerError::UnknownSlot(slot) => write!(
                 f,
-                "o LED {slot} não está na tabela medida do HE65 V2: nenhum byte foi gravado nele"
+                "{}",
+                t!("perkey.layer.err_unknown_slot", slot = slot)
             ),
-            LayerError::Codec(error) => write!(f, "o codec recusou a camada: {error}"),
+            LayerError::Codec(error) => {
+                write!(f, "{}", t!("perkey.layer.err_codec", error = error))
+            }
         }
     }
 }
@@ -349,22 +361,24 @@ impl LayerPlan {
             .iter()
             .map(|(slot, _)| measured_slot(*slot).map(|entry| entry.label).unwrap_or("—"))
             .collect();
-        format!(
-            "{} tecla(s) · {}",
-            self.changed.len(),
-            names.join(", ")
+        t!(
+            "perkey.layer.changed_line",
+            count = self.changed.len(),
+            names = names.join(", ")
         )
+        .into_owned()
     }
 
     /// A frase do diálogo e da linha de status.
     pub fn describe(&self) -> String {
-        format!(
-            "camada por tecla · {} · {} páginas de {} bytes · a última com {}",
-            self.changed_line(),
-            self.pages(),
-            per_key::PAGE_BYTES,
-            per_key::LAYER_LAST
+        t!(
+            "perkey.layer.describe",
+            changed = self.changed_line(),
+            pages = self.pages(),
+            bytes = per_key::PAGE_BYTES,
+            last = per_key::LAYER_LAST
         )
+        .into_owned()
     }
 
     /// Os bytes de uma tripla, como o fio os leva.

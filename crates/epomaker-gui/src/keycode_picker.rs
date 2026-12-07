@@ -21,6 +21,8 @@
 use royuan_codec::keycodes::{self, Category, Keycode, KeycodeError};
 use royuan_codec::keymap::KeySlot;
 
+use rust_i18n::t;
+
 use crate::usage::UsageCode;
 
 /// Quantas entradas o catálogo tem — o número que a tela mostra.
@@ -49,6 +51,15 @@ impl ProfileSwitch {
             ProfileSwitch::Up => "perfil +",
             ProfileSwitch::Down => "perfil −",
             ProfileSwitch::Cycle => "perfil (ciclo)",
+        }
+    }
+
+    /// Localized form of [`ProfileSwitch::label`] for the screen.
+    pub fn label_localized(self) -> String {
+        match self {
+            ProfileSwitch::Up => t!("picker.profile_up").into_owned(),
+            ProfileSwitch::Down => t!("picker.profile_down").into_owned(),
+            ProfileSwitch::Cycle => t!("picker.profile_cycle").into_owned(),
         }
     }
 
@@ -88,6 +99,17 @@ pub const CATEGORIES: [Category; 5] = [
     Category::Mouse,
     Category::Firmware,
 ];
+
+/// Localized category label for the screen filters.
+pub fn category_label_localized(category: Category) -> String {
+    match category {
+        Category::Hid => t!("picker.category.hid").into_owned(),
+        Category::System => t!("picker.category.system").into_owned(),
+        Category::Consumer => t!("picker.category.consumer").into_owned(),
+        Category::Mouse => t!("picker.category.mouse").into_owned(),
+        Category::Firmware => t!("picker.category.firmware").into_owned(),
+    }
+}
 
 /// Rótulo em PT-BR da categoria, para os filtros da tela.
 pub fn category_label(category: Category) -> &'static str {
@@ -191,24 +213,44 @@ impl std::fmt::Display for PickError {
             PickError::UnknownName(name) => {
                 write!(
                     f,
-                    "keycode `{name}` não existe nas {CATALOG_LEN} entradas do catálogo"
+                    "{}",
+                    t!(
+                        "picker.error.unknown_name",
+                        name = name,
+                        count = CATALOG_LEN
+                    )
                 )
             }
             PickError::OutOfRange { bytes, tag, reason } => {
                 let range = category_of_tag(*tag)
-                    .map(category_range)
-                    .unwrap_or("tag desconhecido: nenhuma categoria o aceita");
+                    .map(|category| category_range(category).to_string())
+                    .unwrap_or_else(|| t!("picker.error.unknown_tag").into_owned());
                 write!(
                     f,
-                    "código [{:02x} {:02x} {:02x} {:02x}] recusado: {reason}. Faixa do tag \
-                     {tag:#04x}: {range}",
-                    bytes[0], bytes[1], bytes[2], bytes[3]
+                    "{}",
+                    t!(
+                        "picker.error.out_of_range",
+                        b0 = format!("{:02x}", bytes[0]),
+                        b1 = format!("{:02x}", bytes[1]),
+                        b2 = format!("{:02x}", bytes[2]),
+                        b3 = format!("{:02x}", bytes[3]),
+                        reason = reason,
+                        tag = format!("{tag:#04x}"),
+                        range = range
+                    )
                 )
             }
-            PickError::UnknownValue(value) => {
-                write!(f, "código de tabela {value:#010x} não existe no catálogo")
+            PickError::UnknownValue(value) => write!(
+                f,
+                "{}",
+                t!(
+                    "picker.error.unknown_value",
+                    value = format!("{value:#010x}")
+                )
+            ),
+            PickError::Codec(reason) => {
+                write!(f, "{}", t!("picker.error.codec", reason = reason))
             }
-            PickError::Codec(reason) => write!(f, "o codec recusou o keycode: {reason}"),
         }
     }
 }

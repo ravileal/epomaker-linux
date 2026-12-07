@@ -22,6 +22,7 @@
 //! checksum ou eco que não decodificam são o `Unknown error`.
 
 use egui::{RichText, Ui};
+use rust_i18n::t;
 
 use crate::theme::Theme;
 use crate::widgets::{self, PillTone};
@@ -52,6 +53,15 @@ impl Tone {
             Tone::Error => "erro",
             Tone::Warning => "aviso",
             Tone::Info => "informativo",
+        }
+    }
+
+    /// Localized form of [`Tone::label`] for the status line.
+    pub fn label_localized(self) -> String {
+        match self {
+            Tone::Error => t!("magnetic.status.tone_error").into_owned(),
+            Tone::Warning => t!("magnetic.status.tone_warning").into_owned(),
+            Tone::Info => t!("magnetic.status.tone_info").into_owned(),
         }
     }
 }
@@ -149,20 +159,23 @@ impl OurFailure {
         };
         let action = match self {
             OurFailure::RefusedBeforeSend(_) => {
-                "nada foi enviado; corrija o valor e monte o plano de novo"
+                t!("magnetic.status.action_refused").into_owned()
             }
             OurFailure::Transport(_) => {
-                "o bloco não mudou até a releitura confirmar; reler antes de tentar de novo"
+                t!("magnetic.status.action_transport").into_owned()
             }
             OurFailure::Undecodable(_) => {
-                "não conte como gravado; releia o bloco para ver o que a placa tem"
+                t!("magnetic.status.action_undecodable").into_owned()
             }
         };
-        format!(
-            "{} ({}) — {cause}. {action}.",
-            self.tone().label(),
-            self.vendor_label()
+        t!(
+            "magnetic.status.message",
+            tone = self.tone().label_localized(),
+            vendor = self.vendor_label(),
+            cause = cause,
+            action = action
         )
+        .into_owned()
     }
 }
 
@@ -199,13 +212,20 @@ pub fn line_for_verdict(
         }
         Verdict::Mismatch(mismatch) => Some((
             Tone::Error,
-            OurFailure::Undecodable(format!(
-                "esperado {}, lido {}",
-                mismatch.expected, mismatch.got
-            ))
+            OurFailure::Undecodable(
+                t!(
+                    "magnetic.status.mismatch_cause",
+                    expected = mismatch.expected,
+                    got = mismatch.got
+                )
+                .into_owned(),
+            )
             .message(),
         )),
-        Verdict::Canceled => Some((Tone::Info, "cancelado; nada foi confirmado".to_string())),
+        Verdict::Canceled => Some((
+            Tone::Info,
+            t!("magnetic.status.cancelled").into_owned(),
+        )),
         Verdict::Landed | Verdict::Simulated => None,
     }
 }

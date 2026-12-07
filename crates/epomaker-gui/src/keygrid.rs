@@ -49,6 +49,8 @@ use egui::{
     Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2,
 };
 
+use rust_i18n::t;
+
 use crate::switch_type::SwitchKind;
 use crate::theme::Theme;
 
@@ -327,6 +329,16 @@ pub const HE65_KNOB_ZONES: [KnobZoneSpec; 3] = [
         consumer: 0x00E9,
     },
 ];
+
+/// Localized display label of one knob zone; the canonical `label`
+/// stays the vendor record's pt-BR wording.
+pub fn knob_zone_label_localized(zone: KnobZone) -> String {
+    match zone {
+        KnobZone::CounterClockwise => t!("keyboard.knob_zone.ccw").into_owned(),
+        KnobZone::Press => t!("keyboard.knob_zone.press").into_owned(),
+        KnobZone::Clockwise => t!("keyboard.knob_zone.cw").into_owned(),
+    }
+}
 
 /// The spec of one zone, if the board's record publishes the three.
 pub fn knob_zone_spec(zone: KnobZone) -> Option<&'static KnobZoneSpec> {
@@ -878,7 +890,7 @@ pub fn draw_knob(painter: &Painter, theme: &Theme, metrics: &Metrics, rect: Rect
     painter.text(
         center,
         Align2::CENTER_CENTER,
-        Knob::LABEL,
+        t!("keyboard.knob_label").into_owned(),
         metrics.small_legend(),
         p.text_muted,
     );

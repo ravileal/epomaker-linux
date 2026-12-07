@@ -16,6 +16,7 @@
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use rust_i18n::t;
 use royuan_codec::dks::{
     DksError, DksLevel, DksProfile, DKS_LEVELS, DKS_MAX_ENTRIES, DKS_MAX_MM, DKS_MIN_MM,
     DKS_STEP_MM,
@@ -198,6 +199,17 @@ pub fn dks_actions() -> Vec<(u8, &'static str)> {
     actions
 }
 
+/// Localized display name of an action; see [`action_label`].
+pub fn action_label_localized(code: u8) -> Option<String> {
+    if code == 0 {
+        return Some(t!("editor.dks.no_action").into_owned());
+    }
+    dks_actions()
+        .into_iter()
+        .find(|(candidate, _)| *candidate == code)
+        .map(|(_, name)| crate::usage::label_localized(name))
+}
+
 /// Nome de uma ação para a tela; `None` quando o byte não é uma ação do DKS.
 pub fn action_label(code: u8) -> Option<&'static str> {
     if code == 0 {
@@ -220,19 +232,21 @@ pub fn dks_card(ui: &mut egui::Ui, theme: &Theme, draft: &mut DksDraft) -> bool 
     let debug = crate::debug::enabled();
     let mut changed = false;
     let mut error = None;
+    let card_title = t!("editor.dks.title").into_owned();
+    let card_subtitle = if debug {
+        t!("editor.dks.subtitle_debug").into_owned()
+    } else {
+        t!("editor.dks.subtitle").into_owned()
+    };
     widgets::card(
         ui,
         theme,
-        "DKS de quatro funções",
-        Some(if debug {
-            "tabela magnética de 16 bytes: quatro limiares e quatro ações"
-        } else {
-            "quatro limiares e quatro ações"
-        }),
+        &card_title,
+        Some(&card_subtitle),
         |ui| {
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new("entrada")
+                    RichText::new(t!("editor.dks.entry_label").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                 );
@@ -249,7 +263,7 @@ pub fn dks_card(ui: &mut egui::Ui, theme: &Theme, draft: &mut DksDraft) -> bool 
                     draft.index = index.clamp(0, i32::from(DKS_MAX_ENTRIES - 1)) as u8;
                     changed = true;
                 }
-                if ui.button("Default do fornecedor (1,6 / 3,0 / 3,0 / 1,6)").clicked() {
+                if ui.button(t!("editor.dks.vendor_default_button").into_owned()).clicked() {
                     let index = draft.index;
                     *draft = DksDraft::vendor_default(index);
                     changed = true;
@@ -276,10 +290,11 @@ pub fn dks_card(ui: &mut egui::Ui, theme: &Theme, draft: &mut DksDraft) -> bool 
                 }
             });
             ui.label(
-                RichText::new(format!(
-                    "o codec recusa sobreposição (make1>make2, break2>break1) e falta de \
-                     cobertura (break2>make1, make2>break1); a faixa é {min:.1}..={max:.1} mm \
-                     no passo de {step:.1} mm"
+                RichText::new(t!(
+                    "editor.dks.range_note",
+                    min = format!("{min:.1}"),
+                    max = format!("{max:.1}"),
+                    step = format!("{step:.1}")
                 ))
                 .size(theme.type_scale.micro)
                 .color(p.text_muted),
@@ -287,18 +302,22 @@ pub fn dks_card(ui: &mut egui::Ui, theme: &Theme, draft: &mut DksDraft) -> bool 
             for level in 0..DKS_LEVELS {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(format!("ação {}", level + 1))
+                        RichText::new(t!("editor.dks.action_label", level = level + 1).into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     let current = draft.actions[level];
-                    let selected = action_label(current).unwrap_or("código fora da tabela");
+                    let selected = action_label_localized(current)
+                        .unwrap_or_else(|| t!("editor.dks.unknown_code").into_owned());
                     egui::ComboBox::from_id_salt(format!("dks-acao-{level}"))
                         .width(220.0)
-                        .selected_text(selected)
+                        .selected_text(RichText::new(selected))
                         .show_ui(ui, |ui| {
                             if ui
-                                .selectable_label(current == 0, "sem ação")
+                                .selectable_label(
+                                    current == 0,
+                                    t!("editor.dks.no_action").into_owned()
+                                )
                                 .clicked()
                             {
                                 draft.set_action(level, 0);
@@ -308,7 +327,7 @@ pub fn dks_card(ui: &mut egui::Ui, theme: &Theme, draft: &mut DksDraft) -> bool 
                                 let label = if debug {
                                     format!("{name} ({code:#04x})")
                                 } else {
-                                    name.to_string()
+                                    crate::usage::label_localized(name)
                                 };
                                 if ui.selectable_label(current == code, label).clicked() {
                                     draft.set_action(level, code);
@@ -340,7 +359,7 @@ pub fn dks_card(ui: &mut egui::Ui, theme: &Theme, draft: &mut DksDraft) -> bool 
     );
     if let Some(error) = error {
         ui.label(
-            RichText::new(format!("DKS recusado: {error}"))
+            RichText::new(t!("editor.dks.refused", error = error).into_owned())
                 .size(theme.type_scale.small)
                 .color(p.danger),
         );

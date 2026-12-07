@@ -23,6 +23,8 @@ use std::path::{Path, PathBuf};
 
 use royuan_codec::keymap::PlaybackMode;
 
+use rust_i18n::t;
+
 use crate::macro_page::playback_slot;
 
 /// The name limit the vendor's local schemes use.
@@ -44,10 +46,10 @@ pub enum SchemeTarget {
 impl SchemeTarget {
     pub fn label(self) -> String {
         match self {
-            SchemeTarget::Key(slot) => format!("tecla {slot}"),
+            SchemeTarget::Key(slot) => t!("keyboard.key_at", slot = slot).into_owned(),
             SchemeTarget::Knob => "knob".to_string(),
-            SchemeTarget::WheelUp => "roda para cima".to_string(),
-            SchemeTarget::WheelDown => "roda para baixo".to_string(),
+            SchemeTarget::WheelUp => t!("keyboard.scheme.wheel_up").into_owned(),
+            SchemeTarget::WheelDown => t!("keyboard.scheme.wheel_down").into_owned(),
         }
     }
 }
@@ -78,22 +80,22 @@ impl KeyScheme {
         let name = value
             .get("name")
             .and_then(|slot| slot.as_str())
-            .ok_or_else(|| "esquema: nome ausente".to_string())?;
+            .ok_or_else(|| t!("keyboard.scheme.err_name_missing").into_owned())?;
         if let Some(error) = crate::localschemas::name_error(name) {
-            return Err(format!("esquema: {error}"));
+            return Err(t!("keyboard.scheme.err_name", error = error).into_owned());
         }
         let wire = value
             .get("playback")
             .and_then(|slot| slot.as_u64())
             .and_then(|number| u8::try_from(number).ok())
-            .ok_or_else(|| "esquema: playback ausente".to_string())?;
+            .ok_or_else(|| t!("keyboard.scheme.err_playback_missing").into_owned())?;
         let playback = PlaybackMode::try_from_wire(wire)
-            .map_err(|error| format!("esquema: playback recusado: {error}"))?;
+            .map_err(|error| t!("keyboard.scheme.err_playback", error = error).into_owned())?;
         let macro_index = value
             .get("macro_index")
             .and_then(|slot| slot.as_u64())
             .and_then(|number| u8::try_from(number).ok())
-            .ok_or_else(|| "esquema: macro_index ausente".to_string())?;
+            .ok_or_else(|| t!("keyboard.scheme.err_macro_missing").into_owned())?;
         Ok(Self {
             name: name.to_string(),
             playback,
@@ -108,16 +110,12 @@ pub fn assign_rule(target: SchemeTarget, playback: PlaybackMode) -> Result<(), S
         return Ok(());
     }
     match target {
-        SchemeTarget::Knob => Err(
-            "Knobs cannot be set to “Press to Play” type schemes: o knob não recebe \
-             o modo press/touch_repeat; escolha Loop ou Auto"
-                .to_string(),
-        ),
-        SchemeTarget::WheelUp | SchemeTarget::WheelDown => Err(
-            "Mouse wheel up down forbidden to set \"touch_repeat\" type scheme: a roda \
-             não recebe o modo press/touch_repeat; escolha Loop ou Auto"
-                .to_string(),
-        ),
+        SchemeTarget::Knob => {
+            Err(t!("keyboard.scheme.rule_knob").into_owned())
+        }
+        SchemeTarget::WheelUp | SchemeTarget::WheelDown => {
+            Err(t!("keyboard.scheme.rule_wheel").into_owned())
+        }
         SchemeTarget::Key(_) => Ok(()),
     }
 }
@@ -153,12 +151,26 @@ impl KeySchemeStore {
             return Ok(Self::empty(path));
         }
         let text = fs::read_to_string(&path)
-            .map_err(|error| format!("esquemas: {} não abriu: {error}", path.display()))?;
+            .map_err(|error| {
+            t!(
+                "keyboard.scheme.store_open_failed",
+                path = path.display(),
+                error = error
+            )
+            .into_owned()
+        })?;
         let value: serde_json::Value = serde_json::from_str(&text)
-            .map_err(|error| format!("esquemas: {} não é JSON: {error}", path.display()))?;
+            .map_err(|error| {
+            t!(
+                "keyboard.scheme.store_not_json",
+                path = path.display(),
+                error = error
+            )
+            .into_owned()
+        })?;
         let entries = value
             .as_array()
-            .ok_or_else(|| "esquemas: a raiz precisa ser uma lista".to_string())?;
+            .ok_or_else(|| t!("keyboard.scheme.store_root_not_list").into_owned())?;
         let mut schemes = Vec::with_capacity(entries.len());
         for entry in entries {
             schemes.push(KeyScheme::from_json(entry)?);
@@ -193,7 +205,7 @@ impl KeySchemeStore {
             return Err(error);
         }
         if self.schemes.iter().any(|scheme| scheme.name == name) {
-            return Err(format!("já existe um esquema chamado \"{name}\""));
+            return Err(t!("keyboard.scheme.store_duplicate", name = name).into_owned());
         }
         self.schemes.push(KeyScheme {
             name: name.to_string(),
@@ -214,12 +226,12 @@ impl KeySchemeStore {
             .enumerate()
             .any(|(other, scheme)| other != index && scheme.name == name)
         {
-            return Err(format!("já existe um esquema chamado \"{name}\""));
+            return Err(t!("keyboard.scheme.store_duplicate", name = name).into_owned());
         }
         let scheme = self
             .schemes
             .get_mut(index)
-            .ok_or_else(|| format!("esquema {index} não existe"))?;
+            .ok_or_else(|| t!("keyboard.scheme.store_missing_index", index = index).into_owned())?;
         scheme.name = name.to_string();
         self.dirty = true;
         Ok(())
@@ -238,22 +250,38 @@ impl KeySchemeStore {
     pub fn save(&mut self) -> Result<(), String> {
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent).map_err(|error| {
-                format!("esquemas: {} não criou: {error}", parent.display())
+                t!(
+                    "keyboard.scheme.store_create_dir",
+                    path = parent.display(),
+                    error = error
+                )
+                .into_owned()
             })?;
         }
         let list: Vec<serde_json::Value> =
             self.schemes.iter().map(KeyScheme::to_json).collect();
         let text = serde_json::to_string_pretty(&list)
-            .map_err(|error| format!("esquemas: JSON falhou: {error}"))?;
+            .map_err(|error| {
+            t!("keyboard.scheme.store_json_failed", error = error).into_owned()
+        })?;
         let tmp = self.path.with_extension("json.tmp");
         fs::write(&tmp, text)
-            .map_err(|error| format!("esquemas: {} não gravou: {error}", tmp.display()))?;
-        fs::rename(&tmp, &self.path).map_err(|error| {
-            format!(
-                "esquemas: {} não substituiu {}: {error}",
-                tmp.display(),
-                self.path.display()
+            .map_err(|error| {
+            t!(
+                "keyboard.scheme.store_write_failed",
+                path = tmp.display(),
+                error = error
             )
+            .into_owned()
+        })?;
+        fs::rename(&tmp, &self.path).map_err(|error| {
+            t!(
+                "keyboard.scheme.store_replace_failed",
+                tmp = tmp.display(),
+                path = self.path.display(),
+                error = error
+            )
+            .into_owned()
         })?;
         self.dirty = false;
         Ok(())

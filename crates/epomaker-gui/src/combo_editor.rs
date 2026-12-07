@@ -22,6 +22,7 @@ use royuan_codec::keymap::{
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use rust_i18n::t;
 
 /// Quantas teclas um combo pode ter — o limite visual da grade.
 pub const COMBO_LIMIT: usize = COMBO_MAX_KEYS;
@@ -58,6 +59,29 @@ impl ComboChoice {
         match self {
             ComboChoice::Single(usage) => KeySlot::Hid { usage: *usage },
             ComboChoice::Combo(combo) => combo.to_slot(),
+        }
+    }
+
+    /// Localized preview label; see [`ComboChoice::label_pt`] for the
+    /// canonical pt-BR form the tests pin.
+    pub fn label(&self) -> String {
+        match self {
+            ComboChoice::Single(usage) => t!(
+                "editor.combo_choice.single",
+                usage = format!("{usage:#04x}")
+            )
+            .into_owned(),
+            ComboChoice::Combo(combo) => {
+                let bytes = combo.encode();
+                t!(
+                    "editor.combo_choice.combo",
+                    count = combo.keys().len(),
+                    b1 = bytes[1],
+                    b2 = bytes[2],
+                    b3 = bytes[3]
+                )
+                .into_owned()
+            }
         }
     }
 
@@ -329,15 +353,15 @@ pub fn combo_picker(
                 let response = ui.add_enabled(enabled, button);
                 let response = match state {
                     ComboCellState::Full => response.on_disabled_hover_text(
-                        "o combo já tem 3 teclas: remova uma para trocar",
+                        t!("editor.combo.picker_full").into_owned(),
                     ),
                     ComboCellState::NotHid => response.on_disabled_hover_text(
-                        "esta tecla não carrega um uso HID; um combo só aceita 0x04..=0xE7",
+                        t!("editor.combo.picker_not_hid").into_owned(),
                     ),
                     _ => response.on_hover_text(if selected {
-                        "clique para remover do combo"
+                        t!("editor.combo.picker_remove").into_owned()
                     } else {
-                        "clique para acrescentar ao combo"
+                        t!("editor.combo.picker_add").into_owned()
                     }),
                 };
                 if response.clicked() {

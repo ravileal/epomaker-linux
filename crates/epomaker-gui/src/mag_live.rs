@@ -15,6 +15,8 @@
 //! and the page says so: the vendor's dot is its own indicator, not a reply we
 //! can read without a capture of the acknowledgement.
 
+use rust_i18n::t;
+
 use crate::mouse_diagram::MousePart;
 use crate::rawinput::RawEvent;
 
@@ -119,25 +121,29 @@ impl TravelLive {
     /// Line for the card. Millimetres are declared absent, not estimated.
     pub fn line(&self, part: MousePart) -> String {
         match self.summary(part) {
-            Some((count, min, max, mean)) => format!(
-                "{}: {count} toque(s) · {min}–{max} ms (média {mean} ms) · distância em mm não é \
-                 derivável do evdev (o kernel entrega o botão, não a profundidade analógica)",
-                part_name(part)
-            ),
-            None => format!(
-                "{}: nenhum toque medido ainda · o evdev só entrega o bit do botão; a \
-                 profundidade analógica vem da leitura do bloco magnético, não deste fluxo",
-                part_name(part)
-            ),
+            Some((count, min, max, mean)) => t!(
+                "magnetic.live.summary",
+                part = part_name(part),
+                count = count,
+                min = min,
+                max = max,
+                mean = mean
+            )
+            .into_owned(),
+            None => t!(
+                "magnetic.live.summary_none",
+                part = part_name(part)
+            )
+            .into_owned(),
         }
     }
 }
 
-fn part_name(part: MousePart) -> &'static str {
+fn part_name(part: MousePart) -> String {
     match part {
-        MousePart::Left => "botão esquerdo",
-        MousePart::Right => "botão direito",
-        _ => "botão",
+        MousePart::Left => t!("magnetic.live.button_left").into_owned(),
+        MousePart::Right => t!("magnetic.live.button_right").into_owned(),
+        _ => t!("magnetic.live.button_generic").into_owned(),
     }
 }
 
@@ -163,6 +169,15 @@ impl WizardStep {
             WizardStep::Left => "1/2 · pressione o botão esquerdo até o fundo e segure",
             WizardStep::Right => "2/2 · pressione o botão direito até o fundo e segure",
             WizardStep::Done => "os dois botões passaram pelo fundo; nada foi enviado",
+        }
+    }
+
+    /// Localized form of [`WizardStep::label`] for the screen.
+    pub fn label_localized(self) -> String {
+        match self {
+            WizardStep::Left => t!("magnetic.wizard.left").into_owned(),
+            WizardStep::Right => t!("magnetic.wizard.right").into_owned(),
+            WizardStep::Done => t!("magnetic.wizard.done").into_owned(),
         }
     }
 }
@@ -256,12 +271,13 @@ impl BottomWizard {
     /// The line under the wizard: progress plus the honest note that the dot
     /// is local and no frame leaves this card.
     pub fn line(&self) -> String {
-        format!(
-            "{} · {}/2 botões · ponto local (acende ao segurar {WIZARD_MIN_HOLD_MS} ms; o \
-             indicador do fornecedor não é lido) · nada é enviado por este assistente",
-            self.step.label(),
-            self.progress()
+        t!(
+            "magnetic.wizard.line",
+            step = self.step.label_localized(),
+            progress = self.progress(),
+            ms = WIZARD_MIN_HOLD_MS
         )
+        .into_owned()
     }
 }
 
@@ -295,9 +311,11 @@ impl LiveMag {
         self.panel.clear();
         self.panel.scan(vendor_id, product_id);
         if self.panel.nodes.is_empty() {
-            return Err(format!(
-                "nenhum nó evdev mouse para {vendor_id:04x}:{product_id:04x}; conecte o mouse"
-            ));
+            return Err(t!(
+                "magnetic.live.no_evdev_node",
+                pair = format!("{vendor_id:04x}:{product_id:04x}")
+            )
+            .into_owned());
         }
         self.panel.start()?;
         self.live = TravelLive::default();

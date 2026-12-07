@@ -20,6 +20,8 @@
 //! * sem painel publicado pela placa, [`PerKeyArt::plan`] devolve o motivo em
 //!   vez de inventar uma geometria.
 
+use rust_i18n::t;
+
 use crate::keygrid::{GridKey, KEYS, SVG_HEIGHT, SVG_WIDTH};
 use crate::screen::{self, PixelFormat, ScreenPanel, ScreenPlan};
 
@@ -53,6 +55,14 @@ impl Tool {
         match self {
             Tool::Brush => "Pincel",
             Tool::Eraser => "Borracha",
+        }
+    }
+
+    /// Localized form of [`Tool::label`] for the screen.
+    pub fn label_localized(self) -> String {
+        match self {
+            Tool::Brush => t!("perkey.tool.brush").into_owned(),
+            Tool::Eraser => t!("perkey.tool.eraser").into_owned(),
         }
     }
 }
@@ -171,11 +181,15 @@ impl PerKeyFrame {
     /// da camada selecionada, montado só com os dados já carregados.
     pub fn slot_counter_line(&self, layer: usize) -> Option<String> {
         let filled = self.filled_in_layer(layer)?;
-        Some(format!(
-            "camada {} · {filled} de {} slots",
-            layer + 1,
-            self.slot_total()
-        ))
+        Some(
+            t!(
+                "perkey.frame.slot_counter",
+                layer = layer + 1,
+                filled = filled,
+                total = self.slot_total()
+            )
+            .into_owned(),
+        )
     }
 }
 
@@ -505,39 +519,48 @@ impl PerKeyArt {
     /// deixa a arte pela metade.
     pub fn restore(&mut self, snapshot: &ArtSnapshot) -> Result<(), String> {
         if snapshot.frames.is_empty() {
-            return Err("obra sem quadro nenhum: nada foi carregado".to_string());
+            return Err(t!("perkey.restore.empty").into_owned());
         }
         if snapshot.frames.len() > MAX_FRAMES {
-            return Err(format!(
-                "{} quadros: o editor guarda no máximo {MAX_FRAMES}; nada foi carregado",
-                snapshot.frames.len()
-            ));
+            return Err(t!(
+                "perkey.restore.too_many_frames",
+                count = snapshot.frames.len(),
+                max = MAX_FRAMES
+            )
+            .into_owned());
         }
         let mut frames = Vec::with_capacity(snapshot.frames.len());
         for (index, frame) in snapshot.frames.iter().enumerate() {
             if frame.delay_ms < MIN_DELAY_MS || frame.delay_ms > MAX_DELAY_MS {
-                return Err(format!(
-                    "quadro {index}: atraso {} ms fora de {MIN_DELAY_MS}..={MAX_DELAY_MS}; \
-                     nada foi carregado",
-                    frame.delay_ms
-                ));
+                return Err(t!(
+                    "perkey.restore.delay_out",
+                    index = index,
+                    delay = frame.delay_ms,
+                    min = MIN_DELAY_MS,
+                    max = MAX_DELAY_MS
+                )
+                .into_owned());
             }
             if frame.layers.is_empty() || frame.layers.len() > MAX_LAYERS {
-                return Err(format!(
-                    "quadro {index}: {} camada(s), o editor aceita 1..={MAX_LAYERS}; \
-                     nada foi carregado",
-                    frame.layers.len()
-                ));
+                return Err(t!(
+                    "perkey.restore.layers_out",
+                    index = index,
+                    count = frame.layers.len(),
+                    max = MAX_LAYERS
+                )
+                .into_owned());
             }
             let mut layers = Vec::with_capacity(frame.layers.len());
             for (layer_index, layer) in frame.layers.iter().enumerate() {
                 if layer.cells.len() != KEYS.len() {
-                    return Err(format!(
-                        "quadro {index} camada {layer_index}: {} células, a grade tem {}; \
-                         nada foi carregado",
-                        layer.cells.len(),
-                        KEYS.len()
-                    ));
+                    return Err(t!(
+                        "perkey.restore.cells_out",
+                        index = index,
+                        layer = layer_index,
+                        count = layer.cells.len(),
+                        total = KEYS.len()
+                    )
+                    .into_owned());
                 }
                 layers.push(Layer {
                     cells: layer.cells.clone(),
@@ -591,11 +614,8 @@ impl PerKeyArt {
         format: PixelFormat,
         dry_run: bool,
     ) -> Result<ScreenPlan, String> {
-        let panel = panel.ok_or_else(|| {
-            "a placa detectada não publica tela: nada foi montado, e nenhuma geometria \
-             foi inventada"
-                .to_string()
-        })?;
+        let panel = panel
+            .ok_or_else(|| t!("perkey.plan.no_panel").into_owned())?;
         let frames = self.frames_for_plan(panel);
         screen::plan_for_frames(
             vendor_id,
@@ -605,10 +625,7 @@ impl PerKeyArt {
             u32::from(panel.height),
             &frames,
             format,
-            format!(
-                "editor por tecla · {} quadro(s) · grade medida HE65 V2",
-                frames.len()
-            ),
+            t!("perkey.plan.describe", count = frames.len()).into_owned(),
             dry_run,
         )
     }

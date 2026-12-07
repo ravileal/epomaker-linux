@@ -36,6 +36,8 @@ use royuan_codec::travel_setting::{
 };
 use royuan_codec::checksum_bit7;
 
+use rust_i18n::t;
+
 use crate::confirm::{confirm_send_label, ConfirmView, Confirmed};
 use crate::frame::hex;
 use crate::session::BackupSummary;
@@ -69,6 +71,33 @@ pub fn field_label(field: MagneticField) -> &'static str {
     }
 }
 
+/// Localized form of [`field_label`] for the screen.
+pub fn field_label_localized(field: MagneticField) -> String {
+    match field {
+        MagneticField::Travel => t!("magnetic.field.travel").into_owned(),
+        MagneticField::Lift => t!("magnetic.field.lift").into_owned(),
+        MagneticField::RtPress => t!("magnetic.field.rt_press").into_owned(),
+        MagneticField::RtLift => t!("magnetic.field.rt_lift").into_owned(),
+        MagneticField::DeadZone => t!("magnetic.field.dead_zone").into_owned(),
+        MagneticField::Dynamic => t!("magnetic.field.dynamic").into_owned(),
+        MagneticField::TopDeadZone => t!("magnetic.field.top_dead_zone").into_owned(),
+    }
+}
+
+/// Localized form of [`field_short`] for the screen; the canonical short
+/// form stays for the CSV header and the codec-facing messages.
+pub fn field_short_localized(field: MagneticField) -> String {
+    match field {
+        MagneticField::Travel => t!("magnetic.field_short.travel").into_owned(),
+        MagneticField::Lift => t!("magnetic.field_short.lift").into_owned(),
+        MagneticField::RtPress => t!("magnetic.field_short.rt_press").into_owned(),
+        MagneticField::RtLift => t!("magnetic.field_short.rt_lift").into_owned(),
+        MagneticField::DeadZone => t!("magnetic.field_short.dead_zone").into_owned(),
+        MagneticField::Dynamic => t!("magnetic.field_short.dynamic").into_owned(),
+        MagneticField::TopDeadZone => t!("magnetic.field_short.top_dead_zone").into_owned(),
+    }
+}
+
 /// The short form the table's column headers use.
 pub fn field_short(field: MagneticField) -> &'static str {
     match field {
@@ -95,7 +124,7 @@ pub fn field_default(field: MagneticField) -> f32 {
 pub fn key_name(index: u16) -> String {
     match layout::key_for_slot(index as u8) {
         Some(geo) => format!("{}", geo.name),
-        None => format!("tecla {index}"),
+        None => t!("magnetic.key_at", index = index).into_owned(),
     }
 }
 
@@ -103,14 +132,22 @@ pub fn key_name(index: u16) -> String {
 /// is the screen's convention; the CSV keeps the dot because it is data.
 pub fn mm_text(mm: Option<f32>) -> String {
     match mm {
-        Some(mm) => format!("{mm:.2} mm").replace('.', ","),
+        Some(mm) => format!("{} mm", mm_number(mm, 2)),
         None => "—".to_string(),
     }
 }
 
-/// One number in the screen's decimal-comma form, without the unit.
+fn decimal_sep() -> char {
+    if crate::i18n::current() == crate::i18n::Locale::En {
+        '.'
+    } else {
+        ','
+    }
+}
+
+/// One number in the screen's decimal form, without the unit.
 pub fn mm_number(mm: f32, decimals: usize) -> String {
-    format!("{mm:.decimals$}").replace('.', ",")
+    format!("{mm:.decimals$}").replace('.', &decimal_sep().to_string())
 }
 
 /// The two fixed columns of the magnetic table, in painting order. The header
@@ -124,6 +161,14 @@ pub enum TableColumn {
 
 pub const TABLE_COLUMNS: [TableColumn; 2] = [TableColumn::Select, TableColumn::Key];
 
+/// Localized form of [`table_column_label`]; the canonical stays for tests.
+pub fn table_column_label_localized(column: TableColumn) -> String {
+    match column {
+        TableColumn::Select => t!("magnetic.table.sel").into_owned(),
+        TableColumn::Key => t!("magnetic.table.key").into_owned(),
+    }
+}
+
 pub fn table_column_label(column: TableColumn) -> &'static str {
     match column {
         TableColumn::Select => "sel.",
@@ -135,6 +180,11 @@ pub fn table_column_label(column: TableColumn) -> &'static str {
 /// the field under edit ("1,80 mm" or "sem valor"), next to the draft cells.
 /// Short like the other headers, so it keeps the column from widening.
 pub const READ_COLUMN_LABEL: &str = "lido";
+
+/// Localized form of [`READ_COLUMN_LABEL`].
+pub fn read_column_label_localized() -> String {
+    t!("magnetic.table.read").into_owned()
+}
 
 /// The first cell of a row: `"1 · Esc"`, never a glued `"1Esc"`.
 pub fn key_row_label(index: u16) -> String {
@@ -252,6 +302,14 @@ pub fn csv_document(reading: &MagneticReading, fields: &[MagneticField]) -> Stri
     out
 }
 
+/// Canonical pt-BR hint of the read-only CSV path field.
+pub const CSV_PATH_HINT: &str = "arquivo .csv (cria arquivo novo)";
+
+/// Localized form of [`CSV_PATH_HINT`].
+pub fn csv_path_hint_localized() -> String {
+    t!("magnetic.export.path_hint").into_owned()
+}
+
 /// Default export name, beside the working directory, with the board pair.
 pub fn default_csv_path(vendor_id: u16, product_id: u16) -> PathBuf {
     PathBuf::from(format!("magnetic-{vendor_id:04x}-{product_id:04x}.csv"))
@@ -283,7 +341,7 @@ fn skipped_note(skipped: usize) -> String {
     if skipped == 0 {
         String::new()
     } else {
-        format!(" ({skipped} sem valor, não lidas, preservadas)")
+        t!("magnetic.bulk.skipped_suffix", count = skipped).into_owned()
     }
 }
 
@@ -334,30 +392,35 @@ pub fn travel_gate(mm: f32, model_step: Option<f32>) -> Result<u32, TravelError>
 fn range_gate(field: MagneticField, mm: f32) -> Result<(), String> {
     let range = ui_range(field);
     if !mm.is_finite() {
-        return Err(format!(
-            "{}: {mm} não é um número de milímetros",
-            field_short(field)
-        ));
+        return Err(t!(
+            "magnetic.range.not_number",
+            field = field_short_localized(field),
+            value = mm
+        )
+        .into_owned());
     }
     if field == MagneticField::Travel {
         // The supplier's setting is the authority: it carries both the range
         // and the 0.005 mm grid; the generic label below stays for the others.
         if let Err(error) = travel_gate(mm, None) {
-            return Err(format!(
-                "{}: {} mm fora da faixa 0,10..=3,30 mm ou do passo (0,005): {error}",
-                field_short(field),
-                mm_number(mm, 3)
-            ));
+            return Err(t!(
+                "magnetic.range.travel_out",
+                field = field_short_localized(field),
+                value = mm_number(mm, 3),
+                error = error
+            )
+            .into_owned());
         }
         return Ok(());
     }
     if !range.contains(mm) {
-        return Err(format!(
-            "{}: {} mm está fora da faixa {} mm",
-            field_short(field),
-            mm_number(mm, 2),
-            range.label()
-        ));
+        return Err(t!(
+            "magnetic.range.out",
+            field = field_short_localized(field),
+            value = mm_number(mm, 2),
+            range = range.label()
+        )
+        .into_owned());
     }
     Ok(())
 }
@@ -371,7 +434,7 @@ pub fn snap_mm(field: MagneticField, mm: f32, precision: Precision) -> Result<f3
         // The model's precision is the model step: a value off it would be
         // silently moved by `counts_to_mm`, so refuse it here instead.
         travel_gate(mm, Some(precision.mm_per_count()))
-            .map_err(|error| format!("{}: {error}", field_short(field)))?;
+            .map_err(|error| format!("{}: {error}", field_short_localized(field)))?;
     }
     let counts = mm_to_counts(mm, precision).map_err(|error| error.to_string())?;
     Ok(counts_to_mm(counts, precision))
@@ -429,7 +492,7 @@ pub fn set_cell(
         Some(key) => key
             .set(field, Some(snapped))
             .map_err(|error| error.to_string()),
-        None => Err(format!("tecla {index} fora do bloco de 128 slots")),
+        None => Err(t!("magnetic.cell.outside_block", index = index).into_owned()),
     }
 }
 
@@ -469,20 +532,27 @@ impl MagneticRead {
 pub const CUSTOM_MODE_REQUIRED: &str =
     "troque para o modo Custom antes de editar por tecla: os presets Comfort/Game/Sensitive      gravam o bloco inteiro e a edição seria perdida";
 
+/// Localized form of [`CUSTOM_MODE_REQUIRED`] for the screen.
+pub fn custom_mode_required_localized() -> String {
+    t!("magnetic.custom_mode_required").into_owned()
+}
+
 /// Exige o modo Custom. `None` = modo ainda não lido; também recusa, porque
 /// supor Custom escreveria por cima de um preset desconhecido.
 pub fn custom_mode_gate(mode: Option<royuan_codec::magnetism_ctl::KeyMagnetismMode>) -> Result<(), String> {
     match mode {
         Some(royuan_codec::magnetism_ctl::KeyMagnetismMode::Custom) => Ok(()),
-        Some(other) => Err(format!(
-            "{} (modo atual: {}); {}",
-            CUSTOM_MODE_REQUIRED,
-            other.name(),
-            CUSTOM_MODE_REQUIRED
-        )),
-        None => Err(format!(
-            "leia ou aplique o modo de sensibilidade antes de editar por tecla; {CUSTOM_MODE_REQUIRED}"
-        )),
+        Some(other) => Err(t!(
+            "magnetic.mode.current_other",
+            required = custom_mode_required_localized(),
+            mode = other.name()
+        )
+        .into_owned()),
+        None => Err(t!(
+            "magnetic.mode.read_first",
+            required = custom_mode_required_localized()
+        )
+        .into_owned()),
     }
 }
 
@@ -497,24 +567,19 @@ pub fn write_gate(
     busy: bool,
 ) -> Result<(), String> {
     let Some(reading) = reading else {
-        return Err(
-            "leia o bloco magnético (0xE5) antes de montar um plano: sem leitura não há base"
-                .to_string(),
-        );
+        return Err(t!("magnetic.gate.no_reading").into_owned());
     };
     if reading.fields.is_empty() {
-        return Err(
-            "a leitura não trouxe nenhum campo magnético; sem base não há plano".to_string(),
-        );
+        return Err(t!("magnetic.gate.no_fields").into_owned());
     }
     if !same_board {
-        return Err("a leitura em tela é de outra placa ou de outro perfil; leia de novo".to_string());
+        return Err(t!("magnetic.gate.other_board").into_owned());
     }
     if dirty == 0 {
-        return Err("edite ao menos uma tecla antes de revisar".to_string());
+        return Err(t!("magnetic.gate.no_edits").into_owned());
     }
     if busy {
-        return Err("espere o trabalho atual terminar".to_string());
+        return Err(t!("magnetic.gate.busy").into_owned());
     }
     Ok(())
 }
@@ -592,6 +657,15 @@ impl MagneticReading {
         }
     }
 
+    /// Localized form of [`MagneticReading::base_label`].
+    pub fn base_label_localized(&self) -> String {
+        if self.fixture {
+            t!("magnetic.base.fixture").into_owned()
+        } else {
+            t!("magnetic.base.board").into_owned()
+        }
+    }
+
     /// A local example, labelled as such wherever it is drawn. Every field the
     /// page can show except the two the HE65 V2 does not report is filled, so
     /// the table demonstrates the "hide what the model does not have" rule.
@@ -645,8 +719,8 @@ impl MagneticBaseSource {
 
     pub fn label(&self) -> String {
         match self {
-            MagneticBaseSource::Board => "leitura da placa (0xE5, esta sessão)".to_string(),
-            MagneticBaseSource::Fixture => "exemplo local (fixture) — nunca escreve".to_string(),
+            MagneticBaseSource::Board => t!("magnetic.base.board").into_owned(),
+            MagneticBaseSource::Fixture => t!("magnetic.base.fixture").into_owned(),
         }
     }
 }
@@ -730,11 +804,11 @@ pub fn read_fields(
                         }
                     }
                 }
-                Err(error) => refused.push(format!("{}: {error}", field_short(field))),
+                Err(error) => refused.push(format!("{}: {error}", field_short_localized(field))),
             }
             continue;
         };
-        refused.push(format!("{}: {reason}", field_short(field)));
+        refused.push(format!("{}: {reason}", field_short_localized(field)));
     }
     MagneticRead { block, refused }
 }
@@ -795,16 +869,18 @@ fn ensure_frames_touch_only(
 ) -> Result<(), String> {
     for frame in frames {
         let Some(field) = MagneticField::from_sub(frame[1]) else {
-            return Err(format!(
-                "frame do sub {} não pertence a nenhum campo do plano; recusado",
-                frame[1]
-            ));
+            return Err(t!(
+                "magnetic.plan.frame_unknown_field",
+                sub = frame[1]
+            )
+            .into_owned());
         };
         let Some(allowed) = changed.get(&field) else {
-            return Err(format!(
-                "frame do campo {} não estava no rascunho; recusado",
-                field_short(field)
-            ));
+            return Err(t!(
+                "magnetic.plan.frame_field_not_draft",
+                field = field_short_localized(field)
+            )
+            .into_owned());
         };
         let image = field_wire_bytes(before, field);
         let start = frame[3] as usize * MAGNETIC_PAGE_PAYLOAD;
@@ -822,11 +898,12 @@ fn ensure_frames_touch_only(
             }
             let key = ((start + offset) / 2) as u16;
             if !allowed.contains(&key) {
-                return Err(format!(
-                    "o plano alteraria a tecla {key} no campo {}, fora do rascunho; recusado em \
-                     vez de gravar em cima do lido",
-                    field_short(field)
-                ));
+                return Err(t!(
+                    "magnetic.plan.collateral_refused",
+                    key = key,
+                    field = field_short_localized(field)
+                )
+                .into_owned());
             }
         }
     }
@@ -910,12 +987,13 @@ impl MagneticPlan {
             .iter()
             .filter_map(|index| self.frames.get(*index))
             .map(|frame| {
-                format!(
-                    "sub {:3} · página {}: {}",
-                    frame[1],
-                    frame[3],
-                    hex(frame)
+                t!(
+                    "magnetic.plan.changed_line",
+                    sub = format!("{:3}", frame[1]),
+                    page = frame[3],
+                    hex = hex(frame)
                 )
+                .into_owned()
             })
             .collect()
     }
@@ -964,15 +1042,13 @@ pub fn build_plan(
     backup_path: PathBuf,
 ) -> Result<MagneticPlan, String> {
     if reading.fields.is_empty() {
-        return Err(
-            "a placa não devolveu nenhum campo magnético; não há o que escrever".to_string(),
-        );
+        return Err(t!("magnetic.plan.no_fields_board").into_owned());
     }
     if reading.fixture && !dry_run {
-        return Err("exemplo local: esta leitura não é da placa, então não vira escrita".to_string());
+        return Err(t!("magnetic.plan.fixture_not_board").into_owned());
     }
     if !reading.fixture && reading.profile != profile {
-        return Err("a leitura é de outro perfil; leia de novo antes de escrever".to_string());
+        return Err(t!("magnetic.plan.other_profile").into_owned());
     }
     draft.validate().map_err(|error| error.to_string())?;
     let model = reading.model;
@@ -999,17 +1075,18 @@ pub fn build_plan(
             .iter()
             .all(|key| key.get(field).is_none())
         {
-            return Err(format!(
-                "a leitura não trouxe o campo {}; sem base para esse campo não há plano",
-                field_short(field)
-            ));
+            return Err(t!(
+                "magnetic.plan.field_missing_base",
+                field = field_short_localized(field)
+            )
+            .into_owned());
         }
         keys.extend(field_keys.iter().copied());
         changed.insert(field, field_keys);
         fields.push(field);
     }
     if fields.is_empty() {
-        return Err("nada mudou desde a leitura; não há frame a montar".to_string());
+        return Err(t!("magnetic.plan.nothing_changed").into_owned());
     }
 
     // A field that did not change stays out of the frames entirely: the codec
@@ -1023,14 +1100,15 @@ pub fn build_plan(
         changed_block.clear_field(field);
     }
     let frames = changed_block.encode().map_err(|error| match error {
-        royuan_codec::magnetic::MagneticError::UnsetKey { index, .. } => format!(
-            "tecla {index} não foi lida (sentinela 0xFFFF/0x0000) e o rascunho não tem o valor \
-             cru para reenviar; nada foi escrito em vez de gravar 0"
-        ),
+        royuan_codec::magnetic::MagneticError::UnsetKey { index, .. } => t!(
+            "magnetic.plan.unread_key",
+            index = index
+        )
+        .into_owned(),
         other => other.to_string(),
     })?;
     if frames.is_empty() {
-        return Err("o codec não produziu frame nenhum; nada a escrever".to_string());
+        return Err(t!("magnetic.plan.no_frames").into_owned());
     }
     // A trava do contrato: fora das teclas do rascunho, cada byte tem de ser o
     // da leitura. Se o encode mexeu em outra tecla, o plano é recusado aqui.
@@ -1040,7 +1118,7 @@ pub fn build_plan(
     Ok(MagneticPlan {
         vendor_id: reading.vendor_id,
         product_id: reading.product_id,
-        model: format!("{} — chaves magnéticas", model_name(reading)),
+        model: t!("magnetic.plan.model_title", model = model_name(reading)).into_owned(),
         profile,
         magnetic: model,
         base: MagneticBaseSource::from_reading(reading),
@@ -1057,13 +1135,13 @@ pub fn build_plan(
 
 /// The model label the dialog shows: the USB pair plus the block shape.
 fn model_name(reading: &MagneticReading) -> String {
-    format!(
-        "{:04x}:{:04x} · {} slots · {} mm",
-        reading.vendor_id,
-        reading.product_id,
-        reading.model.keys,
-        mm_number(reading.model.precision.mm_per_count(), 2)
+    t!(
+        "magnetic.plan.model_name",
+        pair = format!("{:04x}:{:04x}", reading.vendor_id, reading.product_id),
+        slots = reading.model.keys,
+        step = mm_number(reading.model.precision.mm_per_count(), 2)
     )
+    .into_owned()
 }
 
 /// Read-back comparison: the touched cells must land, and **no other key may
@@ -1075,13 +1153,16 @@ fn compares(plan: &MagneticPlan, got: &MagneticBlock) -> Option<String> {
             let want = plan.after.key(*index).and_then(|key| key.get(*field));
             let have = got.key(*index).and_then(|key| key.get(*field));
             if !same_mm(want, have) {
-                differences.push(format!(
-                    "{} {}: esperado {}, lido {}",
-                    key_name(*index),
-                    field_short(*field),
-                    mm_text(want),
-                    mm_text(have)
-                ));
+                differences.push(
+                    t!(
+                        "magnetic.compare.cell_diff",
+                        key = key_name(*index),
+                        field = field_short_localized(*field),
+                        want = mm_text(want),
+                        have = mm_text(have)
+                    )
+                    .into_owned(),
+                );
             }
         }
     }
@@ -1095,22 +1176,30 @@ fn compares(plan: &MagneticPlan, got: &MagneticBlock) -> Option<String> {
             .iter()
             .take(MAX)
             .map(|key| {
-                let fields: Vec<&str> = collateral
+                let fields: Vec<String> = collateral
                     .iter()
                     .filter(|(index, _)| index == key)
-                    .map(|(_, field)| field_short(*field))
+                    .map(|(_, field)| field_short_localized(*field))
                     .collect();
-                format!("tecla {key} ({})", fields.join(", "))
+                t!(
+                    "magnetic.compare.collateral_key",
+                    key = key,
+                    fields = fields.join(", ")
+                )
+                .into_owned()
             })
             .collect();
         if keys.len() > MAX {
-            list.push(format!("+{} tecla(s)", keys.len() - MAX));
+            list.push(t!("magnetic.compare.more_keys", count = keys.len() - MAX).into_owned());
         }
-        differences.push(format!(
-            "FALHA: {} tecla(s) fora do plano mudaram no read-back: {}",
-            keys.len(),
-            list.join(", ")
-        ));
+        differences.push(
+            t!(
+                "magnetic.compare.collateral_fail",
+                count = keys.len(),
+                list = list.join(", ")
+            )
+            .into_owned(),
+        );
     }
     if differences.is_empty() {
         None
@@ -1152,10 +1241,11 @@ impl<'io> WriteFlow<dyn MagneticIo + 'io> for MagneticPlan {
     fn reread(&self, io: &mut (dyn MagneticIo + 'io)) -> Result<MagneticBlock, String> {
         let read = read_block(io, self.magnetic);
         if read.fields().is_empty() {
-            return Err(format!(
-                "a releitura não devolveu nenhum campo ({})",
-                read.refused.join("; ")
-            ));
+            return Err(t!(
+                "magnetic.reread.no_fields",
+                reasons = read.refused.join("; ")
+            )
+            .into_owned());
         }
         Ok(read.block)
     }
@@ -1164,15 +1254,17 @@ impl<'io> WriteFlow<dyn MagneticIo + 'io> for MagneticPlan {
         match compares(self, got) {
             None => Verdict::Landed,
             Some(difference) => Verdict::Mismatch(TextMismatch {
-                    expected: format!(
-                    "{} tecla(s) no valor do plano ({}) e as demais intactas",
-                    self.keys.len(),
-                    self.fields
+                    expected: t!(
+                    "magnetic.compare.expected_text",
+                    count = self.keys.len(),
+                    fields = self
+                        .fields
                         .iter()
-                        .map(|field| field_short(*field))
+                        .map(|field| field_short_localized(*field))
                         .collect::<Vec<_>>()
                         .join(", ")
-                ),
+                )
+                .into_owned(),
                 got: difference,
             }),
         }
@@ -1208,24 +1300,29 @@ pub fn execute(io: &mut dyn MagneticIo, accepted: &ConfirmedMagnetic) -> Magneti
 /// at least the block's bytes. Pure, so "no backup, no send" is a test.
 pub fn magnetic_backup_gate(summary: &BackupSummary, expected: usize) -> Result<PathBuf, String> {
     let Some(line) = summary.regions.iter().find(|line| line.kind == "magnetic") else {
-        return Err(format!(
-            "o backup {} não tem a região magnética; nada foi enviado",
-            summary.path.display()
-        ));
+        return Err(t!(
+            "magnetic.backup.missing_region",
+            path = summary.path.display()
+        )
+        .into_owned());
     };
     if !line.supported {
-        return Err(format!(
-            "a captura do bloco magnético falhou ({}); nada foi enviado",
-            line.reason
+        return Err(t!(
+            "magnetic.backup.capture_failed",
+            reason = line
+                .reason
                 .clone()
-                .unwrap_or_else(|| "motivo não informado".to_string())
-        ));
+                .unwrap_or_else(|| t!("magnetic.backup.reason_unknown").into_owned())
+        )
+        .into_owned());
     }
     if line.bytes < expected {
-        return Err(format!(
-            "a captura do bloco magnético tem {} bytes, o bloco precisa de {expected}; nada foi enviado",
-            line.bytes
-        ));
+        return Err(t!(
+            "magnetic.backup.too_small",
+            bytes = line.bytes,
+            expected = expected
+        )
+        .into_owned());
     }
     Ok(summary.path.clone())
 }
@@ -1258,47 +1355,51 @@ pub fn confirm_view_magnetic(plan: &MagneticPlan) -> ConfirmView {
     let primary = if plan.dry_run {
         confirm_send_label(true).to_string()
     } else {
-        format!("Enviar {pages} frames")
+        t!("magnetic.confirm.send_frames", pages = pages).into_owned()
     };
     let fields = plan
         .fields
         .iter()
-        .map(|field| field_short(*field))
+        .map(|field| field_short_localized(*field))
         .collect::<Vec<_>>()
         .join(", ");
     let mut view = ConfirmView::new(plan.model.clone(), primary)
-        .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
-        .row("perfil", format!("{}", plan.profile + 1))
-        .row("base", plan.base_label())
         .row(
-            "teclas",
+            &t!("magnetic.confirm.row_board").into_owned(),
+            format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id)
+        )
+        .row(
+            &t!("magnetic.confirm.row_profile").into_owned(),
+            format!("{}", plan.profile + 1)
+        )
+        .row(&t!("magnetic.confirm.row_base").into_owned(), plan.base_label())
+        .row(
+            &t!("magnetic.confirm.row_keys").into_owned(),
             format!("{} · {}", plan.keys.len(), plan.key_list()),
         )
-        .row("campos", fields)
+        .row(&t!("magnetic.confirm.row_fields").into_owned(), fields)
         .row(
-            "total",
-            format!(
-                "{pages} página(s) de 64 B · {} alterada(s) no bloco",
-                plan.changed_pages.len()
-            ),
+            &t!("magnetic.confirm.row_total").into_owned(),
+            t!(
+                "magnetic.confirm.total_line",
+                pages = pages,
+                changed = plan.changed_pages.len()
+            )
+            .into_owned(),
         )
-        .row("backup antes do envio", plan.backup_label())
-        .frame_caption("páginas alteradas — frame exato, header [0x65, sub, 1, página, last, 0, 0, ck]:".to_string());
+        .row(
+            &t!("magnetic.confirm.row_backup_before").into_owned(),
+            plan.backup_label(),
+        )
+        .frame_caption(t!("magnetic.confirm.frame_caption").into_owned());
     for line in plan.changed_frame_lines() {
         view = view.frame(line);
     }
-    view.hint(
-        "backup de regiões antes do primeiro frame · 10 ms entre páginas · \
-         releitura de 0xE5 (4 páginas por campo) e comparação",
-    )
-    .note("Se a captura do bloco magnético falhar, nada é enviado.")
-    .warning(
-        "Não verificado em hardware: a escrita magnética (0x65) nunca foi provada \
-         nesta placa. Um valor errado muda o ponto de acionamento de todas as teclas \
-         do campo enviado.",
-    )
+    view.hint(t!("magnetic.confirm.hint").into_owned())
+        .note(t!("magnetic.confirm.capture_note").into_owned())
+        .warning(t!("magnetic.confirm.unverified").into_owned())
     .dry_run(plan.dry_run)
-    .dry_run_note("dry-run ligado: nenhuma página magnética será enviada")
+    .dry_run_note(t!("magnetic.confirm.dry_note").into_owned())
 }
 
 /// The page state: one reading, one editable draft, one selection.
@@ -1405,13 +1506,13 @@ impl GuiApp {
     /// fixture and opens no HID; every other path is the worker.
     pub(crate) fn read_magnetic_board(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("device.none_selected").into_owned());
             return;
         };
         if !board.is_keyboard() {
             self.note(
                 false,
-                "esta placa não é um teclado gen2; o bloco magnético desta GUI fala 0xE5",
+                t!("magnetic.read.not_gen2_keyboard").into_owned(),
             );
             return;
         }
@@ -1420,15 +1521,14 @@ impl GuiApp {
             self.pages.magnetic.load_fixture(model);
             self.note(
                 true,
-                "chaves magnéticas: exemplo local (fixture), nenhum HID foi aberto; \
-                 toda escrita aqui é dry-run",
+                t!("magnetic.read.demo_note").into_owned(),
             );
             return;
         }
         if board.family_key != Some("gen2") {
             self.note(
                 false,
-                "esta placa fala outra família; o bloco 0xE5 desta GUI monta o pedido do gen2",
+                t!("magnetic.read.other_family").into_owned(),
             );
             return;
         }
@@ -1445,7 +1545,7 @@ impl GuiApp {
             )));
         });
         if let Err(error) = self.start(
-            "lendo o bloco magnético (até 7 campos, 4 páginas de 0xE5 cada)",
+            t!("magnetic.job.reading").into_owned(),
             rx,
         ) {
             self.note(false, error);
@@ -1456,11 +1556,11 @@ impl GuiApp {
     /// when the draft differs from the reading and the block answered.
     pub(crate) fn open_confirm_for_magnetic(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("device.none_selected").into_owned());
             return;
         };
         let Some(reading) = self.pages.magnetic.reading.clone() else {
-            self.note(false, "leia o bloco magnético antes de escrever");
+            self.note(false, t!("magnetic.confirm.read_first").into_owned());
             return;
         };
         if !reading.fixture
@@ -1468,12 +1568,12 @@ impl GuiApp {
         {
             self.note(
                 false,
-                "a leitura magnética em tela é de outra placa ou de outro perfil; leia de novo",
+                t!("magnetic.confirm.stale_reading").into_owned(),
             );
             return;
         }
         let Some(draft) = self.pages.magnetic.draft.clone() else {
-            self.note(false, "nada editado: o rascunho não existe");
+            self.note(false, t!("magnetic.confirm.nothing_edited").into_owned());
             return;
         };
         let dry_run = self.dry_run || self.is_demo();
@@ -1489,7 +1589,10 @@ impl GuiApp {
                     confirm_view_magnetic(&plan),
                 ));
             }
-            Err(error) => self.note(false, format!("não dá para escrever: {error}")),
+            Err(error) => self.note(
+                false,
+                t!("magnetic.confirm.cannot_write", error = error).into_owned(),
+            ),
         }
     }
 
@@ -1508,17 +1611,17 @@ impl GuiApp {
         };
         let index = usize::from(slot);
         if index >= layer.slots.len() {
-            self.note(false, format!("tecla {slot} fora da camada; nada foi marcado"));
+            self.note(
+                false,
+                t!("magnetic.restore.outside_layer", slot = slot).into_owned(),
+            );
             return false;
         }
         layer.slots[index] = crate::keyguard::restore_slot();
         self.select_slot(slot);
         self.note(
             true,
-            format!(
-                "tecla {slot}: Restaurar aplicado no rascunho do Teclado; confirme lá para \
-                 enviar (nada foi enviado agora)"
-            ),
+            t!("magnetic.restore.applied", slot = slot).into_owned(),
         );
         true
     }
@@ -1542,7 +1645,7 @@ impl GuiApp {
             self.publish(crate::notice::Notice::simulated(
                 crate::notice::Domain::MagneticKeys,
                 0,
-                "plano do bloco magnético montado",
+                t!("magnetic.simulated_notice").into_owned(),
             ));
             return;
         }
@@ -1553,7 +1656,7 @@ impl GuiApp {
                 .map(|outcome| (outcome, for_thread));
             let _ = tx.send(Msg::MagneticWritten(result));
         });
-        if let Err(error) = self.start("enviando o bloco magnético", rx) {
+        if let Err(error) = self.start(t!("magnetic.job.sending").into_owned(), rx) {
             self.publish(crate::notice::Notice::io_failed(
                 crate::notice::Domain::MagneticKeys,
                 error,
@@ -1568,7 +1671,7 @@ impl GuiApp {
 
         let Some(board) = self.board() else {
             ui.label(
-                RichText::new("nenhuma placa selecionada")
+                RichText::new(t!("device.none_selected").into_owned())
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
             );
@@ -1577,22 +1680,23 @@ impl GuiApp {
         if !board.is_keyboard() {
             self.honest_magnetic_page(
                 ui,
-                &format!(
-                    "esta placa resolve como {} ({}), não como teclado gen2; o bloco 0xE5 \
-                     não é endereçado a ela",
-                    board.model, board.family
-                ),
+                &t!(
+                    "magnetic.board.not_gen2",
+                    model = board.model,
+                    family = board.family
+                )
+                .into_owned(),
             );
             return;
         }
         if board.family_key != Some("gen2") {
             self.honest_magnetic_page(
                 ui,
-                &format!(
-                    "a placa fala {}; o bloco magnético desta GUI monta o pedido do gen2 \
-                     (0xE5 com sub e página) e não há frame provado para esta família",
-                    board.family
-                ),
+                &t!(
+                    "magnetic.board.other_family",
+                    family = board.family
+                )
+                .into_owned(),
             );
             return;
         }
@@ -1606,7 +1710,7 @@ impl GuiApp {
                 self.pages.magnetic.clear();
                 self.note(
                     false,
-                    "leitura magnética descartada: a placa ou o perfil mudou; leia de novo",
+                    t!("magnetic.reading.discarded").into_owned(),
                 );
             }
         }
@@ -1616,7 +1720,7 @@ impl GuiApp {
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.label(
-                    RichText::new("Ponto de acionamento por tecla")
+                    RichText::new(t!("magnetic.title.actuation_per_key").into_owned())
                         .font(FontId::new(
                             theme.type_scale.heading,
                             FontFamily::Name(theme.fonts.strong.into()),
@@ -1625,11 +1729,9 @@ impl GuiApp {
                 );
                 ui.label(
                     RichText::new(if crate::debug::enabled() {
-                        "0xE5 lê quatro páginas por campo; 0x65 escreve cinco. O valor de \
-                         fio é mm × 100 (passo de 0.01 mm)."
+                        t!("magnetic.intro_debug").into_owned()
                     } else {
-                        "O ponto de acionamento é ajustado em milímetros, com precisão de \
-                         0.01 mm; a leitura e a escrita pedem a releitura de cada campo."
+                        t!("magnetic.intro").into_owned()
                     })
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
@@ -1637,16 +1739,18 @@ impl GuiApp {
             });
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                 let can_read = !self.is_demo() && self.job.is_none();
+                let read_button = t!("magnetic.read.button").into_owned();
+                let read_hint = if self.is_demo() {
+                    t!("magnetic.read.demo_tooltip").into_owned()
+                } else {
+                    t!("magnetic.read.busy_tooltip").into_owned()
+                };
                 if widgets::primary_button_enabled(
                     ui,
                     &theme,
                     can_read,
-                    "Ler da placa",
-                    if self.is_demo() {
-                        "modo demonstração: os valores abaixo são um exemplo local, sem a placa conectada"
-                    } else {
-                        "uma leitura já está em andamento"
-                    },
+                    &read_button,
+                    &read_hint,
                 )
                 .clicked()
                 {
@@ -1654,17 +1758,22 @@ impl GuiApp {
                 }
                 match &reading {
                     Some(reading) if reading.fixture => {
-                        widgets::pill(ui, &theme, "exemplo local", PillTone::Warn);
+                        widgets::pill(ui, &theme, &t!("magnetic.pill.fixture").into_owned(), PillTone::Warn);
                     }
                     Some(_) => {
-                        widgets::pill(ui, &theme, "lido da placa", PillTone::Ok);
+                        widgets::pill(ui, &theme, &t!("magnetic.pill.from_board").into_owned(), PillTone::Ok);
                     }
                     None => {
-                        widgets::pill(ui, &theme, "não lido", PillTone::Muted);
+                        widgets::pill(ui, &theme, &t!("magnetic.pill.not_read").into_owned(), PillTone::Muted);
                     }
                 }
                 if !self.advanced {
-                    widgets::pill(ui, &theme, "avançado desligado: só simulação", PillTone::Warn);
+                    widgets::pill(
+                        ui,
+                        &theme,
+                        &t!("magnetic.pill.no_advanced").into_owned(),
+                        PillTone::Warn,
+                    );
                 }
             });
         });
@@ -1675,10 +1784,7 @@ impl GuiApp {
 
         let Some(reading) = self.pages.magnetic.reading.clone() else {
             ui.label(
-                RichText::new(
-                    "nada lido ainda: clique em \"Ler da placa\" para ler o bloco magnético \
-                     (0xE5). Nenhum valor é mostrado antes disso.",
-                )
+                RichText::new(t!("magnetic.empty.note").into_owned())
                 .size(theme.type_scale.small)
                 .color(p.warn),
             );
@@ -1690,11 +1796,11 @@ impl GuiApp {
                 ui,
                 &theme,
                 false,
-                "Revisar escrita…",
+                &t!("magnetic.review.button").into_owned(),
                 &reason,
             );
             ui.label(
-                RichText::new(format!("motivo: {reason}"))
+                RichText::new(t!("magnetic.reason_prefix", reason = reason).into_owned())
                     .size(theme.type_scale.micro)
                     .color(p.text_muted),
             );
@@ -1703,7 +1809,7 @@ impl GuiApp {
 
         for reason in &reading.refused {
             ui.label(
-                RichText::new(format!("recusado · {reason}"))
+                RichText::new(t!("magnetic.refused_prefix", reason = reason).into_owned())
                     .size(theme.type_scale.small)
                     .color(p.warn),
             );
@@ -1711,11 +1817,7 @@ impl GuiApp {
         if reading.fields.is_empty() {
             ui.add_space(4.0);
             ui.label(
-                RichText::new(
-                    "a placa não devolveu nenhum campo magnético nesta sessão: o bloco 0xE5 \
-                     voltou vazio ou como eco. Sem valores medidos, esta página não oferece \
-                     escrita.",
-                )
+                RichText::new(t!("magnetic.empty.no_fields_board").into_owned())
                 .size(theme.type_scale.small)
                 .color(p.danger),
             );
@@ -1756,15 +1858,15 @@ impl GuiApp {
         // ---- field selector, plus the bulk value
         ui.horizontal_wrapped(|ui| {
             ui.label(
-                RichText::new("Campo")
+                RichText::new(t!("magnetic.selector.field_label").into_owned())
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
             );
             for candidate in &reading.fields {
                 let active = *candidate == field;
                 if ui
-                    .selectable_label(active, field_short(*candidate))
-                    .on_hover_text(field_label(*candidate))
+                    .selectable_label(active, field_short_localized(*candidate))
+                    .on_hover_text(field_label_localized(*candidate))
                     .clicked()
                 {
                     field = *candidate;
@@ -1784,7 +1886,7 @@ impl GuiApp {
         };
         ui.horizontal_wrapped(|ui| {
             ui.label(
-                RichText::new("Valor para as teclas selecionadas")
+                RichText::new(t!("magnetic.bulk.value_label").into_owned())
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
             );
@@ -1800,9 +1902,9 @@ impl GuiApp {
             let apply = ui
                 .add_enabled(
                     count > 0,
-                    egui::Button::new(format!("Aplicar às {count} selecionadas")),
+                    egui::Button::new(t!("magnetic.bulk.apply_counted", count = count).into_owned()),
                 )
-                .on_disabled_hover_text("marque ao menos uma tecla na lista abaixo");
+                .on_disabled_hover_text(t!("magnetic.bulk.need_one").into_owned());
             if apply.clicked() {
                 let keys: Vec<u16> = selected.iter().copied().collect();
                 match crate::keyguard::guard_many(
@@ -1814,7 +1916,7 @@ impl GuiApp {
                         errors.push(refusal.message())
                     }
                     Err(crate::keyguard::GuardRefusal::OutOfLayer { slot }) => {
-                        errors.push(format!("tecla {slot} fora da camada; nada editado"))
+                        errors.push(t!("magnetic.bulk.outside_layer", slot = slot).into_owned())
                     }
                     Err(_) => {
                         for key in &keys {
@@ -1833,22 +1935,23 @@ impl GuiApp {
                         Ok(outcome) => {
                             self.note(
                                 true,
-                                format!(
-                                    "{}: {} tecla(s) com {} no rascunho{}",
-                                    field_short(field),
-                                    outcome.changed,
-                                    mm_text(Some(bulk_value)),
-                                    skipped_note(outcome.skipped)
-                                ),
+                                t!(
+                                    "magnetic.bulk.applied_line",
+                                    field = field_short_localized(field),
+                                    count = outcome.changed,
+                                    value = mm_text(Some(bulk_value)),
+                                    skipped = skipped_note(outcome.skipped)
+                                )
+                                .into_owned(),
                             );
                         }
                         Err(error) => errors.push(error),
                     },
                 }
             }
-            let all = ui.button("Todas as 128").on_hover_text(
-                "aplica o valor a todos os slots do bloco, inclusive os que o bloco de 65% não desenha",
-            );
+            let all = ui
+                .button(t!("magnetic.bulk.all128").into_owned())
+                .on_hover_text(t!("magnetic.bulk.all128_hover").into_owned());
             if all.clicked() {
                 let keys: Vec<u16> = (0..reading.model.keys).collect();
                 if let Err(refusal @ crate::keyguard::GuardRefusal::LayerMissing) =
@@ -1876,23 +1979,24 @@ impl GuiApp {
                     match apply_value(&mut draft, field, &allowed, bulk_value) {
                         Ok(outcome) => self.note(
                             true,
-                            format!(
-                                "{}: {} tecla(s) com {} no rascunho{}",
-                                field_short(field),
-                                outcome.changed,
-                                mm_text(Some(bulk_value)),
-                                skipped_note(outcome.skipped)
-                            ),
+                            t!(
+                                "magnetic.bulk.applied_line",
+                                field = field_short_localized(field),
+                                count = outcome.changed,
+                                skipped = skipped_note(outcome.skipped),
+                                value = mm_text(Some(bulk_value))
+                            )
+                            .into_owned(),
                         ),
                         Err(error) => errors.push(error),
                     }
                 }
             }
-            let clear = ui.button("Nenhuma");
+            let clear = ui.button(t!("magnetic.bulk.none_button").into_owned());
             if clear.clicked() {
                 selected.clear();
             }
-            let with_value = ui.button("Só as que têm valor");
+            let with_value = ui.button(t!("magnetic.bulk.with_value_button").into_owned());
             if with_value.clicked() {
                 selected = (0..reading.model.keys)
                     .filter(|index| reading.value(*index, field).is_some())
@@ -1904,11 +2008,7 @@ impl GuiApp {
         // então a página diz como desbloquear em vez de só falhar no clique.
         if guard_slots.is_none() {
             ui.label(
-                RichText::new(
-                    "guarda de tecla avançada: leia o mapa de teclas (aba Teclado) antes de \
-                     editar o curso; sem a camada, DKS/MT/TGL/SnapKey/MDS não podem ser \
-                     distinguidas e a edição é recusada",
-                )
+                RichText::new(t!("magnetic.guard.note").into_owned())
                 .size(theme.type_scale.micro)
                 .color(p.warn),
             );
@@ -1922,14 +2022,18 @@ impl GuiApp {
         // nomeia o campo em edição e a faixa vem do próprio campo, então a
         // zona morta usa 0.0..=1.0 sem um segundo slider divergente.
         let mut stage = bulk_value;
-        let strip_label = format!(
-            "{} — arraste; o valor entra no rascunho só ao aplicar",
-            if field == MagneticField::DeadZone {
-                "Zona morta (0 a 1 mm)".to_string()
-            } else {
-                format!("{} ({} a {} mm)", field.name(), range.min, range.max)
-            }
-        );
+        let strip_inner = if field == MagneticField::DeadZone {
+            t!("magnetic.strip.dead_zone").into_owned()
+        } else {
+            t!(
+                "magnetic.strip.range",
+                field = field.name(),
+                min = range.min,
+                max = range.max
+            )
+            .into_owned()
+        };
+        let strip_label = t!("magnetic.strip.label", range = strip_inner).into_owned();
         let dragged = canvas::dks_strip(
             ui,
             &theme,
@@ -1959,7 +2063,7 @@ impl GuiApp {
                     .show(ui, |ui| {
                         for column in TABLE_COLUMNS {
                             ui.label(
-                                RichText::new(table_column_label(column))
+                                RichText::new(table_column_label_localized(column))
                                     .small()
                                     .strong(),
                             );
@@ -1975,12 +2079,10 @@ impl GuiApp {
                                 }
                                 _ => "",
                             };
-                            let header = format!("{}{}", field_short(*candidate), marker);
+                            let header = format!("{}{}", field_short_localized(*candidate), marker);
                             if ui
                                 .button(RichText::new(header).small().strong())
-                                .on_hover_text(
-                                    "ordena por esta coluna; teclas sem valor ficam no fim",
-                                )
+                                .on_hover_text(t!("magnetic.table.sort_hover").into_owned())
                                 .clicked()
                             {
                                 sort = Some(match sort {
@@ -1996,14 +2098,11 @@ impl GuiApp {
                             }
                         }
                         ui.label(
-                            RichText::new(READ_COLUMN_LABEL)
+                            RichText::new(read_column_label_localized())
                                 .small()
                                 .strong(),
                         )
-                        .on_hover_text(
-                            "valor lido da placa para o campo em edição; o rascunho fica nas \
-                             colunas à esquerda",
-                        );
+                        .on_hover_text(t!("magnetic.table.read_hover").into_owned());
                         ui.end_row();
                         for index in sorted_keys(&reading, sort) {
                             let value = reading.value(index, field);
@@ -2098,7 +2197,7 @@ impl GuiApp {
                             }
                             if value.is_none() {
                                 ui.label(
-                                    RichText::new("sem valor")
+                                    RichText::new(t!("magnetic.table.no_value").into_owned())
                                         .size(theme.type_scale.micro)
                                         .color(p.text_faint),
                                 );
@@ -2121,10 +2220,7 @@ impl GuiApp {
         if !refused_advanced.is_empty() {
             ui.add_space(6.0);
             ui.label(
-                RichText::new(
-                    "Edição de curso recusada: a tecla guarda DKS/MT/TGL/SnapKey/MDS \
-                     (o fornecedor pede restaurar antes)",
-                )
+                RichText::new(t!("magnetic.guard.refused_title").into_owned())
                 .size(theme.type_scale.small)
                 .color(p.warn),
             );
@@ -2144,14 +2240,15 @@ impl GuiApp {
                             .color(p.danger),
                     );
                     if ui
-                        .button(format!(
-                            "{} (tecla {slot})",
-                            crate::keyguard::RESTORE_LABEL
-                        ))
-                        .on_hover_text(
-                            "marca a tecla para restauração no rascunho do Teclado; o envio \
-                             continua no Confirmar de lá",
+                        .button(
+                            t!(
+                                "magnetic.guard.restore_button",
+                                label = crate::keyguard::RESTORE_LABEL,
+                                slot = slot
+                            )
+                            .into_owned()
                         )
+                        .on_hover_text(t!("magnetic.guard.restore_hover").into_owned())
                         .clicked()
                     {
                         restore_request = Some(*slot);
@@ -2163,7 +2260,7 @@ impl GuiApp {
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             ui.label(
-                RichText::new("Exportar o que foi lido (somente leitura):")
+                RichText::new(t!("magnetic.export.label").into_owned())
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
             );
@@ -2175,27 +2272,30 @@ impl GuiApp {
             ui.add(
                 egui::TextEdit::singleline(&mut csv_path)
                     .desired_width(250.0)
-                    .hint_text("arquivo .csv (cria arquivo novo)"),
+                    .hint_text(csv_path_hint_localized()),
             );
             if ui
-                .button("Exportar CSV")
-                .on_hover_text(
-                    "grava os valores lidos, não o rascunho; nunca sobrescreve um arquivo",
-                )
+                .button(t!("magnetic.export.button").into_owned())
+                .on_hover_text(t!("magnetic.export.hover").into_owned())
                 .clicked()
             {
                 match export_csv(Path::new(csv_path.trim()), &reading, &columns) {
                     Ok(bytes) => {
                         csv_note = Some((
                             true,
-                            format!(
-                                "CSV gravado: {} ({bytes} bytes, somente leitura)",
-                                csv_path.trim()
-                            ),
+                            t!(
+                                "magnetic.export.saved",
+                                path = csv_path.trim(),
+                                bytes = bytes
+                            )
+                            .into_owned(),
                         ))
                     }
                     Err(error) => {
-                        csv_note = Some((false, format!("CSV recusado: {error}")));
+                        csv_note = Some((
+                                false,
+                                t!("magnetic.export.refused", error = error).into_owned(),
+                            ));
                     }
                 }
             }
@@ -2221,21 +2321,25 @@ impl GuiApp {
         ui.horizontal_wrapped(|ui| {
             if dirty_count == 0 {
                 ui.label(
-                    RichText::new("rascunho igual à leitura")
+                    RichText::new(t!("magnetic.draft.clean").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                 );
             } else {
                 ui.label(
-                    RichText::new(format!(
-                        "{dirty_count} tecla(s) alterada(s) no rascunho · {} campo(s)",
-                        reading.fields.len()
-                    ))
+                    RichText::new(
+                        t!(
+                            "magnetic.draft.dirty_line",
+                            count = dirty_count,
+                            fields = reading.fields.len()
+                        )
+                        .into_owned(),
+                    )
                     .size(theme.type_scale.small)
                     .color(p.accent_text)
                     .strong(),
                 );
-                if ui.button("Descartar alterações").clicked() {
+                if ui.button(t!("magnetic.draft.discard_button").into_owned()).clicked() {
                     want_discard = true;
                 }
             }
@@ -2255,7 +2359,7 @@ impl GuiApp {
                     ui,
                     &theme,
                     enabled,
-                    "Revisar escrita…",
+                    &t!("magnetic.review.button").into_owned(),
                     &reason,
                 )
                 .clicked()
@@ -2279,7 +2383,7 @@ impl GuiApp {
         }
         if want_discard {
             self.pages.magnetic.reset_draft();
-            self.note(true, "alterações magnéticas descartadas");
+            self.note(true, t!("magnetic.draft.discarded_note").into_owned());
         }
         if want_plan {
             self.open_confirm_for_magnetic();
@@ -2296,7 +2400,7 @@ impl GuiApp {
             if crate::dks_editor::dks_card(ui, &theme, &mut dks) {
                 self.note(
                     true,
-                    "DKS de quatro funções atualizado no rascunho (nenhum frame enviado)",
+                    t!("magnetic.draft.dks_note").into_owned(),
                 );
             }
             self.pages.magnetic.dks = dks;
@@ -2317,7 +2421,7 @@ impl GuiApp {
         let theme = self.theme;
         let p = theme.palette;
         ui.label(
-            RichText::new("Chaves Magnéticas")
+            RichText::new(t!("magnetic.honest.title").into_owned())
                 .font(FontId::new(
                     theme.type_scale.heading,
                     FontFamily::Name(theme.fonts.strong.into()),
@@ -2331,13 +2435,10 @@ impl GuiApp {
                 .color(p.text_muted),
         );
         ui.add_space(6.0);
-        widgets::pill(ui, &theme, "sem escrita nesta placa", PillTone::Warn);
+        widgets::pill(ui, &theme, &t!("magnetic.honest.pill").into_owned(), PillTone::Warn);
         ui.add_space(6.0);
         ui.label(
-            RichText::new(
-                "nada nesta página escreve na placa; nenhum frame magnético é montado para \
-                 esta família.",
-            )
+            RichText::new(t!("magnetic.honest.note").into_owned())
             .size(theme.type_scale.micro)
             .color(p.text_muted),
         );
@@ -2357,18 +2458,21 @@ pub(crate) fn magnetic_outcome_ui(
     ui.add_space(8.0);
     ui.separator();
     ui.label(
-        RichText::new(format!(
-            "última escrita magnética · {} tecla(s) · {} página(s)",
-            plan.keys.len(),
-            plan.pages()
-        ))
+        RichText::new(
+            t!(
+                "magnetic.outcome.last_line",
+                keys = plan.keys.len(),
+                pages = plan.pages()
+            )
+            .into_owned(),
+        )
         .small()
         .color(p.text_muted),
     );
     match &outcome.verdict {
         Verdict::Simulated => {
             ui.label(
-                RichText::new("dry-run: nada foi enviado; estas são as páginas que sairiam")
+                RichText::new(t!("magnetic.outcome.simulated").into_owned())
                     .color(p.accent_text),
             );
             for line in plan.changed_frame_lines().into_iter().take(2) {
@@ -2377,30 +2481,43 @@ pub(crate) fn magnetic_outcome_ui(
         }
         Verdict::Landed => {
             ui.label(
-                RichText::new(format!(
-                    "read-back confere: {} página(s) enviada(s), o bloco relido tem os valores do plano",
-                    outcome.sent
-                ))
+                RichText::new(
+                    t!(
+                        "magnetic.outcome.landed",
+                        sent = outcome.sent
+                    )
+                    .into_owned(),
+                )
                 .color(p.ok),
             );
         }
         Verdict::Mismatch(mismatch) => {
             ui.label(
-                RichText::new("A leitura de volta não confere")
+                RichText::new(t!("magnetic.outcome.mismatch_title").into_owned())
                     .strong()
                     .color(p.danger),
             );
             ui.label(
-                RichText::new(format!("esperado {} · lido {}", mismatch.expected, mismatch.got))
+                RichText::new(
+                    t!(
+                        "magnetic.outcome.expected_line",
+                        expected = mismatch.expected,
+                        got = mismatch.got
+                    )
+                    .into_owned(),
+                )
                     .monospace()
                     .small(),
             );
         }
         Verdict::Canceled => {
-            ui.label(RichText::new("cancelado; nada foi confirmado").color(p.warn));
+            ui.label(RichText::new(t!("magnetic.outcome.cancelled").into_owned()).color(p.warn));
         }
         Verdict::Failed(error) => {
-            ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
+            ui.label(
+                RichText::new(t!("magnetic.outcome.failed", error = error).into_owned())
+                    .color(p.danger),
+            );
         }
     }
 }

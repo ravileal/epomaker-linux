@@ -21,6 +21,7 @@
 //! refused instead of encoded.
 
 use royuan_codec::keycodes::{self, Keycode};
+use rust_i18n::t;
 use royuan_codec::keymap::{
     ComboError, KeyCombo, KeySlot, PlaybackMode, COMBO_MAX_KEYS,
 };
@@ -82,12 +83,12 @@ impl UsageCode {
     /// Short label used on a key cap.
     pub fn short(self) -> String {
         match self {
-            UsageCode::Transparent => "transparente".to_string(),
+            UsageCode::Transparent => t!("usage.transparent").into_owned(),
             UsageCode::Hid(usage) => hid_name(usage)
-                .map(str::to_string)
+                .map(label_localized)
                 .unwrap_or_else(|| format!("HID {usage:#04x}")),
             UsageCode::Consumer(usage) => consumer_name(usage)
-                .map(str::to_string)
+                .map(label_localized)
                 .unwrap_or_else(|| format!("cons {usage:#06x}")),
             UsageCode::Keycode(keycode) => keycode.name.to_string(),
             UsageCode::Advanced(bytes) => crate::advanced_form::short_label(bytes),
@@ -98,7 +99,7 @@ impl UsageCode {
                 .iter()
                 .map(|usage| {
                     hid_name(*usage)
-                        .map(str::to_string)
+                        .map(label_localized)
                         .unwrap_or_else(|| format!("HID {usage:#04x}"))
                 })
                 .collect::<Vec<_>>()
@@ -109,13 +110,28 @@ impl UsageCode {
     /// Label with the code, for the editor list and the detail panel.
     pub fn full(self) -> String {
         match self {
-            UsageCode::Transparent => "transparente (00 00 00 00)".to_string(),
-            UsageCode::Hid(usage) => format!("{} (HID {usage:#04x})", self.short()),
-            UsageCode::Consumer(usage) => format!("{} (consumer {usage:#06x})", self.short()),
-            UsageCode::Keycode(keycode) => format!(
-                "{} (código {:02x} {:02x} {:02x} {:02x})",
-                keycode.name, keycode.bytes[0], keycode.bytes[1], keycode.bytes[2], keycode.bytes[3]
-            ),
+            UsageCode::Transparent => t!("usage.full_transparent").into_owned(),
+            UsageCode::Hid(usage) => t!(
+                "usage.full_hid",
+                short = self.short(),
+                usage = format!("{usage:#04x}")
+            )
+            .into_owned(),
+            UsageCode::Consumer(usage) => t!(
+                "usage.full_consumer",
+                short = self.short(),
+                usage = format!("{usage:#06x}")
+            )
+            .into_owned(),
+            UsageCode::Keycode(keycode) => t!(
+                "usage.full_keycode",
+                name = keycode.name,
+                b0 = format!("{:02x}", keycode.bytes[0]),
+                b1 = format!("{:02x}", keycode.bytes[1]),
+                b2 = format!("{:02x}", keycode.bytes[2]),
+                b3 = format!("{:02x}", keycode.bytes[3])
+            )
+            .into_owned(),
             UsageCode::Advanced(bytes) => crate::advanced_form::full_label(bytes),
             UsageCode::Macro { mode, index } => {
                 let [tag, byte1, byte2, byte3] = KeySlot::Macro {
@@ -123,20 +139,28 @@ impl UsageCode {
                     index,
                 }
                 .encode();
-                format!(
-                    "macro {index} — {} (slot 09 {tag:02x} {byte1:02x} {byte2:02x} {byte3:02x})",
-                    mode.label()
+                t!(
+                    "usage.full_macro",
+                    index = index,
+                    mode = mode.label(),
+                    tag = format!("{tag:02x}"),
+                    byte1 = format!("{byte1:02x}"),
+                    byte2 = format!("{byte2:02x}"),
+                    byte3 = format!("{byte3:02x}")
                 )
+                .into_owned()
             }
             UsageCode::Combo { len, .. } => {
                 let bytes = self.bytes();
-                format!(
-                    "combo de {len} teclas: {} (slot 00 {:02x} {:02x} {:02x})",
-                    self.short(),
-                    bytes[1],
-                    bytes[2],
-                    bytes[3]
+                t!(
+                    "usage.full_combo",
+                    len = len,
+                    short = self.short(),
+                    b1 = format!("{:02x}", bytes[1]),
+                    b2 = format!("{:02x}", bytes[2]),
+                    b3 = format!("{:02x}", bytes[3])
                 )
+                .into_owned()
             }
         }
     }
@@ -520,6 +544,53 @@ pub static CATALOG: &[UsageOption] = &[
     media("Aplicativos", "Task View", 0x029F),
 ];
 
+/// Localized display label for a catalog entry. The canonical catalog
+/// label (used for typed-name lookup and pinned by tests) stays in
+/// `CATALOG`; the picker and the cap draw this. Labels that are already
+/// the standard HID/vendor noun pass through unchanged.
+pub fn label_localized(label: &str) -> String {
+    match label {
+        "transparente" => t!("usage.transparent").into_owned(),
+        "Direita" => t!("usage.arrow_right").into_owned(),
+        "Esquerda" => t!("usage.arrow_left").into_owned(),
+        "Baixo" => t!("usage.arrow_down").into_owned(),
+        "Cima" => t!("usage.arrow_up").into_owned(),
+        "Mudo" => t!("usage.mute").into_owned(),
+        "Faixa seguinte" => t!("usage.next_track").into_owned(),
+        "Faixa anterior" => t!("usage.prev_track").into_owned(),
+        _ => match label.strip_prefix("Teclado ") {
+            Some(suffix) => t!("usage.keypad_label", label = suffix).into_owned(),
+            None => label.to_string(),
+        },
+    }
+}
+
+/// Localized display name of a picker group; the canonical group string
+/// stays the filtering key inside `CATALOG`.
+pub fn group_localized(group: &str) -> String {
+    let key = match group {
+        "Especial" => "usage.group.special",
+        "Letras" => "usage.group.letters",
+        "Dígitos" => "usage.group.digits",
+        "Símbolos" => "usage.group.symbols",
+        "Navegação" => "usage.group.navigation",
+        "Edição" => "usage.group.editing",
+        "Sistema" => "usage.group.system",
+        "Modificadores" => "usage.group.modifiers",
+        "Função" => "usage.group.function",
+        "Setas" => "usage.group.arrows",
+        "Teclado numérico" => "usage.group.keypad",
+        "Teclado numérico estendido" => "usage.group.keypad_extended",
+        "Teclado internacional" => "usage.group.international",
+        "Bloqueios" => "usage.group.locks",
+        "Mídia" => "usage.group.media",
+        "Navegador" => "usage.group.browser",
+        "Aplicativos" => "usage.group.applications",
+        _ => return group.to_string(),
+    };
+    t!(key).into_owned()
+}
+
 fn hid_name(usage: u8) -> Option<&'static str> {
     CATALOG.iter().find_map(|option| match option.code {
         UsageCode::Hid(code) if code == usage => Some(option.label),
@@ -537,25 +608,40 @@ fn consumer_name(usage: u16) -> Option<&'static str> {
 /// Human reading of any slot, including the shapes the editor cannot produce.
 pub fn slot_label(slot: KeySlot) -> String {
     match slot {
-        KeySlot::None => "transparente".to_string(),
+        KeySlot::None => t!("usage.transparent").into_owned(),
         KeySlot::Hid { usage } => UsageCode::Hid(usage).short(),
         KeySlot::Combo { first, second } => {
             format!("{}+{}", UsageCode::Hid(first).short(), UsageCode::Hid(second).short())
         }
-        KeySlot::MouseButton { button } => format!("mouse #{button}"),
+        KeySlot::MouseButton { button } => t!("usage.mouse_button", button = button).into_owned(),
         KeySlot::Consumer { usage } => UsageCode::Consumer(usage).short(),
-        KeySlot::Macro { mode, index } => format!("macro {index} ({mode:?})"),
+        KeySlot::Macro { mode, index } => t!(
+            "usage.slot_macro",
+            index = index,
+            mode = format!("{mode:?}")
+        )
+        .into_owned(),
         KeySlot::Special(special) => format!("{special:?}"),
-        KeySlot::SnapKey { number, keycode } => {
-            format!("SnapKey grupo {number}, tecla {keycode}")
-        }
-        KeySlot::Mds { number, keycode } => {
-            format!("MDS grupo {number}, tecla {keycode}")
-        }
-        KeySlot::Raw(bytes) => format!(
-            "cru {:02x} {:02x} {:02x} {:02x}",
-            bytes[0], bytes[1], bytes[2], bytes[3]
-        ),
+        KeySlot::SnapKey { number, keycode } => t!(
+            "usage.slot_snapkey",
+            number = number,
+            keycode = keycode
+        )
+        .into_owned(),
+        KeySlot::Mds { number, keycode } => t!(
+            "usage.slot_mds",
+            number = number,
+            keycode = keycode
+        )
+        .into_owned(),
+        KeySlot::Raw(bytes) => t!(
+            "usage.slot_raw",
+            b0 = format!("{:02x}", bytes[0]),
+            b1 = format!("{:02x}", bytes[1]),
+            b2 = format!("{:02x}", bytes[2]),
+            b3 = format!("{:02x}", bytes[3])
+        )
+        .into_owned(),
     }
 }
 
