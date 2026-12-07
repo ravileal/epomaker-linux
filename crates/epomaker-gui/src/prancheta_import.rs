@@ -26,6 +26,8 @@ use std::path::Path;
 
 use epomaker_backup::screen_import::{decode_frames, ScreenFormat};
 
+use rust_i18n::t;
+
 use crate::keygrid::{KEYS, SVG_HEIGHT, SVG_WIDTH};
 use crate::perkey::{PerKeyArt, MAX_FRAMES};
 
@@ -58,23 +60,36 @@ impl std::fmt::Display for ImportRefusal {
         match self {
             ImportRefusal::Format(found) => write!(
                 formatter,
-                "formato {found}: a prancheta importa PNG, BMP ou GIF"
+                "{}",
+                t!("prancheta.refusal.format_found", found = found)
             ),
             ImportRefusal::TooBig { bytes, max } => write!(
                 formatter,
-                "arquivo grande demais: {bytes} B > limite de {max} B"
+                "{}",
+                t!("prancheta.refusal.too_big", bytes = bytes, max = max)
             ),
             ImportRefusal::TooLarge { width, height } => write!(
                 formatter,
-                "imagem grande demais: {width}x{height}; limite de {MAX_SIDE} por lado e \
-                 {MAX_PIXELS} pixels"
+                "{}",
+                t!(
+                    "prancheta.refusal.too_large",
+                    width = width,
+                    height = height,
+                    max_side = MAX_SIDE,
+                    max_pixels = MAX_PIXELS
+                )
             ),
             ImportRefusal::Frames { frames, max } => write!(
                 formatter,
-                "o arquivo tem {frames} quadro(s); a prancheta aceita até {max}"
+                "{}",
+                t!("prancheta.refusal.frames", frames = frames, max = max)
             ),
-            ImportRefusal::Decode(reason) => write!(formatter, "decode recusado: {reason}"),
-            ImportRefusal::Empty => write!(formatter, "arquivo vazio: não existe imagem de 0 byte"),
+            ImportRefusal::Decode(reason) => {
+                write!(formatter, "{}", t!("prancheta.refusal.decode", reason = reason))
+            }
+            ImportRefusal::Empty => {
+                write!(formatter, "{}", t!("prancheta.refusal.empty"))
+            }
         }
     }
 }
@@ -99,17 +114,21 @@ impl ImportedFrame {
     /// The line the sketch card prints after an import.
     pub fn summary(&self, painted: usize) -> String {
         let decoder = match self.format {
-            ScreenFormat::Gif => "decoder de GIF do próprio projeto",
-            ScreenFormat::Png | ScreenFormat::Bmp => "decoder do image/epomaker-backup",
-            ScreenFormat::Jpeg => "decoder do image",
+            ScreenFormat::Gif => t!("prancheta.import.decoder_gif").into_owned(),
+            ScreenFormat::Png | ScreenFormat::Bmp => {
+                t!("prancheta.import.decoder_image_backup").into_owned()
+            }
+            ScreenFormat::Jpeg => t!("prancheta.import.decoder_image").into_owned(),
         };
-        format!(
-            "{} quadro(s) {}x{} via {decoder}; {painted} tecla(s) pintadas no rascunho, \
-             nada foi gravado na placa",
-            self.frames.len(),
-            self.width,
-            self.height
+        t!(
+            "prancheta.import.summary",
+            frames = self.frames.len(),
+            width = self.width,
+            height = self.height,
+            decoder = decoder,
+            painted = painted
         )
+        .into_owned()
     }
 }
 
@@ -129,8 +148,8 @@ pub fn check_format(path: &Path, bytes: &[u8]) -> Result<ScreenFormat, ImportRef
             let extension = path
                 .extension()
                 .and_then(|extension| extension.to_str())
-                .unwrap_or("desconhecido")
-                .to_ascii_lowercase();
+                .map(|extension| extension.to_ascii_lowercase())
+                .unwrap_or_else(|| t!("prancheta.format_unknown").into_owned());
             return Err(ImportRefusal::Format(extension));
         }
     };

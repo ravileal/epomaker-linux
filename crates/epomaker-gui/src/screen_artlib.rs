@@ -24,6 +24,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use rust_i18n::t;
 use serde_json::{json, Map, Value};
 
 use crate::artlib::{hash_text, slug};
@@ -89,10 +90,7 @@ pub fn screen_art_dir() -> Result<PathBuf, String> {
     let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
-        .ok_or_else(|| {
-            "sem XDG_DATA_HOME nem HOME: não sei onde guardar a obra; nada foi gravado"
-                .to_string()
-        })?;
+        .ok_or_else(|| t!("artlib.error.no_dir").into_owned())?;
     Ok(base.join("epomaker").join("screen-paint-works"))
 }
 
@@ -101,16 +99,19 @@ pub fn screen_art_dir() -> Result<PathBuf, String> {
 pub fn validate_name(name: &str) -> Result<(), String> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
-        return Err("dê um nome à obra antes de salvar; nada foi gravado".to_string());
+        return Err(t!("artlib.name_empty").into_owned());
     }
     let count = trimmed.chars().count();
     if count > MAX_NAME_CHARS {
-        return Err(format!(
-            "nome com {count} caracteres; o limite é {MAX_NAME_CHARS}"
-        ));
+        return Err(t!(
+            "artlib.name_too_long",
+            count = count,
+            max = MAX_NAME_CHARS
+        )
+        .into_owned());
     }
     if trimmed.chars().any(char::is_control) {
-        return Err("o nome não aceita caracteres de controle".to_string());
+        return Err(t!("artlib.name_control_chars").into_owned());
     }
     Ok(())
 }
@@ -126,9 +127,11 @@ fn parse_format(text: &str) -> Result<PixelFormat, String> {
     match text {
         "rgb565" => Ok(PixelFormat::Rgb565),
         "rgb888" => Ok(PixelFormat::Rgb888),
-        other => Err(format!(
-            "formato {other:?} não é rgb565 nem rgb888; a obra não foi lida"
-        )),
+        other => Err(t!(
+            "artlib.error.format_unknown",
+            other = format!("{other:?}")
+        )
+        .into_owned()),
     }
 }
 
@@ -144,7 +147,7 @@ fn hex_of(bytes: &[u8]) -> String {
 
 fn bytes_of_hex(text: &str) -> Result<Vec<u8>, String> {
     if text.len() % 2 != 0 {
-        return Err("pixels com número ímpar de dígitos hex".to_string());
+        return Err(t!("artlib.hex.odd_digits").into_owned());
     }
     let raw = text.as_bytes();
     let mut out = Vec::with_capacity(raw.len() / 2);
@@ -153,7 +156,11 @@ fn bytes_of_hex(text: &str) -> Result<Vec<u8>, String> {
             b'0'..=b'9' => Ok(byte - b'0'),
             b'a'..=b'f' => Ok(byte - b'a' + 10),
             b'A'..=b'F' => Ok(byte - b'A' + 10),
-            other => Err(format!("dígito hex inválido {:?}", other as char)),
+            other => Err(t!(
+                "artlib.hex.invalid_digit",
+                char = format!("{:?}", other as char)
+            )
+            .into_owned()),
         }
     };
     for pair in raw.chunks_exact(2) {
@@ -163,9 +170,13 @@ fn bytes_of_hex(text: &str) -> Result<Vec<u8>, String> {
 }
 
 fn u64_of(value: &Value, what: &str) -> Result<u64, String> {
-    value
-        .as_u64()
-        .ok_or_else(|| format!("{what} ausente ou não numérico; a obra não foi lida"))
+    value.as_u64().ok_or_else(|| {
+        t!(
+            "artlib.error.field_missing_or_not_number",
+            what = what.to_string()
+        )
+        .into_owned()
+    })
 }
 
 impl ScreenArtDoc {
@@ -182,27 +193,38 @@ impl ScreenArtDoc {
         let description = description.into();
         validate_name(&name)?;
         if snapshot.frames.is_empty() {
-            return Err("obra sem quadro nenhum; nada foi gravado".to_string());
+            return Err(t!("artlib.work.no_frames").into_owned());
         }
         if snapshot.frames.len() > MAX_FRAMES {
-            return Err(format!(
-                "{} quadros: a obra guarda no máximo {MAX_FRAMES}",
-                snapshot.frames.len()
-            ));
+            return Err(t!(
+                "artlib.work.too_many_frames",
+                count = snapshot.frames.len(),
+                max = MAX_FRAMES
+            )
+            .into_owned());
         }
         let expected = usize::from(width) * usize::from(height) * 3;
         for (index, frame) in snapshot.frames.iter().enumerate() {
             if frame.pixels.len() != expected {
-                return Err(format!(
-                    "quadro {index}: {} B de RGB, esperado {expected} ({width}×{height}×3)",
-                    frame.pixels.len()
-                ));
+                return Err(t!(
+                    "artlib.work.frame_rgb_size",
+                    index = index,
+                    bytes = frame.pixels.len(),
+                    expected = expected,
+                    width = width,
+                    height = height
+                )
+                .into_owned());
             }
             if frame.delay_ms < MIN_DELAY_MS || frame.delay_ms > MAX_DELAY_MS {
-                return Err(format!(
-                    "quadro {index}: atraso {} ms fora de {MIN_DELAY_MS}..={MAX_DELAY_MS}",
-                    frame.delay_ms
-                ));
+                return Err(t!(
+                    "artlib.error.frame_delay_out_of_range",
+                    index = index,
+                    delay = frame.delay_ms,
+                    min = MIN_DELAY_MS,
+                    max = MAX_DELAY_MS
+                )
+                .into_owned());
             }
         }
         let payload = Self::payload(
@@ -271,8 +293,10 @@ impl ScreenArtDoc {
 
     /// Grava em `dir`, create-only.
     pub fn save(&self, dir: &Path) -> Result<PathBuf, String> {
-        fs::create_dir_all(dir)
-            .map_err(|error| format!("não consigo criar {}: {error}", dir.display()))?;
+        fs::create_dir_all(dir).map_err(|error| {
+            t!("artlib.error.create_dir", path = dir.display().to_string(), error = error.to_string())
+                .into_owned()
+        })?;
         let path = dir.join(format!("{}.{}", slug(&self.name), SCREEN_ART_EXTENSION));
         let mut file = fs::OpenOptions::new()
             .write(true)
@@ -280,20 +304,32 @@ impl ScreenArtDoc {
             .open(&path)
             .map_err(|error| {
                 if error.kind() == std::io::ErrorKind::AlreadyExists {
-                    format!(
-                        "{} já existe: a biblioteca é create-only; escolha outro nome (nada foi \
-                         sobrescrito)",
-                        path.display()
+                    t!(
+                        "artlib.error.already_exists",
+                        path = path.display().to_string()
                     )
+                    .into_owned()
                 } else {
-                    format!("não consigo criar {}: {error}", path.display())
+                    t!(
+                        "artlib.error.create_dir",
+                        path = path.display().to_string(),
+                        error = error.to_string()
+                    )
+                    .into_owned()
                 }
             })?;
         let text = self.to_json();
         file.write_all(text.as_bytes())
             .and_then(|_| file.write_all(b"\n"))
             .and_then(|_| file.flush())
-            .map_err(|error| format!("falha ao gravar {}: {error}", path.display()))?;
+            .map_err(|error| {
+                t!(
+                    "artlib.error.write_failed",
+                    path = path.display().to_string(),
+                    error = error.to_string()
+                )
+                .into_owned()
+            })?;
         Ok(path)
     }
 
@@ -336,24 +372,49 @@ fn scale_nearest(
 
 /// Lê e valida a obra: schema, geometria, formato, quadros e hash.
 pub fn load(path: &Path) -> Result<ScreenArtDoc, String> {
-    let text = fs::read_to_string(path)
-        .map_err(|error| format!("não consigo ler {}: {error}", path.display()))?;
-    let value: Value = serde_json::from_str(&text)
-        .map_err(|error| format!("{} não é JSON de obra: {error}", path.display()))?;
-    let object = value
-        .as_object()
-        .ok_or_else(|| format!("{}: a raiz não é um objeto JSON", path.display()))?;
+    let text = fs::read_to_string(path).map_err(|error| {
+        t!(
+            "artlib.error.read_failed",
+            path = path.display().to_string(),
+            error = error.to_string()
+        )
+        .into_owned()
+    })?;
+    let value: Value = serde_json::from_str(&text).map_err(|error| {
+        t!(
+            "artlib.error.not_work_json",
+            path = path.display().to_string(),
+            error = error.to_string()
+        )
+        .into_owned()
+    })?;
+    let object = value.as_object().ok_or_else(|| {
+        t!(
+            "artlib.error.root_not_object",
+            path = path.display().to_string()
+        )
+        .into_owned()
+    })?;
     let schema = u64_of(&value["schema"], "schema")?;
     if schema != SCREEN_ART_SCHEMA {
-        return Err(format!(
-            "{}: schema {schema}, esta versão lê {SCREEN_ART_SCHEMA}; nada foi carregado",
-            path.display()
-        ));
+        return Err(t!(
+            "artlib.error.schema_mismatch",
+            path = path.display().to_string(),
+            schema = schema,
+            expected = SCREEN_ART_SCHEMA
+        )
+        .into_owned());
     }
     let stored = value["hash"]
         .as_str()
         .and_then(|text| u64::from_str_radix(text, 16).ok())
-        .ok_or_else(|| format!("{}: hash ausente ou ilegível", path.display()))?;
+        .ok_or_else(|| {
+            t!(
+                "artlib.error.hash_missing",
+                path = path.display().to_string()
+            )
+            .into_owned()
+        })?;
     let mut payload = Map::new();
     for (key, entry) in object {
         if key != "hash" {
@@ -363,49 +424,71 @@ pub fn load(path: &Path) -> Result<ScreenArtDoc, String> {
     let canonical = Value::Object(payload).to_string();
     let recomputed = hash_text(&canonical);
     if recomputed != stored {
-        return Err(format!(
-            "{}: hash {:016x} não confere com o conteúdo ({recomputed:016x}); o arquivo foi \
-             editado fora do app e não foi carregado",
-            path.display(),
-            stored
-        ));
+        return Err(t!(
+            "artlib.error.hash_mismatch",
+            path = path.display().to_string(),
+            stored = format!("{stored:016x}"),
+            recomputed = format!("{recomputed:016x}")
+        )
+        .into_owned());
     }
-    let name = value["name"].as_str().unwrap_or("obra").to_string();
+    let name = value["name"]
+        .as_str()
+        .map(|name| name.to_string())
+        .unwrap_or_else(|| t!("artlib.default_name").into_owned());
     validate_name(&name)?;
     let description = value["description"].as_str().unwrap_or("").to_string();
     let width = u16::try_from(u64_of(&value["panel"]["width"], "panel.width")?)
-        .map_err(|_| "panel.width acima de 65535".to_string())?;
+        .map_err(|_| t!("artlib.error.panel_width_too_large").into_owned())?;
     let height = u16::try_from(u64_of(&value["panel"]["height"], "panel.height")?)
-        .map_err(|_| "panel.height acima de 65535".to_string())?;
+        .map_err(|_| t!("artlib.error.panel_height_too_large").into_owned())?;
     let format = parse_format(value["format"].as_str().unwrap_or_default())?;
     let frames = value["frames"]
         .as_array()
-        .ok_or_else(|| "frames não é uma lista; a obra não foi lida".to_string())?;
+        .ok_or_else(|| t!("artlib.error.frames_not_list").into_owned())?;
     if frames.is_empty() || frames.len() > MAX_FRAMES {
-        return Err(format!(
-            "{} quadro(s): o contrato é 1..={MAX_FRAMES}",
-            frames.len()
-        ));
+        return Err(t!(
+            "artlib.error.frames_out_of_contract",
+            count = frames.len(),
+            max = MAX_FRAMES
+        )
+        .into_owned());
     }
     let expected = usize::from(width) * usize::from(height) * 3;
     let mut snapshot = CanvasSnapshot { frames: Vec::new() };
     for (index, frame) in frames.iter().enumerate() {
         let delay = u64_of(&frame["delay_ms"], "delay_ms")?;
         if delay < u64::from(MIN_DELAY_MS) || delay > u64::from(MAX_DELAY_MS) {
-            return Err(format!(
-                "quadro {index}: atraso {delay} ms fora de {MIN_DELAY_MS}..={MAX_DELAY_MS}"
-            ));
+            return Err(t!(
+                "artlib.error.frame_delay_out_of_range",
+                index = index,
+                delay = delay,
+                min = MIN_DELAY_MS,
+                max = MAX_DELAY_MS
+            )
+            .into_owned());
         }
-        let hex = frame["pixels"]
-            .as_str()
-            .ok_or_else(|| format!("quadro {index}: pixels ausente ou não textual"))?;
-        let pixels = bytes_of_hex(hex)
-            .map_err(|error| format!("quadro {index}: pixels ilegíveis: {error}"))?;
+        let hex = frame["pixels"].as_str().ok_or_else(|| {
+            t!("artlib.work.pixels_missing", index = index).into_owned()
+        })?;
+        let pixels = bytes_of_hex(hex).map_err(|error| {
+            t!(
+                "artlib.work.pixels_unreadable",
+                index = index,
+                error = error.to_string()
+            )
+            .into_owned()
+        })?;
         if pixels.len() != expected {
-            return Err(format!(
-                "quadro {index}: {} B de RGB, esperado {expected} ({width}×{height}×3)",
-                pixels.len()
-            ));
+            return Err(t!(
+                "artlib.work.frame_rgb_size",
+                index = index,
+                bytes = pixels.len(),
+                expected = expected,
+                width = width,
+                height = height
+            )
+            .into_owned());
         }
         snapshot.frames.push(CanvasFrameSnapshot {
             pixels,
@@ -430,8 +513,14 @@ pub fn list(dir: &Path) -> Result<Vec<ScreenArtEntry>, String> {
     if !dir.exists() {
         return Ok(Vec::new());
     }
-    let entries = fs::read_dir(dir)
-        .map_err(|error| format!("não consigo listar {}: {error}", dir.display()))?;
+    let entries = fs::read_dir(dir).map_err(|error| {
+        t!(
+            "artlib.error.list_failed",
+            path = dir.display().to_string(),
+            error = error.to_string()
+        )
+        .into_owned()
+    })?;
     let mut out = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
@@ -473,7 +562,7 @@ pub fn rename(dir: &Path, path: &Path, new_name: &str) -> Result<PathBuf, String
     validate_name(new_name)?;
     let doc = load(path)?;
     if doc.name.trim() == new_name.trim() {
-        return Err("o nome novo é igual ao atual; nada foi renomeado".to_string());
+        return Err(t!("artlib.work.rename_same_name").into_owned());
     }
     let renamed = ScreenArtDoc::new(
         new_name.trim(),
@@ -488,25 +577,30 @@ pub fn rename(dir: &Path, path: &Path, new_name: &str) -> Result<PathBuf, String
         // Mesmo slug: o create-only não sobrescreve o próprio arquivo; desfaz
         // a gravação e explica, em vez de deixar duas obras iguais.
         let _ = fs::remove_file(&target);
-        return Err(
-            "o nome novo cai no mesmo arquivo do atual; escolha outro nome (nada mudou)"
-                .to_string(),
-        );
+        return Err(t!("artlib.work.rename_same_file").into_owned());
     }
     if let Err(error) = fs::remove_file(path) {
         let _ = fs::remove_file(&target);
-        return Err(format!(
-            "não consigo remover a obra antiga {}: {error}; nada foi renomeado",
-            path.display()
-        ));
+        return Err(t!(
+            "artlib.work.rename_remove_failed",
+            path = path.display().to_string(),
+            error = error.to_string()
+        )
+        .into_owned());
     }
     Ok(target)
 }
 
 /// Apaga uma obra. A confirmação é da tela; aqui só o efeito.
 pub fn delete(path: &Path) -> Result<(), String> {
-    fs::remove_file(path)
-        .map_err(|error| format!("não consigo apagar {}: {error}", path.display()))
+    fs::remove_file(path).map_err(|error| {
+        t!(
+            "artlib.work.delete_failed",
+            path = path.display().to_string(),
+            error = error.to_string()
+        )
+        .into_owned()
+    })
 }
 
 /// Conveniência para a tela: o documento de uma prancheta viva.

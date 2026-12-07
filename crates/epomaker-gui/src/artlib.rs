@@ -19,6 +19,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use rust_i18n::t;
 use serde_json::{json, Map, Value};
 
 use crate::keygrid::KEYS;
@@ -75,10 +76,7 @@ pub fn art_dir() -> Result<PathBuf, String> {
     let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
-        .ok_or_else(|| {
-            "sem XDG_DATA_HOME nem HOME: não sei onde guardar a obra; nada foi gravado"
-                .to_string()
-        })?;
+        .ok_or_else(|| t!("artlib.error.no_dir").into_owned())?;
     Ok(base.join("epomaker").join("screen-works"))
 }
 
@@ -213,8 +211,10 @@ impl ArtDoc {
     /// mesmo nome nunca é sobrescrita. A colisão devolve o caminho ocupado no
     /// erro, para a tela pedir outro nome.
     pub fn save(&self, dir: &Path) -> Result<PathBuf, String> {
-        fs::create_dir_all(dir)
-            .map_err(|error| format!("não consigo criar {}: {error}", dir.display()))?;
+        fs::create_dir_all(dir).map_err(|error| {
+            t!("artlib.error.create_dir", path = dir.display().to_string(), error = error.to_string())
+                .into_owned()
+        })?;
         let path = dir.join(format!("{}.{}", slug(&self.name), ART_EXTENSION));
         let mut file = fs::OpenOptions::new()
             .write(true)
@@ -222,20 +222,32 @@ impl ArtDoc {
             .open(&path)
             .map_err(|error| {
                 if error.kind() == std::io::ErrorKind::AlreadyExists {
-                    format!(
-                        "{} já existe: a biblioteca é create-only; escolha outro nome (nada foi \
-                         sobrescrito)",
-                        path.display()
+                    t!(
+                        "artlib.error.already_exists",
+                        path = path.display().to_string()
                     )
+                    .into_owned()
                 } else {
-                    format!("não consigo criar {}: {error}", path.display())
+                    t!(
+                        "artlib.error.create_dir",
+                        path = path.display().to_string(),
+                        error = error.to_string()
+                    )
+                    .into_owned()
                 }
             })?;
         let text = self.to_json();
         file.write_all(text.as_bytes())
             .and_then(|_| file.write_all(b"\n"))
             .and_then(|_| file.flush())
-            .map_err(|error| format!("falha ao gravar {}: {error}", path.display()))?;
+            .map_err(|error| {
+                t!(
+                    "artlib.error.write_failed",
+                    path = path.display().to_string(),
+                    error = error.to_string()
+                )
+                .into_owned()
+            })?;
         Ok(path)
     }
 }
@@ -251,16 +263,22 @@ fn parse_format(text: &str) -> Result<PixelFormat, String> {
     match text {
         "rgb565" => Ok(PixelFormat::Rgb565),
         "rgb888" => Ok(PixelFormat::Rgb888),
-        other => Err(format!(
-            "formato {other:?} não é rgb565 nem rgb888; a obra não foi lida"
-        )),
+        other => Err(t!(
+            "artlib.error.format_unknown",
+            other = format!("{other:?}")
+        )
+        .into_owned()),
     }
 }
 
 fn u64_of(value: &Value, what: &str) -> Result<u64, String> {
-    value
-        .as_u64()
-        .ok_or_else(|| format!("{what} ausente ou não numérico; a obra não foi lida"))
+    value.as_u64().ok_or_else(|| {
+        t!(
+            "artlib.error.field_missing_or_not_number",
+            what = what.to_string()
+        )
+        .into_owned()
+    })
 }
 
 fn color_of(value: &Value) -> Result<Option<[u8; 3]>, String> {
@@ -269,14 +287,19 @@ fn color_of(value: &Value) -> Result<Option<[u8; 3]>, String> {
     }
     let array = value
         .as_array()
-        .ok_or_else(|| "célula que não é nem null nem [r,g,b]".to_string())?;
+        .ok_or_else(|| t!("artlib.error.cell_not_rgb").into_owned())?;
     if array.len() != 3 {
-        return Err(format!("célula com {} canais; o contrato é [r,g,b]", array.len()));
+        return Err(
+            t!("artlib.error.cell_channels", count = array.len()).into_owned(),
+        );
     }
     let mut rgb = [0u8; 3];
     for (index, channel) in array.iter().enumerate() {
-        rgb[index] = u8::try_from(u64_of(channel, "canal")?)
-            .map_err(|_| "canal acima de 255".to_string())?;
+        rgb[index] = u8::try_from(u64_of(
+            channel,
+            &t!("artlib.field.channel").into_owned(),
+        )?)
+        .map_err(|_| t!("artlib.error.channel_above_255").into_owned())?;
     }
     Ok(Some(rgb))
 }
@@ -284,41 +307,59 @@ fn color_of(value: &Value) -> Result<Option<[u8; 3]>, String> {
 fn snapshot_of(value: &Value) -> Result<ArtSnapshot, String> {
     let frames = value
         .as_array()
-        .ok_or_else(|| "frames não é uma lista; a obra não foi lida".to_string())?;
+        .ok_or_else(|| t!("artlib.error.frames_not_list").into_owned())?;
     if frames.is_empty() || frames.len() > MAX_FRAMES {
-        return Err(format!(
-            "{} quadro(s): o contrato é 1..={MAX_FRAMES}",
-            frames.len()
-        ));
+        return Err(t!(
+            "artlib.error.frames_out_of_contract",
+            count = frames.len(),
+            max = MAX_FRAMES
+        )
+        .into_owned());
     }
     let mut out = Vec::with_capacity(frames.len());
     for (index, frame) in frames.iter().enumerate() {
         let delay = u64_of(&frame["delay_ms"], "delay_ms")?;
         if delay < u64::from(MIN_DELAY_MS) || delay > u64::from(MAX_DELAY_MS) {
-            return Err(format!(
-                "quadro {index}: atraso {delay} ms fora de {MIN_DELAY_MS}..={MAX_DELAY_MS}"
-            ));
+            return Err(t!(
+                "artlib.error.frame_delay_out_of_range",
+                index = index,
+                delay = delay,
+                min = MIN_DELAY_MS,
+                max = MAX_DELAY_MS
+            )
+            .into_owned());
         }
-        let layers = frame["layers"]
-            .as_array()
-            .ok_or_else(|| format!("quadro {index}: layers não é uma lista"))?;
+        let layers = frame["layers"].as_array().ok_or_else(|| {
+            t!("artlib.error.frame_layers_not_list", index = index).into_owned()
+        })?;
         if layers.is_empty() || layers.len() > MAX_LAYERS {
-            return Err(format!(
-                "quadro {index}: {} camada(s), o contrato é 1..={MAX_LAYERS}",
-                layers.len()
-            ));
+            return Err(t!(
+                "artlib.error.frame_layers_out_of_contract",
+                index = index,
+                count = layers.len(),
+                max = MAX_LAYERS
+            )
+            .into_owned());
         }
         let mut built = Vec::with_capacity(layers.len());
         for (layer_index, layer) in layers.iter().enumerate() {
-            let cells = layer["cells"]
-                .as_array()
-                .ok_or_else(|| format!("quadro {index} camada {layer_index}: cells não é lista"))?;
+            let cells = layer["cells"].as_array().ok_or_else(|| {
+                t!(
+                    "artlib.error.frame_cells_not_list",
+                    index = index,
+                    layer = layer_index
+                )
+                .into_owned()
+            })?;
             if cells.len() != KEYS.len() {
-                return Err(format!(
-                    "quadro {index} camada {layer_index}: {} células, a grade tem {}",
-                    cells.len(),
-                    KEYS.len()
-                ));
+                return Err(t!(
+                    "artlib.error.frame_cells_count",
+                    index = index,
+                    layer = layer_index,
+                    count = cells.len(),
+                    total = KEYS.len()
+                )
+                .into_owned());
             }
             let mut colors = Vec::with_capacity(cells.len());
             for cell in cells {
@@ -341,24 +382,49 @@ fn snapshot_of(value: &Value) -> Result<ArtSnapshot, String> {
 /// Lê e valida uma obra: schema, geometria, formato, quadros e hash. Um
 /// arquivo editado fora do app é recusado com o motivo, sem tentar adivinhar.
 pub fn load(path: &Path) -> Result<ArtDoc, String> {
-    let text = fs::read_to_string(path)
-        .map_err(|error| format!("não consigo ler {}: {error}", path.display()))?;
-    let value: Value = serde_json::from_str(&text)
-        .map_err(|error| format!("{} não é JSON de obra: {error}", path.display()))?;
-    let object = value
-        .as_object()
-        .ok_or_else(|| format!("{}: a raiz não é um objeto JSON", path.display()))?;
+    let text = fs::read_to_string(path).map_err(|error| {
+        t!(
+            "artlib.error.read_failed",
+            path = path.display().to_string(),
+            error = error.to_string()
+        )
+        .into_owned()
+    })?;
+    let value: Value = serde_json::from_str(&text).map_err(|error| {
+        t!(
+            "artlib.error.not_work_json",
+            path = path.display().to_string(),
+            error = error.to_string()
+        )
+        .into_owned()
+    })?;
+    let object = value.as_object().ok_or_else(|| {
+        t!(
+            "artlib.error.root_not_object",
+            path = path.display().to_string()
+        )
+        .into_owned()
+    })?;
     let schema = u64_of(&value["schema"], "schema")?;
     if schema != ART_SCHEMA {
-        return Err(format!(
-            "{}: schema {schema}, esta versão lê {ART_SCHEMA}; nada foi carregado",
-            path.display()
-        ));
+        return Err(t!(
+            "artlib.error.schema_mismatch",
+            path = path.display().to_string(),
+            schema = schema,
+            expected = ART_SCHEMA
+        )
+        .into_owned());
     }
     let stored = value["hash"]
         .as_str()
         .and_then(|text| u64::from_str_radix(text, 16).ok())
-        .ok_or_else(|| format!("{}: hash ausente ou ilegível", path.display()))?;
+        .ok_or_else(|| {
+            t!(
+                "artlib.error.hash_missing",
+                path = path.display().to_string()
+            )
+            .into_owned()
+        })?;
     // O hash cobre o documento sem o próprio campo: reconstruir o objeto sem
     // ele e serializar canonicamente (as chaves saem ordenadas).
     let mut payload = Map::new();
@@ -370,19 +436,23 @@ pub fn load(path: &Path) -> Result<ArtDoc, String> {
     let canonical = Value::Object(payload).to_string();
     let recomputed = hash_text(&canonical);
     if recomputed != stored {
-        return Err(format!(
-            "{}: hash {:016x} não confere com o conteúdo ({recomputed:016x}); o arquivo foi \
-             editado fora do app e não foi carregado",
-            path.display(),
-            stored
-        ));
+        return Err(t!(
+            "artlib.error.hash_mismatch",
+            path = path.display().to_string(),
+            stored = format!("{stored:016x}"),
+            recomputed = format!("{recomputed:016x}")
+        )
+        .into_owned());
     }
-    let name = value["name"].as_str().unwrap_or("obra").to_string();
+    let name = value["name"]
+        .as_str()
+        .map(|name| name.to_string())
+        .unwrap_or_else(|| t!("artlib.default_name").into_owned());
     let description = value["description"].as_str().unwrap_or("").to_string();
     let width = u16::try_from(u64_of(&value["panel"]["width"], "panel.width")?)
-        .map_err(|_| "panel.width acima de 65535".to_string())?;
+        .map_err(|_| t!("artlib.error.panel_width_too_large").into_owned())?;
     let height = u16::try_from(u64_of(&value["panel"]["height"], "panel.height")?)
-        .map_err(|_| "panel.height acima de 65535".to_string())?;
+        .map_err(|_| t!("artlib.error.panel_height_too_large").into_owned())?;
     let format = parse_format(value["format"].as_str().unwrap_or_default())?;
     let snapshot = snapshot_of(&value["frames"])?;
     Ok(ArtDoc {
@@ -403,8 +473,14 @@ pub fn list(dir: &Path) -> Result<Vec<ArtEntry>, String> {
     if !dir.exists() {
         return Ok(Vec::new());
     }
-    let entries = fs::read_dir(dir)
-        .map_err(|error| format!("não consigo listar {}: {error}", dir.display()))?;
+    let entries = fs::read_dir(dir).map_err(|error| {
+        t!(
+            "artlib.error.list_failed",
+            path = dir.display().to_string(),
+            error = error.to_string()
+        )
+        .into_owned()
+    })?;
     let mut out = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();

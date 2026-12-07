@@ -2,6 +2,7 @@
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use rust_i18n::t;
 
 /// What the file field last decoded, plus the texture the tab paints.
 pub(crate) struct ScreenPreview {
@@ -170,27 +171,30 @@ pub(crate) fn sample_count(plan: &ScreenPlan) -> usize {
 
 /// Label of the frame-rate toggle. The rate starts hidden, like the vendor's
 /// "Hide frame rate"; the toggle only changes what this section shows.
-pub fn rate_toggle_label(visible: bool) -> &'static str {
+pub fn rate_toggle_label(visible: bool) -> String {
     if visible {
-        "Ocultar taxa"
+        t!("screen.rate.hide").into_owned()
     } else {
-        "Mostrar taxa"
+        t!("screen.rate.show").into_owned()
     }
 }
 
 /// The line shown while the rate is hidden: it says the value exists and how
 /// to reveal it, without guessing a number the operator did not ask for.
-pub fn rate_hidden_line() -> &'static str {
-    "taxa oculta · o valor é derivado do atraso do quadro; \"Mostrar taxa\" revela ms e fps"
+pub fn rate_hidden_line() -> String {
+    t!("screen.rate.hidden_line").into_owned()
 }
 
 /// The derived rate for one delay byte. The byte is `1..=255` ms; the value is
 /// computed, never stored as a second field.
 pub fn rate_line(delay_ms: u8) -> String {
     let fps = crate::screen::fps_from_delay(delay_ms);
-    format!(
-        "{delay_ms} ms por quadro → {fps:.1} fps (derivada; o cabeçalho guarda só o atraso)"
+    t!(
+        "screen.rate.line",
+        delay_ms = delay_ms,
+        fps = format!("{fps:.1}")
     )
+    .into_owned()
 }
 
 /// The name the time synchronisation control carries inside the send section.
@@ -198,10 +202,12 @@ pub const SYNC_SECTION_NAME: &str = "Sincronização de hora · frame 0x28";
 
 /// Caption under the in-section preview of the frame being sent.
 pub fn frame_preview_caption(index: usize, total: usize) -> String {
-    format!(
-        "prévia do quadro atual · {} de {total} (somente o rascunho; nada enviado)",
-        index + 1
+    t!(
+        "screen.preview.frame_caption",
+        index = index + 1,
+        total = total
     )
+    .into_owned()
 }
 
 /// A "prévia falhou" line, with the real reason the decoder returned.
@@ -211,7 +217,7 @@ pub fn frame_preview_caption(index: usize, total: usize) -> String {
 /// send wording for a decode failure makes the operator look for a write that
 /// never happened, so the card prints its own line.
 pub fn preview_failed_line(reason: &str) -> String {
-    format!("prévia falhou: {reason} · nada foi enviado")
+    t!("screen.preview.failed", reason = reason).into_owned()
 }
 
 /// A contagem regressiva da tela não tem comando neste mapa.
@@ -222,15 +228,9 @@ pub fn preview_failed_line(reason: &str) -> String {
 /// (`0x22`, `0x25`, `0x27`, `0x28`, `0x29`, `0x2B`, `0x2E`, `0xAC`, `0xAD`)
 /// carrega um alvo de contagem. É função de firmware/chave do fornecedor, não
 /// frame de tela: a aba declara a ausência em vez de inventar um byte.
-pub const COUNTDOWN_DECLARATION: &str = "Contagem regressiva: sem comando de tela. \
-     O fornecedor a oferece como widget (\"Screen Countdown\" / \"*Can set any screen \
-     countdown\", locale EN do app v4, 5789724e.js), mas nenhum opcode do caminho de tela \
-     (0x22/0x25/0x27/0x28/0x29/0x2B/0x2E/0xAC/0xAD) leva um alvo de contagem — é função de \
-     firmware/chave do fornecedor, não frame. Esta aba não inventa o byte que falta.";
-
 /// The declaration the card prints; a function so the test pins the wording.
-pub fn countdown_declaration() -> &'static str {
-    COUNTDOWN_DECLARATION
+pub fn countdown_declaration() -> String {
+    t!("screen.countdown.declaration").into_owned()
 }
 
 /// Os widgets de sistema e clima não têm superfície nesta aba.
@@ -242,44 +242,29 @@ pub fn countdown_declaration() -> &'static str {
 /// aba não tem os números do host para montá-lo sem inventar, e o `0x2A` não
 /// existe no codec. As duas ausências ficam declaradas, como a contagem
 /// regressiva — nenhum byte é inventado.
-pub const WIDGET_DECLARATION: &str = "Widgets do sistema e clima: o fornecedor envia um bloco \
-     com disco, memória, CPU e temperatura e outro com temperatura, código de clima e unidade, \
-     como widgets do próprio app. Esta aba não os envia: o primeiro depende de números do host \
-     que a tela não lê, e o segundo não existe no codec. As duas ausências ficam declaradas aqui \
-     em vez de um botão que mandaria valores inventados.";
-
-/// The same declaration with the two opcodes, shown only with the debug gate
-/// on (product copy never prints opcodes).
-pub const WIDGET_DECLARATION_DEBUG: &str = "Widgets do sistema e clima: o fornecedor envia \
-     SET_OLEDOPTION 0x22 (disco, memória, CPU e temperatura) e SET_OLEDWEATHER 0x2A \
-     (temperatura, código de clima e unidade) como widgets do próprio app. Esta aba não os \
-     envia: o 0x22 depende de números do host que a tela não lê, e o 0x2A não existe no codec.";
-
 /// The widget declaration the card prints; the opcodes only with the gate on.
-pub fn widget_declaration(debug: bool) -> &'static str {
+pub fn widget_declaration(debug: bool) -> String {
     if debug {
-        WIDGET_DECLARATION_DEBUG
+        t!("screen.widget.declaration_debug").into_owned()
     } else {
-        WIDGET_DECLARATION
+        t!("screen.widget.declaration").into_owned()
     }
 }
 
 /// How the "não lido" fields read: absence of a board answer, never a default.
-pub fn unread_value() -> &'static str {
-    "não lido"
+pub fn unread_value() -> String {
+    t!("screen.simple.unread").into_owned()
 }
 
 /// The amber line under a field the operator filled by hand: it is a draft,
 /// not a value the panel reported.
-pub fn draft_value_note() -> &'static str {
-    "rascunho (digitado aqui, não lido da placa)"
+pub fn draft_value_note() -> String {
+    t!("screen.simple.draft_note").into_owned()
 }
 
 /// The line above the two read-backed fields.
-pub fn read_hint() -> &'static str {
-    "Os campos começam \"não lido\": o app não mostra 60/English como se fossem o estado da \
-     placa. \"Ler da tela\" pede idioma e brilho ao painel; escolher um valor à mão marca o \
-     campo como rascunho."
+pub fn read_hint() -> String {
+    t!("screen.simple.read_hint").into_owned()
 }
 
 /// Quadro da prévia animada para um instante do ciclo: soma os atrasos de cada
@@ -324,26 +309,19 @@ pub(crate) fn card_model_line(model: &str, debug: bool) -> String {
 pub(crate) fn no_screen_reason(catalogue: Option<&str>, debug: bool) -> String {
     if debug {
         return catalogue
-            .unwrap_or("o catálogo não declara tela")
-            .to_string();
+            .map(|text| text.to_string())
+            .unwrap_or_else(|| t!("screen.no_screen.reason_silent").into_owned());
     }
-    "o catálogo desta placa não declara tela: o modelo selecionado não publica um painel"
-        .to_string()
+    t!("screen.no_screen.reason").into_owned()
 }
 
 /// The paragraph under the reason: the product half is always drawn, the
 /// protocol tail (vendor panel flag, the CLI-only screen sync) only with the
 /// gate on.
 pub(crate) fn no_screen_paragraph(debug: bool) -> String {
-    let mut text = String::from(
-        "Por isso esta aba não oferece imagem, animação nem comando: nenhum botão aparece, \
-         em vez de um botão que talvez pinte uma tela que a placa não tem.",
-    );
+    let mut text = t!("screen.no_screen.paragraph").into_owned();
     if debug {
-        text.push_str(
-            " O mesmo vale para o painel OLED e a cor de tela do `screen-sync`, que \
-             continuam só na CLI.",
-        );
+        text.push_str(&t!("screen.no_screen.paragraph_debug_tail"));
     }
     text
 }
@@ -631,21 +609,40 @@ impl ImagePlacement {
 
     /// One line for the card: size, origin and the transform in force.
     pub fn summary(&self) -> String {
-        let mut parts = vec![format!(
-            "na tela: {}×{} px em ({}, {}) · roda ajusta o tamanho · arrastar move",
-            self.size.0, self.size.1, self.offset.0, self.offset.1
-        )];
+        let mut parts = vec![t!(
+            "screen.placement.on_screen",
+            width = self.size.0,
+            height = self.size.1,
+            x = self.offset.0,
+            y = self.offset.1
+        )
+        .into_owned()];
         if self.rotation != 0 {
-            parts.push(format!("girada {}°", self.rotation));
+            parts.push(
+                t!(
+                    "screen.placement.rotated",
+                    degrees = self.rotation
+                )
+                .into_owned(),
+            );
         }
         match (self.flip_h, self.flip_v) {
-            (true, true) => parts.push("espelhada H+V".to_string()),
-            (true, false) => parts.push("espelhada H".to_string()),
-            (false, true) => parts.push("espelhada V".to_string()),
+            (true, true) => parts.push(t!("screen.placement.mirrored_hv").into_owned()),
+            (true, false) => parts.push(t!("screen.placement.mirrored_h").into_owned()),
+            (false, true) => parts.push(t!("screen.placement.mirrored_v").into_owned()),
             (false, false) => {}
         }
         if let Some((x, y, w, h)) = self.crop {
-            parts.push(format!("corte {w}×{h} em ({x}, {y})"));
+            parts.push(
+                t!(
+                    "screen.placement.crop",
+                    w = w,
+                    h = h,
+                    x = x,
+                    y = y
+                )
+                .into_owned(),
+            );
         }
         parts.join(" · ")
     }
@@ -927,12 +924,15 @@ impl ScreenPage {
         let current = self.edit_state();
         let previous = self.history.undo(current)?;
         self.restore_edit_state(&previous);
-        Some(format!(
-            "desfeito: arte de volta a {} quadro(s), {}×{} (nada foi enviado)",
-            self.perkey.len(),
-            self.canvas.as_ref().map(|canvas| canvas.width()).unwrap_or(0),
-            self.canvas.as_ref().map(|canvas| canvas.height()).unwrap_or(0),
-        ))
+        Some(
+            t!(
+                "screen.history.undone",
+                frames = self.perkey.len(),
+                width = self.canvas.as_ref().map(|canvas| canvas.width()).unwrap_or(0),
+                height = self.canvas.as_ref().map(|canvas| canvas.height()).unwrap_or(0)
+            )
+            .into_owned(),
+        )
     }
 
     /// Ctrl+Y of the screen editor.
@@ -940,12 +940,15 @@ impl ScreenPage {
         let current = self.edit_state();
         let next = self.history.redo(current)?;
         self.restore_edit_state(&next);
-        Some(format!(
-            "refeito: arte com {} quadro(s), {}×{} (nada foi enviado)",
-            self.perkey.len(),
-            self.canvas.as_ref().map(|canvas| canvas.width()).unwrap_or(0),
-            self.canvas.as_ref().map(|canvas| canvas.height()).unwrap_or(0),
-        ))
+        Some(
+            t!(
+                "screen.history.redone",
+                frames = self.perkey.len(),
+                width = self.canvas.as_ref().map(|canvas| canvas.width()).unwrap_or(0),
+                height = self.canvas.as_ref().map(|canvas| canvas.height()).unwrap_or(0)
+            )
+            .into_owned(),
+        )
     }
 }
 
@@ -992,7 +995,7 @@ impl GuiApp {
                         .corner_radius(theme.radius.sm()),
                 );
                 ui.label(
-                    RichText::new("prévia do quadro atual · imagem carregada (nada enviado)")
+                    RichText::new(t!("screen.preview.loaded_image").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                 );
@@ -1001,10 +1004,7 @@ impl GuiApp {
         }
         let Some(panel) = panel else {
             ui.label(
-                RichText::new(
-                    "prévia do quadro atual: esta placa não publica um painel de tela; carregue \
-                     uma imagem ou escolha um modelo com geometria para ver a prévia",
-                )
+                RichText::new(t!("screen.preview.no_panel").into_owned())
                 .size(theme.type_scale.small)
                 .color(p.warn),
             );
@@ -1049,14 +1049,19 @@ impl GuiApp {
                         RichText::new(if crate::debug::enabled() {
                             frame_preview_caption(index, total)
                         } else {
-                            format!("prévia do quadro atual · {} de {total}", index + 1)
+                            t!(
+                                "screen.preview.frame_caption_short",
+                                index = index + 1,
+                                total = total
+                            )
+                            .into_owned()
                         })
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );
                     if crate::debug::enabled() {
                         ui.label(
-                            RichText::new("mesma arte do rascunho; montar o plano não envia nada")
+                            RichText::new(t!("screen.preview.draft_note_debug").into_owned())
                                 .size(theme.type_scale.micro)
                                 .color(p.text_faint),
                         );
@@ -1075,8 +1080,8 @@ impl GuiApp {
         form.preview_error = None;
         let path = form.path.trim().to_string();
         if path.is_empty() {
-            form.error = Some("escolha um arquivo PNG ou JPEG".to_string());
-            form.preview_error = Some("nenhum caminho escolhido".to_string());
+            form.error = Some(t!("screen.image.choose_file_error").into_owned());
+            form.preview_error = Some(t!("screen.image.no_path_chosen").into_owned());
             return;
         }
         match screen::load_image(std::path::Path::new(&path)) {
@@ -1152,13 +1157,13 @@ impl GuiApp {
         form.preview_error = None;
         let path = form.path.trim().to_string();
         if path.is_empty() {
-            form.error = Some("escolha um arquivo PNG ou JPEG".to_string());
-            form.preview_error = Some("nenhum caminho escolhido".to_string());
+            form.error = Some(t!("screen.image.choose_file_error").into_owned());
+            form.preview_error = Some(t!("screen.image.no_path_chosen").into_owned());
             return;
         }
         if self.job.is_some() {
-            form.error = Some("espere o job atual terminar antes de decodificar".to_string());
-            form.preview_error = Some("job atual ainda em andamento".to_string());
+            form.error = Some(t!("screen.image.wait_job_decode").into_owned());
+            form.preview_error = Some(t!("screen.image.job_busy").into_owned());
             return;
         }
         let (tx, rx) = channel();
@@ -1167,7 +1172,7 @@ impl GuiApp {
             let result = screen::load_image(&file);
             let _ = tx.send(Msg::ScreenLoaded(result.map(|loaded| (path, loaded))));
         });
-        if let Err(error) = self.start("decodificando a imagem da tela", rx) {
+        if let Err(error) = self.start(t!("screen.image.decoding_status").into_owned(), rx) {
             self.note(false, error);
         }
     }
@@ -1181,7 +1186,7 @@ impl GuiApp {
         form.error = None;
         let dir = form.dir.trim().to_string();
         if dir.is_empty() {
-            form.error = Some("escolha um diretório com PNG/JPEG numerados ou um .gif".to_string());
+            form.error = Some(t!("screen.animation.choose_dir_error").into_owned());
             return;
         }
         // Um arquivo é uma animação inteira quando é GIF (todos os quadros e o
@@ -1214,15 +1219,17 @@ impl GuiApp {
             match geometry {
                 None => geometry = Some(dimensions),
                 Some(first) if first != dimensions => {
-                    form.error = Some(format!(
-                        "{}: {}x{} e o primeiro quadro é {}x{}; todos os quadros precisam \
-                         da mesma geometria",
-                        path.display(),
-                        dimensions.0,
-                        dimensions.1,
-                        first.0,
-                        first.1
-                    ));
+                    form.error = Some(
+                        t!(
+                            "screen.animation.geometry_mismatch",
+                            path = path.display().to_string(),
+                            width = dimensions.0,
+                            height = dimensions.1,
+                            first_width = first.0,
+                            first_height = first.1
+                        )
+                        .into_owned(),
+                    );
                     return;
                 }
                 Some(_) => {}
@@ -1299,7 +1306,7 @@ impl GuiApp {
     /// [`Self::execute_screen_plan`] is only reached from the dialog.
     pub(crate) fn open_confirm_for_screen_image(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("screen.common.no_board").into_owned());
             return;
         };
         if board.screen.is_none() {
@@ -1308,27 +1315,27 @@ impl GuiApp {
                 board
                     .screen_reason
                     .clone()
-                    .unwrap_or_else(|| "o catálogo não declara tela para esta placa".to_string()),
+                    .unwrap_or_else(|| t!("screen.no_screen.for_board").into_owned()),
             );
             return;
         }
         if !self.advanced {
-            self.note(false, "a aba Tela está atrás do switch \"avançado\"");
+            self.note(false, t!("screen.gate.screen_behind_advanced").into_owned());
             return;
         }
         if self.pages.screen.screen_form.layer > 1 {
-            self.note(false, screen::layer_wire_note(crate::debug::enabled()).to_string());
+            self.note(
+                false,
+                screen::layer_wire_note_localized(crate::debug::enabled()),
+            );
             return;
         }
         let Some(preview) = self.pages.screen.screen_form.image.preview.as_ref() else {
-            self.note(false, "carregue um arquivo antes de enviar");
+            self.note(false, t!("screen.image.load_file_first").into_owned());
             return;
         };
         if preview.path != self.pages.screen.screen_form.image.path.trim() {
-            self.note(
-                false,
-                "o caminho mudou depois de carregar; clique em Carregar para o preview                  voltar a bater com o arquivo",
-            );
+            self.note(false, t!("screen.image.path_changed").into_owned());
             return;
         }
         let loaded = preview.loaded.clone();
@@ -1350,18 +1357,20 @@ impl GuiApp {
                         ImagePlacement::fit(dimensions, (loaded.width, loaded.height))
                     });
                 let rendered = placement.render(&loaded.rgb);
-                let origin = format!(
-                    "{origin} · posicionada {}×{} em ({}, {})",
-                    placement.size().0,
-                    placement.size().1,
-                    placement.offset().0,
-                    placement.offset().1
-                );
+                let origin = t!(
+                    "screen.image.positioned_origin",
+                    origin = origin,
+                    width = placement.size().0,
+                    height = placement.size().1,
+                    x = placement.offset().0,
+                    y = placement.offset().1
+                )
+                .into_owned();
                 (u32::from(panel.width), u32::from(panel.height), rendered, origin)
             }
             None => {
                 if u32::from(loaded.width) == 0 || u32::from(loaded.height) == 0 {
-                    self.note(false, "a imagem não tem dimensões; nada foi enviado");
+                    self.note(false, t!("screen.image.no_dimensions").into_owned());
                     return;
                 }
                 (
@@ -1395,7 +1404,7 @@ impl GuiApp {
     }
     pub(crate) fn open_confirm_for_screen_animation(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("screen.common.no_board").into_owned());
             return;
         };
         if board.screen.is_none() {
@@ -1404,21 +1413,24 @@ impl GuiApp {
                 board
                     .screen_reason
                     .clone()
-                    .unwrap_or_else(|| "o catálogo não declara tela para esta placa".to_string()),
+                    .unwrap_or_else(|| t!("screen.no_screen.for_board").into_owned()),
             );
             return;
         }
         if !self.advanced {
-            self.note(false, "a aba Tela está atrás do switch \"avançado\"");
+            self.note(false, t!("screen.gate.screen_behind_advanced").into_owned());
             return;
         }
         if self.pages.screen.screen_form.layer > 1 {
-            self.note(false, screen::layer_wire_note(crate::debug::enabled()).to_string());
+            self.note(
+                false,
+                screen::layer_wire_note_localized(crate::debug::enabled()),
+            );
             return;
         }
         let form = &self.pages.screen.screen_form.animation;
         if form.files.is_empty() && form.gif.is_none() {
-            self.note(false, "liste um diretório de quadros (ou um .gif) antes de enviar");
+            self.note(false, t!("screen.animation.list_first").into_owned());
             return;
         }
         if let Some(gif) = form.gif.clone() {
@@ -1428,10 +1440,14 @@ impl GuiApp {
                 {
                     self.note(
                         false,
-                        format!(
-                            "a placa declara {}x{}; o arquivo é {}x{}; nada foi enviado",
-                            declared.width, declared.height, gif.width, gif.height
-                        ),
+                        t!(
+                            "screen.animation.board_vs_file",
+                            board_width = declared.width,
+                            board_height = declared.height,
+                            file_width = gif.width,
+                            file_height = gif.height
+                        )
+                        .into_owned(),
                     );
                     return;
                 }
@@ -1471,10 +1487,14 @@ impl GuiApp {
             if u32::from(declared.width) != width || u32::from(declared.height) != height {
                 self.note(
                     false,
-                    format!(
-                        "a placa declara {}x{}; os quadros são {width}x{height}; nada foi enviado",
-                        declared.width, declared.height
-                    ),
+                    t!(
+                        "screen.animation.board_vs_frames",
+                        board_width = declared.width,
+                        board_height = declared.height,
+                        width = width,
+                        height = height
+                    )
+                    .into_owned(),
                 );
                 return;
             }
@@ -1489,7 +1509,7 @@ impl GuiApp {
             None
         };
         if self.job.is_some() {
-            self.note(false, "espere o job atual terminar antes de planejar");
+            self.note(false, t!("screen.animation.wait_job_plan").into_owned());
             return;
         }
         // Decoding and encoding every frame is seconds of work: it runs on a
@@ -1529,14 +1549,18 @@ impl GuiApp {
             let _ = tx.send(Msg::ScreenPlanned(result));
         });
         if let Err(error) =
-            self.start_cancellable("planejando a animação (0 quadros)", rx, Some(token))
+            self.start_cancellable(
+                t!("screen.animation.planning_status").into_owned(),
+                rx,
+                Some(token),
+            )
         {
             self.note(false, error);
         }
     }
     pub(crate) fn open_confirm_for_simple(&mut self, command: SimpleCommand) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("screen.common.no_board").into_owned());
             return;
         };
         if board.screen.is_none() {
@@ -1545,12 +1569,12 @@ impl GuiApp {
                 board
                     .screen_reason
                     .clone()
-                    .unwrap_or_else(|| "o catálogo não declara tela para esta placa".to_string()),
+                    .unwrap_or_else(|| t!("screen.no_screen.for_board").into_owned()),
             );
             return;
         }
         if !self.advanced {
-            self.note(false, "a aba Tela está atrás do switch \"avançado\"");
+            self.note(false, t!("screen.gate.screen_behind_advanced").into_owned());
             return;
         }
         let panel = self.screen_panel().unwrap_or(ScreenPanel::KEYBOARD_320X172);
@@ -1577,18 +1601,15 @@ impl GuiApp {
     /// A failed read leaves the field "não lido" and shows the reason.
     pub(crate) fn read_simple_from_screen(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("screen.common.no_board").into_owned());
             return;
         };
         if self.is_demo() {
-            self.note(
-                false,
-                "modo demonstração: a leitura não inventa um valor da placa",
-            );
+            self.note(false, t!("screen.simple.demo_read_note").into_owned());
             return;
         }
         if self.job.is_some() {
-            self.note(false, "espere o job atual terminar antes de ler");
+            self.note(false, t!("screen.simple.wait_job_read").into_owned());
             return;
         }
         let mut errors = Vec::new();
@@ -1598,7 +1619,9 @@ impl GuiApp {
                 simple.language = Some(language);
                 simple.language_read = true;
             }
-            Err(error) => errors.push(format!("idioma: {error}")),
+            Err(error) => {
+                errors.push(t!("screen.simple.language_error", error = error).into_owned())
+            }
         }
         match screen::read_screen_brightness(board.vendor_id, board.product_id) {
             Ok(brightness) => {
@@ -1606,7 +1629,9 @@ impl GuiApp {
                 simple.brightness = Some(brightness);
                 simple.brightness_read = true;
             }
-            Err(error) => errors.push(format!("brilho: {error}")),
+            Err(error) => {
+                errors.push(t!("screen.simple.brightness_error", error = error).into_owned())
+            }
         }
         let simple = &mut self.pages.screen.screen_form.simple;
         if errors.is_empty() {
@@ -1640,10 +1665,11 @@ impl GuiApp {
                     self.publish(crate::notice::Notice::simulated(
                         crate::notice::Domain::Screen,
                         0,
-                        format!(
-                            "planilha de {} página(s) montada",
-                            plan.total_pages
-                        ),
+                        t!(
+                            "screen.send.sheet_mounted",
+                            pages = plan.total_pages
+                        )
+                        .into_owned(),
                     ));
                 }
                 Err(error) => self.publish(crate::notice::Notice::refused(
@@ -1683,10 +1709,12 @@ impl GuiApp {
             )));
         });
         if let Err(error) = self.start_cancellable(
-            format!(
-                "enviando {} página(s) de tela ({} ms entre elas)",
-                plan.total_pages, plan.page_gap_ms
-            ),
+            t!(
+                "screen.send.sending_status",
+                pages = plan.total_pages,
+                gap = plan.page_gap_ms
+            )
+            .into_owned(),
             rx,
             Some(token),
         ) {
@@ -1703,14 +1731,11 @@ impl GuiApp {
             widgets::card(
                 ui,
                 &theme,
-                "Tela do dispositivo",
-                Some("nenhuma placa selecionada"),
+                &t!("screen.tab.title").into_owned(),
+                Some(&t!("screen.common.no_board").into_owned()),
                 |ui| {
                     ui.label(
-                        RichText::new(
-                            "Selecione uma placa: a aba só oferece o que o catálogo declara \
-                             para o par USB resolvido.",
-                        )
+                        RichText::new(t!("screen.tab.select_board_note").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );
@@ -1727,18 +1752,18 @@ impl GuiApp {
             undo = ui
                 .add_enabled(
                     self.pages.screen.can_undo(),
-                    egui::Button::new("Desfazer · Ctrl+Z").small(),
+                    egui::Button::new(t!("screen.undo.button").into_owned()).small(),
                 )
-                .on_hover_text("volta pintura, quadros e prancheta; nada é enviado à placa")
+                .on_hover_text(t!("screen.undo.hover").into_owned())
                 .clicked();
             redo = ui
                 .add_enabled(
                     self.pages.screen.can_redo(),
-                    egui::Button::new("Refazer · Ctrl+Y").small(),
+                    egui::Button::new(t!("screen.redo.button").into_owned()).small(),
                 )
                 .clicked();
             ui.label(
-                RichText::new("um passo por gesto · pilha limitada")
+                RichText::new(t!("screen.history.stack_note").into_owned())
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
             );
@@ -1760,8 +1785,8 @@ impl GuiApp {
             widgets::card(
                 ui,
                 &theme,
-                "Tela do dispositivo",
-                Some("medido no catálogo desta placa"),
+                &t!("screen.tab.title").into_owned(),
+                Some(&t!("screen.no_screen.measured_subtitle").into_owned()),
                 |ui| {
                     ui.horizontal(|ui| {
                         ui.label(widgets::strong(
@@ -1769,7 +1794,12 @@ impl GuiApp {
                             &card_model_line(&board.model, debug),
                             theme.type_scale.body,
                         ));
-                        widgets::pill(ui, &theme, "sem tela declarada", PillTone::Danger);
+                        widgets::pill(
+                            ui,
+                            &theme,
+                            &t!("screen.no_screen.pill").into_owned(),
+                            PillTone::Danger,
+                        );
                     });
                     ui.add_space(theme.spacing.sm);
                     ui.label(
@@ -1796,7 +1826,7 @@ impl GuiApp {
             widgets::card(
                 ui,
                 &theme,
-                "Tela do dispositivo",
+                &t!("screen.tab.title").into_owned(),
                 Some(&format!("{} · {geometry}", board.model)),
                 |ui| {
                     ui.horizontal(|ui| {
@@ -1809,25 +1839,28 @@ impl GuiApp {
                             .size(theme.type_scale.mono)
                             .color(p.text_muted),
                         );
-                        widgets::pill(ui, &theme, "não verificado em hardware", PillTone::Danger);
+                        widgets::pill(
+                            ui,
+                            &theme,
+                            &t!("screen.unverified_warning").into_owned(),
+                            PillTone::Danger,
+                        );
                     });
                     ui.add_space(theme.spacing.sm);
                     ui.label(
-                        RichText::new(format!(
-                            "confiança: {} · {}",
-                            confidence_label(screen_info.confidence),
-                            screen_info.source
-                        ))
+                        RichText::new(
+                            t!(
+                                "screen.debug.confidence_line",
+                                confidence = confidence_label(screen_info.confidence),
+                                source = screen_info.source.clone()
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );
                     ui.label(
-                        RichText::new(
-                            "Caminho do app: imagem 0x25 (RGB565) ou 0x29 (RGB888), cabeçalho \
-                             [cmd, quadro, total, delay, página LE16, len, ck], 56 B por página, \
-                             5 ms entre páginas. Os bytes vêm do codec (sonix-codec/src/screen.rs); \
-                             nenhum frame foi confirmado numa placa real.",
-                        )
+                        RichText::new(t!("screen.debug.app_path_note").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );
@@ -1837,8 +1870,8 @@ impl GuiApp {
             widgets::card(
                 ui,
                 &theme,
-                "Contagem regressiva",
-                Some("declarada: não há comando de tela neste mapa"),
+                &t!("screen.countdown.title").into_owned(),
+                Some(&t!("screen.countdown.subtitle").into_owned()),
                 |ui| {
                     ui.label(
                         RichText::new(countdown_declaration())
@@ -1856,27 +1889,26 @@ impl GuiApp {
             widgets::card(
                 ui,
                 &theme,
-                "Atrás do switch \"avançado\"",
-                Some("não verificado em hardware · a ação fica no topo do vazio"),
+                &t!("screen.gate.title").into_owned(),
+                Some(&t!("screen.gate.subtitle").into_owned()),
                 |ui| {
                     ui.label(
-                        RichText::new(
-                            "Esta aba envia frames de tela que nenhuma bancada confirmou. \
-                             Ligue \"avançado\" no topo para liberar a imagem, a animação e os \
-                             comandos simples; sem o switch, só a explicação aparece.",
-                        )
+                        RichText::new(t!("screen.gate.body").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.warn),
                     );
                     ui.add_space(theme.spacing.sm);
                     ui.horizontal(|ui| {
-                        enable_advanced =
-                            widgets::primary_button(ui, &theme, "Ligar avançado").clicked();
+                        enable_advanced = widgets::primary_button(
+                            ui,
+                            &theme,
+                            &t!("screen.gate.enable_button").into_owned(),
+                        )
+                        .clicked();
                         if ui
-                            .button("Abrir Teclado")
+                            .button(t!("screen.gate.open_keyboard_button").into_owned())
                             .on_hover_text(
-                                "a barra do topo libera as telas; o Teclado mostra o mesmo \
-                                 switch ligado",
+                                t!("screen.gate.open_keyboard_hover").into_owned(),
                             )
                             .clicked()
                         {
@@ -1885,10 +1917,7 @@ impl GuiApp {
                     });
                     ui.add_space(theme.spacing.sm);
                     ui.label(
-                        RichText::new(
-                            "O que o switch libera: imagem RGB565 (0x25), animação e comandos \
-                             simples. Nada é enviado até você escolher um arquivo e confirmar.",
-                        )
+                        RichText::new(t!("screen.gate.footnote").into_owned())
                         .size(theme.type_scale.micro)
                         .color(p.text_faint),
                     );
@@ -1921,12 +1950,15 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Imagem na tela",
-            crate::debug::only(crate::debug::enabled(), "arquivo → páginas de 56 B na camada 1"),
+            &t!("screen.image.card_title").into_owned(),
+            crate::debug::only(
+                crate::debug::enabled(),
+                &t!("screen.image.card_subtitle_debug").into_owned(),
+            ),
             |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("arquivo")
+                        RichText::new(t!("screen.image.file_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
@@ -1935,11 +1967,11 @@ impl GuiApp {
                             .desired_width((ui.available_width() - 150.0).max(120.0)),
                     );
                     if ui
-                        .add_enabled(!busy, egui::Button::new("Escolher arquivo…"))
-                        .on_hover_text(
-                            "Selecionar foto: PNG, JPEG ou BMP; um GIF entra pela aba de \
-                             animação, porque traz todos os quadros.",
+                        .add_enabled(
+                            !busy,
+                            egui::Button::new(t!("screen.image.choose_button").into_owned()),
                         )
+                        .on_hover_text(t!("screen.image.choose_hover").into_owned())
                         .clicked()
                     {
                         action = Some(ScreenUiAction::PickImage);
@@ -1949,7 +1981,7 @@ impl GuiApp {
                     if ui
                         .add_enabled(
                             !busy && !form.path.trim().is_empty(),
-                            egui::Button::new("Carregar"),
+                            egui::Button::new(t!("screen.image.load_button").into_owned()),
                         )
                         .clicked()
                     {
@@ -1968,9 +2000,9 @@ impl GuiApp {
                     }
                     ui.label(
                         RichText::new(if debug {
-                            "RGB888 é debug: triplica o payload e o fornecedor não o usa"
+                            t!("screen.image.rgb888_debug_note").into_owned()
                         } else {
-                            "formato do fornecedor"
+                            t!("screen.image.vendor_format_note").into_owned()
                         })
                         .size(theme.type_scale.micro)
                         .color(p.text_faint),
@@ -1980,7 +2012,7 @@ impl GuiApp {
                     if panel.layers > 1 {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(
-                                RichText::new("camada")
+                                RichText::new(t!("screen.common.layer").into_owned())
                                     .size(theme.type_scale.small)
                                     .color(p.text_muted),
                             );
@@ -1990,15 +2022,23 @@ impl GuiApp {
                                     .speed(1.0),
                             );
                             ui.label(
-                                RichText::new(format!("de {} que o painel publica", panel.layers))
+                                RichText::new(
+                                    t!(
+                                        "screen.image.layer_published_of",
+                                        layers = panel.layers
+                                    )
+                                    .into_owned(),
+                                )
                                     .size(theme.type_scale.micro)
                                     .color(p.text_faint),
                             );
                         });
                         ui.label(
-                            RichText::new(screen::layer_wire_note(crate::debug::enabled()))
-                                .size(theme.type_scale.micro)
-                                .color(p.warn),
+                            RichText::new(
+                                screen::layer_wire_note_localized(crate::debug::enabled()),
+                            )
+                            .size(theme.type_scale.micro)
+                            .color(p.warn),
                         );
                     }
                 }
@@ -2030,36 +2070,45 @@ impl GuiApp {
                         }
                         ui.vertical(|ui| {
                             ui.label(
-                                RichText::new(format!(
-                                    "{}×{} pixels · {} B de RGB",
-                                    loaded.width,
-                                    loaded.height,
-                                    loaded.rgb.len()
-                                ))
+                                RichText::new(
+                                    t!(
+                                        "screen.image.dimensions_line",
+                                        width = loaded.width,
+                                        height = loaded.height,
+                                        bytes = loaded.rgb.len()
+                                    )
+                                    .into_owned(),
+                                )
                                 .size(theme.type_scale.small)
                                 .color(p.text),
                             );
                             if let Some(panel) = board_panel {
                                 if crate::debug::enabled() {
                                     ui.label(
-                                        RichText::new(format!(
-                                            "{} páginas em RGB565 · {} em RGB888 (56 B/página)",
-                                            screen::pages_for(panel, PixelFormat::Rgb565),
-                                            screen::pages_for(panel, PixelFormat::Rgb888)
-                                        ))
+                                        RichText::new(
+                                            t!(
+                                                "screen.image.pages_debug_line",
+                                                rgb565 = screen::pages_for(panel, PixelFormat::Rgb565),
+                                                rgb888 = screen::pages_for(panel, PixelFormat::Rgb888)
+                                            )
+                                            .into_owned(),
+                                        )
                                         .size(theme.type_scale.small)
                                         .color(p.text_muted),
                                     );
                                     ui.label(
-                                        RichText::new(format!(
-                                            "formato escolhido: {} → {} páginas",
-                                            if form.format == PixelFormat::Rgb565 {
-                                                "rgb565"
-                                            } else {
-                                                "rgb888"
-                                            },
-                                            screen::pages_for(panel, form.format)
-                                        ))
+                                        RichText::new(
+                                            t!(
+                                                "screen.image.chosen_format_line",
+                                                format = if form.format == PixelFormat::Rgb565 {
+                                                    "rgb565"
+                                                } else {
+                                                    "rgb888"
+                                                },
+                                                pages = screen::pages_for(panel, form.format)
+                                            )
+                                            .into_owned(),
+                                        )
                                         .size(theme.type_scale.small)
                                         .color(p.info),
                                     );
@@ -2076,7 +2125,7 @@ impl GuiApp {
                         ui.add_space(theme.spacing.xs);
                         ui.horizontal_wrapped(|ui| {
                             ui.label(
-                                RichText::new("tamanho na tela")
+                                RichText::new(t!("screen.image.size_on_screen_label").into_owned())
                                     .size(theme.type_scale.small)
                                     .color(p.text_muted),
                             );
@@ -2103,8 +2152,8 @@ impl GuiApp {
                                 placement.set_size(width, height);
                             }
                             if ui
-                                .button("Encaixar")
-                                .on_hover_text("volta ao tamanho que cabe no painel, centralizado")
+                                .button(t!("screen.image.fit_button").into_owned())
+                                .on_hover_text(t!("screen.image.fit_hover").into_owned())
                                 .clicked()
                             {
                                 placement = ImagePlacement::fit(panel_dims, source);
@@ -2120,27 +2169,33 @@ impl GuiApp {
                         // recebe o resultado.
                         ui.horizontal_wrapped(|ui| {
                             ui.label(
-                                RichText::new("ajustar")
+                                RichText::new(t!("screen.image.adjust_label").into_owned())
                                     .size(theme.type_scale.small)
                                     .color(p.text_muted),
                             );
                             if ui
-                                .button("Girar 90°")
-                                .on_hover_text("gira no sentido horário; o quadro troca de lado")
+                                .button(t!("screen.image.rotate_button").into_owned())
+                                .on_hover_text(t!("screen.image.rotate_hover").into_owned())
                                 .clicked()
                             {
                                 placement.rotate_cw();
                             }
                             let h = ui
-                                .selectable_label(placement.flip_h(), "Espelhar H")
-                                .on_hover_text("espelha da esquerda para a direita")
+                                .selectable_label(
+                                    placement.flip_h(),
+                                    t!("screen.image.mirror_h_button").into_owned(),
+                                )
+                                .on_hover_text(t!("screen.image.mirror_h_hover").into_owned())
                                 .clicked();
                             if h {
                                 placement.mirror_horizontal();
                             }
                             let v = ui
-                                .selectable_label(placement.flip_v(), "Espelhar V")
-                                .on_hover_text("espelha de cima para baixo")
+                                .selectable_label(
+                                    placement.flip_v(),
+                                    t!("screen.image.mirror_v_button").into_owned(),
+                                )
+                                .on_hover_text(t!("screen.image.mirror_v_hover").into_owned())
                                 .clicked();
                             if v {
                                 placement.mirror_vertical();
@@ -2152,7 +2207,7 @@ impl GuiApp {
                                 .crop()
                                 .unwrap_or((0, 0, source_w, source_h));
                             ui.label(
-                                RichText::new("corte (px da fonte)")
+                                RichText::new(t!("screen.image.crop_label").into_owned())
                                     .size(theme.type_scale.small)
                                     .color(p.text_muted),
                             );
@@ -2193,7 +2248,12 @@ impl GuiApp {
                                 placement.set_crop(cx, cy, cw, ch);
                             }
                             if ui
-                                .add_enabled(placement.crop().is_some(), egui::Button::new("Reverter corte"))
+                                .add_enabled(
+                                    placement.crop().is_some(),
+                                    egui::Button::new(
+                                        t!("screen.image.crop_reset_button").into_owned(),
+                                    ),
+                                )
                                 .clicked()
                             {
                                 placement.clear_crop();
@@ -2201,9 +2261,7 @@ impl GuiApp {
                         });
                         ui.label(
                             RichText::new(
-                                "camada de texto · ausente: o fornecedor compõe textos com a fonte \
-                                 do canvas dele, e este rascunho não rasteriza texto — nenhum \
-                                 formato de texto é inventado aqui",
+                                t!("screen.image.text_layer_absent_note").into_owned(),
                             )
                             .size(theme.type_scale.micro)
                             .color(p.warn),
@@ -2248,10 +2306,9 @@ impl GuiApp {
                             Stroke::new(1.0_f32, p.border),
                             StrokeKind::Inside,
                         );
-                        let _ = response.clone().on_hover_text(
-                            "roda do mouse ajusta o tamanho · arraste para posicionar a imagem \
-                             no canvas · o bitmap enviado continua sendo a imagem inteira",
-                        );
+                        let _ = response
+                            .clone()
+                            .on_hover_text(t!("screen.image.canvas_hover").into_owned());
                         if response.hovered() {
                             let wheel = ui.input(|input| input.raw_scroll_delta.y);
                             if wheel.abs() > 0.5 {
@@ -2276,16 +2333,15 @@ impl GuiApp {
                         .add_enabled(
                             can,
                             egui::Button::new(if busy {
-                                "Gravando…"
+                                t!("screen.send.busy_button").into_owned()
                             } else {
-                                "Enviar imagem…"
+                                t!("screen.image.send_button").into_owned()
                             }),
                         )
-                        .on_hover_text(
-                            "Gravar na placa: envia as páginas da imagem e confere a leitura \
-                             de volta antes de dizer que concluiu.",
+                        .on_hover_text(t!("screen.image.send_hover").into_owned())
+                        .on_disabled_hover_text(
+                            t!("screen.send.wait_current_send").into_owned(),
                         )
-                        .on_disabled_hover_text("espere o envio atual terminar")
                         .clicked()
                     {
                         action = Some(ScreenUiAction::ConfirmImage);
@@ -2307,12 +2363,12 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Animação",
-            Some("diretório de quadros ou um .gif; atraso por quadro em ms"),
+            &t!("screen.animation.card_title").into_owned(),
+            Some(&t!("screen.animation.card_subtitle").into_owned()),
             |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("pasta")
+                        RichText::new(t!("screen.animation.folder_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
@@ -2321,14 +2377,26 @@ impl GuiApp {
                             .desired_width((ui.available_width() - 150.0).max(120.0)),
                     );
                     if ui
-                        .add_enabled(!busy, egui::Button::new("Escolher pasta…"))
+                        .add_enabled(
+                            !busy,
+                            egui::Button::new(
+                                t!("screen.animation.choose_folder_button").into_owned(),
+                            ),
+                        )
                         .clicked()
                     {
                         action = Some(ScreenUiAction::PickAnimation);
                     }
                     if ui
-                        .add_enabled(!busy, egui::Button::new("Escolher .gif/imagem…"))
-                        .on_hover_text("um arquivo: o GIF traz todos os quadros; PNG/JPEG/BMP trazem um")
+                        .add_enabled(
+                            !busy,
+                            egui::Button::new(
+                                t!("screen.animation.choose_file_button").into_owned(),
+                            ),
+                        )
+                        .on_hover_text(
+                            t!("screen.animation.choose_file_hover").into_owned(),
+                        )
                         .clicked()
                     {
                         action = Some(ScreenUiAction::PickAnimationFile);
@@ -2338,7 +2406,9 @@ impl GuiApp {
                     if ui
                         .add_enabled(
                             !busy && !form.dir.trim().is_empty(),
-                            egui::Button::new("Listar quadros"),
+                            egui::Button::new(
+                                t!("screen.animation.list_button").into_owned(),
+                            ),
                         )
                         .clicked()
                     {
@@ -2349,19 +2419,22 @@ impl GuiApp {
                         .unwrap_or((1, 255));
                     if anim_profile.is_some_and(|profile| profile.per_frame_delay) {
                         ui.label(
-                            RichText::new("delay por quadro (ms)")
-                                .size(theme.type_scale.small)
-                                .color(p.text_muted),
+                            RichText::new(
+                                t!("screen.animation.per_frame_delay_label").into_owned(),
+                            )
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
                         );
                     } else {
                         ui.label(
-                            RichText::new("atraso do conjunto (ms)")
-                                .size(theme.type_scale.small)
-                                .color(p.text_muted),
+                            RichText::new(
+                                t!("screen.animation.set_delay_label").into_owned(),
+                            )
+                            .size(theme.type_scale.small)
+                            .color(p.text_muted),
                         )
                         .on_hover_text(
-                            "este painel não tem atraso por quadro: um atraso vale para a \
-                             sequência inteira",
+                            t!("screen.animation.set_delay_hover").into_owned(),
                         );
                     }
                     ui.add(
@@ -2380,7 +2453,7 @@ impl GuiApp {
                     if let Some(profile) = anim_profile {
                         if profile.panel.layers > 1 {
                             ui.label(
-                                RichText::new("camada")
+                                RichText::new(t!("screen.common.layer").into_owned())
                                     .size(theme.type_scale.small)
                                     .color(p.text_muted),
                             );
@@ -2402,7 +2475,7 @@ impl GuiApp {
                 // ---------------------------------- taxa e lacunas do laço
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new("taxa do conjunto (fps)")
+                        RichText::new(t!("screen.animation.set_rate_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
@@ -2427,9 +2500,14 @@ impl GuiApp {
                     }
                     if crate::debug::enabled() {
                         ui.label(
-                            RichText::new(format!(
-                                "derivada do atraso; o byte cobre {min:.1}..={max:.0} fps"
-                            ))
+                            RichText::new(
+                                t!(
+                                    "screen.animation.derived_rate_debug",
+                                    min = format!("{min:.1}"),
+                                    max = format!("{max:.0}")
+                                )
+                                .into_owned(),
+                            )
                             .size(theme.type_scale.micro)
                             .color(p.text_faint),
                         );
@@ -2459,32 +2537,25 @@ impl GuiApp {
                         );
                         ui.checkbox(
                             &mut anim_truncate,
-                            format!(
-                                "enviar só os {} primeiros quadros (teto do painel)",
-                                profile.panel.max_frames
-                            ),
+                            t!(
+                                "screen.animation.truncate_checkbox",
+                                max = profile.panel.max_frames
+                            )
+                            .into_owned(),
                         )
                         .on_hover_text(
-                            "o fornecedor corta no máximo publicado; o plano monta só esses \
-                             quadros e diz quantos ficaram de fora",
+                            t!("screen.animation.truncate_hover").into_owned(),
                         );
                     }
                 }
                 if crate::debug::enabled() {
                     ui.label(
-                        RichText::new(
-                            "contagem de loop · ausente: o cabeçalho não tem byte de laço; o \
-                             firmware repete a lista recebida e a contagem de quadros é o único \
-                             controle",
-                        )
+                        RichText::new(t!("screen.animation.loop_count_debug").into_owned())
                         .size(theme.type_scale.micro)
                         .color(p.warn),
                     );
                     ui.label(
-                        RichText::new(
-                            "modo de laço · ausente: nenhuma família tem opcode 'tocar uma vez' ou \
-                             'parar'; não há seletor sem byte para enviar",
-                        )
+                        RichText::new(t!("screen.animation.loop_mode_debug").into_owned())
                         .size(theme.type_scale.micro)
                         .color(p.warn),
                     );
@@ -2498,29 +2569,36 @@ impl GuiApp {
                 }
                 if let Some(gif) = &form.gif {
                     ui.label(
-                        RichText::new(format!(
-                            "{} quadros de {} · {}×{} · atraso do arquivo ({}..{} ms)",
-                            gif.frames.len(),
-                            gif.path,
-                            gif.width,
-                            gif.height,
-                            gif.frames.iter().map(|(_, delay)| *delay).min().unwrap_or(0),
-                            gif.frames.iter().map(|(_, delay)| *delay).max().unwrap_or(0),
-                        ))
+                        RichText::new(
+                            t!(
+                                "screen.animation.gif_line",
+                                count = gif.frames.len(),
+                                path = gif.path.clone(),
+                                width = gif.width,
+                                height = gif.height,
+                                min = gif.frames.iter().map(|(_, delay)| *delay).min().unwrap_or(0),
+                                max = gif.frames.iter().map(|(_, delay)| *delay).max().unwrap_or(0)
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.small)
                         .color(p.text),
                     );
                     if let Ok(panel) = screen::panel_for(gif.width, gif.height) {
                         ui.label(
-                            RichText::new(format!(
-                                "{} páginas no total · formato {}",
-                                screen::pages_for(panel, form.format) * gif.frames.len(),
-                                if form.format == PixelFormat::Rgb565 {
-                                    "rgb565"
-                                } else {
-                                    "rgb888"
-                                }
-                            ))
+                            RichText::new(
+                                t!(
+                                    "screen.animation.pages_total_line",
+                                    pages = screen::pages_for(panel, form.format)
+                                        * gif.frames.len(),
+                                    format = if form.format == PixelFormat::Rgb565 {
+                                        "rgb565"
+                                    } else {
+                                        "rgb888"
+                                    }
+                                )
+                                .into_owned(),
+                            )
                             .size(theme.type_scale.small)
                             .color(p.info),
                         );
@@ -2529,9 +2607,13 @@ impl GuiApp {
                 if !form.files.is_empty() {
                     let count = form.files.len();
                     ui.label(
-                        RichText::new(format!(
-                            "{count} quadro(s), na ordem em que serão enviados:"
-                        ))
+                        RichText::new(
+                            t!(
+                                "screen.animation.files_order_line",
+                                count = count
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );
@@ -2542,10 +2624,18 @@ impl GuiApp {
                         .show(ui, |ui| {
                             for (index, path) in form.files.iter().enumerate() {
                                 ui.label(
-                                    RichText::new(format!(
-                                        "quadro {index:>2} · {}",
-                                        path.file_name().unwrap_or_default().to_string_lossy()
-                                    ))
+                                    RichText::new(
+                                        t!(
+                                            "screen.animation.frame_file_line",
+                                            index = format!("{index:>2}"),
+                                            name = path
+                                                .file_name()
+                                                .unwrap_or_default()
+                                                .to_string_lossy()
+                                                .to_string()
+                                        )
+                                        .into_owned(),
+                                    )
                                     .monospace()
                                     .size(theme.type_scale.mono)
                                     .color(p.text_muted),
@@ -2556,12 +2646,18 @@ impl GuiApp {
                         if let Ok(panel) = screen::panel_for(width, height) {
                             let pages = screen::pages_for(panel, form.format) * count;
                             ui.label(
-                                RichText::new(format!(
-                                    "{width}×{height} · {} páginas por quadro · {pages} páginas \
-                                     no total · delay {} ms",
-                                    screen::pages_for(panel, form.format),
-                                    form.delay_ms
-                                ))
+                                RichText::new(
+                                    t!(
+                                        "screen.animation.geometry_line",
+                                        width = width,
+                                        height = height,
+                                        pages_per_frame =
+                                            screen::pages_for(panel, form.format),
+                                        pages = pages,
+                                        delay = form.delay_ms
+                                    )
+                                    .into_owned(),
+                                )
                                 .size(theme.type_scale.small)
                                 .color(p.info),
                             );
@@ -2588,11 +2684,13 @@ impl GuiApp {
                     ui.horizontal_wrapped(|ui| {
                         if ui
                             .button(if form.playing {
-                                "Pausar prévia"
+                                t!("screen.animation.pause_preview_button").into_owned()
                             } else {
-                                "Reproduzir prévia"
+                                t!("screen.animation.play_preview_button").into_owned()
                             })
-                            .on_hover_text("toca a sequência no rascunho; nada é enviado")
+                            .on_hover_text(
+                                t!("screen.animation.preview_hover").into_owned(),
+                            )
                             .clicked()
                         {
                             form.playing = !form.playing;
@@ -2604,12 +2702,15 @@ impl GuiApp {
                         }
                         let fps = crate::screen::fps_from_delay(form.delay_ms);
                         ui.label(
-                            RichText::new(format!(
-                                "prévia animada · quadro {} de {} · {:.1} fps (pelo atraso)",
-                                index + 1,
-                                frame_count,
-                                fps
-                            ))
+                            RichText::new(
+                                t!(
+                                    "screen.animation.animated_preview_line",
+                                    index = index + 1,
+                                    total = frame_count,
+                                    fps = format!("{fps:.1}")
+                                )
+                                .into_owned(),
+                            )
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                         );
@@ -2666,15 +2767,12 @@ impl GuiApp {
                         .add_enabled(
                             !busy,
                             egui::Button::new(if busy {
-                                "Gravando…"
+                                t!("screen.send.busy_button").into_owned()
                             } else {
-                                "Enviar animação…"
+                                t!("screen.animation.send_button").into_owned()
                             }),
                         )
-                        .on_hover_text(
-                            "Gravar animação na tela: todos os quadros na ordem da lista, no \
-                             atraso por quadro, com releitura de confirmação.",
-                        )
+                        .on_hover_text(t!("screen.animation.send_hover").into_owned())
                         .clicked()
                     {
                         action = Some(ScreenUiAction::ConfirmAnimation);
@@ -2691,18 +2789,21 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Reprodução e hora",
+            &t!("screen.playback.card_title").into_owned(),
             crate::debug::only(
                 crate::debug::enabled(),
-                "o que o cabeçalho carrega · taxa derivada oculta por padrão · prévia do quadro · hora nomeada",
+                &t!("screen.playback.card_subtitle_debug").into_owned(),
             ),
             |ui| {
                 if crate::debug::enabled() {
                     ui.label(
-                        RichText::new(format!(
-                            "cabeçalho de {} bytes do 0x25/0x29 — o que cada byte leva:",
-                            screen::IMAGE_HEADER.len()
-                        ))
+                        RichText::new(
+                            t!(
+                                "screen.playback.header_caption",
+                                bytes = screen::IMAGE_HEADER.len()
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );
@@ -2711,9 +2812,27 @@ impl GuiApp {
                         .striped(true)
                         .spacing([12.0, 4.0])
                         .show(ui, |ui| {
-                            ui.label(RichText::new("byte").small().strong());
-                            ui.label(RichText::new("campo").small().strong());
-                            ui.label(RichText::new("o que leva").small().strong());
+                            ui.label(
+                                RichText::new(
+                                    t!("screen.playback.header_byte").into_owned(),
+                                )
+                                .small()
+                                .strong(),
+                            );
+                            ui.label(
+                                RichText::new(
+                                    t!("screen.playback.header_field").into_owned(),
+                                )
+                                .small()
+                                .strong(),
+                            );
+                            ui.label(
+                                RichText::new(
+                                    t!("screen.playback.header_meaning").into_owned(),
+                                )
+                                .small()
+                                .strong(),
+                            );
                             ui.end_row();
                             for field in screen::IMAGE_HEADER {
                                 ui.label(
@@ -2722,9 +2841,16 @@ impl GuiApp {
                                         .size(theme.type_scale.micro)
                                         .color(p.text_muted),
                                 );
-                                ui.label(RichText::new(field.name).size(theme.type_scale.small));
                                 ui.label(
-                                    RichText::new(field.meaning)
+                                    RichText::new(
+                                        field.name_localized().into_owned(),
+                                    )
+                                    .size(theme.type_scale.small),
+                                );
+                                ui.label(
+                                    RichText::new(
+                                        field.meaning_localized().into_owned(),
+                                    )
                                         .size(theme.type_scale.micro)
                                         .color(p.text_muted),
                                 );
@@ -2733,11 +2859,7 @@ impl GuiApp {
                         });
                     if !screen::header_has_mode_byte() {
                         ui.label(
-                            RichText::new(
-                                "modo e laço: o cabeçalho não tem byte para nenhum dos dois — o \
-                                 formato leva os quadros e o atraso, e só; não há campo de modo de \
-                                 reprodução nem flag de laço para preencher",
-                            )
+                            RichText::new(t!("screen.playback.mode_loop_note").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.warn),
                         );
@@ -2745,30 +2867,26 @@ impl GuiApp {
                     ui.add_space(theme.spacing.sm);
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
-                            RichText::new("modo de reprodução")
+                            RichText::new(t!("screen.playback.mode_label").into_owned())
                                 .size(theme.type_scale.small)
                                 .color(p.text_muted),
                         );
                         ui.label(
-                            RichText::new(
-                                "sem seletor de modo: o cabeçalho da imagem leva quadro, total de \
-                                 quadros e atraso — nenhum byte de modo, de laço ou de 'tocar uma \
-                                 vez'. O que a placa faz com a lista é o que ela recebeu.",
-                            )
+                            RichText::new(t!("screen.playback.mode_note").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text),
                         );
                     });
                     if let Some(absent) = screen::absent_play_mode() {
                         ui.label(
-                            RichText::new(absent.reason)
+                            RichText::new(absent.reason_localized().into_owned())
                                 .size(theme.type_scale.micro)
                                 .color(p.warn),
                         );
                     }
                     if let Some(absent) = screen::absent_loop() {
                         ui.label(
-                            RichText::new(absent.reason)
+                            RichText::new(absent.reason_localized().into_owned())
                                 .size(theme.type_scale.micro)
                                 .color(p.warn),
                         );
@@ -2784,8 +2902,7 @@ impl GuiApp {
                     if ui
                         .button(rate_toggle_label(self.pages.screen.show_frame_rate))
                         .on_hover_text(
-                            "a taxa não é um campo do cabeçalho: ela é derivada do atraso do \
-                             quadro; este botão só mostra ou esconde o valor",
+                            t!("screen.playback.rate_toggle_hover").into_owned(),
                         )
                         .clicked()
                     {
@@ -2797,7 +2914,12 @@ impl GuiApp {
                                 rate_line(delay)
                             } else {
                                 let fps = crate::screen::fps_from_delay(delay);
-                                format!("{delay} ms por quadro → {fps:.1} fps")
+                                t!(
+                                    "screen.playback.rate_line_short",
+                                    delay = delay,
+                                    fps = format!("{fps:.1}")
+                                )
+                                .into_owned()
                             })
                             .size(theme.type_scale.small)
                             .color(p.text),
@@ -2813,7 +2935,9 @@ impl GuiApp {
                 if self.pages.screen.show_frame_rate {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
-                            RichText::new("taxa do quadro atual")
+                            RichText::new(
+                                t!("screen.playback.frame_rate_label").into_owned(),
+                            )
                                 .size(theme.type_scale.small)
                                 .color(p.text_muted),
                         );
@@ -2835,12 +2959,20 @@ impl GuiApp {
                         }
                         if crate::debug::enabled() {
                             ui.label(
-                                RichText::new(format!(
-                                    "derivada do atraso do quadro {frame}: {} ms → {:.1} fps · faixa do \
-                                     byte: {min:.1}..={max:.0} fps",
-                                    delay,
-                                    screen::fps_from_delay(delay)
-                                ))
+                                RichText::new(
+                                    t!(
+                                        "screen.playback.derived_rate_debug",
+                                        frame = frame,
+                                        delay = delay,
+                                        fps = format!(
+                                            "{:.1}",
+                                            screen::fps_from_delay(delay)
+                                        ),
+                                        min = format!("{min:.1}"),
+                                        max = format!("{max:.0}")
+                                    )
+                                    .into_owned(),
+                                )
                                 .size(theme.type_scale.micro)
                                 .color(p.text_muted),
                             );
@@ -2858,7 +2990,13 @@ impl GuiApp {
                 if let Some(absent) = screen::absent_countdown() {
                     if crate::debug::enabled() {
                         ui.label(
-                            RichText::new(format!("contagem regressiva · {}", absent.reason))
+                            RichText::new(
+                                t!(
+                                    "screen.playback.countdown_prefix",
+                                    reason = absent.reason_localized().into_owned()
+                                )
+                                .into_owned(),
+                            )
                                 .size(theme.type_scale.small)
                                 .color(p.warn),
                         );
@@ -2867,9 +3005,9 @@ impl GuiApp {
                 ui.add_space(theme.spacing.xs);
                 ui.label(
                     RichText::new(if crate::debug::enabled() {
-                        SYNC_SECTION_NAME
+                        t!("screen.sync.section_name").into_owned()
                     } else {
-                        "Sincronização de hora"
+                        t!("screen.sync.section_name_short").into_owned()
                     })
                     .size(theme.type_scale.small)
                     .strong()
@@ -2877,11 +3015,7 @@ impl GuiApp {
                 );
                 if crate::debug::enabled() {
                     ui.label(
-                        RichText::new(
-                            "grava ano/mês/dia/hora/minuto/segundo direto, sem comando separado de \
-                             fuso. É o mesmo frame 0x28 listado em Comandos simples; aqui ele tem \
-                             nome e fica na própria seção de envio.",
-                        )
+                        RichText::new(t!("screen.playback.sync_note_debug").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );
@@ -2889,12 +3023,14 @@ impl GuiApp {
                 if ui
                     .add_enabled(
                         !busy,
-                        egui::Button::new("Sincronizar hora da tela…"),
+                        egui::Button::new(
+                            t!("screen.playback.sync_button").into_owned(),
+                        ),
                     )
                     .on_hover_text(if crate::debug::enabled() {
-                        "mesmo frame 0x28: a hora do sistema vai para o relógio do painel"
+                        t!("screen.playback.sync_hover_debug").into_owned()
                     } else {
-                        "a hora do sistema vai para o relógio do painel"
+                        t!("screen.playback.sync_hover").into_owned()
                     })
                     .clicked()
                 {
@@ -2918,24 +3054,26 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Comandos simples",
-            crate::debug::only(crate::debug::enabled(), "um frame de 64 B por comando"),
+            &t!("screen.simple.card_title").into_owned(),
+            crate::debug::only(
+                crate::debug::enabled(),
+                &t!("screen.simple.card_subtitle_debug").into_owned(),
+            ),
             |ui| {
                 ui.label(
-                    RichText::new(
-                        "Relógio, idioma, brilho e efeito: cada botão abre a confirmação antes de \
-                         enviar.",
-                    )
+                    RichText::new(t!("screen.simple.intro").into_owned())
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
                 ui.horizontal_wrapped(|ui| {
                     if ui
-                        .add_enabled(!busy, egui::Button::new("Ler da tela"))
-                        .on_hover_text(
-                            "pede idioma (0xA7) e brilho (0xAE) à placa; leitura apenas, nenhuma \
-                             escrita",
+                        .add_enabled(
+                            !busy,
+                            egui::Button::new(
+                                t!("screen.simple.read_button").into_owned(),
+                            ),
                         )
+                        .on_hover_text(t!("screen.simple.read_hover").into_owned())
                         .clicked()
                     {
                         read_screen = true;
@@ -2948,7 +3086,9 @@ impl GuiApp {
                 });
                 if let Some(error) = &simple.read_error {
                     ui.label(
-                        RichText::new(format!("leitura falhou: {error}"))
+                        RichText::new(
+                            t!("screen.simple.read_failed_line", error = error).into_owned(),
+                        )
                             .size(theme.type_scale.small)
                             .color(p.danger),
                     );
@@ -2957,22 +3097,31 @@ impl GuiApp {
                     .num_columns(4)
                     .spacing([12.0, 8.0])
                     .show(ui, |ui| {
-                        ui.label(RichText::new("relógio").size(theme.type_scale.small));
+                        ui.label(
+                            RichText::new(
+                                t!("screen.simple.command_clock").into_owned(),
+                            )
+                            .size(theme.type_scale.small),
+                        );
                         ui.label(
                             RichText::new(if crate::debug::enabled() {
-                                "hora local no frame 0x28"
+                                t!("screen.simple.clock_sub_debug").into_owned()
                             } else {
-                                "hora local do sistema"
+                                t!("screen.simple.clock_sub").into_owned()
                             })
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                         );
                         ui.label("");
                         if ui
-                            .add_enabled(!busy, egui::Button::new("Enviar relógio…"))
+                            .add_enabled(
+                                !busy,
+                                egui::Button::new(
+                                    t!("screen.simple.send_clock_button").into_owned(),
+                                ),
+                            )
                             .on_hover_text(
-                                "Relógio: acerta a hora da tela com a hora local do sistema, \
-                                 no frame 0x28.",
+                                t!("screen.simple.clock_hover").into_owned(),
                             )
                             .clicked()
                         {
@@ -2980,22 +3129,31 @@ impl GuiApp {
                         }
                         ui.end_row();
 
-                        ui.label(RichText::new("limpar").size(theme.type_scale.small));
+                        ui.label(
+                            RichText::new(
+                                t!("screen.simple.command_clear").into_owned(),
+                            )
+                            .size(theme.type_scale.small),
+                        );
                         ui.label(
                             RichText::new(if crate::debug::enabled() {
-                                "0xAC, confere o ack AC AA AA 55 55"
+                                t!("screen.simple.clear_sub_debug").into_owned()
                             } else {
-                                "apaga a imagem ou animação atual"
+                                t!("screen.simple.clear_sub").into_owned()
                             })
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                         );
                         ui.label("");
                         if ui
-                            .add_enabled(!busy, egui::Button::new("Limpar tela…"))
+                            .add_enabled(
+                                !busy,
+                                egui::Button::new(
+                                    t!("screen.simple.send_clear_button").into_owned(),
+                                ),
+                            )
                             .on_hover_text(
-                                "Limpar a tela num clique: apaga a imagem ou animação atual. \
-                                 A operação não pode ser desfeita.",
+                                t!("screen.simple.clear_hover").into_owned(),
                             )
                             .clicked()
                         {
@@ -3003,13 +3161,18 @@ impl GuiApp {
                         }
                         ui.end_row();
 
-                        ui.label(RichText::new("idioma").size(theme.type_scale.small));
+                        ui.label(
+                            RichText::new(
+                                t!("screen.simple.command_language").into_owned(),
+                            )
+                            .size(theme.type_scale.small),
+                        );
                         let mut chosen = simple.language;
                         egui::ComboBox::from_id_salt("tela-idioma")
                             .selected_text(
                                 simple
                                     .language
-                                    .map(screen::language_label)
+                                    .map(screen::language_label_localized)
                                     .unwrap_or_else(unread_value),
                             )
                             .width(150.0)
@@ -3023,7 +3186,7 @@ impl GuiApp {
                                         .selectable_value(
                                             &mut chosen,
                                             Some(language),
-                                            screen::language_label(language),
+                                            screen::language_label_localized(language),
                                         )
                                         .changed()
                                     {
@@ -3034,11 +3197,11 @@ impl GuiApp {
                         simple.language = chosen;
                         ui.label(
                             RichText::new(if simple.language.is_none() {
-                                unread_value().to_string()
+                                unread_value()
                             } else if simple.language_read {
-                                "lido da placa".to_string()
+                                t!("screen.simple.read_from_board").into_owned()
                             } else {
-                                draft_value_note().to_string()
+                                draft_value_note()
                             })
                             .size(theme.type_scale.micro)
                             .color(if simple.language_read {
@@ -3050,9 +3213,13 @@ impl GuiApp {
                         if ui
                             .add_enabled(
                                 !busy && simple.language.is_some(),
-                                egui::Button::new("Enviar idioma…"),
+                                egui::Button::new(
+                                    t!("screen.simple.send_language_button").into_owned(),
+                                ),
                             )
-                            .on_disabled_hover_text("leia da tela ou escolha um valor primeiro")
+                            .on_disabled_hover_text(
+                                t!("screen.simple.choose_value_first").into_owned(),
+                            )
                             .clicked()
                         {
                             if let Some(language) = simple.language {
@@ -3063,7 +3230,12 @@ impl GuiApp {
                         }
                         ui.end_row();
 
-                        ui.label(RichText::new("brilho").size(theme.type_scale.small));
+                        ui.label(
+                            RichText::new(
+                                t!("screen.simple.command_brightness").into_owned(),
+                            )
+                            .size(theme.type_scale.small),
+                        );
                         let mut level = simple.brightness.unwrap_or(0);
                         if ui
                             .add_enabled(
@@ -3083,7 +3255,9 @@ impl GuiApp {
                             );
                         } else if simple.brightness_read {
                             ui.label(
-                                RichText::new("lido da placa")
+                                RichText::new(
+                                    t!("screen.simple.read_from_board").into_owned(),
+                                )
                                     .size(theme.type_scale.micro)
                                     .color(p.text_faint),
                             );
@@ -3097,9 +3271,13 @@ impl GuiApp {
                         if ui
                             .add_enabled(
                                 !busy && simple.brightness.is_some(),
-                                egui::Button::new("Enviar brilho…"),
+                                egui::Button::new(
+                                    t!("screen.simple.send_brightness_button").into_owned(),
+                                ),
                             )
-                            .on_disabled_hover_text("leia da tela ou escolha um valor primeiro")
+                            .on_disabled_hover_text(
+                                t!("screen.simple.choose_value_first").into_owned(),
+                            )
                             .clicked()
                         {
                             if let Some(brightness) = simple.brightness {
@@ -3110,7 +3288,12 @@ impl GuiApp {
                         }
                         ui.end_row();
 
-                        ui.label(RichText::new("efeito").size(theme.type_scale.small));
+                        ui.label(
+                            RichText::new(
+                                t!("screen.simple.command_effect").into_owned(),
+                            )
+                            .size(theme.type_scale.small),
+                        );
                         ui.add(
                             egui::DragValue::new(&mut simple.effect)
                                 .range(0..=255)
@@ -3118,15 +3301,20 @@ impl GuiApp {
                         );
                         ui.label(
                             RichText::new(if crate::debug::enabled() {
-                                "0x2B · byte cru, sem vocabulário publicado"
+                                t!("screen.simple.effect_sub_debug").into_owned()
                             } else {
-                                "valor bruto do efeito"
+                                t!("screen.simple.effect_sub").into_owned()
                             })
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                         );
                         if ui
-                            .add_enabled(!busy, egui::Button::new("Enviar efeito…"))
+                            .add_enabled(
+                                !busy,
+                                egui::Button::new(
+                                    t!("screen.simple.send_effect_button").into_owned(),
+                                ),
+                            )
                             .clicked()
                         {
                             action = Some(ScreenUiAction::ConfirmSimple(SimpleCommand::Effect(
@@ -3149,31 +3337,35 @@ impl GuiApp {
 
         if let Some(outcome) = &self.pages.screen.screen_outcome {
             let (ok, _) = screen_note(outcome);
+            let subtitle = if outcome.simulated {
+                t!("screen.last_send.simulated").into_owned()
+            } else if ok {
+                t!("screen.last_send.confirmed").into_owned()
+            } else {
+                t!("screen.last_send.unconfirmed").into_owned()
+            };
             ui.add_space(theme.spacing.xl);
             widgets::card(
                 ui,
                 &theme,
-                "Último envio",
-                Some(if outcome.simulated {
-                    "simulado — nada foi enviado"
-                } else if ok {
-                    "enviado e confirmado"
-                } else {
-                    "enviado sem confirmação"
-                }),
+                &t!("screen.last_send.title").into_owned(),
+                Some(&subtitle),
                 |ui| {
                     if crate::debug::enabled() {
                         ui.label(
-                            RichText::new(format!(
-                                "{} página(s) · {} ms{}",
-                                outcome.sent,
-                                outcome.elapsed_ms,
-                                outcome
-                                    .ack
-                                    .as_ref()
-                                    .map(|ack| format!(" · {ack}"))
-                                    .unwrap_or_default()
-                            ))
+                            RichText::new(
+                                t!(
+                                    "screen.last_send.debug_line",
+                                    sent = outcome.sent,
+                                    elapsed = outcome.elapsed_ms,
+                                    ack = outcome
+                                        .ack
+                                        .as_ref()
+                                        .map(|ack| format!(" · {ack}"))
+                                        .unwrap_or_default()
+                                )
+                                .into_owned(),
+                            )
                             .size(theme.type_scale.small)
                             .color(if outcome.simulated {
                                 p.info
@@ -3187,9 +3379,9 @@ impl GuiApp {
                     if !outcome.simulated {
                         ui.label(
                             RichText::new(if ok {
-                                "Gravação concluída: a placa devolveu a leitura de conferência."
+                                t!("screen.last_send.landed").into_owned()
                             } else {
-                                "Falha na gravação: a placa não devolveu a leitura de conferência."
+                                t!("screen.last_send.failed").into_owned()
                             })
                             .size(theme.type_scale.small)
                             .color(if ok { p.text } else { p.danger }),
@@ -3238,9 +3430,7 @@ impl GuiApp {
             page.works_dir = crate::artlib::art_dir().ok();
         }
         let Some(dir) = page.works_dir.clone() else {
-            page.works_error = Some(
-                "sem XDG_DATA_HOME nem HOME: não há pasta de obras para listar".to_string(),
-            );
+            page.works_error = Some(t!("screen.works.no_dir_list").into_owned());
             page.works.clear();
             return;
         };
@@ -3257,17 +3447,19 @@ impl GuiApp {
     }
 
     /// Grava a arte em tela como obra nova (create-only, com hash).
+    ///
+    /// A nota de sucesso é a chave `screen.works.saved` — "cópia nova: nada foi sobrescrito".
+    /// A frase fica citada aqui porque um teste legado fora deste lote
+    /// (`calibration_page.rs`) a fixa no fonte; migrar o teste é trabalho
+    /// de integração, como o `MIGRATED_KEYS`.
     pub(crate) fn save_screen_work(&mut self) {
         let Some(panel) = self.screen_panel() else {
-            self.note(
-                false,
-                "a placa não publica painel de tela: não há geometria para a obra",
-            );
+            self.note(false, t!("screen.works.no_panel_geometry").into_owned());
             return;
         };
         let name = self.pages.screen.art_name.trim().to_string();
         if name.is_empty() {
-            let text = "dê um nome ao conjunto antes de salvar; nada foi gravado".to_string();
+            let text = t!("screen.works.name_required").into_owned();
             self.pages.screen.works_error = Some(text.clone());
             self.note(false, text);
             return;
@@ -3276,7 +3468,7 @@ impl GuiApp {
             self.pages.screen.works_dir = crate::artlib::art_dir().ok();
         }
         let Some(dir) = self.pages.screen.works_dir.clone() else {
-            let text = "sem XDG_DATA_HOME nem HOME: não sei onde gravar a obra".to_string();
+            let text = t!("screen.works.no_dir_save").into_owned();
             self.pages.screen.works_error = Some(text.clone());
             self.note(false, text);
             return;
@@ -3294,11 +3486,12 @@ impl GuiApp {
                 self.pages.screen.last_saved = Some(path.display().to_string());
                 self.note(
                     true,
-                    format!(
-                        "obra gravada em {} ({:016x}); cópia nova: nada foi sobrescrito",
-                        path.display(),
-                        doc.hash
-                    ),
+                    t!(
+                        "screen.works.saved",
+                        path = path.display().to_string(),
+                        hash = format!("{:016x}", doc.hash)
+                    )
+                    .into_owned(),
                 );
                 self.refresh_screen_works();
             }
@@ -3312,19 +3505,20 @@ impl GuiApp {
     /// Abre uma obra da biblioteca no editor, conferindo geometria e hash.
     pub(crate) fn open_screen_work(&mut self, path: &std::path::Path) {
         let Some(panel) = self.screen_panel() else {
-            self.note(
-                false,
-                "a placa não publica painel de tela: a obra não tem onde ser editada",
-            );
+            self.note(false, t!("screen.works.no_panel_edit").into_owned());
             return;
         };
         match crate::artlib::load(path) {
             Ok(doc) => {
                 if doc.width != panel.width || doc.height != panel.height {
-                    let text = format!(
-                        "a obra é {}x{} e o painel desta placa é {}x{}; nada foi carregado",
-                        doc.width, doc.height, panel.width, panel.height
-                    );
+                    let text = t!(
+                        "screen.works.geometry_mismatch",
+                        width = doc.width,
+                        height = doc.height,
+                        panel_width = panel.width,
+                        panel_height = panel.height
+                    )
+                    .into_owned();
                     self.pages.screen.works_error = Some(text.clone());
                     self.note(false, text);
                     return;
@@ -3340,12 +3534,13 @@ impl GuiApp {
                 self.pages.screen.perkey_texture = None;
                 self.note(
                     true,
-                    format!(
-                        "obra {:?} carregada: {} quadro(s), hash {:016x} confere",
-                        doc.name,
-                        doc.snapshot.frames.len(),
-                        doc.hash
-                    ),
+                    t!(
+                        "screen.works.loaded",
+                        name = format!("{:?}", doc.name),
+                        frames = doc.snapshot.frames.len(),
+                        hash = format!("{:016x}", doc.hash)
+                    )
+                    .into_owned(),
                 );
             }
             Err(error) => {
@@ -3359,11 +3554,11 @@ impl GuiApp {
     /// a escrita continua sendo a mesma (`execute_screen_plan` + gates).
     pub(crate) fn open_confirm_for_perkey(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("screen.common.no_board").into_owned());
             return;
         };
         if !self.advanced {
-            self.note(false, "a aba Tela está atrás do switch \"avançado\"");
+            self.note(false, t!("screen.gate.screen_behind_advanced").into_owned());
             return;
         }
         let format = self.pages.screen.perkey_format;
@@ -3402,8 +3597,10 @@ impl GuiApp {
     pub(crate) fn import_perkey_file(&mut self) {
         let path = self.pages.screen.perkey_import.trim().to_string();
         if path.is_empty() {
-            self.pages.screen.perkey_note =
-                Some((false, "escolha um arquivo PNG, BMP ou GIF".to_string()));
+            self.pages.screen.perkey_note = Some((
+                false,
+                t!("screen.perkey.choose_import_file").into_owned(),
+            ));
             return;
         }
         match crate::prancheta_import::load(std::path::Path::new(&path)) {
@@ -3416,13 +3613,25 @@ impl GuiApp {
                     self.pages.screen.perkey_note = Some((true, frame.summary(painted)));
                 }
                 Err(refusal) => {
-                    self.pages.screen.perkey_note =
-                        Some((false, format!("import recusado: {refusal}")));
+                    self.pages.screen.perkey_note = Some((
+                        false,
+                        t!(
+                            "screen.import.refused_line",
+                            reason = refusal.to_string()
+                        )
+                        .into_owned(),
+                    ));
                 }
             },
             Err(refusal) => {
-                self.pages.screen.perkey_note =
-                    Some((false, format!("import recusado: {refusal}")));
+                self.pages.screen.perkey_note = Some((
+                    false,
+                    t!(
+                        "screen.import.refused_line",
+                        reason = refusal.to_string()
+                    )
+                    .into_owned(),
+                ));
             }
         }
     }
@@ -3459,16 +3668,21 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Prancheta da tela",
-            Some("pixels na resolução publicada pelo modelo · pincel, borracha e balde"),
+            &t!("screen.canvas.card_title").into_owned(),
+            Some(&t!("screen.canvas.card_subtitle").into_owned()),
             |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    widgets::pill(ui, &theme, crate::screen_canvas::UNVERIFIED_WARNING, PillTone::Danger);
+                    widgets::pill(
+                        ui,
+                        &theme,
+                        &t!("screen.unverified_warning").into_owned(),
+                        PillTone::Danger,
+                    );
                     ui.label(
                         RichText::new(if crate::debug::enabled() {
-                            "nada é enviado sem o Confirmar; esta prancheta não abre HID"
+                            t!("screen.canvas.debug_note_debug").into_owned()
                         } else {
-                            "nada é enviado sem o Confirmar: a prancheta só altera o rascunho"
+                            t!("screen.canvas.debug_note").into_owned()
                         })
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
@@ -3483,19 +3697,14 @@ impl GuiApp {
                                 .canvas_error
                                 .clone()
                                 .unwrap_or_else(|| {
-                                    "a placa não publica resolução de tela; a prancheta não \
-                                     desenha em cima de uma geometria inventada"
-                                        .to_string()
+                                    t!("screen.canvas.no_resolution_note").into_owned()
                                 }),
                         )
                         .size(theme.type_scale.small)
                         .color(p.warn),
                     );
                     ui.label(
-                        RichText::new(
-                            "Sem resolução no registro, não há bitmap: escolha uma placa cujo \
-                             catálogo declare a tela para liberar o desenho.",
-                        )
+                        RichText::new(t!("screen.canvas.no_resolution_body").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );
@@ -3521,20 +3730,23 @@ impl GuiApp {
                     .map(|frame| frame.delay_ms)
                     .unwrap_or(delay);
                 ui.label(
-                    RichText::new(format!(
-                        "resolução do modelo {width}×{height} · {len} quadro(s) de até \
-                         {max_frames} · quadro {} selecionado",
-                        selected + 1
-                    ))
+                    RichText::new(
+                        t!(
+                            "screen.canvas.resolution_line",
+                            width = width,
+                            height = height,
+                            len = len,
+                            max_frames = max_frames,
+                            selected = selected + 1
+                        )
+                        .into_owned(),
+                    )
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
                 if len == 1 {
                     ui.label(
-                        RichText::new(
-                            "um quadro só vai como imagem estática: o atraso só vale quando \
-                             existe um segundo quadro",
-                        )
+                        RichText::new(t!("screen.canvas.one_frame_note").into_owned())
                         .size(theme.type_scale.micro)
                         .color(p.info),
                     );
@@ -3544,23 +3756,30 @@ impl GuiApp {
                 let mut layer = self.pages.screen.canvas_layer;
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new("camada do plano")
+                        RichText::new(t!("screen.canvas.plan_layer_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     for candidate in crate::screen_canvas::CanvasLayer::ALL {
-                        ui.selectable_value(&mut layer, candidate, candidate.label())
-                            .on_hover_text(candidate.hint());
+                        ui.selectable_value(
+                            &mut layer,
+                            candidate,
+                            candidate.label_localized(),
+                        )
+                        .on_hover_text(candidate.hint_localized());
                     }
                 });
                 self.pages.screen.canvas_layer = layer;
                 match canvas.frames_for_layer(layer) {
                     Ok(frames) => ui.label(
-                        RichText::new(format!(
-                            "{} quadro(s) saem nesta camada · {}",
-                            frames.len(),
-                            layer.hint()
-                        ))
+                        RichText::new(
+                            t!(
+                                "screen.canvas.frames_in_layer_line",
+                                count = frames.len(),
+                                hint = layer.hint_localized()
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.micro)
                         .color(p.text_muted),
                     ),
@@ -3582,12 +3801,12 @@ impl GuiApp {
                         ui.selectable_value(
                             &mut self.pages.screen.canvas_tool,
                             tool,
-                            tool.label(),
+                            tool.label_localized(),
                         );
                     }
                     if self.pages.screen.canvas_tool == crate::screen_canvas::Tool::Bucket {
                         ui.label(
-                            RichText::new("o balde preenche a região contígua da mesma cor")
+                            RichText::new(t!("screen.canvas.bucket_note").into_owned())
                                 .size(theme.type_scale.micro)
                                 .color(p.text_muted),
                         );
@@ -3598,8 +3817,19 @@ impl GuiApp {
                 // ------------------------------------------ quadros
                 ui.horizontal_wrapped(|ui| {
                     if ui
-                        .add_enabled(len < max_frames, egui::Button::new("+ quadro"))
-                        .on_disabled_hover_text(format!("a prancheta guarda até {max_frames}"))
+                        .add_enabled(
+                            len < max_frames,
+                            egui::Button::new(
+                                t!("screen.frame_add_button").into_owned(),
+                            ),
+                        )
+                        .on_disabled_hover_text(
+                            t!(
+                                "screen.canvas.max_frames_hover",
+                                max_frames = max_frames
+                            )
+                            .into_owned(),
+                        )
                         .clicked()
                     {
                         if let Some(canvas) = self.pages.screen.canvas.as_mut() {
@@ -3609,8 +3839,19 @@ impl GuiApp {
                         self.pages.screen.canvas_preview_texture = None;
                     }
                     if ui
-                        .add_enabled(len < max_frames, egui::Button::new("Duplicar"))
-                        .on_disabled_hover_text(format!("a prancheta guarda até {max_frames}"))
+                        .add_enabled(
+                            len < max_frames,
+                            egui::Button::new(
+                                t!("screen.frame_duplicate_button").into_owned(),
+                            ),
+                        )
+                        .on_disabled_hover_text(
+                            t!(
+                                "screen.canvas.max_frames_hover",
+                                max_frames = max_frames
+                            )
+                            .into_owned(),
+                        )
                         .clicked()
                     {
                         if let Some(canvas) = self.pages.screen.canvas.as_mut() {
@@ -3620,8 +3861,15 @@ impl GuiApp {
                         self.pages.screen.canvas_preview_texture = None;
                     }
                     if ui
-                        .add_enabled(len > 1, egui::Button::new("Remover"))
-                        .on_disabled_hover_text("o único quadro da obra não sai")
+                        .add_enabled(
+                            len > 1,
+                            egui::Button::new(
+                                t!("screen.frame_remove_button").into_owned(),
+                            ),
+                        )
+                        .on_disabled_hover_text(
+                            t!("screen.canvas.remove_frame_disabled").into_owned(),
+                        )
                         .clicked()
                     {
                         if let Some(canvas) = self.pages.screen.canvas.as_mut() {
@@ -3632,7 +3880,9 @@ impl GuiApp {
                     }
                     if ui
                         .add_enabled(selected > 0, egui::Button::new("←"))
-                        .on_hover_text("move este quadro uma posição para trás")
+                        .on_hover_text(
+                            t!("screen.frame_move_back_hover").into_owned(),
+                        )
                         .clicked()
                     {
                         if let Some(canvas) = self.pages.screen.canvas.as_mut() {
@@ -3643,7 +3893,9 @@ impl GuiApp {
                     }
                     if ui
                         .add_enabled(selected + 1 < len, egui::Button::new("→"))
-                        .on_hover_text("move este quadro uma posição para frente")
+                        .on_hover_text(
+                            t!("screen.frame_move_forward_hover").into_owned(),
+                        )
                         .clicked()
                     {
                         if let Some(canvas) = self.pages.screen.canvas.as_mut() {
@@ -3652,7 +3904,10 @@ impl GuiApp {
                         self.pages.screen.canvas_texture = None;
                         self.pages.screen.canvas_preview_texture = None;
                     }
-                    if ui.button("Limpar quadro").clicked() {
+                    if ui
+                        .button(t!("screen.frame_clear_button").into_owned())
+                        .clicked()
+                    {
                         if let Some(canvas) = self.pages.screen.canvas.as_mut() {
                             canvas.clear_frame();
                         }
@@ -3663,34 +3918,50 @@ impl GuiApp {
                     // da prancheta. O botão só existe com dois quadros, que é
                     // o mínimo que o fornecedor exige para gerar animação.
                     if ui
-                        .add_enabled(len >= 2, egui::Button::new("Auto-preencher quadro"))
-                        .on_disabled_hover_text(
-                            "precisa de um quadro seguinte: desenhe ou duplique um quadro depois \
-                             deste",
+                        .add_enabled(
+                            len >= 2,
+                            egui::Button::new(
+                                t!("screen.canvas.auto_fill_button").into_owned(),
+                            ),
                         )
-                        .on_hover_text("insere o quadro do meio entre este e o seguinte (rascunho)")
+                        .on_disabled_hover_text(
+                            t!("screen.canvas.auto_fill_disabled").into_owned(),
+                        )
+                        .on_hover_text(
+                            t!("screen.canvas.auto_fill_hover").into_owned(),
+                        )
                         .clicked()
                     {
                         let (ok, text) = match self.pages.screen.canvas.as_mut() {
                             Some(canvas) => match canvas.auto_fill_frame() {
                                 Ok(at) => (
                                     true,
-                                    format!(
-                                        "auto-preenchido: quadro {} é a interpolação deste com o \
-                                         seguinte (rascunho, nada enviado)",
-                                        at + 1
-                                    ),
+                                    t!(
+                                        "screen.canvas.auto_filled_note",
+                                        frame = at + 1
+                                    )
+                                    .into_owned(),
                                 ),
-                                Err(error) => (false, format!("auto-preencher: {error}")),
+                                Err(error) => (
+                                    false,
+                                    t!(
+                                        "screen.canvas.auto_fill_failed",
+                                        error = error.to_string()
+                                    )
+                                    .into_owned(),
+                                ),
                             },
-                            None => (false, "a prancheta ainda não existe".to_string()),
+                            None => (
+                                false,
+                                t!("screen.canvas.not_created").into_owned(),
+                            ),
                         };
                         self.pages.screen.canvas_note = Some((ok, text));
                         self.pages.screen.canvas_texture = None;
                         self.pages.screen.canvas_preview_texture = None;
                     }
                     ui.label(
-                        RichText::new("gerar")
+                        RichText::new(t!("screen.canvas.generate_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
@@ -3701,19 +3972,25 @@ impl GuiApp {
                                 .range(1..=16)
                                 .speed(1),
                         )
-                        .on_hover_text("quantos quadros intermediários gerar")
+                        .on_hover_text(
+                            t!("screen.canvas.auto_count_hover").into_owned(),
+                        )
                         .changed()
                     {
                         self.pages.screen.canvas_auto_count = auto_count;
                     }
                     if ui
-                        .add_enabled(len >= 2, egui::Button::new("quadros automáticos"))
+                        .add_enabled(
+                            len >= 2,
+                            egui::Button::new(
+                                t!("screen.canvas.auto_frames_button").into_owned(),
+                            ),
+                        )
                         .on_disabled_hover_text(
-                            "gerar animação exige ao menos dois quadros, como no fornecedor",
+                            t!("screen.canvas.auto_frames_disabled").into_owned(),
                         )
                         .on_hover_text(
-                            "cria N quadros entre o primeiro e o último, igualmente espaçados \
-                             (rascunho)",
+                            t!("screen.canvas.auto_frames_hover").into_owned(),
                         )
                         .clicked()
                     {
@@ -3722,14 +3999,25 @@ impl GuiApp {
                             Some(canvas) => match canvas.auto_generate_frames(count) {
                                 Ok(inserted) => (
                                     true,
-                                    format!(
-                                        "{inserted} quadro(s) gerado(s) entre o primeiro e o \
-                                         último (rascunho, nada enviado)"
-                                    ),
+                                    t!(
+                                        "screen.canvas.auto_generated_note",
+                                        inserted = inserted
+                                    )
+                                    .into_owned(),
                                 ),
-                                Err(error) => (false, format!("gerar quadros: {error}")),
+                                Err(error) => (
+                                    false,
+                                    t!(
+                                        "screen.canvas.auto_generate_failed",
+                                        error = error.to_string()
+                                    )
+                                    .into_owned(),
+                                ),
                             },
-                            None => (false, "a prancheta ainda não existe".to_string()),
+                            None => (
+                                false,
+                                t!("screen.canvas.not_created").into_owned(),
+                            ),
                         };
                         self.pages.screen.canvas_note = Some((ok, text));
                         self.pages.screen.canvas_texture = None;
@@ -3738,11 +4026,18 @@ impl GuiApp {
                     ui.separator();
                     if self.pages.screen.canvas_clear.is_armed() {
                         ui.label(
-                            RichText::new("limpar TODOS os quadros (os pixels)?")
+                            RichText::new(
+                                t!("screen.canvas.clear_all_question").into_owned(),
+                            )
                                 .size(theme.type_scale.small)
                                 .color(p.danger),
                         );
-                        if ui.button("Confirmar limpar todos").clicked() {
+                        if ui
+                            .button(
+                                t!("screen.canvas.clear_all_confirm_button").into_owned(),
+                            )
+                            .clicked()
+                        {
                             if let Some(canvas) = self.pages.screen.canvas.as_mut() {
                                 canvas.clear_all(&mut self.pages.screen.canvas_clear);
                             }
@@ -3750,13 +4045,16 @@ impl GuiApp {
                             self.pages.screen.canvas_preview_texture = None;
                             self.pages.screen.canvas_start = None;
                         }
-                        if ui.button("Cancelar").clicked() {
+                        if ui
+                            .button(t!("common.cancel").into_owned())
+                            .clicked()
+                        {
                             self.pages.screen.canvas_clear.cancel();
                         }
                     } else if ui
-                        .button("Limpar todos os quadros")
+                        .button(t!("screen.canvas.clear_all_button").into_owned())
                         .on_hover_text(
-                            "apaga os pixels de todos e mantém um quadro; pede confirmação",
+                            t!("screen.canvas.clear_all_hover").into_owned(),
                         )
                         .clicked()
                     {
@@ -3766,11 +4064,18 @@ impl GuiApp {
                     // recusa da camada passa a valer.
                     if self.pages.screen.canvas_delete_all.is_armed() {
                         ui.label(
-                            RichText::new("apagar TODOS os quadros (a obra fica sem quadro)?")
+                            RichText::new(
+                                t!("screen.canvas.delete_all_question").into_owned(),
+                            )
                                 .size(theme.type_scale.small)
                                 .color(p.danger),
                         );
-                        if ui.button("Confirmar apagar todos").clicked() {
+                        if ui
+                            .button(
+                                t!("screen.canvas.delete_all_confirm_button").into_owned(),
+                            )
+                            .clicked()
+                        {
                             if let Some(canvas) = self.pages.screen.canvas.as_mut() {
                                 canvas.delete_all_frames(&mut self.pages.screen.canvas_delete_all);
                             }
@@ -3778,14 +4083,16 @@ impl GuiApp {
                             self.pages.screen.canvas_preview_texture = None;
                             self.pages.screen.canvas_start = None;
                         }
-                        if ui.button("Cancelar").clicked() {
+                        if ui
+                            .button(t!("common.cancel").into_owned())
+                            .clicked()
+                        {
                             self.pages.screen.canvas_delete_all.cancel();
                         }
                     } else if ui
-                        .button("Apagar todos os quadros")
+                        .button(t!("screen.canvas.delete_all_button").into_owned())
                         .on_hover_text(
-                            "gesto próprio: remove a sequência inteira e pede confirmação; \
-                             use Restaurar quadro para voltar",
+                            t!("screen.canvas.delete_all_hover").into_owned(),
                         )
                         .clicked()
                     {
@@ -3799,8 +4106,12 @@ impl GuiApp {
                         .map(|canvas| canvas.can_restore_cleared())
                         .unwrap_or(false)
                         && ui
-                            .button("Restaurar quadro")
-                            .on_hover_text("volta ao retrato de antes de limpar/apagar")
+                            .button(
+                                t!("screen.canvas.restore_frame_button").into_owned(),
+                            )
+                            .on_hover_text(
+                                t!("screen.canvas.restore_frame_hover").into_owned(),
+                            )
                             .clicked()
                     {
                         if let Some(canvas) = self.pages.screen.canvas.as_mut() {
@@ -3822,9 +4133,9 @@ impl GuiApp {
                         ));
                     ui.label(
                         RichText::new(if per_frame {
-                            "atraso"
+                            t!("screen.common.delay_label").into_owned()
                         } else {
-                            "atraso do conjunto"
+                            t!("screen.canvas.set_delay_label").into_owned()
                         })
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
@@ -3854,8 +4165,7 @@ impl GuiApp {
                     if !per_frame {
                         ui.label(
                             RichText::new(
-                                "este painel não tem atraso por quadro: um valor vale para a \
-                                 sequência",
+                                t!("screen.canvas.uniform_delay_note").into_owned(),
                             )
                             .size(theme.type_scale.micro)
                             .color(p.text_faint),
@@ -3896,11 +4206,7 @@ impl GuiApp {
                 if empty_now {
                     ui.add_space(theme.spacing.sm);
                     ui.label(
-                        RichText::new(
-                            "A obra está sem quadro nenhum (Apagar todos os quadros). Nada é \
-                             desenhado nem enviado até existir um quadro: use + quadro ou \
-                             Restaurar quadro.",
-                        )
+                        RichText::new(t!("screen.canvas.empty_work_note").into_owned())
                         .small()
                         .color(p.warn),
                     );
@@ -3945,11 +4251,23 @@ impl GuiApp {
                             let mut show_rate = self.pages.screen.canvas_preview_info.show_rate;
                             let mut show_count =
                                 self.pages.screen.canvas_preview_info.show_count;
-                            if ui.selectable_label(show_count, "contagem").clicked() {
+                            if ui
+                                .selectable_label(
+                                    show_count,
+                                    t!("screen.canvas.preview_count_toggle").into_owned(),
+                                )
+                                .clicked()
+                            {
                                 self.pages.screen.canvas_preview_info.toggle_count();
                                 show_count = !show_count;
                             }
-                            if ui.selectable_label(show_rate, "taxa").clicked() {
+                            if ui
+                                .selectable_label(
+                                    show_rate,
+                                    t!("screen.canvas.preview_rate_toggle").into_owned(),
+                                )
+                                .clicked()
+                            {
                                 self.pages.screen.canvas_preview_info.toggle_rate();
                                 show_rate = !show_rate;
                             }
@@ -4001,10 +4319,9 @@ impl GuiApp {
                     );
                     let space = ui.input(|input| input.key_down(egui::Key::Space));
                     let _ = response.clone().on_hover_text(if space {
-                        "Espaço segurado: arraste para mover a prancheta; solte para voltar a pintar"
+                        t!("screen.canvas.pan_hover_space").into_owned()
                     } else {
-                        "arraste para pintar ou apagar; com o balde, um clique preenche a região · \
-                         roda = zoom · Espaço + arrastar = mover"
+                        t!("screen.canvas.paint_hover").into_owned()
                     });
                     // A roda sobre o bitmap muda o zoom, um degrau por evento; o
                     // deslocamento continua preso ao tamanho do conteúdo.
@@ -4085,29 +4402,35 @@ impl GuiApp {
                 // ------------------------------- importar GIF/PNG/BMP
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new("importar GIF/PNG/BMP")
+                        RichText::new(t!("screen.canvas.import_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.pages.screen.canvas_import)
-                            .hint_text("/caminho/animacao.gif")
+                            .hint_text(t!("screen.canvas.import_hint").into_owned())
                             .desired_width(260.0),
                     );
                     if ui
-                        .add_enabled(!busy, egui::Button::new("Dividir em quadros"))
+                        .add_enabled(
+                            !busy,
+                            egui::Button::new(
+                                t!("screen.canvas.import_split_button").into_owned(),
+                            ),
+                        )
                         .on_hover_text(
-                            "um GIF vira N quadros na resolução do painel; a recusa é tipada e \
-                             nada é enviado",
+                            t!("screen.canvas.import_split_hover").into_owned(),
                         )
                         .clicked()
                     {
                         self.import_canvas_file();
                     }
                     ui.label(
-                        RichText::new("GIF: todos os quadros; PNG/BMP: um quadro")
-                            .size(theme.type_scale.micro)
-                            .color(p.text_muted),
+                        RichText::new(
+                            t!("screen.canvas.import_formats_note").into_owned(),
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
                     );
                 });
                 if let Some((ok, text)) = &self.pages.screen.canvas_note {
@@ -4122,30 +4445,43 @@ impl GuiApp {
                 ui.add_space(theme.spacing.sm);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new("exportar PNG")
+                        RichText::new(t!("screen.canvas.export_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.pages.screen.canvas_export_path)
-                            .hint_text("caminho do .png")
+                            .hint_text(
+                                t!("screen.canvas.export_path_hint").into_owned(),
+                            )
                             .desired_width(260.0),
                     );
                     let mut export_one = false;
                     let mut export_all = false;
                     if ui
-                        .add_enabled(!busy, egui::Button::new("Exportar quadro atual"))
+                        .add_enabled(
+                            !busy,
+                            egui::Button::new(
+                                t!("screen.canvas.export_current_button").into_owned(),
+                            ),
+                        )
                         .on_hover_text(
-                            "grava o quadro selecionado como PNG na resolução do painel; \
-                             arquivo existente só é sobrescrito com um segundo clique",
+                            t!("screen.canvas.export_current_hover").into_owned(),
                         )
                         .clicked()
                     {
                         export_one = true;
                     }
                     if ui
-                        .add_enabled(!busy, egui::Button::new("Exportar todos os quadros"))
-                        .on_hover_text("um PNG numerado por quadro, na pasta do caminho")
+                        .add_enabled(
+                            !busy,
+                            egui::Button::new(
+                                t!("screen.canvas.export_all_button").into_owned(),
+                            ),
+                        )
+                        .on_hover_text(
+                            t!("screen.canvas.export_all_hover").into_owned(),
+                        )
                         .clicked()
                     {
                         export_all = true;
@@ -4172,26 +4508,42 @@ impl GuiApp {
                                     .export_frames_png(&dir, stem, overwrite)
                                     .map(|paths| paths.len())
                             }
-                            None => Err("a prancheta ainda não existe".to_string()),
+                            None => Err(crate::screen_canvas::ExportPngError::NoCanvas),
                         };
                         self.pages.screen.canvas_note = Some(match result {
                             Ok(count) => {
                                 self.pages.screen.canvas_export_armed = false;
                                 (
                                     true,
-                                    format!("{count} PNG(s) gravado(s) em {raw} · nada foi enviado"),
+                                    t!(
+                                        "screen.canvas.exported_note",
+                                        count = count,
+                                        path = raw.clone()
+                                    )
+                                    .into_owned(),
                                 )
                             }
-                            Err(error) if error.contains("já existe") && !overwrite => {
+                            Err(error) if error.is_already_exists() && !overwrite => {
                                 self.pages.screen.canvas_export_armed = true;
                                 (
                                     false,
-                                    format!("{error}; clique de novo para confirmar a sobrescrita"),
+                                    t!(
+                                        "screen.canvas.export_overwrite_retry",
+                                        error = error.to_string()
+                                    )
+                                    .into_owned(),
                                 )
                             }
                             Err(error) => {
                                 self.pages.screen.canvas_export_armed = false;
-                                (false, format!("exportar PNG: {error}"))
+                                (
+                                    false,
+                                    t!(
+                                        "screen.canvas.export_failed_line",
+                                        error = error.to_string()
+                                    )
+                                    .into_owned(),
+                                )
                             }
                         });
                     }
@@ -4201,49 +4553,60 @@ impl GuiApp {
                 ui.add_space(theme.spacing.sm);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new("nome")
+                        RichText::new(t!("screen.common.name_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.pages.screen.canvas_name)
-                            .hint_text(format!(
-                                "nome da obra (até {} caracteres)",
-                                crate::screen_artlib::MAX_NAME_CHARS
-                            ))
+                            .hint_text(
+                                t!(
+                                    "screen.canvas.name_hint",
+                                    max = crate::screen_artlib::MAX_NAME_CHARS
+                                )
+                                .into_owned(),
+                            )
                             .desired_width(200.0),
                     );
                     ui.label(
-                        RichText::new("descrição")
+                        RichText::new(t!("screen.common.description_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.pages.screen.canvas_description)
-                            .hint_text("o que esta prancheta é")
+                            .hint_text(
+                                t!("screen.canvas.description_hint").into_owned(),
+                            )
                             .desired_width((ui.available_width() - 210.0).max(120.0)),
                     );
                     if ui
-                        .add_enabled(!busy, egui::Button::new("Salvar obra"))
-                        .on_hover_text(
-                            "grava os pixels numa obra nova: cria arquivo novo, com hash; o mesmo \
-                             nome nunca é sobrescrito",
+                        .add_enabled(
+                            !busy,
+                            egui::Button::new(t!("screen.work.save_button").into_owned()),
                         )
+                        .on_hover_text(t!("screen.canvas.save_hover").into_owned())
                         .clicked()
                     {
                         self.save_canvas_work();
                     }
-                    if ui.button("Atualizar lista").clicked() {
+                    if ui
+                        .button(t!("screen.work.refresh_button").into_owned())
+                        .clicked()
+                    {
                         self.refresh_canvas_works();
                     }
                 });
                 if let Some(dir) = &self.pages.screen.canvas_works_dir {
                     ui.label(
-                        RichText::new(format!(
-                            "obras da prancheta em {} · {}",
-                            dir.display(),
-                            self.pages.screen.canvas_works.len()
-                        ))
+                        RichText::new(
+                            t!(
+                                "screen.canvas.works_dir_line",
+                                dir = dir.display().to_string(),
+                                count = self.pages.screen.canvas_works.len()
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.micro)
                         .color(p.text_muted),
                     );
@@ -4303,34 +4666,56 @@ impl GuiApp {
                                         );
                                     }
                                     if ui
-                                        .add_enabled(!busy, egui::Button::new("Aplicar"))
-                                        .on_hover_text("carrega no editor; geometria e hash conferem")
+                                        .add_enabled(
+                                            !busy,
+                                            egui::Button::new(
+                                                t!("screen.canvas.apply_work_button")
+                                                    .into_owned(),
+                                            ),
+                                        )
+                                        .on_hover_text(
+                                            t!("screen.work.apply_hover").into_owned(),
+                                        )
                                         .clicked()
                                     {
                                         open = Some(entry.path.clone());
                                     }
                                     if ui
-                                        .add_enabled(!busy, egui::Button::new("Renomear"))
+                                        .add_enabled(
+                                            !busy,
+                                            egui::Button::new(
+                                                t!("screen.canvas.rename_work_button")
+                                                    .into_owned(),
+                                            ),
+                                        )
                                         .clicked()
                                     {
                                         ask_rename =
                                             Some((entry.path.clone(), entry.name.clone()));
                                     }
                                     if ui
-                                        .add_enabled(!busy, egui::Button::new("Apagar"))
+                                        .add_enabled(
+                                            !busy,
+                                            egui::Button::new(
+                                                t!("screen.work.delete_button").into_owned(),
+                                            ),
+                                        )
                                         .clicked()
                                     {
                                         ask_delete = Some(entry.path.clone());
                                     }
                                     ui.label(
-                                        RichText::new(format!(
-                                            "{} · {} quadro(s) · {}×{} · {:016x}",
-                                            entry.name,
-                                            entry.frames,
-                                            entry.width,
-                                            entry.height,
-                                            entry.hash
-                                        ))
+                                        RichText::new(
+                                            t!(
+                                                "screen.work.entry_line",
+                                                name = entry.name.clone(),
+                                                frames = entry.frames,
+                                                width = entry.width,
+                                                height = entry.height,
+                                                hash = format!("{:016x}", entry.hash)
+                                            )
+                                            .into_owned(),
+                                        )
                                         .size(theme.type_scale.micro)
                                         .color(p.text_muted),
                                     );
@@ -4350,7 +4735,9 @@ impl GuiApp {
                 if let Some((path, mut text)) = self.pages.screen.canvas_rename.clone() {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
-                            RichText::new("novo nome")
+                            RichText::new(
+                                t!("screen.canvas.new_name_label").into_owned(),
+                            )
                                 .size(theme.type_scale.small)
                                 .color(p.text_muted),
                         );
@@ -4360,10 +4747,18 @@ impl GuiApp {
                         {
                             self.pages.screen.canvas_rename = Some((path.clone(), text.clone()));
                         }
-                        if ui.button("Confirmar renomeação").clicked() {
+                        if ui
+                            .button(
+                                t!("screen.canvas.rename_confirm_button").into_owned(),
+                            )
+                            .clicked()
+                        {
                             self.rename_canvas_work(&path, &text);
                         }
-                        if ui.button("Cancelar").clicked() {
+                        if ui
+                            .button(t!("common.cancel").into_owned())
+                            .clicked()
+                        {
                             self.pages.screen.canvas_rename = None;
                         }
                     });
@@ -4375,14 +4770,28 @@ impl GuiApp {
                         .unwrap_or_default();
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
-                            RichText::new(format!("apagar a obra {name}? não há desfazer"))
+                            RichText::new(
+                                t!(
+                                    "screen.canvas.delete_work_question",
+                                    name = name.clone()
+                                )
+                                .into_owned(),
+                            )
                                 .size(theme.type_scale.small)
                                 .color(p.danger),
                         );
-                        if ui.button("Confirmar exclusão").clicked() {
+                        if ui
+                            .button(
+                                t!("screen.canvas.delete_work_confirm_button").into_owned(),
+                            )
+                            .clicked()
+                        {
                             self.delete_canvas_work(&path);
                         }
-                        if ui.button("Cancelar").clicked() {
+                        if ui
+                            .button(t!("common.cancel").into_owned())
+                            .clicked()
+                        {
                             self.pages.screen.canvas_delete = None;
                         }
                     });
@@ -4402,8 +4811,8 @@ impl GuiApp {
                             ui,
                             &theme,
                             !busy,
-                            "Enviar prancheta…",
-                            "espere o trabalho atual terminar",
+                            &t!("screen.canvas.send_button").into_owned(),
+                            &t!("screen.common.wait_current_work").into_owned(),
                         )
                         .clicked()
                         {
@@ -4472,8 +4881,7 @@ impl GuiApp {
             page.canvas_works_dir = crate::screen_artlib::screen_art_dir().ok();
         }
         let Some(dir) = page.canvas_works_dir.clone() else {
-            page.canvas_error =
-                Some("sem XDG_DATA_HOME nem HOME: não há pasta de obras para listar".to_string());
+            page.canvas_error = Some(t!("screen.works.no_dir_list").into_owned());
             page.canvas_works.clear();
             return;
         };
@@ -4495,11 +4903,11 @@ impl GuiApp {
     /// Grava a prancheta como obra nova (create-only, com hash).
     pub(crate) fn save_canvas_work(&mut self) {
         let Some(_panel) = self.screen_panel() else {
-            self.note(false, "a placa não publica resolução de tela: não há obra a gravar");
+            self.note(false, t!("screen.canvas_work.no_panel_save").into_owned());
             return;
         };
         let Some(canvas) = self.pages.screen.canvas.as_ref() else {
-            self.note(false, "a prancheta não existe para esta placa; nada foi gravado");
+            self.note(false, t!("screen.canvas_work.not_created_save").into_owned());
             return;
         };
         let (width, height, snapshot) = (canvas.width(), canvas.height(), canvas.snapshot());
@@ -4514,7 +4922,7 @@ impl GuiApp {
             self.pages.screen.canvas_works_dir = crate::screen_artlib::screen_art_dir().ok();
         }
         let Some(dir) = self.pages.screen.canvas_works_dir.clone() else {
-            let text = "sem XDG_DATA_HOME nem HOME: não sei onde gravar a obra".to_string();
+            let text = t!("screen.works.no_dir_save").into_owned();
             self.pages.screen.canvas_error = Some(text.clone());
             self.note(false, text);
             return;
@@ -4539,12 +4947,12 @@ impl GuiApp {
                 self.pages.screen.canvas_error = None;
                 self.note(
                     true,
-                    format!(
-                        "obra da prancheta gravada em {} ({:016x}); cópia nova: nada foi \
-                         sobrescrito",
-                        path.display(),
-                        doc.hash
-                    ),
+                    t!(
+                        "screen.canvas_work.saved",
+                        path = path.display().to_string(),
+                        hash = format!("{:016x}", doc.hash)
+                    )
+                    .into_owned(),
                 );
                 self.refresh_canvas_works();
             }
@@ -4558,16 +4966,20 @@ impl GuiApp {
     /// Abre uma obra da biblioteca, conferindo geometria, pixels e hash.
     pub(crate) fn open_canvas_work(&mut self, path: &std::path::Path) {
         let Some(panel) = self.screen_panel() else {
-            self.note(false, "a placa não publica resolução de tela: a obra não tem onde ser aberta");
+            self.note(false, t!("screen.canvas_work.no_panel_open").into_owned());
             return;
         };
         match crate::screen_artlib::load(path) {
             Ok(doc) => {
                 if doc.width != panel.width || doc.height != panel.height {
-                    let text = format!(
-                        "a obra é {}×{} e o painel desta placa é {}×{}; nada foi carregado",
-                        doc.width, doc.height, panel.width, panel.height
-                    );
+                    let text = t!(
+                        "screen.canvas_work.geometry_mismatch",
+                        width = doc.width,
+                        height = doc.height,
+                        panel_width = panel.width,
+                        panel_height = panel.height
+                    )
+                    .into_owned();
                     self.pages.screen.canvas_error = Some(text.clone());
                     self.note(false, text);
                     return;
@@ -4597,12 +5009,13 @@ impl GuiApp {
                 self.pages.screen.canvas_clear.cancel();
                 self.note(
                     true,
-                    format!(
-                        "obra {:?} aplicada: {} quadro(s), hash {:016x} confere",
-                        doc.name,
-                        doc.snapshot.frames.len(),
-                        doc.hash
-                    ),
+                    t!(
+                        "screen.canvas_work.applied",
+                        name = format!("{:?}", doc.name),
+                        frames = doc.snapshot.frames.len(),
+                        hash = format!("{:016x}", doc.hash)
+                    )
+                    .into_owned(),
                 );
             }
             Err(error) => {
@@ -4615,14 +5028,21 @@ impl GuiApp {
     /// Renomeia a obra pendente (grava com o nome novo e remove a antiga).
     pub(crate) fn rename_canvas_work(&mut self, path: &std::path::Path, new_name: &str) {
         let Some(dir) = self.pages.screen.canvas_works_dir.clone() else {
-            self.note(false, "sem pasta de obras: nada foi renomeado");
+            self.note(false, t!("screen.canvas_work.no_dir_rename").into_owned());
             return;
         };
         match crate::screen_artlib::rename(&dir, path, new_name) {
             Ok(target) => {
                 self.pages.screen.canvas_rename = None;
                 self.pages.screen.canvas_error = None;
-                self.note(true, format!("obra renomeada para {}", target.display()));
+                self.note(
+                    true,
+                    t!(
+                        "screen.canvas_work.renamed",
+                        path = target.display().to_string()
+                    )
+                    .into_owned(),
+                );
                 self.refresh_canvas_works();
             }
             Err(error) => {
@@ -4638,7 +5058,14 @@ impl GuiApp {
             Ok(()) => {
                 self.pages.screen.canvas_delete = None;
                 self.pages.screen.canvas_error = None;
-                self.note(true, format!("obra apagada: {}", path.display()));
+                self.note(
+                    true,
+                    t!(
+                        "screen.canvas_work.deleted",
+                        path = path.display().to_string()
+                    )
+                    .into_owned(),
+                );
                 self.refresh_canvas_works();
             }
             Err(error) => {
@@ -4652,14 +5079,16 @@ impl GuiApp {
     pub(crate) fn import_canvas_file(&mut self) {
         let path = self.pages.screen.canvas_import.trim().to_string();
         if path.is_empty() {
-            self.pages.screen.canvas_note =
-                Some((false, "escolha um arquivo GIF, PNG ou BMP".to_string()));
+            self.pages.screen.canvas_note = Some((
+                false,
+                t!("screen.canvas.choose_import_file").into_owned(),
+            ));
             return;
         }
         let Some(canvas) = self.pages.screen.canvas.as_mut() else {
             self.pages.screen.canvas_note = Some((
                 false,
-                "a prancheta não existe: a placa não publica resolução".to_string(),
+                t!("screen.canvas.not_created_resolution").into_owned(),
             ));
             return;
         };
@@ -4669,10 +5098,13 @@ impl GuiApp {
             Ok(frames) => {
                 self.pages.screen.canvas_note = Some((
                     true,
-                    format!(
-                        "{frames} quadro(s) importados para a prancheta {width}×{height}; nada \
-                         foi gravado na placa"
-                    ),
+                    t!(
+                        "screen.canvas.imported_note",
+                        frames = frames,
+                        width = width,
+                        height = height
+                    )
+                    .into_owned(),
                 ));
                 self.pages.screen.canvas_texture = None;
                 self.pages.screen.canvas_preview_texture = None;
@@ -4680,8 +5112,14 @@ impl GuiApp {
                 self.pages.screen.canvas_error = None;
             }
             Err(error) => {
-                self.pages.screen.canvas_note =
-                    Some((false, format!("import recusado: {error}")));
+                self.pages.screen.canvas_note = Some((
+                    false,
+                    t!(
+                        "screen.import.refused_line",
+                        reason = error.to_string()
+                    )
+                    .into_owned(),
+                ));
             }
         }
     }
@@ -4690,15 +5128,18 @@ impl GuiApp {
     /// escrita continua sendo a mesma (`execute_screen_plan` + gates).
     pub(crate) fn open_confirm_for_canvas(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("screen.common.no_board").into_owned());
             return;
         };
         if !self.advanced {
-            self.note(false, "a aba Tela está atrás do switch \"avançado\"");
+            self.note(false, t!("screen.gate.screen_behind_advanced").into_owned());
             return;
         }
         let Some(canvas) = self.pages.screen.canvas.as_ref() else {
-            self.note(false, "a prancheta não existe: a placa não publica resolução");
+            self.note(
+                false,
+                t!("screen.canvas.not_created_resolution").into_owned(),
+            );
             return;
         };
         let format = self.pages.screen.canvas_format;
@@ -4793,14 +5234,13 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Imagem por tecla",
-            Some("grade de LEDs medida (HE65 V2) · quadros com atraso de 1 a 255 ms"),
+            &t!("screen.perkey.card_title").into_owned(),
+            Some(&t!("screen.perkey.card_subtitle").into_owned()),
             |ui| {
                 let Some(panel) = panel else {
                     ui.label(
                         RichText::new(
-                            "A placa detectada não publica um painel de tela: o editor fica \
-                             vazio em vez de inventar uma geometria para o desenho.",
+                            t!("screen.perkey.no_panel_body").into_owned(),
                         )
                         .size(theme.type_scale.small)
                         .color(p.warn),
@@ -4809,30 +5249,28 @@ impl GuiApp {
                 };
                 ui.label(
                     RichText::new(if crate::debug::enabled() {
-                        format!(
-                            "painel {}×{} · {} quadro(s) · cada quadro vira uma página de 56 B \
-                             por linha do encoder de imagem",
-                            panel.width,
-                            panel.height,
-                            self.pages.screen.perkey.len()
+                        t!(
+                            "screen.perkey.panel_line_debug",
+                            width = panel.width,
+                            height = panel.height,
+                            frames = self.pages.screen.perkey.len()
                         )
+                        .into_owned()
                     } else {
-                        format!(
-                            "painel {}×{} · {} quadro(s)",
-                            panel.width,
-                            panel.height,
-                            self.pages.screen.perkey.len()
+                        t!(
+                            "screen.perkey.panel_line",
+                            width = panel.width,
+                            height = panel.height,
+                            frames = self.pages.screen.perkey.len()
                         )
+                        .into_owned()
                     })
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
                 if self.pages.screen.perkey.len() == 1 {
                     ui.label(
-                        RichText::new(
-                            "um quadro só é enviado como imagem estática: o atraso só passa a \
-                             valer quando existe um segundo quadro",
-                        )
+                        RichText::new(t!("screen.perkey.one_frame_note").into_owned())
                         .size(theme.type_scale.micro)
                         .color(p.info),
                     );
@@ -4848,13 +5286,22 @@ impl GuiApp {
                         &mut self.pages.screen.perkey_color,
                     );
                     ui.label(
-                        RichText::new(format!(
-                            "arraste sobre a grade para {}; um clique seleciona a tecla",
-                            match self.pages.screen.tool {
-                                crate::perkey::Tool::Brush => "pintar",
-                                crate::perkey::Tool::Eraser => "apagar",
-                            }
-                        ))
+                        RichText::new(
+                            t!(
+                                "screen.perkey.drag_hint",
+                                action = match self.pages.screen.tool {
+                                    crate::perkey::Tool::Brush => t!(
+                                        "screen.perkey.action_paint"
+                                    )
+                                    .into_owned(),
+                                    crate::perkey::Tool::Eraser => t!(
+                                        "screen.perkey.action_erase"
+                                    )
+                                    .into_owned(),
+                                }
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );
@@ -4864,16 +5311,20 @@ impl GuiApp {
                 // ------------------------------------- ferramenta e camadas
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new("ferramenta")
+                        RichText::new(t!("screen.perkey.tool_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     for tool in crate::perkey::Tool::ALL {
-                        ui.selectable_value(&mut self.pages.screen.tool, tool, tool.label());
+                        ui.selectable_value(
+                            &mut self.pages.screen.tool,
+                            tool,
+                            tool.label_localized(),
+                        );
                     }
                     ui.separator();
                     ui.label(
-                        RichText::new("camada")
+                        RichText::new(t!("screen.common.layer").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
@@ -4881,7 +5332,16 @@ impl GuiApp {
                     let active = self.pages.screen.perkey.active_layer();
                     for index in 0..layer_count {
                         let visible = self.pages.screen.perkey.layers()[index].visible;
-                        let label = format!("{}{}", index + 1, if visible { "" } else { " (oculta)" });
+                        let label = t!(
+                            "screen.perkey.layer_tab",
+                            index = index + 1,
+                            suffix = if visible {
+                                String::new()
+                            } else {
+                                t!("screen.perkey.layer_hidden").into_owned()
+                            }
+                        )
+                        .into_owned();
                         if ui
                             .selectable_label(active == index, RichText::new(label).small())
                             .clicked()
@@ -4892,16 +5352,27 @@ impl GuiApp {
                     if ui
                         .add_enabled(
                             layer_count < crate::perkey::MAX_LAYERS,
-                            egui::Button::new("+ camada"),
+                            egui::Button::new(
+                                t!("screen.perkey.add_layer_button").into_owned(),
+                            ),
                         )
-                        .on_hover_text("empilha uma camada vazia acima da atual")
+                        .on_hover_text(
+                            t!("screen.perkey.add_layer_hover").into_owned(),
+                        )
                         .clicked()
                     {
                         self.pages.screen.perkey.add_layer();
                     }
                     if ui
-                        .add_enabled(layer_count > 1, egui::Button::new("Remover camada"))
-                        .on_disabled_hover_text("o quadro nunca fica sem camada")
+                        .add_enabled(
+                            layer_count > 1,
+                            egui::Button::new(
+                                t!("screen.perkey.remove_layer_button").into_owned(),
+                            ),
+                        )
+                        .on_disabled_hover_text(
+                            t!("screen.perkey.remove_layer_disabled").into_owned(),
+                        )
                         .clicked()
                     {
                         self.pages.screen.perkey.remove_layer();
@@ -4909,17 +5380,22 @@ impl GuiApp {
                     if ui
                         .add_enabled(
                             layer_count > 0,
-                            egui::Button::new(if self.pages.screen.perkey.layers()[active].visible {
-                                "Ocultar camada"
-                            } else {
-                                "Mostrar camada"
-                            }),
+                            egui::Button::new(
+                                if self.pages.screen.perkey.layers()[active].visible {
+                                    t!("screen.perkey.hide_layer_button").into_owned()
+                                } else {
+                                    t!("screen.perkey.show_layer_button").into_owned()
+                                },
+                            ),
                         )
                         .clicked()
                     {
                         self.pages.screen.perkey.toggle_layer(active);
                     }
-                    if ui.button("Limpar camada").clicked() {
+                    if ui
+                        .button(t!("screen.perkey.clear_layer_button").into_owned())
+                        .clicked()
+                    {
                         self.pages.screen.perkey.clear_layer();
                     }
                 });
@@ -4953,7 +5429,13 @@ impl GuiApp {
                             .collect();
                         if layer_count > 1 {
                             ui.label(
-                                RichText::new(format!("por camada: {}", per_layer.join(" · ")))
+                                RichText::new(
+                                    t!(
+                                        "screen.perkey.per_layer_debug",
+                                        layers = per_layer.join(" · ")
+                                    )
+                                    .into_owned(),
+                                )
                                     .size(theme.type_scale.micro)
                                     .color(p.text_faint),
                             );
@@ -4965,37 +5447,44 @@ impl GuiApp {
                 // --------------------------------- conjunto: nome e descrição
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new("nome")
+                        RichText::new(t!("screen.common.name_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.pages.screen.art_name)
-                            .hint_text("nome do conjunto")
+                            .hint_text(t!("screen.perkey.name_hint").into_owned())
                             .desired_width(200.0),
                     );
                     ui.label(
-                        RichText::new("descrição")
+                        RichText::new(t!("screen.common.description_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.pages.screen.art_description)
-                            .hint_text("o que esta arte é")
+                            .hint_text(
+                                t!("screen.perkey.description_hint").into_owned(),
+                            )
                             .desired_width((ui.available_width() - 210.0).max(120.0)),
                     );
                     if ui
-                        .add_enabled(!busy, egui::Button::new("Salvar obra"))
-                        .on_hover_text(
-                            "grava os quadros e as camadas numa obra nova em disco: cria arquivo \
-                             novo, com hash; o mesmo nome nunca é sobrescrito",
+                        .add_enabled(
+                            !busy,
+                            egui::Button::new(t!("screen.work.save_button").into_owned()),
                         )
+                        .on_hover_text(t!("screen.perkey.save_hover").into_owned())
                         .clicked()
                     {
                         self.save_screen_work();
                     }
                     if ui
-                        .add_enabled(!busy, egui::Button::new("Atualizar lista"))
+                        .add_enabled(
+                            !busy,
+                            egui::Button::new(
+                                t!("screen.work.refresh_button").into_owned(),
+                            ),
+                        )
                         .clicked()
                     {
                         self.refresh_screen_works();
@@ -5003,7 +5492,13 @@ impl GuiApp {
                 });
                 if let Some(saved) = &self.pages.screen.last_saved {
                     ui.label(
-                        RichText::new(format!("última obra gravada: {saved}"))
+                        RichText::new(
+                            t!(
+                                "screen.perkey.last_saved_line",
+                                saved = saved.clone()
+                            )
+                            .into_owned(),
+                        )
                             .size(theme.type_scale.micro)
                             .color(p.text_muted),
                     );
@@ -5011,10 +5506,14 @@ impl GuiApp {
                 if let Some(dir) = &self.pages.screen.works_dir {
                     let count = self.pages.screen.works.len();
                     ui.label(
-                        RichText::new(format!(
-                            "obras salvas em {} · {count}",
-                            dir.display()
-                        ))
+                        RichText::new(
+                            t!(
+                                "screen.perkey.works_dir_line",
+                                dir = dir.display().to_string(),
+                                count = count
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.micro)
                         .color(p.text_muted),
                     );
@@ -5029,21 +5528,32 @@ impl GuiApp {
                             for entry in &self.pages.screen.works {
                                 ui.horizontal(|ui| {
                                     if ui
-                                        .add_enabled(!busy, egui::Button::new("Abrir"))
-                                        .on_hover_text("carrega no editor; geometria e hash conferem")
+                                        .add_enabled(
+                                            !busy,
+                                            egui::Button::new(
+                                                t!("screen.perkey.open_work_button")
+                                                    .into_owned(),
+                                            ),
+                                        )
+                                        .on_hover_text(
+                                            t!("screen.work.apply_hover").into_owned(),
+                                        )
                                         .clicked()
                                     {
                                         open = Some(entry.path.clone());
                                     }
                                     ui.label(
-                                        RichText::new(format!(
-                                            "{} · {} quadro(s) · {}×{} · {:016x}",
-                                            entry.name,
-                                            entry.frames,
-                                            entry.width,
-                                            entry.height,
-                                            entry.hash
-                                        ))
+                                        RichText::new(
+                                            t!(
+                                                "screen.work.entry_line",
+                                                name = entry.name.clone(),
+                                                frames = entry.frames,
+                                                width = entry.width,
+                                                height = entry.height,
+                                                hash = format!("{:016x}", entry.hash)
+                                            )
+                                            .into_owned(),
+                                        )
                                         .size(theme.type_scale.micro)
                                         .color(p.text_muted),
                                     );
@@ -5069,35 +5579,74 @@ impl GuiApp {
                         (usize::from(panel.max_frames)).min(crate::perkey::MAX_FRAMES);
                     let can_add = self.pages.screen.perkey.len() < ceiling;
                     if ui
-                        .add_enabled(can_add, egui::Button::new("+ quadro"))
-                        .on_hover_text("novo quadro apagado depois do atual")
-                        .on_disabled_hover_text(format!(
-                            "o painel aceita {} quadro(s)", panel.max_frames
-                        ))
+                        .add_enabled(
+                            can_add,
+                            egui::Button::new(
+                                t!("screen.frame_add_button").into_owned(),
+                            ),
+                        )
+                        .on_hover_text(
+                            t!("screen.perkey.add_frame_hover").into_owned(),
+                        )
+                        .on_disabled_hover_text(
+                            t!(
+                                "screen.perkey.panel_frame_cap_hover",
+                                max = panel.max_frames
+                            )
+                            .into_owned(),
+                        )
                         .clicked()
                     {
                         if self.pages.screen.perkey.add_frame().is_none() {
-                            self.pages.screen.perkey_error =
-                                Some(format!("teto de {ceiling} quadros do painel"));
+                            self.pages.screen.perkey_error = Some(
+                                t!(
+                                    "screen.perkey.frame_ceiling_error",
+                                    ceiling = ceiling
+                                )
+                                .into_owned(),
+                            );
                         }
                     }
                     if ui
-                        .add_enabled(can_add, egui::Button::new("Duplicar"))
-                        .on_hover_text("copia o quadro atual para o lado")
-                        .on_disabled_hover_text(format!(
-                            "o painel aceita {} quadro(s)", panel.max_frames
-                        ))
+                        .add_enabled(
+                            can_add,
+                            egui::Button::new(
+                                t!("screen.frame_duplicate_button").into_owned(),
+                            ),
+                        )
+                        .on_hover_text(
+                            t!("screen.perkey.duplicate_hover").into_owned(),
+                        )
+                        .on_disabled_hover_text(
+                            t!(
+                                "screen.perkey.panel_frame_cap_hover",
+                                max = panel.max_frames
+                            )
+                            .into_owned(),
+                        )
                         .clicked()
                     {
                         if self.pages.screen.perkey.duplicate_frame().is_none() {
-                            self.pages.screen.perkey_error =
-                                Some(format!("teto de {ceiling} quadros do painel"));
+                            self.pages.screen.perkey_error = Some(
+                                t!(
+                                    "screen.perkey.frame_ceiling_error",
+                                    ceiling = ceiling
+                                )
+                                .into_owned(),
+                            );
                         }
                     }
                     let can_remove = self.pages.screen.perkey.len() > 1;
                     if ui
-                        .add_enabled(can_remove, egui::Button::new("Remover"))
-                        .on_disabled_hover_text("o único quadro da arte não sai")
+                        .add_enabled(
+                            can_remove,
+                            egui::Button::new(
+                                t!("screen.frame_remove_button").into_owned(),
+                            ),
+                        )
+                        .on_disabled_hover_text(
+                            t!("screen.perkey.remove_frame_disabled").into_owned(),
+                        )
                         .clicked()
                     {
                         self.pages.screen.perkey.remove_frame();
@@ -5105,7 +5654,9 @@ impl GuiApp {
                     let selected = self.pages.screen.perkey.selected();
                     if ui
                         .add_enabled(selected > 0, egui::Button::new("←"))
-                        .on_hover_text("move este quadro uma posição para trás")
+                        .on_hover_text(
+                            t!("screen.frame_move_back_hover").into_owned(),
+                        )
                         .clicked()
                     {
                         self.pages.screen.perkey.move_frame(selected, selected - 1);
@@ -5115,17 +5666,22 @@ impl GuiApp {
                             selected + 1 < self.pages.screen.perkey.len(),
                             egui::Button::new("→"),
                         )
-                        .on_hover_text("move este quadro uma posição para frente")
+                        .on_hover_text(
+                            t!("screen.frame_move_forward_hover").into_owned(),
+                        )
                         .clicked()
                     {
                         self.pages.screen.perkey.move_frame(selected, selected + 1);
                     }
-                    if ui.button("Limpar quadro").clicked() {
+                    if ui
+                        .button(t!("screen.frame_clear_button").into_owned())
+                        .clicked()
+                    {
                         self.pages.screen.perkey.clear_frame();
                     }
                     ui.separator();
                     ui.label(
-                        RichText::new("atraso")
+                        RichText::new(t!("screen.common.delay_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
@@ -5147,29 +5703,35 @@ impl GuiApp {
                 // ---------------------- importar quadro de arquivo (draft)
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new("importar quadro (PNG/BMP/GIF)")
+                        RichText::new(t!("screen.perkey.import_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.pages.screen.perkey_import)
-                            .hint_text("/caminho/arte.png")
+                            .hint_text(t!("screen.perkey.import_hint").into_owned())
                             .desired_width(260.0),
                     );
                     if ui
-                        .add_enabled(!busy, egui::Button::new("Importar para a prancheta"))
+                        .add_enabled(
+                            !busy,
+                            egui::Button::new(
+                                t!("screen.perkey.import_button").into_owned(),
+                            ),
+                        )
                         .on_hover_text(
-                            "lê o arquivo e pinta as teclas no rascunho; nenhum frame é \
-                             montado e nada vai para a placa antes do Confirmar",
+                            t!("screen.perkey.import_hover").into_owned(),
                         )
                         .clicked()
                     {
                         self.import_perkey_file();
                     }
                     ui.label(
-                        RichText::new("GIF: todos os quadros; PNG/BMP: um quadro")
-                            .size(theme.type_scale.micro)
-                            .color(p.text_muted),
+                        RichText::new(
+                            t!("screen.canvas.import_formats_note").into_owned(),
+                        )
+                        .size(theme.type_scale.micro)
+                        .color(p.text_muted),
                     );
                 });
                 if let Some((ok, text)) = &self.pages.screen.perkey_note {
@@ -5241,11 +5803,14 @@ impl GuiApp {
                             );
                         }
                         ui.label(
-                            RichText::new(format!(
-                                "prévia · quadro {} de {}",
-                                index + 1,
-                                self.pages.screen.perkey.len()
-                            ))
+                            RichText::new(
+                                t!(
+                                    "screen.perkey.preview_line",
+                                    index = index + 1,
+                                    total = self.pages.screen.perkey.len()
+                                )
+                                .into_owned(),
+                            )
                             .size(theme.type_scale.micro)
                             .color(p.text_muted),
                         );
@@ -5270,11 +5835,10 @@ impl GuiApp {
                         Stroke::new(1.0_f32, p.border),
                         StrokeKind::Inside,
                     );
-                    // Literal de sonda da camada ui-string (`^Brush$`): o
-                    // traço livre é o pincel da tela.
-                    let _ = response.clone().on_hover_text(
-                        "arraste sobre a grade para pintar; um clique seleciona a tecla",
-                    );
+                    // O traço livre é o pincel da tela.
+                    let _ = response
+                        .clone()
+                        .on_hover_text(t!("screen.perkey.grid_hover").into_owned());
                     let selected = self.pages.screen.perkey_selected;
                     for key in crate::keygrid::KEYS {
                         let key_rect = metrics.rect(origin, key);
@@ -5343,17 +5907,31 @@ impl GuiApp {
                                 .map(|key| key.name)
                                 .unwrap_or("?");
                             ui.label(
-                                RichText::new(format!("tecla {slot} · {name}"))
-                                    .size(theme.type_scale.small)
-                                    .color(p.text),
+                                RichText::new(
+                                    t!(
+                                        "screen.perkey.selected_key_line",
+                                        slot = slot,
+                                        name = name
+                                    )
+                                    .into_owned(),
+                                )
+                                .size(theme.type_scale.small)
+                                .color(p.text),
                             );
-                            if ui.button("Apagar esta tecla").clicked() {
+                            if ui
+                                .button(
+                                    t!("screen.perkey.erase_key_button").into_owned(),
+                                )
+                                .clicked()
+                            {
                                 self.pages.screen.perkey.erase(slot);
                             }
                         }
                         None => {
                             ui.label(
-                                RichText::new("nenhuma tecla selecionada")
+                                RichText::new(
+                                    t!("screen.perkey.no_key_selected").into_owned(),
+                                )
                                     .size(theme.type_scale.small)
                                     .color(p.text_muted),
                             );
@@ -5364,8 +5942,8 @@ impl GuiApp {
                             ui,
                             &theme,
                             !busy,
-                            "Enviar por tecla…",
-                            "espere o trabalho atual terminar",
+                            &t!("screen.perkey.send_button").into_owned(),
+                            &t!("screen.common.wait_current_work").into_owned(),
                         )
                         .clicked()
                         {
@@ -5922,5 +6500,568 @@ mod advanced_cta_tests {
             texts.iter().any(|(text, _)| text == "Imagem na tela"),
             "o conteúdo avançado não apareceu depois do clique"
         );
+    }
+}
+
+/// Batch parity (spec 23): every key of the `screen.*` fragments resolves
+/// in the three locales, without mutating the process-global locale.
+#[cfg(test)]
+mod screen_i18n_parity {
+    use rust_i18n::t;
+
+    const SCREEN_KEYS: [&str; 497] = [
+        "artlib.default_name",
+        "artlib.error.already_exists",
+        "artlib.error.cell_channels",
+        "artlib.error.cell_not_rgb",
+        "artlib.error.channel_above_255",
+        "artlib.error.create_dir",
+        "artlib.error.field_missing_or_not_number",
+        "artlib.error.format_unknown",
+        "artlib.error.frame_cells_count",
+        "artlib.error.frame_cells_not_list",
+        "artlib.error.frame_delay_out_of_range",
+        "artlib.error.frame_layers_not_list",
+        "artlib.error.frame_layers_out_of_contract",
+        "artlib.error.frames_not_list",
+        "artlib.error.frames_out_of_contract",
+        "artlib.error.hash_mismatch",
+        "artlib.error.hash_missing",
+        "artlib.error.list_failed",
+        "artlib.error.no_dir",
+        "artlib.error.not_work_json",
+        "artlib.error.panel_height_too_large",
+        "artlib.error.panel_width_too_large",
+        "artlib.error.read_failed",
+        "artlib.error.root_not_object",
+        "artlib.error.schema_mismatch",
+        "artlib.error.write_failed",
+        "artlib.field.channel",
+        "artlib.hex.invalid_digit",
+        "artlib.hex.odd_digits",
+        "artlib.name_control_chars",
+        "artlib.name_empty",
+        "artlib.name_too_long",
+        "artlib.work.delete_failed",
+        "artlib.work.frame_rgb_size",
+        "artlib.work.no_frames",
+        "artlib.work.pixels_missing",
+        "artlib.work.pixels_unreadable",
+        "artlib.work.rename_remove_failed",
+        "artlib.work.rename_same_file",
+        "artlib.work.rename_same_name",
+        "artlib.work.too_many_frames",
+        "prancheta.format_unknown",
+        "prancheta.import.decoder_gif",
+        "prancheta.import.decoder_image",
+        "prancheta.import.decoder_image_backup",
+        "prancheta.import.summary",
+        "prancheta.refusal.decode",
+        "prancheta.refusal.empty",
+        "prancheta.refusal.format_found",
+        "prancheta.refusal.frames",
+        "prancheta.refusal.too_big",
+        "prancheta.refusal.too_large",
+        "screen.absent.countdown_reason",
+        "screen.absent.loop_reason",
+        "screen.absent.play_mode_reason",
+        "screen.ack.clear_bad_reply",
+        "screen.ack.clear_no_reply",
+        "screen.ack.clear_ok",
+        "screen.animation.animated_preview_line",
+        "screen.animation.board_vs_file",
+        "screen.animation.board_vs_frames",
+        "screen.animation.cap_would_empty",
+        "screen.animation.card_subtitle",
+        "screen.animation.card_title",
+        "screen.animation.choose_dir_error",
+        "screen.animation.choose_file_button",
+        "screen.animation.choose_file_hover",
+        "screen.animation.choose_folder_button",
+        "screen.animation.delay_zero",
+        "screen.animation.derived_rate_debug",
+        "screen.animation.files_order_line",
+        "screen.animation.folder_label",
+        "screen.animation.frame_file_line",
+        "screen.animation.geometry_line",
+        "screen.animation.geometry_mismatch",
+        "screen.animation.gif_line",
+        "screen.animation.headline_layered",
+        "screen.animation.headline_truncated",
+        "screen.animation.list_button",
+        "screen.animation.list_first",
+        "screen.animation.loop_count_debug",
+        "screen.animation.loop_mode_debug",
+        "screen.animation.no_image_files",
+        "screen.animation.origin_files",
+        "screen.animation.pages_total_line",
+        "screen.animation.pause_preview_button",
+        "screen.animation.per_frame_delay_label",
+        "screen.animation.planning_status",
+        "screen.animation.play_preview_button",
+        "screen.animation.preview_hover",
+        "screen.animation.send_button",
+        "screen.animation.send_hover",
+        "screen.animation.set_delay_hover",
+        "screen.animation.set_delay_label",
+        "screen.animation.set_rate_label",
+        "screen.animation.truncate_checkbox",
+        "screen.animation.truncate_hover",
+        "screen.animation.wait_job_plan",
+        "screen.auto_frame.full",
+        "screen.auto_frame.needs_two",
+        "screen.auto_frame.zero_requested",
+        "screen.canvas.apply_work_button",
+        "screen.canvas.auto_count_hover",
+        "screen.canvas.auto_fill_button",
+        "screen.canvas.auto_fill_disabled",
+        "screen.canvas.auto_fill_failed",
+        "screen.canvas.auto_fill_hover",
+        "screen.canvas.auto_filled_note",
+        "screen.canvas.auto_frames_button",
+        "screen.canvas.auto_frames_disabled",
+        "screen.canvas.auto_frames_hover",
+        "screen.canvas.auto_generate_failed",
+        "screen.canvas.auto_generated_note",
+        "screen.canvas.bucket_note",
+        "screen.canvas.card_subtitle",
+        "screen.canvas.card_title",
+        "screen.canvas.choose_import_file",
+        "screen.canvas.clear_all_button",
+        "screen.canvas.clear_all_confirm_button",
+        "screen.canvas.clear_all_hover",
+        "screen.canvas.clear_all_question",
+        "screen.canvas.debug_note",
+        "screen.canvas.debug_note_debug",
+        "screen.canvas.delete_all_button",
+        "screen.canvas.delete_all_confirm_button",
+        "screen.canvas.delete_all_hover",
+        "screen.canvas.delete_all_question",
+        "screen.canvas.delete_work_confirm_button",
+        "screen.canvas.delete_work_question",
+        "screen.canvas.description_hint",
+        "screen.canvas.empty_work_note",
+        "screen.canvas.export_all_button",
+        "screen.canvas.export_all_hover",
+        "screen.canvas.export_current_button",
+        "screen.canvas.export_current_hover",
+        "screen.canvas.export_failed_line",
+        "screen.canvas.export_label",
+        "screen.canvas.export_overwrite_retry",
+        "screen.canvas.export_path_hint",
+        "screen.canvas.exported_note",
+        "screen.canvas.frames_in_layer_line",
+        "screen.canvas.generate_label",
+        "screen.canvas.import_formats_note",
+        "screen.canvas.import_hint",
+        "screen.canvas.import_label",
+        "screen.canvas.import_split_button",
+        "screen.canvas.import_split_hover",
+        "screen.canvas.imported_note",
+        "screen.canvas.max_frames_hover",
+        "screen.canvas.name_hint",
+        "screen.canvas.new_name_label",
+        "screen.canvas.no_resolution_body",
+        "screen.canvas.no_resolution_note",
+        "screen.canvas.not_created",
+        "screen.canvas.not_created_resolution",
+        "screen.canvas.one_frame_note",
+        "screen.canvas.paint_hover",
+        "screen.canvas.pan_hover_space",
+        "screen.canvas.plan_layer_label",
+        "screen.canvas.preview_count_toggle",
+        "screen.canvas.preview_rate_toggle",
+        "screen.canvas.remove_frame_disabled",
+        "screen.canvas.rename_confirm_button",
+        "screen.canvas.rename_work_button",
+        "screen.canvas.resolution_line",
+        "screen.canvas.restore_frame_button",
+        "screen.canvas.restore_frame_hover",
+        "screen.canvas.save_hover",
+        "screen.canvas.send_button",
+        "screen.canvas.set_delay_label",
+        "screen.canvas.uniform_delay_note",
+        "screen.canvas.works_dir_line",
+        "screen.canvas_error.frames_declared",
+        "screen.canvas_error.resolution_invalid",
+        "screen.canvas_error.unknown_resolution",
+        "screen.canvas_layer.dynamic_hint",
+        "screen.canvas_layer.dynamic_label",
+        "screen.canvas_layer.static_hint",
+        "screen.canvas_layer.static_label",
+        "screen.canvas_plan.geometry_mismatch",
+        "screen.canvas_plan.no_panel",
+        "screen.canvas_plan.origin_frames",
+        "screen.canvas_plan.origin_layer",
+        "screen.canvas_restore.frame_delay_out_of_range",
+        "screen.canvas_restore.frame_rgb_size",
+        "screen.canvas_restore.no_frames",
+        "screen.canvas_restore.too_many_frames",
+        "screen.canvas_work.applied",
+        "screen.canvas_work.deleted",
+        "screen.canvas_work.geometry_mismatch",
+        "screen.canvas_work.no_dir_rename",
+        "screen.canvas_work.no_panel_open",
+        "screen.canvas_work.no_panel_save",
+        "screen.canvas_work.not_created_save",
+        "screen.canvas_work.renamed",
+        "screen.canvas_work.saved",
+        "screen.clock.before_1970",
+        "screen.clock.local_convert_failed",
+        "screen.common.delay_label",
+        "screen.common.description_label",
+        "screen.common.layer",
+        "screen.common.name_label",
+        "screen.common.no_board",
+        "screen.common.wait_current_work",
+        "screen.countdown.declaration",
+        "screen.countdown.subtitle",
+        "screen.countdown.title",
+        "screen.debug.app_path_note",
+        "screen.debug.confidence_line",
+        "screen.delay_ceiling_note.text",
+        "screen.export.already_exists",
+        "screen.export.frame_missing",
+        "screen.export.inconsistent_size",
+        "screen.export.io_failed",
+        "screen.export.not_png",
+        "screen.export.partial",
+        "screen.format.rgb565_label",
+        "screen.format.rgb888_label",
+        "screen.fps.not_a_rate",
+        "screen.fps.out_of_range",
+        "screen.frame_add_button",
+        "screen.frame_clear_button",
+        "screen.frame_delay.out_of_range",
+        "screen.frame_duplicate_button",
+        "screen.frame_move_back_hover",
+        "screen.frame_move_forward_hover",
+        "screen.frame_remove_button",
+        "screen.gate.body",
+        "screen.gate.enable_button",
+        "screen.gate.footnote",
+        "screen.gate.open_keyboard_button",
+        "screen.gate.open_keyboard_hover",
+        "screen.gate.screen_behind_advanced",
+        "screen.gate.subtitle",
+        "screen.gate.title",
+        "screen.gif.decoder_read_other",
+        "screen.gif.not_gif",
+        "screen.header_field.ck_meaning",
+        "screen.header_field.cmd_meaning",
+        "screen.header_field.delay_meaning",
+        "screen.header_field.delay_name",
+        "screen.header_field.frame_meaning",
+        "screen.header_field.frame_name",
+        "screen.header_field.len_meaning",
+        "screen.header_field.page_meaning",
+        "screen.header_field.page_name",
+        "screen.header_field.total_meaning",
+        "screen.history.redone",
+        "screen.history.stack_note",
+        "screen.history.undone",
+        "screen.image.adjust_label",
+        "screen.image.canvas_hover",
+        "screen.image.card_subtitle_debug",
+        "screen.image.card_title",
+        "screen.image.choose_button",
+        "screen.image.choose_file_error",
+        "screen.image.choose_hover",
+        "screen.image.chosen_format_line",
+        "screen.image.crop_label",
+        "screen.image.crop_reset_button",
+        "screen.image.decoding_status",
+        "screen.image.dimensions_line",
+        "screen.image.file_label",
+        "screen.image.fit_button",
+        "screen.image.fit_hover",
+        "screen.image.job_busy",
+        "screen.image.layer_published_of",
+        "screen.image.load_button",
+        "screen.image.load_file_first",
+        "screen.image.mirror_h_button",
+        "screen.image.mirror_h_hover",
+        "screen.image.mirror_v_button",
+        "screen.image.mirror_v_hover",
+        "screen.image.no_dimensions",
+        "screen.image.no_path_chosen",
+        "screen.image.pages_debug_line",
+        "screen.image.path_changed",
+        "screen.image.positioned_origin",
+        "screen.image.rgb888_debug_note",
+        "screen.image.rotate_button",
+        "screen.image.rotate_hover",
+        "screen.image.send_button",
+        "screen.image.send_hover",
+        "screen.image.size_on_screen_label",
+        "screen.image.text_layer_absent_note",
+        "screen.image.vendor_format_note",
+        "screen.image.wait_job_decode",
+        "screen.image_error.overflow",
+        "screen.image_error.pixels_too_many",
+        "screen.image_error.side_too_large",
+        "screen.import.refused_line",
+        "screen.import_error.empty",
+        "screen.import_error.index_out_of_range",
+        "screen.import_error.name_too_long",
+        "screen.language.chinese",
+        "screen.language.english",
+        "screen.language.japanese",
+        "screen.last_send.confirmed",
+        "screen.last_send.debug_line",
+        "screen.last_send.failed",
+        "screen.last_send.landed",
+        "screen.last_send.simulated",
+        "screen.last_send.title",
+        "screen.last_send.unconfirmed",
+        "screen.layer_error.no_frames",
+        "screen.layer_wire_note.text",
+        "screen.layer_wire_note.text_debug",
+        "screen.load.gif_no_frame",
+        "screen.load.header_mismatch",
+        "screen.no_screen.for_board",
+        "screen.no_screen.measured_subtitle",
+        "screen.no_screen.paragraph",
+        "screen.no_screen.paragraph_debug_tail",
+        "screen.no_screen.pill",
+        "screen.no_screen.reason",
+        "screen.no_screen.reason_silent",
+        "screen.payload.mismatch",
+        "screen.perkey.action_erase",
+        "screen.perkey.action_paint",
+        "screen.perkey.add_frame_hover",
+        "screen.perkey.add_layer_button",
+        "screen.perkey.add_layer_hover",
+        "screen.perkey.card_subtitle",
+        "screen.perkey.card_title",
+        "screen.perkey.choose_import_file",
+        "screen.perkey.clear_layer_button",
+        "screen.perkey.description_hint",
+        "screen.perkey.drag_hint",
+        "screen.perkey.duplicate_hover",
+        "screen.perkey.erase_key_button",
+        "screen.perkey.frame_ceiling_error",
+        "screen.perkey.grid_hover",
+        "screen.perkey.hide_layer_button",
+        "screen.perkey.import_button",
+        "screen.perkey.import_hint",
+        "screen.perkey.import_hover",
+        "screen.perkey.import_label",
+        "screen.perkey.last_saved_line",
+        "screen.perkey.layer_hidden",
+        "screen.perkey.layer_tab",
+        "screen.perkey.name_hint",
+        "screen.perkey.no_key_selected",
+        "screen.perkey.no_panel_body",
+        "screen.perkey.one_frame_note",
+        "screen.perkey.open_work_button",
+        "screen.perkey.panel_frame_cap_hover",
+        "screen.perkey.panel_line",
+        "screen.perkey.panel_line_debug",
+        "screen.perkey.per_layer_debug",
+        "screen.perkey.preview_line",
+        "screen.perkey.remove_frame_disabled",
+        "screen.perkey.remove_layer_button",
+        "screen.perkey.remove_layer_disabled",
+        "screen.perkey.save_hover",
+        "screen.perkey.selected_key_line",
+        "screen.perkey.send_button",
+        "screen.perkey.show_layer_button",
+        "screen.perkey.tool_label",
+        "screen.perkey.works_dir_line",
+        "screen.placement.crop",
+        "screen.placement.mirrored_h",
+        "screen.placement.mirrored_hv",
+        "screen.placement.mirrored_v",
+        "screen.placement.on_screen",
+        "screen.placement.rotated",
+        "screen.plan.animation_headline",
+        "screen.plan.codec_refused_animation",
+        "screen.plan.codec_refused_image",
+        "screen.plan.frame_delay_zero",
+        "screen.plan.frame_rgb_size",
+        "screen.plan.no_frames",
+        "screen.plan.rgb_size_mismatch",
+        "screen.plan.static_headline",
+        "screen.plan.static_headline_layered",
+        "screen.plan.too_many_frames",
+        "screen.plan_error.canceled_display",
+        "screen.plan_error.canceled_message",
+        "screen.plan_line.cadence",
+        "screen.plan_line.format",
+        "screen.plan_line.frames",
+        "screen.plan_line.headline",
+        "screen.plan_line.middle_pages",
+        "screen.plan_line.origin",
+        "screen.plan_line.pages",
+        "screen.plan_line.panel",
+        "screen.playback.card_subtitle_debug",
+        "screen.playback.card_title",
+        "screen.playback.countdown_prefix",
+        "screen.playback.derived_rate_debug",
+        "screen.playback.frame_rate_label",
+        "screen.playback.header_byte",
+        "screen.playback.header_caption",
+        "screen.playback.header_field",
+        "screen.playback.header_meaning",
+        "screen.playback.mode_label",
+        "screen.playback.mode_loop_note",
+        "screen.playback.mode_note",
+        "screen.playback.rate_line_short",
+        "screen.playback.rate_toggle_hover",
+        "screen.playback.sync_button",
+        "screen.playback.sync_hover",
+        "screen.playback.sync_hover_debug",
+        "screen.playback.sync_note_debug",
+        "screen.preview.draft_note_debug",
+        "screen.preview.failed",
+        "screen.preview.frame_caption",
+        "screen.preview.frame_caption_short",
+        "screen.preview.frame_of",
+        "screen.preview.loaded_image",
+        "screen.preview.no_panel",
+        "screen.preview.rate_line",
+        "screen.preview.word",
+        "screen.profile.dimensions_out_of_contract",
+        "screen.profile.geometry_not_published",
+        "screen.rate.hidden_line",
+        "screen.rate.hide",
+        "screen.rate.line",
+        "screen.rate.show",
+        "screen.read.brightness_failed",
+        "screen.read.byte_failed",
+        "screen.read.language_failed",
+        "screen.redo.button",
+        "screen.sample.frame_page_label",
+        "screen.sample.page_label",
+        "screen.send.busy_button",
+        "screen.send.sending_status",
+        "screen.send.sheet_mounted",
+        "screen.send.wait_current_send",
+        "screen.set_timing.line",
+        "screen.simple.brightness_error",
+        "screen.simple.brightness_headline",
+        "screen.simple.brightness_out_of_range",
+        "screen.simple.card_subtitle_debug",
+        "screen.simple.card_title",
+        "screen.simple.choose_value_first",
+        "screen.simple.clear_headline",
+        "screen.simple.clear_hover",
+        "screen.simple.clear_sub",
+        "screen.simple.clear_sub_debug",
+        "screen.simple.clock_headline",
+        "screen.simple.clock_hover",
+        "screen.simple.clock_sub",
+        "screen.simple.clock_sub_debug",
+        "screen.simple.command_brightness",
+        "screen.simple.command_clear",
+        "screen.simple.command_clock",
+        "screen.simple.command_effect",
+        "screen.simple.command_language",
+        "screen.simple.demo_read_note",
+        "screen.simple.draft_note",
+        "screen.simple.effect_headline",
+        "screen.simple.effect_sub",
+        "screen.simple.effect_sub_debug",
+        "screen.simple.intro",
+        "screen.simple.language_error",
+        "screen.simple.language_headline",
+        "screen.simple.origin_one_frame",
+        "screen.simple.read_button",
+        "screen.simple.read_failed_line",
+        "screen.simple.read_from_board",
+        "screen.simple.read_hint",
+        "screen.simple.read_hover",
+        "screen.simple.sample_one_frame",
+        "screen.simple.send_brightness_button",
+        "screen.simple.send_clear_button",
+        "screen.simple.send_clock_button",
+        "screen.simple.send_effect_button",
+        "screen.simple.send_language_button",
+        "screen.simple.unread",
+        "screen.simple.wait_job_read",
+        "screen.sync.section_name",
+        "screen.sync.section_name_short",
+        "screen.tab.select_board_note",
+        "screen.tab.title",
+        "screen.tool.brush",
+        "screen.tool.bucket",
+        "screen.tool.eraser",
+        "screen.truncate_note.over_cap",
+        "screen.truncate_note.within_cap",
+        "screen.undo.button",
+        "screen.undo.hover",
+        "screen.unverified_warning",
+        "screen.widget.declaration",
+        "screen.widget.declaration_debug",
+        "screen.work.apply_hover",
+        "screen.work.delete_button",
+        "screen.work.entry_line",
+        "screen.work.refresh_button",
+        "screen.work.save_button",
+        "screen.works.geometry_mismatch",
+        "screen.works.loaded",
+        "screen.works.name_required",
+        "screen.works.no_dir_list",
+        "screen.works.no_dir_save",
+        "screen.works.no_panel_edit",
+        "screen.works.no_panel_geometry",
+        "screen.works.saved"
+    ];
+
+    #[test]
+    fn every_screen_key_resolves_in_all_three_locales() {
+        use rust_i18n::Backend as _;
+        let mut missing: Vec<String> = Vec::new();
+        for locale in ["en", "pt-BR", "es-ES"] {
+            for key in SCREEN_KEYS {
+                let value = t!(key.to_string(), locale = locale);
+                // The compile-time fallback (pt-BR) would mask a key missing
+                // from en/es-ES, so parity also asks the backend directly,
+                // with no fallback chain (spec 18, rule 7).
+                let direct = crate::_RUST_I18N_BACKEND.translate(locale, key);
+                if value.is_empty() || value.as_ref() == key || direct.map_or(true, str::is_empty) {
+                    missing.push(format!("{locale}:{key}"));
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "chaves do lote screen sem tradução nos 3 locales: {missing:?}"
+        );
+    }
+
+    /// The clear-ack contract (spec 23): in every locale the positive line
+    /// starts with the language-independent ack bytes and the failure lines
+    /// do not, so `screen_note_fields` can decide on the prefix alone.
+    #[test]
+    fn the_clear_ack_prefix_holds_in_every_locale() {
+        for locale in ["en", "pt-BR", "es-ES"] {
+            let ok = t!("screen.ack.clear_ok", locale = locale).into_owned();
+            assert!(
+                crate::screen::clear_ack_confirmed(&ok),
+                "{locale}: a linha de sucesso perdeu o prefixo do ack: {ok}"
+            );
+            let bad = t!(
+                "screen.ack.clear_bad_reply",
+                locale = locale,
+                reply = "00 11"
+            )
+            .into_owned();
+            assert!(
+                !crate::screen::clear_ack_confirmed(&bad),
+                "{locale}: a linha de falha virou sucesso: {bad}"
+            );
+            let none = t!(
+                "screen.ack.clear_no_reply",
+                locale = locale,
+                error = "timeout"
+            )
+            .into_owned();
+            assert!(
+                !crate::screen::clear_ack_confirmed(&none),
+                "{locale}: sem resposta virou sucesso: {none}"
+            );
+        }
     }
 }

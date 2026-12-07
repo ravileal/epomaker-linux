@@ -467,7 +467,11 @@ pub(crate) fn screen_note_fields(
         return Notice::canceled(Domain::Screen, sent).line();
     }
     match ack {
-        Some(text) if text.contains("confirmada") && !text.contains("não confirmada") => {
+        // The success signal is the ack bytes themselves
+        // (`AC AA AA 55 55`, language-independent), never a word of the
+        // localized line: the producer in `screen.rs` only starts a line
+        // with them on a positive panel reply.
+        Some(text) if crate::screen::clear_ack_confirmed(text) => {
             Notice::landed_with(
                 Domain::Screen,
                 sent,

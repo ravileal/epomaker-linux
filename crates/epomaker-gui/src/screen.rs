@@ -26,6 +26,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use rust_i18n::t;
+
 use epomaker_hid::{Transport, REPORT_LEN};
 use sonix_codec::screen::{
     brightness_packet, clear_screen_packet, clock_packet, effect_packet, language_packet, ClearAck,
@@ -42,6 +44,20 @@ const SAMPLE_PAGES: usize = 2;
 
 /// Round-trip wait for the `AC AA AA 55 55` clear acknowledgement.
 const ACK_SETTLE_MS: u64 = 100;
+
+/// The clear-ack success marker: the acknowledgement bytes themselves, in
+/// the hex shape the panel replies with. It is the language-independent
+/// prefix every localized success line starts with, so the consumer in
+/// `app.rs` never has to match on a word of any locale (spec 23).
+pub const CLEAR_ACK_OK_PREFIX: &str = "AC AA AA 55 55";
+
+/// Whether an ack line is the panel's positive clear acknowledgement: it
+/// starts with [`CLEAR_ACK_OK_PREFIX`], whatever language the rest of the
+/// line is in. Failure lines quote the expected bytes mid-sentence and
+/// never start with them.
+pub fn clear_ack_confirmed(text: &str) -> bool {
+    text.starts_with(CLEAR_ACK_OK_PREFIX)
+}
 
 /// Hard ceiling on decoded pixels. The biggest published panel is 394×142
 /// (≈56 k pixels), so 4 M pixels already leaves 70× of headroom; a file that
@@ -101,7 +117,14 @@ impl std::fmt::Display for ImageLimitError {
                 max_pixels,
             } => write!(
                 formatter,
-                "imagem grande demais: {width}x{height} = {pixels} pixels > limite de {max_pixels}"
+                "{}",
+                t!(
+                    "screen.image_error.pixels_too_many",
+                    width = width,
+                    height = height,
+                    pixels = pixels,
+                    max_pixels = max_pixels
+                )
             ),
             ImageLimitError::Side {
                 width,
@@ -109,11 +132,18 @@ impl std::fmt::Display for ImageLimitError {
                 max_side,
             } => write!(
                 formatter,
-                "imagem grande demais: {width}x{height} tem lado > {max_side}"
+                "{}",
+                t!(
+                    "screen.image_error.side_too_large",
+                    width = width,
+                    height = height,
+                    max_side = max_side
+                )
             ),
             ImageLimitError::Bytes { bytes, max_bytes } => write!(
                 formatter,
-                "arquivo grande demais: {bytes} B > limite de {max_bytes} B"
+                "{}",
+                t!("prancheta.refusal.too_big", bytes = bytes, max = max_bytes)
             ),
             ImageLimitError::Overflow {
                 width,
@@ -121,8 +151,13 @@ impl std::fmt::Display for ImageLimitError {
                 bytes_per_pixel,
             } => write!(
                 formatter,
-                "{width}x{height} a {bytes_per_pixel} B/pixel estoura o tamanho do processo; \
-                 nada foi decodificado"
+                "{}",
+                t!(
+                    "screen.image_error.overflow",
+                    width = width,
+                    height = height,
+                    bytes_per_pixel = bytes_per_pixel
+                )
             ),
         }
     }
@@ -368,6 +403,14 @@ pub fn format_label(format: PixelFormat) -> &'static str {
     }
 }
 
+/// Localized form of [`format_label`] for the screen.
+pub fn format_label_localized(format: PixelFormat) -> String {
+    match format {
+        PixelFormat::Rgb565 => t!("screen.format.rgb565_label").into_owned(),
+        PixelFormat::Rgb888 => t!("screen.format.rgb888_label").into_owned(),
+    }
+}
+
 /// A screen feature the vendor app has a label for but the codec has no
 /// command for.
 ///
@@ -411,6 +454,25 @@ pub const ABSENT_FEATURES: [AbsentFeature; 3] = [
                  regressiva no mapa",
     },
 ];
+
+impl AbsentFeature {
+    /// Localized form of [`AbsentFeature::reason`] for the screen; the
+    /// canonical `reason` field stays the pt-BR text the tests pin. The
+    /// vendor label (Chinese + EN) selects the key, never drawn text.
+    pub fn reason_localized(&self) -> std::borrow::Cow<'_, str> {
+        // The ASCII half of each vendor label selects the key (the CJK half
+        // stays data in `ABSENT_FEATURES`, pinned by `cjk.rs`).
+        if self.vendor_label.contains("(Screen Playback Mode)") {
+            t!("screen.absent.play_mode_reason")
+        } else if self.vendor_label.contains("(Loop)") {
+            t!("screen.absent.loop_reason")
+        } else if self.vendor_label.contains("(Countdown)") {
+            t!("screen.absent.countdown_reason")
+        } else {
+            std::borrow::Cow::Borrowed(self.reason)
+        }
+    }
+}
 
 /// The three lookup keys, by name: the screens ask for the gap they mean instead
 /// of repeating the vendor's Chinese literal. They are keys, never drawn text —
@@ -462,18 +524,23 @@ pub fn fps_range() -> (f32, f32) {
 /// error, never a clamp that would silently send a different animation.
 pub fn delay_from_fps(fps: f32) -> Result<u8, String> {
     if !fps.is_finite() || fps <= 0.0 {
-        return Err(format!(
-            "{fps} fps não é uma taxa de quadros; use {:.1}..={:.0}",
-            fps_range().0,
-            fps_range().1
-        ));
+        return Err(t!(
+            "screen.fps.not_a_rate",
+            fps = fps.to_string(),
+            min = format!("{:.1}", fps_range().0),
+            max = format!("{:.0}", fps_range().1)
+        )
+        .into_owned());
     }
     let (min, max) = fps_range();
     if fps < min - 0.05 || fps > max + 0.05 {
-        return Err(format!(
-            "{fps:.1} fps fora da faixa do byte de atraso ({min:.1}..={max:.0} fps); \
-             nada foi alterado"
-        ));
+        return Err(t!(
+            "screen.fps.out_of_range",
+            fps = format!("{fps:.1}"),
+            min = format!("{min:.1}"),
+            max = format!("{max:.0}")
+        )
+        .into_owned());
     }
     let delay = (1_000.0 / fps).round().clamp(1.0, f32::from(MAX_DELAY_BYTE)) as u8;
     Ok(delay)
@@ -538,6 +605,31 @@ pub const IMAGE_HEADER: [HeaderField; 7] = [
     },
 ];
 
+impl HeaderField {
+    /// Localized field name for the header table; `name` stays canonical.
+    pub fn name_localized(&self) -> std::borrow::Cow<'_, str> {
+        match self.index {
+            1 => t!("screen.header_field.frame_name"),
+            3 => t!("screen.header_field.delay_name"),
+            4 => t!("screen.header_field.page_name"),
+            _ => std::borrow::Cow::Borrowed(self.name),
+        }
+    }
+
+    /// Localized meaning for the header table; `meaning` stays canonical.
+    pub fn meaning_localized(&self) -> std::borrow::Cow<'_, str> {
+        match self.index {
+            0 => t!("screen.header_field.cmd_meaning"),
+            1 => t!("screen.header_field.frame_meaning"),
+            2 => t!("screen.header_field.total_meaning"),
+            3 => t!("screen.header_field.delay_meaning"),
+            4 => t!("screen.header_field.page_meaning"),
+            6 => t!("screen.header_field.len_meaning"),
+            _ => t!("screen.header_field.ck_meaning"),
+        }
+    }
+}
+
 /// Whether the image header can carry a playback mode or a loop flag.
 ///
 /// It cannot: the answer is a constant so the tab and the test read the same
@@ -569,13 +661,14 @@ impl SetTiming {
 
     /// The one line the animation card prints under the delay field.
     pub fn line(&self) -> String {
-        format!(
-            "{} quadro(s) · {} ms por quadro · {:.1} fps · {} ms por ciclo",
-            self.frames,
-            self.delay_ms,
-            self.fps(),
-            self.duration_ms()
+        t!(
+            "screen.set_timing.line",
+            frames = self.frames,
+            delay = self.delay_ms,
+            fps = format!("{:.1}", self.fps()),
+            duration = self.duration_ms()
         )
+        .into_owned()
     }
 }
 
@@ -702,22 +795,24 @@ pub const WIRE_DELAY_MAX_MS: u16 = 255;
 /// The profile for a geometry, refusing anything the catalogue does not publish.
 pub fn profile_for(width: u32, height: u32) -> Result<PanelProfile, String> {
     let (Ok(width), Ok(height)) = (u16::try_from(width), u16::try_from(height)) else {
-        return Err(format!(
-            "{width}x{height}: dimensões fora do contrato de tela \
-             (320x172, 320x170, 240x240, 240x135, 240x136, 320x240, 160x96, \
-             96x160 ou 394x142); nada foi enviado"
-        ));
+        return Err(t!(
+            "screen.profile.dimensions_out_of_contract",
+            width = width,
+            height = height
+        )
+        .into_owned());
     };
     PANEL_PROFILES
         .iter()
         .find(|profile| profile.panel.width == width && profile.panel.height == height)
         .copied()
         .ok_or_else(|| {
-            format!(
-                "{width}x{height}: o contrato do codec não publica essa geometria \
-                 (320x172, 320x170, 240x240, 240x135, 240x136, 320x240, 160x96, \
-                 96x160, 394x142); nada foi enviado"
+            t!(
+                "screen.profile.geometry_not_published",
+                width = width,
+                height = height
             )
+            .into_owned()
         })
 }
 
@@ -772,16 +867,15 @@ pub fn delay_ceiling_note(profile: PanelProfile) -> Option<String> {
     if profile.max_delay_ms <= WIRE_DELAY_MAX_MS {
         return None;
     }
-    Some(format!(
-        "faixa publicada do painel: {}..={} ms · o byte do cabeçalho 0x25 leva 1..={} ms; \
-         acima disso fica pendente de prova (o fornecedor valida até {} ms e trunca o byte) \
-         — nada acima de {} ms é enviado",
-        profile.min_delay_ms,
-        profile.max_delay_ms,
-        WIRE_DELAY_MAX_MS,
-        profile.max_delay_ms,
-        WIRE_DELAY_MAX_MS
-    ))
+    Some(
+        t!(
+            "screen.delay_ceiling_note.text",
+            min = profile.min_delay_ms,
+            max = profile.max_delay_ms,
+            wire = WIRE_DELAY_MAX_MS
+        )
+        .into_owned(),
+    )
 }
 
 /// The truncation line: how many frames the published cap keeps and how many
@@ -790,12 +884,16 @@ pub fn truncate_note(total: usize, cap: u16) -> String {
     let kept = total.min(usize::from(cap));
     let dropped = total.saturating_sub(kept);
     if dropped == 0 {
-        format!("{total} quadro(s): dentro do teto de {cap}")
+        t!("screen.truncate_note.within_cap", total = total, cap = cap).into_owned()
     } else {
-        format!(
-            "{total} quadros passam do teto de {cap}: enviar os {kept} primeiros descarta \
-             {dropped} quadro(s)"
+        t!(
+            "screen.truncate_note.over_cap",
+            total = total,
+            cap = cap,
+            kept = kept,
+            dropped = dropped
         )
+        .into_owned()
     }
 }
 
@@ -825,6 +923,16 @@ pub fn layer_wire_note(debug: bool) -> &'static str {
     }
 }
 
+/// Localized form of [`layer_wire_note`] for the screen; the constants stay
+/// the canonical pt-BR text the tests pin.
+pub fn layer_wire_note_localized(debug: bool) -> String {
+    if debug {
+        t!("screen.layer_wire_note.text_debug").into_owned()
+    } else {
+        t!("screen.layer_wire_note.text").into_owned()
+    }
+}
+
 /// Whether the resolution is one the codec publishes (the selector/card tests
 /// use it; the plan functions enforce it again before writing).
 pub fn frame_delay_supported(panel: ScreenPanel, delay_ms: u8) -> bool {
@@ -849,11 +957,16 @@ pub fn check_frame_delay(
     };
     let (min, max) = delay_bounds(profile);
     if delay_ms < min || delay_ms > max {
-        return Err(format!(
-            "atraso {delay_ms} ms fora da faixa do painel {}×{} (classe {}, {min}..={max} ms); \
-             nada foi enviado",
-            panel.width, panel.height, profile.class
-        ));
+        return Err(t!(
+            "screen.frame_delay.out_of_range",
+            delay = delay_ms,
+            width = panel.width,
+            height = panel.height,
+            class = profile.class,
+            min = min,
+            max = max
+        )
+        .into_owned());
     }
     Ok(())
 }
@@ -867,13 +980,15 @@ pub fn validate_payload(
 ) -> Result<(), String> {
     let expected = panel.frame_bytes(format);
     if payload_len != expected {
-        return Err(format!(
-            "payload de {payload_len} B não cabe no painel {}x{} {}: o contrato pede \
-             {expected} B; nada foi enviado",
-            panel.width,
-            panel.height,
-            format_label(format)
-        ));
+        return Err(t!(
+            "screen.payload.mismatch",
+            payload_len = payload_len,
+            width = panel.width,
+            height = panel.height,
+            format = format_label_localized(format),
+            expected = expected
+        )
+        .into_owned());
     }
     Ok(())
 }
@@ -969,7 +1084,13 @@ pub fn load_image(path: &Path) -> Result<LoadedImage, String> {
         let (rgb, _) = frames
             .into_iter()
             .next()
-            .ok_or_else(|| format!("{}: GIF sem quadro", path.display()))?;
+            .ok_or_else(|| {
+            t!(
+                "screen.load.gif_no_frame",
+                path = path.display().to_string()
+            )
+            .into_owned()
+        })?;
         return Ok(LoadedImage { width, height, rgb });
     }
     let dimension = image_dimensions(path)?;
@@ -980,14 +1101,15 @@ pub fn load_image(path: &Path) -> Result<LoadedImage, String> {
         .map_err(|error| format!("{}: {error}", path.display()))?;
     let rgb = opened.to_rgb8();
     if rgb.dimensions() != dimension {
-        return Err(format!(
-            "{}: o cabeçalho diz {}x{} e a decodificação deu {}x{}",
-            path.display(),
-            dimension.0,
-            dimension.1,
-            rgb.width(),
-            rgb.height()
-        ));
+        return Err(t!(
+            "screen.load.header_mismatch",
+            path = path.display().to_string(),
+            header_width = dimension.0,
+            header_height = dimension.1,
+            width = rgb.width(),
+            height = rgb.height()
+        )
+        .into_owned());
     }
     Ok(LoadedImage {
         width: dimension.0,
@@ -1037,7 +1159,11 @@ pub fn gif_dimensions(path: &Path) -> Result<(u32, u32), String> {
         .and_then(|mut file| file.read_exact(&mut head))
         .map_err(|error| format!("{}: {error}", path.display()))?;
     if &head[..6] != b"GIF87a" && &head[..6] != b"GIF89a" {
-        return Err(format!("{}: não é GIF", path.display()));
+        return Err(t!(
+            "screen.gif.not_gif",
+            path = path.display().to_string()
+        )
+        .into_owned());
     }
     let width = u32::from(u16::from_le_bytes([head[6], head[7]]));
     let height = u32::from(u16::from_le_bytes([head[8], head[9]]));
@@ -1067,7 +1193,11 @@ const MAX_DELAY_MS_VALUE: u8 = 255;
 /// sobra o que o encoder de tela precisa (3 B/pixel e ms).
 pub fn decode_gif_frames(path: &Path) -> Result<(u32, u32, Vec<(Vec<u8>, u8)>), String> {
     if !is_gif(path) {
-        return Err(format!("{}: não é GIF", path.display()));
+        return Err(t!(
+            "screen.gif.not_gif",
+            path = path.display().to_string()
+        )
+        .into_owned());
     }
     let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
     check_file_size(bytes.len() as u64).map_err(|error| format!("{}: {error}", path.display()))?;
@@ -1077,10 +1207,12 @@ pub fn decode_gif_frames(path: &Path) -> Result<(u32, u32, Vec<(Vec<u8>, u8)>), 
     )
     .map_err(|error| format!("{}: {error}", path.display()))?;
     if format != epomaker_backup::screen_import::ScreenFormat::Gif {
-        return Err(format!(
-            "{}: o decoder leu {format:?}, não GIF",
-            path.display()
-        ));
+        return Err(t!(
+            "screen.gif.decoder_read_other",
+            path = path.display().to_string(),
+            format = format!("{format:?}")
+        )
+        .into_owned());
     }
     check_image_limits(width, height).map_err(|error| format!("{}: {error}", path.display()))?;
     let mut out = Vec::with_capacity(frames.len());
@@ -1154,7 +1286,11 @@ pub fn animation_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
         .collect();
     let files = sort_frames(files);
     if files.is_empty() {
-        return Err(format!("{}: nenhum PNG/JPEG no diretório", dir.display()));
+        return Err(t!(
+            "screen.animation.no_image_files",
+            path = dir.display().to_string()
+        )
+        .into_owned());
     }
     Ok(files)
 }
@@ -1199,19 +1335,34 @@ pub fn plan_for_pixels_on_layer(
     let panel = panel_for(width, height)?;
     let expected_rgb = rgb_buffer_len(width, height).map_err(|error| error.to_string())?;
     if rgb.len() != expected_rgb {
-        return Err(format!(
-            "{width}x{height}: {} B de RGB não batem com 3 B/pixel; nada foi enviado",
-            rgb.len()
-        ));
+        return Err(t!(
+            "screen.plan.rgb_size_mismatch",
+            width = width,
+            height = height,
+            bytes = rgb.len()
+        )
+        .into_owned());
     }
     let payload = pack(rgb, format);
     validate_payload(panel, format, payload.len())?;
-    let image = ScreenImage::static_image(panel, format, layer, payload)
-        .map_err(|error| format!("codec recusou a imagem: {error}"))?;
+    let image = ScreenImage::static_image(panel, format, layer, payload).map_err(|error| {
+        t!(
+            "screen.plan.codec_refused_image",
+            error = error.to_string()
+        )
+        .into_owned()
+    })?;
     let packets = image.encode().map_err(|error| error.to_string())?;
     Ok(assemble(
         ScreenKind::Image,
-        format!("imagem estática {width}x{height} · camada {layer} de {}", panel.layers),
+        t!(
+            "screen.plan.static_headline_layered",
+            width = width,
+            height = height,
+            layer = layer,
+            layers = panel.layers
+        )
+        .into_owned(),
         vendor_id,
         product_id,
         model,
@@ -1263,31 +1414,37 @@ pub fn plan_for_frames_on_layer(
 ) -> Result<ScreenPlan, String> {
     let panel = panel_for(width, height)?;
     if frames.is_empty() {
-        return Err("nenhum quadro: nada foi montado".to_string());
+        return Err(t!("screen.plan.no_frames").into_owned());
     }
     if frames.len() > usize::from(panel.max_frames) {
-        return Err(format!(
-            "{} quadros: o painel {}x{} aceita no máximo {}; nada foi enviado",
-            frames.len(),
-            panel.width,
-            panel.height,
-            panel.max_frames
-        ));
+        return Err(t!(
+            "screen.plan.too_many_frames",
+            count = frames.len(),
+            width = panel.width,
+            height = panel.height,
+            max = panel.max_frames
+        )
+        .into_owned());
     }
     let expected_rgb = rgb_buffer_len(width, height).map_err(|error| error.to_string())?;
     let mut built = Vec::with_capacity(frames.len());
     for (index, (rgb, delay_ms)) in frames.iter().enumerate() {
         if rgb.len() != expected_rgb {
-            return Err(format!(
-                "quadro {index}: {} B de RGB não batem com {width}x{height} × 3 B/pixel; \
-                 nada foi enviado",
-                rgb.len()
-            ));
+            return Err(t!(
+                "screen.plan.frame_rgb_size",
+                index = index,
+                bytes = rgb.len(),
+                width = width,
+                height = height
+            )
+            .into_owned());
         }
         if *delay_ms == 0 && frames.len() > 1 {
-            return Err(format!(
-                "quadro {index}: atraso 0 ms no fio significa imagem estática; use 1..=255"
-            ));
+            return Err(t!(
+                "screen.plan.frame_delay_zero",
+                index = index
+            )
+            .into_owned());
         }
         check_frame_delay(panel, *delay_ms, frames.len() > 1)?;
         let payload = pack(rgb, format);
@@ -1303,11 +1460,21 @@ pub fn plan_for_frames_on_layer(
     // não existe — e o plano diz isso em vez de mandar um delay inventado.
     let image = if built.len() == 1 {
         let frame = built.pop().expect("um quadro");
-        ScreenImage::static_image(panel, format, layer, frame.pixels)
-            .map_err(|error| format!("codec recusou a imagem: {error}"))?
+        ScreenImage::static_image(panel, format, layer, frame.pixels).map_err(|error| {
+            t!(
+                "screen.plan.codec_refused_image",
+                error = error.to_string()
+            )
+            .into_owned()
+        })?
     } else {
-        ScreenImage::animation(panel, format, layer, built)
-            .map_err(|error| format!("codec recusou a animação: {error}"))?
+        ScreenImage::animation(panel, format, layer, built).map_err(|error| {
+            t!(
+                "screen.plan.codec_refused_animation",
+                error = error.to_string()
+            )
+            .into_owned()
+        })?
     };
     let packets = image.encode().map_err(|error| error.to_string())?;
     Ok(assemble(
@@ -1317,9 +1484,18 @@ pub fn plan_for_frames_on_layer(
             ScreenKind::Animation
         },
         if image.frames.len() == 1 {
-            format!("imagem estática {width}x{height}")
+            t!(
+                "screen.plan.static_headline",
+                width = width,
+                height = height
+            )
+            .into_owned()
         } else {
-            format!("animação de {} quadros", image.frames.len())
+            t!(
+                "screen.plan.animation_headline",
+                count = image.frames.len()
+            )
+            .into_owned()
         },
         vendor_id,
         product_id,
@@ -1368,9 +1544,7 @@ impl PlanError {
     /// as a refusal.
     pub fn into_message(self) -> String {
         match self {
-            PlanError::Canceled => {
-                "planejamento cancelado: nenhum byte foi enviado à tela".to_string()
-            }
+            PlanError::Canceled => t!("screen.plan_error.canceled_message").into_owned(),
             PlanError::Refused(message) => message,
         }
     }
@@ -1379,7 +1553,9 @@ impl PlanError {
 impl std::fmt::Display for PlanError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            PlanError::Canceled => formatter.write_str("planejamento cancelado"),
+            PlanError::Canceled => {
+                formatter.write_str(&t!("screen.plan_error.canceled_display"))
+            }
             PlanError::Refused(message) => formatter.write_str(message),
         }
     }
@@ -1458,7 +1634,7 @@ pub fn plan_for_animation_with_on_layer(
 ) -> Result<(ScreenPlan, Vec<PathBuf>), PlanError> {
     if delay_ms == 0 {
         return Err(PlanError::Refused(
-            "delay 0 ms: o byte 3 usa 0 para imagem estática; use 1..=255 na animação".to_string(),
+            t!("screen.animation.delay_zero").into_owned(),
         ));
     }
     let mut files = animation_files(dir)?;
@@ -1468,7 +1644,7 @@ pub fn plan_for_animation_with_on_layer(
     }
     if files.is_empty() {
         return Err(PlanError::Refused(
-            "o teto de quadros deixaria o conjunto vazio; nada foi enviado".to_string(),
+            t!("screen.animation.cap_would_empty").into_owned(),
         ));
     }
     let total = files.len();
@@ -1490,13 +1666,15 @@ pub fn plan_for_animation_with_on_layer(
                 if first.width != frame_panel.width || first.height != frame_panel.height =>
             {
                 let (width, height) = geometry.unwrap_or((0, 0));
-                return Err(PlanError::Refused(format!(
-                    "{}: {}x{} e o primeiro quadro é {width}x{height}; todos os quadros \
-                     precisam da mesma geometria",
-                    path.display(),
-                    loaded.width,
-                    loaded.height
-                )));
+                return Err(PlanError::Refused(t!(
+                    "screen.animation.geometry_mismatch",
+                    path = path.display().to_string(),
+                    width = loaded.width,
+                    height = loaded.height,
+                    first_width = width,
+                    first_height = height
+                )
+                .into_owned()));
             }
             Some(_) => {}
         }
@@ -1511,35 +1689,48 @@ pub fn plan_for_animation_with_on_layer(
     }
     let panel = panel.expect("lista não vazia");
     if frames.len() > usize::from(panel.max_frames) {
-        return Err(PlanError::Refused(format!(
-            "{} quadros: o painel {}x{} aceita no máximo {}; nada foi enviado",
-            frames.len(),
-            panel.width,
-            panel.height,
-            panel.max_frames
-        )));
+        return Err(PlanError::Refused(t!(
+            "screen.plan.too_many_frames",
+            count = frames.len(),
+            width = panel.width,
+            height = panel.height,
+            max = panel.max_frames
+        )
+        .into_owned()));
     }
     if control.cancelled() {
         return Err(PlanError::Canceled);
     }
-    let image = ScreenImage::animation(panel, format, layer, frames)
-        .map_err(|error| PlanError::Refused(format!("codec recusou a animação: {error}")))?;
+    let image = ScreenImage::animation(panel, format, layer, frames).map_err(|error| {
+        PlanError::Refused(
+            t!(
+                "screen.plan.codec_refused_animation",
+                error = error.to_string()
+            )
+            .into_owned(),
+        )
+    })?;
     let packets = image
         .encode()
         .map_err(|error| PlanError::Refused(error.to_string()))?;
     let headline = if listed > image.frames.len() {
-        format!(
-            "animação de {} quadros · truncada de {listed} pelo teto de {} · camada {layer} de {}",
-            image.frames.len(),
-            panel.max_frames,
-            panel.layers
+        t!(
+            "screen.animation.headline_truncated",
+            count = image.frames.len(),
+            listed = listed,
+            max = panel.max_frames,
+            layer = layer,
+            layers = panel.layers
         )
+        .into_owned()
     } else {
-        format!(
-            "animação de {} quadros · camada {layer} de {}",
-            image.frames.len(),
-            panel.layers
+        t!(
+            "screen.animation.headline_layered",
+            count = image.frames.len(),
+            layer = layer,
+            layers = panel.layers
         )
+        .into_owned()
     };
     let plan = assemble(
         ScreenKind::Animation,
@@ -1549,7 +1740,12 @@ pub fn plan_for_animation_with_on_layer(
         model,
         &image,
         packets,
-        format!("{} ({} arquivos)", dir.display(), files.len()),
+        t!(
+            "screen.animation.origin_files",
+            dir = dir.display().to_string(),
+            count = files.len()
+        )
+        .into_owned(),
         dry_run,
     );
     Ok((plan, files))
@@ -1578,15 +1774,23 @@ impl SimpleCommand {
 
     fn headline(&self) -> String {
         match self {
-            SimpleCommand::Clock => "relógio do sistema".to_string(),
-            SimpleCommand::Clear => "limpar a tela".to_string(),
-            SimpleCommand::Language(language) => {
-                format!("idioma do painel: {}", language_label(*language))
-            }
-            SimpleCommand::Brightness(level) => format!("brilho: {level}/100"),
-            SimpleCommand::Effect(effect) => {
-                format!("efeito: {effect} (byte cru, sem vocabulário publicado)")
-            }
+            SimpleCommand::Clock => t!("screen.simple.clock_headline").into_owned(),
+            SimpleCommand::Clear => t!("screen.simple.clear_headline").into_owned(),
+            SimpleCommand::Language(language) => t!(
+                "screen.simple.language_headline",
+                language = language_label_localized(*language)
+            )
+            .into_owned(),
+            SimpleCommand::Brightness(level) => t!(
+                "screen.simple.brightness_headline",
+                level = level
+            )
+            .into_owned(),
+            SimpleCommand::Effect(effect) => t!(
+                "screen.simple.effect_headline",
+                effect = effect
+            )
+            .into_owned(),
         }
     }
 }
@@ -1603,17 +1807,32 @@ pub fn language_label(language: ScreenLanguage) -> &'static str {
     }
 }
 
+/// Localized form of [`language_label`] for the screen.
+pub fn language_label_localized(language: ScreenLanguage) -> String {
+    match language {
+        ScreenLanguage::Chinese => t!("screen.language.chinese").into_owned(),
+        ScreenLanguage::English => t!("screen.language.english").into_owned(),
+        ScreenLanguage::Japanese => t!("screen.language.japanese").into_owned(),
+    }
+}
+
 /// Local wall clock, `localtime_r` over the system clock. The `0x28` frame
 /// carries year/month/day/hour/minute/second directly.
 pub fn local_clock() -> Result<sonix_codec::feature_settings::Clock, String> {
     let seconds = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_err(|error| format!("relógio do sistema antes de 1970: {error}"))?
+        .map_err(|error| {
+            t!(
+                "screen.clock.before_1970",
+                error = error.to_string()
+            )
+            .into_owned()
+        })?
         .as_secs() as libc::time_t;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     let ok = unsafe { libc::localtime_r(&seconds, &mut tm) };
     if ok.is_null() {
-        return Err("não consegui converter o relógio do sistema para hora local".to_string());
+        return Err(t!("screen.clock.local_convert_failed").into_owned());
     }
     sonix_codec::feature_settings::Clock::new(
         (tm.tm_year + 1900) as u16,
@@ -1646,9 +1865,12 @@ pub fn plan_for_simple(
         SimpleCommand::Language(language) => language_packet(*language),
         SimpleCommand::Brightness(level) => {
             if *level > MAX_BRIGHTNESS {
-                return Err(format!(
-                    "brilho {level} fora de 0..={MAX_BRIGHTNESS}; nada foi enviado"
-                ));
+                return Err(t!(
+                    "screen.simple.brightness_out_of_range",
+                    level = level,
+                    max = MAX_BRIGHTNESS
+                )
+                .into_owned());
             }
             brightness_packet(*level).map_err(|error| error.to_string())?
         }
@@ -1668,10 +1890,10 @@ pub fn plan_for_simple(
         total_pages: 1,
         delay_ms: 0,
         page_gap_ms: PAGE_GAP_MS,
-        origin: "comando de um frame".to_string(),
+        origin: t!("screen.simple.origin_one_frame").into_owned(),
         packets: Arc::new(vec![packet]),
         first: vec![Sample {
-            label: "frame único".to_string(),
+            label: t!("screen.simple.sample_one_frame").into_owned(),
             hex: hex.clone(),
         }],
         // Um único frame já aparece em `first`; repeti-lo em `last` só
@@ -1724,13 +1946,14 @@ fn assemble(
 fn samples(packets: &[[u8; REPORT_LEN]], pages_per_frame: usize) -> (Vec<Sample>, Vec<Sample>) {
     let label = |index: usize| {
         if pages_per_frame <= 1 {
-            format!("página {index}")
+            t!("screen.sample.page_label", index = index).into_owned()
         } else {
-            format!(
-                "quadro {} · página {}",
-                index / pages_per_frame,
-                index % pages_per_frame
+            t!(
+                "screen.sample.frame_page_label",
+                frame = index / pages_per_frame,
+                page = index % pages_per_frame
             )
+            .into_owned()
         }
     };
     let mut first = Vec::new();
@@ -1904,13 +2127,22 @@ pub fn run_plan_with(
     let ack = if plan.kind == ScreenKind::Clear {
         match sink.recv() {
             Ok(reply) => match ClearAck::parse(&reply) {
-                Ok(()) => Some("AC AA AA 55 55 — limpeza confirmada pelo painel".to_string()),
-                Err(_) => Some(format!(
-                    "resposta {} em vez de AC AA AA 55 55 — limpeza não confirmada",
-                    hex(&reply[..5.min(reply.len())])
-                )),
+                Ok(()) => Some(t!("screen.ack.clear_ok").into_owned()),
+                Err(_) => Some(
+                    t!(
+                        "screen.ack.clear_bad_reply",
+                        reply = hex(&reply[..5.min(reply.len())])
+                    )
+                    .into_owned(),
+                ),
             },
-            Err(error) => Some(format!("sem resposta ({error}) — limpeza não confirmada")),
+            Err(error) => Some(
+                t!(
+                    "screen.ack.clear_no_reply",
+                    error = error.to_string()
+                )
+                .into_owned(),
+            ),
         }
     } else {
         None
@@ -1936,7 +2168,14 @@ fn read_screen_byte(
     sink.send(&packet)?;
     let reply = sink.recv()?;
     sonix_codec::screen::decode_screen_reply(&reply, &packet)
-        .map_err(|error| format!("leitura 0x{:02X}: {error}", packet[0]))
+        .map_err(|error| {
+            t!(
+                "screen.read.byte_failed",
+                opcode = format!("{:02X}", packet[0]),
+                error = error.to_string()
+            )
+            .into_owned()
+        })
 }
 
 /// Read the panel language (`0xA7`). Read-only.
@@ -1947,7 +2186,13 @@ pub fn read_screen_language(vendor_id: u16, product_id: u16) -> Result<ScreenLan
         sonix_codec::screen::language_query_packet(),
     )?;
     ScreenLanguage::from_code(reply)
-        .map_err(|error| format!("idioma devolvido pela tela: {error}"))
+        .map_err(|error| {
+            t!(
+                "screen.read.language_failed",
+                error = error.to_string()
+            )
+            .into_owned()
+        })
 }
 
 /// Read the panel brightness (`0xAE`), 0..=100. Read-only.
@@ -1958,9 +2203,12 @@ pub fn read_screen_brightness(vendor_id: u16, product_id: u16) -> Result<u8, Str
         sonix_codec::screen::brightness_query_packet(),
     )?;
     if level > MAX_BRIGHTNESS {
-        return Err(format!(
-            "brilho devolvido pela tela: {level} fora de 0..={MAX_BRIGHTNESS}"
-        ));
+        return Err(t!(
+            "screen.read.brightness_failed",
+            level = level,
+            max = MAX_BRIGHTNESS
+        )
+        .into_owned());
     }
     Ok(level)
 }
@@ -1970,35 +2218,46 @@ pub fn read_screen_brightness(vendor_id: u16, product_id: u16) -> Result<u8, Str
 /// `epomaker screen … --plan`.
 pub fn plan_lines(plan: &ScreenPlan) -> Vec<String> {
     let mut out = vec![
-        format!("plano: {}", plan.headline),
-        format!(
-            "  painel          : {}x{}",
-            plan.panel.width, plan.panel.height
-        ),
-        format!("  formato         : {}", plan.format_label()),
-        format!("  origem          : {}", plan.origin),
-        format!(
-            "  quadros         : {} ({} páginas por quadro, delay {} ms)",
-            plan.frames, plan.pages_per_frame, plan.delay_ms
-        ),
-        format!("  páginas         : {}", plan.total_pages),
+        t!("screen.plan_line.headline", headline = plan.headline.clone()).into_owned(),
+        t!(
+            "screen.plan_line.panel",
+            width = plan.panel.width,
+            height = plan.panel.height
+        )
+        .into_owned(),
+        t!(
+            "screen.plan_line.format",
+            format = format_label_localized(plan.format)
+        )
+        .into_owned(),
+        t!("screen.plan_line.origin", origin = plan.origin.clone()).into_owned(),
+        t!(
+            "screen.plan_line.frames",
+            frames = plan.frames,
+            pages_per_frame = plan.pages_per_frame,
+            delay = plan.delay_ms
+        )
+        .into_owned(),
+        t!("screen.plan_line.pages", total = plan.total_pages).into_owned(),
     ];
     for sample in &plan.first {
         out.push(format!("  {:<22}: {}", sample.label, sample.hex));
     }
     if plan.total_pages > plan.first.len() + plan.last.len() {
-        out.push(format!(
-            "  … {} páginas no meio …",
-            plan.total_pages - plan.first.len() - plan.last.len()
-        ));
+        out.push(
+            t!(
+                "screen.plan_line.middle_pages",
+                count = plan.total_pages - plan.first.len() - plan.last.len()
+            )
+            .into_owned(),
+        );
     }
     for sample in &plan.last {
         out.push(format!("  {:<22}: {}", sample.label, sample.hex));
     }
-    out.push(format!(
-        "  cadência        : {} ms entre páginas, sem leitura antes da escrita",
-        plan.page_gap_ms
-    ));
+    out.push(
+        t!("screen.plan_line.cadence", gap = plan.page_gap_ms).into_owned(),
+    );
     out
 }
 

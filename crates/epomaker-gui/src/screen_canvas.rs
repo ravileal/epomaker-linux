@@ -22,6 +22,8 @@
 
 use std::path::Path;
 
+use rust_i18n::t;
+
 use crate::prancheta_import::{ImportRefusal, ImportedFrame};
 use crate::screen::{self, PixelFormat, ScreenPanel, ScreenPlan};
 
@@ -89,6 +91,15 @@ impl Tool {
             Tool::Bucket => "Balde",
         }
     }
+
+    /// Localized form of [`Tool::label`] for the screen.
+    pub fn label_localized(self) -> String {
+        match self {
+            Tool::Brush => t!("screen.tool.brush").into_owned(),
+            Tool::Eraser => t!("screen.tool.eraser").into_owned(),
+            Tool::Bucket => t!("screen.tool.bucket").into_owned(),
+        }
+    }
 }
 
 /// Por que a prancheta não pôde ser criada.
@@ -107,17 +118,28 @@ impl std::fmt::Display for CanvasError {
         match self {
             CanvasError::UnknownResolution => write!(
                 formatter,
-                "a placa não publica resolução de tela: a prancheta não desenha em cima de \
-                 uma geometria inventada"
+                "{}",
+                t!("screen.canvas_error.unknown_resolution")
             ),
             CanvasError::Resolution { width, height } => write!(
                 formatter,
-                "{width}×{height} não é uma resolução de tela válida (limite de {MAX_SIDE} por \
-                 lado e {MAX_PIXELS} pixels)"
+                "{}",
+                t!(
+                    "screen.canvas_error.resolution_invalid",
+                    width = width,
+                    height = height,
+                    max_side = MAX_SIDE,
+                    max_pixels = MAX_PIXELS
+                )
             ),
             CanvasError::Frames { frames, max } => write!(
                 formatter,
-                "o painel declara {frames} quadro(s); a prancheta guarda até {max}"
+                "{}",
+                t!(
+                    "screen.canvas_error.frames_declared",
+                    frames = frames,
+                    max = max
+                )
             ),
         }
     }
@@ -209,13 +231,19 @@ impl std::fmt::Display for AutoFrameError {
         match self {
             AutoFrameError::NeedsTwoFrames => write!(
                 formatter,
-                "precisa de pelo menos dois quadros: selecione um quadro com um seguinte ou \
-                 desenhe o quadro final"
+                "{}",
+                t!("screen.auto_frame.needs_two")
             ),
             AutoFrameError::Full => {
-                write!(formatter, "a prancheta já tem o teto de {MAX_FRAMES} quadros")
+                write!(
+                    formatter,
+                    "{}",
+                    t!("screen.auto_frame.full", max = MAX_FRAMES)
+                )
             }
-            AutoFrameError::ZeroRequested => write!(formatter, "peça ao menos um quadro"),
+            AutoFrameError::ZeroRequested => {
+                write!(formatter, "{}", t!("screen.auto_frame.zero_requested"))
+            }
         }
     }
 }
@@ -276,17 +304,27 @@ impl PreviewInfo {
     pub fn label(&self, index: usize, total: usize, delay_ms: u8) -> String {
         let mut parts = Vec::new();
         if self.show_count {
-            parts.push(format!("quadro {} de {}", index + 1, total.max(1)));
+            parts.push(
+                t!(
+                    "screen.preview.frame_of",
+                    index = index + 1,
+                    total = total.max(1)
+                )
+                .into_owned(),
+            );
         }
         if self.show_rate {
-            parts.push(format!(
-                "{:.1} fps · {} ms",
-                screen::fps_from_delay(delay_ms),
-                delay_ms
-            ));
+            parts.push(
+                t!(
+                    "screen.preview.rate_line",
+                    fps = format!("{:.1}", screen::fps_from_delay(delay_ms)),
+                    delay = delay_ms
+                )
+                .into_owned(),
+            );
         }
         if parts.is_empty() {
-            "prévia".to_string()
+            t!("screen.preview.word").into_owned()
         } else {
             parts.join(" · ")
         }
@@ -318,6 +356,14 @@ impl CanvasLayer {
         }
     }
 
+    /// Localized form of [`CanvasLayer::label`] for the screen.
+    pub fn label_localized(self) -> String {
+        match self {
+            CanvasLayer::Static => t!("screen.canvas_layer.static_label").into_owned(),
+            CanvasLayer::Dynamic => t!("screen.canvas_layer.dynamic_label").into_owned(),
+        }
+    }
+
     pub fn vendor_label(self) -> &'static str {
         match self {
             CanvasLayer::Static => "静态图层",
@@ -333,6 +379,14 @@ impl CanvasLayer {
             CanvasLayer::Dynamic => {
                 "a sequência inteira, com o atraso de cada quadro; exige ao menos dois quadros"
             }
+        }
+    }
+
+    /// Localized form of [`CanvasLayer::hint`] for the screen.
+    pub fn hint_localized(self) -> String {
+        match self {
+            CanvasLayer::Static => t!("screen.canvas_layer.static_hint").into_owned(),
+            CanvasLayer::Dynamic => t!("screen.canvas_layer.dynamic_hint").into_owned(),
         }
     }
 }
@@ -353,9 +407,11 @@ impl std::fmt::Display for LayerError {
         match self {
             LayerError::NoFrames { layer } => write!(
                 formatter,
-                "camada {} sem dados de quadro: a obra está vazia (apague/limpe todos os \
-                 quadros) e a prancheta não inventa um quadro para preencher",
-                layer.label()
+                "{}",
+                t!(
+                    "screen.layer_error.no_frames",
+                    layer = layer.label_localized()
+                )
             ),
         }
     }
@@ -418,22 +474,127 @@ impl std::fmt::Display for ScreenImportError {
             ScreenImportError::Refused(refusal) => write!(formatter, "{refusal}"),
             ScreenImportError::Frames { frames, max } => write!(
                 formatter,
-                "o arquivo tem {frames} quadro(s); a prancheta aceita até {max}"
+                "{}",
+                t!("prancheta.refusal.frames", frames = frames, max = max)
             ),
-            ScreenImportError::Empty => write!(formatter, "arquivo sem quadro para importar"),
+            ScreenImportError::Empty => {
+                write!(formatter, "{}", t!("screen.import_error.empty"))
+            }
             ScreenImportError::Name { chars, max } => write!(
                 formatter,
-                "nome da obra com {chars} caractere(s); o limite é {max}"
+                "{}",
+                t!(
+                    "screen.import_error.name_too_long",
+                    chars = chars,
+                    max = max
+                )
             ),
             ScreenImportError::Index { index, frames } => write!(
                 formatter,
-                "quadro {index} fora da faixa: esta obra tem {frames} quadro(s)"
+                "{}",
+                t!(
+                    "screen.import_error.index_out_of_range",
+                    index = index,
+                    frames = frames
+                )
             ),
         }
     }
 }
 
 impl std::error::Error for ScreenImportError {}
+
+/// Why a PNG export was refused, without painting or writing anything else.
+///
+/// Typed so the screen can tell "already exists" (arm the overwrite gesture)
+/// from the other refusals without matching on the localized display text:
+/// the arm/confirm flow must work in every locale.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExportPngError {
+    /// The path does not carry a `.png` extension.
+    NotPng(std::path::PathBuf),
+    /// The path exists and `overwrite` was not armed.
+    AlreadyExists(std::path::PathBuf),
+    /// No frame at this 1-based index.
+    FrameMissing(usize),
+    /// The frame buffer does not match the panel size.
+    InconsistentSize,
+    /// The image encoder refused the destination (preformatted `path: error`).
+    Io(String),
+    /// A multi-frame export stopped here; `written` frames already went out.
+    Partial {
+        frame: usize,
+        written: usize,
+        source: Box<ExportPngError>,
+    },
+    /// There is no sketch to export from.
+    NoCanvas,
+}
+
+impl ExportPngError {
+    /// `true` when the refusal is the overwrite guard, directly or wrapped as
+    /// the frame where a multi-frame export stopped.
+    pub fn is_already_exists(&self) -> bool {
+        match self {
+            ExportPngError::AlreadyExists(_) => true,
+            ExportPngError::Partial { source, .. } => source.is_already_exists(),
+            _ => false,
+        }
+    }
+}
+
+impl std::fmt::Display for ExportPngError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ExportPngError::NotPng(path) => write!(
+                formatter,
+                "{}",
+                t!(
+                    "screen.export.not_png",
+                    path = path.display().to_string()
+                )
+            ),
+            ExportPngError::AlreadyExists(path) => write!(
+                formatter,
+                "{}",
+                t!(
+                    "screen.export.already_exists",
+                    path = path.display().to_string()
+                )
+            ),
+            ExportPngError::FrameMissing(frame) => write!(
+                formatter,
+                "{}",
+                t!("screen.export.frame_missing", frame = frame)
+            ),
+            ExportPngError::InconsistentSize => {
+                write!(formatter, "{}", t!("screen.export.inconsistent_size"))
+            }
+            ExportPngError::Io(message) => {
+                write!(formatter, "{}", t!("screen.export.io_failed", error = message))
+            }
+            ExportPngError::Partial {
+                frame,
+                written,
+                source,
+            } => write!(
+                formatter,
+                "{}",
+                t!(
+                    "screen.export.partial",
+                    frame = frame,
+                    error = source.to_string(),
+                    written = written
+                )
+            ),
+            ExportPngError::NoCanvas => {
+                write!(formatter, "{}", t!("screen.canvas.not_created"))
+            }
+        }
+    }
+}
+
+impl std::error::Error for ExportPngError {}
 
 /// Valida o nome de uma obra de tela pelo mesmo limite do `screen_artlib`
 /// (48 caracteres, sem linha em branco). Nome vazio também é recusado aqui:
@@ -952,41 +1113,42 @@ impl ScreenCanvas {
     /// não é o que o botão promete, e `save` adivinharia pela extensão. Um
     /// arquivo existente só é sobrescrito com `overwrite` — a exportação não
     /// apaga trabalho anterior sem o segundo gesto do operador.
-    pub fn export_png(&self, path: &Path, overwrite: bool) -> Result<(), String> {
+    pub fn export_png(&self, path: &Path, overwrite: bool) -> Result<(), ExportPngError> {
         self.export_png_frame(self.selected(), path, overwrite)
     }
 
     /// Write one frame by index; [`ScreenCanvas::export_png`] is the selected
     /// frame's shorthand.
-    fn export_png_frame(&self, index: usize, path: &Path, overwrite: bool) -> Result<(), String> {
+    fn export_png_frame(
+        &self,
+        index: usize,
+        path: &Path,
+        overwrite: bool,
+    ) -> Result<(), ExportPngError> {
         let png = path
             .extension()
             .and_then(|extension| extension.to_str())
             .map(|extension| extension.eq_ignore_ascii_case("png"))
             .unwrap_or(false);
         if !png {
-            return Err(format!(
-                "{}: a exportação é PNG; use uma extensão .png",
-                path.display()
-            ));
+            return Err(ExportPngError::NotPng(path.to_path_buf()));
         }
         if path.exists() && !overwrite {
-            return Err(format!(
-                "{}: já existe; confirme para sobrescrever (a prancheta não sobrescreve sozinha)",
-                path.display()
-            ));
+            return Err(ExportPngError::AlreadyExists(path.to_path_buf()));
         }
         let frame = self
             .frames
             .get(index)
-            .ok_or_else(|| format!("quadro {} não existe; nada foi gravado", index + 1))?;
+            .ok_or(ExportPngError::FrameMissing(index + 1))?;
         let width = u32::from(self.width);
         let height = u32::from(self.height);
         let buffer = image::RgbImage::from_raw(width, height, frame.pixels.clone())
-            .ok_or_else(|| "quadro com tamanho inconsistente; nada foi gravado".to_string())?;
+            .ok_or(ExportPngError::InconsistentSize)?;
         buffer
             .save_with_format(path, image::ImageFormat::Png)
-            .map_err(|error| format!("{}: {error}", path.display()))
+            .map_err(|error| {
+                ExportPngError::Io(format!("{}: {error}", path.display()))
+            })
     }
 
     /// Exporta todos os quadros como `prefixo-01.png`, `prefixo-02.png`…
@@ -999,17 +1161,17 @@ impl ScreenCanvas {
         dir: &Path,
         prefix: &str,
         overwrite: bool,
-    ) -> Result<Vec<std::path::PathBuf>, String> {
+    ) -> Result<Vec<std::path::PathBuf>, ExportPngError> {
         let prefix = export_file_stem(prefix);
         let mut written = Vec::with_capacity(self.frames.len());
         for index in 0..self.frames.len() {
             let path = dir.join(format!("{prefix}-{:02}.png", index + 1));
             if let Err(error) = self.export_png_frame(index, &path, overwrite) {
-                return Err(format!(
-                    "quadro {}: {error} (já gravados: {})",
-                    index + 1,
-                    written.len()
-                ));
+                return Err(ExportPngError::Partial {
+                    frame: index + 1,
+                    written: written.len(),
+                    source: Box::new(error),
+                });
             }
             written.push(path);
         }
@@ -1033,33 +1195,39 @@ impl ScreenCanvas {
     /// qualquer quadro: contagem, tamanho dos pixels e atraso.
     pub fn restore(&mut self, snapshot: &CanvasSnapshot) -> Result<(), String> {
         if snapshot.frames.is_empty() {
-            return Err("obra sem quadro nenhum: nada foi carregado".to_string());
+            return Err(t!("screen.canvas_restore.no_frames").into_owned());
         }
         if snapshot.frames.len() > self.max_frames {
-            return Err(format!(
-                "{} quadros: a prancheta guarda no máximo {}; nada foi carregado",
-                snapshot.frames.len(),
-                self.max_frames
-            ));
+            return Err(t!(
+                "screen.canvas_restore.too_many_frames",
+                count = snapshot.frames.len(),
+                max = self.max_frames
+            )
+            .into_owned());
         }
         let expected = usize::from(self.width) * usize::from(self.height) * 3;
         let mut frames = Vec::with_capacity(snapshot.frames.len());
         for (index, frame) in snapshot.frames.iter().enumerate() {
             if frame.pixels.len() != expected {
-                return Err(format!(
-                    "quadro {index}: {} B de RGB, esperado {expected} ({}×{}×3); nada foi \
-                     carregado",
-                    frame.pixels.len(),
-                    self.width,
-                    self.height
-                ));
+                return Err(t!(
+                    "screen.canvas_restore.frame_rgb_size",
+                    index = index,
+                    bytes = frame.pixels.len(),
+                    expected = expected,
+                    width = self.width,
+                    height = self.height
+                )
+                .into_owned());
             }
             if frame.delay_ms < MIN_DELAY_MS || frame.delay_ms > MAX_DELAY_MS {
-                return Err(format!(
-                    "quadro {index}: atraso {} ms fora de {MIN_DELAY_MS}..={MAX_DELAY_MS}; \
-                     nada foi carregado",
-                    frame.delay_ms
-                ));
+                return Err(t!(
+                    "screen.canvas_restore.frame_delay_out_of_range",
+                    index = index,
+                    delay = frame.delay_ms,
+                    min = MIN_DELAY_MS,
+                    max = MAX_DELAY_MS
+                )
+                .into_owned());
             }
             frames.push(CanvasFrame {
                 pixels: frame.pixels.clone(),
@@ -1158,7 +1326,11 @@ impl ScreenCanvas {
             model,
             format,
             dry_run,
-            format!("prancheta da tela · {} quadro(s)", self.frames.len()),
+            t!(
+                "screen.canvas_plan.origin_frames",
+                count = self.frames.len()
+            )
+            .into_owned(),
         )
     }
 
@@ -1187,27 +1359,29 @@ impl ScreenCanvas {
             model,
             format,
             dry_run,
-            format!(
-                "prancheta da tela · camada {} · {}×{}",
-                layer.label(),
-                self.width,
-                self.height
-            ),
+            t!(
+                "screen.canvas_plan.origin_layer",
+                layer = layer.label_localized(),
+                width = self.width,
+                height = self.height
+            )
+            .into_owned(),
         )
     }
 
     /// Geometria do painel contra a da prancheta; recusa antes de montar byte.
     fn checked_panel(&self, panel: Option<ScreenPanel>) -> Result<ScreenPanel, String> {
-        let panel = panel.ok_or_else(|| {
-            "a placa detectada não publica tela: nenhum plano foi montado e nenhuma geometria \
-             foi inventada"
-                .to_string()
-        })?;
+        let panel = panel
+            .ok_or_else(|| t!("screen.canvas_plan.no_panel").into_owned())?;
         if panel.width != self.width || panel.height != self.height {
-            return Err(format!(
-                "a prancheta é {}×{} e o painel desta placa é {}×{}; nada foi montado",
-                self.width, self.height, panel.width, panel.height
-            ));
+            return Err(t!(
+                "screen.canvas_plan.geometry_mismatch",
+                width = self.width,
+                height = self.height,
+                panel_width = panel.width,
+                panel_height = panel.height
+            )
+            .into_owned());
         }
         Ok(panel)
     }
@@ -1758,7 +1932,7 @@ mod tests {
         // Extensão errada não vira PNG disfarçado.
         let bmp = dir.join("quadro.bmp");
         let error = canvas.export_png(&bmp, false).expect_err("só .png");
-        assert!(error.contains(".png"), "{error}");
+        assert!(error.to_string().contains(".png"), "{error}");
         assert!(!bmp.exists());
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -1771,7 +1945,8 @@ mod tests {
         let path = dir.join("obra.png");
         canvas.export_png(&path, false).expect("primeira gravação");
         let error = canvas.export_png(&path, false).expect_err("não sobrescreve");
-        assert!(error.contains("já existe"), "{error}");
+        assert!(error.is_already_exists(), "{error}");
+        assert!(error.to_string().contains("já existe"), "{error}");
         // O conteúdo antigo continua lá até o operador confirmar.
         canvas.paint(0, 0, [9, 9, 9]);
         canvas.export_png(&path, true).expect("sobrescrita confirmada");
@@ -1796,7 +1971,9 @@ mod tests {
         let error = canvas
             .export_frames_png(&dir, "minha obra!", false)
             .expect_err("arquivos já existem");
-        assert!(error.contains("já existe") && error.contains("já gravados: 0"), "{error}");
+        assert!(error.is_already_exists(), "{error}");
+        let text = error.to_string();
+        assert!(text.contains("já existe") && text.contains("já gravados: 0"), "{text}");
         // Nome vazio tem um prefixo previsível em vez de começar por `.`.
         assert_eq!(export_file_stem("  ***  "), "prancheta");
         assert_eq!(export_file_stem("A_B-1"), "A_B-1");
