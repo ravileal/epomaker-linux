@@ -10,6 +10,8 @@ use egui::{Align2, FontId, Sense, Ui, Vec2};
 
 use crate::theme::Theme;
 
+use rust_i18n::t;
+
 /// One cell of the page strip: a number (1-based) or an elision.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PageSlot {
@@ -154,7 +156,7 @@ pub fn pager_row(ui: &mut Ui, theme: &Theme, id: &str, pager: &mut Pager) -> boo
         ui.spacing_mut().item_spacing.x = 4.0;
         if ui
             .add_enabled(pager.human_page() > 1, egui::Button::new("‹"))
-            .on_hover_text("página anterior")
+            .on_hover_text(t!("canvas.pager.prev_hover").into_owned())
             .clicked()
         {
             changed |= pager.prev();
@@ -192,20 +194,20 @@ pub fn pager_row(ui: &mut Ui, theme: &Theme, id: &str, pager: &mut Pager) -> boo
                             pager.set_human(pager.human_page().saturating_sub(3))
                         };
                     }
-                    response.on_hover_text("salta três páginas");
+                    response.on_hover_text(t!("canvas.pager.gap_hover").into_owned());
                 }
             }
         }
         if ui
             .add_enabled(pager.human_page() < pager.pages(), egui::Button::new("›"))
-            .on_hover_text("próxima página")
+            .on_hover_text(t!("canvas.pager.next_hover").into_owned())
             .clicked()
         {
             changed |= pager.next();
         }
         ui.add_space(6.0);
         ui.label(
-            egui::RichText::new("página")
+            egui::RichText::new(t!("canvas.pager.page_label").into_owned())
                 .size(theme.type_scale.micro)
                 .color(p.text_muted),
         );
@@ -220,7 +222,14 @@ pub fn pager_row(ui: &mut Ui, theme: &Theme, id: &str, pager: &mut Pager) -> boo
             pager.input.clear();
         }
         ui.label(
-            egui::RichText::new(format!("de {} · {} linha(s)", pager.pages(), pager.total()))
+            egui::RichText::new(
+                t!(
+                    "canvas.pager.of_total",
+                    pages = pager.pages(),
+                    total = pager.total()
+                )
+                .into_owned(),
+            )
                 .size(theme.type_scale.micro)
                 .color(p.text_muted),
         );

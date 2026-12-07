@@ -17,6 +17,8 @@
 
 use crate::theme::Theme;
 
+use rust_i18n::t;
+
 /// One of the three words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Level {
@@ -35,6 +37,15 @@ impl Level {
             Level::High => "Alta",
         }
     }
+
+    /// [`Level::label`] in the current locale.
+    pub fn label_localized(self) -> String {
+        match self {
+            Level::Low => t!("qualitative.level.low").into_owned(),
+            Level::Medium => t!("qualitative.level.medium").into_owned(),
+            Level::High => t!("qualitative.level.high").into_owned(),
+        }
+    }
 }
 
 /// The line that always accompanies the buttons. It says what the words are
@@ -42,6 +53,36 @@ impl Level {
 pub const NOTE: &str =
     "atalho para os mesmos níveis numéricos do controle ao lado; não é uma tabela do fornecedor \
      nem cria valor novo";
+
+/// [`NOTE`] in the current locale; the constant stays canonical for the tests.
+pub fn note_localized() -> String {
+    t!("qualitative.note").into_owned()
+}
+
+/// The control name in the current locale, for the shortcut hover. The
+/// canonical [`Scale::knob`] text stays in the scale; units that are symbols
+/// (`ms`, `Hz`) pass through untouched.
+fn knob_localized(knob: &str) -> String {
+    match knob {
+        "perfil" => t!("qualitative.knob.profile").into_owned(),
+        "debounce" => t!("qualitative.knob.debounce").into_owned(),
+        "report rate" => t!("qualitative.knob.report_rate").into_owned(),
+        "RT" => t!("qualitative.knob.rt").into_owned(),
+        "háptico" => t!("qualitative.knob.haptic").into_owned(),
+        "brilho" => t!("qualitative.knob.brightness").into_owned(),
+        "velocidade" => t!("qualitative.knob.speed").into_owned(),
+        other => other.to_string(),
+    }
+}
+
+/// The unit in the current locale, for the shortcut hover.
+fn unit_localized(unit: &str) -> String {
+    match unit {
+        "perfil" => t!("qualitative.unit.profile").into_owned(),
+        "nível" => t!("qualitative.unit.level").into_owned(),
+        other => other.to_string(),
+    }
+}
 
 /// One word plus the real value it selects.
 #[derive(Clone, Debug, PartialEq)]
@@ -104,7 +145,7 @@ pub fn profile_scale_for(total: u8) -> Scale<u8> {
             (Level::Medium, middle),
             (Level::High, last),
         ],
-        |value| format!("perfil {}", value + 1),
+        |value| t!("qualitative.point.profile", value = value + 1).into_owned(),
     )
 }
 
@@ -178,7 +219,7 @@ pub fn rt_level_scale() -> Scale<u8> {
         "RT",
         "nível",
         [(Level::Low, 1u8), (Level::Medium, 3), (Level::High, 5)],
-        |value| format!("nível {value}"),
+        |value| t!("qualitative.point.level", value = value).into_owned(),
     )
 }
 
@@ -189,7 +230,7 @@ pub fn haptic_scale() -> Scale<u8> {
         "háptico",
         "nível",
         [(Level::Low, 1u8), (Level::Medium, 3), (Level::High, 5)],
-        |value| format!("nível {value}"),
+        |value| t!("qualitative.point.level", value = value).into_owned(),
     )
 }
 
@@ -201,7 +242,7 @@ pub fn brightness_scale() -> Scale<u8> {
         "brilho",
         "nível",
         [(Level::Low, 0u8), (Level::Medium, 2), (Level::High, 4)],
-        |value| format!("nível {value}"),
+        |value| t!("qualitative.point.level", value = value).into_owned(),
     )
 }
 
@@ -212,7 +253,7 @@ pub fn speed_scale() -> Scale<u8> {
         "velocidade",
         "nível",
         [(Level::Low, 0u8), (Level::Medium, 2), (Level::High, 4)],
-        |value| format!("nível {value}"),
+        |value| t!("qualitative.point.level", value = value).into_owned(),
     )
 }
 
@@ -257,13 +298,18 @@ pub fn buttons<V: Copy + PartialEq>(ui: &mut egui::Ui, scale: &Scale<V>, current
     ui.horizontal_wrapped(|ui| {
         for point in &scale.points {
             let selected = active == Some(point.level);
-            let label = format!("{} · {}", point.level.label(), point.text);
+            let label = format!("{} · {}", point.level.label_localized(), point.text);
             if ui
                 .selectable_label(selected, egui::RichText::new(label).small())
-                .on_hover_text(format!(
-                    "{}: atalho para {} {}, o mesmo valor do controle numérico",
-                    scale.knob, point.text, scale.unit
-                ))
+                .on_hover_text(
+                    t!(
+                        "qualitative.hover",
+                        knob = knob_localized(scale.knob),
+                        text = point.text.as_str(),
+                        unit = unit_localized(scale.unit)
+                    )
+                    .into_owned(),
+                )
                 .clicked()
             {
                 picked = Some(point.value);
@@ -276,7 +322,7 @@ pub fn buttons<V: Copy + PartialEq>(ui: &mut egui::Ui, scale: &Scale<V>, current
 /// The shortcut explanation, printed once under the group of buttons.
 pub fn note(ui: &mut egui::Ui, theme: &Theme) {
     ui.label(
-        egui::RichText::new(NOTE)
+        egui::RichText::new(note_localized())
             .size(theme.type_scale.micro)
             .color(theme.palette.text_muted),
     );

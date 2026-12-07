@@ -21,6 +21,8 @@ use crate::macros::MacroIo;
 use crate::mouse::MouseIo;
 use crate::settings::SettingIo;
 
+use rust_i18n::t;
+
 /// A value that did not read back: the four bytes of a slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SlotMismatch {
@@ -167,39 +169,44 @@ pub fn run<Io: ?Sized, F: WriteFlow<Io>>(flow: &F, io: &mut Io) -> Flow<F::Befor
 /// quietly open the device.
 pub struct NullIo;
 
+/// The refusal every NullIo call returns: a dry-run that touched the device.
+fn dry_run_refusal() -> String {
+    t!("writeflow.dry_run_no_device").into_owned()
+}
+
 impl SlotIo for NullIo {
     fn send(&mut self, _frame: &[u8; REPORT_LEN]) -> Result<(), String> {
-        Err("dry-run não abre o dispositivo".to_string())
+        Err(dry_run_refusal())
     }
     fn read_back(&mut self, _profile: u8, _slot: u8) -> Result<[u8; 4], String> {
-        Err("dry-run não abre o dispositivo".to_string())
+        Err(dry_run_refusal())
     }
 }
 
 impl MacroIo for NullIo {
     fn send_frame(&mut self, _frame: &[u8; REPORT_LEN]) -> Result<(), String> {
-        Err("dry-run não abre o dispositivo".to_string())
+        Err(dry_run_refusal())
     }
     fn read_slot(&mut self, _slot: u8) -> Result<Vec<u8>, String> {
-        Err("dry-run não abre o dispositivo".to_string())
+        Err(dry_run_refusal())
     }
 }
 
 impl MouseIo for NullIo {
     fn read(&mut self, _request: &[u8; REPORT_LEN]) -> Result<[u8; REPORT_LEN], String> {
-        Err("dry-run não abre o dispositivo".to_string())
+        Err(dry_run_refusal())
     }
     fn write(&mut self, _frame: &[u8; REPORT_LEN]) -> Result<(), String> {
-        Err("dry-run não abre o dispositivo".to_string())
+        Err(dry_run_refusal())
     }
 }
 
 impl SettingIo for NullIo {
     fn read(&mut self, _request: &[u8; REPORT_LEN]) -> Result<[u8; REPORT_LEN], String> {
-        Err("dry-run não abre o dispositivo".to_string())
+        Err(dry_run_refusal())
     }
     fn write(&mut self, _frame: &[u8; REPORT_LEN]) -> Result<(), String> {
-        Err("dry-run não abre o dispositivo".to_string())
+        Err(dry_run_refusal())
     }
 }
 
@@ -209,28 +216,28 @@ impl crate::magnetic_page::MagneticIo for NullIo {
         _field: royuan_codec::magnetic::MagneticField,
         _page: u8,
     ) -> Result<[u8; REPORT_LEN], String> {
-        Err("dry-run não abre o dispositivo".to_string())
+        Err(dry_run_refusal())
     }
     fn send(&mut self, _frame: &[u8; REPORT_LEN]) -> Result<(), String> {
-        Err("dry-run não abre o dispositivo".to_string())
+        Err(dry_run_refusal())
     }
 }
 
 impl crate::recoil_page::RecoilIo for NullIo {
     fn read_page(&mut self, _gun: u8, _page: u8) -> Result<[u8; REPORT_LEN], String> {
-        Err("dry-run não abre o dispositivo".to_string())
+        Err(dry_run_refusal())
     }
     fn write_page(&mut self, _frame: &[u8; REPORT_LEN]) -> Result<(), String> {
-        Err("dry-run não abre o dispositivo".to_string())
+        Err(dry_run_refusal())
     }
     fn read_buttons(
         &mut self,
         _profile: u8,
     ) -> Result<[ch585_codec::buttons::ButtonFunction; crate::remap_page::BUTTONS], String> {
-        Err("dry-run não abre o dispositivo".to_string())
+        Err(dry_run_refusal())
     }
     fn write_button(&mut self, _frame: &[u8; REPORT_LEN]) -> Result<(), String> {
-        Err("dry-run não abre o dispositivo".to_string())
+        Err(dry_run_refusal())
     }
 }
 

@@ -10,6 +10,8 @@ use epomaker_hid::discovery::Interface;
 use epomaker_hid::{VENDOR_USAGE, VENDOR_USAGE_PAGE};
 use epomaker_registry::{Confidence, Family, Registry};
 
+use rust_i18n::t;
+
 /// What the catalogue says about a mouse: the sensor and the ceilings it
 /// declares. Only present for the CH585 mouse lineage, so the UI can hide the
 /// mouse tab for every keyboard instead of guessing from the product name.
@@ -152,6 +154,16 @@ impl BoardInfo {
             })
     }
 
+    /// [`BoardInfo::screen_geometry`] in the current locale.
+    pub fn screen_geometry_localized(&self) -> Option<String> {
+        self.screen
+            .as_ref()
+            .map(|screen| match (screen.width, screen.height) {
+                (Some(width), Some(height)) => format!("{width}x{height} ({})", screen.kind),
+                _ => t!("device.screen_no_geometry", kind = screen.kind).into_owned(),
+            })
+    }
+
     pub fn summary(&self) -> String {
         format!(
             "{} — {} ({}) — {} interface(s)",
@@ -160,6 +172,18 @@ impl BoardInfo {
             self.family,
             self.interfaces
         )
+    }
+
+    /// [`BoardInfo::summary`] in the current locale.
+    pub fn summary_localized(&self) -> String {
+        t!(
+            "device.summary",
+            usb = self.usb(),
+            model = self.model.as_str(),
+            family = self.family.as_str(),
+            interfaces = self.interfaces
+        )
+        .into_owned()
     }
 }
 
@@ -188,6 +212,15 @@ pub fn family_label(family: Family) -> &'static str {
         Family::OemSdk => "OEM SDK",
         Family::Sonix => "Sonix",
         Family::Unknown => "desconhecida",
+    }
+}
+
+/// [`family_label`] in the current locale: the catalogue names are proper
+/// nouns and stay as they are; only the unknown fallback is translated.
+pub fn family_label_localized(family: Family) -> String {
+    match family {
+        Family::Unknown => t!("device.family_unknown").into_owned(),
+        other => family_label(other).to_string(),
     }
 }
 
@@ -222,7 +255,7 @@ pub fn resolve(interfaces: &[Interface]) -> Vec<BoardInfo> {
         let model = candidates
             .first()
             .cloned()
-            .unwrap_or_else(|| "<sem nome>".to_string());
+            .unwrap_or_else(|| t!("device.no_name").into_owned());
         let own: Vec<&Interface> = interfaces
             .iter()
             .filter(|i| i.vendor_id == vendor_id && i.product_id == product_id)
@@ -270,9 +303,13 @@ pub fn screen_info(
     if rows.is_empty() {
         return (
             None,
-            Some(format!(
-                "o catálogo não tem registro de capabilities para {vendor_id:04x}:{product_id:04x}"
-            )),
+            Some(
+                t!(
+                    "device.screen_no_capabilities",
+                    pair = format!("{vendor_id:04x}:{product_id:04x}")
+                )
+                .into_owned(),
+            ),
         );
     };
     if let Some(row) = rows.iter().find(|row| row.screen.value.is_some()) {
@@ -297,14 +334,18 @@ pub fn screen_info(
     let source = sources
         .first()
         .map(|source| (*source).to_string())
-        .unwrap_or_else(|| "sem fonte declarada".to_string());
+        .unwrap_or_else(|| t!("device.no_source_declared").into_owned());
     (
         None,
-        Some(format!(
-            "o catálogo não declara tela para {vendor_id:04x}:{product_id:04x} \
-             ({} registro(s)): {source}",
-            rows.len()
-        )),
+        Some(
+            t!(
+                "device.screen_none_reason",
+                pair = format!("{vendor_id:04x}:{product_id:04x}"),
+                count = rows.len(),
+                source = source.as_str()
+            )
+            .into_owned(),
+        ),
     )
 }
 

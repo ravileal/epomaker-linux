@@ -13,6 +13,8 @@
 
 use crate::rawinput::{self, InputKind, RawEvent, RawPanel, MAX_EVENTS};
 
+use rust_i18n::t;
+
 /// One scripted event relative to the start of the run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SimStep {
@@ -69,17 +71,10 @@ pub fn script(kind: InputKind) -> &'static [SimStep] {
 }
 
 /// What the mode does, for the page's own copy.
-pub fn description(kind: InputKind) -> &'static str {
+pub fn description(kind: InputKind) -> String {
     match kind {
-        InputKind::Keyboard => {
-            "modo de simulação: injeta A, S e D (pressão e soltura) no mesmo log, sem abrir \
-             /dev/input — serve para ver contadores e a tabela, e nada é escrito na placa"
-        }
-        InputKind::Mouse => {
-            "modo de simulação: injeta movimento X/Y, um clique esquerdo e um passo de roda no \
-             mesmo log, sem abrir /dev/input — serve para ver os contadores, e nada é escrito na \
-             placa"
-        }
+        InputKind::Keyboard => t!("simulation.description_keyboard").into_owned(),
+        InputKind::Mouse => t!("simulation.description_mouse").into_owned(),
     }
 }
 

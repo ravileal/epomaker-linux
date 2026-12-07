@@ -17,6 +17,8 @@
 //! `None`, e a tela volta ao que o registro publica em vez de herdar o limite de
 //! outro modelo.
 
+use rust_i18n::t;
+
 /// Os limites do modelo, com a linha de origem que a tela cita no diagnóstico.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ModelLimits {
@@ -45,12 +47,24 @@ impl ModelLimits {
     pub const SYSTEM_SWITCH_PHYSICAL_HINT: &str = "este modelo troca Win/Mac pelo \
         atalho Fn do próprio teclado; a troca por software não está disponível";
 
+    /// [`ModelLimits::SYSTEM_SWITCH_PHYSICAL_HINT`] in the current locale.
+    pub fn system_switch_hint_localized() -> String {
+        t!("model_limits.system_switch_hint").into_owned()
+    }
+
     /// A frase do teto, quando o valor pedido passa dele.
     pub fn debounce_ceiling_line(&self) -> String {
-        format!(
-            "teto do modelo: {} ms (keyDebounceMax do bloco do fornecedor)",
-            self.key_debounce_max
-        )
+        t!("model_limits.debounce_ceiling", max = self.key_debounce_max).into_owned()
+    }
+
+    /// The source line in the current locale. The table holds one known
+    /// block; an unknown source text passes through untouched.
+    pub fn source_localized(&self) -> String {
+        if self.source == "bloco do modelo OLED 240 por 240 do app do fornecedor" {
+            t!("model_limits.source_oled").into_owned()
+        } else {
+            self.source.to_string()
+        }
     }
 }
 

@@ -17,6 +17,8 @@ use egui::Color32;
 
 use crate::theme::Theme;
 
+use rust_i18n::t;
+
 /// A família de switch que um nome do registro descreve.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SwitchKind {
@@ -49,6 +51,17 @@ impl SwitchKind {
             SwitchKind::Optical => "óptico",
             SwitchKind::Capacitive => "capacitivo",
             SwitchKind::Unknown => "não classificado",
+        }
+    }
+
+    /// [`SwitchKind::label`] in the current locale.
+    pub fn label_localized(self) -> String {
+        match self {
+            SwitchKind::Magnetic => t!("switch.kind.magnetic").into_owned(),
+            SwitchKind::Mechanical => t!("switch.kind.mechanical").into_owned(),
+            SwitchKind::Optical => t!("switch.kind.optical").into_owned(),
+            SwitchKind::Capacitive => t!("switch.kind.capacitive").into_owned(),
+            SwitchKind::Unknown => t!("switch.kind.unknown").into_owned(),
         }
     }
 
@@ -182,17 +195,40 @@ impl SwitchCatalog {
 
     /// Uma linha honesta para a legenda.
     pub fn summary_pt(&self) -> String {
+        self.summary_inner(false)
+    }
+
+    /// [`SwitchCatalog::summary_pt`] in the current locale.
+    pub fn summary_localized(&self) -> String {
+        self.summary_inner(true)
+    }
+
+    fn summary_inner(&self, localized: bool) -> String {
         let known = self.kinds_known().len();
         let unknown = self.unknown_count();
-        let mut text = format!(
-            "registro do modelo: {} tipo(s) listado(s)",
-            self.types.len()
-        );
+        let mut text = if localized {
+            t!("switch.catalog.summary", count = self.types.len()).into_owned()
+        } else {
+            format!(
+                "registro do modelo: {} tipo(s) listado(s)",
+                self.types.len()
+            )
+        };
         if unknown > 0 {
-            text.push_str(&format!(", {unknown} sem classificação"));
+            if localized {
+                text.push_str(
+                    &t!("switch.catalog.summary_unknown_suffix", unknown = unknown).into_owned(),
+                );
+            } else {
+                text.push_str(&format!(", {unknown} sem classificação"));
+            }
         }
         if known > 1 {
-            text.push_str("; sem dado por tecla, a grade fica neutra até você escolher um tipo");
+            if localized {
+                text.push_str(&t!("switch.catalog.summary_neutral_suffix").into_owned());
+            } else {
+                text.push_str("; sem dado por tecla, a grade fica neutra até você escolher um tipo");
+            }
         }
         text
     }
@@ -267,6 +303,16 @@ pub fn legend_label(kind: SwitchKind) -> String {
     format!("{} ({})", kind.label(), kind.wire())
 }
 
+/// [`legend_label`] in the current locale.
+pub fn legend_label_localized(kind: SwitchKind) -> String {
+    t!(
+        "switch.legend.with_wire",
+        label = kind.label_localized(),
+        wire = kind.wire()
+    )
+    .into_owned()
+}
+
 /// The legend line for one declared name: the supplier's real name when the
 /// dictionary publishes it, else the generic kind label. Never invents a name.
 ///
@@ -308,10 +354,56 @@ pub fn legend_label_for_with(name: Option<&str>, kind: SwitchKind, fallback_font
     }
 }
 
+/// [`legend_label_for`] in the current locale.
+pub fn legend_label_for_localized(name: Option<&str>, kind: SwitchKind) -> String {
+    legend_label_for_localized_with(name, kind, crate::cjk::available())
+}
+
+/// [`legend_label_for_localized`] with the fallback stated, for tests.
+pub fn legend_label_for_localized_with(
+    name: Option<&str>,
+    kind: SwitchKind,
+    fallback_font: bool,
+) -> String {
+    let english = name
+        .and_then(crate::switch_catalog::catalog_name_for_cn)
+        .map(|english| crate::cjk::render(english, fallback_font))
+        .filter(|english| !english.is_empty());
+    if let Some(english) = english {
+        return t!(
+            "switch.legend.with_name",
+            name = english.as_str(),
+            label = kind.label_localized()
+        )
+        .into_owned();
+    }
+    match name {
+        Some(name) => {
+            let direct = crate::cjk::render(name, fallback_font);
+            let drawn = if direct.is_empty() {
+                crate::switch_catalog::drawable_name_for_cn(name, fallback_font)
+            } else {
+                direct
+            };
+            if drawn.is_empty() {
+                legend_label_localized(kind)
+            } else {
+                t!(
+                    "switch.legend.with_drawn",
+                    drawn = drawn.as_str(),
+                    label = kind.label_localized()
+                )
+                .into_owned()
+            }
+        }
+        None => legend_label_localized(kind),
+    }
+}
+
 /// Um chip de legenda do tipo, desenhado direto no `ui` (a grade usa a mesma
 /// cor na faixa da tecla).
 pub fn legend_chip(ui: &mut egui::Ui, theme: &Theme, kind: SwitchKind, selected: bool) -> bool {
-    let label = format!("{}", kind.label());
+    let label = kind.label_localized();
     let width = 20.0 + label.chars().count() as f32 * 6.2_f32;
     let (rect, response) = ui.allocate_exact_size(
         egui::Vec2::new(width.min(150.0), 18.0),

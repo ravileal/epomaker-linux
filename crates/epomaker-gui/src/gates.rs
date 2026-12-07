@@ -10,6 +10,8 @@
 use crate::app::{Job, Source};
 use crate::device::BoardInfo;
 
+use rust_i18n::t;
+
 /// Why a write is refused before any thread or HID call exists.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Refusal {
@@ -80,6 +82,40 @@ impl Refusal {
             }
             Refusal::SlotOutOfLayer(slot) => {
                 format!("tecla {slot} está fora da camada (0..127); nada a escrever")
+            }
+        }
+    }
+
+    /// [`Refusal::message`] in the current locale; the canonical message
+    /// stays for the callers that still print it. The painting callers
+    /// outside this batch switch over at integration time.
+    #[allow(dead_code)]
+    pub(crate) fn message_localized(&self) -> String {
+        match self {
+            Refusal::AdvancedOff => t!("gates.refusal.advanced_off").into_owned(),
+            Refusal::JobBusy(label) => {
+                t!("gates.refusal.job_busy", label = label.as_str()).into_owned()
+            }
+            Refusal::NoBoard => t!("gates.refusal.no_board").into_owned(),
+            Refusal::MacroNotFromDevice => {
+                t!("gates.refusal.macro_not_from_device").into_owned()
+            }
+            Refusal::LayerMissing(profile) => t!(
+                "gates.refusal.layer_missing",
+                profile = profile + 1
+            )
+            .into_owned(),
+            Refusal::LayerForOtherProfile { shown, selected } => t!(
+                "gates.refusal.layer_other_profile",
+                shown = shown + 1,
+                selected = selected + 1
+            )
+            .into_owned(),
+            Refusal::LayerNotFromDevice => {
+                t!("gates.refusal.layer_not_from_device").into_owned()
+            }
+            Refusal::SlotOutOfLayer(slot) => {
+                t!("gates.refusal.slot_out_of_layer", slot = slot).into_owned()
             }
         }
     }

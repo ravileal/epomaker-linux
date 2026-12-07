@@ -16,6 +16,8 @@
 use royuan_codec::keycodes::AdvancedKey;
 use royuan_codec::keymap::KeySlot;
 
+use rust_i18n::t;
+
 /// A slot that owns the key instead of acting as a value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AdvancedFunction {
@@ -67,6 +69,13 @@ impl EditTarget {
             EditTarget::Travel => "travel (curso)",
         }
     }
+
+    /// [`EditTarget::label`] in the current locale.
+    pub fn label_localized(self) -> String {
+        match self {
+            EditTarget::Travel => t!("keyguard.target.travel").into_owned(),
+        }
+    }
 }
 
 /// The typed refusal the page shows; the restore button is part of the answer,
@@ -108,6 +117,29 @@ impl GuardRefusal {
         }
     }
 
+    /// [`GuardRefusal::message`] in the current locale.
+    pub fn message_localized(self) -> String {
+        match self {
+            GuardRefusal::LayerMissing => {
+                t!("keyguard.message.layer_missing").into_owned()
+            }
+            GuardRefusal::AdvancedKey {
+                slot,
+                function,
+                target,
+            } => t!(
+                "keyguard.message.advanced_key",
+                slot = slot,
+                function = function.label(),
+                target = target.label_localized()
+            )
+            .into_owned(),
+            GuardRefusal::OutOfLayer { slot } => {
+                t!("keyguard.message.out_of_layer", slot = slot).into_owned()
+            }
+        }
+    }
+
     /// The slot the restore button belongs to, when there is one.
     pub fn slot(self) -> Option<u8> {
         match self {
@@ -120,6 +152,11 @@ impl GuardRefusal {
 
 /// Label of the button that answers the refusal.
 pub const RESTORE_LABEL: &str = "Restaurar a tecla";
+
+/// [`RESTORE_LABEL`] in the current locale.
+pub fn restore_label_localized() -> String {
+    t!("keyguard.restore_label").into_owned()
+}
 
 /// The vendor's restore value, as a draft slot (`0x0A 0x02 0x00 0x00`).
 pub fn restore_slot() -> KeySlot {

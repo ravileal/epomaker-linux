@@ -20,6 +20,8 @@ use egui::{
 use crate::keygrid::{Metrics, KEYS};
 use crate::theme::Theme;
 
+use rust_i18n::t;
+
 pub mod history;
 pub mod numeric;
 pub mod pager;
@@ -201,6 +203,20 @@ impl CanvasCommand {
             CanvasCommand::PanRight => "mover para a direita",
             CanvasCommand::PanUp => "mover para cima",
             CanvasCommand::PanDown => "mover para baixo",
+        }
+    }
+
+    /// The shortcut in the current locale; [`CanvasCommand::label`] stays
+    /// canonical for the callers that still print it.
+    pub fn label_localized(self) -> String {
+        match self {
+            CanvasCommand::ZoomIn => t!("canvas.command.zoom_in").into_owned(),
+            CanvasCommand::ZoomOut => t!("canvas.command.zoom_out").into_owned(),
+            CanvasCommand::Recenter => t!("canvas.command.recenter").into_owned(),
+            CanvasCommand::PanLeft => t!("canvas.command.pan_left").into_owned(),
+            CanvasCommand::PanRight => t!("canvas.command.pan_right").into_owned(),
+            CanvasCommand::PanUp => t!("canvas.command.pan_up").into_owned(),
+            CanvasCommand::PanDown => t!("canvas.command.pan_down").into_owned(),
         }
     }
 
@@ -447,7 +463,12 @@ pub fn dks_strip(
     ui.painter().text(
         egui::pos2(rect.right() - 8.0, rect.top() + 2.0),
         Align2::RIGHT_TOP,
-        format!("{value:.3} mm · passo {:.3}", precision.mm_per_count()),
+        t!(
+            "canvas.dks_strip.value_step",
+            value = format!("{value:.3}"),
+            step = format!("{:.3}", precision.mm_per_count())
+        )
+        .into_owned(),
         FontId::monospace(theme.type_scale.micro),
         p.text_muted,
     );
@@ -479,7 +500,7 @@ pub fn zoom_bar(ui: &mut Ui, theme: &Theme, zoom: &mut Zoom) -> bool {
                 zoom.level() > 1,
                 egui::Button::new("−").min_size(Vec2::splat(22.0)),
             )
-            .on_hover_text("diminuir o zoom do canvas")
+            .on_hover_text(t!("canvas.zoom_bar.zoom_out_hover").into_owned())
             .clicked()
         {
             changed |= zoom.zoom_out();
@@ -494,13 +515,13 @@ pub fn zoom_bar(ui: &mut Ui, theme: &Theme, zoom: &mut Zoom) -> bool {
                 zoom.level() < Zoom::MAX_LEVEL,
                 egui::Button::new("+").min_size(Vec2::splat(22.0)),
             )
-            .on_hover_text("aumentar o zoom do canvas; a roda do mouse faz o mesmo")
+            .on_hover_text(t!("canvas.zoom_bar.zoom_in_hover").into_owned())
             .clicked()
         {
             changed |= zoom.zoom_in();
         }
         ui.label(
-            egui::RichText::new("roda = zoom · Espaço + arrastar = mover")
+            egui::RichText::new(t!("canvas.zoom_bar.hint").into_owned())
                 .size(theme.type_scale.micro)
                 .color(p.text_muted),
         );

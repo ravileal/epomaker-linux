@@ -20,6 +20,8 @@
 //! "sem fabricante declarado"; Chinese-only names stay unattributed rather
 //! than guessed.
 
+use rust_i18n::t;
+
 /// One switch the supplier names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CatalogSwitch {
@@ -964,6 +966,12 @@ pub const SWITCHES: [CatalogSwitch; 146] = [
 /// Group heading for entries whose maker the data does not name.
 pub const NO_MANUFACTURER: &str = "sem fabricante declarado";
 
+/// [`NO_MANUFACTURER`] in the current locale; the constant stays the
+/// canonical group key [`grouped`] sorts by.
+pub fn no_manufacturer_localized() -> String {
+    t!("switch_catalog.no_manufacturer").into_owned()
+}
+
 impl CatalogSwitch {
     /// `true` when the search text matches the name, the code, the Chinese
     /// name or the manufacturer (case-insensitive).
@@ -1079,7 +1087,7 @@ pub fn declared_line_with(row: &DeclaredSwitch, fallback_font: bool) -> String {
         declared
     };
     let declared = if declared.is_empty() {
-        "switch sem nome em PT/EN".to_string()
+        t!("switch_catalog.declared.unnamed").into_owned()
     } else {
         declared
     };
@@ -1087,14 +1095,14 @@ pub fn declared_line_with(row: &DeclaredSwitch, fallback_font: bool) -> String {
         .catalog_name
         .map(|name| crate::cjk::render(name, fallback_font))
         .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "sem nome no catálogo".to_string());
+        .unwrap_or_else(|| t!("switch_catalog.declared.no_catalog_name").into_owned());
     let origin = if row.in_catalog {
         match row.manufacturer {
-            Some(maker) => format!("catálogo · {maker}"),
-            None => "catálogo · fabricante não declarado".to_string(),
+            Some(maker) => t!("switch_catalog.declared.catalog_origin", maker = maker).into_owned(),
+            None => t!("switch_catalog.declared.catalog_no_maker").into_owned(),
         }
     } else {
-        "declarado pela placa, fora das 20 entradas".to_string()
+        t!("switch_catalog.declared.outside_catalog").into_owned()
     };
     format!("{declared}  →  {name}  ·  {origin}")
 }

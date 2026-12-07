@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use rust_i18n::t;
+
 /// Minimum gap between two beeps, in milliseconds.
 pub const MIN_GAP_MS: u64 = 40;
 
@@ -48,6 +50,18 @@ impl Player {
             Self::SoundFile { program, .. } => {
                 format!("{} (bell.oga do tema freedesktop)", program.display())
             }
+        }
+    }
+
+    /// [`Player::label`] in the current locale.
+    pub fn label_localized(&self) -> String {
+        match self {
+            Self::Canberra => t!("clicksound.player.canberra").into_owned(),
+            Self::SoundFile { program, .. } => t!(
+                "clicksound.player.sound_file",
+                program = program.display()
+            )
+            .into_owned(),
         }
     }
 }
@@ -153,9 +167,22 @@ impl ClickSound {
         }
     }
 
+    /// [`ClickSound::unavailable_reason`] in the current locale.
+    pub fn unavailable_reason_localized(&self) -> Option<String> {
+        match self.player {
+            Some(_) => None,
+            None => Some(t!("clicksound.absent").into_owned()),
+        }
+    }
+
     /// What the beep will use, for the tooltip.
     pub fn player_label(&self) -> Option<String> {
         self.player.as_ref().map(Player::label)
+    }
+
+    /// [`ClickSound::player_label`] in the current locale.
+    pub fn player_label_localized(&self) -> Option<String> {
+        self.player.as_ref().map(Player::label_localized)
     }
 
     /// Persist the switch. A failed write is not fatal — the in-memory choice
@@ -224,32 +251,34 @@ impl ClickSound {
         let mut enabled = self.enabled;
         let response = ui.add_enabled(
             self.available(),
-            egui::Checkbox::new(&mut enabled, "som de clique"),
+            egui::Checkbox::new(&mut enabled, t!("clicksound.checkbox").into_owned()),
         );
         if response.changed() {
             let _ = self.set_enabled(enabled);
         }
-        if let Some(player) = self.player_label() {
-            response.on_hover_text(format!("beep do sistema: {player}"));
+        if let Some(player) = self.player_label_localized() {
+            response.on_hover_text(
+                t!("clicksound.player_hover", player = player).into_owned(),
+            );
         }
         if let Some(error) = &self.save_error {
             ui.label(
-                egui::RichText::new(format!("o switch não foi salvo: {error}"))
+                egui::RichText::new(t!("clicksound.save_error", error = error).into_owned())
                     .size(theme.type_scale.micro)
                     .color(p.warn),
             );
         }
-        if let Some(reason) = self.unavailable_reason() {
+        if let Some(reason) = self.unavailable_reason_localized() {
             ui.label(
-                egui::RichText::new(format!("som ausente: {reason}"))
+                egui::RichText::new(
+                    t!("clicksound.absent_line", reason = reason).into_owned(),
+                )
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
             );
         } else if !connected {
             ui.label(
-                egui::RichText::new(
-                    "o beep só toca com um nó evdev selecionado ou no modo de simulação",
-                )
+                egui::RichText::new(t!("clicksound.not_connected_note").into_owned())
                 .size(theme.type_scale.micro)
                 .color(p.text_faint),
             );

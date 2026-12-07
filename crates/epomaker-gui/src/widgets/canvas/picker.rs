@@ -16,6 +16,8 @@ use egui::{Color32, CornerRadius, Pos2, Rect, Response, Sense, Stroke, StrokeKin
 
 use crate::theme::Theme;
 
+use rust_i18n::t;
+
 /// Hue in degrees `0..360`, saturation and value in `0..=1`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hs {
@@ -223,7 +225,7 @@ pub fn color_picker(ui: &mut Ui, theme: &Theme, id: &str, hs: &mut Hs) -> Respon
                 changed |= hs.slider(pos, bar);
             }
         }
-        bar_response.on_hover_text("brilho do canal (arraste ou toque)");
+        bar_response.on_hover_text(t!("canvas.picker.value_hover").into_owned());
 
         ui.add_space(8.0);
         ui.vertical(|ui| {
@@ -244,9 +246,16 @@ pub fn color_picker(ui: &mut Ui, theme: &Theme, id: &str, hs: &mut Hs) -> Respon
                     .color(p.text_muted),
             );
             ui.label(
-                egui::RichText::new(format!("matiz {:.0}° · sat {:.0}%", hs.h, hs.s * 100.0))
-                    .size(theme.type_scale.micro)
-                    .color(p.text_faint),
+                egui::RichText::new(
+                    t!(
+                        "canvas.picker.hue_sat",
+                        hue = format!("{:.0}", hs.h),
+                        sat = format!("{:.0}", hs.s * 100.0)
+                    )
+                    .into_owned(),
+                )
+                .size(theme.type_scale.micro)
+                .color(p.text_faint),
             );
         });
         if changed {

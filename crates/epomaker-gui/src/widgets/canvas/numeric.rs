@@ -11,6 +11,8 @@ use egui::{Align2, CornerRadius, FontId, Key, Response, Sense, Stroke, StrokeKin
 
 use crate::theme::Theme;
 
+use rust_i18n::t;
+
 /// An integer with a floor, a ceiling and a step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NumberField {
@@ -185,10 +187,8 @@ pub fn number_field(
     if changed {
         response.mark_changed();
     }
-    response.on_hover_text(format!(
-        "setas ↑/↓ ou roda do mouse · {} a {}",
-        field.min, field.max
-    ))
+    response
+        .on_hover_text(t!("canvas.numeric.hover", min = field.min, max = field.max).into_owned())
 }
 
 /// The stepper column, 14 px wide on the right edge of the box.

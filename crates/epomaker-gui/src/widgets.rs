@@ -14,6 +14,8 @@ use egui::{
 
 use crate::theme::Theme;
 
+use rust_i18n::t;
+
 /// Which stroked icon a nav row shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
@@ -468,7 +470,7 @@ pub fn segmented_h(
             clicked = Some(index);
         }
     }
-    response.on_hover_text("um perfil por vez; o que está na grade é o que seria lido");
+    response.on_hover_text(t!("widgets.segmented_hover").into_owned());
     clicked
 }
 
@@ -945,6 +947,138 @@ mod tests {
             let ratio = contrast_ratio(ink, p.surface);
             assert!(ratio >= MIN_TEXT_CONTRAST, "{name} mede {ratio:.2}:1");
         }
+    }
+
+    /// Every key owned by the modules batch (`locales/modules.*.yml`).
+    const MODULES_BATCH_KEYS: [&str; 87] = [
+        "widgets.segmented_hover",
+        "canvas.command.zoom_in",
+        "canvas.command.zoom_out",
+        "canvas.command.recenter",
+        "canvas.command.pan_left",
+        "canvas.command.pan_right",
+        "canvas.command.pan_up",
+        "canvas.command.pan_down",
+        "canvas.dks_strip.value_step",
+        "canvas.zoom_bar.zoom_out_hover",
+        "canvas.zoom_bar.zoom_in_hover",
+        "canvas.zoom_bar.hint",
+        "canvas.numeric.hover",
+        "canvas.pager.prev_hover",
+        "canvas.pager.gap_hover",
+        "canvas.pager.next_hover",
+        "canvas.pager.page_label",
+        "canvas.pager.of_total",
+        "canvas.picker.value_hover",
+        "canvas.picker.hue_sat",
+        "clicksound.player.canberra",
+        "clicksound.player.sound_file",
+        "clicksound.absent",
+        "clicksound.player_hover",
+        "clicksound.checkbox",
+        "clicksound.save_error",
+        "clicksound.absent_line",
+        "clicksound.not_connected_note",
+        "writeflow.dry_run_no_device",
+        "device.no_name",
+        "device.family_unknown",
+        "device.screen_no_geometry",
+        "device.screen_no_capabilities",
+        "device.no_source_declared",
+        "device.screen_none_reason",
+        "device.summary",
+        "simulation.description_keyboard",
+        "simulation.description_mouse",
+        "qualitative.level.low",
+        "qualitative.level.medium",
+        "qualitative.level.high",
+        "qualitative.note",
+        "qualitative.knob.profile",
+        "qualitative.knob.debounce",
+        "qualitative.knob.report_rate",
+        "qualitative.knob.rt",
+        "qualitative.knob.haptic",
+        "qualitative.knob.brightness",
+        "qualitative.knob.speed",
+        "qualitative.unit.level",
+        "qualitative.unit.profile",
+        "qualitative.point.profile",
+        "qualitative.point.level",
+        "qualitative.hover",
+        "model_limits.system_switch_hint",
+        "model_limits.debounce_ceiling",
+        "model_limits.source_oled",
+        "keyguard.target.travel",
+        "keyguard.message.layer_missing",
+        "keyguard.message.advanced_key",
+        "keyguard.message.out_of_layer",
+        "keyguard.restore_label",
+        "switch.kind.magnetic",
+        "switch.kind.mechanical",
+        "switch.kind.optical",
+        "switch.kind.capacitive",
+        "switch.kind.unknown",
+        "switch.catalog.summary",
+        "switch.catalog.summary_unknown_suffix",
+        "switch.catalog.summary_neutral_suffix",
+        "switch.legend.with_wire",
+        "switch.legend.with_name",
+        "switch.legend.with_drawn",
+        "switch_catalog.no_manufacturer",
+        "switch_catalog.declared.unnamed",
+        "switch_catalog.declared.no_catalog_name",
+        "switch_catalog.declared.catalog_origin",
+        "switch_catalog.declared.catalog_no_maker",
+        "switch_catalog.declared.outside_catalog",
+        "gates.refusal.advanced_off",
+        "gates.refusal.job_busy",
+        "gates.refusal.no_board",
+        "gates.refusal.macro_not_from_device",
+        "gates.refusal.layer_missing",
+        "gates.refusal.layer_other_profile",
+        "gates.refusal.layer_not_from_device",
+        "gates.refusal.slot_out_of_layer",
+    ];
+
+    fn modules_fragment_keys(text: &str) -> Vec<String> {
+        text.lines()
+            .filter_map(|line| line.split_once(':'))
+            .map(|(key, _)| key.trim().to_string())
+            .filter(|key| !key.is_empty() && key != "_version")
+            .collect()
+    }
+
+    #[test]
+    fn every_modules_batch_key_resolves_in_all_three_locales_without_moving_the_global_locale() {
+        use rust_i18n::t;
+
+        let pt = modules_fragment_keys(include_str!("../locales/modules.pt-BR.yml"));
+        let en = modules_fragment_keys(include_str!("../locales/modules.en.yml"));
+        let es = modules_fragment_keys(include_str!("../locales/modules.es-ES.yml"));
+        assert_eq!(pt, en, "modules.en.yml diverge de modules.pt-BR.yml");
+        assert_eq!(pt, es, "modules.es-ES.yml diverge de modules.pt-BR.yml");
+        assert_eq!(
+            pt, MODULES_BATCH_KEYS,
+            "MODULES_BATCH_KEYS diverge dos fragmentos modules.*.yml"
+        );
+
+        let mut missing: Vec<String> = Vec::new();
+        for locale in crate::i18n::Locale::ALL {
+            for key in MODULES_BATCH_KEYS {
+                let value = t!(key.to_string(), locale = locale.as_str());
+                let direct = crate::_RUST_I18N_BACKEND.translate(locale.as_str(), key);
+                if value.is_empty()
+                    || value.as_ref() == key
+                    || direct.map_or(true, str::is_empty)
+                {
+                    missing.push(format!("{}:{}", locale.as_str(), key));
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "chaves do lote H sem tradução nos 3 locales: {missing:?}"
+        );
     }
 }
 
